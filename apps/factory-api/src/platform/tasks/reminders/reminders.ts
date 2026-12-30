@@ -1,6 +1,6 @@
 import type { FactoryClient, FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -125,7 +125,7 @@ const barWhere = (asks: ReturnType<typeof asksOf>, clock: { readonly day: Busine
 export async function listReminders(caller: CommandCaller, query: { readonly view: ReminderView | 'ALL'; readonly f?: string | undefined; readonly recordType?: string | undefined; readonly recordId?: string | undefined }) {
   const context = officeOf(caller)
   if ((query.recordType === undefined) !== (query.recordId === undefined)) {
-    throw new ValidationError('Name the record by its type and id together.', [{ path: 'querystring/recordId', message: 'Give recordType and recordId together.' }])
+    throw new ValidationError('Name the record by its type and id together.', [{ path: 'querystring/recordId', ...inWords('Give recordType and recordId together.', 'Ricarica la pagina e riprova.') }], 'Indica la scheda per intero: ricarica la pagina.')
   }
   const now = serverClock.now()
   const record: Prisma.ReminderWhereInput = query.recordType && query.recordId ? { recordType: query.recordType, recordId: query.recordId } : {}
@@ -189,14 +189,14 @@ export async function setReminder(caller: CommandCaller, body: SetBody, idempote
   const { result } = await command(caller, { name: 'tasks.reminderSet', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const problems = [...whenProblems(body, now), ...noteProblems(body.note)]
-    if (problems.length > 0) throw new ValidationError('The reminder is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The reminder is not valid.', problems, 'Il promemoria non va bene.')
     const found = await resolveRecord(tx, body.record.type, body.record.id)
     if (!found || !mayOnThread(actor, THREADS_READ, body.record.type, found) || !(await ownOrderHolds(tx, context, body.record, found))) throw new NotFoundError('Record not found.')
     const label = await recordLabelOf(tx, body.record.type, body.record.id)
     if (label === null) throw new NotFoundError('Record not found.')
     if (body.messageId) {
       const message = await tx.message.findFirst({ where: { id: body.messageId, thread: { recordType: body.record.type, recordId: body.record.id } }, select: { id: true } })
-      if (!message) throw new ValidationError('This message is not on the record’s conversation.', [{ path: 'body/messageId', message: 'Not a message of this record.' }])
+      if (!message) throw new ValidationError('This message is not on the record’s conversation.', [{ path: 'body/messageId', ...inWords('Not a message of this record.', 'Non è un messaggio di questa scheda.') }], 'Questo messaggio non è nella chat della scheda.')
     }
     if ((await tx.reminder.count({ where: { userId: context.actorId, doneAt: null } })) >= REMINDER_LIMITS.open) throw refused('TOO_MANY')
     const id = newId()
@@ -231,7 +231,7 @@ export async function putOffReminder(caller: CommandCaller, id: string, body: { 
   const { result } = await command(caller, { name: 'tasks.reminderPutOff', idempotencyKey, input: { id, ...body } }, async (tools) => {
     const { tx, now } = tools
     const problems = whenProblems(body, now)
-    if (problems.length > 0) throw new ValidationError('The reminder is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The reminder is not valid.', problems, 'Il promemoria non va bene.')
     const before = await mineOf(tx, id, context.actorId)
     checkVersion(before, body.version)
     if (before.doneAt !== null) throw refused('DONE')

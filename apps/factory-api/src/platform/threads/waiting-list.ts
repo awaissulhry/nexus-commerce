@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { workingMinutesBetween } from '@nexus/factory-domain/calendars/working-time'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -109,7 +109,7 @@ function decodeCursor(value: string | undefined): { at: Date; threadId: string }
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back next as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back next as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
 }
 
 const after = (row: WaitingCandidate, cursor: { at: Date; threadId: string } | null): boolean => !cursor || row.at > cursor.at || (row.at.getTime() === cursor.at.getTime() && row.threadId > cursor.threadId)

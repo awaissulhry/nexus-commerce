@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import type { GoalSeekQuery } from '@nexus/factory-domain/costing/goal-seek/contracts'
 import { GOAL_WORDS, goalLinesOf, goalSeek, type GoalBasis } from '@nexus/factory-domain/costing/goal-seek/rules'
@@ -26,17 +26,17 @@ export async function goalSeekOf(caller: CommandCaller, sheetId: string, query: 
     const lines = await linesOf(db, sheet.id)
     const { split, weights, weighted } = costsOf(sheet, lines, style.sizes)
     const kind: GoalBasis = query.basis ?? (weights ? 'WEIGHTED' : 'BASE_SIZE')
-    if (kind === 'WEIGHTED' && !weights) throw new ValidationError('This version keeps no size mix: read the base size or one size.', [{ path: 'querystring/basis', message: 'No size mix on this version.' }])
+    if (kind === 'WEIGHTED' && !weights) throw new ValidationError('This version keeps no size mix: read the base size or one size.', [{ path: 'querystring/basis', ...inWords('No size mix on this version.', 'Questa versione non ha un assortimento di taglie.') }], 'Questa versione non ha un assortimento di taglie: leggi la taglia base, o una taglia.')
     const size = kind === 'SIZE' ? (query.size ?? '') : kind === 'BASE_SIZE' ? sheet.baseSize : null
-    if (kind === 'SIZE' && !style.sizes.includes(size ?? '')) throw new ValidationError("Say a size of the style's range.", [{ path: 'querystring/size', message: "Expected a size of the style's range." }])
+    if (kind === 'SIZE' && !style.sizes.includes(size ?? '')) throw new ValidationError("Say a size of the style's range.", [{ path: 'querystring/size', ...inWords("Expected a size of the style's range.", 'Scegli una taglia del modello.') }], 'Scegli una taglia del modello.')
     const cost = size === null ? weighted.weighted : (split.find((entry) => entry.size === size)?.total ?? null)
     const ownPrice = grains.has('price') ? textOrNull(sheet.targetPrice) : null
     const ownMargin = grains.has('margin') ? textOrNull(sheet.targetMarginPct) : null
     const targetPrice = query.targetPrice ?? ownPrice
     const targetMarginPct = query.targetMarginPct ?? ownMargin
     const held = [
-      sheet.targetPrice !== null && !grains.has('price') && query.targetPrice === undefined ? "The version's target price needs the price grain: it is not used." : null,
-      sheet.targetMarginPct !== null && !grains.has('margin') && query.targetMarginPct === undefined ? "The version's target margin needs the margin grain: it is not used." : null,
+      sheet.targetPrice !== null && !grains.has('price') && query.targetPrice === undefined ? said("The version's target price needs the price grain: it is not used.", 'Il prezzo obiettivo della versione chiede il permesso di vedere i prezzi: non si usa.') : null,
+      sheet.targetMarginPct !== null && !grains.has('margin') && query.targetMarginPct === undefined ? said("The version's target margin needs the margin grain: it is not used.", 'Il margine obiettivo della versione chiede il permesso di vedere i margini: non si usa.') : null,
     ].filter((entry): entry is string => entry !== null)
     const at = size === null ? { weights: weights! } : { size }
     const result = goalSeek({

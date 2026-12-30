@@ -5,7 +5,7 @@ import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { signInRefusal } from '@nexus/factory-domain/auth/floor/modes'
 import { hashPin, isPinLocked, pinLockUntil, pinProblems } from '@nexus/factory-domain/auth/floor/pin'
 import { idleEndAt, sessionEndsAt, sessionState } from '@nexus/factory-domain/auth/floor/session'
-import { saidOf, inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -128,9 +128,9 @@ export async function provedWorker(auth: OfficeAuth, request: FastifyRequest, pl
   }
   const now = auth.clock.now()
   if (body.pin === undefined) {
-    if (body.workerId !== undefined) throw pinRequired('Enter your PIN: a sign-in by name always needs it.')
+    if (body.workerId !== undefined) throw pinRequired(said('Enter your PIN: a sign-in by name always needs it.', 'Scrivi il tuo PIN: per entrare con il nome serve sempre.'))
     const badgeOnly = await auth.database.withScope(siteScope(place.token), (client) => badgeOnlySignIn(client, place.device.siteId))
-    if (!badgeOnly) throw pinRequired('Enter your PIN: this site signs in with a badge and a PIN.')
+    if (!badgeOnly) throw pinRequired(said('Enter your PIN: this site signs in with a badge and a PIN.', 'Scrivi il tuo PIN: in questo stabilimento si entra con badge e PIN.'))
     const candidate = await candidateOf(auth, place, body)
     const worker = candidate?.worker
     if (!candidate || !worker || worker.status !== 'ACTIVE' || worker.pinHash === null || isPinLocked(worker, now)) {
@@ -169,7 +169,7 @@ export async function claimProved(tx: CommandTx, device: Pick<FloorDevice, 'site
     if (claimed.count !== 1) throw wrongCredentials()
   } else {
     if ((await tx.worker.count({ where: still })) !== 1) throw wrongCredentials()
-    if (!(await badgeOnlySignIn(tx, device.siteId))) throw pinRequired('Enter your PIN: this site signs in with a badge and a PIN.')
+    if (!(await badgeOnlySignIn(tx, device.siteId))) throw pinRequired(said('Enter your PIN: this site signs in with a badge and a PIN.', 'Scrivi il tuo PIN: in questo stabilimento si entra con badge e PIN.'))
   }
   if (badgeId !== null && (await tx.badge.count({ where: { id: badgeId, status: 'ACTIVE' } })) !== 1) throw wrongCredentials()
 }

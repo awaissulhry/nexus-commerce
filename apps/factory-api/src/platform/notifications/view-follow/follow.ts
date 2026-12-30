@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -38,8 +38,8 @@ const viewQueryOf = (source: AnyExportSource, state: Prisma.JsonValue): unknown 
  * refusal reads the view's query too (Sales › Orders' rider term only for a reader of measurements), as the export does.
  */
 export function followRefusal(source: AnyExportSource | undefined, actor: Actor, companyId: string | null, state: Prisma.JsonValue): string | null {
-  if (!source) return 'This list cannot be followed yet: a view is counted through the list’s export, and this list has none.'
-  if (!can(actor, source.permission, companyId ? { companyId } : {})) return 'You may not see this list, so you cannot follow its view.'
+  if (!source) return said('This list cannot be followed yet: a view is counted through the list’s export, and this list has none.', 'Questo elenco non si può ancora seguire: una vista si conta con l’esportazione dell’elenco, e questo non ne ha una.')
+  if (!can(actor, source.permission, companyId ? { companyId } : {})) return said('You may not see this list, so you cannot follow its view.', 'Non puoi vedere questo elenco, quindi non puoi seguire la sua vista.')
   return source.refusal?.(actor, viewQueryOf(source, state)) ?? null
 }
 
@@ -110,7 +110,7 @@ export async function followView(caller: CommandCaller, viewId: string, idempote
       tools.audit({ recordType: 'ViewFollower', recordId: existing.id, after: { viewId, again: true } })
       return null
     }
-    if ((await tx.viewFollower.count({ where: { userId: context.actorId } })) >= VIEW_FOLLOW_LIMITS.perPerson) throw new ConflictError(`You follow ${VIEW_FOLLOW_LIMITS.perPerson} views already: stop following one first.`)
+    if ((await tx.viewFollower.count({ where: { userId: context.actorId } })) >= VIEW_FOLLOW_LIMITS.perPerson) throw new ConflictError(`You follow ${VIEW_FOLLOW_LIMITS.perPerson} views already: stop following one first.`, `Segui già ${VIEW_FOLLOW_LIMITS.perPerson} viste: prima smetti di seguirne una.`)
     const id = newId()
     await tx.viewFollower.create({ data: { id, userId: context.actorId, viewId, key, lastFingerprint: viewFingerprint(counted.ids), lastCount: counted.ids.length, lastCountedAt: now, createdAt: now, updatedAt: now }, select: { id: true } })
     tools.audit({ recordType: 'ViewFollower', recordId: id, after: { viewId, listKey: view.listKey, count: counted.ids.length, capped: counted.capped } })

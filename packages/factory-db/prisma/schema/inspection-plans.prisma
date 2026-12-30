@@ -641,7 +641,8 @@ model IncomingComponentResult {
 ///
 /// First piece (QHS-039): a FIRST_PIECE check holds its run (the work order, at its operation or, naming none, at all of
 /// them) from the moment it is written until one of the run is APPROVED: the database refuses other bundles' scans
-/// (OperationScan_awaits_first_piece); stopping and correcting work stays allowed.
+/// (OperationScan_awaits_first_piece); stopping and correcting work stays allowed. While nobody decided one that a rule or
+/// a route opened (createdById is null), a bundle begun at the operation before is finished; a REJECTED one stops that too.
 ///
 /// Per operation by default (Statuto art. 4): the check's findings are about the line and the operation. A person's name
 /// is only behind the gate: `workerId` is written only while the site's PERFORMANCE legal gate is in force, and never by

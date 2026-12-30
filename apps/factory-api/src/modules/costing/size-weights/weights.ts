@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { COSTING_SHEETS_MANAGE } from '@nexus/factory-domain/costing/sheet-components/permissions'
@@ -61,8 +61,8 @@ export async function setSizeWeights(caller: CommandCaller, body: PutSizeWeights
   const context = contextOf(caller)
   const style = await readStyleFor(caller, body.styleId)
   const season = body.seasonId ? await caller.withClient((db) => db.season.findUnique({ where: { id: body.seasonId! }, select: { id: true, companyId: true } })) : null
-  if (body.seasonId && (!season || (style.companyId !== null && season.companyId !== style.companyId))) throw new ValidationError("Not a season of the style's company.", [{ path: 'body/seasonId', message: "Expected a season of the style's company." }])
-  if (!mayWrite(actorOf(context), COSTING_SHEETS_MANAGE, style.companyId ?? season?.companyId ?? null)) throw new ForbiddenError(style.companyId === null && season === null ? "Every company's size mix is kept only by a role over every company." : undefined)
+  if (body.seasonId && (!season || (style.companyId !== null && season.companyId !== style.companyId))) throw new ValidationError("Not a season of the style's company.", [{ path: 'body/seasonId', ...inWords("Expected a season of the style's company.", 'Scegli una stagione della società del modello.') }], 'Questa stagione non è della società del modello.')
+  if (!mayWrite(actorOf(context), COSTING_SHEETS_MANAGE, style.companyId ?? season?.companyId ?? null)) throw new ForbiddenError(style.companyId === null && season === null ? "Every company's size mix is kept only by a role over every company." : undefined, style.companyId === null && season === null ? 'L’assortimento di taglie di tutte le società lo tiene solo chi ha un ruolo su tutte.' : undefined)
   const issues = Object.keys(body.weights).length === 0 ? [] : weightsProblems(body.weights, style.sizes)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const wanted = normalWeights(body.weights, style.sizes)

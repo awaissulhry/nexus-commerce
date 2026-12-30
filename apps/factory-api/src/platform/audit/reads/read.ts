@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { AUDIT_READS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller } from '../../../core/command'
 import type { PersonReadView, RecordReadView } from './contract'
@@ -18,7 +18,7 @@ const contextOf = (caller: CommandCaller) => {
   return caller.factoryContext
 }
 
-const WORDS = 'Who looked at sensitive records is read only by the administrators and the Owner: it needs the right to see it over every company.'
+const WORDS = saidAlways('Who looked at sensitive records is read only by the administrators and the Owner: it needs the right to see it over every company.', 'Chi ha guardato i dati riservati lo leggono solo gli amministratori e il titolare: serve il permesso di vederlo per tutte le società.')
 
 const READ_SELECT = { id: true, at: true, action: true, surface: true, userId: true, recordType: true, recordId: true } as const satisfies Prisma.ReadLogSelect
 
@@ -31,7 +31,7 @@ interface Page {
 async function pageWhere(client: FactoryClient, where: Prisma.ReadLogWhereInput, before: string | undefined): Promise<Prisma.ReadLogWhereInput> {
   if (!before) return {}
   const anchor = await client.readLog.findFirst({ where: { AND: [where, { id: before }] }, select: { id: true, at: true } })
-  if (!anchor) throw new ValidationError('No such read to page from.', [{ path: 'before', message: 'Not a read of this list.' }])
+  if (!anchor) throw new ValidationError('No such read to page from.', [{ path: 'before', ...inWords('Not a read of this list.', 'Ricarica l’elenco.') }], 'Questa riga non c’è più: ricarica l’elenco.')
   return { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
 }
 
@@ -65,7 +65,7 @@ export async function recordReads(caller: CommandCaller, query: Page & { readonl
 function instantOf(value: string | undefined, path: string): Date | undefined {
   if (value === undefined) return undefined
   const parsed = parseInstant(value)
-  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `body/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
+  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `body/${path}`, ...inWords('Expected an ISO 8601 time with a zone.', 'Qui va un giorno con la sua ora.') }], 'Non è un’ora.')
   return parsed
 }
 

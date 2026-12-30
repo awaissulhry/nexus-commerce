@@ -134,6 +134,19 @@ async function report(bundleId: string, workOrderOperationId: string, daysAgo: n
   return scanId
 }
 
+/** Written past the guards: made-up states. */
+async function past(sql: string, values: unknown[]): Promise<void> {
+  await h.db.admin.query('BEGIN')
+  try {
+    await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
+    await h.db.admin.query(sql, values)
+    await h.db.admin.query('COMMIT')
+  } catch (error) {
+    await h.db.admin.query('ROLLBACK')
+    throw error
+  }
+}
+
 beforeAll(async () => {
   h = await startHarness('quality_triggers')
   for (const file of readdirSync(SEED_DIR).filter((name) => name.endsWith('.ts')).sort()) {
@@ -304,17 +317,22 @@ describe('scans: every Nth bundle and the first piece (QHS-011)', () => {
     expect((await trail(madeId)).map((entry) => entry.after.reason ?? entry.after.recordType)).toEqual(['InProcessCheck', 'ALREADY_OPEN'])
   })
 
-  it('the first piece: held back once the run has gone on; opened while its bundle is alone, and the database then holds the run', async () => {
+  it('the first piece: asked once at each step, also when other bundles were there already; the database then holds the run; none of a work order that is finished', async () => {
     const first = await ok('keeper', 'POST', '/quality/inspection-triggers', { companyId: A.companyA, event: 'BUNDLE_SCAN', planId: A.inLine, frequency: 'FIRST_PIECE', appliesTo: [LIBRARY.sew, LIBRARY.qc, LIBRARY.pack].map((value) => ({ kind: 'OPERATION', value })) }, 201)
-    // At QC two bundles are scanned already: a hold now would stop work in hand.
+    // At QC two bundles are scanned already: it is asked all the same. Not of a work order that is finished: it would hold nothing.
+    const [{ status }] = (await admin<{ status: string }>(`SELECT status::text FROM "WorkOrder" WHERE id = $1`, [A.workOrder])) as [{ status: string }]
+    await past(`UPDATE "WorkOrder" SET status = 'COMPLETED' WHERE id = $1`, [A.workOrder])
     await handle(scanEvent(qc[0]!, A.bundles[0], A.opQc))
-    const late = await trail(first.rule.id)
-    expect(late.map((entry) => entry.after.reason)).toEqual(['FIRST_PIECE_LATE'])
-    expect(late[0]!.after.words.en).toMatch(/^.+ · .+ · bundle SEED-BN-0001: the run had gone on \(2 bundles scanned at the operation\) before the rule could hold it; a first piece is checked before the run, so none was opened\.$/)
+    const [late] = await trail(first.rule.id)
+    expect(late!.after).toMatchObject({ reason: 'FIRST_PIECE_LATE', words: { en: expect.stringMatching(/bundle SEED-BN-0001: the work order was finished before the rule could ask/) } })
+    await past(`UPDATE "WorkOrder" SET status = $2::"WorkOrderStatus" WHERE id = $1`, [A.workOrder, status])
+    await handle(scanEvent(qc[0]!, A.bundles[0], A.opQc))
+    await handle(scanEvent(qc[1]!, A.bundles[1], A.opQc))
+    expect(await admin(`SELECT "bundleId", status::text FROM "InProcessCheck" WHERE "tenantId" = $1 AND "workOrderOperationId" = $2 AND kind = 'FIRST_PIECE'`, [A.tenant, A.opQc])).toEqual([{ bundleId: A.bundles[0], status: 'OPEN' }])
     // At sewing its first piece is approved already.
     const sewScan = firstId('production:scan:WO-0001:1')
     await handle(scanEvent(sewScan, A.bundles[0], id('production:WO-0001:operation:20')))
-    expect((await trail(first.rule.id)).map((entry) => entry.after.reason)).toEqual(['FIRST_PIECE_LATE', 'FIRST_PIECE_DONE'])
+    expect((await trail(first.rule.id)).map((entry) => entry.after.reason ?? entry.after.recordType)).toEqual(['FIRST_PIECE_LATE', 'InProcessCheck', 'FIRST_PIECE_DONE'])
     // At packing the first bundle is alone: the first piece opens, and the second bundle waits for it.
     const pack = await report(A.bundles[0], A.opPack, 0)
     await handle(scanEvent(pack, A.bundles[0], A.opPack))
@@ -322,21 +340,13 @@ describe('scans: every Nth bundle and the first piece (QHS-011)', () => {
     expect(check).toMatchObject({ kind: 'FIRST_PIECE', status: 'OPEN', bundleId: A.bundles[0], planVersionId: A.vInLine1 })
     await expect(report(A.bundles[1], A.opPack, 0)).rejects.toThrow(/first piece/i)
     // Somebody lets the work order go on without it: that counts for every step, so the rule asks for no other first piece.
-    await h.db.admin.query('BEGIN')
-    try {
-      await h.db.admin.query("SET LOCAL session_replication_role = 'replica'")
-      await h.db.admin.query(`UPDATE "InProcessCheck" SET "workOrderOperationId" = $2 WHERE id = $1`, [check!.id, id('production:WO-0001:operation:10')])
-      await h.db.admin.query(
-        `INSERT INTO "HoldPass" (id, "tenantId", "companyId", "siteId", "workOrderId", kind, "recordId", reason, "givenAt", "givenByUserId") VALUES ($1, $2, $3, $4, $5, 'FIRST_PIECE', $6, 'Made up: the order goes on.', now(), $7)`,
-        [newId(), A.tenant, A.companyA, A.siteA1, A.workOrder, check!.id, newId()],
-      )
-      await h.db.admin.query('COMMIT')
-    } catch (error) {
-      await h.db.admin.query('ROLLBACK')
-      throw error
-    }
+    await past(`UPDATE "InProcessCheck" SET "workOrderOperationId" = $2 WHERE id = $1`, [check!.id, id('production:WO-0001:operation:10')])
+    await past(
+      `INSERT INTO "HoldPass" (id, "tenantId", "companyId", "siteId", "workOrderId", kind, "recordId", reason, "givenAt", "givenByUserId") VALUES ($1, $2, $3, $4, $5, 'FIRST_PIECE', $6, 'Made up: the order goes on.', now(), $7)`,
+      [newId(), A.tenant, A.companyA, A.siteA1, A.workOrder, check!.id, newId()],
+    )
     await handle(scanEvent(pack, A.bundles[0], A.opPack))
-    expect((await trail(first.rule.id)).map((entry) => entry.after.reason ?? entry.after.recordType)).toEqual(['FIRST_PIECE_LATE', 'FIRST_PIECE_DONE', 'InProcessCheck', 'FIRST_PIECE_PASSED'])
+    expect((await trail(first.rule.id)).map((entry) => entry.after.reason ?? entry.after.recordType)).toEqual(['FIRST_PIECE_LATE', 'InProcessCheck', 'FIRST_PIECE_DONE', 'InProcessCheck', 'FIRST_PIECE_PASSED'])
     expect(await admin(`SELECT id FROM "InProcessCheck" WHERE "tenantId" = $1 AND "workOrderOperationId" = $2`, [A.tenant, A.opPack])).toEqual([])
   })
 })

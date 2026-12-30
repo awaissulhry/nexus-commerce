@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { PRIVACY_MANAGE, PRIVACY_VIEW } from '@nexus/factory-domain/privacy/permissions'
 import { command, type CommandCaller } from '../../core/command'
 import { companyFor } from './access'
@@ -21,8 +21,8 @@ import { noticeInForce } from './read'
  */
 
 export const SAFETY_FORM_HELD = Object.freeze({
-  NO_NOTICE: "Publish the company's safety-report privacy notice first (Admin › Privacy & notices › Safety reports): the doors open only once it is published.",
-  NO_SETTINGS: 'Save the company\'s own sales settings first (Sales › Settings, for this company): the switch is kept there, and the group\'s settings it follows never change by themselves.',
+  NO_NOTICE: saidAlways("Publish the company's safety-report privacy notice first (Admin › Privacy & notices › Safety reports): the doors open only once it is published.", 'Prima pubblica l’informativa della società per le segnalazioni di sicurezza (Sistema › Privacy e informative › Segnalazioni di sicurezza): le porte si aprono solo dopo.'),
+  NO_SETTINGS: saidAlways('Save the company\'s own sales settings first (Sales › Settings, for this company): the switch is kept there, and the group\'s settings it follows never change by themselves.', 'Prima salva le impostazioni vendite di questa società (Vendite › Impostazioni): l’interruttore sta lì, e quelle del gruppo non cambiano mai da sole.'),
 })
 
 const formView = output({

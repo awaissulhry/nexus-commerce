@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -158,7 +158,7 @@ export async function listErrors(caller: CommandCaller, query: ListQuery): Promi
     let page: Prisma.IntegrationErrorItemWhereInput = {}
     if (query.before) {
       const anchor = isUuid(query.before) ? await client.integrationErrorItem.findFirst({ where: { AND: [scope, { id: query.before }] }, select: { id: true, lastFailedAt: true } }) : null
-      if (!anchor) throw new ValidationError('No such item to page from.', [{ path: 'querystring/before', message: 'Not an item of the queue.' }])
+      if (!anchor) throw new ValidationError('No such item to page from.', [{ path: 'querystring/before', ...inWords('Not an item of the queue.', 'Ricarica l’elenco.') }], 'Questa riga non c’è più: ricarica l’elenco.')
       page = { OR: [{ lastFailedAt: { lt: anchor.lastFailedAt } }, { lastFailedAt: anchor.lastFailedAt, id: { lt: anchor.id } }] }
     }
     const where: Prisma.IntegrationErrorItemWhereInput = { AND: [scope, { state: { in: [...STATES_OF[query.view]] } }, query.source ? { source: query.source } : {}, barWhere(actor(caller), query.f), page] }
@@ -274,10 +274,10 @@ function processRetrier(): JobRetrier {
 
 /** The API's words of a held Retry (the web says its own from the code). */
 const RETRY_HELD_WORDS: Readonly<Record<RetryHeld, string>> = Object.freeze({
-  DISMISSED: 'This message was dismissed: nothing more is done with it.',
-  WAITING: 'This message was sent again; it comes back here if it fails again.',
-  SIGNATURE: "This webhook's signature did not hold: it is never processed. Ask the service to send it again.",
-  FROM_RECORD: 'A failed call is sent again from where it started: open it there.',
+  DISMISSED: saidAlways('This message was dismissed: nothing more is done with it.', 'Questo messaggio è stato chiuso: non si fa altro.'),
+  WAITING: saidAlways('This message was sent again; it comes back here if it fails again.', 'Questo messaggio è stato mandato di nuovo; se fallisce ancora torna qui.'),
+  SIGNATURE: saidAlways("This webhook's signature did not hold: it is never processed. Ask the service to send it again.", 'La firma di questo webhook non era giusta: non si elabora mai. Chiedi al servizio di mandarlo di nuovo.'),
+  FROM_RECORD: saidAlways('A failed call is sent again from where it started: open it there.', 'Una chiamata fallita si rifà da dove è partita: aprila lì.'),
 })
 
 /** POST /integrations/errors/:itemId/retry: the message sent again once (see the file's note). */
@@ -294,11 +294,11 @@ export async function retryError(caller: CommandCaller, itemId: string, input: {
   const { result } = await command(caller, { name: 'integration.retryError', idempotencyKey, input: { itemId, ...input }, record: { type: 'IntegrationErrorItem', id: before.id, expectedVersion: input.version } }, async (tools) => {
     const { tx, now } = tools
     if (before.source === 'OUTBOX' && !job) {
-      if (!(await requeueDeadEvent(tx, before.sourceId, now))) throw new ConflictError('The event is not dead any more: it was sent again meanwhile.')
+      if (!(await requeueDeadEvent(tx, before.sourceId, now))) throw new ConflictError('The event is not dead any more: it was sent again meanwhile.', 'L’evento non è più fermo: nel frattempo è stato mandato di nuovo.')
     } else if (before.source === 'WEBHOOK') {
       const hook = await tx.inboundWebhook.findUnique({ where: { id: before.sourceId }, select: { id: true, accountId: true, provider: true, companyId: true } })
       const moved = hook ? await tx.inboundWebhook.updateMany({ where: { id: before.sourceId, status: 'FAILED' }, data: { status: 'RECEIVED' } }) : { count: 0 }
-      if (!hook || moved.count === 0) throw new ConflictError('The webhook is not failed any more: it was processed or sent again meanwhile.')
+      if (!hook || moved.count === 0) throw new ConflictError('The webhook is not failed any more: it was processed or sent again meanwhile.', 'Il webhook non è più fallito: nel frattempo è stato elaborato o mandato di nuovo.')
       tools.emit({ type: 'integration.inbound_received', subject: hook.id, companyId: hook.companyId, payload: { receiptId: hook.id, accountId: hook.accountId, provider: hook.provider } })
     }
     const row = await tx.integrationErrorItem.update({ where: { id: before.id }, data: { state: 'RETRIED', retriedAt: now, retriedById: context.actorId }, select: ITEM })
@@ -311,8 +311,8 @@ export async function retryError(caller: CommandCaller, itemId: string, input: {
       } catch {
         throw new ApiError('not_ready', 'The background queues cannot be reached right now: nothing was sent again. Try again in a moment.')
       }
-      if (outcome === 'gone') throw new ConflictError('The background job is gone (a failed job is kept 30 days): dismiss the message with a reason.')
-      if (outcome === 'not_failed') throw new ConflictError('The background job is not failed any more: it runs or ran again meanwhile.')
+      if (outcome === 'gone') throw new ConflictError('The background job is gone (a failed job is kept 30 days): dismiss the message with a reason.', 'Il processo in background non c’è più (uno fallito resta 30 giorni): chiudi il messaggio con un motivo.')
+      if (outcome === 'not_failed') throw new ConflictError('The background job is not failed any more: it runs or ran again meanwhile.', 'Il processo in background non è più fallito: nel frattempo è ripartito.')
     }
     return viewOf(row, true)
   })

@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { ApprovalLocale, ApprovalStatus, Words } from '../../approvals-out/kinds'
 import { PROMISE_REASON_CODES, PROMISE_REASON_WORDS, type PromiseReasonCode } from '../promise/rules'
 import { longDay, type ProposalSize, orderWordsOf, productWordsOf, referenceWordsOf, type CustomerLine } from './repromise'
@@ -29,7 +30,7 @@ export const CUSTOMER_ACCEPTED_ACTION = 'planning.promise.customerAccepted'
 export const CUSTOMER_REFUSED_ACTION = 'planning.promise.customerRefused'
 
 /** The generic "Ask for approval" never asks a new date: it is asked only when sales accepts a re-promise. */
-export const ASKED_ONLY_FROM_REPROMISE = 'A new date is asked of the customer when sales accepts a re-promise with "Ask the customer" (Planning › Promise dates).'
+export const ASKED_ONLY_FROM_REPROMISE = saidAlways('A new date is asked of the customer when sales accepts a re-promise with "Ask the customer" (Planning › Promise dates).', 'Una nuova data si chiede al cliente quando le vendite accettano la nuova promessa con «Chiedi al cliente» (Pianificazione › Date promesse).')
 
 /** What a sales order's REPROMISE request is about (kept on its ask's audit row). */
 export interface RepromiseAsked {

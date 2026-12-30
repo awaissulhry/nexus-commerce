@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { convertMinor } from '@nexus/factory-domain/money/currency/convert'
 import { EURO } from '@nexus/factory-domain/money/currency/currencies'
@@ -32,6 +33,6 @@ export async function invoiceRateOf(db: Reader, invoice: { readonly id: string; 
   const typed: DayRate | null =
     kept?.exchangeRate && kept.rateDate ? { base: EURO, quote: invoice.currency, rate: kept.exchangeRate.toString(), rateDate: kept.rateDate.toISOString().slice(0, 10), source: 'MANUAL', how: 'STORED' } : null
   const rate = typed ?? (await dayRate(db, EURO, invoice.currency, day))
-  if (!rate) return { ok: false, code: 'NO_RATE', path: 'exchangeRate', message: `The invoice is in ${invoice.currency}: an Italian invoice also keeps its total in euro at a named rate. ${noRateWords(EURO, invoice.currency, day)}` }
+  if (!rate) return { ok: false, code: 'NO_RATE', path: 'exchangeRate', ...inWords(`The invoice is in ${invoice.currency}: an Italian invoice also keeps its total in euro at a named rate. ${noRateWords(EURO, invoice.currency, day)}`, `La fattura è in ${invoice.currency}: una fattura italiana ha anche il totale in euro, a un cambio indicato, e per quel giorno il cambio non c’è.`) }
   return { ok: true, exchangeRate: rate.rate, rateDate: rate.rateDate, totalEur: convertMinor(invoice.grossTotal, invoice.currency, EURO, rate), words: rateWords(rate) }
 }

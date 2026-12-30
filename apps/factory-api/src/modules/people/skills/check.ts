@@ -376,7 +376,7 @@ export async function lineCheck(caller: CommandCaller, query: { readonly employe
     assertMay(context, PEOPLE_SKILLS_VIEW, employee, 'Employee')
     const today = await siteDay(db, employee.siteId, now)
     const line = isUuid(query.lineId) ? await db.line.findUnique({ where: { id: query.lineId }, select: { id: true, code: true, name: true, companyId: true, siteId: true } }) : null
-    if (!line || line.companyId !== employee.companyId) throw new NotFoundError('Line not found.')
+    if (!line || line.companyId !== employee.companyId) throw new NotFoundError('Production line not found.')
     const operations = await lineOperations(db, line)
     const skills = await skillsAbout(db, employee.companyId, { operationIds: operations.map((operation) => operation.id) })
     const levels = await levelsOf(db, employee.id, skills.map((skill) => skill.id))

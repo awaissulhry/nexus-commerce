@@ -1,5 +1,5 @@
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { weekStart, type Bucket } from '@nexus/factory-domain/planning/settings/buckets'
@@ -94,8 +94,8 @@ export async function subcontractorCapacity(caller: CommandCaller, query: { read
 /** GET /planning/capacity/subcontractors/cell. */
 export async function subcontractorCell(caller: CommandCaller, query: { readonly siteId: string; readonly partyId: string; readonly workCentreKind?: string | undefined; readonly from: BusinessDate; readonly to: BusinessDate }) {
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-07: mixes customers
-  if (query.to < query.from) throw new ValidationError('The days end before they start.', [{ path: 'querystring/to', message: 'Give a last day on or after the first.' }])
-  if (daysFrom(query.from, query.to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', message: `At most ${CAPACITY_MAX_DAYS} days from the first.` }])
+  if (query.to < query.from) throw new ValidationError('The days end before they start.', [{ path: 'querystring/to', ...inWords('Give a last day on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') }], 'I giorni finiscono prima di iniziare.')
+  if (daysFrom(query.from, query.to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', ...inWords(`At most ${CAPACITY_MAX_DAYS} days from the first.`, `Al massimo ${CAPACITY_MAX_DAYS} giorni dal primo.`) }], `La capacità si legge per al massimo ${CAPACITY_MAX_DAYS} giorni.`)
   const today = businessDate(serverClock.now(), site.timezone)
   return caller.withClient(async (db) => {
     const bucket: Bucket = { key: 'cell', kind: 'DAY', from: query.from, to: query.to }

@@ -1,6 +1,6 @@
 import { countryOf } from '../../compliance/gates/facts'
 import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -137,15 +137,15 @@ export async function calculatePromise(caller: CommandCaller, body: CalculateBod
   const twice = body.sizes.flatMap((entry, index) => {
     const repeated = seen.has(entry.size)
     seen.add(entry.size)
-    return repeated ? [{ path: `body/sizes/${index}/size`, message: `Size ${sizeShown(entry.size)} is named twice.` }] : []
+    return repeated ? [{ path: `body/sizes/${index}/size`, ...inWords(`Size ${sizeShown(entry.size)} is named twice.`, `La taglia ${sizeShown(entry.size)} c’è due volte.`) }] : []
   })
-  if (twice.length > 0) throw new ValidationError('Each size once.', twice)
+  if (twice.length > 0) throw new ValidationError('Each size once.', twice, 'Ogni taglia una volta sola.')
   return caller.withClient(async (db) => {
     const site = await promiseSite(caller, body.siteId, PLANNING_PROMISE_VIEW, db)
     // B-PR-10: another customer's private-label style is not known here (the engine's words for an unknown style).
     const brand = isUuid(body.styleId) ? await db.style.findUnique({ where: { id: body.styleId }, select: { brandPartyId: true } }) : null
     if (brand && !can(actorOf(officeContextOf(caller)), PLANNING_PROMISE_VIEW, { companyId: site.companyId, siteId: site.id, partyId: brand.brandPartyId })) {
-      throw new ValidationError('The style is not known.', [{ path: 'body/styleId', message: 'Name a style.' }])
+      throw new ValidationError('The style is not known.', [{ path: 'body/styleId', ...inWords('Name a style.', 'Scegli un modello.') }], 'Questo modello non c’è.')
     }
     const { where, view } = await whereOf(db, site, serverClock.now(), body.country ?? null)
     const optionValueIds = await askedOptions(db, body.styleId, body.optionValueIds) // B-W2b-365
@@ -191,7 +191,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
         lines: { select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, measurementProfileId: true, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } }, style: { select: { baseSize: true, sizes: true } } }, orderBy: { seq: 'asc' } },
       },
     })
-    if (!version) throw new NotFoundError(`Version ${revision} of the quote not found.`)
+    if (!version) throw new NotFoundError(`Version ${revision} of the quote not found.`, `La versione ${revision} dell’offerta non si trova.`)
     const { where, view } = await whereOf(db, site, serverClock.now(), countryOf(version.shipTo) ?? countryOf(version.billTo))
     const wanted = query.wantedDate ?? (version.promiseDate ? version.promiseDate.toISOString().slice(0, 10) : null)
     const asks: PromiseAsk[] = []
@@ -199,7 +199,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
     const options = await quoteLineOptionsOf(db, version.lines.map((line) => line.id)) // B-W2b-365
     for (const line of version.lines) {
       if (line.kind === 'FEE') {
-        skipped.push({ lineId: line.id, seq: line.seq, why: 'A fee is not made.' })
+        skipped.push({ lineId: line.id, seq: line.seq, why: said('A fee is not made.', 'Un costo fisso non si produce.') })
         continue
       }
       if (line.kind === 'MADE_TO_MEASURE') {
@@ -212,7 +212,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
       const order = line.style.sizes
       const sizes = [...line.sizes].filter((size) => size.quantity > 0).sort((a, b) => order.indexOf(a.size) - order.indexOf(b.size))
       if (sizes.length === 0) {
-        skipped.push({ lineId: line.id, seq: line.seq, why: 'The line has no pieces.' })
+        skipped.push({ lineId: line.id, seq: line.seq, why: said('The line has no pieces.', 'La riga non ha pezzi.') })
         continue
       }
       asks.push({ key: line.id, styleId: line.styleId, colourwayId: line.colourwayId, revisionId: line.styleRevisionId, sizes, wantedDate: wanted, optionValueIds: options.get(line.id) ?? [] })

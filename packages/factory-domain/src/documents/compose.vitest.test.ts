@@ -473,11 +473,11 @@ describe('the packing list (B-W1-46, LOG-039)', () => {
   })
 
   it('refuses a packing list without its parcels or a line without its parcel; the weight may wait', () => {
-    expect(documentProblems(packingList({ packing: null }))).toEqual([{ path: 'document/packing', message: 'A packing list says how many parcels there are.' }])
+    expect(documentProblems(packingList({ packing: null }))).toEqual([{ path: 'document/packing', message: 'A packing list says how many parcels there are.', words: { en: 'A packing list says how many parcels there are.', it: 'Una distinta di imballo dice quanti sono i colli.' } }])
     const lines = [{ code: 'JKT-01', description: 'Giacca', quantity: '1', uom: 'PCS' }]
     expect(documentProblems(packingList({ lines, packing: { packages: 0 } }))).toEqual([
-      { path: 'document/packing/packages', message: 'Give the number of parcels (at least 1).' },
-      { path: 'document/lines/0/parcel', message: 'Say which parcel the line is packed in.' },
+      { path: 'document/packing/packages', message: 'Give the number of parcels (at least 1).', words: { en: 'Give the number of parcels (at least 1).', it: 'Scrivi il numero dei colli (almeno 1).' } },
+      { path: 'document/lines/0/parcel', message: 'Say which parcel the line is packed in.', words: { en: 'Say which parcel the line is packed in.', it: 'Scegli in quale collo è la riga.' } },
     ])
     expect(composeDocument(packingList({ packing: { packages: 2, grossWeightKg: null } })).facts.map((fact) => fact.label)).toEqual(['Ns. ordine', 'Numero colli'])
   })
@@ -500,7 +500,7 @@ describe('composition', () => {
   it('marks a sample with its banner, and refuses an unknown type or language', () => {
     expect(composeDocument(ddt({ sample: true })).banner).toBe('ESEMPIO - documento non valido')
     expect(composeDocument(ddt({ language: 'en', sample: true })).banner).toBe('SAMPLE - not a valid document')
-    expect(documentProblems({ ...ddt(), type: 'RECEIPT' as never })).toEqual([{ path: 'document/type', message: 'Unknown document type.' }])
+    expect(documentProblems({ ...ddt(), type: 'RECEIPT' as never })).toEqual([{ path: 'document/type', message: 'Unknown document type.', words: { en: 'Unknown document type.', it: 'Questo tipo di documento non c’è.' } }])
     expect(documentProblems({ ...ddt(), language: 'de' as never })[0]?.path).toBe('document/language')
   })
 })

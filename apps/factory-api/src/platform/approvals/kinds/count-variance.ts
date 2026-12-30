@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { ApprovalField, PreviewChange } from '@nexus/factory-domain/approvals/rules'
-import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits, isMinorUnits } from '@nexus/factory-domain/core/money'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { differenceOf, differencePercent, differs, type LineFacts } from '@nexus/factory-domain/inventory/counts/rules'
@@ -31,7 +31,7 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  *   no         back to COUNTING with the reason (a recount): the place blocked again for a count of a place
  */
 
-const HELD_NOT_SUBMITTED = (number: string, status: string) => `Count ${number} is ${status}: its differences are asked a yes once it is submitted.`
+const HELD_NOT_SUBMITTED = (number: string, status: string) => said(`Count ${number} is ${status}: its differences are asked a yes once it is submitted.`, `La conta ${number} non è ancora consegnata: il sì per le sue differenze si chiede dopo.`)
 
 class CountVarianceRefusal extends InvalidStateError {
   override name = 'CountVarianceRefusal'

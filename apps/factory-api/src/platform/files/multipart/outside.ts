@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { requireContext } from '../../../core/context'
 import { readFactoryVariables } from '../../../env'
 import { systemCallerOf, tenantOf } from '../files'
@@ -37,10 +37,10 @@ const CLOSED_WORDS = {
 
 /** What the office reads of it: the reason, because the office can change it. */
 const CLOSED_FOR_THE_OFFICE = {
-  SCANNER: 'Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.',
-  LIST: 'Uploads from outside are closed for now: the list of viruses of the scanner is old, and it has not fetched a new one. The customer sends the file to their contact.',
-  OWNER: 'Uploads from outside are closed: the Owner allows them on the page Settings. The customer sends the file to their contact.',
-  SPACE: 'Uploads from outside are closed for now: the disk of the server is nearly full. The customer sends the file to their contact.',
+  SCANNER: saidAlways('Uploads from outside are closed for now: the virus scanner is not running here yet. The customer sends the file to their contact.', 'Per adesso da fuori non si caricano file: qui il controllo dei virus non è ancora acceso. Il cliente manda il file al suo contatto.'),
+  LIST: saidAlways('Uploads from outside are closed for now: the list of viruses of the scanner is old, and it has not fetched a new one. The customer sends the file to their contact.', 'Per adesso da fuori non si caricano file: l’elenco dei virus è vecchio e non è arrivato quello nuovo. Il cliente manda il file al suo contatto.'),
+  OWNER: saidAlways('Uploads from outside are closed: the Owner allows them on the page Settings. The customer sends the file to their contact.', 'Da fuori non si caricano file: il titolare li permette nella pagina Impostazioni. Il cliente manda il file al suo contatto.'),
+  SPACE: saidAlways('Uploads from outside are closed for now: the disk of the server is nearly full. The customer sends the file to their contact.', 'Per adesso da fuori non si caricano file: il disco del server è quasi pieno. Il cliente manda il file al suo contatto.'),
 } as const
 
 /** Glitch hunt C5–C8: the issue a refused upload carries, so a screen says the gate in its own words (not "no connection"). */

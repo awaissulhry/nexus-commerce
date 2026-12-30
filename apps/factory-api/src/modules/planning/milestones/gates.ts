@@ -1,5 +1,5 @@
 import { localInstant } from '@nexus/factory-domain/calendars/dates'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -92,7 +92,7 @@ async function roundForOrder(db: Reader, order: OrderRow, roundId: string): Prom
   const round = await db.sampleRound.findUnique({ where: { id: roundId }, select: ROUND_COLUMNS })
   const styles = round ? await db.salesOrderLine.count({ where: { takenOut: false, orderId: order.id, styleId: round.styleId } }) : 0
   if (!round || round.companyId !== order.companyId || (round.partyId !== null && round.partyId !== order.partyId) || styles === 0 || round.stage === 'CANCELLED') {
-    throw new GateRefusedError({ code: 'ROUND_NOT_OF_ORDER', message: `That sample round is not one of order ${order.number}'s styles for its customer (or internal), or it was cancelled.` }, [{ path: 'body/sampleRoundId', message: 'Pick a round of the order.' }])
+    throw new GateRefusedError({ code: 'ROUND_NOT_OF_ORDER', ...inWords(`That sample round is not one of order ${order.number}'s styles for its customer (or internal), or it was cancelled.`, `Questo giro di campioni non è dei modelli dell’ordine ${order.number}, per il suo cliente o per noi, oppure è annullato.`) }, [{ path: 'body/sampleRoundId', ...inWords('Pick a round of the order.', 'Scegli un giro dell’ordine.') }])
   }
   return round
 }
@@ -100,7 +100,7 @@ async function roundForOrder(db: Reader, order: OrderRow, roundId: string): Prom
 async function ownerAllowed(db: Reader, tenantId: string, actorId: string, ownerId: string | null, order: OrderScope, now: Date): Promise<void> {
   if (ownerId === null || ownerId === actorId) return
   if (!(await mayOwn(db, tenantId, ownerId, order, now, PLANNING_MILESTONES_MANAGE))) {
-    throw new GateRefusedError({ code: 'OWNER_NOT_ALLOWED', message: "The gate's planner must be an active person who may keep this order's gates." }, [{ path: 'body/ownerId', message: 'Pick a planner of this order.' }])
+    throw new GateRefusedError({ code: 'OWNER_NOT_ALLOWED', ...inWords("The gate's planner must be an active person who may keep this order's gates.", 'Il pianificatore del gate è una persona attiva che può gestire i gate di quest’ordine.') }, [{ path: 'body/ownerId', ...inWords('Pick a planner of this order.', 'Scegli un pianificatore di quest’ordine.') }])
   }
 }
 
@@ -147,7 +147,7 @@ export async function addGate(
   idempotencyKey?: string,
 ): Promise<{ gate: GateView }> {
   const { context, actor, order } = await officeOrder(caller, body.salesOrderId)
-  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, "Your role does not keep the gates of this order's company or customer.")
+  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, said("Your role does not keep the gates of this order's company or customer.", 'Il tuo ruolo non gestisce i gate della società o del cliente di quest’ordine.'))
   refuse(orderClosedRefusal({ number: order.number, orderStatus: order.status }))
   const label = labelOf(body.label)
   const now = serverClock.now()
@@ -195,7 +195,7 @@ export async function editGate(
   idempotencyKey?: string,
 ): Promise<{ gate: GateView }> {
   const { context, actor, gate, order } = await officeGate(caller, gateId)
-  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, "Your role does not keep the gates of this order's company or customer.")
+  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, said("Your role does not keep the gates of this order's company or customer.", 'Il tuo ruolo non gestisce i gate della società o del cliente di quest’ordine.'))
   const now = serverClock.now()
   const facts = await caller.withClient((db) => gateFacts(db, gate, order))
   refuse(editRefusal(facts))
@@ -237,7 +237,7 @@ export async function editGate(
 /** POST /planning/milestones/gates/:gateId/remove */
 export async function removeGate(caller: CommandCaller, gateId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ removed: string }> {
   const { actor, gate, order } = await officeGate(caller, gateId)
-  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, "Your role does not keep the gates of this order's company or customer.")
+  requireOn(actor, PLANNING_MILESTONES_MANAGE, order, said("Your role does not keep the gates of this order's company or customer.", 'Il tuo ruolo non gestisce i gate della società o del cliente di quest’ordine.'))
   refuse(removeRefusal(await caller.withClient((db) => gateFacts(db, gate, order))))
   await command(caller, { name: 'planning.milestones.removeGate', idempotencyKey, input: { gateId, ...body }, record: { type: 'OrderGate', id: gateId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
@@ -260,7 +260,7 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const ids = body.gates.map((entry) => entry.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A gate is named twice.', [{ path: 'body/gates', message: 'Name each gate once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A gate is named twice.', [{ path: 'body/gates', ...inWords('Name each gate once.', 'Ogni gate una volta sola.') }], 'Un gate c’è due volte.')
   // The day of each gate is the day at its order's company.
   const days = await caller.withClient((db) => groupToday(db, serverClock.now()))
   const dayOf = (order: OrderRow): BusinessDate => body.on ?? days.of(order.companyId)
@@ -273,8 +273,8 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
     for (const [index, entry] of body.gates.entries()) {
       const row = found.get(entry.id)
       if (!row || !mayOn(actor, 'planning.view', row.order)) throw new NotFoundError('Gate not found.')
-      if (!mayOn(actor, PLANNING_MILESTONES_MANAGE, row.order)) throw new ForbiddenError("Your role does not keep the gates of this order's company or customer.")
-      if (row.gate.version !== entry.version) throw new ConflictError(`The gate of order ${row.order.number} changed since you read it (now version ${row.gate.version}): read it again.`)
+      if (!mayOn(actor, PLANNING_MILESTONES_MANAGE, row.order)) throw new ForbiddenError("Your role does not keep the gates of this order's company or customer.", 'Il tuo ruolo non gestisce i gate della società o del cliente di quest’ordine.')
+      if (row.gate.version !== entry.version) throw new ConflictError(`The gate of order ${row.order.number} changed since you read it (now version ${row.gate.version}): read it again.`, `Il gate dell’ordine ${row.order.number} è cambiato dopo che l’hai letto (ora versione ${row.gate.version}): ricarica la pagina.`)
       // B-PR-38: a gate waiting for a customer's own round is passed by the customer's answer (or Decide for the customer), never by hand.
       const refusal = handPassRefusal(await gateFacts(db, row.gate, row.order), dayOf(row.order), days.of(row.order.companyId))
       if (refusal) {
@@ -295,7 +295,7 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
       const on = dayOf(order)
       const passedAt = passedInstant(on, days.of(order.companyId), tools.now, days.zone(order.companyId))
       const { count } = await tx.orderGate.updateMany({ where: { id: gate.id, version: entry.version }, data: { passedAt, passedById: context.actorId, version: entry.version + 1, updatedAt: tools.now } })
-      if (count !== 1) throw new ConflictError(`The gate of order ${order.number} changed meanwhile: read it again.`)
+      if (count !== 1) throw new ConflictError(`The gate of order ${order.number} changed meanwhile: read it again.`, `Il gate dell’ordine ${order.number} è cambiato nel frattempo: ricarica la pagina.`)
       tools.audit({ action: 'planning.milestones.passGate', recordType: 'OrderGate', recordId: gate.id, companyId: order.companyId, before: { passedAt: null }, after: { passedAt: toUtcIso(passedAt), passedById: context.actorId, passedOn: on } })
       emitGateChange(tools, order, { id: gate.id, kind: gate.kind, passed: true, startedBefore: gate.overriddenAt !== null }, 'PASSED', 'OFFICE')
       passed.push({ id: gate.id, version: entry.version + 1 })
@@ -308,9 +308,9 @@ export async function passGates(caller: CommandCaller, body: { readonly gates: r
 /** POST /planning/milestones/gates/:gateId/start-before: the order's work may start before this gate, with a reason. */
 export async function startBefore(caller: CommandCaller, gateId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ gate: GateView }> {
   const { context, actor, gate, order } = await officeGate(caller, gateId)
-  requireOn(actor, PLANNING_MILESTONES_OVERRIDE, order, "Starting before a gate is for a role that may let this order's work start early (a production manager).")
+  requireOn(actor, PLANNING_MILESTONES_OVERRIDE, order, said("Starting before a gate is for a role that may let this order's work start early (a production manager).", 'Partire prima di un gate è di chi può far iniziare presto il lavoro di quest’ordine (un responsabile di produzione).'))
   const reason = reasonOf(body.reason)
-  if (reason === null) throw new ValidationError(`Say why the work starts before the gate (${GATE_LIMITS.reasonMin} to ${GATE_LIMITS.reason} characters).`, [{ path: 'body/reason', message: 'Say why it starts before the gate.' }])
+  if (reason === null) throw new ValidationError(`Say why the work starts before the gate (${GATE_LIMITS.reasonMin} to ${GATE_LIMITS.reason} characters).`, [{ path: 'body/reason', ...inWords('Say why it starts before the gate.', 'Scrivi perché parte prima del gate.') }], `Scrivi perché il lavoro parte prima del gate (da ${GATE_LIMITS.reasonMin} a ${GATE_LIMITS.reason} caratteri).`)
   refuse(startBeforeRefusal(await caller.withClient((db) => gateFacts(db, gate, order)), context.actorId))
   await command(caller, { name: 'planning.milestones.startBefore', idempotencyKey, input: { gateId, ...body }, record: { type: 'OrderGate', id: gateId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools

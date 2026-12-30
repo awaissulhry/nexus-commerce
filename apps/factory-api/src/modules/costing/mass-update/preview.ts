@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { costingCurrency } from '@nexus/factory-domain/costing/inputs'
@@ -100,9 +100,9 @@ export async function previewOf(db: Reader, actor: Actor, changes: readonly Mass
   const rows = await db.item.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, name: true, companyId: true, kind: true, status: true, baseUom: true, currency: true, standardCost: true, version: true } })
   const issues = changes.flatMap((change, index) => {
     const row = rows.find((entry) => entry.id === change.itemId)
-    if (!row || !can(actor, COSTING_VIEW, { companyId: row.companyId })) return [{ path: `body/changes/${index}/itemId`, message: 'No such material.' }]
-    if (row.kind === 'FINISHED') return [{ path: `body/changes/${index}/itemId`, message: `${row.code} is a finished garment, not a material.` }]
-    if (row.status !== 'ACTIVE') return [{ path: `body/changes/${index}/itemId`, message: `${row.code} is archived.` }]
+    if (!row || !can(actor, COSTING_VIEW, { companyId: row.companyId })) return [{ path: `body/changes/${index}/itemId`, ...inWords('No such material.', 'Questo materiale non c’è.') }]
+    if (row.kind === 'FINISHED') return [{ path: `body/changes/${index}/itemId`, ...inWords(`${row.code} is a finished garment, not a material.`, `${row.code} è un capo finito, non un materiale.`) }]
+    if (row.status !== 'ACTIVE') return [{ path: `body/changes/${index}/itemId`, ...inWords(`${row.code} is archived.`, `${row.code} è archiviato.`) }]
     return []
   })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)

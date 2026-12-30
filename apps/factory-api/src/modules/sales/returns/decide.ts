@@ -202,7 +202,7 @@ async function planDecisions(db: Reader, actor: Actor, rma: Pick<RmaRow, 'id' | 
   for (const [index, entry] of body.lines.entries()) {
     const at = `body/lines/${index}`
     const line = byId.get(entry.lineId)
-    if (!line) throw new ValidationError('Not a line of this return.', [{ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') }])
+    if (!line) throw new ValidationError('Not a line of this return.', [{ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') }])
     const facts = sold.get(lineKeyOf(line))
     const problems: Issue[] = []
     if (seen.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })

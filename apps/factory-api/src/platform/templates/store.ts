@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { databaseTemplateRefusal, TEMPLATE_REFUSAL_WORDS, type TemplateRefusal } from '@nexus/factory-domain/templates/refusals'
@@ -23,7 +23,7 @@ export function officeOf(caller: Pick<CommandCaller, 'factoryContext'>): OfficeC
 export const mayOver = (actor: Actor, permission: Permission, companyId: string | null): boolean =>
   companyId === null ? grantsFor(actor, permission).some((grant) => grant.companies === 'all') : can(actor, permission, { companyId })
 
-export const refused = (code: TemplateRefusal, message: string = TEMPLATE_REFUSAL_WORDS[code]): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: TemplateRefusal, message: string = TEMPLATE_REFUSAL_WORDS[code], it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 export function refuseProblems(problems: readonly Issue[], message: string): void {
   if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems)

@@ -247,7 +247,7 @@ export function endDecision(roll: RollFacts, end: boolean): RollDecision {
   const blocked = notInStock(roll)
   if (blocked) return { ok: false, refusal: blocked }
   if (roll.state === 'FULL') return refuse('NOT_A_PART_ROLL', `Roll ${roll.code} is untouched: only a roll that was cut from is an end of roll.`, `Il rotolo ${roll.code} è intero: è una fine di rotolo solo quello da cui si è tagliato.`)
-  if ((roll.state === 'END') === end) return refuse('NOTHING_CHANGES', end ? said(`Roll ${roll.code} is an end of roll already.`, `Il rotolo ${roll.code} è già una fine di rotolo.`) : said(`Roll ${roll.code} is not an end of roll.`, `Il rotolo ${roll.code} non è una fine di rotolo.`))
+  if ((roll.state === 'END') === end) return end ? refuse('NOTHING_CHANGES', `Roll ${roll.code} is an end of roll already.`, `Il rotolo ${roll.code} è già una fine di rotolo.`) : refuse('NOTHING_CHANGES', `Roll ${roll.code} is not an end of roll.`, `Il rotolo ${roll.code} non è una fine di rotolo.`)
   return { ok: true, quantity: q4(ZERO), after: { lengthLeft: q4(new Dec(roll.lengthLeft)), state: end ? 'END' : 'PARTIAL', locationId: roll.locationId } }
 }
 

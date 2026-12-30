@@ -123,7 +123,7 @@ export async function chains(caller: CommandCaller) {
 /** The line as the reader may read it, or not found. */
 async function knownLine(db: Reader, context: ChainContext, right: Permission, actor: Actor, lineId: string) {
   const line = isUuid(lineId) ? await db.line.findUnique({ where: { id: lineId }, select: { id: true, code: true, name: true, siteId: true, companyId: true } }) : null
-  if (!line || (context.audience === 'floor' && line.siteId !== context.siteId) || !can(actor, right, { companyId: line.companyId, siteId: line.siteId })) throw new NotFoundError('Line not found.')
+  if (!line || (context.audience === 'floor' && line.siteId !== context.siteId) || !can(actor, right, { companyId: line.companyId, siteId: line.siteId })) throw new NotFoundError('Production line not found.')
   return line
 }
 
@@ -270,7 +270,7 @@ export async function chainBehalfOf(caller: CommandCaller, lineId: string) {
   const actor = actorOf(context)
   return systemView(caller).withClient(async (db) => {
     const line = isUuid(lineId) ? await db.line.findUnique({ where: { id: lineId }, select: { id: true, siteId: true, companyId: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.')
+    if (!line) throw new NotFoundError('Production line not found.')
     if (!can(actor, PRODUCTION_SCAN_BEHALF, { companyId: line.companyId, siteId: line.siteId })) throw new ForbiddenError(BEHALF_HERE)
     const subject = await scanSubjectFor(db, line.siteId)
     if (subject === 'STATION') {

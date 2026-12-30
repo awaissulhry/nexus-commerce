@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { chosenTotal, optionCosts } from '@nexus/factory-domain/costing/option-cost/rules'
 import type { CommandTx } from '../../../core/command'
@@ -42,7 +42,7 @@ export async function lineOptionsCost(
   const valueIds = [...new Set(input.valueIds)]
   const unknown = (message: string): LineOptionsCost => ({ bySize: new Map(input.sizes.map((size) => [size, null])), snapshot: { valueIds, values: [], complete: false, missing: [message] } })
   const style = await db.style.findUnique({ where: { id: input.styleId }, select: STYLE_COLUMNS })
-  if (!style) return unknown('The style could not be read: the options are not costed.')
+  if (!style) return unknown(said('The style could not be read: the options are not costed.', 'Il modello non si è potuto leggere: le opzioni non hanno un costo.'))
   try {
     const revision = await findRevision(db, style.id, input.revisionId)
     const { garment } = await loadGarment(db, style, revision, { id: input.companyId, currency: input.currency }, input.on, { colourwayId: input.colourwayId }, valueIds)

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { ExceptionCondition, ExceptionKind } from './detect'
 
 /**
@@ -64,24 +64,24 @@ export const isSnoozed = (row: { readonly snoozedAt: Date | null; readonly snooz
 
 /** Why an exception cannot be acknowledged now (a 409), or null. */
 export function acknowledgeProblem(row: { readonly status: ExceptionStatus }): string | null {
-  if (row.status === 'RESOLVED') return 'The exception is resolved already.'
-  if (row.status === 'ACKNOWLEDGED') return 'The exception is acknowledged already.'
+  if (row.status === 'RESOLVED') return said('The exception is resolved already.', 'L’eccezione è già risolta.')
+  if (row.status === 'ACKNOWLEDGED') return said('The exception is acknowledged already.', 'L’eccezione è già presa in carico.')
   return null
 }
 
 /** Why an exception cannot be snoozed until then (a 409 or 400), or null. */
 export function snoozeProblems(row: { readonly status: ExceptionStatus }, until: Date | null, now: Date): { conflict: string | null; issues: Issue[] } {
-  if (row.status === 'RESOLVED') return { conflict: 'A resolved exception is not snoozed.', issues: [] }
-  if (until !== null && until.getTime() <= now.getTime()) return { conflict: null, issues: [{ path: 'body/until', message: 'Snooze until a later moment, or until the next run.' }] }
+  if (row.status === 'RESOLVED') return { conflict: said('A resolved exception is not snoozed.', 'Un’eccezione risolta non si rimanda.'), issues: [] }
+  if (until !== null && until.getTime() <= now.getTime()) return { conflict: null, issues: [{ path: 'body/until', ...inWords('Snooze until a later moment, or until the next run.', 'Rimanda a più tardi, o fino alla prossima pianificazione.') }] }
   return { conflict: null, issues: [] }
 }
 
 /** Why an exception cannot be resolved with this note, or null. */
 export function resolveProblems(row: { readonly status: ExceptionStatus }, note: string | null | undefined): { conflict: string | null; issues: Issue[] } {
-  if (row.status === 'RESOLVED') return { conflict: 'The exception is resolved already.', issues: [] }
+  if (row.status === 'RESOLVED') return { conflict: said('The exception is resolved already.', 'L’eccezione è già risolta.'), issues: [] }
   const text = note?.trim() ?? ''
-  if (text.length < RESOLVE_NOTE.min) return { conflict: null, issues: [{ path: 'body/note', message: 'Say in a few words how it was handled.' }] }
-  if (text.length > RESOLVE_NOTE.max) return { conflict: null, issues: [{ path: 'body/note', message: `At most ${RESOLVE_NOTE.max} characters.` }] }
+  if (text.length < RESOLVE_NOTE.min) return { conflict: null, issues: [{ path: 'body/note', ...inWords('Say in a few words how it was handled.', 'Scrivi in poche parole come è stata risolta.') }] }
+  if (text.length > RESOLVE_NOTE.max) return { conflict: null, issues: [{ path: 'body/note', ...inWords(`At most ${RESOLVE_NOTE.max} characters.`, `Al massimo ${RESOLVE_NOTE.max} caratteri.`) }] }
   return { conflict: null, issues: [] }
 }
 

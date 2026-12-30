@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 import type { Decimal } from 'decimal.js'
 import type { BusinessDate } from '../core/time'
 import type { BomLineData } from '../product/bom/rules'
@@ -444,16 +445,16 @@ export function planRequirements(input: PlanInput): PlanResult {
     const label = line.sample ? `Sample work order ${line.orderNumber}` : `${line.orderNumber} line ${line.lineSeq}`
     const revision = line.revisionId ? revisions.get(line.revisionId) : undefined
     if (!revision) {
-      warn({ code: 'NO_RELEASED_BOM', message: `${label} is not planned: its style has no released BOM.`, orderId: line.orderId, orderLineId: line.orderLineId })
+      warn({ code: 'NO_RELEASED_BOM', ...inWords(`${label} is not planned: its style has no released BOM.`, `${label} non è pianificata: il suo modello non ha una distinta rilasciata.`), orderId: line.orderId, orderLineId: line.orderLineId })
       continue
     }
     const sizes = line.sizes.filter((row) => row.pieces > 0)
     if (sizes.length === 0) {
-      warn({ code: 'NO_SIZE', message: `${label} is not planned: it has no size to make (a made-to-measure unit needs its base size).`, orderId: line.orderId, orderLineId: line.orderLineId })
+      warn({ code: 'NO_SIZE', ...inWords(`${label} is not planned: it has no size to make (a made-to-measure unit needs its base size).`, `${label} non è pianificata: non ha una taglia da fare (un capo su misura ha bisogno della taglia base).`), orderId: line.orderId, orderLineId: line.orderLineId })
       continue
     }
     if (!line.sample) planned++ // B-W2b-GB29 (G222): `orderLines` counts order lines only
-    if (line.dueDate === null) warn({ code: 'NO_DATE', message: `${label} has no date: its material is planned as needed today.`, orderId: line.orderId, orderLineId: line.orderLineId })
+    if (line.dueDate === null) warn({ code: 'NO_DATE', ...inWords(`${label} has no date: its material is planned as needed today.`, `${label} non ha una data: il suo materiale si pianifica come se servisse oggi.`), orderId: line.orderId, orderLineId: line.orderLineId })
     for (const bomLine of revision.lines) bomLineSupplier.set(bomLine.id, bomLine.supplierId)
     // B-W2b-293: the sub-assemblies' lines name their supplier too.
     for (const [lineId, supplierId] of input.lineSuppliers ?? []) if (!bomLineSupplier.has(lineId)) bomLineSupplier.set(lineId, supplierId)
@@ -463,13 +464,13 @@ export function planRequirements(input: PlanInput): PlanResult {
         const units = unitsOf(bomLine.itemId)
         const code = items.get(bomLine.itemId)?.code ?? 'a material'
         if (colourIn(bomLine, line.colourwayId) === undefined) {
-          warn({ code: 'COLOURWAY_NOT_IN_BOM', message: `${label}: BOM line ${bomLine.seq} (${code}) names no colour for this colourway; it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId })
+          warn({ code: 'COLOURWAY_NOT_IN_BOM', ...inWords(`${label}: BOM line ${bomLine.seq} (${code}) names no colour for this colourway; it is not planned.`, `${label}: la riga ${bomLine.seq} della distinta (${code}) non ha un colore per questa variante; non è pianificata.`), orderLineId: line.orderLineId, itemId: bomLine.itemId })
         } else if (input.uncounted?.has(bomLine.itemId)) {
           continue // no order is short of it; only a colour nobody chose is still said
         } else if (netQuantity(bomLine, row.size) === null) {
-          warn({ code: 'SIZE_NOT_IN_BOM', message: `${label}: size ${sizeShown(row.size)} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
+          warn({ code: 'SIZE_NOT_IN_BOM', ...inWords(`${label}: size ${sizeShown(row.size)} has no quantity on BOM line ${bomLine.seq} (${code}); it is not planned.`, `${label}: la taglia ${sizeShown(row.size)} non ha una quantità sulla riga ${bomLine.seq} della distinta (${code}); non è pianificata.`), orderLineId: line.orderLineId, itemId: bomLine.itemId, size: row.size })
         } else if (!units || baseFactor(bomLine.uom, units) === null) {
-          warn({ code: 'UNCONVERTIBLE_UNIT', message: `${label}: BOM line ${bomLine.seq} (${code}) is in a unit its material does not convert; it is not planned.`, orderLineId: line.orderLineId, itemId: bomLine.itemId })
+          warn({ code: 'UNCONVERTIBLE_UNIT', ...inWords(`${label}: BOM line ${bomLine.seq} (${code}) is in a unit its material does not convert; it is not planned.`, `${label}: la riga ${bomLine.seq} della distinta (${code}) è in un’unità che il suo materiale non conosce; non è pianificata.`), orderLineId: line.orderLineId, itemId: bomLine.itemId })
         }
       }
       // B-W2b-293: the multi-level explosion when the run gives it, else W1's one level.
@@ -689,7 +690,7 @@ export function planRequirements(input: PlanInput): PlanResult {
     const named = [...material.suppliers].filter((supplier): supplier is string => supplier !== null)
     let supplierId: string | null = named.length === 1 && !material.suppliers.has(null) ? named[0]! : (item.defaultSupplierId ?? named[0] ?? null)
     if (new Set(named).size > 1) {
-      warn({ code: 'SEVERAL_SUPPLIERS', message: `${item.code}: the BOM lines name different suppliers; the plan suggests the material's default.`, itemId: item.id })
+      warn({ code: 'SEVERAL_SUPPLIERS', ...inWords(`${item.code}: the BOM lines name different suppliers; the plan suggests the material's default.`, `${item.code}: le righe della distinta hanno fornitori diversi; il piano propone quello predefinito del materiale.`), itemId: item.id })
       supplierId = item.defaultSupplierId ?? null
     }
     let action: RequirementAction = item.sourcing === 'MAKE' || (item.sourcing === 'MAKE_OR_BUY' && supplierId === null) ? 'MAKE' : 'BUY'

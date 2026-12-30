@@ -15,7 +15,7 @@ import {
   type PreviewChange,
   type PreviewFact,
 } from '@nexus/factory-domain/approvals/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -124,7 +124,7 @@ export async function askApproval(tools: CommandTools, input: AskInput): Promise
   if (subject.held && input.evenIfHeld !== true) throw new DomainError('conflict', subject.held, [{ path: 'recordId', message: subject.held }])
   if ((await pendingOf(tx, kind.kind, kind.recordType, input.recordId)).length > 0) throw new DomainError('conflict', APPROVAL_REFUSALS.PENDING_EXISTS, [{ path: 'recordId', message: APPROVAL_REFUSALS.PENDING_EXISTS }])
   const note = input.note?.trim() ? input.note.trim() : null
-  if (note !== null && note.length > APPROVAL_LIMITS.note) throw new ValidationError('The note is at most 4000 characters.', [{ path: 'body/note', message: 'At most 4000 characters.' }])
+  if (note !== null && note.length > APPROVAL_LIMITS.note) throw new ValidationError('The note is at most 4000 characters.', [{ path: 'body/note', ...inWords('At most 4000 characters.', 'Al massimo 4000 caratteri.') }], 'La nota ha al massimo 4000 caratteri.')
 
   const worker = 'workerId' in input.requester ? await tx.worker.findUnique({ where: { id: input.requester.workerId }, select: { siteId: true, userId: true, companyId: true } }) : null
   if ('workerId' in input.requester && (!worker || worker.siteId !== input.requester.siteId)) throw new NotFoundError('The floor worker who asks is not a worker of this site.')

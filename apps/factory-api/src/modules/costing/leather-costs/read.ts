@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { optionCosts, type OptionCost } from '@nexus/factory-domain/costing/option-cost/rules'
 import { COMPONENT_REFUSAL_WORDS } from '@nexus/factory-domain/costing/sheet-components/rules'
@@ -33,7 +33,7 @@ import { companyDay } from '../../../core/zones'
  * the page works in.
  */
 
-export const NO_COST_GRAIN_WORDS = 'The cost of each leather is a cost: it needs the cost right.'
+export const NO_COST_GRAIN_WORDS = saidAlways('The cost of each leather is a cost: it needs the cost right.', 'Il costo di ogni pelle è un costo: ti serve il permesso di vedere i costi.')
 
 const WORDS = Object.freeze({
   it: "Il costo di adesso di ogni pelle: il costo di adesso del prodotto nella sua taglia base, con quella pelle nella riga principale al posto del materiale principale. Lo standard: il costo tenuto (quello della pelle principale), se nessuno è tenuto il costo standard indicativo del suo tipo; per un'altra pelle è calcolato: lo standard più la differenza di costo di quella pelle oggi.",

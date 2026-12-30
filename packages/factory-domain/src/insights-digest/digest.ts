@@ -1,5 +1,5 @@
 import { isTimeZone, localInstant, plusDays } from '../calendars/dates'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { Permission } from '../core/permissions'
 import { businessDate, type BusinessDate } from '../core/time'
 import { formatMoney } from '../documents/format'
@@ -65,14 +65,14 @@ export interface DigestSettings {
 /** What is wrong with a digest's settings, in words with the field's path (empty: nothing). The database holds the same. */
 export function settingProblems(settings: DigestSettings): Issue[] {
   const problems: Issue[] = []
-  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', message: 'A time of day is HH:MM (07:30).' })
-  if (!isTimeZone(settings.timeZone)) problems.push({ path: 'body/timeZone', message: 'Choose a known time zone (Europe/Rome).' })
+  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', ...inWords('A time of day is HH:MM (07:30).', 'Scrivi l’ora come 07:30.') })
+  if (!isTimeZone(settings.timeZone)) problems.push({ path: 'body/timeZone', ...inWords('Choose a known time zone (Europe/Rome).', 'Scegli un fuso orario dell’elenco (Europe/Rome).') })
   const days = settings.weekdays
   if (days.length === 0 || days.some((day, index) => !Number.isInteger(day) || day < 1 || day > 7 || (index > 0 && day <= days[index - 1]!)))
-    problems.push({ path: 'body/weekdays', message: 'Weekdays are 1 (Monday) to 7 (Sunday), ascending, each once, at least one.' })
-  if (!(DIGEST_LOCALES as readonly string[]).includes(settings.locale)) problems.push({ path: 'body/locale', message: 'The digest is written in Italian (it) or English (en).' })
+    problems.push({ path: 'body/weekdays', ...inWords('Weekdays are 1 (Monday) to 7 (Sunday), ascending, each once, at least one.', 'Scegli almeno un giorno, da 1 (lunedì) a 7 (domenica), ognuno una volta sola.') })
+  if (!(DIGEST_LOCALES as readonly string[]).includes(settings.locale)) problems.push({ path: 'body/locale', ...inWords('The digest is written in Italian (it) or English (en).', 'Il riepilogo è in italiano o in inglese.') })
   if (settings.sections.length === 0 || settings.sections.some((section, index) => !isDigestSection(section) || settings.sections.indexOf(section) !== index))
-    problems.push({ path: 'body/sections', message: 'Choose at least one section, each once.' })
+    problems.push({ path: 'body/sections', ...inWords('Choose at least one section, each once.', 'Scegli almeno una sezione, ognuna una volta sola.') })
   return problems
 }
 

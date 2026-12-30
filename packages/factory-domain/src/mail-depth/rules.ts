@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { addressDomain, isAddress, normalizeAddress, type OutboundStatus } from '../email/rules'
 import { isReplyToken } from '../threads/rules'
 
@@ -50,15 +50,15 @@ const LOCAL_PART = /^[a-z0-9][a-z0-9._+-]{0,63}$/
 
 /** What is wrong with a team inbox's local part (`orders` of orders@…), or null. */
 export function localPartProblem(value: string): string | null {
-  if (!LOCAL_PART.test(value)) return 'The address before the @: lower-case letters, digits, dots, dashes, plus or underscore, starting with a letter or digit, at most 64.'
-  if (value.startsWith('r-') || value.startsWith(CAPTURE_PREFIX)) return 'An address starting with r- or c- is kept for reply and capture addresses.'
+  if (!LOCAL_PART.test(value)) return said('The address before the @: lower-case letters, digits, dots, dashes, plus or underscore, starting with a letter or digit, at most 64.', 'La parte prima della @: lettere minuscole, cifre, punti, trattini, più o _, inizia con una lettera o una cifra, al massimo 64.')
+  if (value.startsWith('r-') || value.startsWith(CAPTURE_PREFIX)) return said('An address starting with r- or c- is kept for reply and capture addresses.', 'Un indirizzo che inizia con r- o c- è riservato alle risposte e alla cattura.')
   return null
 }
 
 /** What is wrong with a team inbox's name (one line, 1 to 100 characters), or null. */
 export function inboxNameProblem(value: string): string | null {
   const name = value.trim()
-  if (name.length === 0 || name.length > TEAM_INBOX_LIMITS.name || /[\r\n]/.test(value)) return 'A name of one line, 1 to 100 characters.'
+  if (name.length === 0 || name.length > TEAM_INBOX_LIMITS.name || /[\r\n]/.test(value)) return said('A name of one line, 1 to 100 characters.', 'Un nome su una riga, da 1 a 100 caratteri.')
   return null
 }
 
@@ -108,8 +108,8 @@ export const WORK_LIMITS = Object.freeze({ maxDays: 90, minMinutes: 5 })
 /** What is wrong with a snooze or follow-up time, or null: at least 5 minutes ahead, at most 90 days. */
 export function untilProblem(until: Date, now: Date): string | null {
   const ahead = until.getTime() - now.getTime()
-  if (ahead < WORK_LIMITS.minMinutes * 60_000) return 'A time at least 5 minutes from now.'
-  if (ahead > WORK_LIMITS.maxDays * 86_400_000) return 'A time within 90 days.'
+  if (ahead < WORK_LIMITS.minMinutes * 60_000) return said('A time at least 5 minutes from now.', 'Un’ora, almeno tra 5 minuti.')
+  if (ahead > WORK_LIMITS.maxDays * 86_400_000) return said('A time within 90 days.', 'Un’ora entro 90 giorni.')
   return null
 }
 
@@ -119,8 +119,8 @@ export type WorkChange = (typeof WORK_CHANGES)[number]
 
 /** A mail an action cannot touch, in words; null: it may. A REJECTED mail changes no more (the guard's rule too). */
 export function workRefusal(mail: { readonly status: string; readonly teamInboxId: string | null }): string | null {
-  if (mail.status === 'REJECTED') return 'This mail was thrown away; it changes no more.'
-  if (mail.teamInboxId === null) return 'This mail is in no team inbox: put it in one first.'
+  if (mail.status === 'REJECTED') return said('This mail was thrown away; it changes no more.', 'Questa e-mail è stata buttata: non cambia più.')
+  if (mail.teamInboxId === null) return said('This mail is in no team inbox: put it in one first.', 'Questa e-mail non è in una casella condivisa: prima mettila in una.')
   return null
 }
 
@@ -239,12 +239,12 @@ export const INQUIRY_ADDRESS_LIMIT = 20
 /** What is wrong with a list of inquiry addresses (lower case, each once, at most 20, each at most 254). */
 export function inquiryAddressProblems(addresses: readonly string[], path = 'body/addresses'): Issue[] {
   const problems: Issue[] = []
-  if (addresses.length > INQUIRY_ADDRESS_LIMIT) problems.push({ path, message: `At most ${INQUIRY_ADDRESS_LIMIT} addresses.` })
+  if (addresses.length > INQUIRY_ADDRESS_LIMIT) problems.push({ path, ...inWords(`At most ${INQUIRY_ADDRESS_LIMIT} addresses.`, `Al massimo ${INQUIRY_ADDRESS_LIMIT} indirizzi.`) })
   const seen = new Set<string>()
   addresses.forEach((value, index) => {
     const address = normalizeAddress(value)
-    if (!isAddress(address) || address.length > 254 || !/^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(address)) problems.push({ path: `${path}/${index}`, message: 'An e-mail address.' })
-    else if (seen.has(address)) problems.push({ path: `${path}/${index}`, message: 'Each address once.' })
+    if (!isAddress(address) || address.length > 254 || !/^[^@\s]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(address)) problems.push({ path: `${path}/${index}`, ...inWords('An e-mail address.', 'Qui va un indirizzo e-mail.') })
+    else if (seen.has(address)) problems.push({ path: `${path}/${index}`, ...inWords('Each address once.', 'Ogni indirizzo una volta sola.') })
     seen.add(address)
   })
   return problems
@@ -262,7 +262,7 @@ export const WEBHOOK_SECRET_LIMITS = Object.freeze({ min: 32, max: 256 })
 
 /** What is wrong with a typed webhook secret, or null: 32 to 256 printable characters without spaces. */
 export function webhookSecretProblem(value: string): string | null {
-  if (value.length < WEBHOOK_SECRET_LIMITS.min || value.length > WEBHOOK_SECRET_LIMITS.max || !/^[\x21-\x7e]+$/.test(value)) return 'A secret of 32 to 256 printable characters, without spaces.'
+  if (value.length < WEBHOOK_SECRET_LIMITS.min || value.length > WEBHOOK_SECRET_LIMITS.max || !/^[\x21-\x7e]+$/.test(value)) return said('A secret of 32 to 256 printable characters, without spaces.', 'Una chiave da 32 a 256 caratteri, senza spazi.')
   return null
 }
 

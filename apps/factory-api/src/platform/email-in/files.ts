@@ -55,7 +55,7 @@ export async function storeAccountFor(client: FactoryClient | CommandTx, company
   })
   const own = accounts.filter((account) => companyId !== null && account.companyId === companyId)
   const chosen = own.length > 0 ? own : accounts.filter((account) => account.companyId === null)
-  if (chosen.length !== 1) throw new ConflictError(chosen.length === 0 ? 'Files are not set up: this tenant has no file store (an R2 account).' : 'This tenant has more than one file store for these files.')
+  if (chosen.length !== 1) throw new ConflictError(chosen.length === 0 ? 'Files are not set up: this tenant has no file store (an R2 account).' : 'This tenant has more than one file store for these files.', 'L’archivio dei file non è ancora pronto: chiedi a chi gestisce il sistema.')
   return chosen[0]!.id
 }
 

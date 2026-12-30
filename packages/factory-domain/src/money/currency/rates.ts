@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal, type Decimal } from '../../tax/decimal'
@@ -70,12 +71,12 @@ export function normalRate(rate: string): string | null {
 
 /** Why a manual rate cannot be kept, or null (the database holds the same rules: base ≠ quote, ISO, above 0, no future day). */
 export function manualRateProblem(input: { readonly base: string; readonly quote: string; readonly day: string; readonly rate: string }, today: BusinessDate): { readonly path: string; readonly message: string } | null {
-  if (!isCurrencyCode(input.base)) return { path: 'base', message: 'The base is an ISO 4217 code: three capital letters (EUR).' }
-  if (!isCurrencyCode(input.quote)) return { path: 'quote', message: 'The quote is an ISO 4217 code: three capital letters (USD).' }
-  if (input.base === input.quote) return { path: 'quote', message: 'A rate is between two different currencies.' }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day)) return { path: 'day', message: 'The day is a date (YYYY-MM-DD).' }
-  if (input.day > today) return { path: 'day', message: 'A rate is kept for today or a day before: the future has no rate yet.' }
-  if (normalRate(input.rate) === null) return { path: 'rate', message: 'A rate is a plain decimal above 0 with at most eight decimals (1.0850).' }
+  if (!isCurrencyCode(input.base)) return { path: 'base', ...inWords('The base is an ISO 4217 code: three capital letters (EUR).', 'La valuta di base ha tre lettere maiuscole (EUR).') }
+  if (!isCurrencyCode(input.quote)) return { path: 'quote', ...inWords('The quote is an ISO 4217 code: three capital letters (USD).', 'L’altra valuta ha tre lettere maiuscole (USD).') }
+  if (input.base === input.quote) return { path: 'quote', ...inWords('A rate is between two different currencies.', 'Un cambio è tra due valute diverse.') }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.day)) return { path: 'day', ...inWords('The day is a date (YYYY-MM-DD).', 'Qui va un giorno.') }
+  if (input.day > today) return { path: 'day', ...inWords('A rate is kept for today or a day before: the future has no rate yet.', 'Un cambio si scrive per oggi o un giorno passato: per il futuro non c’è ancora.') }
+  if (normalRate(input.rate) === null) return { path: 'rate', ...inWords('A rate is a plain decimal above 0 with at most eight decimals (1.0850).', 'Un cambio è un numero sopra 0, con al massimo otto decimali (1.0850).') }
   return null
 }
 

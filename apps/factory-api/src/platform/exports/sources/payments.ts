@@ -38,7 +38,7 @@ export const payments = defineExportSource<Query, Row>({
   permission: PAYMENTS_VIEW,
   query(address) {
     const rows = address.get('rows')
-    if (rows && OTHER_LISTS.includes(rows)) throw new ValidationError('This view has no file yet: export the payments (all, received or voided).', [{ path: 'query/rows', message: rows }])
+    if (rows && OTHER_LISTS.includes(rows)) throw new ValidationError('This view has no file yet: export the payments (all, received or voided).', [{ path: 'query/rows', message: rows }], 'Questa vista non ha ancora un file: esporta i pagamenti (tutti, ricevuti o annullati).')
     return { f: barTermWith(address, PAYMENT_FILTERS, { status: rows === 'received' ? 'RECEIVED' : rows === 'voided' ? 'VOIDED' : null }) }
   },
   async read(caller, query, cursor, limit) {

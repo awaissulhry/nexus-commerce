@@ -1,7 +1,7 @@
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { DEFAULT_PATTERN } from '@nexus/factory-domain/calendars/patterns'
 import { OutsideWindowError, workingMinutesBetween, workingTimeOf, type WorkingCalendar } from '@nexus/factory-domain/calendars/working-time'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { capacityCells, minutesText, type CapacityCell, type CapacityDay } from '@nexus/factory-domain/planning/capacity/available'
 import { capacityTiles, LOADING_STATUSES, loadOf, loadParts, spreadPart, type LoadPart, type LoadSlot, type LoadWorkOrder, type TimedBucket } from '@nexus/factory-domain/planning/capacity/load'
@@ -45,8 +45,8 @@ export function periodOf(settings: SettingsRow | null, today: BusinessDate, quer
     return { bucket, from: plan.from, to: plan.to, buckets: plan.buckets }
   }
   const to = query.to ?? plusDays(from, 27)
-  if (to < from) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', message: 'Give a last day on or after the first.' }])
-  if (daysFrom(from, to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', message: `At most ${CAPACITY_MAX_DAYS} days from the first.` }])
+  if (to < from) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', ...inWords('Give a last day on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') }], 'Il periodo finisce prima di iniziare.')
+  if (daysFrom(from, to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', ...inWords(`At most ${CAPACITY_MAX_DAYS} days from the first.`, `Al massimo ${CAPACITY_MAX_DAYS} giorni dal primo.`) }], `La capacità si legge per al massimo ${CAPACITY_MAX_DAYS} giorni.`)
   return { bucket, from, to, buckets: uniformBuckets(from, to, bucket) }
 }
 

@@ -65,7 +65,7 @@ async function targetOf(tx: CommandTx, siteId: string, operation: OperationRow, 
   }
   if (to.lineId) {
     const line = await lineRowOf(tx, to.lineId)
-    if (!line || line.siteId !== siteId) throw new NotFoundError('Line not found.')
+    if (!line || line.siteId !== siteId) throw new NotFoundError('Production line not found.')
     if (line.status !== 'ACTIVE') refuse(DISPATCH_REFUSALS.LINE_INACTIVE)
     if (workerId) return { target: { stationId: null, lineId: line.id, workerId, unplaced: false }, station: null }
     const station = await tx.station.findFirst({ where: { siteId, lineId: line.id, workCentreId: operation.workCentreId, status: 'ACTIVE' }, select: { id: true }, orderBy: [{ code: 'asc' }, { id: 'asc' }] })

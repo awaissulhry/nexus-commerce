@@ -264,7 +264,7 @@ async function copyFiles(runtime: EmailInRuntime, caller: CommandCaller, mail: M
     const row = rows.find((file) => file.id === part.fileId)
     if (!row) continue
     const body = await storeCall(() => files.storage.read(caller, row.storeAccountId, row.storageKey, row.sizeBytes))
-    if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`)
+    if (!body) throw new ConflictError(`The attachment ${row.originalName} of this mail is missing from the file store.`, `L’allegato ${row.originalName} di questa e-mail non è più tra i file.`)
     copies.push(
       await storeCall(() =>
         putPart(files, caller, { tenantId: context.tenantId, companyId, storeAccountId: row.storeAccountId }, { name: row.originalName, contentType: row.contentType, body, sha256: row.sha256, scannedBy: row.scanStatus === 'CLEAN' ? row.scanEngine : null }),
@@ -284,9 +284,9 @@ async function joinManually(tools: CommandTools, context: OfficeContext, inbound
   const { tx, now } = tools
   const mail = await tx.inboundEmail.findUniqueOrThrow({ where: { id: inboundEmailId }, select: { ...MAIL_SORT, status: true, heldReason: true } })
   assertTransition(inboundMachine, mail.status, 'MATCHED')
-  if (thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share the mail with.')
+  if (thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share the mail with.', 'Questa scheda non ha un cliente o un fornitore a cui mostrare l’e-mail.')
   if (mail.emailMessageId && (await tx.message.findFirst({ where: { emailMessageId: mail.emailMessageId }, select: { id: true } }))) {
-    throw new ConflictError('This mail is a message of a thread already.')
+    throw new ConflictError('This mail is a message of a thread already.', 'Questa e-mail è già un messaggio di una chat.')
   }
   const contactId = mail.senderPartyId === thread.partyId ? mail.senderContactId : null
   const { messageId } = await joinThread(tools, thread, mail, copies, contactId)
@@ -313,13 +313,13 @@ export async function assignInbound(runtime: EmailInRuntime, caller: CommandCall
   const context = officeOf(caller)
   const actor = actorOf(context)
   const mail = await openMail(caller, inboundEmailId)
-  if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only mail that waits (TRIAGE, HELD) is assigned.`)
+  if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only mail that waits (TRIAGE, HELD) is assigned.`, 'Questa e-mail non aspetta più di essere smistata: ricarica la pagina.')
   const record: RecordRef = { type: input.recordType, id: input.recordId }
   const { scope } = await caller.withClient((client) => officeRecord(client, record))
   if (!mayOnThread(actor, THREADS_READ, record.type, scope)) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
   if (!mayShare(record.type)) throw notShareableRefusal() // B-PR-08a part 2: a work order's, hold's or NCR's thread takes no mail, said in its words
-  if (!scope.partyId) throw new ConflictError('This record has no customer or supplier to share the mail with.')
+  if (!scope.partyId) throw new ConflictError('This record has no customer or supplier to share the mail with.', 'Questa scheda non ha un cliente o un fornitore a cui mostrare l’e-mail.')
   const copies = await copyFiles(runtime, caller, mail, scope.companyId ?? null)
   const { result } = await command(
     caller,
@@ -338,14 +338,14 @@ export async function releaseInbound(runtime: EmailInRuntime, caller: CommandCal
   const context = officeOf(caller)
   const actor = actorOf(context)
   const mail = await openMail(caller, inboundEmailId)
-  if (mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only a HELD mail is released.`)
+  if (mail.status !== 'HELD') throw new InvalidStateError(`This mail is ${mail.status}; only a HELD mail is released.`, 'Questa e-mail non è più ferma: ricarica la pagina.')
   const thread = mail.threadId ? await caller.withClient((client) => client.thread.findUnique({ where: { id: mail.threadId! }, select: THREAD_OFFICE })) : null
   let copies: StoredPart[] = []
   if (thread) {
     const scope: ScopedRecord = scopeOfThread(thread)
     if (!mayOnThread(actor, THREADS_READ, thread.recordType, scope) || !mayOnThread(actor, THREADS_POST, thread.recordType, scope)) throw new ForbiddenError()
     if (!mayShare(thread.recordType)) throw notShareableRefusal() // B-PR-08a part 2
-    if (thread.partyId === null) throw new ConflictError('The thread this mail names has no customer or supplier to share it with; assign it to a record.')
+    if (thread.partyId === null) throw new ConflictError('The thread this mail names has no customer or supplier to share it with; assign it to a record.', 'La chat di questa e-mail non ha un cliente o un fornitore a cui mostrarla: collegala a una scheda.')
     copies = await copyFiles(runtime, caller, mail, thread.companyId)
   }
   const { result } = await command(
@@ -372,7 +372,7 @@ export async function releaseInbound(runtime: EmailInRuntime, caller: CommandCal
 export async function rejectInbound(caller: CommandCaller, inboundEmailId: string, input: { readonly reason: 'MARKED_SPAM' | 'DISCARDED'; readonly version: number; readonly note?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const mail = await openMail(caller, inboundEmailId)
-  if (!(['TRIAGE', 'HELD', 'FAILED'] as InboundStatus[]).includes(mail.status)) throw new InvalidStateError(`This mail is ${mail.status}; only mail to sort is thrown away.`)
+  if (!(['TRIAGE', 'HELD', 'FAILED'] as InboundStatus[]).includes(mail.status)) throw new InvalidStateError(`This mail is ${mail.status}; only mail to sort is thrown away.`, 'Questa e-mail non è più da smistare: non si può buttare.')
   const { result } = await command(
     caller,
     { name: 'emailIn.reject', idempotencyKey, input: { inboundEmailId, reason: input.reason }, record: guarded(inboundEmailId, input.version) },

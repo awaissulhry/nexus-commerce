@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -104,8 +104,8 @@ export async function listRates(caller: CommandCaller, query: RatesQuery): Promi
   const today = await lastDay(caller)
   const to = query.to ?? today
   const from = query.from ?? addDays(to, -30)
-  if (from > to) throw new ValidationError('The first day comes before the last.', [{ path: 'querystring/from', message: 'On or before the last day.' }])
-  if (addDays(from, MAX_DAYS) < to) throw new ValidationError(`At most ${MAX_DAYS} days at a time.`, [{ path: 'querystring/from', message: `At most ${MAX_DAYS} days before the last day.` }])
+  if (from > to) throw new ValidationError('The first day comes before the last.', [{ path: 'querystring/from', ...inWords('On or before the last day.', 'L’ultimo giorno, o prima.') }], 'Il primo giorno viene prima dell’ultimo.')
+  if (addDays(from, MAX_DAYS) < to) throw new ValidationError(`At most ${MAX_DAYS} days at a time.`, [{ path: 'querystring/from', ...inWords(`At most ${MAX_DAYS} days before the last day.`, `Al massimo ${MAX_DAYS} giorni prima dell’ultimo.`) }], `Al massimo ${MAX_DAYS} giorni per volta.`)
   const where: Prisma.ExchangeRateWhereInput = { rateDate: { gte: dayValue(from), lte: dayValue(to) }, ...(query.quote ? { OR: [{ quote: query.quote }, { base: query.quote }] } : {}) }
   return caller.withClient(async (db) => {
     const rows = await db.exchangeRate.findMany({ where, select: RATE_COLUMNS, orderBy: [{ rateDate: 'desc' }, { quote: 'asc' }, { source: 'asc' }, { id: 'asc' }], take: MAX_ROWS + 1 })
@@ -142,8 +142,8 @@ export async function setManualRate(caller: CommandCaller, body: { readonly base
   const rate = normalRate(body.rate)!
   const key = rateKey({ base, quote, rateDate: body.day, source: 'MANUAL' })
   const existing = await caller.withClient((db) => db.exchangeRate.findFirst({ where: { key }, select: RATE_COLUMNS }))
-  if (existing && body.version === undefined) throw refused('MANUAL_KEPT', `A manual rate of ${base} to ${quote} for ${body.day} is kept already (${rateWords({ base, quote, rate: existing.rate.toString() })}): correct that one.`)
-  if (!existing && body.version !== undefined) throw refused('MANUAL_GONE', 'That manual rate is not kept any more: reload the rates.')
+  if (existing && body.version === undefined) throw refused('MANUAL_KEPT', `A manual rate of ${base} to ${quote} for ${body.day} is kept already (${rateWords({ base, quote, rate: existing.rate.toString() })}): correct that one.`, `C’è già un cambio a mano da ${base} a ${quote} per il ${body.day}: correggi quello.`)
+  if (!existing && body.version !== undefined) throw refused('MANUAL_GONE', 'That manual rate is not kept any more: reload the rates.', 'Questo cambio a mano non c’è più: ricarica i cambi.')
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'currency.setManualRate', idempotencyKey, input: { base, quote, day: body.day, rate }, ...(existing ? { record: { type: 'ExchangeRate' as const, id: existing.id, expectedVersion: body.version } } : {}) }, async (tools) => {
       const { tx, now } = tools
@@ -170,7 +170,7 @@ export async function removeManualRate(caller: CommandCaller, rateId: string, qu
   assertOnEveryCompany(context, CURRENCIES_MANAGE)
   const row = isUuid(rateId) ? await caller.withClient((db) => db.exchangeRate.findUnique({ where: { id: rateId }, select: RATE_COLUMNS })) : null
   if (!row) throw new NotFoundError('Rate not found.')
-  if (row.source !== 'MANUAL') throw refused('ECB_ROW', "This is the ECB's rate of the day: it is kept as the ECB published it. Type a manual rate for the day instead.")
+  if (row.source !== 'MANUAL') throw refused('ECB_ROW', "This is the ECB's rate of the day: it is kept as the ECB published it. Type a manual rate for the day instead.", 'Questo è il cambio del giorno della BCE: resta come l’ha pubblicato. Per quel giorno scrivi invece un cambio a mano.')
   const day = dayText(row.rateDate)
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'currency.removeManualRate', idempotencyKey, input: { rateId }, record: { type: 'ExchangeRate', id: rateId, expectedVersion: query.version } }, async (tools) => {

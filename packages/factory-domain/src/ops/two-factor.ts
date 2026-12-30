@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, type Issue } from '../core/errors'
 import { twoFactorGrainsOf, type Grain } from '../auth/grains/grains'
 import { LOCKOUT } from '../auth/lockout/lockout'
 import { templateOf } from '../auth/roles/templates'
@@ -47,14 +47,14 @@ export function twoFactorLockOf(role: TwoFactorRole): TwoFactorLock | null {
 
 /** Every refusal of a two-factor change, in words (the web says them in its own; codes travel). */
 export const TWO_FACTOR_REFUSALS = Object.freeze({
-  floor: "A floor role never asks for two-factor: the tablet and the PIN are the floor's factors.",
-  money: 'A role that sees prices, costs or margins always asks for two-factor.',
-  template: 'This ready-made role always asks for two-factor.',
-  already: 'This role asks for two-factor already.',
-  notAsked: 'This role does not ask for two-factor.',
-  held: 'You hold this role: ask another administrator to change its two-factor rule.',
-  stale: 'This role changed meanwhile: read it again.',
-  lockOut: 'Nobody could manage people and roles until they set up two-factor: first, one administrator sets up two-factor on My profile, then ask it of this role.',
+  floor: saidAlways("A floor role never asks for two-factor: the tablet and the PIN are the floor's factors.", 'Un ruolo di reparto non chiede mai il doppio fattore: in reparto bastano il tablet e il PIN.'),
+  money: saidAlways('A role that sees prices, costs or margins always asks for two-factor.', 'Un ruolo che vede prezzi, costi o margini chiede sempre il doppio fattore.'),
+  template: saidAlways('This ready-made role always asks for two-factor.', 'Questo ruolo già pronto chiede sempre il doppio fattore.'),
+  already: saidAlways('This role asks for two-factor already.', 'Questo ruolo chiede già il doppio fattore.'),
+  notAsked: saidAlways('This role does not ask for two-factor.', 'Questo ruolo non chiede il doppio fattore.'),
+  held: saidAlways('You hold this role: ask another administrator to change its two-factor rule.', 'Questo ruolo è il tuo: chiedi a un altro amministratore di cambiare la regola del doppio fattore.'),
+  stale: saidAlways('This role changed meanwhile: read it again.', 'Questo ruolo è cambiato nel frattempo: ricarica la pagina.'),
+  lockOut: saidAlways('Nobody could manage people and roles until they set up two-factor: first, one administrator sets up two-factor on My profile, then ask it of this role.', 'Nessuno potrebbe più gestire persone e ruoli finché non imposta il doppio fattore: prima un amministratore lo imposta in Il mio profilo, poi chiedilo a questo ruolo.'),
 })
 export type TwoFactorRefusal = keyof typeof TWO_FACTOR_REFUSALS
 

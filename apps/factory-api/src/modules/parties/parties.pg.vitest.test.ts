@@ -656,7 +656,7 @@ describe('the customers and suppliers import (SCM-289, PLT-176)', () => {
       before: { roles: 'CUSTOMER', pec: null, contactName: null, contactEmail: null },
       after: { roles: 'CUSTOMER; SUPPLIER', pec: 'fatture@pec.example.it', contactName: 'Franco Esempio', contactEmail: 'franco@example.com' },
     })
-    expect(rows[2]!.errors).toEqual([{ column: 'vatNumber', message: expect.stringContaining('check digit') }])
+    expect(rows[2]!.errors).toEqual([{ column: 'vatNumber', message: expect.stringContaining('check digit'), words: { en: "This Partita IVA has a wrong check digit: compare it with the customer's invoices or visura.", it: 'L’ultima cifra di questa partita IVA è sbagliata: confrontala con le fatture del cliente o la visura.' } }])
 
     expect((await call('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version })).statusCode).toBe(200)
     await applyPlan(system(), job.id, { lastAttempt: true })

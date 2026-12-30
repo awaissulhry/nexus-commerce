@@ -9,5 +9,5 @@ import type { CommandCaller } from '../../../core/command'
  */
 export async function refuseLargeUploadConfirm(caller: CommandCaller, fileId: string): Promise<void> {
   const session = await caller.withClient((client) => client.fileUploadSession.findFirst({ where: { fileId }, select: { id: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }))
-  if (session) throw new ConflictError(`This file is uploaded in parts: complete it with POST /files/uploads/${session.id}/complete.`)
+  if (session) throw new ConflictError(`This file is uploaded in parts: complete it with POST /files/uploads/${session.id}/complete.`, 'Questo file si carica a pezzi: aspetta che finisca.')
 }

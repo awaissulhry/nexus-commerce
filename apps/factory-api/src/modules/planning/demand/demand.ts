@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import {
   bucketKeyOf,
@@ -170,10 +170,10 @@ export async function readDemandRows(caller: CommandCaller, query: DemandRowsQue
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
   if (query.cell && ![PAST, UNDATED, LATER].includes(query.cell) && !/^\d{4}-(W\d{2}|\d{2})$/.test(query.cell)) {
-    throw new ValidationError('No such cell.', [{ path: 'querystring/cell', message: 'Name a bucket of the horizon (2026-W47, 2026-11), PAST, NONE or LATER.' }])
+    throw new ValidationError('No such cell.', [{ path: 'querystring/cell', ...inWords('Name a bucket of the horizon (2026-W47, 2026-11), PAST, NONE or LATER.', 'Scegli una settimana o un mese del periodo mostrato.') }], 'Questa casella non c’è.')
   }
   const asked = rowTest<typeof DEMAND_FILTERS, DemandSource>(DEMAND_FILTERS, asksOf(actor, DEMAND_FILTERS, query.f), DEMAND_VALUES, today)
-  if (query.madeToMeasure && query.size) throw new ValidationError('A made-to-measure unit has no size.', [{ path: 'querystring/size', message: 'Ask for a size, or for made-to-measure units, not both.' }])
+  if (query.madeToMeasure && query.size) throw new ValidationError('A made-to-measure unit has no size.', [{ path: 'querystring/size', ...inWords('Ask for a size, or for made-to-measure units, not both.', 'Chiedi una taglia o i capi su misura, non tutti e due.') }], 'Un capo su misura non ha una taglia.')
   return caller.withClient(async (db) => {
     const horizon = await horizonOf(db, site, query, today)
     const read = await readDemandSources(db, site, actor, today)
@@ -193,7 +193,7 @@ export async function readDemandRows(caller: CommandCaller, query: DemandRowsQue
     const sorted = filtered.sort(listOrder)
     const limit = query.limit ?? DEMAND_LIMITS.page.default
     const start = query.cursor ? sorted.findIndex((row) => row.key === query.cursor) + 1 : 0
-    if (query.cursor && start === 0) throw new ValidationError('The page this cursor names is gone: read the list again.', [{ path: 'querystring/cursor', message: 'Start from the first page.' }])
+    if (query.cursor && start === 0) throw new ValidationError('The page this cursor names is gone: read the list again.', [{ path: 'querystring/cursor', ...inWords('Start from the first page.', 'Ricomincia dalla prima pagina.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
     const page = sorted.slice(start, start + limit)
     const kinds = kindCounts(sorted)
     return {

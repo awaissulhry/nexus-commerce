@@ -66,12 +66,12 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
   const context = requireContext(request) as OfficeContext
   assertEveryCustomer(request, 'users.resetPassword')
   requireStepUp(auth, request)
-  if (userId === context.actorId) throw new ForbiddenError('Not for your own account: change your password or your phone in your own settings.')
+  if (userId === context.actorId) throw new ForbiddenError('Not for your own account: change your password or your phone in your own settings.', 'Non per il tuo accesso: cambia la password o il telefono nelle tue impostazioni.')
   const target = await request.withClient((client) => client.user.findUnique({ where: { id: userId }, select: { email: true, status: true, audience: true, passwordHash: true, totpConfirmedAt: true } }))
   if (!target) throw new NotFoundError('User not found.')
   if (target.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_NO_PASSWORD)
   if (target.status !== 'ACTIVE') {
-    throw new InvalidStateError(target.status === 'INVITED' ? 'This person has not joined yet: invite them again.' : `A ${target.status.toLowerCase()} person cannot sign in: no sign-in link.`)
+    throw new InvalidStateError(target.status === 'INVITED' ? 'This person has not joined yet: invite them again.' : `A ${target.status.toLowerCase()} person cannot sign in: no sign-in link.`, target.status === 'INVITED' ? 'Questa persona non è ancora entrata: invitala di nuovo.' : 'Questa persona non può entrare: niente link di accesso.')
   }
 
   const byHand = !(await auth.mailReady(context.tenantId, target.email))
@@ -89,9 +89,9 @@ async function makeLink(auth: OfficeAuth, request: FastifyRequest, userId: strin
     await assertOwnerActsOnOwner(tx, userId, context.actorId, now, 'userId') // gh-b-1
     await assertReachesTheirRoles(tx, userId, context.grants, 'users.resetPassword', now, 'userId')
     const current = await tx.user.findUnique({ where: { id: userId }, select: { status: true, passwordHash: true, totpConfirmedAt: true } })
-    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.')
-    if (!open && current.passwordHash === null) throw new ConflictError('Somebody gave this person a new phone a moment ago: press again.')
-    if (copy && !told && current.totpConfirmedAt === null) throw new ConflictError('This person has no authenticator any more: press again.')
+    if (current?.status !== 'ACTIVE') throw new InvalidStateError('This person cannot sign in now: no sign-in link.', 'Questa persona adesso non può entrare: niente link di accesso.')
+    if (!open && current.passwordHash === null) throw new ConflictError('Somebody gave this person a new phone a moment ago: press again.', 'Qualcuno ha appena dato un telefono nuovo a questa persona: premi di nuovo.')
+    if (copy && !told && current.totpConfirmedAt === null) throw new ConflictError('This person has no authenticator any more: press again.', 'Questa persona non ha più l’app di autenticazione: premi di nuovo.')
     if (open || told || (byHand && current.totpConfirmedAt === null)) await assertSeesTheirMoney(tx, userId, context.actorId, now, 'userId')
     const stopped = await tx.passwordReset.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } })
     const created = await createPasswordReset(tx, { userId, tokenHash: tokenHash(token.value), kind: 'REQUESTED', now, ttlMs: SIGN_IN_LINK_TTL_MS, codeHash: told?.hash ?? null })

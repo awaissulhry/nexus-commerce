@@ -81,11 +81,11 @@ export interface ReplyWords {
 export function replyProblems(words: ReplyWords): Issue[] {
   const problems: Issue[] = []
   const name = words.name.trim()
-  if (name === '' || name.length > REPLY_LIMITS.name || /[\r\n]/.test(name)) problems.push({ path: 'body/name', message: `One line of 1 to ${REPLY_LIMITS.name} characters.` })
+  if (name === '' || name.length > REPLY_LIMITS.name || /[\r\n]/.test(name)) problems.push({ path: 'body/name', ...inWords(`One line of 1 to ${REPLY_LIMITS.name} characters.`, `Una riga da 1 a ${REPLY_LIMITS.name} caratteri.`) })
   if (!isMessageLanguage(words.language)) problems.push({ path: 'body/language', ...inWords(MESSAGE_LANGUAGE_WORDS.en, MESSAGE_LANGUAGE_WORDS.it) }) // B-TH-098
-  if (words.recordType !== null && !isReplyRecordType(words.recordType)) problems.push({ path: 'body/recordType', message: 'Saved replies are for an order, a quote, a purchase order, a service case, a shipment, a customer or supplier, a request, or any record.' })
+  if (words.recordType !== null && !isReplyRecordType(words.recordType)) problems.push({ path: 'body/recordType', ...inWords('Saved replies are for an order, a quote, a purchase order, a service case, a shipment, a customer or supplier, a request, or any record.', 'Le risposte salvate sono per un ordine, un’offerta, un ordine d’acquisto, una pratica di assistenza, una spedizione, un cliente o fornitore, una richiesta, o per tutte le schede.') })
   const body = words.body.trim()
-  if (body === '' || body.length > REPLY_LIMITS.body) problems.push({ path: 'body/body', message: `1 to ${REPLY_LIMITS.body} characters.` })
+  if (body === '' || body.length > REPLY_LIMITS.body) problems.push({ path: 'body/body', ...inWords(`1 to ${REPLY_LIMITS.body} characters.`, `Da 1 a ${REPLY_LIMITS.body} caratteri.`) })
   else problems.push(...placeholderProblems(body, 'body/body', replyPlaceholdersOf(words.recordType)))
   return problems
 }

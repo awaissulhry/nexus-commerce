@@ -19,7 +19,7 @@ import {
   type HeldRole,
 } from '@nexus/factory-domain/alerts/rules'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -224,7 +224,7 @@ export async function listAlerts(caller: CommandCaller, query: ListQuery) {
     const complete = found.length <= READ_CAP
     const rows = query.tile === 'OPEN_FOR_ME' ? mineOnly(found.slice(0, READ_CAP), context.actorId, held, now) : found.slice(0, READ_CAP)
     const start = query.cursor ? rows.findIndex((row) => row.id === query.cursor) + 1 : 0
-    if (query.cursor && start === 0) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'cursor', message: 'Not a cursor of this list.' }])
+    if (query.cursor && start === 0) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'cursor', ...inWords('Not a cursor of this list.', 'Ricarica l’elenco.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
     const page = rows.slice(start, start + query.limit)
     const view = await viewContextOf(db, context, page, now)
     return {
@@ -287,7 +287,7 @@ async function lockForChange(tools: CommandTools, context: OfficeContext, id: st
   const row = await tools.tx.alert.findUnique({ where: { id }, select: ALERT_COLUMNS })
   const actor = actorOf(context)
   if (!row || !maySee(actor, row)) throw new NotFoundError('Alert not found.')
-  if (!maySee(actor, row, ALERTS_HANDLE)) throw new ForbiddenError('You may see this alert but not handle it.')
+  if (!maySee(actor, row, ALERTS_HANDLE)) throw new ForbiddenError('You may see this alert but not handle it.', 'Puoi vedere questo avviso, non gestirlo.')
   if (row.version !== version) throw new StaleVersionError('Alert', id, row.version, version)
   if (row.state === 'RESOLVED') throw refused('RESOLVED', path === 'alert' ? 'alert/RESOLVED' : `${path}/RESOLVED`)
   return row
@@ -337,7 +337,7 @@ async function mayBeGiven(tx: Reader, tenantId: string, userId: string, row: Ale
   const actor: Actor = { audience: 'office', tenantId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
   return maySee(actor, row, ALERTS_HANDLE)
 }
-const ASSIGNEE_REFUSED = 'This person may not be given the alert: they cannot see its record or handle alerts there.'
+const ASSIGNEE_REFUSED = saidAlways('This person may not be given the alert: they cannot see its record or handle alerts there.', 'A questa persona non si può dare l’avviso: non vede la sua scheda, o lì non gestisce gli avvisi.')
 
 /** The most people GET /alerts/:id/assignees reads (by name). */
 export const ASSIGNABLE_MAX = 500
@@ -354,7 +354,7 @@ export async function alertAssignees(caller: CommandCaller, id: string) {
   return caller.withClient(async (db) => {
     const row = await db.alert.findFirst({ where: { AND: [{ id }, visibleWhere(actor)] }, select: ALERT_COLUMNS })
     if (!row) throw new NotFoundError('Alert not found.')
-    if (!maySee(actor, row, ALERTS_HANDLE)) throw new ForbiddenError('You may see this alert but not handle it.')
+    if (!maySee(actor, row, ALERTS_HANDLE)) throw new ForbiddenError('You may see this alert but not handle it.', 'Puoi vedere questo avviso, non gestirlo.')
     const users = await db.user.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: ASSIGNABLE_MAX, select: { id: true, displayName: true } })
     const people: { id: string; name: string; me: boolean }[] = []
     for (const user of users) if (await mayBeGiven(db, context.tenantId, user.id, row, now)) people.push({ id: user.id, name: user.displayName, me: user.id === context.actorId })
@@ -421,7 +421,7 @@ export async function resolveAlert(caller: CommandCaller, id: string, body: { re
 export async function bulkAcknowledge(caller: CommandCaller, body: { readonly items: readonly { readonly id: string; readonly version: number }[] }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const ids = body.items.map((item) => item.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('An alert is listed twice.', [{ path: 'body/items', message: 'Each alert once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('An alert is listed twice.', [{ path: 'body/items', ...inWords('Each alert once.', 'Ogni avviso una volta sola.') }], 'Un avviso c’è due volte.')
   const { result } = await command(caller, { name: 'alerts.acknowledgeBulk', idempotencyKey, input: body }, async (tools) => {
     const done: AlertRow[] = []
     for (const [index, item] of body.items.entries()) {

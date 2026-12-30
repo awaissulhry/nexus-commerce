@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 /**
  * B-TH-083 (threads plan TH-7, gap N11; schema wave 6/9, B-TH-082): measurement sheets are body data, pure. A customer's
  * measurement sheet (a PDF, or a photo of one) is filed by a tick at upload — "This is a measurement sheet" — as
@@ -20,8 +21,8 @@ export const MEASUREMENT_SHEET_KINDS: readonly string[] = Object.freeze(['ATTACH
 
 /** Why a sheet cannot be filed this way, in the office's words (null: it can). */
 export function measurementSheetProblem(input: { readonly kind: string; readonly visibility: readonly string[] }): string | null {
-  if (!MEASUREMENT_SHEET_KINDS.includes(input.kind)) return 'A measurement sheet is a document, an attachment or a photo of one.'
-  if (input.visibility.includes('FLOOR')) return 'A measurement sheet is body data: it is never shared with a floor.'
+  if (!MEASUREMENT_SHEET_KINDS.includes(input.kind)) return said('A measurement sheet is a document, an attachment or a photo of one.', 'Una scheda misure è un documento, un allegato o una sua foto.')
+  if (input.visibility.includes('FLOOR')) return said('A measurement sheet is body data: it is never shared with a floor.', 'Una scheda misure ha dati del corpo: non si condivide mai con un reparto.')
   return null
 }
 

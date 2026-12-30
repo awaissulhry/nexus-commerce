@@ -71,7 +71,7 @@ export async function hourlyBoard(caller: CommandCaller, query: HourlyQuery) {
   const lineId = query.lineId ?? (await floorLineId(caller, context))
   if (lineId) {
     const line = await knownLine(caller, context, lineId, PRODUCTION_BOARDS_VIEW)
-    if (query.siteId && query.siteId !== line.siteId) throw new NotFoundError('Line not found.')
+    if (query.siteId && query.siteId !== line.siteId) throw new NotFoundError('Production line not found.')
     lines = [line]
     siteId = line.siteId
   } else {

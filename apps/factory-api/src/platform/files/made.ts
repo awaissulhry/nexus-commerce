@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient } from '@nexus/factory-db'
 import { BRANDING_RECORD_TYPE } from '@nexus/factory-domain/branding/rules'
 import { LOOK_PICTURE_RECORD } from '@nexus/factory-domain/documents/look/contracts'
@@ -24,10 +25,10 @@ export interface MadeFact {
 
 /** The words of a refusal for a made paper (409). */
 export const MADE_WORDS = Object.freeze({
-  delete: 'A paper Nexus made is replaced by a new version, never removed.',
-  rename: 'A paper Nexus made keeps its name.',
-  unmark: 'This document shows our prices by its kind: the mark stays.',
-  picture: 'Papers were made with this picture: it is kept.',
+  delete: saidAlways('A paper Nexus made is replaced by a new version, never removed.', 'Un documento fatto da Nexus si sostituisce con una versione nuova, non si toglie.'),
+  rename: saidAlways('A paper Nexus made keeps its name.', 'Un documento fatto da Nexus tiene il suo nome.'),
+  unmark: saidAlways('This document shows our prices by its kind: the mark stays.', 'Questo tipo di documento mostra i nostri prezzi: il segno resta.'),
+  picture: saidAlways('Papers were made with this picture: it is kept.', 'Con questa immagine sono stati fatti dei documenti: resta.'),
 })
 
 type Reader = Pick<FactoryClient | CommandTx, 'generatedDocument' | 'invoice' | 'shipment' | 'returnLabel'>

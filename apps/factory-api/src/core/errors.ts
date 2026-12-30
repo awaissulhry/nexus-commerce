@@ -1,7 +1,8 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidAlways, said, inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidToOutside } from '@nexus/factory-domain/core/said-to-outside'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -150,7 +151,8 @@ function validationIssues(error: unknown): Issue[] {
   const where = (error as { validationContext?: string }).validationContext
   return error.validation.map((issue) => ({
     path: [where, ...issue.instancePath.split('/').filter(Boolean)].filter(Boolean).join('/'),
-    message: issue.message ?? 'Invalid value.',
+    // A sentence of the house has both languages. What the checker wrote itself has one: the page says it in small words (factory-web lib/api/shape-sentence).
+    ...asSaid(issue.message ?? 'Invalid value.'),
   }))
 }
 
@@ -163,7 +165,7 @@ function hardPeriodLockRefusal(error: unknown): MappedError | null {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if (cause?.originalCode !== '23514' || typeof cause.originalMessage !== 'string') return null
   const message = databaseHardLockWords(cause.originalMessage)
-  return message ? { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: PERIOD_LOCK_ISSUES.hard, message: 'Dated inside a month closed for good.' }], unexpected: false } : null
+  return message ? { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: PERIOD_LOCK_ISSUES.hard, ...inWords('Dated inside a month closed for good.', 'Il giorno è in un mese chiuso per sempre.') }], unexpected: false } : null
 }
 
 /**
@@ -330,8 +332,8 @@ function customerOwnedRefusal(error: unknown): MappedError | null {
   const held = /customer's own material; it is held only/.test(cause.originalMessage)
   if (!issued && !held) return null
   const message = issued
-    ? "This lot is a customer's own material: it is issued only to a work order whose every cell makes that customer's orders."
-    : "This lot is a customer's own material: it is held only for that customer's order lines, or for a work order made only for them."
+    ? said("This lot is a customer's own material: it is issued only to a work order whose every cell makes that customer's orders.", 'Questo lotto è materiale di un cliente: si preleva solo per un ordine di lavoro che fa solo i suoi ordini.')
+    : said("This lot is a customer's own material: it is held only for that customer's order lines, or for a work order made only for them.", 'Questo lotto è materiale di un cliente: si tiene solo per le righe dei suoi ordini, o per un ordine di lavoro fatto solo per loro.')
   return { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: 'body/lotId', message }], unexpected: false }
 }
 
@@ -351,7 +353,8 @@ function customsRefusal(error: unknown): MappedError | null {
   if (!customs && !brokerLink) return null
   const words = text.replace(/^(?:customs|links): /, '')
   const message = `${words.charAt(0).toUpperCase()}${words.slice(1)}.`
-  return { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: 'refusal/CUSTOMS', message }], unexpected: false }
+  const both = { message, words: { en: message, it: DATABASE_RULE_IT } }
+  return { status: STATUS_OF.conflict, code: 'conflict', ...both, issues: [{ path: 'refusal/CUSTOMS', ...both }], unexpected: false }
 }
 
 // B-W2b-435 ------------------------------------------------------------------------------------------------------------------
@@ -381,7 +384,8 @@ function digestRefusal(error: unknown): MappedError | null {
  * message ('new row for relation … violates check constraint …'), any other SQLSTATE and an unknown error stay a logged 500.
  */
 export const DATABASE_RULE_ISSUE = 'refusal/DATABASE_RULE'
-export const DATABASE_RULE_NEUTRAL = 'This cannot be saved as it is.'
+const DATABASE_RULE_IT = 'Una regola dei dati non lo permette: ricarica la pagina, controlla e riprova.'
+export const DATABASE_RULE_NEUTRAL = saidAlways('This cannot be saved as it is.', 'Così non si può salvare.')
 const RULE_FORM = /^([a-z][a-z0-9 -]{0,59}): (\S[\s\S]*)$/
 const RULE_CODES: ReadonlySet<string> = new Set(['23514', '23001'])
 const RECORD_ID = /:?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
@@ -409,8 +413,10 @@ function databaseRuleRefusal(error: unknown, audience: string | undefined): Mapp
   if (typeof cause?.originalCode !== 'string' || !RULE_CODES.has(cause.originalCode) || typeof cause.originalMessage !== 'string') return null
   const words = databaseRuleWords(cause.originalMessage)
   if (!words) return null
-  const message = audience !== undefined && CUSTOMER_AUDIENCES.has(audience) ? DATABASE_RULE_NEUTRAL : words
-  return { status: STATUS_OF.conflict, code: 'conflict', message, issues: [{ path: DATABASE_RULE_ISSUE, message }], unexpected: false, guard: cause.originalMessage }
+  if (audience !== undefined && CUSTOMER_AUDIENCES.has(audience)) return { status: STATUS_OF.conflict, code: 'conflict', message: DATABASE_RULE_NEUTRAL, issues: [{ path: DATABASE_RULE_ISSUE, message: DATABASE_RULE_NEUTRAL }], unexpected: false, guard: cause.originalMessage }
+  // The database speaks English only: an Italian reader hears that a rule says no, and what to do.
+  const both = { message: words, words: { en: words, it: DATABASE_RULE_IT } }
+  return { status: STATUS_OF.conflict, code: 'conflict', ...both, issues: [{ path: DATABASE_RULE_ISSUE, ...both }], unexpected: false, guard: cause.originalMessage }
 }
 // ---- end TH-0A Open 3
 
@@ -496,9 +502,26 @@ export function errorBodyFor(code: ErrorCode, requestId: string, message: string
   return { error: { code, message, ...(both ? { words: both } : {}), requestId, ...(issues && issues.length > 0 ? { issues: issuesInBoth(issues) } : {}) } }
 }
 
+/** Is it a customer, a supplier or the holder of a link who reads this answer? Before a sign-in the route says it. */
+export function readOutside(request: FastifyRequest): boolean {
+  const { audience } = contextFields(request)
+  if (audience !== undefined) return CUSTOMER_AUDIENCES.has(audience)
+  const audiences = request.routeOptions?.config?.manifest?.audiences
+  if (Array.isArray(audiences)) return audiences.length > 0 && audiences.every((one: string) => CUSTOMER_AUDIENCES.has(one))
+  return /^\/(portal|l|link|public|privacy\/public|shipping\/link|tracking)\//.test(request.routeOptions?.url ?? '')
+}
+
+/** The answer with "voi" where a sentence of the common ground says "tu" (factory-domain core/said-to-outside). */
+export function answerToOutside(body: ErrorBody): ErrorBody {
+  const voi = <T extends { readonly words?: BothWords | undefined }>(one: T): T => (one.words ? { ...one, words: { ...one.words, it: saidToOutside(one.words.it) } } : one)
+  return { error: { ...voi(body.error), ...(body.error.issues ? { issues: body.error.issues.map(voi) } : {}) } }
+}
+
+const answerFor = (request: FastifyRequest, body: ErrorBody): ErrorBody => (readOutside(request) ? answerToOutside(body) : body)
+
 /** Sends an error answer for a code (used by hooks that answer before a route runs). */
 export function sendError(reply: FastifyReply, code: ErrorCode, message: string = MESSAGE_OF[code]): FastifyReply {
-  return reply.code(STATUS_OF[code]).type('application/json; charset=utf-8').send(errorBodyFor(code, String(reply.request.id), message))
+  return reply.code(STATUS_OF[code]).type('application/json; charset=utf-8').send(answerFor(reply.request, errorBodyFor(code, String(reply.request.id), message)))
 }
 
 /** The audience and tenant of a request that had a context (an error report keeps no person). */
@@ -529,7 +552,7 @@ export function installErrorHandling(app: FastifyInstance): void {
     void reply
       .code(mapped.status)
       .type('application/json; charset=utf-8')
-      .send(errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues, mapped.words))
+      .send(answerFor(request, errorBodyFor(mapped.code, String(request.id), mapped.message, mapped.issues, mapped.words)))
   })
   app.setNotFoundHandler((_request, reply) => {
     void sendError(reply, 'route_not_found')

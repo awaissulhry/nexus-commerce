@@ -61,7 +61,7 @@ export async function saveDashboardLayout(caller: CommandCaller, boardKey: strin
   const entry = boardFor(boardKey)
   const context = officeContextOf(caller)
   const problems = layoutProblems(entry, body.panels, packReports())
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The arrangement is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The arrangement is not valid.', problems, problems.length === 1 ? undefined : 'La disposizione non va bene.')
   const key = layoutKey(context.actorId, entry.key)
   const panels = body.panels.map((panel) => ({ id: panel.id, hidden: panel.hidden, width: panel.width as PanelWidth }))
   const { result } = await command(caller, { name: 'insights.saveDashboardLayout', idempotencyKey, input: { board: entry.key, ...body } }, async (tools) => {
@@ -74,7 +74,7 @@ export async function saveDashboardLayout(caller: CommandCaller, boardKey: strin
     tools.audit({ recordType: 'DashboardLayout', recordId: row.id, companyId: null, ...(existing ? { before: { board: entry.key, panels: existing.panels } } : {}), after: { board: entry.key, panels: stored } })
     return view(entry, row)
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your arrangement was just saved from another window: read it again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your arrangement was just saved from another window: read it again.', 'La tua disposizione è appena stata salvata da un’altra finestra: ricarica la pagina.')
     throw error
   })
   return result

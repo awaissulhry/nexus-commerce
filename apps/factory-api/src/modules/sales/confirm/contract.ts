@@ -26,6 +26,9 @@ const question = output({
   who: z.array(z.string()).optional(),
 })
 const sizeQuestion = output({ lineId: id(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })
+const both = () => output({ en: z.string(), it: z.string() })
+/** A product wants a choice before it is made (its lining): how many, and from what. */
+const choice = output({ lineId: id(), seq: z.number().int(), groupId: id(), group: both(), atLeast: z.number().int(), values: z.array(output({ id: id(), name: both() })) })
 
 /** What the window says and never asks. */
 /** PRICE_LATER: the price is set later, by whom · WAITS_…: the order is made and waits, for whom (nobody named: not known yet) · BECOMES_MEASURED: a row in
@@ -42,6 +45,7 @@ const prices = output({
 const look = output({
   usualDay: usualDay.nullable(),
   sizes: z.array(sizeQuestion),
+  choices: z.array(choice),
   questions: z.array(question),
   notes: z.array(note),
   /** The delivery addresses the customer added that this yes is the yes to: the press names each with its version (`addressesRead`). */

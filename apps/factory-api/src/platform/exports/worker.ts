@@ -163,7 +163,7 @@ async function countRows(source: AnyExportSource, reader: CommandCaller, params:
 async function keepTotal(caller: CommandCaller, job: JobRow, total: number, causationId: string | undefined): Promise<void> {
   await command(caller, { name: 'exports.count', input: { jobId: job.id, rowCount: total }, causationId, record: { type: 'ExportJob', id: job.id } }, async (tools) => {
     const row = await tools.tx.exportJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true } })
-    if (row.status !== 'RUNNING') throw new InvalidStateError('The export is not running any more.')
+    if (row.status !== 'RUNNING') throw new InvalidStateError('The export is not running any more.', 'L’esportazione non è più in corso.')
     await tools.tx.exportJob.update({ where: { id: job.id }, data: { rowsDone: 0, rowCount: total }, select: { id: true } })
     tools.audit({ recordType: 'ExportJob', recordId: job.id, companyId: job.companyId, after: { rowCount: total } })
     return { rowCount: total }
@@ -181,7 +181,7 @@ const tooMany = (max: number, reimport: boolean): string =>
 async function progress(caller: CommandCaller, job: JobRow, rowsDone: number, causationId: string | undefined): Promise<void> {
   await command(caller, { name: 'exports.progress', input: { jobId: job.id, rowsDone }, causationId, record: { type: 'ExportJob', id: job.id } }, async (tools) => {
     const row = await tools.tx.exportJob.findUniqueOrThrow({ where: { id: job.id }, select: { status: true, rowCount: true } })
-    if (row.status !== 'RUNNING') throw new InvalidStateError('The export is not running any more.')
+    if (row.status !== 'RUNNING') throw new InvalidStateError('The export is not running any more.', 'L’esportazione non è più in corso.')
     // The list grew since it was counted: the total follows the rows written (never below them).
     const rowCount = totalAfter(row.rowCount, rowsDone)
     await tools.tx.exportJob.update({ where: { id: job.id }, data: { rowsDone, ...(rowCount !== row.rowCount ? { rowCount } : {}) }, select: { id: true } })

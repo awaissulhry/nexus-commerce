@@ -25,7 +25,7 @@ export function rulePatchOf(body: Partial<Record<keyof ItemRuleValues, unknown>>
 /** 400 in words when the rules break a rule (the item's kind decides the plan level). */
 export function refuseRules(values: ItemRuleValues, itemKind: string): void {
   const problems = itemRuleProblems(values, itemKind)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The planning rules of the item cannot be saved this way.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The planning rules of the item cannot be saved this way.', problems, problems.length === 1 ? undefined : 'Le regole di pianificazione dell’articolo così non si possono salvare.')
 }
 
 /** A change of the plan level asks planning.strategy.manage over the site too (403 otherwise). */

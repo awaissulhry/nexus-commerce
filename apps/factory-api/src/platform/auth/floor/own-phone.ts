@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError } from '@nexus/factory-domain/core/errors'
 import { idleEndAt } from '@nexus/factory-domain/auth/floor/session'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { floorSessionOf } from './authenticator'
@@ -15,7 +15,7 @@ import type { CommandTx } from '../../../core/command'
  * revokes it, and it stops at its next request.
  */
 
-const STAY_WORDS = 'Enter your PIN first: the phone then stays open until the shift ends.'
+const STAY_WORDS = saidAlways('Enter your PIN first: the phone then stays open until the shift ends.', 'Prima scrivi il tuo PIN: poi il telefono resta aperto fino alla fine del turno.')
 
 /** POST /floor/phone/stay-signed-in: the person's switch. It counts at once, for the session that is open too. On: with the PIN. */
 export async function setStaySignedIn(auth: OfficeAuth, request: FastifyRequest, on: boolean): Promise<{ readonly staySignedIn: boolean }> {

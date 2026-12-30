@@ -141,7 +141,8 @@ describe('mapError()', () => {
       driverAdapterError: { cause: { originalCode: '23514', originalMessage: 'customs: the MRN and the invoice of customs declaration x are set once' } },
     })
     const words = 'The MRN and the invoice of customs declaration x are set once.'
-    expect(mapError(refusal)).toEqual({ status: 409, code: 'conflict', message: words, issues: [{ path: 'refusal/CUSTOMS', message: words }], unexpected: false })
+    const both = { en: words, it: 'Una regola dei dati non lo permette: ricarica la pagina, controlla e riprova.' }
+    expect(mapError(refusal)).toEqual({ status: 409, code: 'conflict', message: words, words: both, issues: [{ path: 'refusal/CUSTOMS', message: words, words: both }], unexpected: false })
     const link = prismaError('P2010', 'Raw query failed.', {
       driverAdapterError: { cause: { originalCode: '23514', originalMessage: 'links: the broker pack is switched off at the site of customs declaration x (shipping settings); no BROKER_PACK link is made' } },
     })
@@ -255,8 +256,10 @@ describe('mapError()', () => {
       driverAdapterError: { cause: { kind: 'postgres', originalCode: '23514', originalMessage: `service: safety report ${id} reached us at a time not in the future, and what it tells happened by then` } },
     })
     const words = 'Safety report reached us at a time not in the future, and what it tells happened by then.'
-    const expected = { status: 409, code: 'conflict', message: words, issues: [{ path: DATABASE_RULE_ISSUE, message: words }], unexpected: false, guard: expect.stringContaining(id) }
-    for (const audience of [undefined, 'office', 'floor', 'platform', 'system']) expect(mapError(rule, audience), String(audience)).toEqual(expected)
+    const expected = { status: 409, code: 'conflict', unexpected: false, guard: expect.stringContaining(id) }
+    // The database speaks English only: beside its words one Italian sentence, the same for every rule.
+    const both = { message: words, words: { en: words, it: 'Una regola dei dati non lo permette: ricarica la pagina, controlla e riprova.' } }
+    for (const audience of [undefined, 'office', 'floor', 'platform', 'system']) expect(mapError(rule, audience), String(audience)).toEqual({ ...expected, ...both, issues: [{ path: DATABASE_RULE_ISSUE, ...both }] })
     // Toward a customer: never the rule's text (it can carry another record's number or code), one neutral sentence.
     for (const audience of ['partner', 'link']) expect(mapError(rule, audience), audience).toEqual({ ...expected, message: DATABASE_RULE_NEUTRAL, issues: [{ path: DATABASE_RULE_ISSUE, message: DATABASE_RULE_NEUTRAL }] })
     // A restrict_violation rule ("never deleted", "never changes") too, with a record type and id in brackets.

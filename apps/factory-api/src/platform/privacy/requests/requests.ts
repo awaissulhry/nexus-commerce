@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -58,13 +58,13 @@ export async function createRequest(caller: CommandCaller, body: CreateRequestBo
   const context = officeOf(caller)
   assertMayRequest(context, PRIVACY_REQUESTS_MANAGE, company.id)
   const recordType = body.personRecordType ?? PERSON_RECORD_TYPES[body.personKind][0]!
-  if (!personRecordFits(body.personKind, recordType)) refuse([{ path: 'personRecordType', message: `A ${body.personKind.toLowerCase()} is named by ${PERSON_RECORD_TYPES[body.personKind].join(' or ')}.` }], 'The person is not named right.')
+  if (!personRecordFits(body.personKind, recordType)) refuse([{ path: 'personRecordType', ...inWords(`A ${body.personKind.toLowerCase()} is named by ${PERSON_RECORD_TYPES[body.personKind].join(' or ')}.`, 'Scegli la persona dalla sua scheda.') }], 'The person is not named right.', 'La persona non è indicata bene.')
   const receivedAt = body.receivedAt === undefined ? now : parseInstant(body.receivedAt)
-  if (receivedAt === null) refuse([{ path: 'receivedAt', message: 'When the request came in, as a date and time.' }], 'When the request came in, as a date and time.')
-  refuse(requestProblems({ receivedAt: receivedAt!, note: body.note }, now), 'The request is not valid.')
+  if (receivedAt === null) refuse([{ path: 'receivedAt', ...inWords('When the request came in, as a date and time.', 'Il giorno e l’ora in cui è arrivata la richiesta.') }], 'When the request came in, as a date and time.', 'Il giorno e l’ora in cui è arrivata la richiesta.')
+  refuse(requestProblems({ receivedAt: receivedAt!, note: body.note }, now), 'The request is not valid.', 'La richiesta non va bene.')
   const person = isUuid(body.personRecordId) ? await caller.withClient((client) => personFacts(client, body.personKind, recordType, body.personRecordId)) : null
   if (!person) throw new NotFoundError('The person was not found.')
-  if (person.companyId !== null && person.companyId !== company.id) refuse([{ path: 'personRecordId', message: "This person's record belongs to another company: record the request in that company." }], "This person's record belongs to another company.")
+  if (person.companyId !== null && person.companyId !== company.id) refuse([{ path: 'personRecordId', ...inWords("This person's record belongs to another company: record the request in that company.", 'La scheda di questa persona è di un’altra società: registra la richiesta in quella.') }], "This person's record belongs to another company.", 'La scheda di questa persona è di un’altra società.')
   const { result } = await command(caller, { name: 'privacy.requestReceive', idempotencyKey, input: body }, async (tools) => {
     const id = newId()
     const at = receivedAt!
@@ -101,7 +101,7 @@ async function move(caller: CommandCaller, requestId: string, version: number, n
 
 /** POST /privacy/requests/:requestId/identity {version, how}: checked once; RECEIVED → IN_PROGRESS. */
 export async function checkIdentity(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly how: string }, writes: Writes) {
-  refuse([reasonProblem('how', body.how, REQUEST_LIMITS.reason, "how the person's identity was checked (without the document's number)")].filter((issue) => issue !== null), 'Say how the identity was checked.')
+  refuse([reasonProblem('how', body.how, REQUEST_LIMITS.reason, "how the person's identity was checked (without the document's number)", 'Scrivi come hai controllato l’identità, senza il numero del documento')].filter((issue) => issue !== null), 'Say how the identity was checked.', 'Scrivi come hai controllato l’identità.')
   return move(caller, requestId, body.version, 'privacy.requestIdentity', body, (actions) => actions.checkIdentity, writes, async ({ now, actorId }, request) => ({
     data: { identityCheckedAt: now, identityCheckedById: actorId, ...(request.status === 'RECEIVED' ? { status: 'IN_PROGRESS' } : {}) },
     change: 'IDENTITY_CHECKED',
@@ -112,7 +112,7 @@ export async function checkIdentity(caller: CommandCaller, requestId: string, bo
 
 /** POST /privacy/requests/:requestId/extend {version, months, reason}: once, before the first month ends. */
 export async function extendRequest(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly months: 1 | 2; readonly reason: string }, writes: Writes) {
-  refuse([reasonProblem('reason', body.reason, REQUEST_LIMITS.extensionReason, 'why the request needs longer (the person is told)')].filter((issue) => issue !== null), 'Say why the request needs longer.')
+  refuse([reasonProblem('reason', body.reason, REQUEST_LIMITS.extensionReason, 'why the request needs longer (the person is told)', 'Scrivi perché la richiesta ha bisogno di più tempo: la persona lo legge')].filter((issue) => issue !== null), 'Say why the request needs longer.', 'Scrivi perché la richiesta ha bisogno di più tempo.')
   return move(caller, requestId, body.version, 'privacy.requestExtend', body, (actions) => actions.extend, writes, async (_tools, request) => {
     const extendedDueAt = extendedDueOf(request.dueAt, body.months)
     return {
@@ -136,7 +136,7 @@ export async function finishRequest(caller: CommandCaller, requestId: string, bo
 
 /** POST /privacy/requests/:requestId/refuse {version, reason} */
 export async function refuseRequest(caller: CommandCaller, requestId: string, body: { readonly version: number; readonly reason: string }, writes: Writes) {
-  refuse([reasonProblem('reason', body.reason, REQUEST_LIMITS.refusalReason, 'why the request is refused (the person is told, with their right to complain to the Garante)')].filter((issue) => issue !== null), 'Say why the request is refused.')
+  refuse([reasonProblem('reason', body.reason, REQUEST_LIMITS.refusalReason, 'why the request is refused (the person is told, with their right to complain to the Garante)', 'Scrivi perché la richiesta è rifiutata: la persona lo legge, con il suo diritto di reclamo al Garante')].filter((issue) => issue !== null), 'Say why the request is refused.', 'Scrivi perché la richiesta è rifiutata.')
   return move(caller, requestId, body.version, 'privacy.requestRefuse', body, (actions) => actions.refuse, writes, async ({ now, actorId }, request) => ({
     data: { status: 'REFUSED', decidedAt: now, decidedById: actorId, refusalReason: body.reason.trim() },
     change: 'REFUSED',

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { BusinessDate } from '../../core/time'
 import type { BomLineData } from '../../product/bom/rules'
@@ -291,7 +292,7 @@ export function componentsOf(facts: ComponentFacts): Components {
   const minutesIn = (step: ComponentStep, size: string): string =>
     decimalText(stepMinutesIn({ standardMinutes: step.standardMinutes, setupMinutes: null, waitMinutes: null, moveMinutes: null, sizeTimes: step.sizeTimes ?? [] }, size))
   // ---- end B-W2b-GB02
-  if (facts.steps.length === 0) miss({ key: 'NO_ROUTING', code: 'NO_ROUTING', message: 'The revision has no routing: add its operations to cost the labour.' })
+  if (facts.steps.length === 0) miss({ key: 'NO_ROUTING', code: 'NO_ROUTING', ...inWords('The revision has no routing: add its operations to cost the labour.', 'Questa versione non ha un ciclo: aggiungi le sue operazioni per calcolare la manodopera.') })
   const pieceRates = facts.pieceRate.on && facts.pieceRate.siteId !== null
   if (facts.pieceRate.on && facts.pieceRate.problem !== null) warn('PIECE_RATE_SITE', null, PIECE_RATE_SITE_WORDS[facts.pieceRate.problem])
 
@@ -317,11 +318,11 @@ export function componentsOf(facts: ComponentFacts): Components {
         const lineFactor = baseFactor(line.uom, material.units)
         const areaFactor = baseFactor(basis.areaUnit, material.units)
         if (usable.factor === null) {
-          miss({ key: `LEATHER_GRADE:${basis.id}`, code: 'LEATHER_GRADE', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, message: `The cost basis of ${material.code} names ${usable.unknown.length > 0 ? `the grade${usable.unknown.length === 1 ? '' : 's'} ${usable.unknown.join(', ')}, which the tenant has no longer active` : 'no usable share'}: correct its grade mix.` })
+          miss({ key: `LEATHER_GRADE:${basis.id}`, code: 'LEATHER_GRADE', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, ...inWords(`The cost basis of ${material.code} names ${usable.unknown.length > 0 ? `the grade${usable.unknown.length === 1 ? '' : 's'} ${usable.unknown.join(', ')}, which the tenant has no longer active` : 'no usable share'}: correct its grade mix.`, usable.unknown.length === 1 ? `La base di costo di ${material.code} usa la scelta ${usable.unknown.join(', ')}, che non è più attiva: correggi le sue scelte.` : usable.unknown.length > 1 ? `La base di costo di ${material.code} usa le scelte ${usable.unknown.join(', ')}, che non sono più attive: correggile.` : `La base di costo di ${material.code} non ha quote che si possono usare: correggi le sue scelte.`) })
           continue
         }
         if (lineFactor === null || areaFactor === null) {
-          miss({ key: `LEATHER_UNIT:${basis.id}`, code: 'LEATHER_UNIT', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, message: `${material.code} does not convert ${unitShort(basis.areaUnit, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: give it a factor, or price its basis in another unit.` })
+          miss({ key: `LEATHER_UNIT:${basis.id}`, code: 'LEATHER_UNIT', itemId: material.id, recordType: 'LeatherCostBasis', recordId: basis.id, ...inWords(`${material.code} does not convert ${unitShort(basis.areaUnit, 'en')} to its base unit ${unitShort(material.units.baseUom, 'en')}: give it a factor, or price its basis in another unit.`, `${material.code} non passa da ${unitShort(basis.areaUnit, 'it')} alla sua unità base ${unitShort(material.units.baseUom, 'it')}: dagli un fattore, o scrivi il prezzo in un’altra unità.`) })
           continue
         }
         const bought = boughtArea(part.net.times(lineFactor), basis.expectedYieldPct, usable.factor)
@@ -365,7 +366,7 @@ export function componentsOf(facts: ComponentFacts): Components {
       if (net !== null && net.isZero()) continue
       const need = net === null ? null : lineNeed(line, size, material.units)
       if (need === null) {
-        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, message: net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.` : `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.` })
+        miss({ key: `${net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT'}:${line.id}${net === null ? `:${size}` : ''}`, code: net === null ? 'BOM_QUANTITY' : 'MATERIAL_UNIT', itemId: material.id, recordType: 'BomLine', recordId: line.id, size: net === null ? size : null, ...inWords(net === null ? `BOM line ${line.seq} (${material.code}) has no quantity for size ${sizeShown(size)}.` : `BOM line ${line.seq} is in ${unitShort(line.uom, 'en')}, which ${material.code} does not convert to its base unit ${unitShort(material.units.baseUom, 'en')}.`, net === null ? `La riga ${line.seq} della distinta (${material.code}) non ha una quantità per la taglia ${sizeShown(size)}.` : `La riga ${line.seq} della distinta è in ${unitShort(line.uom, 'it')}, che per ${material.code} non passa alla sua unità base ${unitShort(material.units.baseUom, 'it')}.`) })
         continue
       }
       const at = rolled.bySize.get(size)
@@ -414,7 +415,7 @@ export function componentsOf(facts: ComponentFacts): Components {
         const rate = everySize.every((found) => found !== null) ? rateFor(facts.pieceRate.candidates, { day: facts.on, operationId: step.operationId, styleId: facts.styleId, lineId: null, size }) : null
         if (rate !== null) {
           if (rate.currency !== facts.currency) {
-            miss({ key: `PIECE_RATE_CURRENCY:${rate.entryId}`, code: 'PIECE_RATE_CURRENCY', recordType: 'PieceRateEntry', recordId: rate.entryId, workCentreKind: step.workCentreKind, message: `The piece rate of ${step.code} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.` })
+            miss({ key: `PIECE_RATE_CURRENCY:${rate.entryId}`, code: 'PIECE_RATE_CURRENCY', recordType: 'PieceRateEntry', recordId: rate.entryId, workCentreKind: step.workCentreKind, ...inWords(`The piece rate of ${step.code} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`, `La tariffa a cottimo di ${step.code} è in ${rate.currency}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`) })
             continue
           }
           const unitCost = six(new Decimal(rate.ratePerPiece))
@@ -427,16 +428,16 @@ export function componentsOf(facts: ComponentFacts): Components {
       // owb-pd2 2.5: the step's department's own rate wins when one is valid on the day; the kind's rate stays the fallback.
       const rate = pickRate(facts.rates, step.workCentreKind, facts.companyId, facts.on, step.departmentId ?? null)
       if (rate === null) {
-        miss({ key: `LABOUR_RATE:${step.workCentreKind}`, code: 'LABOUR_RATE', workCentreKind: step.workCentreKind, message: `No cost per minute for ${step.workCentreKind} work centres is in force on ${facts.on}.` })
+        miss({ key: `LABOUR_RATE:${step.workCentreKind}`, code: 'LABOUR_RATE', workCentreKind: step.workCentreKind, ...inWords(`No cost per minute for ${step.workCentreKind} work centres is in force on ${facts.on}.`, `Il ${facts.on} non è in vigore un costo al minuto per i centri di lavoro ${step.workCentreKind}.`) })
         continue
       }
       if (rate.currency !== facts.currency) {
-        miss({ key: `LABOUR_CURRENCY:${step.workCentreKind}`, code: 'LABOUR_CURRENCY', workCentreKind: step.workCentreKind, message: `The cost per minute for ${step.workCentreKind} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.` })
+        miss({ key: `LABOUR_CURRENCY:${step.workCentreKind}`, code: 'LABOUR_CURRENCY', workCentreKind: step.workCentreKind, ...inWords(`The cost per minute for ${step.workCentreKind} is in ${rate.currency}; this cost sheet is in ${facts.currency} and has no exchange rate.`, `Il costo al minuto di ${step.workCentreKind} è in ${rate.currency}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`) })
         continue
       }
       const efficiency = decimalOf(rate.plannedEfficiencyPct, 'plannedEfficiencyPct')
       if (!efficiency.gt(0)) {
-        miss({ key: `LABOUR_RATE:${step.workCentreKind}`, code: 'LABOUR_RATE', workCentreKind: step.workCentreKind, message: `The ${step.workCentreKind} rate's planned efficiency is not above 0.` })
+        miss({ key: `LABOUR_RATE:${step.workCentreKind}`, code: 'LABOUR_RATE', workCentreKind: step.workCentreKind, ...inWords(`The ${step.workCentreKind} rate's planned efficiency is not above 0.`, `L’efficienza prevista della tariffa ${step.workCentreKind} non è sopra 0.`) })
         continue
       }
       const quantity = four(decimalOf(stepMinutes)) // B-W2b-GB02 (G056): its minutes in the size
@@ -463,11 +464,11 @@ export function componentsOf(facts: ComponentFacts): Components {
       const workshopName = workshop?.name ?? 'the workshop'
       if (workshop && !workshop.termsInForce) warn('NO_WRITTEN_TERMS', workshop.id, `No signed written terms with ${workshopName} hold today (L. 192/1998 art. 2): the fee is the routing's.`)
       if (outside.pricePerPiece === null) {
-        miss({ key: `SUBCONTRACT_FEE:${step.id}`, code: 'SUBCONTRACT_FEE', recordType: 'RoutingOperation', recordId: step.id, message: `${step.code} at ${workshopName} has no fee per piece on the routing (agreed per order): type it on the step.` })
+        miss({ key: `SUBCONTRACT_FEE:${step.id}`, code: 'SUBCONTRACT_FEE', recordType: 'RoutingOperation', recordId: step.id, ...inWords(`${step.code} at ${workshopName} has no fee per piece on the routing (agreed per order): type it on the step.`, `${step.code} da ${workshopName} non ha un prezzo per capo nel ciclo (si decide per ogni ordine): scrivilo sulla fase.`) })
         continue
       }
       if (facts.currency !== 'EUR') {
-        miss({ key: `SUBCONTRACT_CURRENCY:${step.id}`, code: 'SUBCONTRACT_CURRENCY', recordType: 'RoutingOperation', recordId: step.id, message: `The routing's fee of ${step.code} is in EUR; this cost sheet is in ${facts.currency} and has no exchange rate.` })
+        miss({ key: `SUBCONTRACT_CURRENCY:${step.id}`, code: 'SUBCONTRACT_CURRENCY', recordType: 'RoutingOperation', recordId: step.id, ...inWords(`The routing's fee of ${step.code} is in EUR; this cost sheet is in ${facts.currency} and has no exchange rate.`, `Il prezzo di ${step.code} nel ciclo è in EUR; questa scheda costo è in ${facts.currency} e non c’è un cambio.`) })
         continue
       }
       drafts.push({ key: `outside:${step.id}`, rank: RANK.SUBCONTRACT, category: 'SUBCONTRACT', source: 'ROUTING', sourceRecordType: 'RoutingOperation', sourceRecordId: step.id, itemId: null, workCentreKind: step.workCentreKind, label: `${step.code} ${step.name} at ${workshopName}`.slice(0, 200), quantity: '1', uom: null, unitCost: six(new Decimal(outside.pricePerPiece)), pct: null, note: null })
@@ -480,7 +481,7 @@ export function componentsOf(facts: ComponentFacts): Components {
         continue
       }
       if (uplift.currency !== facts.currency) {
-        miss({ key: `TRANSPORT_CURRENCY:${uplift.id}`, code: 'TRANSPORT_CURRENCY', recordType: 'MaterialCostUplift', recordId: uplift.id, message: `The transport to ${workshopName} is in ${uplift.currency ?? '?'}; this cost sheet is in ${facts.currency} and has no exchange rate.` })
+        miss({ key: `TRANSPORT_CURRENCY:${uplift.id}`, code: 'TRANSPORT_CURRENCY', recordType: 'MaterialCostUplift', recordId: uplift.id, ...inWords(`The transport to ${workshopName} is in ${uplift.currency ?? '?'}; this cost sheet is in ${facts.currency} and has no exchange rate.`, `Il trasporto da ${workshopName} è in ${uplift.currency ?? '?'}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`) })
         continue
       }
       for (const [way, figure] of [['out', uplift.transportOutPerPiece], ['back', uplift.transportBackPerPiece]] as const) {
@@ -534,7 +535,7 @@ export function componentsOf(facts: ComponentFacts): Components {
       if (!type) continue
       masterPackaging = true
       if (type.costPerUnit === null || type.costCurrency !== facts.currency) {
-        miss({ key: `PACKAGING_PRICE:${type.id}`, code: 'PACKAGING_PRICE', recordType: 'PackagingType', recordId: type.id, message: type.costPerUnit === null ? `${type.name} has no cost per unit: give it one in the packaging types.` : `${type.name} costs in ${type.costCurrency ?? '?'}; this cost sheet is in ${facts.currency} and has no exchange rate.` })
+        miss({ key: `PACKAGING_PRICE:${type.id}`, code: 'PACKAGING_PRICE', recordType: 'PackagingType', recordId: type.id, ...inWords(type.costPerUnit === null ? `${type.name} has no cost per unit: give it one in the packaging types.` : `${type.name} costs in ${type.costCurrency ?? '?'}; this cost sheet is in ${facts.currency} and has no exchange rate.`, type.costPerUnit === null ? `${type.name} non ha un costo per unità: scrivilo nei tipi di imballo.` : `${type.name} costa in ${type.costCurrency ?? '?'}; questa scheda costo è in ${facts.currency} e non c’è un cambio.`) })
         continue
       }
       if (kind === 'CARTON') {
@@ -542,7 +543,7 @@ export function componentsOf(facts: ComponentFacts): Components {
         const fromDefault = found?.garmentsPerCarton ?? null
         const pieces = facts.piecesPerCarton ?? fromDefault ?? facts.keptPiecesPerCarton ?? null
         if (pieces === null) {
-          miss({ key: 'CARTON_PIECES', code: 'CARTON_PIECES', recordType: 'PackagingType', recordId: type.id, message: `How many garments does ${type.name} hold? Say it to cost each garment's share of the carton.` })
+          miss({ key: 'CARTON_PIECES', code: 'CARTON_PIECES', recordType: 'PackagingType', recordId: type.id, ...inWords(`How many garments does ${type.name} hold? Say it to cost each garment's share of the carton.`, `Quanti capi entrano in ${type.name}? Scrivilo, per dare a ogni capo la sua parte del cartone.`) })
           continue
         }
         const whence = facts.piecesPerCarton !== null ? '' : fromDefault !== null ? ' (the packaging default)' : ' (the last kept cost)'

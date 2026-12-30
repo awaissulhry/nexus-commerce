@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { daysOf } from '@nexus/factory-domain/calendars/working-time'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayRange, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -212,7 +212,7 @@ export async function listExceptions(caller: CommandCaller, query: ListException
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-10: the plan's exceptions name every customer's orders
   const statuses = (query.status ?? 'NEW,ACKNOWLEDGED').split(',').map((value) => value.trim()).filter((value) => value !== '')
   if (statuses.length === 0 || statuses.some((value) => !(EXCEPTION_STATUSES as readonly string[]).includes(value))) {
-    throw new ValidationError('Name statuses among NEW, ACKNOWLEDGED and RESOLVED.', [{ path: 'querystring/status', message: 'Comma-separated: NEW, ACKNOWLEDGED, RESOLVED.' }])
+    throw new ValidationError('Name statuses among NEW, ACKNOWLEDGED and RESOLVED.', [{ path: 'querystring/status', message: 'Comma-separated: NEW, ACKNOWLEDGED, RESOLVED.' }], 'Scegli tra nuove, prese in carico e risolte.')
   }
   const now = serverClock.now()
   const limit = query.limit ?? 50
@@ -287,11 +287,11 @@ const read = async (caller: CommandCaller, ids: readonly string[]) => {
 export async function acknowledgeExceptions(caller: CommandCaller, body: { readonly exceptions: readonly { readonly id: string; readonly version: number }[] }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const ids = body.exceptions.map((ref) => ref.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('An exception is named twice.', [{ path: 'body/exceptions', message: 'Name each exception once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('An exception is named twice.', [{ path: 'body/exceptions', ...inWords('Name each exception once.', 'Ogni eccezione una volta sola.') }], 'Un’eccezione c’è due volte.')
   const rows = await caller.withClient((db) => db.planningException.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true } }))
   if (rows.length !== ids.length) throw new NotFoundError('Exception not found.')
   const sites = [...new Set(rows.map((row) => row.siteId))]
-  if (sites.length !== 1) throw new ValidationError('The exceptions are of different sites.', [{ path: 'body/exceptions', message: 'Acknowledge the exceptions of one site at a time.' }])
+  if (sites.length !== 1) throw new ValidationError('The exceptions are of different sites.', [{ path: 'body/exceptions', ...inWords('Acknowledge the exceptions of one site at a time.', 'Prendi in carico le eccezioni di uno stabilimento per volta.') }], 'Le eccezioni sono di stabilimenti diversi.')
   for (const row of rows) {
     assertMayAt(context, PLANNING_EXCEPTIONS_MANAGE, row, 'Exception')
     assertEveryPartyAt(context, PLANNING_EXCEPTIONS_MANAGE, row) // gh-s4 (PL-3, B-PR-10)
@@ -317,7 +317,7 @@ export async function snoozeException(caller: CommandCaller, exceptionId: string
   const context = officeContextOf(caller)
   const target = await caller.withClient((db) => rowFor(caller, db, exceptionId, PLANNING_EXCEPTIONS_MANAGE))
   const until = body.until === null ? null : parseInstant(body.until)
-  if (target.status === 'RESOLVED') throw new ConflictError('A resolved exception is not snoozed.')
+  if (target.status === 'RESOLVED') throw new ConflictError('A resolved exception is not snoozed.', 'Un’eccezione risolta non si rimanda.')
   const { replayed } = await command(caller, { name: 'planning.snoozeException', idempotencyKey, input: { exceptionId, ...body }, record: { type: 'PlanningException', id: target.id, expectedVersion: body.version } }, async (tools) => {
     const row = await tools.tx.planningException.findUniqueOrThrow({ where: { id: target.id }, select: { id: true, status: true, version: true, snoozedAt: true, snoozedUntil: true } })
     const { conflict, issues } = snoozeProblems({ status: row.status as ExceptionStatus }, until, tools.now)
@@ -335,7 +335,7 @@ export async function snoozeException(caller: CommandCaller, exceptionId: string
 export async function resolveException(caller: CommandCaller, exceptionId: string, body: { readonly version: number; readonly note: string }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const target = await caller.withClient((db) => rowFor(caller, db, exceptionId, PLANNING_EXCEPTIONS_MANAGE))
-  if (target.status === 'RESOLVED') throw new ConflictError('The exception is resolved already.')
+  if (target.status === 'RESOLVED') throw new ConflictError('The exception is resolved already.', 'L’eccezione è già risolta.')
   const { replayed } = await command(caller, { name: 'planning.resolveException', idempotencyKey, input: { exceptionId, ...body }, record: { type: 'PlanningException', id: target.id, expectedVersion: body.version } }, async (tools) => {
     const row = await tools.tx.planningException.findUniqueOrThrow({ where: { id: target.id }, select: { id: true, status: true, version: true } })
     const { conflict, issues } = resolveProblems({ status: row.status as ExceptionStatus }, body.note)

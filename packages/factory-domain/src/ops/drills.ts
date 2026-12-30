@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { businessDate, businessDayStart, type BusinessDate } from '../core/time'
 
 /**
@@ -57,19 +57,19 @@ export function fingerprintLine(fingerprint: Fingerprint): string {
 export function parseFingerprint(text: string): { readonly fingerprint: Fingerprint | null; readonly issues: Issue[] } {
   const at = (message: string) => ({ fingerprint: null, issues: [{ path: 'restored', message }] })
   const parts = text.trim().split(/[\s;,]+/).filter((part) => part !== '')
-  if (parts.length === 0) return at("Paste the restored copy's fingerprint line.")
-  if (parts[0] !== FINGERPRINT_PREFIX) return at(`A fingerprint line starts with ${FINGERPRINT_PREFIX}: copy it from the restored copy's Security & health page.`)
+  if (parts.length === 0) return at(said("Paste the restored copy's fingerprint line.", 'Incolla l’impronta della copia ripristinata.'))
+  if (parts[0] !== FINGERPRINT_PREFIX) return at(said(`A fingerprint line starts with ${FINGERPRINT_PREFIX}: copy it from the restored copy's Security & health page.`, `Un’impronta inizia con ${FINGERPRINT_PREFIX}: copiala dalla pagina Sicurezza e stato del sistema della copia ripristinata.`))
   const found = new Map<string, string>()
   for (const part of parts.slice(1)) {
     const [key, value, ...rest] = part.split('=')
-    if (key === undefined || value === undefined || rest.length > 0) return at(`"${part}" is not a key=checksum pair.`)
-    if (!(DRILL_KEYS as readonly string[]).includes(key)) return at(`"${key}" is not a key of a fingerprint.`)
-    if (found.has(key)) return at(`"${key}" is named twice.`)
-    if (!CHECKSUM.test(value.toLowerCase())) return at(`The checksum of "${key}" is 16 hex characters.`)
+    if (key === undefined || value === undefined || rest.length > 0) return at(said(`"${part}" is not a key=checksum pair.`, `«${part}» non è un pezzo giusto dell’impronta.`))
+    if (!(DRILL_KEYS as readonly string[]).includes(key)) return at(said(`"${key}" is not a key of a fingerprint.`, `«${key}» non è un nome dell’impronta.`))
+    if (found.has(key)) return at(said(`"${key}" is named twice.`, `«${key}» c’è due volte.`))
+    if (!CHECKSUM.test(value.toLowerCase())) return at(said(`The checksum of "${key}" is 16 hex characters.`, `Il controllo di «${key}» ha 16 caratteri.`))
     found.set(key, value.toLowerCase())
   }
   const missing = DRILL_KEYS.filter((key) => !found.has(key))
-  if (missing.length > 0) return at(`The line misses ${missing.join(', ')}.`)
+  if (missing.length > 0) return at(said(`The line misses ${missing.join(', ')}.`, `Nell’impronta manca ${missing.join(', ')}.`))
   return { fingerprint: Object.freeze(Object.fromEntries(DRILL_KEYS.map((key) => [key, found.get(key)!]))) as Fingerprint, issues: [] }
 }
 
@@ -108,16 +108,16 @@ export interface DrillInput {
 export function drillProblems(input: DrillInput, now: Date): Issue[] {
   const issues: Issue[] = []
   const today = businessDate(now)
-  if (input.drilledOn > today) issues.push({ path: 'drilledOn', message: 'A drill is recorded once it was done: the day cannot be in the future.' })
-  if (input.backupAt.getTime() > now.getTime()) issues.push({ path: 'backupAt', message: 'The backup restored cannot be from the future.' })
-  if (businessDate(input.backupAt) > input.drilledOn) issues.push({ path: 'backupAt', message: 'The backup restored is from before the day of the drill.' })
+  if (input.drilledOn > today) issues.push({ path: 'drilledOn', ...inWords('A drill is recorded once it was done: the day cannot be in the future.', 'Una prova si registra dopo averla fatta: il giorno non può essere nel futuro.') })
+  if (input.backupAt.getTime() > now.getTime()) issues.push({ path: 'backupAt', ...inWords('The backup restored cannot be from the future.', 'La copia ripristinata non può venire dal futuro.') })
+  if (businessDate(input.backupAt) > input.drilledOn) issues.push({ path: 'backupAt', ...inWords('The backup restored is from before the day of the drill.', 'La copia ripristinata è di prima del giorno della prova.') })
   const environment = input.environment.trim()
-  if (environment === '' || environment.length > 120) issues.push({ path: 'environment', message: 'Say where the backup was restored (1 to 120 characters).' })
-  else if (PRODUCTION.test(environment)) issues.push({ path: 'environment', message: 'A drill restores a backup somewhere other than production (a local copy, staging), never over it.' })
+  if (environment === '' || environment.length > 120) issues.push({ path: 'environment', ...inWords('Say where the backup was restored (1 to 120 characters).', 'Scrivi dove è stata ripristinata la copia (da 1 a 120 caratteri).') })
+  else if (PRODUCTION.test(environment)) issues.push({ path: 'environment', ...inWords('A drill restores a backup somewhere other than production (a local copy, staging), never over it.', 'Una prova ripristina una copia fuori dal sistema vero (una copia locale, uno di prova), mai sopra.') })
   if (input.durationMinutes != null && (!Number.isInteger(input.durationMinutes) || input.durationMinutes < 0 || input.durationMinutes > 10_080)) {
-    issues.push({ path: 'durationMinutes', message: 'Minutes from 0 to 10080 (a week).' })
+    issues.push({ path: 'durationMinutes', ...inWords('Minutes from 0 to 10080 (a week).', 'Minuti da 0 a 10080 (una settimana).') })
   }
-  if (input.notes != null && input.notes.length > 2000) issues.push({ path: 'notes', message: 'At most 2000 characters.' })
+  if (input.notes != null && input.notes.length > 2000) issues.push({ path: 'notes', ...inWords('At most 2000 characters.', 'Al massimo 2000 caratteri.') })
   return issues
 }
 

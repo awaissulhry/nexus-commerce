@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_VIEW } from '@nexus/factory-domain/parties/permissions'
@@ -36,7 +36,7 @@ export async function recipientLanguage(caller: CommandCaller, query: { readonly
     const party = isUuid(query.partyId) ? await db.party.findUnique({ where: { id: query.partyId }, select: { id: true, companyId: true, language: true } }) : null
     if (!party || !can(actor, PARTIES_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Party not found.')
     const contact = query.contactId ? await db.partyContact.findFirst({ where: { id: query.contactId, partyId: party.id }, select: { id: true, language: true } }) : null
-    if (query.contactId && !contact) throw new ValidationError('Pick a contact of this customer or supplier.', [{ path: 'querystring/contactId', message: 'Pick a contact of this customer or supplier.' }])
+    if (query.contactId && !contact) throw new ValidationError('Pick a contact of this customer or supplier.', [{ path: 'querystring/contactId', ...inWords('Pick a contact of this customer or supplier.', 'Scegli un contatto di questo cliente o fornitore.') }])
     const company = party.companyId ? await db.company.findUnique({ where: { id: party.companyId }, select: { locale: true } }) : null
     const from = { contact: contact?.language, party: party.language, company: company?.locale }
     return { partyId: party.id, contactId: contact?.id ?? null, ...recipientLanguageOf(from), message: messageLanguageOf(from) /* B-TH-098 */ }
@@ -53,7 +53,7 @@ function decode(value: string | undefined): { name: string; id: string } | null 
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
 }
 
 /** N33: the parties whose contacts the list shows. */

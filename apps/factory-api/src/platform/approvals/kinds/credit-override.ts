@@ -89,11 +89,11 @@ async function readSubject(client: Reader, checkId: string): Promise<ApprovalSub
   const code = party?.code ?? 'customer'
   const held =
     check.result !== 'HOLD' || check.overridesCheckId !== null
-      ? `This credit check of ${subject.label} is not a hold.`
+      ? said(`This credit check of ${subject.label} is not a hold.`, `Questo controllo del fido di ${subject.label} non è un blocco.`)
       : overridden
-        ? `${subject.label} was let through with a yes already.`
+        ? said(`${subject.label} was let through with a yes already.`, `${subject.label} è già passato con un sì.`)
         : newest?.id !== check.id
-          ? `${subject.label} was checked again since: the newest check is the one to decide.`
+          ? said(`${subject.label} was checked again since: the newest check is the one to decide.`, `${subject.label} è stato controllato di nuovo: si decide sul controllo più nuovo.`)
           : null
   return {
     companyId: check.companyId,

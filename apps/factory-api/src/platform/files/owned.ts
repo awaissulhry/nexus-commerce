@@ -165,5 +165,5 @@ export function ownerOf(recordType: string, kind: FileKind): ModuleOwnedFiles | 
 export function assertGenericPath(recordType: string, kind: FileKind, path: UploadPath): void {
   if (path.viaModule) return
   const owner = ownerOf(recordType, kind)
-  if (owner) throw new ConflictError(`A ${kind} file of a ${recordType} is uploaded and confirmed only through its own route: ${owner.route}.`)
+  if (owner) throw new ConflictError(`A ${kind} file of a ${recordType} is uploaded and confirmed only through its own route: ${owner.route}.`, 'Questo file si carica solo dalla sua pagina.')
 }

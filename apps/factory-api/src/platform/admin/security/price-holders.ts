@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { grainPermission, isGrain } from '@nexus/factory-domain/auth/grains/grains'
 import { OWNER_GIVEN_GRAIN } from '@nexus/factory-domain/auth/roles/roles'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
@@ -29,7 +29,7 @@ import { PRICE_HOLDER_STATUSES, type PriceHoldersAnswer } from './contract'
 const officeContextOf = (request: FastifyRequest): OfficeContext => requireContext(request) as OfficeContext
 
 /** The words of the refusal (the web says `orders.json money.noPrice`). */
-export const PRICE_HOLDERS_WORDS = Object.freeze({ notAPriceHolder: 'Shown to people who see prices.' })
+export const PRICE_HOLDERS_WORDS = Object.freeze({ notAPriceHolder: saidAlways('Shown to people who see prices.', 'Si mostra solo a chi vede i prezzi.') })
 
 const LIVE_STATUSES = [...PRICE_HOLDER_STATUSES]
 type HolderStatus = (typeof PRICE_HOLDER_STATUSES)[number]

@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_LOCATIONS_VIEW, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -68,7 +68,7 @@ export const locations = defineExportSource<Query, Row>({
   refusal: everyCustomerRefusal(INVENTORY_LOCATIONS_VIEW),
   query(address) {
     const siteId = address.get('site') || null
-    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
+    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', ...inWords('A site id.', 'Scegli uno stabilimento dall’elenco.') }], 'Non è uno stabilimento.')
     return { siteId, archived: address.get('archived') === '1', q: (address.get('q') ?? '').trim().slice(0, 80), f: barTerm(address, LOCATION_FILTERS) }
   },
   async read(caller, query, _cursor, _limit, options) {

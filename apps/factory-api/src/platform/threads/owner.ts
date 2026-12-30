@@ -3,7 +3,7 @@ import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissio
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { workingMinutesBetween } from '@nexus/factory-domain/calendars/working-time'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { InquiryStatus } from '@nexus/factory-domain/sales/inquiries/rules'
@@ -159,11 +159,11 @@ export async function setThreadOwner(caller: CommandCaller, record: RecordRef, b
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
-  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Choosing who answers needs the right to write on this conversation.')
+  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Choosing who answers needs the right to write on this conversation.', 'Per scegliere chi risponde ti serve il permesso di scrivere in questa chat.')
   const { result } = await command(caller, { name: 'threads.setOwner', idempotencyKey, input: { recordType: record.type, recordId: record.id, ownerId: body.ownerId } }, async (tools) => {
     const { thread } = await ensureThread(tools, record, context.actorId)
     if (body.ownerId !== null) {
-      const words = 'Choose an active office person who can read this conversation.'
+      const words = said('Choose an active office person who can read this conversation.', 'Scegli una persona attiva dell’ufficio che può leggere questa chat.')
       const user = await tools.tx.user.findUnique({ where: { id: body.ownerId }, select: { id: true, status: true, audience: true } })
       if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') throw new ValidationError(words, [{ path: 'body/ownerId', message: words }])
       // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).

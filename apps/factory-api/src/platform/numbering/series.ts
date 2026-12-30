@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -148,9 +148,9 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
   const code = input.code ?? DEFAULT_SERIES_CODE
   const pattern = input.pattern ?? defaultPattern(input.kind, reset)
   const problem = patternProblem(pattern, reset, fiscal)
-  if (problem) throw new ValidationError('The pattern is not valid.', [{ path: 'body/pattern', message: problem }])
+  if (problem) throw new ValidationError('The pattern is not valid.', [{ path: 'body/pattern', message: problem }], 'Il formato non va bene.')
   if (reset === 'NEVER' && input.year !== undefined) {
-    throw new ValidationError('A series that never resets has no year.', [{ path: 'body/year', message: 'Leave it out, or choose a yearly series.' }])
+    throw new ValidationError('A series that never resets has no year.', [{ path: 'body/year', ...inWords('Leave it out, or choose a yearly series.', 'Lascialo vuoto, o scegli una serie annuale.') }], 'Una serie che non riparte mai non ha un anno.')
   }
   const startValue = input.startValue ?? 1
   const label = kindLabel(input.kind)
@@ -164,11 +164,11 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
     const family = await tx.numberSeries.findMany({ where: { companyId: input.companyId, kind: input.kind, code }, select: { reset: true, scopeKey: true } })
     if (family.some((row) => row.reset !== reset)) {
       throw new ValidationError(`The ${label} series ${code} ${family[0]!.reset === 'YEARLY' ? 'starts again every year' : 'never resets'}; a new period keeps that.`, [
-        { path: 'body/reset', message: `Expected ${family[0]!.reset}.` },
-      ])
+        { path: 'body/reset', ...inWords(`Expected ${family[0]!.reset}.`, 'Tieni la stessa scelta delle altre.') },
+      ], family[0]!.reset === 'YEARLY' ? `La serie ${code} riparte ogni anno: anche il nuovo periodo fa così.` : `La serie ${code} non riparte mai: anche il nuovo periodo fa così.`)
     }
     if (family.some((row) => row.scopeKey === scopeKey)) {
-      throw new ConflictError(`The ${label} series ${code} ${scopeKey === NO_RESET_SCOPE ? '' : `for ${scopeKey} `}exists already; set its start or move it past a number instead.`)
+      throw new ConflictError(`The ${label} series ${code} ${scopeKey === NO_RESET_SCOPE ? '' : `for ${scopeKey} `}exists already; set its start or move it past a number instead.`, `La serie ${code} c’è già: imposta il suo inizio, o spostala oltre un numero.`)
     }
     return insertSeries(tools, { companyId: input.companyId, kind: input.kind, code, scopeKey, reset, pattern, startValue })
   })
@@ -210,7 +210,7 @@ export async function setSeriesStart(caller: CommandCaller, seriesId: string, in
       const before = await loadRow(tx, seriesId)
       if (before.nextValue !== before.startValue) {
         throw new ConflictError(
-          `The ${kindLabel(before.kind)} series ${before.code} has moved on (next number ${before.nextValue}); its start is fixed. Move it past a number instead.`,
+          `The ${kindLabel(before.kind)} series ${before.code} has moved on (next number ${before.nextValue}); its start is fixed. Move it past a number instead.`, `La serie ${before.code} è già andata avanti (prossimo numero ${before.nextValue}): il suo inizio è fisso. Spostala invece oltre un numero.`,
         )
       }
       const after = await tx.numberSeries.update({ where: { id: seriesId }, data: { startValue: input.startValue, nextValue: input.startValue }, select: SELECT })
@@ -242,7 +242,7 @@ export async function advanceSeries(caller: CommandCaller, seriesId: string, inp
       const nextValue = input.pastValue + 1
       if (nextValue <= before.nextValue) {
         throw new ConflictError(
-          `The ${kindLabel(before.kind)} series ${before.code} is already past ${input.pastValue} (next number ${before.nextValue}); a series never moves back.`,
+          `The ${kindLabel(before.kind)} series ${before.code} is already past ${input.pastValue} (next number ${before.nextValue}); a series never moves back.`, `La serie ${before.code} è già oltre ${input.pastValue} (prossimo numero ${before.nextValue}): una serie non torna mai indietro.`,
         )
       }
       const known = dateText(before.lastIssuedDate)
@@ -340,7 +340,7 @@ export async function closeSeries(caller: CommandCaller, seriesId: string, input
     { name: 'numbering.closeSeries', idempotencyKey, input, record: { type: 'NumberSeries', id: seriesId, expectedVersion: input.version } },
     async ({ tx, audit }) => {
       const before = await loadRow(tx, seriesId)
-      if (before.status === 'CLOSED') throw new ConflictError(`The ${kindLabel(before.kind)} series ${before.code} is closed already.`)
+      if (before.status === 'CLOSED') throw new ConflictError(`The ${kindLabel(before.kind)} series ${before.code} is closed already.`, `La serie ${before.code} è già chiusa.`)
       const after = await tx.numberSeries.update({ where: { id: seriesId }, data: { status: 'CLOSED' }, select: SELECT })
       audit({
         recordType: 'NumberSeries',

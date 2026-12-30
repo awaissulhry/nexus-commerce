@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, UnauthenticatedError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, asSaid, inWords, DomainError, UnauthenticatedError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { addDays, dayRateFrom, LOOKBACK_DAYS, pairsFor, type DayRate, type RateRow, type RateSource } from '@nexus/factory-domain/money/currency/rates'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -55,7 +55,7 @@ export async function loadRateBook(db: Reader, from: BusinessDate, to: BusinessD
 
 /** Words for a missing rate: what the document waits for and where it is kept. */
 export const noRateWords = (base: string, quote: string, day: BusinessDate): string =>
-  `No exchange rate of ${base} to ${quote} for ${day} or the ${LOOKBACK_DAYS} days before: keep one in Finance › Settings › Currencies & rates (the ECB's daily rates, or a rate typed for the day).`
+  said(`No exchange rate of ${base} to ${quote} for ${day} or the ${LOOKBACK_DAYS} days before: keep one in Finance › Settings › Currencies & rates (the ECB's daily rates, or a rate typed for the day).`, `Non c’è un cambio da ${base} a ${quote} per il ${day}, o per i ${LOOKBACK_DAYS} giorni prima: scrivine uno in Amministrazione › Impostazioni › Valute e cambi (i cambi giornalieri della BCE, o uno a mano per quel giorno).`)
 
 // ---- who may ----------------------------------------------------------------------------------------------------------
 
@@ -73,7 +73,7 @@ export const mayOnCompany = (context: OfficeContext, permission: Permission, com
 export const mayOnEveryCompany = (context: OfficeContext, permission: Permission): boolean => can(actorOf(context), permission, {}) && grantsFor(actorOf(context), permission).some((grant) => grant.companies === 'all')
 
 export function assertOnEveryCompany(context: OfficeContext, permission: Permission): void {
-  if (!mayOnEveryCompany(context, permission)) throw new ForbiddenError('The exchange rates serve every company: they are changed only by a role over every company.')
+  if (!mayOnEveryCompany(context, permission)) throw new ForbiddenError('The exchange rates serve every company: they are changed only by a role over every company.', 'I cambi valgono per tutte le società: li cambia solo chi ha un ruolo su tutte.')
 }
 
 // ---- refusals ------------------------------------------------------------------------------------------------------------
@@ -83,7 +83,7 @@ export const CURRENCY_REFUSALS = ['CURRENCY_ON', 'BASE_OFF', 'MANUAL_KEPT', 'MAN
 export type CurrencyRefusal = (typeof CURRENCY_REFUSALS)[number]
 
 /** A 409 in words with its refusal code. */
-export const refused = (code: CurrencyRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: CurrencyRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 // ---- the database's refusals --------------------------------------------------------------------------------------------
 
@@ -102,8 +102,8 @@ export function currencyRefusal(error: unknown): DomainError | null {
   }
   const code = (error as { code?: unknown } | null)?.code
   if (cause?.originalCode === '23505' || code === 'P2002') {
-    if (/Currency_one_active/.test(message) || /Currency_one_active/.test(String((error as { meta?: { target?: unknown } }).meta?.target ?? ''))) return refused('CURRENCY_ON', "This currency is one of the company's currencies already.")
-    if (/ExchangeRate/.test(message) || /key/.test(String((error as { meta?: { target?: unknown } }).meta?.target ?? ''))) return refused('MANUAL_KEPT', 'A rate of this kind is kept for that day already: correct it instead.')
+    if (/Currency_one_active/.test(message) || /Currency_one_active/.test(String((error as { meta?: { target?: unknown } }).meta?.target ?? ''))) return refused('CURRENCY_ON', "This currency is one of the company's currencies already.", 'Questa valuta è già tra le valute della società.')
+    if (/ExchangeRate/.test(message) || /key/.test(String((error as { meta?: { target?: unknown } }).meta?.target ?? ''))) return refused('MANUAL_KEPT', 'A rate of this kind is kept for that day already: correct it instead.', 'Per quel giorno c’è già un cambio di questo tipo: correggi quello.')
   }
   return null
 }

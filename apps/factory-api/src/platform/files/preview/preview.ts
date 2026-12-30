@@ -14,7 +14,7 @@ import { keyShownTo } from '../thumbs/outside'
 export async function previewFile(runtime: FilesRuntime, callers: Callers, fileId: string): Promise<Omit<ReturnType<typeof presignedView>, 'method'> & { readonly mode: PreviewMode; readonly method: 'GET' }> {
   const context = contextOf(callers.caller)
   const row = await readVisible(callers.caller, fileId)
-  if (row.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${row.status}; only an available file can be opened.`)
+  if (row.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${row.status}; only an available file can be opened.`, 'Questo file non è disponibile: non si può aprire.')
   // B-TH-083: a measurement sheet's opening is recorded. B-TH-084: a design file is never shown in place (previewModeOf: download).
   await recordSheetOpening(callers.caller, row, 'preview')
   const storeCaller = context.audience === 'office' ? callers.caller : callers.system(tenantOf(context))

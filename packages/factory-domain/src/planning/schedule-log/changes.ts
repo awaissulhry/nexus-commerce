@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { clockText } from '../../production/scans/rules'
 import { laneKey, type LaneRef } from '../schedule/slots'
 import { whenWords } from '../schedule/time'
@@ -210,17 +211,17 @@ export interface UndoHoldWordsFacts {
 export function undoHoldWords(code: UndoHoldCode, facts: UndoHoldWordsFacts): string {
   switch (code) {
     case 'NOT_UNDOABLE':
-      if (facts.kind === 'PUBLISH') return 'A publish is not undone: publish the plan again to change what the floor has.'
-      if (facts.kind === 'UNDO') return 'An undo is not undone: make the move again.'
-      return `${facts.what} goes back on the allocation board: the log does not keep a part's garments.`
+      if (facts.kind === 'PUBLISH') return said('A publish is not undone: publish the plan again to change what the floor has.', 'Una pubblicazione non si annulla: per cambiare ciò che ha il reparto pubblica di nuovo il piano.')
+      if (facts.kind === 'UNDO') return said('An undo is not undone: make the move again.', 'Un annullamento non si annulla: rifai lo spostamento.')
+      return said(`${facts.what} goes back on the allocation board: the log does not keep a part's garments.`, 'Una parte torna indietro dalla lavagna delle assegnazioni: qui i suoi capi non sono scritti.')
     case 'ALREADY_UNDONE':
-      return `This change is already undone${facts.undoneBy ? ` (${facts.undoneBy})` : ''}.`
+      return said(`This change is already undone${facts.undoneBy ? ` (${facts.undoneBy})` : ''}.`, 'Questa modifica è già annullata.')
     case 'CHANGED_SINCE':
-      return `${facts.what} changed since${facts.later ? `: ${facts.later}` : ': it is not where this change left it'}. Only the latest change of a bar is undone.`
+      return said(`${facts.what} changed since${facts.later ? `: ${facts.later}` : ': it is not where this change left it'}. Only the latest change of a bar is undone.`, 'Nel frattempo è cambiato qualcosa: di una barra si annulla solo l’ultima modifica.')
     case 'NO_PERMISSION':
-      return 'Undoing it needs the right to plan the schedule at this site.'
+      return said('Undoing it needs the right to plan the schedule at this site.', 'Per annullarla serve il permesso di pianificare in questo stabilimento.')
     case 'OPERATION_GONE': // B-W2b-F39
-      return `${facts.what}: the record keeps this change, but it is not undone.`
+      return said(`${facts.what}: the record keeps this change, but it is not undone.`, 'La fase non c’è più: la modifica resta scritta, ma non si annulla.')
   }
 }
 

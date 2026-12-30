@@ -6,7 +6,7 @@ import { firstPieceHold, firstPieceRefusal, undecidedFirstPieces } from '@nexus/
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { passChecks } from '../../../platform/overrides/overrides'
 import { basketHoldsOnScan } from '../../quality/holds/checks'
-import { firstPieceRows } from '../../quality/inprocess/store'
+import { begunOperations, firstPieceRows } from '../../quality/inprocess/store'
 import { lockBundleForScan } from '../bundles/store'
 import { namedWorker } from '../calls/station'
 import { floorOrOffice } from '../scans/access'
@@ -50,7 +50,8 @@ async function firstPieceStops(tx: CommandTx, scan: { readonly workOrderId: stri
   const rows = await firstPieceRows(tx, scan.workOrderId)
   if (rows.length === 0) return []
   const passed = new Set((await firstPiecePassesOf(tx, scan.workOrderId)).map((pass) => pass.recordId))
-  const hold = firstPieceHold(rows, { bundleId: scan.bundleId, workOrderOperationId: scan.workOrderOperationId }, passed)
+  const begun = (await begunOperations(tx, scan.bundleId)).has(scan.workOrderOperationId)
+  const hold = firstPieceHold(rows, { bundleId: scan.bundleId, workOrderOperationId: scan.workOrderOperationId, begun }, passed)
   if (!hold.held) return []
   const workOrder = await tx.workOrder.findUnique({ where: { id: scan.workOrderId }, select: { number: true } })
   const first = hold.check?.bundleId ? await tx.bundle.findUnique({ where: { id: hold.check.bundleId }, select: { code: true } }) : null

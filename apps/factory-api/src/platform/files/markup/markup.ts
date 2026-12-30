@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -109,7 +109,7 @@ export async function recordMarkupInCommand(
   return row
 }
 
-const NOT_CURRENT = 'Only the current version is marked up: open the newest version and mark it up there.'
+const NOT_CURRENT = saidAlways('Only the current version is marked up: open the newest version and mark it up there.', 'Si disegna solo sulla versione di adesso: apri quella più nuova e disegna lì.')
 
 /** POST /files/:fileId/markups (office). */
 export async function createMarkup(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: MarkupInput, idempotencyKey?: string) {
@@ -121,7 +121,7 @@ export async function createMarkup(runtime: FilesRuntime, caller: CommandCaller,
   assertGenericPath(file.recordType, file.kind, {})
   const target = markupTargetOf(file.contentType)
   const problems = markupProblems({ target, page: input.page, shapes: input.shapes, note: input.note, resultType: input.result?.contentType ?? null })
-  if (problems.length > 0) throw new ValidationError('The markup is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The markup is not valid.', problems, 'L’annotazione non va bene.')
   if (!isCurrentVersion({ status: file.status, supersededAt: file.supersededAt ?? null })) throw new ConflictError(NOT_CURRENT)
   const shapes = input.shapes as readonly MarkupShape[]
   const note = cleanNote(input.note)

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 /**
  * The role rules the database holds since W2b-6 schema wave 52/57 (factory-db …_security_audit_w2b_guards, B-W2b-373;
  * PLT-031) that W0's routes can reach, read back from the database's own words, pure: an archived custom role changes no
@@ -18,10 +19,10 @@ const GIVEN = /^roles: role \S+ is archived: it is given to nobody/
 /** The words and issue path of a refusal of the database's archived-role rules, or null when the message is another one. */
 export function databaseRoleRefusal(message: string): { readonly path: string; readonly message: string } | null {
   if (FROZEN.test(message)) {
-    return { path: ROLE_REFUSAL_ISSUES.archived, message: 'This role is archived: it changes no more. Restore it first.' }
+    return { path: ROLE_REFUSAL_ISSUES.archived, ...inWords('This role is archived: it changes no more. Restore it first.', 'Questo ruolo è archiviato: non cambia più. Prima ripristinalo.') }
   }
   if (GIVEN.test(message)) {
-    return { path: ROLE_REFUSAL_ISSUES.archived, message: 'This role is archived: it is given to nobody. Pick another role, or restore it first.' }
+    return { path: ROLE_REFUSAL_ISSUES.archived, ...inWords('This role is archived: it is given to nobody. Pick another role, or restore it first.', 'Questo ruolo è archiviato: non si dà a nessuno. Scegline un altro, o prima ripristinalo.') }
   }
   return null
 }

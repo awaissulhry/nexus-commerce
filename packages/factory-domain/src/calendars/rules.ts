@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue, type BothWords } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { daysFrom } from './dates'
 import type { CalendarScope, DayKind } from './working-time'
@@ -24,24 +24,24 @@ export const CALENDAR_LIMITS = Object.freeze({ name: 200, dayName: 120, note: 50
 export const normalizedWeekdays = (weekdays: readonly number[]): number[] => [...new Set(weekdays)].sort((a, b) => a - b)
 
 export function weekdaysProblems(weekdays: readonly number[], path = 'workingWeekdays'): Issue[] {
-  if (weekdays.length === 0) return [{ path, message: 'A calendar works at least one weekday.' }]
-  if (weekdays.some((weekday) => !Number.isInteger(weekday) || weekday < 1 || weekday > 7)) return [{ path, message: 'Weekdays are ISO numbers: 1 (Monday) to 7 (Sunday).' }]
+  if (weekdays.length === 0) return [{ path, ...inWords('A calendar works at least one weekday.', 'Un calendario ha almeno un giorno di lavoro a settimana.') }]
+  if (weekdays.some((weekday) => !Number.isInteger(weekday) || weekday < 1 || weekday > 7)) return [{ path, ...inWords('Weekdays are ISO numbers: 1 (Monday) to 7 (Sunday).', 'Scegli i giorni della settimana: da 1 (lunedì) a 7 (domenica).') }]
   return []
 }
 
 /** A range of days: `to` not before `from`, at most MAX_RANGE_DAYS days. */
 export function rangeProblems(from: BusinessDate, to: BusinessDate, path = 'to'): Issue[] {
   const span = daysFrom(from, to)
-  if (span < 0) return [{ path, message: `The range ends (${to}) before it starts (${from}).` }]
-  if (span + 1 > MAX_RANGE_DAYS) return [{ path, message: `A range is at most ${MAX_RANGE_DAYS} days; this one has ${span + 1}.` }]
+  if (span < 0) return [{ path, ...inWords(`The range ends (${to}) before it starts (${from}).`, `Il periodo finisce (${to}) prima di iniziare (${from}).`) }]
+  if (span + 1 > MAX_RANGE_DAYS) return [{ path, ...inWords(`A range is at most ${MAX_RANGE_DAYS} days; this one has ${span + 1}.`, `Un periodo ha al massimo ${MAX_RANGE_DAYS} giorni; questo ne ha ${span + 1}.`) }]
   return []
 }
 
 /** What a day of this calendar may carry. */
 export function dayProblems(scope: CalendarScope, day: { kind: DayKind; shiftPatternId: string | null }, path = 'shiftPatternId'): Issue[] {
   if (day.shiftPatternId === null) return []
-  if (day.kind !== 'WORKING') return [{ path, message: 'A holiday or a closure has no shifts: only a working day names a shift pattern.' }]
-  if (scope === 'SUPPLIER') return [{ path, message: "A supplier's day keeps no shifts of ours: leave the pattern out." }]
+  if (day.kind !== 'WORKING') return [{ path, ...inWords('A holiday or a closure has no shifts: only a working day names a shift pattern.', 'Una festa o una chiusura non ha turni: solo un giorno di lavoro ha uno schema di turni.') }]
+  if (scope === 'SUPPLIER') return [{ path, ...inWords("A supplier's day keeps no shifts of ours: leave the pattern out.", 'Il giorno di un fornitore non ha i nostri turni: lascia vuoto lo schema.') }]
   return []
 }
 
@@ -49,10 +49,10 @@ export function dayProblems(scope: CalendarScope, day: { kind: DayKind; shiftPat
 export const managesSuppliers = (scope: CalendarScope): boolean => scope === 'SUPPLIER'
 
 /** The words of a scope, as the screens say it. */
-export const SCOPE_WORDS: Readonly<Record<CalendarScope, string>> = Object.freeze({
-  COMPANY: 'company',
-  SITE: 'site',
-  LINE: 'line',
-  WORK_CENTRE: 'workshop',
-  SUPPLIER: 'supplier',
+export const SCOPE_WORDS: Readonly<Record<CalendarScope, BothWords>> = Object.freeze({
+  COMPANY: { en: 'company', it: 'la società' },
+  SITE: { en: 'site', it: 'lo stabilimento' },
+  LINE: { en: 'line', it: 'la linea' },
+  WORK_CENTRE: { en: 'workshop', it: 'il centro di lavoro' },
+  SUPPLIER: { en: 'supplier', it: 'il fornitore' },
 })

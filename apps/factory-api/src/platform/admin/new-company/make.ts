@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { COMPANIES_MANAGE, SITES_MANAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { inUse } from '@nexus/factory-domain/documents/look/in-use'
@@ -86,14 +86,14 @@ export async function makeCompany(caller: CommandCaller, body: NewCompanyBody, i
   mayMake(actor)
   const tax = companyTaxNumber(body.country, body.taxNumber)
   if (tax.problem) throw new ValidationError(tax.problem, [{ path: 'body/taxNumber', message: tax.problem }])
-  if (body.country === 'IT' && body.postalCode === '') throw new ValidationError('An address in Italy needs its postal code.', [{ path: 'body/postalCode', message: 'An address in Italy needs its postal code.' }])
+  if (body.country === 'IT' && body.postalCode === '') throw new ValidationError('An address in Italy needs its postal code.', [{ path: 'body/postalCode', ...inWords('An address in Italy needs its postal code.', 'Un indirizzo in Italia ha il codice postale.') }])
 
   const { result } = await command(caller, { name: 'org.newCompany', idempotencyKey, input: body }, async (tools): Promise<NewCompanyResult> => {
     const { tx, audit, now, context } = tools
     // One new company at a time: two at once would both take the same free code.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.new-company', current_setting('factory.tenant_id', true)), 0))`
     const codes = new Set((await tx.company.findMany({ select: { code: true } })).map((row) => row.code))
-    if (body.code && codes.has(body.code)) throw taken('body/code', `The code ${body.code} is taken by another company.`)
+    if (body.code && codes.has(body.code)) throw taken('body/code', said(`The code ${body.code} is taken by another company.`, `Il codice ${body.code} è già di un’altra società.`))
     const beside = await besideOf(tx)
     const start = companyStart(body.country, beside)
     const address = { line1: body.street, line2: null, postalCode: body.postalCode, city: body.city, province: body.province?.trim() || null, country: body.country }
@@ -141,7 +141,7 @@ export async function makeCompany(caller: CommandCaller, body: NewCompanyBody, i
     }
   }).catch((error: unknown) => {
     // A code taken by the older window in the same moment.
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else made a company or a site at the same time: press again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Somebody else made a company or a site at the same time: press again.', 'Qualcun altro ha creato una società o uno stabilimento nello stesso momento: premi di nuovo.')
     throw error
   })
   return result

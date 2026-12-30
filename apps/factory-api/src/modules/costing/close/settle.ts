@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CloseRefusal } from '@nexus/factory-domain/costing/close/rules'
 import type { Split } from '@nexus/factory-domain/costing/variances/split'
@@ -17,7 +17,7 @@ import { ENTRY_COLUMNS, lockWorkOrderCosts, type CostedWorkOrder, type EntryRow 
  */
 
 /** A refusal of the close, the undo or the reopen, as a 409 with `refusal/<code>`. */
-export const refused = (code: CloseRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: CloseRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 export interface Settlement {
   readonly varianceIds: readonly string[]

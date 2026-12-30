@@ -57,8 +57,8 @@ describe('placeholders', () => {
   })
 
   it('refuses a broken placeholder and a name the registry does not offer', () => {
-    expect(placeholderProblems('{{oops', 'body/body', ['a'])).toEqual([{ path: 'body/body', message: expect.stringContaining('{{name}}') }])
-    expect(placeholderProblems('{{a}} {{b}}', 'body/body', ['a'])).toEqual([{ path: 'body/body', message: expect.stringContaining('{{b}}') }])
+    expect(placeholderProblems('{{oops', 'body/body', ['a'])).toEqual([{ path: 'body/body', message: expect.stringContaining('{{name}}'), words: { en: 'Write each placeholder as {{name}}: every {{ closed by }}.', it: 'Scrivi ogni segnaposto come {{nome}}: ogni {{ si chiude con }}.' } }])
+    expect(placeholderProblems('{{a}} {{b}}', 'body/body', ['a'])).toMatchObject([{ path: 'body/body', message: expect.stringContaining('{{b}}') }])
   })
 
   it('fills values, leaves no gap for an empty one and says which had none', () => {
@@ -167,7 +167,7 @@ describe('e-mail templates (PLT-232) say what the code says', () => {
     for (const event of MAIL_EVENTS) {
       for (const language of ['it', 'en'] as const) expect(emailTemplateProblems(event, language, MAIL_EVENT_DEFINITIONS[event].words[language]), `${event} ${language}`).toEqual([])
     }
-    expect(emailTemplateProblems('quote.faxed', 'it', { subject: 'x', body: 'y' })).toEqual([{ path: 'body/event', message: expect.any(String) }])
+    expect(emailTemplateProblems('quote.faxed', 'it', { subject: 'x', body: 'y' })).toEqual([{ path: 'body/event', message: expect.any(String), words: { en: 'No mail of the code takes a template for this event.', it: 'Nessuna e-mail usa un modello per questo evento.' } }])
     expect(emailTemplateProblems('service.status_changed', 'it', { subject: 'two\nlines', body: '{{case.number}} {{order.number}}' }).map((problem) => problem.path)).toEqual(['body/subject', 'body/body'])
   })
 

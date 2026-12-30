@@ -1,7 +1,7 @@
 import { oksOf, withOks, type OksView } from '../chat/ok-reads'
 import type { Prisma } from '@nexus/factory-db'
 import { LIVE_FILE_STATUS } from '../../files/live' // s3-files (N11)
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -444,7 +444,7 @@ export interface MessagesQuery {
  */
 export async function floorChatMessages(caller: CommandCaller, rawKey: string, query: MessagesQuery = {}): Promise<{ readonly key: string; readonly messages: FloorMessageView[]; readonly more: boolean; readonly pinned: PinnedView | null }> {
   const context = await floorChatCaller(caller)
-  if (query.after && query.before) throw new ValidationError('Give after or before, not both.', [{ path: 'querystring/before', message: 'Give after or before, not both.' }])
+  if (query.after && query.before) throw new ValidationError('Give after or before, not both.', [{ path: 'querystring/before', ...inWords('Give after or before, not both.', 'Ricarica la chat.') }])
   const key = floorChatKeyOf(rawKey)
   if (!key) throw new NotFoundError(CHAT_NOT_FOUND)
   const place = await chatPlaceOf(caller, context, key)

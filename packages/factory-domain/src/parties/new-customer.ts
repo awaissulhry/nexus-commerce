@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { isEmailAddress } from './tax'
 import type { PartyKind, PartyRole } from './rules'
 
@@ -54,7 +54,7 @@ export function codeChoices(name: string, type: NewCustomerType, most = 50): str
 /** What a login needs of the person (paths name the body's fields). */
 export function loginProblems(person: { readonly name?: string | null | undefined; readonly email?: string | null | undefined } | null | undefined): Issue[] {
   const issues: Issue[] = []
-  if (!person?.name?.trim()) issues.push({ path: 'body/person/name', message: 'A login is for a person: give their name.' })
-  if (!person?.email?.trim() || !isEmailAddress(person.email)) issues.push({ path: 'body/person/email', message: 'A login needs an e-mail address: it is the sign-in name.' })
+  if (!person?.name?.trim()) issues.push({ path: 'body/person/name', ...inWords('A login is for a person: give their name.', 'Un accesso è di una persona: scrivi il suo nome.') })
+  if (!person?.email?.trim() || !isEmailAddress(person.email)) issues.push({ path: 'body/person/email', ...inWords('A login needs an e-mail address: it is the sign-in name.', 'Un accesso ha bisogno di una e-mail: è il nome con cui si entra.') })
   return issues
 }

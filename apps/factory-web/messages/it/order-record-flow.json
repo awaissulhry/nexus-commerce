@@ -208,6 +208,11 @@
       "measured": "Su misura",
       "later": "Ancora nessuna taglia"
     },
+    "choice": {
+      "title": "Riga {line} · {name}",
+      "words_one": "Scegline uno: senza, questo prodotto non si fa.",
+      "words_other": "Scegline almeno {count}: senza, questo prodotto non si fa."
+    },
     "q": {
       "thisCustomer": "Questo cliente",
       "goOn": "Vai avanti",

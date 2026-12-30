@@ -186,7 +186,7 @@ export async function makeRemakeOrder(caller: CommandCaller, returnId: string, b
       const at = `body/lines/${index}`
       const line = lines.find((row) => row.id === entry.lineId)
       if (!line) {
-        problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+        problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
         continue
       }
       if (seenIds.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
