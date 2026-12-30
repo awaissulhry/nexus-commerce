@@ -2,12 +2,12 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
-import type { AdsTaxLook, AdsTaxLookAnswer, AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { taxOffSays, type AdsTaxLook, type AdsTaxLookAnswer, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import { serverWords } from '../_shared/serverWords'
 
 vi.mock('next/navigation', async (original) => ({ ...(await original<typeof import('next/navigation')>()), usePathname: () => '/w/business_a/marketing/ads/settings', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: () => undefined, replace: () => undefined }), useParams: () => ({}) }))
 vi.mock('@/design-system/components', async (original) => ({ ...(await original<typeof import('@/design-system/components')>()), Modal: (p: { title?: unknown; subtitle?: unknown; children?: unknown; footer?: unknown }) => createElement('section', null, p.title as never, p.subtitle as never, p.children as never, p.footer as never) }))
-const { RatesNote, SwitchRow, TaxLook } = await import('./TaxSwitch'), { doneTitle } = await import('./taxWords')
+const { RatesNote, SwitchRow, TaxLook } = await import('./TaxSwitch'), { doneSays, doneTitle } = await import('./taxWords')
 
 const nothing = () => undefined
 const line = (id: string, withTax: number, withoutTax: number) => ({ id, name: `Lamp ${id}`, code: `L-${id}`, market: 'IT', limitTax: { withTax, withoutTax, held: null } })
@@ -108,6 +108,17 @@ it('after a press: switched on with no market ready never reads as "counts witho
   expect(doneTitle({ shop: 'AMAZON', on: true, markets: [m('not_proven'), m('no_rate')] })).toBe('Amazon: switched on, but no bid and no limit changes yet'); expect(doneTitle({ shop: 'EBAY', on: true, markets: [{ ...m('no_rate'), taxPct: null }] })).toBe('eBay: switched on, but nothing changes yet')
   expect(doneTitle({ shop: 'EBAY', on: true, markets: [m('works'), m('no_rate')] })).toBe('eBay: counts without the tax now')
   expect(doneTitle({ shop: 'EBAY', on: false, markets: [m('works')] })).toBe('eBay: counts with the tax again')
+})
+it('after a press: under the title stands only what the row does not say already', () => {
+  const row = 'On, but Amazon Germany keeps the number of today: not proven yet.', at = (on: boolean, state: 'works' | 'not_proven', says: string[]): AdsTaxSwitch => ({ shop: 'AMAZON', on, since: null, by: null, last: null, markets: [{ market: 'IT', state, taxPct: 22 }], says })
+  expect(doneSays({ switch: at(true, 'works', [row]), says: [row] })).toEqual([])
+  expect(doneSays({ switch: at(true, 'works', [row]), says: ['The limits could not be written now.', row] })).toEqual(['The limits could not be written now.'])
+  const back = taxOffSays('AMAZON'); expect(doneSays({ switch: at(false, 'works', []), says: back })).toEqual(back)
+  expect(doneSays({ switch: at(false, 'not_proven', []), says: back })).toEqual(back.slice(0, 2))
+})
+it('no market was ready: the window before the tax comes back does not speak of bids that climb', () => {
+  const look = (state: 'works' | 'not_proven') => text(draw({ ...on, to: 'off', raises: true, markets: [{ market: 'IT', state, taxPct: 22, down: 0, up: 0, same: 3 }], says: taxOffSays('AMAZON') }))
+  expect(look('not_proven')).toContain('The profit on the pages goes up again at once'); expect(look('not_proven')).not.toContain('Bids do not jump back'); expect(look('works')).toContain('Bids do not jump back')
 })
 it('the refusals of the server are read as they are', () => {
   for (const w of ['Something changed since you read what this does. Look at it again, then switch it off.', 'Ads may cost more after this. Tick that you know it, then switch it off.', 'To let ads cost more needs the right to raise limits. These people can do it: Ann and Olga.']) expect(serverWords(w, { status: 409 })).toContain(w.replace(/\.$/, ''))

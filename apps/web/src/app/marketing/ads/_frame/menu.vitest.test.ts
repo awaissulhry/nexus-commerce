@@ -214,6 +214,8 @@ describe('the frame and the pages fit together', () => {
     for (const at of pages) {
       const address = at.replace(/\[[^\]]+\]/g, 'x'), src = readFileSync(join(ADS, at.slice(ADS_ROOT.length), 'page.tsx'), 'utf8')
       if (/\b(redirect|movedTo)\(|\bnotFound\(\)\n/.test(src)) continue
+      // An old address that sends on in the browser and draws nothing.
+      if (/\brouter\.replace\(/.test(src) && /^  return null$/m.test(src) && !/<(?!Suspense\b|Go\b)[A-Z]/.test(src)) continue
       if (isTrailOnly(address) === drawsHead(at)) (drawsHead(at) ? two : none).push(at)
     }
     expect({ none, two }).toEqual({ none: [], two: [] })

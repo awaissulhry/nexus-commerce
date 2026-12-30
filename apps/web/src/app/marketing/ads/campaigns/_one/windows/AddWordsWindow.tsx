@@ -131,7 +131,7 @@ export function AddWordsWindow({ kind: k0, line, group: own, start, days, onClos
             <div className="am-pick-head"><b>{nMany} picked</b><Button size="xs" variant="quiet" heldReason={nMany ? null : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
             <ul className="am-pick-list">
               {list.map((p) => <li key={`${p.word}|${p.match}`} className="am-pick-row"><span className="am-pick-name am-two"><b title={p.word}>{p.word}</b>{problems.get(p) ? <em className="am-over">{problems.get(p)}</em> : starts(p.bid) && <em>{starts(p.bid)}</em>}</span><Tag>{MATCH_WORDS[p.match]}</Tag>{!block && <span className="am-w90"><Input size="xs" prefix={sign} inputMode="decimal" value={p.bid} onChange={(e) => { const v = e.target.value; setList((l) => l.map((x) => (x === p ? { ...x, bid: v } : x))) }} aria-label={`Bid for ${p.word}, ${MATCH_WORDS[p.match]}`} /></span>}<ToolbarButton icon={<X size={13} />} label={`Remove ${p.word}`} onClick={() => setList((l) => l.filter((x) => x !== p))} /></li>)}
-              {!nMany && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” {from === 'type' ? 'all” after you typed' : 'at the left'}.</span></li>}
+              {!nMany && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” {from === 'type' ? 'all” after you typed' : 'beside one'}.</span></li>}
             </ul>
           </div>
         </div>

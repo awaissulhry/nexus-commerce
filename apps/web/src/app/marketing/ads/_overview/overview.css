@@ -46,7 +46,7 @@
 .ads-o-days-sum em { font-style: normal; font-size: var(--nds-font-size-xs-plus); color: var(--nds-text-2); }
 .ads-o-days-sum b { font-size: var(--nds-font-size-md); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-@media (max-width: 1100px) { .ads-t-split.ads-o-wrap { grid-template-columns: minmax(0, 1fr); } .ads-o-plan { grid-template-columns: minmax(0, 1fr); } .ads-o-plan > .day { border-left: 0; border-top: 1px solid var(--nds-border); } }
+@media (max-width: 1100px) { .ads-t-updown.ads-o-movers { grid-template-columns: minmax(0, 1fr); } .ads-t-split.ads-o-wrap { grid-template-columns: minmax(0, 1fr); } .ads-o-plan { grid-template-columns: minmax(0, 1fr); } .ads-o-plan > .day { border-left: 0; border-top: 1px solid var(--nds-border); } }
 @media (max-width: 760px) {
   .ads-o-plan-head { flex-wrap: wrap; padding: var(--nds-space-16); }
   .ads-o-plan-head .t { flex-basis: 70%; }

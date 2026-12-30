@@ -49,6 +49,7 @@
 .ads-t-short .big { flex: none; min-width: 34px; text-align: center; font-size: var(--nds-font-size-md); font-weight: var(--nds-font-weight-extrabold); color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }
 .ads-t-short.words .nm > * { white-space: normal; }
 .ads-t-updown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--nds-space-24); }
+.ads-t-updown .nm em { white-space: normal; }
 .ads-t-updown h4 { display: flex; align-items: center; gap: var(--nds-space-6); font-size: var(--nds-font-size-sm-plus); font-weight: var(--nds-font-weight-bold); color: var(--nds-text-2); padding-bottom: var(--nds-space-2); }
 .ads-t-bigline { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--nds-space-8); }
 .ads-t-bigline b { font-size: var(--nds-font-size-2xl, 24px); font-weight: var(--nds-font-weight-extrabold); letter-spacing: -.01em; color: var(--nds-text-strong); font-variant-numeric: tabular-nums; }

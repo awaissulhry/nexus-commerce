@@ -86,7 +86,7 @@ export function AddProductsWindow({ line, group: own, onClose, onChanged }: { li
           </div>
           <div className="am-pick-r">
             <div className="am-pick-head"><b>{list.length} picked</b><Button size="xs" variant="quiet" heldReason={list.length ? undefined : 'Nothing is picked'} onClick={() => setList([])}><Trash2 size={12} aria-hidden /> Remove all</Button></div>
-            <ul className="am-pick-list">{list.map((p) => <li key={p.key} className="am-pick-row">{name(p)}<ToolbarButton icon={<X size={13} />} label={`Remove ${p.name}`} onClick={() => setList((l) => l.filter((x) => x.key !== p.key))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” at the left.</span></li>}</ul>
+            <ul className="am-pick-list">{list.map((p) => <li key={p.key} className="am-pick-row">{name(p)}<ToolbarButton icon={<X size={13} />} label={`Remove ${p.name}`} onClick={() => setList((l) => l.filter((x) => x.key !== p.key))} /></li>)}{!list.length && <li className="am-pick-row"><span className="am-sub">Nothing picked yet. Press “Add” beside a product.</span></li>}</ul>
           </div>
         </div>
         <p className="am-check"><Info size={14} aria-hidden /><span>A video for a product: <Tag>Planned</Tag> Amazon gets no video from Nexus yet.</span></p>
