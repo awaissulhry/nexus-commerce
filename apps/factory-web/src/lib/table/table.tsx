@@ -6,7 +6,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { rowHeightFor, useGridDensity, type NexusGridProps, type numericEditor as RealNumericEditor } from '@nexus/ui/grid'
 import { gridDensity } from '@nexus/ui/tokens/grid'
 import { DidNotCome } from '../ahead/later-part'
-import { useGridText } from '../i18n/grid-parts'
+import { useGridWords } from '../i18n/grid-parts'
 import { bringTable, tableAhead, tableProgram, useTableHere } from './program'
 import './table.css'
 
@@ -41,9 +41,9 @@ export function NexusGrid<T>(props: NexusGridProps<T>) {
       window.removeEventListener('online', ask)
     }
   }, [there, ask])
-  const localeText = useGridText(props)
+  const words = useGridWords(props)
   const program = there ? tableProgram() : null
-  if (program) return <program.NexusGrid<T> {...props} localeText={localeText} />
+  if (program) return <program.NexusGrid<T> {...props} {...words} />
   return missed ? <DidNotCome onAgain={ask} /> : <TableComes {...props} />
 }
 

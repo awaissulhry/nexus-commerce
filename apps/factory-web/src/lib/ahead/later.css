@@ -1,0 +1,39 @@
+/* The place of a part of a page whose program is on its way. */
+.fw-part-comes {
+  height: min(32rem, 60vh);
+  border: 1px solid var(--nds-border-subtle);
+  border-radius: var(--nds-radius-xl);
+  background:
+    linear-gradient(var(--nds-border-subtle) 0 0) var(--nds-space-24) var(--nds-space-24) / min(16rem, 50%) var(--nds-space-20) no-repeat,
+    repeating-linear-gradient(var(--nds-border-subtle) 0 var(--nds-space-12), transparent 0 var(--nds-space-40)) var(--nds-space-24) calc(var(--nds-space-24) + var(--nds-space-40)) / calc(100% - 2 * var(--nds-space-24)) calc(100% - 3 * var(--nds-space-40)) no-repeat,
+    var(--nds-surface);
+}
+/* A window was asked for before its program is here: a small sign in the middle of the screen, or that it did not come. */
+.fw-window-comes {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nds-z-overlay);
+  display: grid;
+  place-content: center;
+  padding: var(--nds-space-16);
+  pointer-events: none;
+  animation: fw-window-comes 1ms 200ms both;
+}
+.fw-window-comes > * {
+  max-width: 28rem;
+  pointer-events: auto;
+}
+.fw-window-comes-sign {
+  display: grid;
+  place-content: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: var(--nds-radius-xl);
+  background: var(--nds-surface);
+  box-shadow: var(--nds-shadow-card);
+}
+@keyframes fw-window-comes {
+  from {
+    visibility: hidden;
+  }
+}

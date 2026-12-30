@@ -135,7 +135,7 @@ describe('the panel side of the ask (owr-s1-6 wiring in web A’s core and conta
     // owr-s1-7b: the chat's @ (MentionPicker) sits inside it, around the whole office (cp/search/mentions.vitest pins its props).
     // PR-23 (#3345): the SAME host for every person; with threads.read (`reads`) the people host, without it the one of no host.
     expect(office).toMatch(/<ChatPeopleHostProvider value=\{reads \? peopleHost : NO_PEOPLE_HOST\}>\s*<MentionPicker door="office"[^>]*>\s*\{children\}\s*<\/MentionPicker>\s*<\/ChatPeopleHostProvider>/)
-    expect(office).toContain('refreshSeq={core.refreshSeq}')
+    expect(readFileSync(new URL('../../../areas/_shared/chat-panel/OfficePanel.tsx', import.meta.url), 'utf8')).toContain('refreshSeq={core.refreshSeq}')
     const portal = readFileSync(new URL('../../../portal/shell/chat/PortalChatPanel.tsx', import.meta.url), 'utf8')
     expect(portal).toContain('<ChatPeopleHostProvider value={peopleHost ?? NO_PEOPLE_HOST}>')
     expect(portal).toContain('refreshSeq={core.refreshSeq}')

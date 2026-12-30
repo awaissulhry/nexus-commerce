@@ -7,6 +7,7 @@ import { Banner, DetailPopover, Menu, SearchTrigger, Tabs, type MenuItemDef, typ
 import { BottomBar } from '@nexus/ui/components/BottomBar/index'
 import { DetailHeader, PHONE_TOUCH_CLASS, PhoneTouchProvider, WorkspaceSubheader, type WorkspaceSubheaderProps } from '@nexus/ui/patterns'
 import { AppRail, areaSubNavGroups, findAreaNavPlace, type AreaNav, type AreaNavArea, type AreaNavItem, type RailLinkProps } from '@nexus/ui/patterns/shell/index'
+import '../../../areas/_shared/record-frame/record-frame.css'
 import '@nexus/ui/patterns/shell/app-rail.css'
 import { Button, ToolbarButton, TooltipPortalProvider } from '@nexus/ui/primitives'
 import { useScopedT, useT } from '../../../lib/i18n/provider'

@@ -39,10 +39,14 @@ const reachOf = (rowSelection: unknown): Reach => {
   return REACHES.find((reach) => reach === asked) ?? 'all'
 }
 
-/** The words of a table that has these props (lib/table/table.tsx): the page's own go before. */
-export function useGridText<T>({ rowSelection, localeText }: Pick<NexusGridProps<T>, 'rowSelection' | 'localeText'>): NonNullable<NexusGridProps<T>['localeText']> {
+type Worded<T> = Pick<NexusGridProps<T>, 'rowSelection' | 'localeText' | 'noRowsOverlayComponentParams'>
+/** The words of a table that has these props, as its props (lib/table/table.tsx); the page's own go before. The part that says "Nothing here" has a title of its own. */
+export function useGridWords<T>({ rowSelection, localeText, noRowsOverlayComponentParams }: Worded<T>) {
   const text = gridTextFor(useLocale(), useReader(), reachOf(rowSelection))
-  return useMemo(() => (localeText ? { ...text, ...localeText } : text), [text, localeText])
+  return useMemo(
+    () => ({ localeText: localeText ? { ...text, ...localeText } : text, noRowsOverlayComponentParams: noRowsOverlayComponentParams ?? { title: localeText?.['noRowsToShow'] ?? text['noRowsToShow'] } }),
+    [text, localeText, noRowsOverlayComponentParams],
+  )
 }
 
 /** The tick over a list that reads on as one goes down: every row that is there now. */

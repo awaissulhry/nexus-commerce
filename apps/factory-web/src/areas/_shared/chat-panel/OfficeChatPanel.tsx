@@ -2,15 +2,16 @@
 
 import { CHAT_PARAM, chatInAddress } from '../../../lib/chat-panel/address'
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { browserApi } from '../../../lib/api/browser'
 import type { ChatTarget } from '../../../lib/chat-panel'
 import { ChatPeopleHostProvider, chatPeopleHostOf, NO_PEOPLE_HOST } from '../../../lib/chat-panel/profile'
-import { chatKeyOf, keyOf, sameTarget, titleOf } from '../../../lib/chat-panel/model'
+import { chatKeyOf, keyOf, sameTarget } from '../../../lib/chat-panel/model'
 import { MentionPicker } from '../../../lib/chat-panel/search'
 import { useChatPanelCore } from '../../../lib/chat-panel/use-chat-panel'
-import { ChatPanel } from '../../../lib/chat-panel/view/ChatPanel'
-import { useT } from '../../../lib/i18n/provider'
+// The look of the panel's place, and of the page's own parts that use it, comes with the office.
+import '../../../lib/chat-panel/chat-panel.css'
+import { useLater } from '../../../lib/ahead/use-later'
 import { pictureReader } from '../../../lib/record-picture/api'
 import { ChatPanelContext, type ChatPanel as FramePanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { PanelHostContext, type PanelPlace } from '../../../lib/record-thread/head/panel-place'
@@ -19,10 +20,8 @@ import { useOfficeSession } from '../../../lib/session/context'
 import { splitOfficePath, type OfficeSession } from '../../../lib/session/session'
 import { useLiveChanges } from '../../../record-panels/live'
 import { WithMessages } from '../../../record-panels/i18n'
-import { OfficeRecordThread } from '../record-thread/OfficeRecordThread'
-import { useUnlisted } from './unlisted'
 import { officeChatApi } from './api'
-import { chatPrefixOf, hostOf, openHrefOf, rowOf } from './host'
+import { bringOfficePanel, OfficePanel } from './office-panel.later'
 import { chatReadsOf, OfficeChatStateContext, type OfficeChatState } from './state'
 
 export { useOfficeChatApi, useOfficeChatCount } from './state'
@@ -51,6 +50,7 @@ function useSessionOrNull(): OfficeSession | null {
 
 const targetOf = (record: ChatPanelRecord): ChatTarget => ({ type: record.type, id: record.id, label: record.label })
 const THREAD_CHANGE = /^(thread|message|chat)/
+const nothing = async (): Promise<void> => undefined
 
 export function OfficeChatPanelHost({ prefix, children }: { readonly prefix: string; readonly children: ReactNode }): ReactElement {
   const session = useSessionOrNull()
@@ -81,6 +81,8 @@ function Host({ session, prefix, reads, children }: { readonly session: OfficeSe
   const enabled = reads // without threads.read: no read, no live, no context (OfficeChatPanelHost)
   const panelId = `fw-chat-panel-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const core = useChatPanelCore({ api, door: 'office', personId: session.user.id, panelId, enabled, offersBig: true })
+  // The panel's program and the thread's come when the page stands; one that is open already, or a press, asks for them at once. The count never waits.
+  useLater(enabled ? bringOfficePanel : nothing)
   const coreRef = useRef(core)
   coreRef.current = core
 
@@ -193,70 +195,7 @@ export function OfficeChatPanel(): ReactElement | null {
   if (!state || !state.core.isOpen) return null
   return (
     <WithMessages namespaces={['chat-panel']}>
-      <Panel state={state} />
+      <OfficePanel state={state} />
     </WithMessages>
-  )
-}
-
-function Panel({ state }: { state: OfficeChatState }) {
-  const { core, api, prefix, panelId, offered, setHost, setPlace, pictures, companies } = state
-  const router = useRouter()
-  const t = useT('chat-panel')
-  const target = core.shown
-  const pageRecord = target && offered && sameTarget(target, offered)
-  const rows = core.list.state === 'ready' ? core.list.rows : null
-  const row = target ? rowOf(rows, target) : null
-  const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')
-  // Not in the list (an older chat, opened from Today or a notice): the server says whose it is; both heads take its name from the target.
-  const found = useUnlisted(api, target, !pageRecord && rows !== null && row === null)
-  const { relabel } = core
-  const foundTitle = found ? titleOf({ ...found, party: found.party ?? null }, 'office', t) : null
-  useEffect(() => {
-    if (foundTitle && target && target.label !== foundTitle) relabel({ ...target, label: foundTitle })
-  }, [foundTitle, target, relabel])
-  const conversation = !target ? null : pageRecord ? (
-    // The page's own record: the frame portals its thread here (RecordFrame, owr-b-3 item 4) — never a second thread.
-    <div ref={setHost} className="fw-cp-record" data-record={keyOf(target)} />
-  ) : (
-    <OfficeRecordThread key={keyOf(target)} docked {...hostOf(row, target, title, prefix, companies, found?.party ?? null)} />
-  )
-  // owr-b-33: "Open the order" of a row of ANOTHER company opens in THAT company (`row.companyId` → its /w/<code>), never the address's.
-  const openHref = useCallback((chat: ChatTarget) => openHrefOf(chat, chatPrefixOf(rowOf(rows, chat), companies, prefix)), [rows, companies, prefix])
-  // Big, "Open the order" shows the order also when its page is the one under the chat already.
-  const { makeRoom } = core
-  const navigate = useCallback(
-    (href: string) => {
-      makeRoom()
-      router.push(href)
-    },
-    [router, makeRoom],
-  )
-  return (
-    <ChatPanel
-      door="office"
-      id={panelId}
-      view={core.view}
-      nav={core.nav}
-      width={core.width}
-      layout={core.layout}
-      list={core.list}
-      tab={core.tab}
-      unreadMessages={core.unreadMessages}
-      api={api}
-      read={pictures}
-      conversation={conversation}
-      narrow={core.narrow}
-      openHrefOf={openHref}
-      onNavigate={navigate}
-      onPlace={setPlace}
-      focusSeq={core.focusSeq}
-      onTab={core.setTab}
-      onPick={(picked) => core.openAt(picked.target)}
-      onRetry={core.refresh}
-      onMore={core.readMore}
-      onWidth={core.onWidth}
-      refreshSeq={core.refreshSeq}
-      big={core.big}
-    />
   )
 }

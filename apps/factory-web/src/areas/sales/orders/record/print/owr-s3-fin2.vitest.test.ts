@@ -48,7 +48,7 @@ describe('owr-s3-fin2 row 48 (app.js:166): after the first print the order opens
     expect(window).toContain('const no = routes.get(lineId)?.[0]')
     expect(window).toContain("onStarted?.({ departments: startsAt, cards: preview?.basketsAtPrint === true })\n          onClose()")
     expect(source('../band/ActWindows.tsx')).toContain('onStarted={onPrintStarted}')
-    expect(source('../view/OrderRecordView.tsx')).toContain('onPrintStarted={actions?.onPrintStarted}')
+    expect(source('../view/OrderWindows.tsx')).toContain('onPrintStarted={actions?.onPrintStarted}')
   })
 
   it('from the scan code window the print stands in its place, above every window; "Printed … Undo" is said once, whoever closes the window', () => {

@@ -28,6 +28,7 @@ import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
 import { useCardsUntilTable, useListAsCards } from '#table-or-cards'
+import { useSheetRoom } from '../../../../../lib/sheet-room/use-sheet-room'
 import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
 import { isPhoneRoom, sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
 import { NS, OFFICE_COLUMNS, TILES, filtersOf, pageOf, tilePressed, tilesOf, tilesOnAPhone } from './map'
@@ -114,6 +115,7 @@ function Page() {
   )
   const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
   const phone = useCardsUntilTable(narrow)
+  useSheetRoom(ref)
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
@@ -155,11 +157,13 @@ function Page() {
   const empty = instead ?? (none ? <EmptyStart title={t('office.first.title')} line={t('office.first.line')} press={model.manage ? { words: t('office.first.press'), onPress: () => void actions.onNewOrder({ column: 'customer', value: '' }) } : null} /> : undefined)
   const firstOrder = model.rows?.find((row) => row.kind !== 'REQUEST') ?? null
   const problem = refused ? null : model.problem
-  const tiles = model.tiles ? tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view')) : []
+  // The tiles stand from the first picture on, their numbers grey until they are counted: nothing under them moves when they come.
+  const counting = model.tiles === null && model.loading
+  const tiles = tilesOf(model.tiles, t, actions.onFilter, session.permissions.includes('workorders.view'))
 
   /* owb-of-lm1 (LOOK MATCH, prototype office.js officeOrders): the six counter tiles (a press filters), then the sheet's card — the tabs with the view
      switch at their right, the toolbar (count · search · Autosave · New row · Export), the grid. */
-  const counters = model.tiles && (
+  const counters = (model.tiles || counting) && (
     <OfficeTiles
       label={t('part.filters')}
       tiles={(phone ? tilesOnAPhone(tiles) : tiles).map((tile) => {
@@ -168,7 +172,7 @@ function Page() {
         // The tiles that are the filter they set, pressed while it is shown (map.ts tilePressed; video fix PR-1: Late too).
         const on = { pressed: own ? tilePressed(own, model.filter, model.bar) : false }
         // Pressed once more it lets go.
-        return { key: tile.id, count: tile.count, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: on.pressed ? () => actions.onFilterOff(own?.bar) : tile.onPick, ...on }
+        return { key: tile.id, count: tile.count, counting, label: tile.words, icon: TILE_LOOK[id].icon, tone: TILE_LOOK[id].tone, onClick: on.pressed ? () => actions.onFilterOff(own?.bar) : tile.onPick, ...on }
       })}
     />
   )

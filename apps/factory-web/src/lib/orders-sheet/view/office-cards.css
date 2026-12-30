@@ -97,6 +97,12 @@ a.fw-oc-tile:hover {
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
+.fw-oc-tile-n.is-counting::before {
+  content: '00';
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-sunken);
+  color: transparent;
+}
 .fw-oc-tile-l {
   margin-top: var(--nds-space-2);
   color: var(--nds-text-2);

@@ -42,7 +42,7 @@ describe('the 12 measured points', () => {
     expect(rule('.fw-cp.is-phone')).toContain('inline-size: 100%')
   })
   it('2b owr-s1-10: the panel no longer measures the bottom bar (it covers it while open)', () => {
-    const panel = readFileSync(new URL('./view/ChatPanel.tsx', import.meta.url), 'utf8')
+    const panel = ['./view/ChatPanel.tsx', './room.ts'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
     expect(panel).not.toContain('nds-bottombar')
     expect(panel).not.toContain('--fw-cp-bottom')
     expect(panel).toContain("element.style.setProperty('--fw-cp-top'")

@@ -32,6 +32,7 @@ import { bandSlotsOf } from './model' // owb-b5 (w5.2): the design band's slots
 // ---- owr-b-3 (F1; plan D6, D12): the band's Chat target (dock │ panel), the design band's doors, the People faces slot
 import { FRAME_CHAT_TARGET, type FrameChatTarget } from '../../../lib/record-frame/model'
 import { ClosedChatCount } from './ClosedChatCount'
+import { DidNotCome, SaysMissed } from '../../../lib/ahead/later-part'
 import { useChatPanel, type ChatPanelRecord } from '../../../lib/record-frame/chat-panel'
 import { bandChatOf, chatTargetOf, designDoorsOf, sameRecord } from './model'
 import { BandPeopleFaces } from './BandPeopleFaces'
@@ -443,6 +444,8 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
   const [filesAsk, setFilesAsk] = useState<FrameFilesAsk | null>(null) // B-TH-264 follow-up
   // A file of the body opens in the thread's viewer: from then on the closed thread is held, so the viewer stays while the person looks.
   const [heldForFile, setHeldForFile] = useState(false)
+  // The thread that shows it is hidden: when its program does not come (record-thread/OfficeRecordThread.tsx), the page says so.
+  const [threadMissed, setThreadMissed] = useState<{ readonly again: () => void } | null>(null)
   // B-TH-229 (band-F05, PL1-F04): the reader's own new messages, as the docked thread read them.
   const [fresh, setFresh] = useState(0)
   // ---- F-OO-135: the followers of the page's own conversation, as the docked thread read them (a page that names no record: its one).
@@ -856,12 +859,16 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
               : heldForFile
                 ? (
                     <div className="fw-rcf-held" hidden inert aria-hidden="true">
-                      {thread}
+                      <SaysMissed.Provider value={setThreadMissed}>{thread}</SaysMissed.Provider>
                     </div>
                   )
                 : pageRecord && <ClosedChatCount record={pageRecord} onCount={setFresh} />
             : null}
-          {filesAsk && toPanel && !panelShowsHere && (
+          {filesAsk && toPanel && !panelShowsHere && threadMissed ? (
+            <div className="fw-rcf-opening is-missed">
+              <DidNotCome onAgain={threadMissed.again} onAway={clearFiles} />
+            </div>
+          ) : filesAsk && toPanel && !panelShowsHere && (
             <p className="fw-rcf-opening" role="status">
               <Spinner size={14} /> {t('file.opening')}
             </p>

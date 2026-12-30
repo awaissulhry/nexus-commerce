@@ -23,6 +23,8 @@ export type OfficeTone = DepartmentTone
 export interface OfficeTile {
   readonly key: string
   readonly count: number | null
+  /** It is being counted: a grey number, as high as the real one. */
+  readonly counting?: boolean
   readonly label: string
   readonly icon: LucideIcon
   readonly tone: OfficeTone
@@ -48,7 +50,7 @@ export function OfficeTiles({ tiles, label }: { tiles: readonly OfficeTile[]; la
               <Icon size={20} />
             </span>
             <span className="fw-oc-tile-words">
-              <span className="fw-oc-tile-n">{tile.count ?? '—'}</span>
+              {tile.counting ? <span className="fw-oc-tile-n is-counting" aria-busy="true" /> : <span className="fw-oc-tile-n">{tile.count ?? '—'}</span>}
               <span className="fw-oc-tile-l">{tile.label}</span>
             </span>
           </>

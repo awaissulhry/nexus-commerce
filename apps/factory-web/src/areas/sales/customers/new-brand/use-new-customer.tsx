@@ -1,9 +1,10 @@
 'use client'
 
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { Suspense, useState, type ReactNode } from 'react'
+import { laterWindows } from '../../../../lib/ahead/later-windows'
 import { useOfficeSession } from '../../../../lib/session/context'
 
-const NewBrand = lazy(() => import('./NewBrand').then((module) => ({ default: module.NewBrand })))
+const { Part: NewBrand } = laterWindows(() => import('./NewBrand').then((module) => module.NewBrand), ({ open }) => open, ({ onClose }) => onClose())
 
 export interface NewCustomerDoor {
   /** Opens the window with this name in it; absent: this person may not add customers. */

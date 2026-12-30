@@ -33,7 +33,7 @@ describe('owr-gh-s2-order-reads: the order page reads itself again with no live 
     // the made draft is announced right after the create answered, never on a refusal
     expect(ways.indexOf('onMade?.() // owr-gh-s2-order-reads (F4)')).toBeGreaterThan(ways.indexOf('const shipment = await createShipment(api, body, key.current.key)'))
     expect(ways.indexOf('onMade?.() // owr-gh-s2-order-reads (F4)')).toBeLessThan(ways.indexOf('const said = writeProblem(error)'))
-    expect(read('./view/OrderRecordView.tsx')).toContain('onPrintStarted={actions?.onPrintStarted} {...(actions?.onReload ? { onDone: actions.onReload } : {})} deliver=')
+    expect(read('./view/OrderWindows.tsx')).toContain('onPrintStarted={actions?.onPrintStarted} {...(actions?.onReload ? { onDone: actions.onReload } : {})} deliver=')
     const page = read('./OrderRecord.tsx')
     // gh-s1-reread: the baskets come with the rest of what a write moves (afterWriteRef: production, the work-order changes, the baskets, the design)
     expect(page).toMatch(/onReload: \(\) => \{\n\s+void load\(\)\n\s+flow\.rereadLegs\(\)\n\s+afterWriteRef\.current\(\)[^\n]*\n\s+\},/)
