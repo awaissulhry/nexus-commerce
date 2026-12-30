@@ -260,6 +260,69 @@ const CASES: Case[] = [
     changeCount: 2, // the subject and the text: two lines of one message
   },
   {
+    tool: 'answer-buyer',
+    args: { chatId: 'chat-1', seenMessageId: 'm-1', text: 'Ja, die Größe ist da.', english: 'Yes, the size is here.' },
+    preview: {
+      action: 'answer-buyer', chatId: 'chat-1', orderId: 'order-1', summary: 'Answers the buyer in the eBay chat of order 12-34567-89012, in German. It cannot be taken back.',
+      order: { id: 'order-1', channel: 'EBAY', marketplace: 'DE', channelOrderId: '12-34567-89012', status: 'PROCESSING' }, channel: 'EBAY', marketplace: 'DE', mode: 'live: it goes to the buyer',
+      text: 'Ja, die Größe ist da.', english: 'Yes, the size is here.', warnings: ['The buyer did not write in this chat yet: this is a first message.'],
+    },
+    target: { kind: 'other', id: 'chat-1', name: 'The chat of order 12-34567-89012', count: 1, href: '/messages?view=all&chat=chat-1' },
+    channel: 'EBAY',
+    market: 'DE',
+    first: { label: 'Answer', from: null, to: 'Ja, die Größe ist da.' },
+    changeCount: 3, // the words, the same in English, and what the person must know
+  },
+  {
+    tool: 'save-answer-draft',
+    args: { chatId: 'chat-2', text: 'Ciao, arriva domani.' },
+    preview: { action: 'save-answer-draft', chatId: 'chat-2', orderId: null, order: null, channel: 'INSTAGRAM', marketplace: null, before: { text: 'Ciao.', english: 'Hello.' }, text: 'Ciao, arriva domani.', english: 'Hello, it comes tomorrow.' },
+    target: { kind: 'other', id: 'chat-2', name: 'A chat with a buyer on Instagram', href: '/messages?view=all&chat=chat-2' },
+    channel: null, // the queue's own marks know the four shops only: the name says the channel
+    market: null,
+    first: { label: 'Draft', from: 'Ciao.', to: 'Ciao, arriva domani.' },
+    changeCount: 2,
+  },
+  {
+    tool: 'message-buyers',
+    args: { orderIds: ['order-1', 'order-2'], texts: { it: 'Parte domani.' }, english: 'It leaves tomorrow.' },
+    preview: {
+      action: 'message-buyers', orderIds: ['order-1', 'order-2'], texts: { it: 'Parte domani.' }, english: 'It leaves tomorrow.', totals: { orders: 2, goes: 1, staysOut: 1 },
+      lines: [{ orderId: 'order-1', order: '1001', channel: 'SHOPIFY', market: 'IT', goes: true }, { orderId: 'order-2', order: '1002', channel: 'SHOPIFY', market: 'IT', goes: false, why: 'This buyer wants no mails.' }],
+    },
+    target: { kind: 'other', id: null, name: 'Buyers of 1 order', href: '/messages?view=waiting' },
+    channel: 'SHOPIFY',
+    market: 'IT',
+    first: { label: 'In Italian', from: null, to: 'Parte domani.' },
+    changeCount: 4, // the message, the same in English, and a line for each order
+  },
+  {
+    tool: 'decide-automatic-drafts',
+    args: { action: 'send', drafts: ['run-1'] },
+    preview: {
+      action: 'send', summary: 'Sends the draft “Order received” to the buyer of order 12-34567-89012 on eBay.', order: { id: 'order-1', channel: 'EBAY', marketplace: 'DE', channelOrderId: '12-34567-89012' }, totals: { sent: 1, leftOut: 0 },
+      drafts: [{ draftId: 'run-1', order: '12-34567-89012', orderId: 'order-1', chatId: 'chat-1', channel: 'EBAY', market: 'DE', message: 'Order received', text: 'Guten Tag [name], danke.', textEn: 'Hello [name], thank you.', goes: true }],
+    },
+    target: { kind: 'order', id: 'order-1', name: 'Order 12-34567-89012', count: 1, href: '/orders/order-1' },
+    channel: 'EBAY',
+    market: 'DE',
+    first: { label: 'Order 12-34567-89012', from: null, to: 'Guten Tag [name], danke.' },
+    changeCount: 2, // the words, and the same in English
+  },
+  {
+    tool: 'run-automatic-messages',
+    args: { action: 'by-itself', messages: ['r1'], perDay: 5 },
+    preview: {
+      action: 'by-itself', summary: 'Nexus sends “Order received” to buyers BY ITSELF.', changes: { 'Automatic messages': { from: 'drafts first', to: 'sends by itself' } }, perDay: 5, draftsAgain: ['After delivery'],
+      messages: [{ id: 'r1', name: 'Order received', channels: ['eBay: goes out'], lastDrafts: [{ draftId: 'run-1', order: '1001', end: 'A person sent it as it is', text: 'Grazie.', textEn: 'Thank you.' }] }],
+    },
+    target: { kind: 'other', id: null, name: 'Automatic messages', href: '/messages/automatic' },
+    channel: null,
+    market: null,
+    first: { label: 'Automatic messages', from: 'drafts first', to: 'sends by itself' },
+    changeCount: 4, // the switch, the message with its channels, its last draft, the one that makes drafts again
+  },
+  {
     tool: 'issue-refund',
     args: { returnId: 'ret-1', amount: 25 },
     preview: {
@@ -492,6 +555,31 @@ describe('resolveRequest — honesty', () => {
       { label: 'Builds', from: null, to: '1 campaign, one exact keyword, at the 2-cent floor, off the allowlist' },
       { label: 'Daily budget', from: null, to: '€1.50' },
     ])
+  })
+})
+
+describe('review requests', () => {
+  it('many at once: how many buyers, who stays out and why, our mail with its English', () => {
+    const read = resolveRequest('request-reviews', { orderIds: ['o1', 'o2', 'o3'] }, {
+      summary: 'Ask 2 buyers for a review now.', orders: [{ orderId: 'o1', order: '1001', channel: 'SHOPIFY', market: null }, { orderId: 'o2', order: '1002', channel: 'SHOPIFY', market: null }],
+      leftOut: [{ orderId: 'o3', order: '1003', why: 'A return is open — no review is asked for.' }],
+      texts: [{ language: 'Italian', subject: 'Oggetto', text: 'Testo', inEnglish: 'Text' }], warnings: ['It cannot be taken back.'],
+    }, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: 'Ask 2 buyers for a review now.', target: { kind: 'order', count: 2 } })
+    expect(read.changes).toEqual([
+      { label: 'Left out · 1003', from: null, to: 'A return is open — no review is asked for.' },
+      { label: 'Our mail in Italian', from: null, to: 'Oggetto\n\nTesto\n\nIn English: Text' },
+      { label: 'Know this', from: null, to: 'It cannot be taken back.' },
+      { label: 'Orders', from: null, to: '1001, 1002' },
+    ])
+  })
+
+  it('a rule names itself and leads to its page; the pause and the days lead to Reviews › Requests', () => {
+    const rule = resolveRequest('set-review-requests', {}, { action: 'change-rule', rule: { id: 'r1', name: 'Shop' }, changes: { State: { from: 'off', to: 'on' } }, warnings: ['Nexus writes to these buyers by itself.'] }, ctx)
+    expect(rule).toMatchObject({ target: { kind: 'rule', name: 'Shop', href: '/marketing/reviews/requests/rules/r1' } })
+    expect(rule.changes.map((c) => c.to)).toEqual(['on', 'Nexus writes to these buyers by itself.'])
+    expect(resolveRequest('set-review-requests', {}, { action: 'go-on' }, ctx).target).toMatchObject({ name: 'Reviews › Requests', href: '/marketing/reviews/requests' })
+    expect(resolveRequest('set-review-requests', {}, { action: 'set-days' }, ctx).target).toMatchObject({ href: '/marketing/reviews/requests/timing' })
   })
 })
 

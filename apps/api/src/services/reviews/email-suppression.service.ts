@@ -26,6 +26,7 @@ import { workspaceKey } from '@nexus/database/workspace-context'
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { buyerLanguageOf } from '../outside/buyer-language.js'
 
 export type SuppressionSource =
@@ -148,7 +149,7 @@ export async function removeSuppressionsById(ids: readonly string[]): Promise<{ 
  * after the unsubscribe link speaks it. Null when no such e-mail is known.
  */
 export async function languageOfLastMail(email: string, channel: string | null): Promise<string | null> {
-  const order = { customerEmail: { equals: email.trim(), mode: 'insensitive' as const } }
+  const order = { customerEmail: { equals: likeEscaped(email.trim()), mode: 'insensitive' as const } }
   const select = { order: { select: { marketplace: true, shippingAddress: true, shippingAddressOverride: true } } } as const
   if (channel === 'review-sentiment-check') {
     const sent = await prisma.reviewSentimentCheck.findFirst({ where: { order, sentimentEmailSentAt: { not: null } }, orderBy: { sentimentEmailSentAt: 'desc' }, select })

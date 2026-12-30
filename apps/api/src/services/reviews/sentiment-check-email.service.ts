@@ -30,6 +30,8 @@ export interface SentimentEmailContext {
   channelOrderId: string | null
   /** Resolved customer locale; defaults to 'it' (Xavia primary). */
   locale?: SentimentEmailLocale
+  /** The same key for each try of one check: the mail service sends it once, also when its answer was lost. */
+  onceKey?: string
 }
 
 /** The language a REPLY to a review is written in, by market (review-reply.service.ts); a mail takes the order's (outside/buyer-language.ts). */
@@ -351,6 +353,7 @@ export async function sendSentimentCheckEmail(
     html: buildHtml(ctx, identity),
     text: buildText(ctx, identity),
     tag: 'review-sentiment-check',
+    ...(ctx.onceKey ? { idempotencyKey: ctx.onceKey } : {}),
     ...(identity.emailFrom ? { from: identity.emailFrom } : {}),
     headers: buildUnsubscribeHeaders(ctx.to, identity, locale),
   })

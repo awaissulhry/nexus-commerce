@@ -16,6 +16,7 @@ import { emailSha256 } from '../../lib/customer-email-hash.js'
 import { logger } from '../../utils/logger.js'
 import { writeSettingsAudit } from '../../utils/settings-audit.js'
 import { resolveBusinessIdentity } from '../business-identity.service.js'
+import { forgetWordsOf } from '../agents/buyer-text.js'
 import { purgeThread } from '../messages/thread-store.js'
 import { orderKeepDays, orderKeepUntil, withLastPaper } from '../orders/order-retention.js'
 import { buyerLanguageOf } from '../outside/buyer-language.js'
@@ -137,6 +138,7 @@ export async function forgetBuyer(input: Asked & { proof?: unknown; word?: unkno
   if (goes.chats + goes.consents === 0) throw new PrivacyRefusal(409, 'Nothing is left that may go. It was deleted before.')
   if (input.proof !== goes.proof) throw new PrivacyRefusal(409, 'Something changed since you looked. Look again, then press again.')
   let failed = 0, consents = 0
+  await forgetWordsOf(p.chatIds, p.orderIds)
   for (const id of chatIds) {
     try { await purgeThread(id) } catch (error) { failed++; logger.error('[buyer-privacy] a chat could not be cleaned', { threadId: id, error: error instanceof Error ? error.message : String(error) }) }
   }

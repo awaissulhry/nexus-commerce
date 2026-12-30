@@ -8,6 +8,7 @@
  */
 import type { PrismaClient } from '@prisma/client'
 import prisma from '../../db.js'
+import { likeEscaped } from '../../lib/like-pattern.js'
 import { workspaceIdForQuery } from '../../lib/workspace-context.js'
 import { storedFxRate } from '../fx-rate.service.js'
 
@@ -50,7 +51,7 @@ export async function readYesRule(db: Db): Promise<YesRule> {
 export async function readApprover(): Promise<{ email: string; name: string } | null> {
   const email = (await prisma.brandSettings.findFirst({ select: { poApprovalApproverEmail: true } }))?.poApprovalApproverEmail?.trim()
   if (!email) return null
-  const person = await prisma.userProfile.findFirst({ where: { email: { equals: email, mode: 'insensitive' }, workspaceMemberships: { some: { workspaceId: workspaceIdForQuery() } } }, select: { displayName: true } })
+  const person = await prisma.userProfile.findFirst({ where: { email: { equals: likeEscaped(email), mode: 'insensitive' }, workspaceMemberships: { some: { workspaceId: workspaceIdForQuery() } } }, select: { displayName: true } })
   return { email, name: person?.displayName?.trim() || email }
 }
 

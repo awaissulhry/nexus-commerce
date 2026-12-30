@@ -118,7 +118,7 @@ export async function billNeed(caller: CommandCaller, supplierInvoiceId: string)
   return caller.withClient(async (db) => {
     const bill = isUuid(supplierInvoiceId) ? await db.supplierInvoice.findUnique({ where: { id: supplierInvoiceId }, select: { id: true, companyId: true, partyId: true } }) : null
     const scope = bill ? { companyId: bill.companyId, partyId: bill.partyId } : null
-    if (!bill || !scope || !can(actor, PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.', 'Fattura non trovata.')
+    if (!bill || !scope || !can(actor, PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.')
     const [need = null] = await selfInvoiceNeeds(db, { id: bill.id })
     const state = need ? deadlineStateOf(need.deadline, await companyDay(db, bill.companyId, serverClock.now()), 'PENDING') : null
     return {
@@ -135,7 +135,7 @@ export const madeByContract = defineContract({ body: input({ companyId: id(), by
 export async function sayMadeBy(caller: CommandCaller, body: { readonly companyId: string; readonly by: MadeBy }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))
-  if (!company || !can(actorOf(context), INVOICES_MANAGE, { companyId: company.id })) throw new NotFoundError('Company not found.', 'Azienda non trovata.')
+  if (!company || !can(actorOf(context), INVOICES_MANAGE, { companyId: company.id })) throw new NotFoundError('Company not found.')
   const { result } = await command(caller, { name: MADE_BY_ACTION, idempotencyKey, input: body }, async (tools) => {
     const before = (await madeByOf(tools.tx, [company.id])).get(company.id) ?? null
     tools.audit({ action: MADE_BY_ACTION, recordType: 'Company', recordId: company.id, companyId: company.id, before: { by: before }, after: { by: body.by } })

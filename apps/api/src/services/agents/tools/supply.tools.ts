@@ -581,6 +581,8 @@ const advancePurchaseOrder: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): money is spent ("order one for me").
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   reversibility: 'none',
@@ -1636,6 +1638,8 @@ const emailSupplier: AgentTool = {
   category: 'fulfillment',
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a mail to somebody else ("ask your supplier for me"), and no way back.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // A sent e-mail cannot be taken back.
