@@ -296,8 +296,8 @@ async function runRoute(caller: CommandCaller, mode: RunMode, body: ForwardBody 
         run.candidates.length === 0
           ? runView(world, run, plan.version, false).words
           : first
-            ? `Nothing to move: ${first}`
-            : `Nothing to move: ${run.candidates.length === 1 ? `${run.candidates[0]!.number} is` : `the ${run.candidates.length} work orders are`} already where ${mode === 'FORWARD' ? 'scheduling from today' : 'the backlog reschedule'} puts ${run.candidates.length === 1 ? 'it' : 'them'}.`
+            ? said(`Nothing to move: ${first}`, 'Niente da spostare: per ora resta tutto dov’è.')
+            : said(`Nothing to move: ${run.candidates.length === 1 ? `${run.candidates[0]!.number} is` : `the ${run.candidates.length} work orders are`} already where ${mode === 'FORWARD' ? 'scheduling from today' : 'the backlog reschedule'} puts ${run.candidates.length === 1 ? 'it' : 'them'}.`, 'Niente da spostare: tutto è già al suo posto.')
       throw new ScheduleRefusal('NOTHING_TO_RESCHEDULE', why)
     }
     const over = run.moves.filter((move) => move.over.length > 0)

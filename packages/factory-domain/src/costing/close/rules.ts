@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { asSaid, said, inWords } from '../../core/errors'
 import { decimalOf } from '../../product/units/units'
 
 /**
@@ -112,9 +112,12 @@ export function beyondOf(figures: CloseFigures, tolerancePct: string): Beyond {
 /** The figures beyond the tolerance in words (no amount: the words reach callers without the cost grain). */
 export function beyondWords(beyond: Beyond, tolerancePct: string): string {
   const names = [beyond.quantity ? 'garments made' : null, beyond.material ? 'material' : null, beyond.minutes ? 'minutes' : null, beyond.scrap ? 'scrap' : null].filter((name): name is string => name !== null)
-  if (names.length === 0) return `Within the ${tolerancePct} % tolerance: no reason is needed.`
+  if (names.length === 0) return said(`Within the ${tolerancePct} % tolerance: no reason is needed.`, `Entro la tolleranza del ${tolerancePct} %: non serve un motivo.`)
   const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
-  return `Beyond the ${tolerancePct} % tolerance (${list}): give a reason.`
+  const words: Readonly<Record<string, string>> = { 'garments made': 'capi fatti', material: 'materiale', minutes: 'minuti', scrap: 'scarto' }
+  const itsNames = names.map((name) => words[name]!)
+  const listIt = itsNames.length === 1 ? itsNames[0]! : `${itsNames.slice(0, -1).join(', ')} e ${itsNames.at(-1)!}`
+  return said(`Beyond the ${tolerancePct} % tolerance (${list}): give a reason.`, `Oltre la tolleranza del ${tolerancePct} % (${listIt}): scrivi un motivo.`)
 }
 
 /**
@@ -122,7 +125,7 @@ export function beyondWords(beyond: Beyond, tolerancePct: string): string {
  * tolerance is never refused — it is kept in words (closeReasonOf); REASON_NOT_NEEDED stays in the list for older answers only.
  */
 export function reasonRefusal(beyond: Beyond, reasonCode: string | null | undefined, reasonNote: string | null | undefined, tolerancePct: string): { readonly code: CloseRefusal; readonly message: string } | null {
-  if (beyond.any && !reasonCode) return { code: 'REASON_NEEDED', message: beyondWords(beyond, tolerancePct) }
+  if (beyond.any && !reasonCode) return { code: 'REASON_NEEDED', ...asSaid(beyondWords(beyond, tolerancePct)) }
   if (beyond.any && reasonCode && NOTE_NEEDED.has(reasonCode as CloseReason) && !(reasonNote ?? '').trim()) return { code: 'NOTE_NEEDED', ...inWords('Say the reason in words.', 'Scrivi il motivo a parole.') }
   return null
 }
