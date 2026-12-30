@@ -1,4 +1,3 @@
-import { saidAlways } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { SheetCategory } from '../sheet-components/components'
 
@@ -40,10 +39,10 @@ export const OTHER_COST_AMOUNT_MAX = 99999
 export const OTHER_COST_REFUSALS = ['NAME_TAKEN', 'NO_COMPANY', 'NO_COST_GRAIN', 'AMOUNT'] as const
 export type OtherCostRefusal = (typeof OTHER_COST_REFUSALS)[number]
 export const OTHER_COST_WORDS: Readonly<Record<OtherCostRefusal, string>> = Object.freeze({
-  NAME_TAKEN: saidAlways('A cost with this name is in the list already. Type another name.', 'Un costo con questo nome c’è già: scrivi un altro nome.'),
-  NO_COMPANY: saidAlways('This product is made for every company: open it in the company whose cost it is.', 'Questo prodotto è di tutte le società: aprilo nella società di cui è il costo.'),
-  NO_COST_GRAIN: saidAlways('The other costs need the cost right.', 'Per gli altri costi ti serve il permesso sui costi.'),
-  AMOUNT: saidAlways('Type an amount above 0, up to 99999, for example 12.50.', 'Scrivi una somma sopra lo zero, fino a 99999, per esempio 12.50.'),
+  NAME_TAKEN: 'A cost with this name is in the list already. Type another name.',
+  NO_COMPANY: 'This product is made for every company: open it in the company whose cost it is.',
+  NO_COST_GRAIN: 'The other costs need the cost right.',
+  AMOUNT: 'Type an amount above 0, up to 99999, for example 12.50.',
 })
 
 /** A name as kept: trimmed, one line; null when empty or too long. */

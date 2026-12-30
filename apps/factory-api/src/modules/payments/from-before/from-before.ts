@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -125,19 +125,19 @@ async function partyOf(tools: CommandTools, side: FromBeforeSide, companyId: str
   const fits = (party: { readonly roles: readonly string[] }): boolean => party.roles.some((role) => (roles as readonly string[]).includes(role))
   if (row.partyId !== undefined) {
     const party = await tx.party.findUnique({ where: { id: row.partyId }, select: columns })
-    if (!party || (party.companyId !== null && party.companyId !== companyId) || !can(actor, WRITE[side], { companyId, partyId: party.id })) throw no('NOT_FOUND', 'Not somebody you can see.')
-    if (!fits(party)) throw no('OTHER_ROLE', `${party.tradeName ?? party.legalName} is not a ${WORDS[side]}.`)
+    if (!party || (party.companyId !== null && party.companyId !== companyId) || !can(actor, WRITE[side], { companyId, partyId: party.id })) throw no('NOT_FOUND', said('Not somebody you can see.', 'Questo nome non c’è, o non lo puoi vedere.'))
+    if (!fits(party)) throw no('OTHER_ROLE', said(`${party.tradeName ?? party.legalName} is not a ${WORDS[side]}.`, side === 'CUSTOMER' ? `${party.tradeName ?? party.legalName} non è un cliente: prima apri la sua scheda e aggiungi il ruolo.` : `${party.tradeName ?? party.legalName} non è un fornitore: prima apri la sua scheda e aggiungi il ruolo.`))
     return { id: party.id, currency: party.currency, made: false }
   }
   const name = row.name!.replace(/\s+/g, ' ').trim()
   const same = await tx.party.findMany({ where: { OR: [{ companyId: null }, { companyId }], AND: [{ OR: [{ legalName: { equals: name, mode: 'insensitive' } }, { tradeName: { equals: name, mode: 'insensitive' } }] }] }, orderBy: { id: 'asc' }, select: columns })
   const known = same.find(fits) ?? same[0]
   if (known) {
-    if (!can(actor, WRITE[side], { companyId, partyId: known.id })) throw no('NOT_FOUND', 'Not somebody you can see.')
-    if (!fits(known)) throw no('OTHER_ROLE', `${known.tradeName ?? known.legalName} is not a ${WORDS[side]}.`)
+    if (!can(actor, WRITE[side], { companyId, partyId: known.id })) throw no('NOT_FOUND', said('Not somebody you can see.', 'Questo nome non c’è, o non lo puoi vedere.'))
+    if (!fits(known)) throw no('OTHER_ROLE', said(`${known.tradeName ?? known.legalName} is not a ${WORDS[side]}.`, side === 'CUSTOMER' ? `${known.tradeName ?? known.legalName} non è un cliente: prima apri la sua scheda e aggiungi il ruolo.` : `${known.tradeName ?? known.legalName} non è un fornitore: prima apri la sua scheda e aggiungi il ruolo.`))
     return { id: known.id, currency: known.currency, made: false }
   }
-  if (!can(actor, PARTIES_MANAGE, { companyId })) throw no('NEW_NOT_YOU', 'Adding somebody new needs the right to keep customers and suppliers.')
+  if (!can(actor, PARTIES_MANAGE, { companyId })) throw no('NEW_NOT_YOU', said('Adding somebody new needs the right to keep customers and suppliers.', 'Per aggiungere un nome nuovo ti serve il permesso su clienti e fornitori.'))
   const company = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { country: true, locale: true, currency: true } })
   const base = suggestPartyCode(name).slice(0, 18) || 'NEW'
   let code = base

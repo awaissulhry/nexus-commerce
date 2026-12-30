@@ -1,6 +1,6 @@
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { formatDate } from '@nexus/factory-domain/documents/format'
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { paperLanguageOf } from '@nexus/factory-domain/documents/model'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -98,7 +98,7 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     isTestRef(facts.send?.providerRef)
       ? 'Test mode: the send was simulated and never reached SDI, so no courtesy copy is e-mailed to the customer.'
       : facts.contacts.length === 0
-      ? 'Nobody of the customer who sees prices gets invoices by e-mail.'
+      ? said('Nobody of the customer who sees prices gets invoices by e-mail.', 'Nessuna persona del cliente riceve le fatture per e-mail e può vedere i prezzi.')
       : facts.sender === null
         ? 'Nobody to send it as: the person who sent the invoice to SDI is not an active user.'
         : invoice.pdfFileId === null

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -94,7 +94,7 @@ type ItemRow = Prisma.ItemGetPayload<{ select: typeof ITEM_COLUMNS }>
 
 const text = (value: { toString(): string }): string => decimalText(value.toString())
 const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The standard cost is not valid.', issues, 'Così il costo standard non va bene: correggi i punti segnati.')
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The standard cost is not valid.', issues)
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const minutesText = (value: { toString(): string }): string => decimalText(roundTo(value.toString(), { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }))
 
@@ -198,7 +198,7 @@ async function companyFor(caller: CommandCaller, companyId: string): Promise<{ i
 
 const fromAnotherCompany = (item: ItemRow, companyId: string): boolean => item.companyId !== null && item.companyId !== companyId
 
-const taken = (code: string, day: string) => new ConflictError(`A standard of ${code} from ${day} exists already for this company: correct that one, or choose another first day.`, `C’è già un costo standard di ${code} dal ${day} per questa società: correggi quello, o scegli un altro primo giorno.`)
+const taken = (code: string, day: string) => new ConflictError(`A standard of ${code} from ${day} exists already for this company: correct that one, or choose another first day.`)
 
 const change = (tools: Pick<CommandTools, 'emit'>, row: Pick<StandardRow, 'id' | 'itemId' | 'companyId' | 'validFrom' | 'status'>, kind: StandardCostChange) =>
   tools.emit({ type: 'standard_cost.changed', subject: row.id, companyId: row.companyId, payload: { standardId: row.id, itemId: row.itemId, validFrom: dayOf(row.validFrom), status: row.status, change: kind } })
@@ -210,13 +210,13 @@ export async function createStandard(caller: CommandCaller, body: CreateStandard
   assertManage(caller, body.companyId)
   const company = await companyFor(caller, body.companyId)
   const sent = STANDARD_PARTS.filter((part) => body[part] !== undefined)
-  if (sent.length === 0) throw invalid([{ path: 'body/materialCost', ...inWords("Send the standard's costs (material, labour, subcontract, overhead per base unit).", 'Scrivi i costi: materiale, manodopera, lavorazione esterna e spese generali per unità.') }])
+  if (sent.length === 0) throw invalid([{ path: 'body/materialCost', message: "Send the standard's costs (material, labour, subcontract, overhead per base unit)." }])
   const parts = Object.fromEntries(STANDARD_PARTS.map((part) => [part, body[part] === undefined ? '0' : costText(body[part] as string)])) as StandardParts
   const problems = [...partsProblems(parts), ...periodProblems(body.validFrom, body.validTo ?? null)]
   if (problems.length > 0) throw invalid(problems)
   const item = isUuid(body.itemId) ? await caller.withClient((db) => db.item.findUnique({ where: { id: body.itemId }, select: ITEM_COLUMNS })) : null
-  if (!item) throw invalid([{ path: 'body/itemId', ...inWords('No such item.', 'Questo articolo non c’è.') }])
-  if (fromAnotherCompany(item, company.id)) throw invalid([{ path: 'body/itemId', ...inWords('This item belongs to another company.', 'Questo articolo è di un’altra società.') }])
+  if (!item) throw invalid([{ path: 'body/itemId', message: 'No such item.' }])
+  if (fromAnotherCompany(item, company.id)) throw invalid([{ path: 'body/itemId', message: 'This item belongs to another company.' }])
   const { result } = await command(caller, { name: 'costing.createStandard', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const id = newId()
@@ -241,7 +241,7 @@ const officeActor = (tools: Pick<CommandTools, 'context'>): string | null => (to
 export async function updateStandard(caller: CommandCaller, standardId: string, body: UpdateStandardBody, idempotencyKey?: string): Promise<StandardCostRecordView> {
   const seen = await readStandard(caller, standardId)
   assertManage(caller, seen.companyId)
-  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen for its period: prepare a standard for the next period instead.', 'Questo costo standard è congelato per il suo periodo: preparane uno per il periodo dopo.')
+  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen for its period: prepare a standard for the next period instead.')
   const problems = partsProblems(Object.fromEntries(STANDARD_PARTS.flatMap((part) => (body[part] === undefined ? [] : [[part, body[part] as string]]))))
   if (problems.length > 0) throw invalid(problems)
   const { result } = await command(
@@ -250,7 +250,7 @@ export async function updateStandard(caller: CommandCaller, standardId: string, 
     async (tools) => {
       const { tx, now } = tools
       const row = await tx.standardCost.findUniqueOrThrow({ where: { id: standardId }, select: STANDARD_COLUMNS })
-      if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen for its period: prepare a standard for the next period instead.', 'Questo costo standard è congelato per il suo periodo: preparane uno per il periodo dopo.')
+      if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen for its period: prepare a standard for the next period instead.')
       const before = Object.fromEntries(STANDARD_PARTS.map((part) => [part, text(row[part])])) as StandardParts
       const parts = Object.fromEntries(STANDARD_PARTS.map((part) => [part, body[part] === undefined ? before[part] : costText(body[part] as string)])) as StandardParts
       const validFrom = body.validFrom ?? dayOf(row.validFrom)
@@ -294,13 +294,13 @@ export async function updateStandard(caller: CommandCaller, standardId: string, 
 export async function discardStandard(caller: CommandCaller, standardId: string, version: number, idempotencyKey?: string): Promise<{ id: string; discarded: true }> {
   const seen = await readStandard(caller, standardId)
   assertManage(caller, seen.companyId)
-  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen: it is never deleted (the next period gets its own).', 'Questo costo standard è congelato: non si cancella. Il periodo dopo ha il suo.')
+  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen: it is never deleted (the next period gets its own).')
   const { result } = await command(
     caller,
     { name: 'costing.discardStandard', idempotencyKey, input: { standardId, version }, record: { type: 'StandardCost', id: standardId, expectedVersion: version } },
     async (tools) => {
       const row = await tools.tx.standardCost.findUniqueOrThrow({ where: { id: standardId }, select: STANDARD_COLUMNS })
-      if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen: it is never deleted (the next period gets its own).', 'Questo costo standard è congelato: non si cancella. Il periodo dopo ha il suo.')
+      if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen: it is never deleted (the next period gets its own).')
       await tools.tx.standardCost.delete({ where: { id: standardId }, select: { id: true } })
       tools.audit({ action: 'costing.discardStandard', recordType: 'StandardCost', recordId: standardId, companyId: row.companyId, before: { status: 'DRAFT', validFrom: dayOf(row.validFrom), unitCost: markMoney('cost', text(row.unitCost)) } })
       change(tools, row, 'discarded')
@@ -318,7 +318,7 @@ export async function discardStandard(caller: CommandCaller, standardId: string,
 export async function freezeStandard(caller: CommandCaller, standardId: string, version: number, idempotencyKey?: string) {
   const seen = await readStandard(caller, standardId)
   assertManage(caller, seen.companyId)
-  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen already.', 'Questo costo standard è già congelato.')
+  if (seen.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen already.')
   const { result } = await command(
     caller,
     { name: 'costing.freezeStandard', idempotencyKey, input: { standardId, version }, record: { type: 'StandardCost', id: standardId, expectedVersion: version } },
@@ -338,10 +338,10 @@ export async function freezeStandardInCommand(tools: CommandTools, standardId: s
   // The trigger's own lock (factory_money_lock 'standard-cost'): two freezes of the company never cross.
   await tx.$executeRaw`SELECT "factory_money_lock"('standard-cost', ${tools.context.tenantId}::uuid, ${first.companyId}::uuid)`
   const row = await tx.standardCost.findUniqueOrThrow({ where: { id: standardId }, select: STANDARD_COLUMNS })
-  if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen already.', 'Questo costo standard è già congelato.')
+  if (row.status !== 'DRAFT') throw new InvalidStateError('This standard is frozen already.')
   const target = { id: row.id, validFrom: dayOf(row.validFrom), validTo: row.validTo ? dayOf(row.validTo) : null }
   const lock = (await lockedPeriods(tx, row.companyId)).find((period) => period.periodStart <= target.validFrom && target.validFrom <= period.periodEnd)
-  if (lock) throw new ConflictError(`${target.validFrom} is in the locked period ${lock.periodStart} to ${lock.periodEnd}: a standard is frozen from a day after it.`, `Il ${target.validFrom} è nel periodo chiuso dal ${lock.periodStart} al ${lock.periodEnd}: si congela da un giorno dopo.`)
+  if (lock) throw new ConflictError(`${target.validFrom} is in the locked period ${lock.periodStart} to ${lock.periodEnd}: a standard is frozen from a day after it.`)
   const others = await tx.standardCost.findMany({ where: { companyId: row.companyId, itemId: row.itemId, status: 'FROZEN' }, select: STANDARD_COLUMNS })
   const plan = freezePlan(target, others.map((other) => ({ id: other.id, status: other.status, validFrom: dayOf(other.validFrom), validTo: other.validTo ? dayOf(other.validTo) : null, currency: other.currency })))
   if (plan.problem) throw new ConflictError(plan.problem)
@@ -432,8 +432,8 @@ async function valueWaitingMoves(tools: CommandTools, standard: StandardRow) {
   const open = inPeriod.filter((move) => {
     const day = bookDay(move.occurredAt, zone)
     const lock = locks.find((period) => period.periodStart <= day && day <= period.periodEnd)
-    if (lock) out.skipped.push({ moveId: move.id, reason: said(`Its day ${day} is in the locked period ${lock.periodStart} to ${lock.periodEnd}: it stays unvalued.`, `Il giorno ${day} è nel periodo chiuso dal ${lock.periodStart} al ${lock.periodEnd}: resta senza valore.`) })
-    else if (item.currency !== standard.currency) out.skipped.push({ moveId: move.id, reason: said(`The item is kept in ${item.currency}, the standard in ${standard.currency}: no exchange rates.`, `L’articolo è in ${item.currency} e il costo standard in ${standard.currency}: non si convertono.`) })
+    if (lock) out.skipped.push({ moveId: move.id, reason: `Its day ${day} is in the locked period ${lock.periodStart} to ${lock.periodEnd}: it stays unvalued.` })
+    else if (item.currency !== standard.currency) out.skipped.push({ moveId: move.id, reason: `The item is kept in ${item.currency}, the standard in ${standard.currency}: no exchange rates.` })
     return !lock && item.currency === standard.currency
   })
   if (open.length === 0) return out
@@ -483,7 +483,7 @@ export async function prepareStandards(caller: CommandCaller, body: PrepareStand
       const { item, draft } = outcome
       const existing = await tx.standardCost.findFirst({ where: { companyId: company.id, itemId: item.id, validFrom: dateOf(body.validFrom) }, select: STANDARD_COLUMNS })
       if (existing?.status === 'FROZEN') {
-        skip(said(`A standard of ${item.code} from ${body.validFrom} is frozen already.`, `Il costo standard di ${item.code} dal ${body.validFrom} è già congelato.`), item.code)
+        skip(`A standard of ${item.code} from ${body.validFrom} is frozen already.`, item.code)
         continue
       }
       const unitCost = unitCostOf(draft.parts)
@@ -524,27 +524,27 @@ type PrepareOutcome = { item: ItemRow; draft: Prepared } | { skip: string; code:
 async function prepareOne(tools: CommandTools, company: { id: string; currency: string }, validFrom: string, asked: { itemId?: string | undefined; variantId?: string | undefined }): Promise<PrepareOutcome> {
   const { tx, now } = tools
   let item = asked.itemId ? await tx.item.findUnique({ where: { id: asked.itemId }, select: ITEM_COLUMNS }) : null
-  if (asked.itemId && !item) return { skip: said('No such item.', 'Questo articolo non c’è.'), code: null, missing: [] }
+  if (asked.itemId && !item) return { skip: 'No such item.', code: null, missing: [] }
   const variantId = asked.variantId ?? item?.variantId ?? null
   if (item && item.kind !== 'FINISHED') {
     // A material: its standard purchase price.
-    if (fromAnotherCompany(item, company.id)) return { skip: said(`${item.code} belongs to another company.`, `${item.code} è di un’altra società.`), code: item.code, missing: [] }
-    if (item.standardCost === null) return { skip: said(`${item.code} has no standard purchase price: type the standard instead.`, `${item.code} non ha un prezzo standard d’acquisto: scrivi tu il costo standard.`), code: item.code, missing: [] }
-    if (item.currency !== company.currency) return { skip: said(`${item.code} is priced in ${item.currency}; the company keeps its costs in ${company.currency} (no exchange rates).`, `Il prezzo di ${item.code} è in ${item.currency} e i costi della società sono in ${company.currency}: non si convertono.`), code: item.code, missing: [] }
+    if (fromAnotherCompany(item, company.id)) return { skip: `${item.code} belongs to another company.`, code: item.code, missing: [] }
+    if (item.standardCost === null) return { skip: `${item.code} has no standard purchase price: type the standard instead.`, code: item.code, missing: [] }
+    if (item.currency !== company.currency) return { skip: `${item.code} is priced in ${item.currency}; the company keeps its costs in ${company.currency} (no exchange rates).`, code: item.code, missing: [] }
     const materialCost = costText(item.standardCost.toString())
     return { item, draft: { itemId: item.id, source: 'PURCHASE', parts: { materialCost, labourCost: '0', subcontractCost: '0', overheadCost: '0' }, labourMinutes: null, breakdown: { basis: 'PURCHASE', from: 'the item standard purchase price', on: validFrom } } }
   }
   // A finished garment: its SKU's cost sheet cell.
   const variant = variantId ? await tx.variant.findUnique({ where: { id: variantId }, select: { id: true, sku: true, styleId: true, colourwayId: true, size: true } }) : null
-  if (!variant) return { skip: said('No such SKU.', 'Questo articolo finito non c’è.'), code: item?.code ?? null, missing: [] }
+  if (!variant) return { skip: 'No such SKU.', code: item?.code ?? null, missing: [] }
   const style = await tx.style.findUnique({ where: { id: variant.styleId }, select: { ...STYLE_COLUMNS, garmentTracking: true } })
-  if (!style) return { skip: said('No such style.', 'Questo modello non c’è.'), code: variant.sku, missing: [] }
-  if (style.companyId !== null && style.companyId !== company.id) return { skip: said(`${variant.sku}'s style belongs to another company.`, `Il modello di ${variant.sku} è di un’altra società.`), code: variant.sku, missing: [] }
+  if (!style) return { skip: 'No such style.', code: variant.sku, missing: [] }
+  if (style.companyId !== null && style.companyId !== company.id) return { skip: `${variant.sku}'s style belongs to another company.`, code: variant.sku, missing: [] }
   const revision = await tx.styleRevision.findFirst({ where: { styleId: style.id, status: 'RELEASED' }, orderBy: { revision: 'desc' }, select: REVISION_COLUMNS })
-  if (!revision) return { skip: said(`${style.code} has no released revision to cost.`, `${style.code} non ha una revisione rilasciata da calcolare.`), code: variant.sku, missing: [] }
+  if (!revision) return { skip: `${style.code} has no released revision to cost.`, code: variant.sku, missing: [] }
   const loaded = await loadCostFacts(tx, style, revision, { id: company.id, currency: company.currency }, now)
-  if (!loaded.facts.colourwayIds.includes(variant.colourwayId)) return { skip: said(`${variant.sku}'s colourway is not an active one of ${style.code}.`, `Il colore di ${variant.sku} non è attivo in ${style.code}.`), code: variant.sku, missing: [] }
-  if (!loaded.facts.sizes.includes(variant.size)) return { skip: said(`${variant.sku}'s size is not in ${style.code}'s range.`, `La taglia di ${variant.sku} non è di ${style.code}.`), code: variant.sku, missing: [] }
+  if (!loaded.facts.colourwayIds.includes(variant.colourwayId)) return { skip: `${variant.sku}'s colourway is not an active one of ${style.code}.`, code: variant.sku, missing: [] }
+  if (!loaded.facts.sizes.includes(variant.size)) return { skip: `${variant.sku}'s size is not in ${style.code}'s range.`, code: variant.sku, missing: [] }
   // The materials at the company's frozen standards of the first day (else their standard purchase price), the rates of that day.
   const standards = await frozenStandards(tx, [company.id], [...loaded.facts.materials.keys()])
   const materials = new Map<string, CostingMaterial>()
@@ -556,7 +556,7 @@ async function prepareOne(tools: CommandTools, company: { id: string; currency: 
   }
   const sheet = prepareSheet({ ...loaded.facts, on: validFrom, materials })
   const cell = exactCell(sheet, variant.colourwayId, variant.size)
-  if (cell.missing.length > 0) return { skip: said(`${variant.sku}'s cost sheet is not complete: freeze a standard only from a complete one.`, `La scheda costo di ${variant.sku} non è completa: un costo standard si congela solo da una completa.`), code: variant.sku, missing: missingView(sheet, [cell]).map((row) => row.message) }
+  if (cell.missing.length > 0) return { skip: `${variant.sku}'s cost sheet is not complete: freeze a standard only from a complete one.`, code: variant.sku, missing: missingView(sheet, [cell]).map((row) => row.message) }
   if (!item) {
     const colourway = await tx.colourway.findUniqueOrThrow({ where: { id: variant.colourwayId }, select: { name: true } })
     const itemId = await finishedItemFor(tools, { variantId: variant.id, sku: variant.sku, colourwayId: variant.colourwayId, size: variant.size, itemId: null, itemCurrency: null }, {

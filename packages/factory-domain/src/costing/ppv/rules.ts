@@ -1,4 +1,3 @@
-import { saidAlways } from '../../core/errors'
 import { minorPlaces } from '../../core/money'
 import { Dec, type DecimalInput } from '../../tax/decimal'
 
@@ -69,15 +68,15 @@ export const PPV_SKIPS = ['CUSTOMER_OWNED', 'NOT_GOODS', 'NO_ORDER_LINE', 'NO_PR
 export type PpvSkip = (typeof PPV_SKIPS)[number]
 
 export const PPV_SKIP_WORDS: Readonly<Record<PpvSkip, string>> = Object.freeze({
-  CUSTOMER_OWNED: saidAlways("The customer's own goods: never valued, so never compared with a standard.", 'È merce del cliente: non ha un valore nostro, e non si confronta.'),
-  NOT_GOODS: saidAlways('Not a goods line (a service, a subcontract fee or a charge): no purchase price variance.', 'Non è una riga di merce: non ha uno scostamento del prezzo.'),
-  NO_ORDER_LINE: saidAlways('Not on a purchase order line: there is no material to compare.', 'Non è una riga di un ordine di acquisto: non c’è un materiale da confrontare.'),
-  NO_PRICE: saidAlways('The price is not known yet: it is compared when somebody writes it.', 'Il prezzo non si sa ancora: si confronta quando qualcuno lo scrive.'),
-  NO_INVOICE: saidAlways('No invoice comes for it (a present, or new goods for bad ones): nobody bought it, so there is nothing to compare.', 'Per questa merce non arriva una fattura (un regalo, o merce nuova al posto di quella difettosa): non c’è niente da confrontare.'),
-  NO_STANDARD: saidAlways('The material has no FROZEN standard on that day: nothing to compare with (freeze one in Costing › Standards).', 'Il materiale non ha un costo standard congelato per quel giorno: congelane uno in Costi › Standard.'),
-  NO_RATE: saidAlways('The price is in another currency and no exchange rate of that day is kept.', 'Il prezzo è in un’altra valuta, e il cambio di quel giorno non c’è.'),
-  NO_QUANTITY: saidAlways('No quantity to compare.', 'Non c’è una quantità da confrontare.'),
-  TAKEN: saidAlways('Its variance is taken already.', 'Il suo scostamento è già contato.'),
+  CUSTOMER_OWNED: "The customer's own goods: never valued, so never compared with a standard.",
+  NOT_GOODS: 'Not a goods line (a service, a subcontract fee or a charge): no purchase price variance.',
+  NO_ORDER_LINE: 'Not on a purchase order line: there is no material to compare.',
+  NO_PRICE: 'The price is not known yet: it is compared when somebody writes it.',
+  NO_INVOICE: 'No invoice comes for it (a present, or new goods for bad ones): nobody bought it, so there is nothing to compare.',
+  NO_STANDARD: 'The material has no FROZEN standard on that day: nothing to compare with (freeze one in Costing › Standards).',
+  NO_RATE: 'The price is in another currency and no exchange rate of that day is kept.',
+  NO_QUANTITY: 'No quantity to compare.',
+  TAKEN: 'Its variance is taken already.',
 })
 
 /** A variance's words: paid against standard per base unit, the quantity and the difference. */

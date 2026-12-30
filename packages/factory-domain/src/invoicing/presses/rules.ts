@@ -41,14 +41,14 @@ export const pressWaitMs = (goesAt: Date | string, now: Date): number => Math.ma
 
 /** Why the mail with the paper did not go; the screen words them and offers the link, the download and WhatsApp beside it. */
 export const MAIL_NOT_SENT = {
-  NO_MAILBOX: 'No e-mail can go out from this company yet: it has no sending address.',
-  NO_CONTACT: 'No person of the customer has an e-mail address for invoices or orders.',
-  NO_PRICES: 'The login of this person shows no prices, and the invoice shows prices: choose another person.',
-  BOUNCED: 'The address bounced or complained before: correct it at the customer first.',
-  NO_PAPER: 'The PDF is not made yet.',
-  NO_RIGHT: 'The person who pressed may not write e-mails.',
-  REFUSED: 'The e-mail was not taken.',
-  CAME_BACK: 'The e-mail came back: the address does not take it.',
+  NO_MAILBOX: saidAlways('No e-mail can go out from this company yet: it has no sending address.', 'Da questa società non può ancora partire una e-mail: manca il suo indirizzo.'),
+  NO_CONTACT: saidAlways('No person of the customer has an e-mail address for invoices or orders.', 'Nessuna persona del cliente ha un indirizzo e-mail per fatture o ordini.'),
+  NO_PRICES: saidAlways('The login of this person shows no prices, and the invoice shows prices: choose another person.', 'Questa persona non può vedere i prezzi, e la fattura li mostra: scegline un’altra.'),
+  BOUNCED: saidAlways('The address bounced or complained before: correct it at the customer first.', 'A questo indirizzo le e-mail tornano indietro: prima correggilo nella scheda del cliente.'),
+  NO_PAPER: saidAlways('The PDF is not made yet.', 'Il PDF non è ancora pronto.'),
+  NO_RIGHT: saidAlways('The person who pressed may not write e-mails.', 'Chi ha premuto non può scrivere e-mail.'),
+  REFUSED: saidAlways('The e-mail was not taken.', 'L’e-mail non è stata presa.'),
+  CAME_BACK: saidAlways('The e-mail came back: the address does not take it.', 'L’e-mail è tornata indietro: l’indirizzo non la prende.'),
   OUR_OWN: 'It is our own document about the bill of this supplier: it goes to the tax office, never to them.',
 } as const
 export type MailNotSent = keyof typeof MAIL_NOT_SENT

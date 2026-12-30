@@ -1,4 +1,4 @@
-import { saidAlways, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { databaseComponentRefusal } from '@nexus/factory-domain/costing/sheet-components/refusals'
 
 /**
@@ -16,7 +16,7 @@ export const refused = (code: string, message: string, more: readonly Issue[] = 
  * figures (price against cost) catches it with `isNoColourway` and answers the rest without the cost now.
  */
 export const NO_COLOURWAY = 'NO_COLOURWAY'
-export const NO_COLOURWAY_WORDS = saidAlways('The style has no active colourway to cost.', 'Il modello non ha un colore attivo da calcolare.')
+export const NO_COLOURWAY_WORDS = 'The style has no active colourway to cost.'
 export const noColourway = (): DomainError => new DomainError('not_found', NO_COLOURWAY_WORDS, [{ path: `refusal/${NO_COLOURWAY}`, message: NO_COLOURWAY_WORDS }])
 export const isNoColourway = (error: unknown): boolean => error instanceof DomainError && error.code === 'not_found' && (error.issues ?? []).some((issue) => issue.path === `refusal/${NO_COLOURWAY}`)
 

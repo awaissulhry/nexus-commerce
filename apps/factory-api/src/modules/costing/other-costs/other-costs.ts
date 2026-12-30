@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import type { CreateOtherCostBody, OtherCostsQuery, OtherCostsView, UpdateOtherCostBody } from '@nexus/factory-domain/costing/other-costs/contracts'
@@ -90,7 +90,7 @@ export async function listOtherCosts(caller: CommandCaller, styleId: string, que
 export async function addOtherCost(caller: CommandCaller, styleId: string, body: CreateOtherCostBody, idempotencyKey?: string): Promise<OtherCostsView> {
   const scope = await costScope(caller, styleId, body.companyId, 'body/companyId', true)
   const name = otherCostNameOf(body.name)
-  if (name === null) throw new ValidationError('Type the name of the cost first.', [{ path: 'body/name', ...inWords('Expected 1 to 80 characters on one line.', 'Da 1 a 80 caratteri, su una riga.') }], 'Prima scrivi il nome del costo.')
+  if (name === null) throw new ValidationError('Type the name of the cost first.', [{ path: 'body/name', message: 'Expected 1 to 80 characters on one line.' }])
   // A money.cost field is optional in the contract (left out without the grain): a new cost needs it.
   const amount = body.amount
   if (amount === undefined || !otherCostAmountOk(amount)) throw refused('validation_failed', 'AMOUNT', 'body/amount')
@@ -113,7 +113,7 @@ export async function addOtherCost(caller: CommandCaller, styleId: string, body:
 export async function changeOtherCost(caller: CommandCaller, styleId: string, costId: string, body: UpdateOtherCostBody, idempotencyKey?: string): Promise<OtherCostsView> {
   const scope = await rowScope(caller, styleId, costId)
   const name = body.name === undefined ? undefined : otherCostNameOf(body.name)
-  if (name === null) throw new ValidationError('A cost needs a name. The old name stays.', [{ path: 'body/name', ...inWords('Expected 1 to 80 characters on one line.', 'Da 1 a 80 caratteri, su una riga.') }], 'Un costo ha bisogno di un nome: resta quello di prima.')
+  if (name === null) throw new ValidationError('A cost needs a name. The old name stays.', [{ path: 'body/name', message: 'Expected 1 to 80 characters on one line.' }])
   if (body.amount !== undefined && !otherCostAmountOk(body.amount)) throw refused('validation_failed', 'AMOUNT', 'body/amount')
   const { result } = await command(caller, { name: 'costing.changeOtherCost', idempotencyKey, input: { styleId, costId, ...body } }, async (tools) => {
     const { tx, now } = tools

@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import type { GoalSeekQuery } from '@nexus/factory-domain/costing/goal-seek/contracts'
 import { GOAL_WORDS, goalLinesOf, goalSeek, type GoalBasis } from '@nexus/factory-domain/costing/goal-seek/rules'
@@ -26,9 +26,9 @@ export async function goalSeekOf(caller: CommandCaller, sheetId: string, query: 
     const lines = await linesOf(db, sheet.id)
     const { split, weights, weighted } = costsOf(sheet, lines, style.sizes)
     const kind: GoalBasis = query.basis ?? (weights ? 'WEIGHTED' : 'BASE_SIZE')
-    if (kind === 'WEIGHTED' && !weights) throw new ValidationError('This version keeps no size mix: read the base size or one size.', [{ path: 'querystring/basis', ...inWords('No size mix on this version.', 'Questa versione non ha un mix taglie.') }], 'Questa versione non ha un mix taglie: guarda la taglia base, o una taglia.')
+    if (kind === 'WEIGHTED' && !weights) throw new ValidationError('This version keeps no size mix: read the base size or one size.', [{ path: 'querystring/basis', message: 'No size mix on this version.' }])
     const size = kind === 'SIZE' ? (query.size ?? '') : kind === 'BASE_SIZE' ? sheet.baseSize : null
-    if (kind === 'SIZE' && !style.sizes.includes(size ?? '')) throw new ValidationError("Say a size of the style's range.", [{ path: 'querystring/size', ...inWords("Expected a size of the style's range.", 'Serve una taglia del modello.') }], 'Scegli una taglia del modello.')
+    if (kind === 'SIZE' && !style.sizes.includes(size ?? '')) throw new ValidationError("Say a size of the style's range.", [{ path: 'querystring/size', message: "Expected a size of the style's range." }])
     const cost = size === null ? weighted.weighted : (split.find((entry) => entry.size === size)?.total ?? null)
     const ownPrice = grains.has('price') ? textOrNull(sheet.targetPrice) : null
     const ownMargin = grains.has('margin') ? textOrNull(sheet.targetMarginPct) : null

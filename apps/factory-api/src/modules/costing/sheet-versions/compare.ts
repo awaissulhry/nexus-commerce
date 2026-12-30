@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
-import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { numbered, type ComponentLine } from '@nexus/factory-domain/costing/sheet-components/components'
 import { six } from '@nexus/factory-domain/costing/sheet-components/rules'
@@ -90,9 +90,9 @@ function checkedChanges(changes: WhatIfBody['changes']): WhatIfChange[] {
     const at = `body/changes/${index}`
     const problem = whatIfPctProblem(change.pct)
     if (problem) issues.push({ path: `${at}/pct`, message: problem })
-    if (change.target === 'CATEGORY' && !change.category) issues.push({ path: `${at}/category`, ...inWords('Say which category.', 'Scegli la categoria.') })
-    if (change.target === 'ITEM' && !change.itemId) issues.push({ path: `${at}/itemId`, ...inWords('Say which material.', 'Scegli il materiale.') })
-    if (change.target === 'LINE' && !change.lineId) issues.push({ path: `${at}/lineId`, ...inWords('Say which line.', 'Scegli la riga.') })
+    if (change.target === 'CATEGORY' && !change.category) issues.push({ path: `${at}/category`, message: 'Say which category.' })
+    if (change.target === 'ITEM' && !change.itemId) issues.push({ path: `${at}/itemId`, message: 'Say which material.' })
+    if (change.target === 'LINE' && !change.lineId) issues.push({ path: `${at}/lineId`, message: 'Say which line.' })
   })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return changes.map((change) => ({ target: change.target, category: change.category ?? null, itemId: change.itemId ?? null, lineId: change.lineId ?? null, pct: change.pct }))

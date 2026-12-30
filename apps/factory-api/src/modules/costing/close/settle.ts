@@ -17,7 +17,7 @@ import { ENTRY_COLUMNS, lockWorkOrderCosts, type CostedWorkOrder, type EntryRow 
  */
 
 /** A refusal of the close, the undo or the reopen, as a 409 with `refusal/<code>`. */
-export const refused = (code: CloseRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
+export const refused = (code: CloseRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
 
 export interface Settlement {
   readonly varianceIds: readonly string[]

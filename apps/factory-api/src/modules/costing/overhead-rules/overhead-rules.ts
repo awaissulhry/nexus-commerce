@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -78,7 +78,7 @@ type Reader = FactoryClient | CommandTx
 const RULE_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 const text = (value: { toString(): string }): string => decimalText(value.toString())
 const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
-const invalid = (issues: ValidationError['issues']): ValidationError => new ValidationError('The overhead rule is not valid.', issues ?? [], 'Così la regola delle spese generali non va bene: correggi i punti segnati.')
+const invalid = (issues: ValidationError['issues']): ValidationError => new ValidationError('The overhead rule is not valid.', issues ?? [])
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const refusedRule = (code: keyof typeof OVERHEAD_REFUSAL_WORDS) => refused(code, OVERHEAD_REFUSAL_WORDS[code])
 /** The caller's tenant (every route here is the office's; the manifest refuses the others). */
@@ -130,7 +130,7 @@ async function assertCompany(caller: CommandCaller, companyId: string): Promise<
 
 function assertMayManage(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), COSTING_RATES_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? "Every company's overhead rule is changed only by a role over every company." : undefined, companyId === null ? 'La regola delle spese generali di tutte le società la cambia solo chi ha il permesso su tutte.' : undefined)
+    throw new ForbiddenError(companyId === null ? "Every company's overhead rule is changed only by a role over every company." : undefined)
   }
 }
 
@@ -203,7 +203,7 @@ export async function createOverheadRule(caller: CommandCaller, body: CreateOver
   if (companyId !== null) await assertCompany(caller, companyId)
   const kind = body.workCentreKind ?? null
   // Required (a money field's type is optional; the grain filter refuses it from a caller without the cost grain).
-  if (body.value === undefined) throw invalid([{ path: 'body/value', ...inWords('Send the percent of labour, or the amount per minute, garment or machine hour.', 'Scrivi la percentuale sulla manodopera, o la somma al minuto, a capo o a ora di macchina.') }])
+  if (body.value === undefined) throw invalid([{ path: 'body/value', message: 'Send the percent of labour, or the amount per minute, garment or machine hour.' }])
   const figure = { basis: body.basis, value: decimalText(body.value), currency: body.currency ?? null }
   const period = { periodStart: body.periodStart, periodEnd: body.periodEnd ?? null }
   const problems = [...figureProblems(figure), ...periodProblems(period.periodStart, period.periodEnd)]

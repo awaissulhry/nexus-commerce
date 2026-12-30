@@ -1,4 +1,3 @@
-import { saidAlways } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import { fromMinorUnits, toMinorUnits, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
@@ -30,12 +29,12 @@ export const MASS_REFUSALS = ['STALE', 'TOO_MANY', 'NOTHING_AFFECTED', 'NOTHING_
 export type MassRefusal = (typeof MASS_REFUSALS)[number]
 
 export const MASS_REFUSAL_WORDS: Readonly<Record<MassRefusal, string>> = Object.freeze({
-  STALE: saidAlways('Something changed since the preview (a price, a cost sheet version, a rate or a document): look at the update again before you apply it.', 'Qualcosa è cambiato dopo l’anteprima: guarda di nuovo, poi applica.'),
-  TOO_MANY: saidAlways(`The update touches more than ${MASS_LIMITS.series} cost sheet series: narrow it to fewer materials.`, `Tocca più di ${MASS_LIMITS.series} serie di schede costo: scegli meno materiali.`),
-  NOTHING_AFFECTED: saidAlways('No cost sheet takes these materials: change their price on the material instead.', 'Nessuna scheda costo usa questi materiali: cambia il prezzo nel materiale.'),
-  NOTHING_CHANGES: saidAlways('Every new price is the price the material has now: nothing to update.', 'Ogni prezzo nuovo è uguale a quello di adesso: non c’è niente da cambiare.'),
-  NOT_RECOMPUTED: saidAlways('Some affected cost sheets miss an input and cannot be recomputed: complete them, or apply leaving their missing inputs out.', 'Ad alcune schede costo manca qualcosa, e non si possono rifare: completale, o applica senza quello che manca.'),
-  NO_RIGHT: saidAlways('Applying needs the right to keep the cost sheets and the materials’ standard prices of every company it touches.', 'Per applicare ti serve il permesso sulle schede costo e sui prezzi standard dei materiali, in ogni società che tocca.'),
+  STALE: 'Something changed since the preview (a price, a cost sheet version, a rate or a document): look at the update again before you apply it.',
+  TOO_MANY: `The update touches more than ${MASS_LIMITS.series} cost sheet series: narrow it to fewer materials.`,
+  NOTHING_AFFECTED: 'No cost sheet takes these materials: change their price on the material instead.',
+  NOTHING_CHANGES: 'Every new price is the price the material has now: nothing to update.',
+  NOT_RECOMPUTED: 'Some affected cost sheets miss an input and cannot be recomputed: complete them, or apply leaving their missing inputs out.',
+  NO_RIGHT: 'Applying needs the right to keep the cost sheets and the materials’ standard prices of every company it touches.',
 })
 
 /** Where an affected series stands (a closed season takes no new version). */

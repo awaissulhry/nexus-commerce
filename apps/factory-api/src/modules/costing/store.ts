@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -75,7 +75,7 @@ export interface CostingCompany {
 export async function companyFor(caller: CommandCaller, style: CostingStyleRow, asked: string | undefined, path: string): Promise<CostingCompany> {
   const context = contextOf(caller)
   if (style.companyId !== null && asked !== undefined && asked !== style.companyId) {
-    throw new ValidationError('The cost sheet is not valid.', [{ path, ...inWords("This style belongs to one company: its cost is that company's.", 'Questo modello è di una società sola: il suo costo è di quella società.') }], 'Così la scheda costo non va bene: correggi i punti segnati.')
+    throw new ValidationError('The cost sheet is not valid.', [{ path, message: "This style belongs to one company: its cost is that company's." }])
   }
   const companyId = style.companyId ?? asked ?? null
   if (companyId === null) return { id: null, currency: costingCurrency(null) }

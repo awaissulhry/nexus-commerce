@@ -1,4 +1,4 @@
-import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { lineCost } from '@nexus/factory-domain/costing/sheet-components/rules'
 import type { TypedLineBody } from '@nexus/factory-domain/costing/sheet-versions/contracts'
@@ -47,7 +47,7 @@ export async function addTypedLine(caller: CommandCaller, sheetId: string, body:
     assertDraft(sheet)
     if (body.size) {
       const style = await tx.style.findUniqueOrThrow({ where: { id: sheet.styleId }, select: { sizes: true } })
-      if (!style.sizes.includes(body.size)) throw new ValidationError("The size is not in the style's range.", [{ path: 'body/size', ...inWords(`Expected one of ${sizeShown(style.sizes.join(', '))}.`, `Scegli tra queste: ${sizeShown(style.sizes.join(', '))}.`) }], 'Questa taglia non è del modello.')
+      if (!style.sizes.includes(body.size)) throw new ValidationError("The size is not in the style's range.", [{ path: 'body/size', message: `Expected one of ${sizeShown(style.sizes.join(', '))}.` }])
     }
     const target = textOrNull(sheet.targetPrice)
     if (body.pct !== undefined && target === null) throw refused('NEEDS_TARGET')
@@ -81,7 +81,7 @@ export async function removeTypedLine(caller: CommandCaller, sheetId: string, li
     const sheet: SheetRow = await tx.costSheet.findUniqueOrThrow({ where: { id: sheetId }, select: SHEET_COLUMNS })
     assertDraft(sheet)
     const line = isUuid(lineId) ? await tx.costSheetLine.findFirst({ where: { id: lineId, costSheetId: sheetId }, select: { id: true, seq: true, source: true, category: true, label: true, cost: true } }) : null
-    if (!line) throw new ValidationError('The line is not a line of this version.', [{ path: 'params/lineId', ...inWords('Not a line of this version.', 'Non è una riga di questa versione.') }], 'Questa riga non è di questa versione.')
+    if (!line) throw new ValidationError('The line is not a line of this version.', [{ path: 'params/lineId', message: 'Not a line of this version.' }])
     if (line.source !== 'TYPED') throw refused('NOT_TYPED')
     await tx.costSheetLine.delete({ where: { id: line.id }, select: { id: true } })
     await sendBack(tools, sheetId, 'The draft changed: send it for its yes again.')

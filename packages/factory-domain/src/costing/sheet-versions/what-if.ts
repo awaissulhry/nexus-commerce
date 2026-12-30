@@ -1,4 +1,3 @@
-import { said } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import type { Uom } from '../../product/units/units'
@@ -84,10 +83,10 @@ export const WHAT_IF_LIMITS = Object.freeze({ minPct: '-99.9999', maxPct: '1000'
 
 /** Whether a percent is a what-if change's (−99.9999 to 1000, at most 4 decimals). */
 export function whatIfPctProblem(pct: string): string | null {
-  if (!/^-?\d{1,4}(\.\d{1,4})?$/.test(pct)) return said('A percent with at most 4 decimals.', 'Una percentuale con al massimo 4 decimali.')
+  if (!/^-?\d{1,4}(\.\d{1,4})?$/.test(pct)) return 'A percent with at most 4 decimals.'
   const value = new Decimal(pct)
-  if (value.lt(WHAT_IF_LIMITS.minPct) || value.gt(WHAT_IF_LIMITS.maxPct)) return said('From −99.9999 % to +1000 %.', 'Da −99.9999 % a +1000 %.')
-  if (value.isZero()) return said('A change of 0 % changes nothing.', 'Un cambio dello 0 % non cambia niente.')
+  if (value.lt(WHAT_IF_LIMITS.minPct) || value.gt(WHAT_IF_LIMITS.maxPct)) return 'From −99.9999 % to +1000 %.'
+  if (value.isZero()) return 'A change of 0 % changes nothing.'
   return null
 }
 

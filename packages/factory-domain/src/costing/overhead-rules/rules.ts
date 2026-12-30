@@ -1,4 +1,4 @@
-import { saidAlways, type Issue } from '../../core/errors'
+import type { Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { WorkCentreKind } from '../../product/routing/operations'
@@ -116,11 +116,11 @@ export const ABSORPTION_MISSING = ['LABOUR_COST', 'MINUTES', 'UNITS', 'MACHINE_H
 export type AbsorptionMissing = (typeof ABSORPTION_MISSING)[number]
 
 export const MISSING_WORDS: Readonly<Record<AbsorptionMissing, string>> = Object.freeze({
-  LABOUR_COST: saidAlways('Give the labour cost: this rule is a percent of it.', 'Manca il costo della manodopera: questa regola ne è una percentuale.'),
-  MINUTES: saidAlways('Give the standard minutes: this rule is a cost per minute.', 'Mancano i minuti standard: questa regola è un costo al minuto.'),
-  UNITS: saidAlways('Give the garments: this rule is a cost per garment.', 'Mancano i capi: questa regola è un costo a capo.'),
-  MACHINE_HOURS: saidAlways('Give the machine hours: this rule is a cost per machine hour.', 'Mancano le ore di macchina: questa regola è un costo a ora di macchina.'),
-  CURRENCY: saidAlways("This rule is in another currency than the company's: it is listed as missing, never converted here.", 'Questa regola è in una valuta diversa da quella della società: qui manca, non si converte.'),
+  LABOUR_COST: 'Give the labour cost: this rule is a percent of it.',
+  MINUTES: 'Give the standard minutes: this rule is a cost per minute.',
+  UNITS: 'Give the garments: this rule is a cost per garment.',
+  MACHINE_HOURS: 'Give the machine hours: this rule is a cost per machine hour.',
+  CURRENCY: "This rule is in another currency than the company's: it is listed as missing, never converted here.",
 })
 
 /**
@@ -180,10 +180,10 @@ export const OVERHEAD_REFUSALS = ['OVERLAPS', 'START_TAKEN', 'ARCHIVED', 'NOTHIN
 export type OverheadRefusal = (typeof OVERHEAD_REFUSALS)[number]
 
 export const OVERHEAD_REFUSAL_WORDS: Readonly<Record<Exclude<OverheadRefusal, 'DATABASE'>, string>> = Object.freeze({
-  OVERLAPS: saidAlways('Another active rule of the same company, basis and kind of work centre covers part of this period: end that one first (or send endPrevious when it starts earlier).', 'Un’altra regola attiva, uguale per società, base e centro di lavoro, copre una parte di questo periodo: prima chiudi quella.'),
-  START_TAKEN: saidAlways('A rule of the same company, basis and kind of work centre starts that month already (perhaps archived): correct that one, or start the new one in another month.', 'Una regola uguale comincia già in quel mese (forse è archiviata): correggi quella, o comincia in un altro mese.'),
-  ARCHIVED: saidAlways('This rule is archived: add a new rule instead.', 'Questa regola è archiviata: aggiungine una nuova.'),
-  NOTHING_CHANGES: saidAlways('Nothing changes: the rule is already so.', 'Non cambia niente: è già così.'),
+  OVERLAPS: 'Another active rule of the same company, basis and kind of work centre covers part of this period: end that one first (or send endPrevious when it starts earlier).',
+  START_TAKEN: 'A rule of the same company, basis and kind of work centre starts that month already (perhaps archived): correct that one, or start the new one in another month.',
+  ARCHIVED: 'This rule is archived: add a new rule instead.',
+  NOTHING_CHANGES: 'Nothing changes: the rule is already so.',
 })
 
 /** The words of every rule while the accountant has not confirmed the bases and rates. */

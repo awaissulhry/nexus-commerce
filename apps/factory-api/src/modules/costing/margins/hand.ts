@@ -31,8 +31,8 @@ import { orderMargin } from './margins'
 
 const COST = grainPermission('cost') as Permission
 const MARGIN = grainPermission('margin') as Permission
-const NOT_A_COST_HOLDER = saidAlways('Shown to people who see costs.', 'Lo vede solo chi può vedere i costi.')
-const NOT_A_MARGIN_HOLDER = saidAlways('Shown to people who see margins.', 'Lo vede solo chi può vedere i margini.')
+const NOT_A_COST_HOLDER = 'Shown to people who see costs.'
+const NOT_A_MARGIN_HOLDER = 'Shown to people who see margins.'
 const NOT_FOUND = 'Sales order not found.'
 
 const refused = (code: HandMarginRefusal): DomainError => new DomainError('conflict', HAND_MARGIN_WORDS[code].en, [{ path: `handMargin/${code}`, ...inWords(HAND_MARGIN_WORDS[code].en, HAND_MARGIN_WORDS[code].it) }], { en: HAND_MARGIN_WORDS[code].en, it: HAND_MARGIN_WORDS[code].it })
@@ -73,8 +73,8 @@ export interface AddCostLineBody {
 /** POST /costing/margins/orders/:orderId/cost-lines */
 export async function addOrderCostLine(caller: CommandCaller, orderId: string, body: AddCostLineBody, idempotencyKey?: string) {
   const order = await handOrder(caller, orderId, [COST])
-  if (body.amount === undefined) throw missing('amount', said('Name the amount, in the order’s currency.', 'Scrivi la somma, nella valuta dell’ordine.'))
-  if (body.reason === undefined) throw missing('reason', said('Say why (3 to 500 characters): it is kept in the history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella storia.'))
+  if (body.amount === undefined) throw missing('amount', 'Name the amount, in the order’s currency.')
+  if (body.reason === undefined) throw missing('reason', 'Say why (3 to 500 characters): it is kept in the history.')
   const amount = body.amount
   const reason = body.reason.trim()
   await command(caller, { name: ORDER_COST_LINE_ACTION, idempotencyKey, input: { orderId, ...body } }, async (tools) => {
@@ -94,7 +94,7 @@ export async function addOrderCostLine(caller: CommandCaller, orderId: string, b
 /** POST /costing/margins/orders/:orderId/cost-lines/:lineId/remove */
 export async function removeOrderCostLine(caller: CommandCaller, orderId: string, lineId: string, body: { readonly reason?: string | undefined }, idempotencyKey?: string) {
   const order = await handOrder(caller, orderId, [COST])
-  if (body.reason === undefined) throw missing('reason', said('Say why (3 to 500 characters): it is kept in the history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella storia.'))
+  if (body.reason === undefined) throw missing('reason', 'Say why (3 to 500 characters): it is kept in the history.')
   const reason = body.reason.trim()
   const seen = isUuid(lineId) ? await caller.withClient((db) => db.orderCostLine.findFirst({ where: { id: lineId, salesOrderId: order.id }, select: { id: true } })) : null
   if (!seen) throw new NotFoundError('Cost line not found.')
@@ -120,8 +120,8 @@ export async function removeOrderCostLine(caller: CommandCaller, orderId: string
 /** PUT /costing/margins/orders/:orderId/target */
 export async function setOrderMarginTarget(caller: CommandCaller, orderId: string, body: { readonly targetPct?: string | null | undefined; readonly reason?: string | undefined }, idempotencyKey?: string) {
   const order = await handOrder(caller, orderId, [COST, MARGIN])
-  if (body.targetPct === undefined) throw missing('targetPct', said('Name the target margin %, or null for the floor.', 'Scrivi il margine che vuoi, in per cento, o lascialo vuoto per usare quello minimo.'))
-  if (body.reason === undefined) throw missing('reason', said('Say why (3 to 500 characters): it is kept in the history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella storia.'))
+  if (body.targetPct === undefined) throw missing('targetPct', 'Name the target margin %, or null for the floor.')
+  if (body.reason === undefined) throw missing('reason', 'Say why (3 to 500 characters): it is kept in the history.')
   const target = body.targetPct === null ? null : targetPctOf(body.targetPct)
   if (body.targetPct !== null && target === null) throw new ValidationError(HAND_MARGIN_WORDS.TARGET_RANGE.en, [{ path: 'body/targetPct', ...inWords(HAND_MARGIN_WORDS.TARGET_RANGE.en, HAND_MARGIN_WORDS.TARGET_RANGE.it) }], HAND_MARGIN_WORDS.TARGET_RANGE.it)
   const reason = body.reason.trim()

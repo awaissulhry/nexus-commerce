@@ -1,4 +1,4 @@
-import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CloseCheckView, WorkOrderClosesView } from '@nexus/factory-domain/costing/close/contracts'
@@ -81,7 +81,7 @@ export async function closeCheck(caller: CommandCaller, workOrderId: string): Pr
     return {
       workOrder: { id: header.id, number: header.number, status: header.status, version: header.version, companyId: header.companyId, siteId: header.siteId },
       closable: completed && can(actor, WORKORDERS_MANAGE, scope),
-      refusal: completed ? null : { code: 'NOT_COMPLETED' as const, ...inWords(`Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.`, `L’ordine di lavoro ${header.number} non è finito: si chiude solo quando è finito.`) },
+      refusal: completed ? null : { code: 'NOT_COMPLETED' as const, message: `Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.` },
       figures,
       tolerancePct,
       beyond,

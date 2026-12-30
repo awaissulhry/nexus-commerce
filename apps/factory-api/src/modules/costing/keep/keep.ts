@@ -1,4 +1,4 @@
-import { inWords, DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { KeepBody, KeepView } from '@nexus/factory-domain/costing/keep/contracts'
@@ -51,11 +51,11 @@ export async function keepCost(caller: CommandCaller, styleId: string, revisionI
   const companyId = company.id
   assertManage(caller, companyId)
   const reason = keepReasonOf(body.reason)
-  if (reason === null) throw new ValidationError('Say why the standard cost changes.', [{ path: 'body/reason', ...inWords(`Expected 1 to ${KEEP_REASON_MAX} characters.`, `Da 1 a ${KEEP_REASON_MAX} caratteri.`) }], 'Scrivi perché cambia il costo standard.')
+  if (reason === null) throw new ValidationError('Say why the standard cost changes.', [{ path: 'body/reason', message: `Expected 1 to ${KEEP_REASON_MAX} characters.` }])
   const mayApprove = can(actor, COSTING_SHEETS_APPROVE, { companyId })
   // A money.cost field is optional in the contract (left out without the grain): Keep needs it, as read.
   const expectedTotal = body.expectedTotal
-  if (expectedTotal === undefined) throw new ValidationError('Send the cost now as you read it.', [{ path: 'body/expectedTotal', message: 'Required.' }], 'Apri di nuovo la pagina e riprova: serve il costo che hai letto.')
+  if (expectedTotal === undefined) throw new ValidationError('Send the cost now as you read it.', [{ path: 'body/expectedTotal', message: 'Required.' }])
 
   const { result } = await command(caller, { name: 'costing.keepCost', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools): Promise<KeepView> => {
     const { tx, now } = tools
