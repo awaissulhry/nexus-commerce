@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../core/errors'
 import type { Actor, Permission } from '../core/permissions'
 import { ATTENTION_KINDS, FIRST_KINDS, type AttentionItem, type AttentionKind, type AttentionScope } from './attention'
 import { FLOW_LENSES, type FlowLens } from './flow'
@@ -160,20 +160,20 @@ export function snoozeRefusal(item: Pick<AttentionItem, 'condition' | 'category'
 /** What is wrong with a snooze until this time (null: nothing; a null time is "until something changes on the record"). */
 export function snoozeTimeProblem(until: Date | null, now: Date): string | null {
   if (until === null) return null
-  if (until.getTime() <= now.getTime()) return 'Snooze until a later time.'
-  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * 86_400_000) return `Snooze for at most ${SNOOZE_MAX_DAYS} days.`
+  if (until.getTime() <= now.getTime()) return said('Snooze until a later time.', 'Rimanda a un’ora più tardi.')
+  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * 86_400_000) return said(`Snooze for at most ${SNOOZE_MAX_DAYS} days.`, `Rimanda al massimo di ${SNOOZE_MAX_DAYS} giorni.`)
   return null
 }
 
 /** The refusal codes of an action, in words for the person (the API answers 409 with them). */
 export const ACTION_REFUSALS = {
-  NOT_AN_ALERT: 'This row is an approval, a mail or an exception rule\'s alert: decide it in its review or in the alert, not here.',
-  STAYS_UNTIL_DONE: 'A person was hurt: this row stays on Today until the thing itself is done.',
-  ALREADY_RESOLVED: 'Someone resolved this row meanwhile: it is off Today until its condition changes.',
-  CHANGED: 'This row changed since you read it. Read Today again and decide on what it says now.',
-  ALREADY_ACKNOWLEDGED: 'This row is acknowledged already.',
-  ALREADY_ASSIGNED: 'This row is assigned to this person already.',
-  NOT_ASSIGNED: 'This row is not assigned to anyone.',
+  NOT_AN_ALERT: saidAlways('This row is an approval, a mail or an exception rule\'s alert: decide it in its review or in the alert, not here.', 'Questa riga è un’approvazione, una e-mail o un avviso di una regola: decidila nella sua pagina, non qui.'),
+  STAYS_UNTIL_DONE: saidAlways('A person was hurt: this row stays on Today until the thing itself is done.', 'Una persona si è fatta male: questa riga resta in Oggi finché la cosa non è finita.'),
+  ALREADY_RESOLVED: saidAlways('Someone resolved this row meanwhile: it is off Today until its condition changes.', 'Nel frattempo qualcuno ha risolto questa riga: non è più in Oggi finché non cambia qualcosa.'),
+  CHANGED: saidAlways('This row changed since you read it. Read Today again and decide on what it says now.', 'Questa riga è cambiata dopo che l’hai letta. Ricarica Oggi e decidi su ciò che dice adesso.'),
+  ALREADY_ACKNOWLEDGED: saidAlways('This row is acknowledged already.', 'Questa riga è già presa in carico.'),
+  ALREADY_ASSIGNED: saidAlways('This row is assigned to this person already.', 'Questa riga è già di questa persona.'),
+  NOT_ASSIGNED: saidAlways('This row is not assigned to anyone.', 'Questa riga non è di nessuno.'),
 } as const
 export type ActionRefusal = keyof typeof ACTION_REFUSALS
 
@@ -201,8 +201,8 @@ export function actionRefusal(
 /** What is wrong with a resolve note (null: nothing). */
 export function resolveNoteProblem(note: string): string | null {
   const text = note.trim()
-  if (text.length < NOTE_MIN) return `Say what was done, in at least ${NOTE_MIN} characters.`
-  if (text.length > NOTE_MAX) return `Keep the note to ${NOTE_MAX} characters.`
+  if (text.length < NOTE_MIN) return said(`Say what was done, in at least ${NOTE_MIN} characters.`, `Scrivi che cosa è stato fatto, con almeno ${NOTE_MIN} caratteri.`)
+  if (text.length > NOTE_MAX) return said(`Keep the note to ${NOTE_MAX} characters.`, `La nota ha al massimo ${NOTE_MAX} caratteri.`)
   return null
 }
 
@@ -255,21 +255,21 @@ export function layoutProblems(layout: { readonly sections: readonly { readonly 
   const seen = new Set<string>()
   layout.sections.forEach((section, index) => {
     const path = `body/sections/${index}`
-    if (!(TODAY_SECTIONS as readonly string[]).includes(section.id)) problems.push({ path: `${path}/id`, message: `Not a section of Today (${TODAY_SECTIONS.join(', ')}).` })
-    else if (seen.has(section.id)) problems.push({ path: `${path}/id`, message: 'This section is listed twice.' })
-    else if (section.hidden && (FIXED_SECTIONS as readonly string[]).includes(section.id)) problems.push({ path: `${path}/hidden`, message: '"Needs me now" is always shown.' })
+    if (!(TODAY_SECTIONS as readonly string[]).includes(section.id)) problems.push({ path: `${path}/id`, ...inWords(`Not a section of Today (${TODAY_SECTIONS.join(', ')}).`, 'Non è una sezione di Oggi.') })
+    else if (seen.has(section.id)) problems.push({ path: `${path}/id`, ...inWords('This section is listed twice.', 'Questa sezione c’è due volte.') })
+    else if (section.hidden && (FIXED_SECTIONS as readonly string[]).includes(section.id)) problems.push({ path: `${path}/hidden`, ...inWords('"Needs me now" is always shown.', '«Tocca a me adesso» si mostra sempre.') })
     seen.add(section.id)
   })
-  if (layout.panels.length > MAX_PANELS) problems.push({ path: 'body/panels', message: `At most ${MAX_PANELS} panels.` })
+  if (layout.panels.length > MAX_PANELS) problems.push({ path: 'body/panels', ...inWords(`At most ${MAX_PANELS} panels.`, `Al massimo ${MAX_PANELS} riquadri.`) })
   const panels = new Set<string>()
   layout.panels.forEach((panel, index) => {
     const path = `body/panels/${index}`
-    if (!PANEL_ID.test(panel.id)) problems.push({ path: `${path}/id`, message: 'Not a panel id.' })
-    else if (panels.has(panel.id)) problems.push({ path: `${path}/id`, message: 'This panel is listed twice.' })
-    if (!(PANEL_WIDTHS as readonly string[]).includes(panel.width)) problems.push({ path: `${path}/width`, message: `A width is ${PANEL_WIDTHS.join(', ')}.` })
+    if (!PANEL_ID.test(panel.id)) problems.push({ path: `${path}/id`, ...inWords('Not a panel id.', 'Questo riquadro non c’è.') })
+    else if (panels.has(panel.id)) problems.push({ path: `${path}/id`, ...inWords('This panel is listed twice.', 'Questo riquadro c’è due volte.') })
+    if (!(PANEL_WIDTHS as readonly string[]).includes(panel.width)) problems.push({ path: `${path}/width`, ...inWords(`A width is ${PANEL_WIDTHS.join(', ')}.`, 'Scegli una larghezza dall’elenco.') })
     panels.add(panel.id)
   })
-  if (layout.mainLens !== null && !(FLOW_LENSES as readonly string[]).includes(layout.mainLens)) problems.push({ path: 'body/mainLens', message: `Not a lens (${FLOW_LENSES.join(', ')}).` })
+  if (layout.mainLens !== null && !(FLOW_LENSES as readonly string[]).includes(layout.mainLens)) problems.push({ path: 'body/mainLens', ...inWords(`Not a lens (${FLOW_LENSES.join(', ')}).`, 'Scegli una vista dall’elenco.') })
   return problems
 }
 

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 
 /**
  * Erasure and anonymisation with the law's exceptions (B-W2b-405; PLT-203; GDPR art. 17(1), 17(3)(b), (e); c.c. art. 2220; DPR
@@ -40,12 +40,12 @@ export const ERASURE_BLOCKED = ['PORTAL_USER', 'STILL_ACTIVE', 'ACCOUNT_OPEN', '
 export type ErasureBlocked = (typeof ERASURE_BLOCKED)[number]
 
 export const ERASURE_BLOCKED_WORDS: Readonly<Record<ErasureBlocked, string>> = Object.freeze({
-  PORTAL_USER: "This person still signs in to the portal with the contact's e-mail: end their portal access first (Portal access › End access), then erase.",
-  STILL_ACTIVE: 'This person still works here (an active employee or floor account): their records are needed for the work; erase them after they left.',
-  ACCOUNT_OPEN: 'This office account is still open: deactivate it first (Admin › Users), then erase.',
-  NOT_A_PROSPECT: 'This inquiry names a contact of a customer, not a prospect: erase the contact instead.',
-  TOO_MANY: 'This person has more records than one erasure writes at once: ask the administrator to split it.',
-  MAIL_SENDING: 'A mail to this person is being sent right now: try again in two minutes, once it has gone.',
+  PORTAL_USER: saidAlways("This person still signs in to the portal with the contact's e-mail: end their portal access first (Portal access › End access), then erase.", 'Questa persona entra ancora nel portale con l’e-mail del contatto: prima termina il suo accesso (Accesso al portale), poi cancella.'),
+  STILL_ACTIVE: saidAlways('This person still works here (an active employee or floor account): their records are needed for the work; erase them after they left.', 'Questa persona lavora ancora qui: i suoi dati servono per il lavoro; cancellali dopo che è andata via.'),
+  ACCOUNT_OPEN: saidAlways('This office account is still open: deactivate it first (Admin › Users), then erase.', 'Questo accesso d’ufficio è ancora aperto: prima disattivalo (Sistema › Utenti), poi cancella.'),
+  NOT_A_PROSPECT: saidAlways('This inquiry names a contact of a customer, not a prospect: erase the contact instead.', 'Questa richiesta nomina un contatto di un cliente, non un potenziale cliente: cancella invece il contatto.'),
+  TOO_MANY: saidAlways('This person has more records than one erasure writes at once: ask the administrator to split it.', 'Questa persona ha più dati di quanti se ne cancellano in una volta: chiedi all’amministratore di dividerli.'),
+  MAIL_SENDING: saidAlways('A mail to this person is being sent right now: try again in two minutes, once it has gone.', 'In questo momento parte una e-mail per questa persona: riprova tra due minuti.'),
 })
 
 export const ERASURE_LIMITS = Object.freeze({ reason: 1000, confirmName: 200, records: 2000 })
@@ -64,14 +64,14 @@ const normal = (value: string): string => value.trim().replace(/\s+/g, ' ').toLo
 
 /** The typed name must be the person's name as shown (spaces and letter case aside): the design's ConfirmPhraseField. */
 export function confirmNameProblem(typed: string | null | undefined, shown: string): Issue | null {
-  if (normal(typed ?? '') === '' || normal(typed ?? '') !== normal(shown)) return { path: 'confirmName', message: `Type the person's name as shown (${shown}) to confirm.` }
+  if (normal(typed ?? '') === '' || normal(typed ?? '') !== normal(shown)) return { path: 'confirmName', ...inWords(`Type the person's name as shown (${shown}) to confirm.`, `Per confermare scrivi il nome della persona come lo vedi (${shown}).`) }
   return null
 }
 
 /** The reason a person gives for the erasure: 3-1000 characters, without the person's details (it goes in the audit). */
 export function eraseReasonProblem(reason: string | null | undefined): Issue | null {
   const text = (reason ?? '').trim()
-  if (text.length < 3) return { path: 'reason', message: 'Say why the person is erased: what they asked and how (a mail, a letter), without their details (3 characters or more).' }
-  if (text.length > ERASURE_LIMITS.reason) return { path: 'reason', message: `The reason is at most ${ERASURE_LIMITS.reason} characters.` }
+  if (text.length < 3) return { path: 'reason', ...inWords('Say why the person is erased: what they asked and how (a mail, a letter), without their details (3 characters or more).', 'Scrivi perché la persona si cancella: che cosa ha chiesto e come (una e-mail, una lettera), senza i suoi dati (almeno 3 caratteri).') }
+  if (text.length > ERASURE_LIMITS.reason) return { path: 'reason', ...inWords(`The reason is at most ${ERASURE_LIMITS.reason} characters.`, `Il motivo ha al massimo ${ERASURE_LIMITS.reason} caratteri.`) }
   return null
 }

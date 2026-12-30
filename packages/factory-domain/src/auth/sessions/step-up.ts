@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 /**
  * Step-up for risky office actions in depth (B-W2b-404; PLT-063; GDPR art. 32), pure: every try with a code is a
  * StepUpAttempt (append-only, B-W2b-373) and each code works once; repeated wrong codes lock step-up for a while.
@@ -60,10 +61,10 @@ export function failuresLeft(tries: readonly StepUpTry[], at: Date, rules: StepU
 
 /** The codes of a refused step-up (path `code/<code>` or `stepUp/<code>`); the web says its own words. */
 export const STEP_UP_REFUSALS = Object.freeze({
-  noTwoFactor: 'Set up two-factor first: a step-up needs a code from the authenticator app.',
-  accountLocked: 'Too many wrong attempts on this account. Wait a few minutes, then try again.',
-  locked: 'Too many wrong codes in a row: step-up is locked for a while. Everything else keeps working.',
-  wrong: 'The code is wrong.',
-  reused: 'This code was already used. Wait for the next one.',
+  noTwoFactor: saidAlways('Set up two-factor first: a step-up needs a code from the authenticator app.', 'Prima imposta il doppio fattore: qui serve un codice dell’app di autenticazione.'),
+  accountLocked: saidAlways('Too many wrong attempts on this account. Wait a few minutes, then try again.', 'Troppi tentativi sbagliati per questo accesso. Aspetta qualche minuto, poi riprova.'),
+  locked: saidAlways('Too many wrong codes in a row: step-up is locked for a while. Everything else keeps working.', 'Troppi codici sbagliati di fila: per un po’ il codice non si può usare. Tutto il resto funziona.'),
+  wrong: saidAlways('The code is wrong.', 'Il codice è sbagliato.'),
+  reused: saidAlways('This code was already used. Wait for the next one.', 'Questo codice è già stato usato. Aspetta il prossimo.'),
 })
 export type StepUpRefusal = keyof typeof STEP_UP_REFUSALS

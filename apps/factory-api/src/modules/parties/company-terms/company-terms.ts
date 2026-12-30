@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -153,11 +153,11 @@ async function checkTarget(caller: CommandCaller, partyId: string, companyId: st
   const party = await readParty(caller, partyId)
   const company = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, status: true } })) : null
   if (!company || !can(actorOf(context), PARTIES_VIEW, { companyId: company.id, partyId })) throw new NotFoundError('Company not found.')
-  if (!can(actorOf(context), PARTIES_MANAGE, { companyId: company.id, partyId })) throw new ForbiddenError(`You may not change ${party.code}'s terms with ${company.code}.`)
+  if (!can(actorOf(context), PARTIES_MANAGE, { companyId: company.id, partyId })) throw new ForbiddenError(`You may not change ${party.code}'s terms with ${company.code}.`, `Non puoi cambiare le condizioni di ${party.code} con ${company.code}.`)
   if (party.companyId !== null && party.companyId !== company.id) {
-    throw new ValidationError(`${party.code} is a customer of one company only: its terms are its own (Commercial terms).`, [{ path: 'params/companyId', message: "Terms per company are for a customer of every company; this one's company is another." }])
+    throw new ValidationError(`${party.code} is a customer of one company only: its terms are its own (Commercial terms).`, [{ path: 'params/companyId', ...inWords("Terms per company are for a customer of every company; this one's company is another.", 'Le condizioni per azienda sono per un cliente di tutte le aziende; questo è di un’azienda sola.') }], `${party.code} è cliente di una sola azienda: le sue condizioni stanno in Condizioni commerciali.`)
   }
-  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: terms per company are a customer's.`)
+  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: terms per company are a customer's.`, `${party.code} non è un cliente: le condizioni per azienda sono dei clienti.`)
   assertWritable(party.status)
   return { context, party, company }
 }
@@ -191,8 +191,8 @@ const auditOf = (fields: Fields) => ({ paymentTermsId: fields.paymentTermsId, pa
 async function checkList(tx: CommandTx, context: OfficeContext, listId: string, party: { companyId: string; currency: string; code: string }): Promise<Issue | null> {
   const list = isUuid(listId) ? await tx.priceList.findUnique({ where: { id: listId }, select: LIST_COLUMNS }) : null
   const path = 'body/priceListId'
-  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, message: 'Not a price list you may see.' }
-  if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, message: `You may not give customers ${list.code}: that needs the right to keep price lists.` }
+  if (!list || !(await seesPriceList(tx, actorOf(context), list.id))) return { path, ...inWords('Not a price list you may see.', 'Non è un listino che puoi vedere.') }
+  if (!mayOnList(context, PRICE_LISTS_MANAGE, list.companyId)) return { path, ...inWords(`You may not give customers ${list.code}: that needs the right to keep price lists.`, `Non puoi dare ai clienti ${list.code}: ti serve il permesso di tenere i listini.`) }
   const refused = await whyNotGive(tx, actorOf(context), list)
   if (refused) return { path, message: refused }
   const problem = listProblemFor(list, party)
@@ -206,13 +206,13 @@ async function checkList(tx: CommandTx, context: OfficeContext, listId: string, 
 export async function setCompanyTerms(caller: CommandCaller, partyId: string, companyId: string, body: CompanyTermsBody, idempotencyKey?: string): Promise<{ terms: PartyCompanyTermsView }> {
   const { context, party, company } = await checkTarget(caller, partyId, companyId)
   const sent = FIELDS.filter((field) => body[field] !== undefined)
-  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Cambia almeno un campo.') }], 'Non c’è niente da cambiare.')
   const problems = companyTermsProblems(body).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The terms are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The terms are not valid.', problems, problems.length === 1 ? undefined : 'Le condizioni non vanno bene.')
   if (body.paymentTermsId) await termsForParty(caller, body.paymentTermsId, company.id, 'body/paymentTermsId')
   const live = await caller.withClient((client) => companyTermsRow(client, partyId, company.id))
-  if (live && body.version === undefined) throw new DomainError('conflict', `${party.code} has terms with ${company.code} already: send their version to change them.`, [{ path: 'body/version', message: `The terms are at version ${live.version}.` }])
-  if (!live && body.version !== undefined) throw new DomainError('conflict', `${party.code} has no terms with ${company.code} any more: reload them.`, [{ path: 'body/version', message: 'No live terms.' }])
+  if (live && body.version === undefined) throw new DomainError('conflict', `${party.code} has terms with ${company.code} already: send their version to change them.`, [{ path: 'body/version', ...inWords(`The terms are at version ${live.version}.`, `Le condizioni sono alla versione ${live.version}.`) }], { en: `${party.code} has terms with ${company.code} already: send their version to change them.`, it: `${party.code} ha già delle condizioni con ${company.code}: ricarica la pagina e cambia quelle.` })
+  if (!live && body.version !== undefined) throw new DomainError('conflict', `${party.code} has no terms with ${company.code} any more: reload them.`, [{ path: 'body/version', ...inWords('No live terms.', 'Non ci sono condizioni attive.') }], { en: `${party.code} has no terms with ${company.code} any more: reload them.`, it: `${party.code} non ha più condizioni con ${company.code}: ricarica la pagina.` })
 
   const spec = live
     ? { name: 'parties.setCompanyTerms' as const, idempotencyKey, input: { partyId, companyId, ...body }, record: { type: 'PartyCompanyTerms' as const, id: live.id, expectedVersion: body.version! } }
@@ -223,7 +223,7 @@ export async function setCompanyTerms(caller: CommandCaller, partyId: string, co
     assertWritable(locked.status)
     // Under the party's lock: two first writes of one company never both make a row (the partial unique holds it too).
     const current = await companyTermsRow(tx, partyId, company.id)
-    if ((current?.id ?? null) !== (live?.id ?? null)) throw new DomainError('conflict', `${party.code}'s terms with ${company.code} changed meanwhile: reload them and apply the change again.`, [{ path: 'body/version', message: 'Changed meanwhile.' }])
+    if ((current?.id ?? null) !== (live?.id ?? null)) throw new DomainError('conflict', `${party.code}'s terms with ${company.code} changed meanwhile: reload them and apply the change again.`, [{ path: 'body/version', ...inWords('Changed meanwhile.', 'Cambiato nel frattempo.') }], { en: `${party.code}'s terms with ${company.code} changed meanwhile: reload them and apply the change again.`, it: `Le condizioni di ${party.code} con ${company.code} sono cambiate nel frattempo: ricarica la pagina e rifai la modifica.` })
     const before = fieldsOf(current)
     const next: Fields = {
       paymentTermsId: body.paymentTermsId === undefined ? before.paymentTermsId : body.paymentTermsId,
@@ -236,7 +236,7 @@ export async function setCompanyTerms(caller: CommandCaller, partyId: string, co
     if (next.paymentTermsId !== null && changed.includes('paymentTermsId')) {
       await tx.$queryRaw`SELECT id FROM "PaymentTerms" WHERE id = ${next.paymentTermsId}::uuid FOR SHARE`
       const terms = await tx.paymentTerms.findUnique({ where: { id: next.paymentTermsId }, select: { status: true, code: true } })
-      if (terms?.status !== 'ACTIVE') throw new ValidationError(`${terms?.code ?? 'These terms'} were just archived.`, [{ path: 'body/paymentTermsId', message: 'Archived payment terms.' }])
+      if (terms?.status !== 'ACTIVE') throw new ValidationError(`${terms?.code ?? 'These terms'} were just archived.`, [{ path: 'body/paymentTermsId', ...inWords('Archived payment terms.', 'Termini di pagamento archiviati.') }], 'Questi termini di pagamento sono appena stati archiviati: scegline altri.')
     }
     if (next.priceListId !== null && changed.includes('priceListId')) {
       await tx.$queryRaw`SELECT id FROM "PriceList" WHERE id = ${next.priceListId}::uuid FOR SHARE`
@@ -286,10 +286,10 @@ export async function setListAtCompanyInCommand(tools: CommandTools, party: { re
 export async function endCompanyTerms(caller: CommandCaller, partyId: string, companyId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ terms: PartyCompanyTermsView }> {
   const { context, party, company } = await checkTarget(caller, partyId, companyId)
   const live = await caller.withClient((client) => companyTermsRow(client, partyId, company.id))
-  if (!live) throw new NotFoundError(`${party.code} has no terms of its own with ${company.code}: the party's own apply already.`)
+  if (!live) throw new NotFoundError(`${party.code} has no terms of its own with ${company.code}: the party's own apply already.`, `${party.code} non ha condizioni sue con ${company.code}: valgono già quelle generali del cliente.`)
   // The credit limit (B-W2b-304) lives on the same row: ending it would drop the limit without a word.
   if (live.creditLimitAmount !== null) {
-    throw new DomainError('conflict', `${party.code}'s terms with ${company.code} carry its credit limit: clear the fields to use the party's own terms instead (the limit stays).`, [{ path: 'body', message: 'A credit limit is set on these terms.' }])
+    throw new DomainError('conflict', `${party.code}'s terms with ${company.code} carry its credit limit: clear the fields to use the party's own terms instead (the limit stays).`, [{ path: 'body', ...inWords('A credit limit is set on these terms.', 'Queste condizioni hanno un fido.') }], { en: `${party.code}'s terms with ${company.code} carry its credit limit: clear the fields to use the party's own terms instead (the limit stays).`, it: `Le condizioni di ${party.code} con ${company.code} hanno il suo fido: per usare quelle generali svuota i campi (il fido resta).` })
   }
   await command(caller, { name: 'parties.endCompanyTerms', idempotencyKey, input: { partyId, companyId, ...body }, record: { type: 'PartyCompanyTerms', id: live.id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools

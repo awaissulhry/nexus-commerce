@@ -70,11 +70,11 @@ export async function listDpia(caller: CommandCaller, query: { companyId: string
 export async function createDpia(caller: CommandCaller, body: { companyId: string; scope?: string | undefined }, idempotencyKey?: string) {
   const { context, company } = await companyFor(caller, body.companyId, PRIVACY_MANAGE)
   const scope = body.scope?.trim() || DEFAULT_DPIA_SCOPE
-  refuse(dpiaScopeProblems(scope), 'The scope is not valid.')
+  refuse(dpiaScopeProblems(scope), 'The scope is not valid.', 'La portata non va bene.')
   const { result } = await command(caller, { name: 'privacy.createDpia', idempotencyKey, input: { ...body, scope } }, async (tools) => {
     await lockPrivacy(tools, 'dpia', company.id)
     const existing = await tools.tx.privacyDpia.findMany({ where: { companyId: company.id }, select: { versionNo: true, status: true } })
-    if (existing.some((row) => row.status === 'DRAFT')) throw new ConflictError('A DPIA draft exists already: finish it or delete it first.')
+    if (existing.some((row) => row.status === 'DRAFT')) throw new ConflictError('A DPIA draft exists already: finish it or delete it first.', 'C’è già una bozza di DPIA: prima finiscila o eliminala.')
     const id = newId()
     const versionNo = existing.reduce((max, row) => Math.max(max, row.versionNo), 0) + 1
     await tools.tx.privacyDpia.create({ data: { id, companyId: company.id, versionNo, scope, createdById: context.actorId }, select: { id: true } })
@@ -97,10 +97,10 @@ export interface StoreDpiaInput {
  */
 export async function storeDpia(caller: CommandCaller, dpiaId: string, body: StoreDpiaInput, options: { readonly stepUp: () => void; readonly idempotencyKey?: string | undefined; readonly now: Date }) {
   const { context, row } = await readDpia(caller, dpiaId, PRIVACY_MANAGE)
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: only a draft is stored.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`DPIA version ${row.versionNo} is ${row.status.toLowerCase()}: only a draft is stored.`, `La versione ${row.versionNo} della DPIA non è una bozza: si archivia solo una bozza.`)
   refuse(
     dpiaStoreProblems({ status: row.status, hasPdf: row.fileId !== null, signedByName: body.signedByName, signedOn: body.signedOn, reviewDueOn: body.reviewDueOn, today: businessDate(options.now) }),
-    'The DPIA cannot be stored yet.',
+    'The DPIA cannot be stored yet.', 'La DPIA non si può ancora archiviare.',
   )
   options.stepUp()
   const { result } = await command(
@@ -109,9 +109,9 @@ export async function storeDpia(caller: CommandCaller, dpiaId: string, body: Sto
     async (tools) => {
       await lockPrivacy(tools, 'dpia', row.companyId)
       const now = (await readDpiaRow(tools.tx, dpiaId))!
-      if (now.status !== 'DRAFT' || now.fileId === null || now.fileSha256 === null) throw new ConflictError('This DPIA changed meanwhile; reload it.')
+      if (now.status !== 'DRAFT' || now.fileId === null || now.fileSha256 === null) throw new ConflictError('This DPIA changed meanwhile; reload it.', 'Questa DPIA è cambiata nel frattempo: ricarica la pagina.')
       const previous = await tools.tx.privacyDpia.findFirst({ where: { companyId: row.companyId, status: 'STORED' }, select: { id: true, versionNo: true } })
-      if (previous && previous.versionNo > now.versionNo) throw new ConflictError(`A later DPIA (version ${previous.versionNo}) is stored already.`)
+      if (previous && previous.versionNo > now.versionNo) throw new ConflictError(`A later DPIA (version ${previous.versionNo}) is stored already.`, `C’è già una DPIA più nuova archiviata (versione ${previous.versionNo}).`)
       if (previous) {
         await tools.tx.privacyDpia.update({ where: { id: previous.id }, data: { status: 'SUPERSEDED', supersededAt: tools.now, version: { increment: 1 } }, select: { id: true } })
         tools.audit({ action: 'privacy.supersedeDpia', recordType: 'PrivacyDpia', recordId: previous.id, companyId: row.companyId, before: { status: 'STORED' }, after: { status: 'SUPERSEDED', supersededBy: dpiaId } })

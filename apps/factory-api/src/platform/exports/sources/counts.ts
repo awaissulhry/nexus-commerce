@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { INVENTORY_COUNTS_VIEW } from '@nexus/factory-domain/inventory/counts/permissions'
 import { listCounts, type ListQuery } from '../../../modules/inventory/counts/reads'
@@ -54,7 +54,7 @@ export const counts = defineExportSource<Query, Row>({
     const asked = address.get('view') ?? ''
     const view: View = (VIEWS as readonly string[]).includes(asked) ? (asked as View) : 'open'
     const siteId = address.get('site') || undefined
-    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', message: 'A site id.' }])
+    if (siteId && !isUuid(siteId)) throw new ValidationError('Not a site.', [{ path: 'query/site', ...inWords('A site id.', 'Scegli uno stabilimento dall’elenco.') }], 'Non è uno stabilimento.')
     const q = address.get('q')?.trim().slice(0, 80) || undefined
     return { ...FILTER[view], siteId, q, f: barTerm(address, COUNT_FILTERS) /* N33 */ }
   },

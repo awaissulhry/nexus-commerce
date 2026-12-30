@@ -69,7 +69,7 @@ export async function answerFloorAsk(caller: CommandCaller, orderId: string, cal
       }
       for (const [index, fileId] of fileIds.entries()) {
         const file = files.find((row) => row.id === fileId)
-        if (!file || file.companyId !== ask.station.companyId) throw new ValidationError('The answer is not valid.', [{ path: `body/fileIds/${index}`, ...inWords('File not found.', 'File non trovato.') }], 'La risposta non è valida.')
+        if (!file || file.companyId !== ask.station.companyId) throw new ValidationError('The answer is not valid.', [{ path: `body/fileIds/${index}`, ...inWords('File not found.', 'Il file non si trova.') }], 'La risposta non è valida.')
         if (!mayReachFloor(file)) refuse(index, 'NOT_FOR_THE_FLOOR')
         if (!PICTURE_TYPES.has(file.contentType)) refuse(index, 'NOT_A_PICTURE')
         if (file.createdById !== context.actorId && !can(actor, FILES_MANAGE, { companyId: file.companyId, partyId: order.partyId })) refuse(index, 'NOT_YOURS')

@@ -48,7 +48,7 @@ export function databaseRefusal(error: unknown, facts?: { readonly number: strin
   }
   if ((error as { code?: unknown } | null)?.code === 'P2002' || original?.originalCode === '23505') {
     if (facts) throw new GateRefusedError(existsRefusal(facts.number, facts.kind))
-    throw new ConflictError('Someone changed these gates at the same moment: read them again.')
+    throw new ConflictError('Someone changed these gates at the same moment: read them again.', 'Qualcuno ha cambiato questi gate nello stesso momento: ricarica la pagina.')
   }
   throw error
 }

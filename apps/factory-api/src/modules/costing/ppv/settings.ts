@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, asSaid, inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -62,7 +62,7 @@ export async function waitsOf(db: Reader, companyId: string | undefined): Promis
   return (await actualSettingsOf(db, companyId)).postingsOn ? null : ACCOUNTANT_WAITS
 }
 
-const refused = (code: SettingsRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: SettingsRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 /** A check_violation of the actual-cost tables ('cost: …', the …_cost_actuals_w2b_guards) in words, as a 409; else the error. */
 export function refusalOf(error: unknown): unknown {
@@ -131,9 +131,9 @@ export async function saveActualSettings(caller: CommandCaller, body: ActualSett
       const ppvAt = body.ppvAt ?? current.ppvAt
       const postingsOn = body.postingsOn ?? current.postingsOn
       const fields = [...(ppvAt !== current.ppvAt || (body.ppvAt !== undefined && current.ppvAtFrom !== 'COMPANY') ? (['ppvAt'] as const) : []), ...(postingsOn !== current.postingsOn ? (['postingsOn'] as const) : [])]
-      if (fields.length === 0) throw refused('NOTHING_CHANGES', 'Nothing changes: the settings are already so.')
+      if (fields.length === 0) throw refused('NOTHING_CHANGES', 'Nothing changes: the settings are already so.', 'Non cambia niente: le impostazioni sono già così.')
       if (ppvAt !== current.ppvAt && current.postingsOn && postingsOn) {
-        throw refused('PPV_AT_WHILE_ON', 'Where the purchase price variance is taken changes only while the figures for the accountant are off: a change while they are written would take one purchase twice, at the receipt and at the invoice. Switch them off first.')
+        throw refused('PPV_AT_WHILE_ON', 'Where the purchase price variance is taken changes only while the figures for the accountant are off: a change while they are written would take one purchase twice, at the receipt and at the invoice. Switch them off first.', 'Il momento in cui si registra lo scostamento del prezzo d’acquisto cambia solo quando i numeri per il commercialista sono spenti: altrimenti un acquisto conterebbe due volte, al ricevimento e alla fattura. Prima spegnili.')
       }
       const on = postingsOn ? { postingsOn: true, postingsOnAt: current.postingsOn ? current.postingsOnAt : now, postingsOnById: current.postingsOn ? current.postingsOnById : tools.context.actorId } : { postingsOn: false, postingsOnAt: null, postingsOnById: null }
       const row = current.own
@@ -159,5 +159,5 @@ export async function saveActualSettings(caller: CommandCaller, body: ActualSett
 export async function hardLockWords(db: Reader, companyId: string, now: Date): Promise<string | null> {
   const days = lockDaysOf(now, await companyZone(db, companyId)).map((day) => new Date(`${day}T00:00:00.000Z`))
   const lock = await db.periodLock.findFirst({ where: { companyId, status: 'LOCKED', level: 'HARD', OR: days.map((at) => ({ periodStart: { lte: at }, periodEnd: { gte: at } })) }, select: { periodStart: true, periodEnd: true } })
-  return lock ? `Today is inside the closed period ${lock.periodStart.toISOString().slice(0, 10)} to ${lock.periodEnd.toISOString().slice(0, 10)} (a HARD lock, the accountant's): it is written once the lock is lifted.` : null
+  return lock ? said(`Today is inside the closed period ${lock.periodStart.toISOString().slice(0, 10)} to ${lock.periodEnd.toISOString().slice(0, 10)} (a HARD lock, the accountant's): it is written once the lock is lifted.`, `Oggi è dentro il periodo chiuso dal ${lock.periodStart.toISOString().slice(0, 10)} al ${lock.periodEnd.toISOString().slice(0, 10)} (la chiusura del commercialista): si scrive quando si riapre.`) : null
 }

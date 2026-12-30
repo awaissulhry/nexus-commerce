@@ -48,7 +48,7 @@ export function installGrainFilter(app: FastifyInstance): void {
     const body = schemasOf(request)?.body as z.ZodType | undefined
     if (!body || request.body === undefined || request.body === null) return
     const issues = unheldMoneyInput(body, request.body, grainsOf(request))
-    if (issues.length > 0) throw new DomainError('forbidden', 'This request sends money fields you may not see.', issues)
+    if (issues.length > 0) throw new DomainError('forbidden', 'This request sends money fields you may not see.', issues, { en: 'This request sends money fields you may not see.', it: 'Qui ci sono degli importi che non puoi vedere: non si salva niente.' })
   })
   app.addHook('preSerialization', async (request, reply, payload) => {
     const schema = responseSchema(request, reply.statusCode)

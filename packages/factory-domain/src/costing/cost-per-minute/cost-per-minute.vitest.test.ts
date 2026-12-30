@@ -36,8 +36,8 @@ describe('the cost per minute of a department', () => {
     expect(monthsProblems('2028-02-01', '2028-02-29')).toEqual([])
     expect(monthsProblems('2026-10-02', '2026-10-31').map((issue) => issue.path)).toEqual(['body/periodStart'])
     expect(monthsProblems('2026-10-01', '2026-10-30').map((issue) => issue.path)).toEqual(['body/periodEnd'])
-    expect(monthsProblems('2026-10-01', '2026-09-30')).toEqual([{ path: 'body/periodEnd', message: 'The last day is not before the first day (2026-10-01).' }])
-    expect(monthsProblems('2026-01-01', '2027-01-31', { maxMonths: 12 })).toEqual([{ path: 'body/periodEnd', message: 'At most 12 months.' }])
+    expect(monthsProblems('2026-10-01', '2026-09-30')).toEqual([{ path: 'body/periodEnd', message: 'The last day is not before the first day (2026-10-01).', words: { en: expect.any(String), it: expect.stringContaining('L’ultimo giorno non è prima del primo') } }])
+    expect(monthsProblems('2026-01-01', '2027-01-31', { maxMonths: 12 })).toEqual([{ path: 'body/periodEnd', message: 'At most 12 months.', words: { en: 'At most 12 months.', it: 'Al massimo 12 mesi.' } }])
     expect(monthsProblems('2026-10-01', null).map((issue) => issue.path)).toEqual(['body/periodEnd'])
     expect(monthsProblems('2026-10-01', null, { open: true })).toEqual([])
     expect(monthsProblems('2026-10-01', '2026-10-30', { prefix: 'querystring/' })[0]?.path).toBe('querystring/periodEnd')
@@ -60,8 +60,8 @@ describe('the cost per minute of a department', () => {
       'body/minutesBasis/lines/0/peoplePerShift',
       'body/minutesBasis/avg-wage',
     ])
-    expect(minutesBasisProblems([1, 2])).toEqual([{ path: 'body/minutesBasis', message: 'Expected an object.' }])
-    expect(minutesBasisProblems({ note: 'x'.repeat(70_000) })).toEqual([{ path: 'body/minutesBasis', message: 'At most 64 KiB.' }])
+    expect(minutesBasisProblems([1, 2])).toEqual([{ path: 'body/minutesBasis', message: 'Expected an object.', words: { en: 'Expected an object.', it: 'Qui i dati non vanno bene: ricarica la pagina e riprova.' } }])
+    expect(minutesBasisProblems({ note: 'x'.repeat(70_000) })).toEqual([{ path: 'body/minutesBasis', message: 'At most 64 KiB.', words: { en: 'At most 64 KiB.', it: 'Al massimo 64 KiB.' } }])
   })
 
   it('has the key of the database and words without a figure', () => {

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 // B-SA-004b: the customers a ranking moved, for the office's live wall.
 import { partyIdsOf } from '@nexus/factory-domain/events/live'
@@ -191,7 +191,7 @@ export async function readBacklog(caller: CommandCaller, query: { readonly compa
     const { context, company } = await companyFor(caller, db, query.companyId, PLANNING_VIEW)
     if (query.siteId) {
       const site = isUuid(query.siteId) ? await db.site.findUnique({ where: { id: query.siteId }, select: { companyId: true } }) : null
-      if (!site || site.companyId !== company.id) throw new ValidationError('The site is not a site of the company.', [{ path: 'querystring/siteId', message: 'Name a site of the company.' }])
+      if (!site || site.companyId !== company.id) throw new ValidationError('The site is not a site of the company.', [{ path: 'querystring/siteId', ...inWords('Name a site of the company.', 'Scegli uno stabilimento della società.') }], 'Lo stabilimento non è della società.')
     }
     return viewOf(company, await backlogOf(db, company.id, context, { siteId: query.siteId }), context, serverClock.now(), await companyDay(db, company.id, serverClock.now()), query.q)
   })
@@ -208,7 +208,7 @@ export interface RanksBody {
 /** PUT /planning/backlog/ranks — ranks by hand, or back to the rule. */
 export async function setRanks(caller: CommandCaller, body: RanksBody, idempotencyKey?: string) {
   const problems = rankProblems(body.ranks)
-  if (problems.length > 0) throw new ValidationError('The ranking cannot be saved like this.', problems)
+  if (problems.length > 0) throw new ValidationError('The ranking cannot be saved like this.', problems, 'Questa priorità così non si può salvare.')
   const { context, company } = await caller.withClient((db) => companyFor(caller, db, body.companyId, PLANNING_BACKLOG_MANAGE))
   const outcome = await command(caller, { name: 'planning.backlog.rank', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -220,15 +220,15 @@ export async function setRanks(caller: CommandCaller, body: RanksBody, idempoten
       const rows = isUuid(item.orderId) ? await tx.$queryRaw<{ id: string; companyId: string; partyId: string; status: string; backlogRank: number | null; number: string }[]>`SELECT id, "companyId", "partyId", status::text AS status, "backlogRank", number FROM "SalesOrder" WHERE id = ${item.orderId}::uuid FOR UPDATE` : []
       const order = rows[0]
       if (!order || order.companyId !== company.id || !can(actorOf(context), ORDERS_VIEW, { companyId: order.companyId, partyId: order.partyId })) {
-        issues.push({ path: `body/ranks/${index}/orderId`, message: 'Not an order of this company.' })
+        issues.push({ path: `body/ranks/${index}/orderId`, ...inWords('Not an order of this company.', 'Non è un ordine di questa società.') })
         continue
       }
       if (!(BACKLOG_STATUSES as readonly string[]).includes(order.status)) {
-        issues.push({ path: `body/ranks/${index}/orderId`, message: `${order.number} is ${order.status}: it is not in the backlog.` })
+        issues.push({ path: `body/ranks/${index}/orderId`, ...inWords(`${order.number} is ${order.status}: it is not in the backlog.`, `${order.number} non è più nell’arretrato.`) })
         continue
       }
       if (order.backlogRank !== item.from) {
-        issues.push({ path: `body/ranks/${index}/from`, message: `${order.number} was ranked ${order.backlogRank ?? 'by the rule'} since you read the backlog: read it again.` })
+        issues.push({ path: `body/ranks/${index}/from`, ...inWords(`${order.number} was ranked ${order.backlogRank ?? 'by the rule'} since you read the backlog: read it again.`, `La priorità di ${order.number} è cambiata dopo che hai letto l’arretrato: ricarica la pagina.`) })
         continue
       }
       if (order.backlogRank === item.to) continue
@@ -238,7 +238,7 @@ export async function setRanks(caller: CommandCaller, body: RanksBody, idempoten
       parties.push(order.partyId) // B-SA-004b
     }
     if (issues.length > 0) throw new DomainError('conflict', issues[0]!.message, issues)
-    if (changed.length === 0) throw new ConflictError('Nothing to change: every order named has that rank already.')
+    if (changed.length === 0) throw new ConflictError('Nothing to change: every order named has that rank already.', 'Non c’è niente da cambiare: ogni ordine scelto ha già quella priorità.')
     tools.emit({ type: 'backlog.ranked', subject: company.id, companyId: company.id, payload: { companyId: company.id, mode: 'BY_HAND', orderIds: changed, partyIds: partyIdsOf(parties) /* B-SA-004b */ } })
     return { changed: changed.length }
   })
@@ -272,7 +272,7 @@ export async function rankByRule(caller: CommandCaller, body: { readonly company
       tools.audit({ action: 'planning.backlog.rank', recordType: 'SalesOrder', recordId: entry.id, companyId: company.id, before: { backlogRank: entry.from }, after: { backlogRank: entry.to, byRule: true } })
       changed.push(entry.id)
     }
-    if (changed.length === 0) throw new ConflictError('Nothing to change: the backlog is ranked by the rule already.')
+    if (changed.length === 0) throw new ConflictError('Nothing to change: the backlog is ranked by the rule already.', 'Non c’è niente da cambiare: l’arretrato segue già la regola.')
     tools.emit({ type: 'backlog.ranked', subject: company.id, companyId: company.id, payload: { companyId: company.id, mode: 'BY_RULE', orderIds: changed.slice(0, 500), partyIds: partyIdsOf(parties) /* B-SA-004b: every moved order's, beyond the 500 named */ } })
     return { changed: changed.length, ranks }
   })

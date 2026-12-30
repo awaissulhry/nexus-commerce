@@ -132,7 +132,7 @@ describe("a report's run", () => {
   it('applies the address’s filters it knows, the defaults otherwise, and refuses a value that is not a choice', () => {
     expect(appliedFilters(meta(), {}).values).toEqual({ period: 'THIS_WEEK', site: null, status: null })
     expect(appliedFilters(meta(), { period: 'THIS_MONTH', site: 'site-1', status: 'B', other: 'x' }).values).toEqual({ period: 'THIS_MONTH', site: 'site-1', status: 'B' })
-    expect(appliedFilters(meta(), { period: 'NEXT_YEAR' }).problems).toEqual([{ path: 'querystring/period', message: 'Not one of THIS_WEEK, THIS_MONTH.' }])
+    expect(appliedFilters(meta(), { period: 'NEXT_YEAR' }).problems).toEqual([{ path: 'querystring/period', message: 'Not one of THIS_WEEK, THIS_MONTH.', words: { en: 'Not one of THIS_WEEK, THIS_MONTH.', it: 'Scegli un valore dall’elenco.' } }])
   })
 
   it('totals and groups the summed columns, money only in one currency', () => {

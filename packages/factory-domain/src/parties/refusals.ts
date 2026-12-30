@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 /**
  * The party rules the database holds for every write (factory-db …_sales_intake_w2b_guards, W2b-5 schema wave 37/44,
  * B-W2b-279; SAL-021, SAL-022), read back from the database's own words, pure: an erased contact keeps its personal fields
@@ -28,19 +29,19 @@ export function databasePartyRefusal(message: string): { readonly path: string; 
   if (ERASED.test(message)) {
     return {
       path: PARTY_REFUSAL_ISSUES.erased,
-      message: 'This contact was erased on request: its name, e-mail and phone stay blank and it stays archived. Add a new contact for new details.',
+      ...inWords('This contact was erased on request: its name, e-mail and phone stay blank and it stays archived. Add a new contact for new details.', 'Questo contatto è stato cancellato su richiesta: nome, e-mail e telefono restano vuoti, e resta archiviato. Per dati nuovi aggiungi un contatto nuovo.'),
     }
   }
   if (RIDER.test(message)) {
-    return { path: PARTY_REFUSAL_ISSUES.rider, message: 'This party rides for a team, so it stays a person. Take it off the team first.' }
+    return { path: PARTY_REFUSAL_ISSUES.rider, ...inWords('This party rides for a team, so it stays a person. Take it off the team first.', 'Questo pilota corre per una squadra, quindi resta una persona. Prima toglilo dalla squadra.') }
   }
   if (TEAM.test(message)) {
-    return { path: PARTY_REFUSAL_ISSUES.team, message: 'This party is a team or dealer with riders under it, so it stays an organisation. Move its riders first.' }
+    return { path: PARTY_REFUSAL_ISSUES.team, ...inWords('This party is a team or dealer with riders under it, so it stays an organisation. Move its riders first.', 'Questa squadra, o questo rivenditore, ha dei piloti, quindi resta un’organizzazione. Prima sposta i suoi piloti.') }
   }
   if (CARRIER.test(message)) {
     return {
       path: PARTY_REFUSAL_ISSUES.carrier,
-      message: 'This party ships on its own carrier account or has a default carrier service, so it keeps its preferred carrier. Remove the account and the service first.',
+      ...inWords('This party ships on its own carrier account or has a default carrier service, so it keeps its preferred carrier. Remove the account and the service first.', 'Questo cliente spedisce con il suo conto presso il corriere o ha un servizio predefinito, quindi tiene il suo corriere preferito. Prima togli il conto e il servizio.'),
     }
   }
   return null

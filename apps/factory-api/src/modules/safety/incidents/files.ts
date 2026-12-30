@@ -113,14 +113,14 @@ export async function downloadPhoto(request: FastifyRequest, incidentId: string,
 /** The tablet's own report (read as the system: the floor reads no incident), within its photo window, or a 404 / a refusal. */
 async function floorIncident(request: FastifyRequest, incidentId: string) {
   const context = floorOf(request)
-  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Accident report not found.')
   const now = new Date()
   const found = await asTenantSystem(request).withClient(async (db) => {
     const row = await db.incident.findFirst({ where: { id: incidentId, siteId: context.siteId, reportedVia: 'FLOOR', OR: [{ deviceId: context.deviceId }, { reporterAnonymous: true }] }, select: { id: true, companyId: true, siteId: true, reportedAt: true, reporterAnonymous: true, status: true } })
     if (!row) return null
     return { row }
   })
-  if (!found) throw new NotFoundError('Report not found.')
+  if (!found) throw new NotFoundError('Accident report not found.')
   return { context, row: found.row, now }
 }
 

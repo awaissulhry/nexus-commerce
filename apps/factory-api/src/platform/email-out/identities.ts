@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_MANAGE, EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -137,19 +137,19 @@ export async function createIdentity(runtime: EmailRuntime, caller: CommandCalle
   const localPart = (body.localPart ?? 'noreply').trim().toLowerCase()
   const fromAddress = `${localPart}@${domain ?? ''}`
   const issues = [
-    ...(domain ? [] : [{ path: 'body/domain', message: 'Not a domain name.' }]),
-    ...(replyDomain ? [] : [{ path: 'body/replyDomain', message: 'Not a domain name.' }]),
-    ...(domain && !isAddress(fromAddress) ? [{ path: 'body/localPart', message: 'Not the local part of an address.' }] : []),
+    ...(domain ? [] : [{ path: 'body/domain', ...inWords('Not a domain name.', 'Non è un nome di dominio.') }]),
+    ...(replyDomain ? [] : [{ path: 'body/replyDomain', ...inWords('Not a domain name.', 'Non è un nome di dominio.') }]),
+    ...(domain && !isAddress(fromAddress) ? [{ path: 'body/localPart', ...inWords('Not the local part of an address.', 'Non è la prima parte di un indirizzo (quella prima della @).') }] : []),
   ]
-  if (issues.length > 0) throw new ValidationError('The sending identity is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The sending identity is not valid.', issues, 'L’indirizzo da cui si invia non va bene.')
 
   const { result } = await command(caller, { name: 'email.createIdentity', idempotencyKey, input: body }, async ({ tx, now, audit }) => {
     const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } })
     if (!company) throw new NotFoundError('Company not found.')
     const account = await tx.integrationAccount.findFirst({ where: { id: body.accountId, provider: 'SES', OR: [{ companyId: null }, { companyId: body.companyId }] }, select: { id: true } })
-    if (!account) throw new ValidationError('The sending identity is not valid.', [{ path: 'body/accountId', message: 'Not an SES account of this company or of the tenant.' }])
+    if (!account) throw new ValidationError('The sending identity is not valid.', [{ path: 'body/accountId', ...inWords('Not an SES account of this company or of the tenant.', 'Questo account e-mail non è di questa società.') }], 'L’indirizzo da cui si invia non va bene.')
     const taken = await tx.emailIdentity.findFirst({ where: { companyId: body.companyId, fromAddress }, select: { id: true } })
-    if (taken) throw new ValidationError('The sending identity is not valid.', [{ path: 'body/localPart', message: 'This company already sends from this address.' }])
+    if (taken) throw new ValidationError('The sending identity is not valid.', [{ path: 'body/localPart', ...inWords('This company already sends from this address.', 'Questa società invia già da questo indirizzo.') }], 'L’indirizzo da cui si invia non va bene.')
     const hasDefault = await tx.emailIdentity.count({ where: { companyId: body.companyId, kind: body.kind, isDefault: true } })
     const id = newId()
     const isDefault = body.isDefault ?? hasDefault === 0
@@ -197,7 +197,7 @@ async function readIdentity(caller: CommandCaller, identityId: string): Promise<
 /** POST /email/identities/:id/check (email.manage, step-up): SES's verification and DKIM state, read again. */
 export async function checkIdentity(runtime: EmailRuntime, caller: CommandCaller, identityId: string): Promise<{ identity: IdentityView }> {
   const row = await readIdentity(caller, identityId)
-  if (isMailboxIdentity(row)) throw new InvalidStateError('This address is your connected mailbox: it has no domain to check. Send a test mail under Connections.')
+  if (isMailboxIdentity(row)) throw new InvalidStateError('This address is your connected mailbox: it has no domain to check. Send a test mail under Connections.', 'Questo indirizzo è la tua casella collegata: non ha un dominio da controllare. Manda una e-mail di prova da Connessioni.')
   const state = await runtime.mail.getIdentity(caller, row.accountId, row.domain)
   return { identity: await recordState(caller, identityId, state) }
 }
@@ -211,7 +211,7 @@ export async function updateIdentity(
 ): Promise<{ identity: IdentityView }> {
   // The own mailbox's sender follows the mailbox (Connections): only the name it shows is changed here, never whose address it is.
   const seen = await readIdentity(caller, identityId)
-  if (isMailboxIdentity(seen) && (body.status !== undefined || body.isDefault === false || body.displayNamePolicy === 'PERSON_ADDRESS')) throw new InvalidStateError('This address is your connected mailbox: pause or disconnect it under Connections.')
+  if (isMailboxIdentity(seen) && (body.status !== undefined || body.isDefault === false || body.displayNamePolicy === 'PERSON_ADDRESS')) throw new InvalidStateError('This address is your connected mailbox: pause or disconnect it under Connections.', 'Questo indirizzo è la tua casella collegata: mettila in pausa o scollegala da Connessioni.')
   const { result } = await command(
     caller,
     { name: 'email.updateIdentity', idempotencyKey, input: { identityId, ...body }, record: { type: 'EmailIdentity', id: identityId, expectedVersion: body.version } },

@@ -12,7 +12,7 @@ import {
 } from '@nexus/factory-domain/auth/portal/codes'
 import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { matchesPortalCode } from '../../../core/prove'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isAddress } from '@nexus/factory-domain/email/rules'
@@ -176,7 +176,7 @@ export async function startSignIn(app: FastifyInstance, request: FastifyRequest,
 
 class DeadCode extends Error {
   constructor(readonly state: PortalCodeState) {
-    super(`The code is ${state}.`)
+    super(said(`The code is ${state}.`, 'Il codice non va bene: è scaduto o già usato.'))
   }
 }
 

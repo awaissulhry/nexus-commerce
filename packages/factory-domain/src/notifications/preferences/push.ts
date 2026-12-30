@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { paramsFor, sentenceOf, type DigestLocale } from '../rules'
 import type { Grain } from '../../auth/grains/grains'
 
@@ -38,15 +39,15 @@ const PUSH_SERVICES: readonly RegExp[] = Object.freeze([
 
 /** What is wrong with a push endpoint the browser gave (null: nothing). */
 export function endpointProblem(endpoint: string): string | null {
-  if (endpoint.length > PUSH_LIMITS.endpoint || /\s/.test(endpoint)) return 'This is not a push address a browser gives.'
+  if (endpoint.length > PUSH_LIMITS.endpoint || /\s/.test(endpoint)) return said('This is not a push address a browser gives.', 'Questo non è un indirizzo push di un browser.')
   let url: URL
   try {
     url = new URL(endpoint)
   } catch {
-    return 'This is not a push address a browser gives.'
+    return said('This is not a push address a browser gives.', 'Questo non è un indirizzo push di un browser.')
   }
-  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') return 'A push address is an https address of a push service.'
-  if (!PUSH_SERVICES.some((service) => service.test(url.hostname))) return 'This browser’s push service is not one the factory sends to (Chrome, Firefox, Safari, Edge).'
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== '' || url.port !== '') return said('A push address is an https address of a push service.', 'Un indirizzo push è un indirizzo https di un servizio push.')
+  if (!PUSH_SERVICES.some((service) => service.test(url.hostname))) return said('This browser’s push service is not one the factory sends to (Chrome, Firefox, Safari, Edge).', 'Il servizio push di questo browser non è tra quelli che usiamo (Chrome, Firefox, Safari, Edge).')
   return null
 }
 
@@ -68,16 +69,16 @@ export function fromBase64Url(value: string): Uint8Array | null {
 /** What is wrong with the browser's subscription keys (null: nothing): p256dh a P-256 public key, auth 16 bytes. */
 export function keysProblem(keys: { readonly p256dh: string; readonly auth: string }): string | null {
   const p256dh = fromBase64Url(keys.p256dh)
-  if (!p256dh || p256dh.length !== 65 || p256dh[0] !== 0x04) return 'The browser’s push key is not a P-256 public key.'
+  if (!p256dh || p256dh.length !== 65 || p256dh[0] !== 0x04) return said('The browser’s push key is not a P-256 public key.', 'La chiave push del browser non va bene: riattiva il push.')
   const auth = fromBase64Url(keys.auth)
-  if (!auth || auth.length !== 16) return 'The browser’s push secret is not 16 bytes.'
+  if (!auth || auth.length !== 16) return said('The browser’s push secret is not 16 bytes.', 'Il codice push del browser non va bene: riattiva il push.')
   return null
 }
 
 /** What is wrong with the name a person gives a device (null: nothing). */
 export function labelProblem(label: string): string | null {
   const trimmed = label.trim()
-  if (trimmed.length === 0 || trimmed.length > PUSH_LIMITS.label || /[\r\n]/.test(label)) return `Name the device in 1 to ${PUSH_LIMITS.label} characters on one line ("Phone", "Office laptop").`
+  if (trimmed.length === 0 || trimmed.length > PUSH_LIMITS.label || /[\r\n]/.test(label)) return said(`Name the device in 1 to ${PUSH_LIMITS.label} characters on one line ("Phone", "Office laptop").`, `Da’ un nome al dispositivo, da 1 a ${PUSH_LIMITS.label} caratteri su una riga («Telefono», «Portatile dell’ufficio»).`)
   return null
 }
 

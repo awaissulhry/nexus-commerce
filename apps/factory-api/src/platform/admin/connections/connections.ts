@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { INTEGRATIONS_MANAGE, INTEGRATIONS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -171,7 +171,7 @@ export async function getAccount(caller: CommandCaller, accountId: string, now: 
 
 /** An older row to page from (newest first): the anchor must belong to the same account. */
 function pageAfter<T extends { startedAt?: Date; receivedAt?: Date; id: string }>(anchor: T | null, field: 'startedAt' | 'receivedAt'): Record<string, unknown> {
-  if (!anchor) throw new ValidationError('No such row to page from.', [{ path: 'querystring/before', message: 'Not a row of this connection.' }])
+  if (!anchor) throw new ValidationError('No such row to page from.', [{ path: 'querystring/before', ...inWords('Not a row of this connection.', 'Ricarica l’elenco.') }], 'Questa riga non c’è più: ricarica l’elenco.')
   const at = anchor[field]!
   return { OR: [{ [field]: { lt: at } }, { [field]: at, id: { lt: anchor.id } }] }
 }
@@ -266,10 +266,10 @@ export async function setAccountPaused(
     return row
   })
   // A person hurt rings through it, and nobody would know that it is silent until the next accident.
-  if (paused && isAlarmAccount(before)) throw new ConflictError('Calls for help on phones are never paused: a person who is hurt would ring nobody.')
+  if (paused && isAlarmAccount(before)) throw new ConflictError('Calls for help on phones are never paused: a person who is hurt would ring nobody.', 'Le chiamate di aiuto sui telefoni non si fermano mai: chi si fa male non chiamerebbe nessuno.')
   const from = paused ? 'ACTIVE' : 'PAUSED'
   const to = paused ? 'PAUSED' : 'ACTIVE'
-  if (before.status !== from) throw new ConflictError(before.status === to ? `The connection is ${to.toLowerCase()} already.` : 'The connection is disabled.')
+  if (before.status !== from) throw new ConflictError(before.status === to ? `The connection is ${to.toLowerCase()} already.` : 'The connection is disabled.', before.status === to ? 'Il collegamento è già così.' : 'Il collegamento è spento.')
   const { result } = await command(
     caller,
     {
@@ -281,7 +281,7 @@ export async function setAccountPaused(
     async (tools) => {
       const { tx, audit } = tools
       const current = await tx.integrationAccount.findUnique({ where: { id: before.id }, select: { status: true } })
-      if (current?.status !== from) throw new ConflictError('The connection changed meanwhile.')
+      if (current?.status !== from) throw new ConflictError('The connection changed meanwhile.', 'Il collegamento è cambiato nel frattempo: ricarica la pagina.')
       const row = await tx.integrationAccount.update({ where: { id: before.id }, data: { status: to }, select: ACCOUNT })
       // The factory's own mailbox: its companies' senders follow, and what waited goes on.
       if (row.provider === 'MAILBOX') await mailboxPaused(tools, row.id, paused)

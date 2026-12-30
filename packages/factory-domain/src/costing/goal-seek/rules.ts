@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import { minorPlaces, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
@@ -75,8 +76,8 @@ export interface GoalResult {
 }
 
 export const GOAL_WORDS: Readonly<Record<GoalState, string>> = Object.freeze({
-  NO_COST: 'The version misses an input at this basis: its cost is not complete, so nothing is worked out from it.',
-  NO_TARGET: 'Type a target price, a target margin or both.',
+  NO_COST: saidAlways('The version misses an input at this basis: its cost is not complete, so nothing is worked out from it.', 'Alla versione manca qualcosa per questo calcolo: il suo costo non è completo, quindi non se ne ricava niente.'),
+  NO_TARGET: saidAlways('Type a target price, a target margin or both.', 'Scrivi un prezzo obiettivo, un margine obiettivo o tutti e due.'),
   WITHIN: 'The cost is within the allowed cost: no line has to change.',
   ABOVE: 'The cost is above the allowed cost: the lines below must come down by the gap.',
   PRICE_ONLY: 'With a target price alone, this is the margin it earns on the cost; add a target margin to see the allowed cost.',

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time' // B-W2b-GB29: businessDate
@@ -62,11 +62,11 @@ export async function promiseSite(caller: CommandCaller, siteId: string, permiss
 export async function plantOf(db: Reader, companyId: string, siteId: string | null | undefined, path: string): Promise<SiteRow> {
   if (siteId) {
     const site = isUuid(siteId) ? await db.site.findUnique({ where: { id: siteId }, select: SITE_COLUMNS }) : null
-    if (!site || site.companyId !== companyId) throw new ValidationError('The site is not a site of the company.', [{ path, message: 'Name a site of the company.' }])
+    if (!site || site.companyId !== companyId) throw new ValidationError('The site is not a site of the company.', [{ path, ...inWords('Name a site of the company.', 'Scegli uno stabilimento della società.') }], 'Lo stabilimento non è della società.')
     return site
   }
   const plants = await db.site.findMany({ where: { companyId, kind: 'PLANT', status: 'ACTIVE' }, select: SITE_COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }], take: 2 })
-  if (plants.length !== 1) throw new ValidationError(plants.length === 0 ? 'The company has no active plant to make it.' : 'The company has several plants: name the site that makes it.', [{ path, message: 'Name the site.' }])
+  if (plants.length !== 1) throw new ValidationError(plants.length === 0 ? 'The company has no active plant to make it.' : 'The company has several plants: name the site that makes it.', [{ path, ...inWords('Name the site.', 'Scegli lo stabilimento.') }], plants.length === 0 ? 'La società non ha uno stabilimento attivo che lo faccia.' : 'La società ha più stabilimenti: scegli quello che lo fa.')
   return plants[0]!
 }
 
@@ -97,7 +97,7 @@ export interface RevisionFacts {
 export async function revisionFor(db: Reader, styleId: string, asked: string | null | undefined): Promise<RevisionFacts | null> {
   if (asked) {
     const row = isUuid(asked) ? await db.styleRevision.findUnique({ where: { id: asked }, select: { id: true, styleId: true, revision: true, status: true } }) : null
-    if (!row || row.styleId !== styleId) throw new ValidationError('The version is not a version of the style.', [{ path: 'body/revisionId', message: 'Name a version of the style.' }])
+    if (!row || row.styleId !== styleId) throw new ValidationError('The version is not a version of the style.', [{ path: 'body/revisionId', ...inWords('Name a version of the style.', 'Scegli una versione del modello.') }], 'Questa versione non è del modello.')
     return { id: row.id, revision: row.revision, status: row.status }
   }
   const released = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true, status: true }, orderBy: { revision: 'desc' } })

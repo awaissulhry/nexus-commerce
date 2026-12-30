@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
 import { daysOf } from '@nexus/factory-domain/calendars/working-time'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, reachesEveryParty, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -51,8 +51,8 @@ export interface FactsQuery {
 
 /** May the person read this measure: its list permission and money grain (403 in words, as the reports say it). */
 function checkMeasure(actor: Actor, measure: Measure): void {
-  if (!holds(actor, measure.permission)) throw new DomainError('forbidden', 'Its records are not yours to read: it needs the right to see the list they come from.', [{ path: `permission/${measure.permission}`, message: 'Not held.' }])
-  if (measure.grain && !heldGrains(actor).has(measure.grain)) throw new DomainError('forbidden', `Its amounts need the ${measure.grain} rights.`, [{ path: `grain/${measure.grain}`, message: 'Not held.' }])
+  if (!holds(actor, measure.permission)) throw new DomainError('forbidden', 'Its records are not yours to read: it needs the right to see the list they come from.', [{ path: `permission/${measure.permission}`, ...inWords('Not held.', 'Non hai questo permesso.') }], { en: 'Its records are not yours to read: it needs the right to see the list they come from.', it: 'Non puoi leggere le sue schede: ti serve il permesso di vedere l’elenco da cui vengono.' })
+  if (measure.grain && !heldGrains(actor).has(measure.grain)) throw new DomainError('forbidden', `Its amounts need the ${measure.grain} rights.`, [{ path: `grain/${measure.grain}`, ...inWords('Not held.', 'Non hai questo permesso.') }], { en: `Its amounts need the ${measure.grain} rights.`, it: 'Per i suoi importi ti serve quel permesso.' })
 }
 
 /**
@@ -63,7 +63,7 @@ function checkMeasure(actor: Actor, measure: Measure): void {
 function everyCustomerReader(actor: Actor, measure: Measure, place: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }): Actor {
   if (!measure.partyScoped && !MIXES_CUSTOMERS.has(measure.source)) return actor
   if (!reachesEveryParty(actor, measure.permission, { ...(place.companyId ? { companyId: place.companyId } : {}), ...(place.siteId ? { siteId: place.siteId } : {}) })) {
-    throw new DomainError('forbidden', 'These totals mix customers: they need access to every customer.', [{ path: `permission/${measure.permission}`, message: 'Not held for every customer.' }])
+    throw new DomainError('forbidden', 'These totals mix customers: they need access to every customer.', [{ path: `permission/${measure.permission}`, ...inWords('Not held for every customer.', 'Non hai il permesso per tutti i clienti.') }], { en: 'These totals mix customers: they need access to every customer.', it: 'Questi totali uniscono più clienti: ti serve l’accesso a tutti i clienti.' })
   }
   return { ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') }
 }
@@ -108,12 +108,12 @@ export async function factsAnswer(caller: CommandCaller, query: FactsQuery) {
   if (!measure) throw new NotFoundError('No such measure.')
   checkMeasure(person, measure)
   const actor = everyCustomerReader(person, measure, query)
-  if (query.to < query.from) throw new ValidationError('The last day comes after the first.', [{ path: 'querystring/to', message: 'Not before the first day.' }])
-  if (daysFrom(query.from, query.to) + 1 > REBUILD_MAX_DAYS) throw new ValidationError(`At most ${REBUILD_MAX_DAYS} days at a time.`, [{ path: 'querystring/from', message: `At most ${REBUILD_MAX_DAYS} days.` }])
+  if (query.to < query.from) throw new ValidationError('The last day comes after the first.', [{ path: 'querystring/to', ...inWords('Not before the first day.', 'Non prima del primo giorno.') }], 'L’ultimo giorno viene dopo il primo.')
+  if (daysFrom(query.from, query.to) + 1 > REBUILD_MAX_DAYS) throw new ValidationError(`At most ${REBUILD_MAX_DAYS} days at a time.`, [{ path: 'querystring/from', ...inWords(`At most ${REBUILD_MAX_DAYS} days.`, `Al massimo ${REBUILD_MAX_DAYS} giorni.`) }], `Al massimo ${REBUILD_MAX_DAYS} giorni per volta.`)
   const by = query.by ?? 'DAY'
-  if (by !== 'DAY' && !measure.hourly) throw new ValidationError('This measure is kept per day only.', [{ path: 'querystring/by', message: 'DAY only.' }])
-  if (query.lineId && !measure.levels.includes('LINE')) throw new ValidationError('This measure is not kept per line.', [{ path: 'querystring/lineId', message: 'Not a line measure.' }])
-  if (by === 'SHIFT' && !query.siteId) throw new ValidationError('Shifts are a site’s: choose the site.', [{ path: 'querystring/siteId', message: 'Required with SHIFT.' }])
+  if (by !== 'DAY' && !measure.hourly) throw new ValidationError('This measure is kept per day only.', [{ path: 'querystring/by', ...inWords('DAY only.', 'Solo per giorno.') }], 'Questa misura si tiene solo per giorno.')
+  if (query.lineId && !measure.levels.includes('LINE')) throw new ValidationError('This measure is not kept per line.', [{ path: 'querystring/lineId', ...inWords('Not a line measure.', 'Non è una misura di linea.') }], 'Questa misura non si tiene per linea.')
+  if (by === 'SHIFT' && !query.siteId) throw new ValidationError('Shifts are a site’s: choose the site.', [{ path: 'querystring/siteId', ...inWords('Required with SHIFT.', 'Con i turni serve lo stabilimento.') }], 'I turni sono di uno stabilimento: scegli quale.')
   const scope = scopeWhere(actor, measure.permission, { company: 'companyId', ...(measure.levels.includes('COMPANY') ? {} : { site: 'siteId' }) })
   const place = {
     ...(query.companyId ? { companyId: query.companyId } : {}),

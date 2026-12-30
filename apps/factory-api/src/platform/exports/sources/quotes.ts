@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-013
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-013
 import { QUOTE_GROUP_TERMS, QUOTE_SORTS, type QuoteGroupTerm, type QuoteSort } from '@nexus/factory-domain/sales/before-order/groups' // B-CQ-013
 import { QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
 import { QUOTE_STATUSES, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -27,7 +27,7 @@ const isStatus = (value: string | null): value is QuoteStatus => value !== null 
 function termOf<Term extends string>(address: URLSearchParams, name: string, terms: readonly Term[]): Term | undefined {
   const value = address.get(name)?.trim()
   if (!value) return undefined
-  if (!(terms as readonly string[]).includes(value)) throw new ValidationError(`Not a ${name} of the quotes list: the file would not hold the screen's rows.`, [{ path: `query/${name}`, message: `One of ${terms.join(', ')}.` }])
+  if (!(terms as readonly string[]).includes(value)) throw new ValidationError(`Not a ${name} of the quotes list: the file would not hold the screen's rows.`, [{ path: `query/${name}`, ...inWords(`One of ${terms.join(', ')}.`, 'Scegli un valore dall’elenco.') }], 'Un filtro delle offerte non va bene: il file non avrebbe le righe dello schermo.')
   return value as Term
 }
 // ---- end B-CQ-013

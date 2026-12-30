@@ -51,14 +51,14 @@ describe('what each kind may hold', () => {
     expect(uploadProblems({ kind: 'FISCAL_ARCHIVE', contentType: 'application/xml', sizeBytes: 10, sha256: SHA })).toEqual([])
     for (const kind of FILE_KINDS) {
       for (const type of ['text/html', 'image/svg+xml', 'application/javascript', 'application/xhtml+xml', 'application/octet-stream']) {
-        expect(uploadProblems({ kind, contentType: type, sizeBytes: 10, sha256: SHA }), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: expect.any(String) }])
+        expect(uploadProblems({ kind, contentType: type, sizeBytes: 10, sha256: SHA }), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: expect.any(String), words: { en: expect.any(String), it: expect.any(String) } }])
       }
     }
     expect(uploadProblems({ kind: 'PHOTO', contentType: 'application/pdf', sizeBytes: 10, sha256: SHA })[0]?.path).toBe('body/contentType')
   })
 
   it('refuses an empty file, one over the limit and a bad checksum', () => {
-    expect(uploadProblems({ kind: 'PHOTO', contentType: 'image/png', sizeBytes: 15 * 1_048_576 + 1, sha256: SHA })).toEqual([{ path: 'body/sizeBytes', message: 'A PHOTO file holds 1 byte to 15 MiB.' }])
+    expect(uploadProblems({ kind: 'PHOTO', contentType: 'image/png', sizeBytes: 15 * 1_048_576 + 1, sha256: SHA })).toEqual([{ path: 'body/sizeBytes', message: 'A PHOTO file holds 1 byte to 15 MiB.', words: { en: 'A PHOTO file holds 1 byte to 15 MiB.', it: 'Un file di questo tipo ha al massimo 15 MiB.' } }])
     expect(uploadProblems({ kind: 'DOCUMENT', contentType: 'application/pdf', sizeBytes: 0, sha256: SHA })[0]?.path).toBe('body/sizeBytes')
     expect(uploadProblems({ kind: 'DOCUMENT', contentType: 'application/pdf', sizeBytes: 9, sha256: SHA.toUpperCase() })[0]?.path).toBe('body/sha256')
     expect(MAX_FILE_BYTES).toBe(Math.max(...FILE_KINDS.map((kind) => KIND_RULES[kind].maxBytes)))
@@ -81,10 +81,10 @@ describe('a short clip from the floor (B-W2b-47, COL-017)', () => {
   it('is a PHOTO only on the route that says so, within the PHOTO limit', () => {
     const clip = { kind: 'PHOTO', contentType: 'video/mp4', sizeBytes: 10, sha256: SHA } as const
     expect(uploadProblems({ ...clip, clip: true })).toEqual([])
-    expect(uploadProblems(clip)).toEqual([{ path: 'body/contentType', message: expect.any(String) }])
-    expect(uploadProblems({ ...clip, kind: 'ATTACHMENT', clip: true })).toEqual([{ path: 'body/contentType', message: expect.any(String) }])
-    expect(uploadProblems({ ...clip, contentType: 'video/x-msvideo', clip: true })).toEqual([{ path: 'body/contentType', message: expect.any(String) }])
-    expect(uploadProblems({ ...clip, sizeBytes: 15 * 1_048_576 + 1, clip: true })).toEqual([{ path: 'body/sizeBytes', message: expect.any(String) }])
+    expect(uploadProblems(clip)).toEqual([{ path: 'body/contentType', message: expect.any(String), words: { en: 'A PHOTO file may be image/jpeg, image/png, image/webp, image/heic.', it: 'Questo formato qui non si può caricare: scegline un altro.' } }])
+    expect(uploadProblems({ ...clip, kind: 'ATTACHMENT', clip: true })).toEqual([{ path: 'body/contentType', message: expect.any(String), words: { en: 'A ATTACHMENT file may be application/pdf, image/jpeg, image/png, image/webp, image/heic, application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.oasis.opendocument.text, application/vnd.oasis.opendocument.spreadsheet, text/csv, text/plain, application/postscript, application/eps, application/x-eps, image/eps, image/x-eps, application/illustrator, application/vnd.adobe.illustrator, image/vnd.adobe.photoshop, application/vnd.adobe.photoshop, application/photoshop, application/x-photoshop, image/photoshop, image/x-photoshop, image/psd.', it: 'Questo formato qui non si può caricare: scegline un altro.' } }])
+    expect(uploadProblems({ ...clip, contentType: 'video/x-msvideo', clip: true })).toEqual([{ path: 'body/contentType', message: expect.any(String), words: { en: 'A PHOTO file may be image/jpeg, image/png, image/webp, image/heic, video/mp4, video/webm, video/quicktime.', it: 'Questo formato qui non si può caricare: scegline un altro.' } }])
+    expect(uploadProblems({ ...clip, sizeBytes: 15 * 1_048_576 + 1, clip: true })).toEqual([{ path: 'body/sizeBytes', message: expect.any(String), words: { en: 'A PHOTO file holds 1 byte to 15 MiB.', it: 'Un file di questo tipo ha al massimo 15 MiB.' } }])
   })
 })
 

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { isoWeekday, plusDays } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { PERIODS, type Period, type ReportColumn, type ReportMeta } from './definition'
@@ -86,7 +87,7 @@ export function appliedFilters(meta: Pick<ReportMeta, 'filters'>, address: Reado
       continue
     }
     if (filter.choices.some((choice) => choice.value === asked)) values[filter.key] = asked
-    else problems.push({ path: `querystring/${filter.key}`, message: `Not one of ${filter.choices.map((choice) => choice.value).join(', ')}.` })
+    else problems.push({ path: `querystring/${filter.key}`, ...inWords(`Not one of ${filter.choices.map((choice) => choice.value).join(', ')}.`, 'Scegli un valore dall’elenco.') })
   }
   return { values, problems }
 }

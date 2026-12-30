@@ -5,14 +5,14 @@ describe('databaseActualCostRefusal()', () => {
   it("reads the database's closed-work-order refusals back as words with their issue path", () => {
     expect(databaseActualCostRefusal('cost: work order w is CLOSED; it takes no cost entry but a reversal (entry e, LABOUR): reopen it first')).toEqual({
       path: ACTUAL_COST_REFUSAL_ISSUES.closed,
-      message: 'This work order is closed: it takes no cost entry but a reversal. Reopen it first.',
+      message: 'This work order is closed: it takes no cost entry but a reversal. Reopen it first.', words: { en: 'This work order is closed: it takes no cost entry but a reversal. Reopen it first.', it: 'Questo ordine di lavoro è chiuso: prende solo un annullamento. Prima riaprilo.' },
     })
     expect(
       databaseActualCostRefusal('cost: the close of work order w is settled (its closing entry is posted); it takes no cost entry but a reversal (entry e, MATERIAL): undo the close first')?.message,
     ).toMatch(/close is settled: .* Undo the close first\./)
     expect(databaseActualCostRefusal('cost: CLOSE entry e belongs to close c, which stands; it is reversed only once the close is undone (MES-013)')).toEqual({
       path: ACTUAL_COST_REFUSAL_ISSUES.closeStands,
-      message: "This entry is part of a work order's close that stands: undo the close, which reverses it.",
+      message: "This entry is part of a work order's close that stands: undo the close, which reverses it.", words: { en: "This entry is part of a work order's close that stands: undo the close, which reverses it.", it: 'Questa riga è della chiusura di un ordine di lavoro: annulla la chiusura, e si annulla anche lei.' },
     })
   })
 

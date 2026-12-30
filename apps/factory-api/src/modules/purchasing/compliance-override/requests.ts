@@ -24,7 +24,7 @@ import { COMPLIANCE_KIND } from './kind'
  */
 
 export const COMPLIANCE_REFUSALS = Object.freeze({
-  noDecider: saidAlways('No office role decides a send without a valid document: give a role the right to decide a send without a valid document and the right to decide approvals (Admin › Roles), or switch on an approval rule for it.', 'Nessun ruolo dell’ufficio decide un invio senza un documento valido: da’ quel permesso a un ruolo (Sistema › Ruoli), o accendi una regola di approvazione.'),
+  noDecider: saidAlways('No office role decides a send without a valid document: give a role the right to decide a send without a valid document and the right to decide approvals (Admin › Roles), or switch on an approval rule for it.', 'Nessun ruolo dell’ufficio decide un invio senza un documento valido: da’ quel permesso a un ruolo (Sistema › Ruoli e permessi), o accendi una regola di approvazione.'),
 })
 
 /** Whether the person is the request's approver (named, or a holder of its role over the order's place). */

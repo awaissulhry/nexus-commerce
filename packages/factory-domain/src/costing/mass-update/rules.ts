@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import { fromMinorUnits, toMinorUnits, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
@@ -29,12 +30,12 @@ export const MASS_REFUSALS = ['STALE', 'TOO_MANY', 'NOTHING_AFFECTED', 'NOTHING_
 export type MassRefusal = (typeof MASS_REFUSALS)[number]
 
 export const MASS_REFUSAL_WORDS: Readonly<Record<MassRefusal, string>> = Object.freeze({
-  STALE: 'Something changed since the preview (a price, a cost sheet version, a rate or a document): look at the update again before you apply it.',
-  TOO_MANY: `The update touches more than ${MASS_LIMITS.series} cost sheet series: narrow it to fewer materials.`,
-  NOTHING_AFFECTED: 'No cost sheet takes these materials: change their price on the material instead.',
-  NOTHING_CHANGES: 'Every new price is the price the material has now: nothing to update.',
-  NOT_RECOMPUTED: 'Some affected cost sheets miss an input and cannot be recomputed: complete them, or apply leaving their missing inputs out.',
-  NO_RIGHT: 'Applying needs the right to keep the cost sheets and the materials’ standard prices of every company it touches.',
+  STALE: saidAlways('Something changed since the preview (a price, a cost sheet version, a rate or a document): look at the update again before you apply it.', 'Qualcosa è cambiato dopo l’anteprima (un prezzo, una scheda costo, una tariffa o un documento): guarda di nuovo prima di applicare.'),
+  TOO_MANY: saidAlways(`The update touches more than ${MASS_LIMITS.series} cost sheet series: narrow it to fewer materials.`, `La modifica tocca più di ${MASS_LIMITS.series} serie di schede costo: scegli meno materiali.`),
+  NOTHING_AFFECTED: saidAlways('No cost sheet takes these materials: change their price on the material instead.', 'Nessuna scheda costo usa questi materiali: cambia il loro prezzo nella scheda del materiale.'),
+  NOTHING_CHANGES: saidAlways('Every new price is the price the material has now: nothing to update.', 'Ogni nuovo prezzo è uguale a quello di adesso: non c’è niente da aggiornare.'),
+  NOT_RECOMPUTED: saidAlways('Some affected cost sheets miss an input and cannot be recomputed: complete them, or apply leaving their missing inputs out.', 'Ad alcune schede costo manca qualcosa e non si possono ricalcolare: completale, o applica lasciando fuori ciò che manca.'),
+  NO_RIGHT: saidAlways('Applying needs the right to keep the cost sheets and the materials’ standard prices of every company it touches.', 'Per applicare ti serve il permesso sulle schede costo e sui prezzi standard dei materiali di ogni società toccata.'),
 })
 
 /** Where an affected series stands (a closed season takes no new version). */
@@ -55,12 +56,12 @@ export interface MassChange {
 /** The changes as sent: 1 to MASS_LIMITS.changes materials, each once, a price of 0 or more with at most 6 decimals. */
 export function changesProblems(changes: readonly MassChange[]): { readonly path: string; readonly message: string }[] {
   const issues: { path: string; message: string }[] = []
-  if (changes.length < 1 || changes.length > MASS_LIMITS.changes) issues.push({ path: 'changes', message: `Change 1 to ${MASS_LIMITS.changes} materials at a time.` })
+  if (changes.length < 1 || changes.length > MASS_LIMITS.changes) issues.push({ path: 'changes', ...inWords(`Change 1 to ${MASS_LIMITS.changes} materials at a time.`, `Cambia da 1 a ${MASS_LIMITS.changes} materiali per volta.`) })
   const seen = new Set<string>()
   changes.forEach((change, index) => {
-    if (seen.has(change.itemId)) issues.push({ path: `changes/${index}/itemId`, message: 'Each material once.' })
+    if (seen.has(change.itemId)) issues.push({ path: `changes/${index}/itemId`, ...inWords('Each material once.', 'Ogni materiale una volta sola.') })
     seen.add(change.itemId)
-    if (!/^\d{1,12}(\.\d{1,6})?$/.test(change.newPrice)) issues.push({ path: `changes/${index}/newPrice`, message: 'A price of 0 or more per base unit, with at most 12 digits and 6 decimals.' })
+    if (!/^\d{1,12}(\.\d{1,6})?$/.test(change.newPrice)) issues.push({ path: `changes/${index}/newPrice`, ...inWords('A price of 0 or more per base unit, with at most 12 digits and 6 decimals.', 'Un prezzo di 0 o più per unità base, con al massimo 12 cifre e 6 decimali.') })
   })
   return issues
 }

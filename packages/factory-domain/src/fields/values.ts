@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { Dec } from '../tax/decimal'
 import { minorUnitsOf } from '../money/currency/currencies'
 import { isBusinessDate } from '../core/time'
@@ -59,45 +60,45 @@ export function checkValue(field: { readonly type: FieldType; readonly options?:
     case 'TEXT': {
       if (typeof input !== 'string') return { problem: 'Expected text.' }
       const text = input.trim()
-      if (text === '') return { problem: 'Leave the field empty instead of blank text.' }
-      if (text.length > FIELD_LIMITS.text) return { problem: `At most ${FIELD_LIMITS.text} characters.` }
+      if (text === '') return { problem: said('Leave the field empty instead of blank text.', 'Lascia vuoto il campo, senza spazi.') }
+      if (text.length > FIELD_LIMITS.text) return { problem: said(`At most ${FIELD_LIMITS.text} characters.`, `Al massimo ${FIELD_LIMITS.text} caratteri.`) }
       return { value: text }
     }
     case 'NUMBER':
-      if (typeof input !== 'number' || !Number.isFinite(input)) return { problem: 'Expected a number.' }
-      if (Math.abs(input) >= NUMBER_LIMIT) return { problem: 'The number is too large.' }
+      if (typeof input !== 'number' || !Number.isFinite(input)) return { problem: said('Expected a number.', 'Qui va un numero.') }
+      if (Math.abs(input) >= NUMBER_LIMIT) return { problem: said('The number is too large.', 'Il numero è troppo grande.') }
       return { value: input }
     case 'MONEY':
-      return isMoneyValue(input) ? { value: { amount: input.amount, currency: input.currency } } : { problem: 'Expected an amount in whole minor units and its currency ({"amount": 89900, "currency": "EUR"}).' }
+      return isMoneyValue(input) ? { value: { amount: input.amount, currency: input.currency } } : { problem: said('Expected an amount in whole minor units and its currency ({"amount": 89900, "currency": "EUR"}).', 'Qui vanno un importo e la sua valuta.') }
     case 'DATE':
-      return isBusinessDate(input) ? { value: input } : { problem: 'Expected a day (2026-12-31).' }
+      return isBusinessDate(input) ? { value: input } : { problem: said('Expected a day (2026-12-31).', 'Qui va un giorno.') }
     case 'YES_NO':
-      return typeof input === 'boolean' ? { value: input } : { problem: 'Expected yes or no.' }
+      return typeof input === 'boolean' ? { value: input } : { problem: said('Expected yes or no.', 'Qui va un sì o un no.') }
     case 'SELECT': {
-      if (typeof input !== 'string') return { problem: 'Expected a value of the list.' }
+      if (typeof input !== 'string') return { problem: said('Expected a value of the list.', 'Scegli un valore dell’elenco.') }
       const option = (field.options ?? []).find((entry) => entry.code === input)
-      if (!option) return { problem: `${input} is not a value of the list.` }
-      if (!option.active && current !== input) return { problem: `${input} is no longer offered: pick an active value.` }
+      if (!option) return { problem: said(`${input} is not a value of the list.`, `${input} non è un valore dell’elenco.`) }
+      if (!option.active && current !== input) return { problem: said(`${input} is no longer offered: pick an active value.`, `${input} non si usa più: scegli un valore attivo.`) }
       return { value: input }
     }
     case 'MULTI_SELECT': {
-      if (!Array.isArray(input) || input.length === 0 || input.some((entry) => typeof entry !== 'string')) return { problem: 'Expected one or more values of the list.' }
+      if (!Array.isArray(input) || input.length === 0 || input.some((entry) => typeof entry !== 'string')) return { problem: said('Expected one or more values of the list.', 'Scegli uno o più valori dell’elenco.') }
       const codes = input as string[]
-      if (codes.length > FIELD_LIMITS.multi) return { problem: `At most ${FIELD_LIMITS.multi} values.` }
-      if (new Set(codes).size !== codes.length) return { problem: 'Each value once.' }
+      if (codes.length > FIELD_LIMITS.multi) return { problem: said(`At most ${FIELD_LIMITS.multi} values.`, `Al massimo ${FIELD_LIMITS.multi} valori.`) }
+      if (new Set(codes).size !== codes.length) return { problem: said('Each value once.', 'Ogni valore una volta sola.') }
       const held = new Set(Array.isArray(current) ? (current as string[]) : [])
       const byCode = new Map((field.options ?? []).map((entry) => [entry.code, entry]))
       for (const code of codes) {
         const option = byCode.get(code)
-        if (!option) return { problem: `${code} is not a value of the list.` }
-        if (!option.active && !held.has(code)) return { problem: `${code} is no longer offered: pick an active value.` }
+        if (!option) return { problem: said(`${code} is not a value of the list.`, `${code} non è un valore dell’elenco.`) }
+        if (!option.active && !held.has(code)) return { problem: said(`${code} is no longer offered: pick an active value.`, `${code} non si usa più: scegli un valore attivo.`) }
       }
       return { value: [...codes].sort((a, b) => byCode.get(a)!.sortOrder - byCode.get(b)!.sortOrder || (a < b ? -1 : 1)) }
     }
     case 'PERSON':
     case 'LINK':
     case 'FILE':
-      return typeof input === 'string' && UUID.test(input) ? { value: input.toLowerCase() } : { problem: field.type === 'PERSON' ? 'Expected a person.' : field.type === 'LINK' ? 'Expected a record.' : 'Expected a file of this record.' }
+      return typeof input === 'string' && UUID.test(input) ? { value: input.toLowerCase() } : { problem: field.type === 'PERSON' ? said('Expected a person.', 'Qui va una persona.') : field.type === 'LINK' ? said('Expected a record.', 'Qui va una scheda.') : said('Expected a file of this record.', 'Qui va un file di questa scheda.') }
   }
 }
 
@@ -141,46 +142,46 @@ export function importInput(field: { readonly type: FieldType; readonly options?
     case 'TEXT':
       return { input: raw }
     case 'NUMBER':
-      return { problem: 'A number field takes its number in the Number column.' }
+      return { problem: said('A number field takes its number in the Number column.', 'Un campo numero prende il suo numero nella colonna Number.') }
     case 'MONEY':
-      return { problem: 'A money field takes its amount in the column of its grain (Price, Cost …) and the currency beside it.' }
+      return { problem: said('A money field takes its amount in the column of its grain (Price, Cost …) and the currency beside it.', 'Un campo importo prende il suo valore nella colonna del suo tipo (Price, Cost …) e la valuta lì accanto.') }
     case 'DATE': {
       const day = readDate(raw)
-      return day === null ? { problem: 'Expected a date like 31/12/2026 or 2026-12-31.' } : { input: day }
+      return day === null ? { problem: said('Expected a date like 31/12/2026 or 2026-12-31.', 'Qui va una data come 31/12/2026 o 2026-12-31.') } : { input: day }
     }
     case 'YES_NO': {
       const parsed = cell.boolean().safeParse({ raw, context: { numberFormat: 'it' } })
-      return parsed.success ? { input: parsed.data } : { problem: 'Expected sì or no (yes or no).' }
+      return parsed.success ? { input: parsed.data } : { problem: said('Expected sì or no (yes or no).', 'Qui va sì o no.') }
     }
     case 'SELECT': {
       const option = optionByWord(field.options ?? [], raw)
-      return option ? { input: option.code } : { problem: `${raw} is not a value of the list: give its code or its label.` }
+      return option ? { input: option.code } : { problem: said(`${raw} is not a value of the list: give its code or its label.`, `${raw} non è un valore dell’elenco: scrivi il suo codice o il suo nome.`) }
     }
     case 'MULTI_SELECT': {
       const words = raw.split(/[,|]/).map((word) => word.trim()).filter((word) => word !== '')
       const codes: string[] = []
       for (const word of words) {
         const option = optionByWord(field.options ?? [], word)
-        if (!option) return { problem: `${word} is not a value of the list: give codes or labels separated by commas.` }
+        if (!option) return { problem: said(`${word} is not a value of the list: give codes or labels separated by commas.`, `${word} non è un valore dell’elenco: scrivi codici o nomi separati da virgole.`) }
         codes.push(option.code)
       }
       return { input: codes }
     }
     case 'PERSON':
     case 'LINK':
-      return raw === '' ? { problem: 'Expected a value.' } : { ref: field.type === 'PERSON' ? raw.toLowerCase() : raw }
+      return raw === '' ? { problem: said('Expected a value.', 'Qui va un valore.') } : { ref: field.type === 'PERSON' ? raw.toLowerCase() : raw }
     case 'FILE':
-      return { problem: 'A file is added on the record itself, not by an import.' }
+      return { problem: said('A file is added on the record itself, not by an import.', 'Un file si aggiunge sulla scheda, non con un’importazione.') }
   }
 }
 
 /** An amount of an import (a plain decimal) in whole minor units of its currency, or the problem. */
 export function minorOfImport(decimal: string, currency: string): { readonly amount: number } | { readonly problem: string } {
-  if (!CURRENCY.test(currency)) return { problem: 'Give the currency as its three letters (EUR).' }
+  if (!CURRENCY.test(currency)) return { problem: said('Give the currency as its three letters (EUR).', 'Scrivi la valuta con le sue tre lettere (EUR).') }
   const places = minorUnitsOf(currency)
   const minor = new Dec(decimal).times(new Dec(10).pow(places))
-  if (!minor.isInteger()) return { problem: `At most ${places} decimals in ${currency}.` }
-  if (minor.abs().greaterThanOrEqualTo(NUMBER_LIMIT)) return { problem: 'The amount is too large.' }
+  if (!minor.isInteger()) return { problem: said(`At most ${places} decimals in ${currency}.`, `Al massimo ${places} decimali in ${currency}.`) }
+  if (minor.abs().greaterThanOrEqualTo(NUMBER_LIMIT)) return { problem: said('The amount is too large.', 'L’importo è troppo grande.') }
   return { amount: Number.parseInt(minor.toFixed(0), 10) }
 }
 

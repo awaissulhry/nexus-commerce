@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ADMIN_PERMISSION } from '@nexus/factory-domain/auth/roles/roles'
 import { templateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -128,7 +128,7 @@ interface Weighed {
 /** Reads the roles of a change and weighs it: every refusal, with its change's path (B-W2b-24: PATCH /auth/roles weighs a requireMfa change here too). */
 export async function weigh(client: Client, body: Pick<TwoFactorChangeBody, 'changes'>, actorId: string, now: Date): Promise<Weighed> {
   const ids = body.changes.map((change) => change.roleId)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A role is named twice.', [{ path: 'body/changes', message: 'Name each role once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A role is named twice.', [{ path: 'body/changes', ...inWords('Name each role once.', 'Ogni ruolo una volta sola.') }], 'Un ruolo c’è due volte.')
   const rows = (await client.role.findMany({ where: { id: { in: ids } }, select: ROLE_SELECT })) as RoleRow[]
   const byId = new Map(rows.map((row) => [row.id, row]))
   const mine = await rolesHeldBy(client, actorId, now)
@@ -178,7 +178,7 @@ export async function changeTwoFactor(auth: OfficeAuth, request: FastifyRequest,
     for (const [index, change] of body.changes.entries()) {
       const row = weighed.rows[index]!
       const { count } = await tx.role.updateMany({ where: { id: row.id, version: row.version }, data: { requireMfa: change.requireMfa, requireMfaSince: change.requireMfa ? (row.requireMfa ? row.requireMfaSince : now) : null, version: { increment: 1 } } })
-      if (count !== 1) throw new DomainError('conflict', 'This role changed meanwhile: read it again.', [{ path: `body/changes/${index}`, message: 'Read the role again.' }])
+      if (count !== 1) throw new DomainError('conflict', 'This role changed meanwhile: read it again.', [{ path: `body/changes/${index}`, ...inWords('Read the role again.', 'Ricarica il ruolo.') }], { en: 'This role changed meanwhile: read it again.', it: 'Questo ruolo è cambiato nel frattempo: ricarica la pagina.' })
       audit({ recordType: 'Role', recordId: row.id, before: { requireMfa: row.requireMfa }, after: { requireMfa: change.requireMfa }, ...(body.reason ? { reason: body.reason } : {}) })
       emit({ type: 'security.two_factor_changed', subject: row.id, payload: { roleId: row.id, requireMfa: change.requireMfa } })
     }

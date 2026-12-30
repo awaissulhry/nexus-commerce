@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -407,7 +407,7 @@ export function mayWrite(actor: Actor, permission: Permission, party: { readonly
 
 export function assertMayWrite(context: RequestContext, permission: Permission, party: { readonly id: string; readonly companyId: string | null }): void {
   if (!mayWrite(actorOf(context), permission, party)) {
-    throw new ForbiddenError(party.companyId === null ? 'A party for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(party.companyId === null ? 'A party for every company is changed only by a role over every company.' : undefined, party.companyId === null ? 'Un’anagrafica di tutte le aziende la cambia solo chi ha un ruolo su tutte le aziende.' : undefined)
   }
 }
 
@@ -451,7 +451,7 @@ export async function bumpVersion(tx: CommandTx, model: Versioned, id: string, e
         ? await tx.partyContact.findUnique({ where: { id }, select: { version: true } })
         : await tx.partyTaxIdentity.findUnique({ where: { id }, select: { version: true } })
   if (!current) throw new NotFoundError(`${TYPE_NAME[model]} not found.`)
-  throw new ConflictError(`This ${TYPE_NAME[model]} changed since it was read (version ${expected}); it is now at version ${current.version}. Reload it and apply the change again.`)
+  throw new ConflictError(`This ${TYPE_NAME[model]} changed since it was read (version ${expected}); it is now at version ${current.version}. Reload it and apply the change again.`, `Questi dati sono cambiati dopo che li hai letti (versione ${expected}); ora sono alla versione ${current.version}. Ricarica la pagina e rifai la modifica.`)
 }
 
 /** The party is not archived (read only until it is reactivated). */
@@ -507,7 +507,7 @@ export async function assertNoTaxDuplicate(tx: CommandTx, context: RequestContex
   const what = byVat ? 'VAT number' : 'codice fiscale'
   const message = (await seesTaxHolder(tx, context, partyId, clash.party))
     ? `This ${what} belongs to party ${clash.party.code}${clash.party.status === 'ARCHIVED' ? ' (archived)' : ''}: one record per business partner. Open that party, or give it the role it lacks.`
-    : `This ${what} belongs to another business partner: one record per business partner.`
+    : said(`This ${what} belongs to another business partner: one record per business partner.`, 'Questo dato è già di un altro cliente o fornitore: ognuno ha una scheda sola.')
   throw new DomainError('conflict', message, [{ path: `${at}/${byVat ? 'vatNumber' : 'fiscalCode'}`, message }])
 }
 

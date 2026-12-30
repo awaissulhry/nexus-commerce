@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { PURPOSE_RULES } from '../links/purposes'
 
 /**
@@ -63,16 +63,16 @@ export const latestShareEnd = (now: Date): Date => new Date(now.getTime() + SHAR
 
 /** What is wrong with a share's end: at least an hour from now, at most 180 days. */
 export function shareEndProblems(expiresAt: Date, now: Date): Issue[] {
-  if (Number.isNaN(expiresAt.getTime())) return [{ path: 'body/expiresAt', message: 'Until when: an instant.' }]
-  if (expiresAt.getTime() < now.getTime() + MIN_SPAN_MS) return [{ path: 'body/expiresAt', message: 'The share ends at least an hour from now.' }]
-  if (expiresAt.getTime() > latestShareEnd(now).getTime()) return [{ path: 'body/expiresAt', message: `A share lasts at most ${SHARE_DAYS.max} days.` }]
+  if (Number.isNaN(expiresAt.getTime())) return [{ path: 'body/expiresAt', ...inWords('Until when: an instant.', 'Scegli fino a quando.') }]
+  if (expiresAt.getTime() < now.getTime() + MIN_SPAN_MS) return [{ path: 'body/expiresAt', ...inWords('The share ends at least an hour from now.', 'La condivisione finisce almeno tra un’ora.') }]
+  if (expiresAt.getTime() > latestShareEnd(now).getTime()) return [{ path: 'body/expiresAt', ...inWords(`A share lasts at most ${SHARE_DAYS.max} days.`, `Una condivisione dura al massimo ${SHARE_DAYS.max} giorni.`) }]
   return []
 }
 
 /** What is wrong with the inviter's note (optional, at most 1000 characters). */
 export function shareNoteProblems(note: string | null | undefined): Issue[] {
   const text = note?.trim() ?? ''
-  return text.length > SHARE_NOTE_MAX ? [{ path: 'body/note', message: `At most ${SHARE_NOTE_MAX} characters.` }] : []
+  return text.length > SHARE_NOTE_MAX ? [{ path: 'body/note', ...inWords(`At most ${SHARE_NOTE_MAX} characters.`, `Al massimo ${SHARE_NOTE_MAX} caratteri.`) }] : []
 }
 
 /**

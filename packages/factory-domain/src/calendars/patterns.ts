@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { clockText } from './dates'
 
 /**
@@ -18,6 +18,9 @@ export type SegmentKind = (typeof SEGMENT_KINDS)[number]
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const
 export const WEEKDAY_NAMES: Readonly<Record<number, string>> = Object.freeze({ 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' })
+const WEEKDAY_NAMES_IT: Readonly<Record<number, string>> = Object.freeze({ 1: 'lunedì', 2: 'martedì', 3: 'mercoledì', 4: 'giovedì', 5: 'venerdì', 6: 'sabato', 7: 'domenica' })
+/** The name of a weekday in the reader's language. */
+const dayName = (weekday: number, locale: 'en' | 'it' = 'en'): string | undefined => (locale === 'it' ? WEEKDAY_NAMES_IT : WEEKDAY_NAMES)[weekday]
 
 /** Limits of one pattern. */
 export const PATTERN_LIMITS = Object.freeze({ segments: 200, perWeekday: 24, label: 60, code: 20, name: 200, description: 300 })
@@ -163,7 +166,7 @@ export function describePattern(segments: readonly Segment[]): string {
 }
 
 const at = (index: number) => `segments/${index}`
-const when = (segment: Segment) => `${WEEKDAY_NAMES[segment.weekday] ?? `day ${segment.weekday}`} ${clockText(segment.startMinute)}-${clockText(segment.endMinute)}`
+const when = (segment: Segment, locale: 'en' | 'it' = 'en') => `${dayName(segment.weekday, locale) ?? (locale === 'it' ? `giorno ${segment.weekday}` : `day ${segment.weekday}`)} ${clockText(segment.startMinute)}-${clockText(segment.endMinute)}`
 const overlaps = (a: { startMinute: number; endMinute: number }, b: { startMinute: number; endMinute: number }) => a.startMinute < b.endMinute && b.startMinute < a.endMinute
 
 /**
@@ -174,37 +177,37 @@ const overlaps = (a: { startMinute: number; endMinute: number }, b: { startMinut
  */
 export function segmentProblems(segments: readonly Segment[]): Issue[] {
   const issues: Issue[] = []
-  if (segments.length === 0) return [{ path: 'segments', message: 'A shift pattern has at least one shift.' }]
-  if (segments.length > PATTERN_LIMITS.segments) return [{ path: 'segments', message: `A shift pattern has at most ${PATTERN_LIMITS.segments} shifts and breaks.` }]
+  if (segments.length === 0) return [{ path: 'segments', ...inWords('A shift pattern has at least one shift.', 'Uno schema di turni ha almeno un turno.') }]
+  if (segments.length > PATTERN_LIMITS.segments) return [{ path: 'segments', ...inWords(`A shift pattern has at most ${PATTERN_LIMITS.segments} shifts and breaks.`, `Uno schema di turni ha al massimo ${PATTERN_LIMITS.segments} turni e pause.`) }]
   const sane: { segment: Segment; index: number }[] = []
   segments.forEach((segment, index) => {
     const before = issues.length
-    if (!Number.isInteger(segment.weekday) || segment.weekday < 1 || segment.weekday > 7) issues.push({ path: `${at(index)}/weekday`, message: 'Expected an ISO weekday: 1 (Monday) to 7 (Sunday).' })
-    if (!(SEGMENT_KINDS as readonly string[]).includes(segment.kind)) issues.push({ path: `${at(index)}/kind`, message: 'Expected SHIFT or BREAK.' })
+    if (!Number.isInteger(segment.weekday) || segment.weekday < 1 || segment.weekday > 7) issues.push({ path: `${at(index)}/weekday`, ...inWords('Expected an ISO weekday: 1 (Monday) to 7 (Sunday).', 'Scegli il giorno della settimana: da 1 (lunedì) a 7 (domenica).') })
+    if (!(SEGMENT_KINDS as readonly string[]).includes(segment.kind)) issues.push({ path: `${at(index)}/kind`, ...inWords('Expected SHIFT or BREAK.', 'Scegli se è un turno o una pausa.') })
     if (segment.label !== null && (segment.label.trim() === '' || segment.label.length > PATTERN_LIMITS.label)) {
-      issues.push({ path: `${at(index)}/label`, message: `A name has 1 to ${PATTERN_LIMITS.label} characters, or none.` })
+      issues.push({ path: `${at(index)}/label`, ...inWords(`A name has 1 to ${PATTERN_LIMITS.label} characters, or none.`, `Un nome ha da 1 a ${PATTERN_LIMITS.label} caratteri, o non c’è.`) })
     }
     const start = segment.startMinute
     const end = segment.endMinute
     const latestStart = segment.kind === 'SHIFT' ? 1439 : 2879
     if (!Number.isInteger(start) || start < 0 || start > latestStart) {
-      issues.push({ path: `${at(index)}/startMinute`, message: segment.kind === 'SHIFT' ? 'A shift starts in its day: 0 (00:00) to 1439 (23:59).' : 'A break starts between 0 and 2879 minutes (a night shift runs past midnight).' })
+      issues.push({ path: `${at(index)}/startMinute`, ...inWords(segment.kind === 'SHIFT' ? 'A shift starts in its day: 0 (00:00) to 1439 (23:59).' : 'A break starts between 0 and 2879 minutes (a night shift runs past midnight).', segment.kind === 'SHIFT' ? 'Un turno inizia nel suo giorno: dalle 00:00 alle 23:59.' : 'Una pausa inizia nel suo turno (un turno di notte passa la mezzanotte).') })
     } else if (!Number.isInteger(end) || end <= start || end - start > 1440 || end > 2880) {
-      issues.push({ path: `${at(index)}/endMinute`, message: 'It ends after it starts, at most 24 hours later (a night shift ends past 1440: 22:00-06:00 is 1320-1800).' })
+      issues.push({ path: `${at(index)}/endMinute`, ...inWords('It ends after it starts, at most 24 hours later (a night shift ends past 1440: 22:00-06:00 is 1320-1800).', 'Finisce dopo l’inizio, al massimo 24 ore più tardi (un turno di notte finisce il giorno dopo).') })
     }
     if (issues.length === before) sane.push({ segment, index })
   })
   const shifts = sane.filter(({ segment }) => segment.kind === 'SHIFT')
   const breaks = sane.filter(({ segment }) => segment.kind === 'BREAK')
-  if (shifts.length === 0 && issues.length === 0) issues.push({ path: 'segments', message: 'A shift pattern has at least one shift.' })
+  if (shifts.length === 0 && issues.length === 0) issues.push({ path: 'segments', ...inWords('A shift pattern has at least one shift.', 'Uno schema di turni ha almeno un turno.') })
   for (const weekday of WEEKDAYS) {
     const day = sane.filter(({ segment }) => segment.weekday === weekday)
-    if (day.length > PATTERN_LIMITS.perWeekday) issues.push({ path: 'segments', message: `${WEEKDAY_NAMES[weekday]} has more than ${PATTERN_LIMITS.perWeekday} shifts and breaks.` })
+    if (day.length > PATTERN_LIMITS.perWeekday) issues.push({ path: 'segments', ...inWords(`${dayName(weekday)} has more than ${PATTERN_LIMITS.perWeekday} shifts and breaks.`, `${dayName(weekday, 'it')}: più di ${PATTERN_LIMITS.perWeekday} turni e pause in un giorno.`) })
   }
   for (const [n, a] of shifts.entries()) {
     for (const b of shifts.slice(n + 1)) {
       if (a.segment.weekday === b.segment.weekday && overlaps(a.segment, b.segment)) {
-        issues.push({ path: at(b.index), message: `The shift ${when(b.segment)} overlaps the shift ${when(a.segment)}: working time would count twice.` })
+        issues.push({ path: at(b.index), ...inWords(`The shift ${when(b.segment)} overlaps the shift ${when(a.segment)}: working time would count twice.`, `Il turno ${when(b.segment, 'it')} si sovrappone al turno ${when(a.segment, 'it')}: le ore di lavoro conterebbero due volte.`) })
       }
     }
     if (a.segment.endMinute > 1440) {
@@ -212,17 +215,17 @@ export function segmentProblems(segments: readonly Segment[]): Issue[] {
       const spill = { startMinute: 0, endMinute: a.segment.endMinute - 1440 }
       for (const b of shifts) {
         if (b.segment.weekday === next && overlaps(spill, b.segment)) {
-          issues.push({ path: at(a.index), message: `The night shift ${when(a.segment)} runs into the shift ${when(b.segment)}: working time would count twice.` })
+          issues.push({ path: at(a.index), ...inWords(`The night shift ${when(a.segment)} runs into the shift ${when(b.segment)}: working time would count twice.`, `Il turno di notte ${when(a.segment, 'it')} entra nel turno ${when(b.segment, 'it')}: le ore di lavoro conterebbero due volte.`) })
         }
       }
     }
   }
   for (const [n, pause] of breaks.entries()) {
     const holder = shifts.find(({ segment }) => segment.weekday === pause.segment.weekday && segment.startMinute <= pause.segment.startMinute && segment.endMinute >= pause.segment.endMinute)
-    if (!holder) issues.push({ path: at(pause.index), message: `The break ${when(pause.segment)} is not inside a shift of ${WEEKDAY_NAMES[pause.segment.weekday]}.` })
+    if (!holder) issues.push({ path: at(pause.index), ...inWords(`The break ${when(pause.segment)} is not inside a shift of ${dayName(pause.segment.weekday)}.`, `La pausa ${when(pause.segment, 'it')} non è dentro un turno di ${dayName(pause.segment.weekday, 'it')}.`) })
     for (const other of breaks.slice(n + 1)) {
       if (other.segment.weekday === pause.segment.weekday && overlaps(pause.segment, other.segment)) {
-        issues.push({ path: at(other.index), message: `The break ${when(other.segment)} overlaps the break ${when(pause.segment)}.` })
+        issues.push({ path: at(other.index), ...inWords(`The break ${when(other.segment)} overlaps the break ${when(pause.segment)}.`, `La pausa ${when(other.segment, 'it')} si sovrappone alla pausa ${when(pause.segment, 'it')}.`) })
       }
     }
   }

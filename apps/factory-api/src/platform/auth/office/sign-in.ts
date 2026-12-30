@@ -90,7 +90,7 @@ async function claimSignIn(tx: CommandTx, user: { id: string; passwordHash: stri
     },
     data: { ...UNLOCKED, ...claim.data, ...data },
   })
-  if (count !== 1) throw new UnauthenticatedError('The sign-in could not be completed. Try again.')
+  if (count !== 1) throw new UnauthenticatedError('The sign-in could not be completed. Try again.', 'L’accesso non è riuscito. Riprova.')
 }
 
 export type SignInAnswer =
@@ -102,7 +102,7 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
   assertCsrf(request)
   const now = auth.clock.now()
   const email = normalizeEmail(body.email)
-  const wrong = () => new UnauthenticatedError('The email or password is wrong.')
+  const wrong = () => new UnauthenticatedError('The email or password is wrong.', 'L’e-mail o la password è sbagliata.')
 
   const tenant = await auth.inPlatform((client) => client.tenant.findUnique({ where: { slug: body.tenant.toLowerCase() }, select: { id: true, status: true } }))
   const found =
@@ -127,7 +127,7 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
     throw wrong()
   }
   if (user.status !== 'ACTIVE') officeSignInRefused(auth, request, tenant.id, user.id, user.status === 'SUSPENDED' ? 'SUSPENDED' : 'INACTIVE')
-  if (user.status === 'SUSPENDED') throw new ForbiddenError('This account is suspended. Ask an administrator of your company.')
+  if (user.status === 'SUSPENDED') throw new ForbiddenError('This account is suspended. Ask an administrator of your company.', 'Questo accesso è sospeso. Chiedi a un amministratore della tua azienda.')
   if (user.status !== 'ACTIVE') throw wrong()
 
   let proof: Proof | null = null
@@ -136,7 +136,7 @@ export async function signIn(auth: OfficeAuth, request: FastifyRequest, reply: F
     const result = checkSecondFactor(auth.secrets, user, body.code, now, { recovery: true })
     if (!result.ok) {
       await recordWrongSecret(auth, context, 'auth.signInFailed', 'code')
-      throw new UnauthenticatedError(result.failure === 'replayed' ? 'This code was already used. Wait for the next one.' : 'The code is wrong.')
+      throw new UnauthenticatedError(result.failure === 'replayed' ? 'This code was already used. Wait for the next one.' : 'The code is wrong.', result.failure === 'replayed' ? 'Questo codice è già stato usato. Aspetta il prossimo.' : 'Il codice è sbagliato.')
     }
     proof = result.proof
   }

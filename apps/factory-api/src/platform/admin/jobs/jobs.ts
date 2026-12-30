@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { SECURITY_JOBS_RUN } from '@nexus/factory-domain/integration-health/permissions'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -192,7 +192,7 @@ export async function listRuns(caller: CommandCaller, jobKey: string, query: { b
     let page: Prisma.CronRunWhereInput = {}
     if (query.before) {
       const anchor = await client.cronRun.findFirst({ where: { id: query.before, jobKey }, select: { id: true, startedAt: true } })
-      if (!anchor) throw new ValidationError('No such run to page from.', [{ path: 'querystring/before', message: 'Not a run of this job.' }])
+      if (!anchor) throw new ValidationError('No such run to page from.', [{ path: 'querystring/before', ...inWords('Not a run of this job.', 'Ricarica l’elenco.') }], 'Questa esecuzione non c’è più: ricarica l’elenco.')
       page = { OR: [{ startedAt: { lt: anchor.startedAt } }, { startedAt: anchor.startedAt, id: { lt: anchor.id } }] }
     }
     const rows = await client.cronRun.findMany({ where: { AND: [{ jobKey }, page] }, select: RUN_SELECT, orderBy: [{ startedAt: 'desc' }, { id: 'desc' }], take: query.limit + 1 })
@@ -205,10 +205,10 @@ export async function listRuns(caller: CommandCaller, jobKey: string, query: { b
 
 /** The words of a held Run now in the API's English (the web says its own words from the code). */
 export const RUN_NOW_HELD_WORDS: Readonly<Record<RunNowHeld, string>> = Object.freeze({
-  UNKNOWN_JOB: 'There is no such scheduled job.',
-  SCHEDULE_ONLY: 'This job sends at its set time (or deletes under a switch): it runs only on its schedule.',
-  SWITCHED_OFF: 'This job waits for a switch that is off: switch it on first.',
-  ASKED: 'A Run now of this job is waiting or running already.',
+  UNKNOWN_JOB: saidAlways('There is no such scheduled job.', 'Questo processo pianificato non c’è.'),
+  SCHEDULE_ONLY: saidAlways('This job sends at its set time (or deletes under a switch): it runs only on its schedule.', 'Questo processo invia alla sua ora (o elimina con un interruttore): parte solo nel suo orario.'),
+  SWITCHED_OFF: saidAlways('This job waits for a switch that is off: switch it on first.', 'Questo processo aspetta un interruttore spento: prima accendilo.'),
+  ASKED: saidAlways('A Run now of this job is waiting or running already.', 'Un «Esegui ora» di questo processo aspetta già o è in corso.'),
 })
 
 /** POST /admin/jobs/:jobKey/run: the request on the scheduler's list, audited; the run is recorded when it starts. */

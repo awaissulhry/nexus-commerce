@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import type { Grant, Permission, ScopeSet } from '../../core/permissions'
 import { GRAINS, grainPermission, grainWords, isGrain, twoFactorGrainsOf, type Grain } from '../grains/grains'
@@ -45,26 +45,26 @@ export function roleProblems(
   registry: PermissionRegistry = FACTORY_PERMISSIONS,
 ): Issue[] {
   const issues: Issue[] = []
-  if (content.name.trim() === '' || content.name.length > 100) issues.push({ path: 'name', message: 'Expected 1 to 100 characters.' })
+  if (content.name.trim() === '' || content.name.length > 100) issues.push({ path: 'name', ...inWords('Expected 1 to 100 characters.', 'Da 1 a 100 caratteri.') })
   content.permissions.forEach((permission, index) => {
     const definition = registry.get(permission)
-    if (!definition) issues.push({ path: `permissions/${index}`, message: 'Not a permission of the factory.' })
-    else if (definition.grain !== undefined) issues.push({ path: `permissions/${index}`, message: 'A money grain: list it in grains.' })
+    if (!definition) issues.push({ path: `permissions/${index}`, ...inWords('Not a permission of the factory.', 'Questo permesso non c’è.') })
+    else if (definition.grain !== undefined) issues.push({ path: `permissions/${index}`, ...inWords('A money grain: list it in grains.', 'Questo è un permesso sugli importi: sceglilo tra gli importi.') })
     else if (definition.link === true) {
-      issues.push({ path: `permissions/${index}`, message: 'Held only by a one-off link session, from its purpose; a role cannot give it.' })
+      issues.push({ path: `permissions/${index}`, ...inWords('Held only by a one-off link session, from its purpose; a role cannot give it.', 'Questo permesso è solo dei link usati una volta: un ruolo non lo può dare.') })
     }
     // Custom roles are office roles: the floor's permissions come only with the floor templates.
-    else if (definition.area === FLOOR_AREA) issues.push({ path: `permissions/${index}`, message: 'Held only by floor roles.' })
+    else if (definition.area === FLOOR_AREA) issues.push({ path: `permissions/${index}`, ...inWords('Held only by floor roles.', 'Solo i ruoli di reparto hanno questo permesso.') })
     // B-W2b-162: and the portal's only with the partner templates.
-    else if (definition.partner === true) issues.push({ path: `permissions/${index}`, message: "Held only by partner roles (a portal's people)." })
+    else if (definition.partner === true) issues.push({ path: `permissions/${index}`, ...inWords("Held only by partner roles (a portal's people).", 'Solo i ruoli dei portali (clienti e fornitori) hanno questo permesso.') })
   })
   content.grains.forEach((grain, index) => {
-    if (!isGrain(grain)) issues.push({ path: `grains/${index}`, message: `${String(grain)} is not a money grain (${GRAINS.join(', ')}).` })
+    if (!isGrain(grain)) issues.push({ path: `grains/${index}`, ...inWords(`${String(grain)} is not a money grain (${GRAINS.join(', ')}).`, 'Questo tipo di importo non c’è: sceglilo dall’elenco.') })
   })
   // B-CP-011 (Owner O6): price, cost and margin (TWO_FACTOR_GRAINS).
   const sensitive = twoFactorGrainsOf(content.grains)
   if (sensitive.length > 0 && !content.requireMfa) {
-    issues.push({ path: 'requireMfa', message: `A role that sees ${grainWords(sensitive)} requires two-factor.` })
+    issues.push({ path: 'requireMfa', ...inWords(`A role that sees ${grainWords(sensitive)} requires two-factor.`, 'Un ruolo che vede prezzi, costi o margini chiede il doppio fattore.') })
   }
   return issues
 }
@@ -80,7 +80,7 @@ export function roleProblems(
 export const ONLY_OWNER_GIVES_PRICES = Object.freeze({
   /** The last part of the issue path (`roles/0/roleId/onlyOwnerGivesPrices`). */
   code: 'onlyOwnerGivesPrices',
-  message: 'Only the Owner gives a role that sees prices.',
+  ...inWords('Only the Owner gives a role that sees prices.', 'Solo il titolare dà un ruolo che vede i prezzi.'),
 } as const)
 
 /**
@@ -91,19 +91,19 @@ export const ONLY_OWNER_GIVES_PRICES = Object.freeze({
  */
 export const OWNER_ONLY = Object.freeze({
   code: 'ownerOnly',
-  message: 'Only an Owner changes the access of an Owner.',
+  ...inWords('Only an Owner changes the access of an Owner.', 'Solo un titolare cambia l’accesso di un titolare.'),
 } as const)
 
 /** Who opens somebody's account ends up inside it (a link in the hand): so only over people who work where one's own right reaches, whole. */
 export const ACCOUNT_OUT_OF_REACH = Object.freeze({
   code: 'accountOutOfReach',
-  message: 'This person also works where you do not look after the accounts: whoever looks after that company does it, or the Owner.',
+  ...inWords('This person also works where you do not look after the accounts: whoever looks after that company does it, or the Owner.', 'Questa persona lavora anche dove non gestisci tu gli accessi: lo fa chi gestisce quella società, o il titolare.'),
 })
 
 /** A login that sees money is opened again only by who sees the same money, or the Owner (moneyNotHeld). */
 export const ONLY_OWNER_SEES_MONEY = Object.freeze({
   code: 'onlyOwnerSeesMoney',
-  message: 'This person sees money that you do not see: only the Owner gives them a new phone.',
+  ...inWords('This person sees money that you do not see: only the Owner gives them a new phone.', 'Questa persona vede degli importi che tu non vedi: solo il titolare le dà un telefono nuovo.'),
 } as const)
 
 /** The grain only the Owner gives. */
@@ -121,7 +121,7 @@ export function priceGiverProblems(grains: readonly string[], giverIsOwner: bool
 
 /** The custom key for a slug, or a problem. */
 export function customKeyProblems(slug: string): Issue[] {
-  return SLUG.test(slug) ? [] : [{ path: 'key', message: 'Expected 2 to 48 lower-case letters, digits or underscores, starting with a letter.' }]
+  return SLUG.test(slug) ? [] : [{ path: 'key', ...inWords('Expected 2 to 48 lower-case letters, digits or underscores, starting with a letter.', 'Da 2 a 48 lettere minuscole, cifre o _, e la prima è una lettera.') }]
 }
 
 /** What changed between two contents (for the audit row and the role screens). */
@@ -174,12 +174,12 @@ export interface AssignmentScope {
 
 export function scopeProblems(scope: AssignmentScope): Issue[] {
   const issues: Issue[] = []
-  if (scope.allCompanies && scope.companyIds.length > 0) issues.push({ path: 'companyIds', message: 'Either every company or a list, not both.' })
-  if (!scope.allCompanies && scope.companyIds.length === 0) issues.push({ path: 'companyIds', message: 'Name at least one company, or choose every company.' })
+  if (scope.allCompanies && scope.companyIds.length > 0) issues.push({ path: 'companyIds', ...inWords('Either every company or a list, not both.', 'O tutte le società o un elenco, non tutti e due.') })
+  if (!scope.allCompanies && scope.companyIds.length === 0) issues.push({ path: 'companyIds', ...inWords('Name at least one company, or choose every company.', 'Scegli almeno una società, o tutte.') })
   for (const field of ['companyIds', 'siteIds', 'partyIds'] as const) {
     const ids = scope[field]
-    if (ids.some((id) => !isUuid(id))) issues.push({ path: field, message: 'Expected ids.' })
-    if (new Set(ids).size !== ids.length) issues.push({ path: field, message: 'An id is listed twice.' })
+    if (ids.some((id) => !isUuid(id))) issues.push({ path: field, ...inWords('Expected ids.', 'Scegli dall’elenco.') })
+    if (new Set(ids).size !== ids.length) issues.push({ path: field, ...inWords('An id is listed twice.', 'Una voce c’è due volte.') })
   }
   return issues
 }
@@ -260,7 +260,7 @@ function notReached(grants: readonly Grant[], scope: AssignmentScope, siteCompan
     grant.parties === 'all' || (scope.partyIds.length > 0 && scope.partyIds.every((party) => reaches(grant.parties, party)))
   const some = (test: (grant: Grant) => boolean): boolean => grants.some((grant) => parties(grant) && test(grant))
   const issues: Issue[] = []
-  const wider = (path: string, what: string) => issues.push({ path, message: `Outside where your right to give roles reaches: ${what}.` })
+  const wider = (path: string, what: string) => issues.push({ path, ...inWords(`Outside where your right to give roles reaches: ${what}.`, 'Il tuo permesso di dare ruoli non arriva fin lì.') })
 
   if (scope.allCompanies) {
     if (scope.siteIds.length === 0) {

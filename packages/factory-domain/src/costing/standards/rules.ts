@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, UNIT_PRICE } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { COST_SCALE, decimalOf, decimalText, roundTo } from '../../product/units/units'
@@ -45,9 +45,9 @@ export function partsProblems(parts: Partial<StandardParts>, path = 'body'): Iss
     const value = parts[part]
     if (value === undefined) continue
     if (!fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale)) {
-      issues.push({ path: `${path}/${part}`, message: 'Expected a decimal with at most 12 digits before and 6 after the dot.' })
+      issues.push({ path: `${path}/${part}`, ...inWords('Expected a decimal with at most 12 digits before and 6 after the dot.', 'Qui va un numero con al massimo 12 cifre prima e 6 dopo la virgola.') })
     } else if (decimalOf(value).isNegative()) {
-      issues.push({ path: `${path}/${part}`, message: 'A cost is 0 or more.' })
+      issues.push({ path: `${path}/${part}`, ...inWords('A cost is 0 or more.', 'Un costo è 0 o più.') })
     }
   }
   return issues
@@ -61,9 +61,9 @@ export function unitCostOf(parts: StandardParts): string {
 /** The period's days are valid and the end is not before the start. */
 export function periodProblems(validFrom: string, validTo: string | null, path = 'body'): Issue[] {
   const issues: Issue[] = []
-  if (!isBusinessDate(validFrom)) issues.push({ path: `${path}/validFrom`, message: 'Expected a calendar day written YYYY-MM-DD.' })
-  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: `${path}/validTo`, message: 'Expected a calendar day written YYYY-MM-DD.' })
-  if (issues.length === 0 && validTo !== null && validTo < validFrom) issues.push({ path: `${path}/validTo`, message: `The last day is not before the first day (${validFrom}).` })
+  if (!isBusinessDate(validFrom)) issues.push({ path: `${path}/validFrom`, ...inWords('Expected a calendar day written YYYY-MM-DD.', 'Qui va un giorno.') })
+  if (validTo !== null && !isBusinessDate(validTo)) issues.push({ path: `${path}/validTo`, ...inWords('Expected a calendar day written YYYY-MM-DD.', 'Qui va un giorno.') })
+  if (issues.length === 0 && validTo !== null && validTo < validFrom) issues.push({ path: `${path}/validTo`, ...inWords(`The last day is not before the first day (${validFrom}).`, `L’ultimo giorno non è prima del primo (${validFrom}).`) })
   return issues
 }
 
@@ -104,11 +104,11 @@ export function freezePlan(target: Pick<StandardPeriod, 'id' | 'validFrom' | 'va
     if (other.validFrom >= target.validFrom) {
       return {
         end: null,
-        problem: `The standard frozen from ${other.validFrom} covers part of this period: give this one a last day before ${other.validFrom}, or a first day after ${other.validTo ?? 'that one ends'}.`,
+        problem: said(`The standard frozen from ${other.validFrom} covers part of this period: give this one a last day before ${other.validFrom}, or a first day after ${other.validTo ?? 'that one ends'}.`, `Lo standard congelato dal ${other.validFrom} copre una parte di questo periodo: chiudi questo prima del ${other.validFrom}, o inizialo dopo la fine di quello.`),
       }
     }
     if (other.validTo !== null) {
-      return { end: null, problem: `The standard frozen from ${other.validFrom} to ${other.validTo} covers ${target.validFrom}; its end is set already: start this one after ${other.validTo}.` }
+      return { end: null, problem: said(`The standard frozen from ${other.validFrom} to ${other.validTo} covers ${target.validFrom}; its end is set already: start this one after ${other.validTo}.`, `Lo standard congelato dal ${other.validFrom} al ${other.validTo} copre il ${target.validFrom}; la sua fine è già decisa: inizia questo dopo il ${other.validTo}.`) }
     }
     end = { id: other.id, validTo: dayBefore(target.validFrom) }
   }

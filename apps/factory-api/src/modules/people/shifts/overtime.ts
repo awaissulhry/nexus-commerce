@@ -417,7 +417,7 @@ export async function changePeople(caller: CommandCaller, requestId: string, bod
     const people = await peopleToAsk(tx, context, row.siteId, dayOf(row.date), adding, 'add')
     remove.forEach((employeeId, index) => {
       const agreement = agreements.find((entry) => entry.employeeId === employeeId)
-      if (!agreement) refuse('NOT_ASKED', said('That person is not asked on this request.', 'A quella persona non è chiesto questo straordinario.'), `remove/${index}`)
+      if (!agreement) refuse('NOT_ASKED', said('That person is not asked on this request.', 'A questa persona non è stato chiesto niente in questa richiesta.'), `remove/${index}`)
       if (agreement!.answer !== 'PENDING') refuse('ANSWERED', said('That person answered already: their answer stays on record (cancel the request to ask again).', 'Quella persona ha già risposto: la sua risposta resta registrata (per chiedere di nuovo annulla la richiesta).'), `remove/${index}`)
     })
     const isAsked = row.status === 'ASKED' || row.status === 'AGREED'

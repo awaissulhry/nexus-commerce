@@ -42,11 +42,11 @@ export async function myData(caller: CommandCaller, now: Date) {
 export async function askMyData(caller: CommandCaller, now: Date, idempotencyKey?: string) {
   const context = officeOf(caller)
   const companyId = context.companyId ?? null
-  if (!companyId) throw new InvalidStateError('Pick the company you work in first (the company switch at the top): the request is kept by that company.')
+  if (!companyId) throw new InvalidStateError('Pick the company you work in first (the company switch at the top): the request is kept by that company.', 'Prima scegli la società in cui lavori (in alto): la richiesta la tiene quella società.')
   const { result } = await command(caller, { name: 'privacy.myDataAsk', idempotencyKey, input: { companyId } }, async (tools) => {
     const { tx } = tools
     const open = await tx.dataRequest.findFirst({ where: { ...MINE(context.actorId), kind: 'ACCESS', status: { in: [...OPEN_REQUEST_STATUSES] } }, select: { id: true } })
-    if (open) throw new ConflictError('Your data is being collected already: download it from My profile when it is ready.')
+    if (open) throw new ConflictError('Your data is being collected already: download it from My profile when it is ready.', 'I tuoi dati sono già in raccolta: scaricali da Il mio profilo quando sono pronti.')
     const id = newId()
     const row = { id, companyId, ...MINE(context.actorId), kind: 'ACCESS' as const, receivedAt: tools.now, dueAt: dueAtOf(tools.now), status: 'RECEIVED' as const, createdById: context.actorId }
     await tx.dataRequest.create({ data: row, select: { id: true } })

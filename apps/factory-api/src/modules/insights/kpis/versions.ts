@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { activationProblems, draftProblems, KPI_EDITABLE, type KpiRefusal, type KpiVersionFields } from '@nexus/factory-domain/insights/kpis/checks'
 import type { KpiGrain, KpiUnit } from '@nexus/factory-domain/insights/kpis/catalogue'
@@ -33,7 +33,7 @@ export type DraftBody = Partial<Omit<KpiVersionFields, 'sourceRecords' | 'measur
 
 export type EditBody = Partial<Omit<DraftBody, 'basedOnId' | 'changeNote'>> & { readonly version: number; readonly changeNote?: string | undefined }
 
-const refused = (code: KpiRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: KpiRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 const lockKpi = (tools: CommandTools, kpiKey: string) => tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.kpis', ${'tenantId' in tools.context ? tools.context.tenantId : ''}::text, ${kpiKey}::text), 0))`
 
@@ -52,7 +52,7 @@ async function rowOf(tx: CommandTx, id: string): Promise<VersionRow> {
 /** The owner of a definition: an office role of the tenant that is not archived. */
 async function checkOwner(tx: CommandTx, roleId: string): Promise<void> {
   const role = isUuid(roleId) ? await tx.role.findUnique({ where: { id: roleId }, select: { audience: true, archivedAt: true } }) : null
-  if (!role || role.audience !== 'OFFICE' || role.archivedAt) throw new ValidationError('A KPI is owned by an office role that is not archived.', [{ path: 'body/ownerRoleId', message: 'Choose an office role.' }])
+  if (!role || role.audience !== 'OFFICE' || role.archivedAt) throw new ValidationError('A KPI is owned by an office role that is not archived.', [{ path: 'body/ownerRoleId', ...inWords('Choose an office role.', 'Scegli un ruolo d’ufficio.') }], 'Il responsabile di un indicatore è un ruolo d’ufficio attivo.')
 }
 
 const fieldsOf = (row: VersionRow): KpiVersionFields & { ownerRoleId: string } => ({
@@ -91,10 +91,10 @@ export async function draftVersion(caller: CommandCaller, kpiKey: string, body: 
     const actorId = actorIdOf(tools)
     await lockKpi(tools, kpiKey)
     const base = await rowOf(tools.tx, body.basedOnId)
-    if (base.kpiKey !== kpiKey) throw refused('BASED_ON_OTHER_KPI', `A new version of ${kpiKey} is made from one of its own versions.`)
+    if (base.kpiKey !== kpiKey) throw refused('BASED_ON_OTHER_KPI', `A new version of ${kpiKey} is made from one of its own versions.`, `Una nuova versione di ${kpiKey} si fa da una delle sue versioni.`)
     const fields = merged(base, body)
     const problems = draftProblems({ ...fields, changeNote: body.changeNote }, changedOf(body))
-    if (problems.length > 0) throw new ValidationError('The new version is not complete.', problems)
+    if (problems.length > 0) throw new ValidationError('The new version is not complete.', problems, 'La nuova versione non è completa.')
     if (fields.ownerRoleId !== base.ownerRoleId) await checkOwner(tools.tx, fields.ownerRoleId)
     const top = await tools.tx.kpiDefinition.aggregate({ where: { kpiKey }, _max: { kpiVersion: true } })
     const id = newId()
@@ -116,12 +116,12 @@ export async function editDraft(caller: CommandCaller, id: string, body: EditBod
   const { result } = await command(caller, { name: 'insights.kpiEdit', idempotencyKey, input: { id, ...body } }, async (tools) => {
     const row = await rowOf(tools.tx, id)
     if (row.version !== body.version) throw new StaleVersionError('KpiDefinition', id, row.version, body.version)
-    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'Only a draft is changed: write a new version from this one.')
+    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'Only a draft is changed: write a new version from this one.', 'Si cambia solo una bozza: scrivi una versione nuova da questa.')
     const fields = merged(row, body)
     const changeNote = body.changeNote ?? row.changeNote
-    if (row.basedOnId === null && body.changeNote !== undefined) throw new ValidationError('A first version has nothing it changed from.', [{ path: 'body/changeNote', message: 'Only a version made from another says what changed.' }])
+    if (row.basedOnId === null && body.changeNote !== undefined) throw new ValidationError('A first version has nothing it changed from.', [{ path: 'body/changeNote', ...inWords('Only a version made from another says what changed.', 'Solo una versione fatta da un’altra dice che cosa è cambiato.') }], 'Una prima versione non è cambiata da niente.')
     const problems = draftProblems({ ...fields, changeNote }, changedOf(body))
-    if (problems.length > 0) throw new ValidationError('The draft is not complete.', problems)
+    if (problems.length > 0) throw new ValidationError('The draft is not complete.', problems, 'La bozza non è completa.')
     if (fields.ownerRoleId !== row.ownerRoleId) await checkOwner(tools.tx, fields.ownerRoleId)
     const { count } = await tools.tx.kpiDefinition.updateMany({
       where: { id, version: body.version, state: 'DRAFT' },
@@ -144,7 +144,7 @@ export async function activateVersion(caller: CommandCaller, id: string, body: {
     await lockKpi(tools, first.kpiKey)
     const row = await rowOf(tools.tx, id)
     if (row.version !== body.version) throw new StaleVersionError('KpiDefinition', id, row.version, body.version)
-    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'Only a draft is put in force.')
+    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'Only a draft is put in force.', 'Entra in vigore solo una bozza.')
     const problems = activationProblems({ measureKeys: row.measureKeys, unit: row.unit as KpiUnit, grain: row.grain as KpiGrain | null }, kpiFileOf(row.kpiKey))
     if (problems.length > 0) throw new DomainError('conflict', problems[0]!.message, problems)
     const current = await tools.tx.kpiDefinition.findFirst({ where: { kpiKey: row.kpiKey, state: 'ACTIVE' }, select: VERSION_SELECT })
@@ -169,7 +169,7 @@ export async function retireKpi(caller: CommandCaller, kpiKey: string, body: { r
     const actorId = actorIdOf(tools)
     await lockKpi(tools, kpiKey)
     const row = await tools.tx.kpiDefinition.findFirst({ where: { kpiKey, state: 'ACTIVE' }, select: VERSION_SELECT })
-    if (!row) throw refused('NOT_IN_FORCE', 'This KPI has no version in force to withdraw.')
+    if (!row) throw refused('NOT_IN_FORCE', 'This KPI has no version in force to withdraw.', 'Questo indicatore non ha una versione in vigore da ritirare.')
     if (row.version !== body.version) throw new StaleVersionError('KpiDefinition', row.id, row.version, body.version)
     const { count } = await tools.tx.kpiDefinition.updateMany({ where: { id: row.id, version: body.version, state: 'ACTIVE' }, data: { state: 'RETIRED', endedAt: tools.now, endedById: actorId, version: { increment: 1 }, updatedAt: tools.now } })
     if (count !== 1) throw new StaleVersionError('KpiDefinition', row.id, row.version + 1, body.version)
@@ -188,7 +188,7 @@ export async function deleteDraft(caller: CommandCaller, id: string, version: nu
   const { result } = await command(caller, { name: 'insights.kpiDelete', idempotencyKey, input: { id, version } }, async (tools) => {
     const row = await rowOf(tools.tx, id)
     if (row.version !== version) throw new StaleVersionError('KpiDefinition', id, row.version, version)
-    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'A version that was in force explains old numbers and is kept; only a draft is deleted.')
+    if (row.state !== 'DRAFT') throw refused('NOT_DRAFT', 'A version that was in force explains old numbers and is kept; only a draft is deleted.', 'Una versione che è stata in vigore spiega i numeri vecchi e resta; si elimina solo una bozza.')
     const { count } = await tools.tx.kpiDefinition.deleteMany({ where: { id, version, state: 'DRAFT' } })
     if (count !== 1) throw new StaleVersionError('KpiDefinition', id, row.version + 1, version)
     tools.audit({ action: 'insights.kpiDeleted', recordType: 'KpiDefinition', recordId: id, before: { kpiKey: row.kpiKey, kpiVersion: row.kpiVersion, state: 'DRAFT' } })

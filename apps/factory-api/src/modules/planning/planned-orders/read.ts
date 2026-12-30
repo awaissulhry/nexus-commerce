@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, reachesEveryParty, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -110,7 +110,7 @@ export function plannedOrderViewOf(row: PlannedRow, facts: Context, office: Offi
   // The routing's outside steps a MAKE row does not send out (no usable workshop): said, never hidden.
   const outsideSteps = steps.filter((step) => step.supplierId !== null)
   const status = row.status as PlannedOrderStatus
-  const held = convertProblem({ status, demand, workOrderNumber: workOrder?.number ?? null }) ?? (planned ? null : 'Its style has no released version to make it to.')
+  const held = convertProblem({ status, demand, workOrderNumber: workOrder?.number ?? null }) ?? (planned ? null : said('Its style has no released version to make it to.', 'Il suo modello non ha una versione rilasciata da seguire.'))
   return {
     id: row.id,
     kind: row.kind as PlannedOrderKind,

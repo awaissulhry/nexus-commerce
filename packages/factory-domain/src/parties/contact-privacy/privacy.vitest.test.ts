@@ -19,7 +19,7 @@ describe('lawful basis and consent', () => {
   })
 
   it('asks words for an objection or an erasure', () => {
-    expect(privacyWordsProblem('', 'what the person asked')?.message).toBe('Say what the person asked.')
-    expect(privacyWordsProblem('Asked by mail on 10 Nov.', 'what the person asked')).toBeNull()
+    expect(privacyWordsProblem('', 'what the person asked', 'Scrivi che cosa ha chiesto la persona.')).toEqual({ path: 'words', message: 'Say what the person asked.', words: { en: 'Say what the person asked.', it: 'Scrivi che cosa ha chiesto la persona.' } })
+    expect(privacyWordsProblem('Asked by mail on 10 Nov.', 'what the person asked', 'Scrivi che cosa ha chiesto la persona.')).toBeNull()
   })
 })

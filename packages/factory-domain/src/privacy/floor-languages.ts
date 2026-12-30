@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 
 /**
  * The floor languages of a site (B-W2a-41; PLT-128; design admin.languages "Floor languages"; GDPR art. 12 and 13):
@@ -41,24 +41,24 @@ export function planFloorLanguages(wanted: readonly string[], facts: FloorLangua
   const problems: Issue[] = []
   const locales = wanted.map((code) => code.trim().toLowerCase())
   locales.forEach((code, index) => {
-    if (!CODE.test(code)) problems.push({ path: `body/locales/${index}`, message: 'A language is its ISO 639 code in lower case, for example it, en or ro.' })
-    else if (locales.indexOf(code) !== index) problems.push({ path: `body/locales/${index}`, message: `${code} is listed twice.` })
+    if (!CODE.test(code)) problems.push({ path: `body/locales/${index}`, ...inWords('A language is its ISO 639 code in lower case, for example it, en or ro.', 'Scegli la lingua dall’elenco, per esempio it, en o ro.') })
+    else if (locales.indexOf(code) !== index) problems.push({ path: `body/locales/${index}`, ...inWords(`${code} is listed twice.`, `${code} c’è due volte.`) })
   })
-  if (locales.length === 0) problems.push({ path: 'body/locales', message: 'A site keeps at least one floor language.' })
-  if (locales.length > MAX_FLOOR_LANGUAGES) problems.push({ path: 'body/locales', message: `A site offers at most ${MAX_FLOOR_LANGUAGES} floor languages.` })
+  if (locales.length === 0) problems.push({ path: 'body/locales', ...inWords('A site keeps at least one floor language.', 'Uno stabilimento tiene almeno una lingua di reparto.') })
+  if (locales.length > MAX_FLOOR_LANGUAGES) problems.push({ path: 'body/locales', ...inWords(`A site offers at most ${MAX_FLOOR_LANGUAGES} floor languages.`, `Uno stabilimento ha al massimo ${MAX_FLOOR_LANGUAGES} lingue di reparto.`) })
   const added = locales.filter((code, index) => CODE.test(code) && locales.indexOf(code) === index && !facts.current.includes(code))
   const removed = facts.current.filter((code) => !locales.includes(code))
   for (const code of added) {
     const index = locales.indexOf(code)
     if (facts.noticeLanguages === null) {
-      problems.push({ path: `body/locales/${index}`, message: `No worker notice is in force for this company: publish it in ${code} first (Admin › Privacy), then add the language.` })
+      problems.push({ path: `body/locales/${index}`, ...inWords(`No worker notice is in force for this company: publish it in ${code} first (Admin › Privacy), then add the language.`, `Questa società non ha un’informativa ai lavoratori in vigore: prima pubblicala in ${code} (Sistema › Privacy e informative), poi aggiungi la lingua.`) })
     } else if (!facts.noticeLanguages.includes(code)) {
-      problems.push({ path: `body/locales/${index}`, message: `The worker notice in force has no ${code} text or PDF: add it to the notice (Admin › Privacy), then add the language.` })
+      problems.push({ path: `body/locales/${index}`, ...inWords(`The worker notice in force has no ${code} text or PDF: add it to the notice (Admin › Privacy), then add the language.`, `L’informativa ai lavoratori in vigore non ha un testo o un PDF in ${code}: aggiungilo (Sistema › Privacy e informative), poi aggiungi la lingua.`) })
     }
   }
   for (const code of removed) {
     const workers = facts.workersByLanguage[code] ?? 0
-    if (workers > 0) problems.push({ path: `remove/${code}`, message: `${workers} active worker${workers === 1 ? '' : 's'} of the site read${workers === 1 ? 's' : ''} ${code}: give them another language first (Admin › Users › Floor workers).` })
+    if (workers > 0) problems.push({ path: `remove/${code}`, ...inWords(`${workers} active worker${workers === 1 ? '' : 's'} of the site read${workers === 1 ? 's' : ''} ${code}: give them another language first (Admin › Users › Floor workers).`, workers === 1 ? `Un lavoratore attivo dello stabilimento legge ${code}: prima dagli un’altra lingua (Sistema › Utenti › Operatori di reparto).` : `${workers} lavoratori attivi dello stabilimento leggono ${code}: prima da’ loro un’altra lingua (Sistema › Utenti › Operatori di reparto).`) })
   }
   return { locales, added, removed, problems }
 }

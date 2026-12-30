@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { lineAmount } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_MANAGE, PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -30,8 +31,8 @@ import type { ApprovalKindDefinition, ApprovalSubject, Reader, TaskRef } from '.
  * the order's value as it will be. While they wait, the subject IS those prices: its value counts them, and goods that still come change nothing of it.
  */
 
-const HELD_SENT = 'This purchase order is not a draft any more: a yes is asked before it is sent.'
-const HELD_WAITING = 'This purchase order waits for a yes already.'
+const HELD_SENT = saidAlways('This purchase order is not a draft any more: a yes is asked before it is sent.', 'Questo ordine d’acquisto non è più una bozza: il sì si chiede prima di inviarlo.')
+const HELD_WAITING = saidAlways('This purchase order waits for a yes already.', 'Questo ordine d’acquisto aspetta già un sì.')
 
 const ORDER_SELECT = {
   id: true,

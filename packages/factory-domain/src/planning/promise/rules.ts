@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import { daysFrom, plusDays } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { PROMISE_REASON_CODES as CUSTOMER_REASON_CODES, PROMISE_REASON_WORDS as CUSTOMER_REASON_WORDS } from '../../sales/portal-orders/promise'
@@ -359,22 +360,22 @@ export function promiseAskProblems(input: {
   input.asks.forEach((ask, index) => {
     const path = `body/sizes/${index}`
     const key = ask.size ?? '*'
-    if (seen.has(key)) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size) ?? '(every size)'} is named twice.` })
+    if (seen.has(key)) problems.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(ask.size) ?? '(every size)'} is named twice.`, ask.size === null ? 'Tutte le taglie: ci sono due volte.' : `La taglia ${sizeShown(ask.size)} c’è due volte.`) })
     seen.add(key)
-    if (input.madeToMeasure && ask.size !== null) problems.push({ path: `${path}/size`, message: 'A made-to-measure line is promised as one unit: leave the size out.' })
-    if (!input.madeToMeasure && ask.size !== null && !input.sizes.includes(ask.size)) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size)} is not on the line (${sizeShown(input.sizes.join(', ')) || 'no sizes'}).` })
-    if (!input.madeToMeasure && ask.size !== null && input.sizes.includes(ask.size) && input.openOf(ask.size) <= 0) problems.push({ path: `${path}/size`, message: `Size ${sizeShown(ask.size)} has shipped: nothing is left to promise.` })
-    if (ask.date < input.today) problems.push({ path: `${path}/date`, message: 'A promise is today or later.' })
-    if (ask.date < input.orderDate) problems.push({ path: `${path}/date`, message: `A promise is on or after the order's date (${input.orderDate}).` })
+    if (input.madeToMeasure && ask.size !== null) problems.push({ path: `${path}/size`, ...inWords('A made-to-measure line is promised as one unit: leave the size out.', 'Una riga su misura si promette come un capo solo: lascia vuota la taglia.') })
+    if (!input.madeToMeasure && ask.size !== null && !input.sizes.includes(ask.size)) problems.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(ask.size)} is not on the line (${sizeShown(input.sizes.join(', ')) || 'no sizes'}).`, `La taglia ${sizeShown(ask.size)} non è sulla riga (${sizeShown(input.sizes.join(', ')) || '—'}).`) })
+    if (!input.madeToMeasure && ask.size !== null && input.sizes.includes(ask.size) && input.openOf(ask.size) <= 0) problems.push({ path: `${path}/size`, ...inWords(`Size ${sizeShown(ask.size)} has shipped: nothing is left to promise.`, `La taglia ${sizeShown(ask.size)} è già spedita: non c’è altro da promettere.`) })
+    if (ask.date < input.today) problems.push({ path: `${path}/date`, ...inWords('A promise is today or later.', 'Una data promessa è oggi o più tardi.') })
+    if (ask.date < input.orderDate) problems.push({ path: `${path}/date`, ...inWords(`A promise is on or after the order's date (${input.orderDate}).`, `Una data promessa è uguale alla data dell’ordine (${input.orderDate}) o dopo.`) })
   })
-  if (seen.has('*') && seen.size > 1) problems.push({ path: 'body/sizes', message: 'Either one date for every size, or a date per size: not both.' })
+  if (seen.has('*') && seen.size > 1) problems.push({ path: 'body/sizes', ...inWords('Either one date for every size, or a date per size: not both.', 'Una data per tutte le taglie o una per ogni taglia, non tutti e due.') })
   return problems
 }
 
 /** A reason code of the list, or null when none is given; anything else is a problem. */
 export function reasonProblem(code: string | null | undefined): string | null {
   if (code === null || code === undefined) return null
-  return (PROMISE_REASON_CODES as readonly string[]).includes(code) ? null : `Unknown reason ${code}: one of ${PROMISE_REASON_CODES.join(', ')}.`
+  return (PROMISE_REASON_CODES as readonly string[]).includes(code) ? null : said(`Unknown reason ${code}: one of ${PROMISE_REASON_CODES.join(', ')}.`, 'Questo motivo non c’è: scegline uno dell’elenco.')
 }
 
 /** The problems of a walk and the material, as one list of words (codes kept). */

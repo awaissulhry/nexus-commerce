@@ -5,7 +5,7 @@ import type { WaitingView } from '@nexus/factory-domain/product/minutes/contract
 import { listOrders } from '../../../modules/product/changes/orders'
 import { listRequests } from '../../../modules/product/changes/requests'
 import { listWaiting } from '../../../modules/product/minutes/versions'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { CHANGE_FILTERS } from '@nexus/factory-domain/views/filters/lists/products'
 import { readTerm, type ChoiceAsk } from '@nexus/factory-domain/views/filters/spec'
 import { barTermWith, defineExportSource } from '../source'
@@ -131,7 +131,7 @@ export const productChanges = defineExportSource<Query, Row>({
     const orders = lists.orders ? await listOrders(caller, { ...lists.orders, ...filters }) : { rows: [], complete: true }
     const smv = lists.smv ? await listWaiting(caller, { ...filters, ...(lists.smv === 'mine' ? { mine: true } : {}) }) : { versions: [], count: 0 }
     if (!requests.complete || !orders.complete || smv.count > smv.versions.length) {
-      throw new ValidationError(`More than ${FILE_ROWS} changes of one kind: filter the list first.`, [{ path: 'query', message: 'Narrow the list by its days, its products or its customers.' }])
+      throw new ValidationError(`More than ${FILE_ROWS} changes of one kind: filter the list first.`, [{ path: 'query', ...inWords('Narrow the list by its days, its products or its customers.', 'Restringi l’elenco con i giorni, i prodotti o i clienti.') }], `Ci sono più di ${FILE_ROWS} modifiche di un tipo: prima filtra l’elenco.`)
     }
     const rows: Row[] = [
       ...requests.rows.map((request) => ({ kind: 'request' as const, request, me })),

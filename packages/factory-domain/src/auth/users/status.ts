@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { defineMachine } from '../../state/machine'
 
 /**
@@ -25,8 +26,8 @@ export interface AdminFacts {
 
 /** The guard: what a move that removes an administrator needs. Without its facts the move is refused (fail closed). */
 export const keepsAnAdmin = (facts: AdminFacts | undefined): readonly string[] => {
-  if (facts === undefined) return ['the administrator check']
-  return facts.isAdmin && facts.otherActiveAdmins === 0 ? ['another active administrator of the tenant'] : []
+  if (facts === undefined) return [said('the administrator check', 'il controllo degli amministratori')]
+  return facts.isAdmin && facts.otherActiveAdmins === 0 ? [said('another active administrator of the tenant', 'un altro amministratore attivo')] : []
 }
 
 export const userStatus = defineMachine<UserStatus, AdminFacts | undefined>({

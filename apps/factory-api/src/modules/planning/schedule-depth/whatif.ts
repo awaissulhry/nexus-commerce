@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { DomainError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, said, saidAlways, inWords, DomainError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { holdWords } from '@nexus/factory-domain/planning/milestones/rules'
@@ -72,7 +72,7 @@ const SCENARIO_COLUMNS = {
 } as const
 type ScenarioRow = { id: string; companyId: string; siteId: string; ownerId: string; name: string | null; basedAt: Date; moves: unknown; status: 'DRAFT' | 'APPLIED' | 'DISCARDED'; appliedAt: Date | null; discardedAt: Date | null; version: number; updatedAt: Date; site: SiteRow }
 
-const BANNER = 'What-if — nothing reaches the floor or other planners until you apply.'
+const BANNER = saidAlways('What-if — nothing reaches the floor or other planners until you apply.', 'Simulazione: niente arriva al reparto o agli altri finché non la applichi.')
 
 async function scenarioFor(caller: CommandCaller, scenarioId: string, permission: Permission): Promise<ScenarioRow> {
   const context = officeContextOf(caller)
@@ -94,14 +94,14 @@ function resolveMoves(world: ScheduleWorld, inputs: readonly WhatIfMoveInput[]):
   const problems: Issue[] = []
   inputs.forEach((input, index) => {
     const path = `body/moves/${index}`
-    const fail = (field: string, message: string) => problems.push({ path: `${path}/${field}`, message })
+    const fail = (field: string, message: string, it?: string) => problems.push({ path: `${path}/${field}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) })
     try {
       if (input.kind === 'MOVE' || input.kind === 'REMOVE') {
         const slot = input.slotId ? world.slots.find((candidate) => candidate.id === input.slotId) : undefined
-        if (!slot) return fail('slotId', 'Not a slot of the working plan.')
-        if (slot.pinned) return fail('slotId', 'The slot is pinned: it stays where it is until it is unpinned.')
+        if (!slot) return fail('slotId', 'Not a slot of the working plan.', 'Questa barra non è nel piano di lavoro.')
+        if (slot.pinned) return fail('slotId', 'The slot is pinned: it stays where it is until it is unpinned.', 'La barra è fissata: resta dov’è finché non la sblocchi.')
         const workOrder = world.workOrders.find((candidate) => candidate.id === slot.workOrderId)
-        if (!workOrder) return fail('slotId', 'Its work order is not open any more.')
+        if (!workOrder) return fail('slotId', 'Its work order is not open any more.', 'Il suo ordine di lavoro non è più aperto.')
         if (input.kind === 'REMOVE') {
           moves.push({ kind: 'REMOVE', slotId: slot.id, slotVersion: slot.version, workOrderId: slot.workOrderId, operationId: slot.workOrderOperationId, from: placeOf(slot), to: null })
           return
@@ -109,7 +109,7 @@ function resolveMoves(world: ScheduleWorld, inputs: readonly WhatIfMoveInput[]):
         const operation = slot.workOrderOperationId ? (workOrder.operations.find((candidate) => candidate.id === slot.workOrderOperationId) ?? null) : null
         const lane: LaneRef = input.lane ?? laneOfSlot(slot)
         const info = world.lanes.get(laneKey(lane))
-        if (!info) return fail('lane', 'Not a lane of this site.')
+        if (!info) return fail('lane', 'Not a lane of this site.', 'Non è una corsia di questo stabilimento.')
         assertFits(world, operation, lane, info.name)
         const start = input.startAt ? at(input.startAt) : slot.startAt
         const moved = input.startAt !== undefined || input.lane !== undefined
@@ -121,15 +121,15 @@ function resolveMoves(world: ScheduleWorld, inputs: readonly WhatIfMoveInput[]):
         return
       }
       const workOrder = input.workOrderId ? world.workOrders.find((candidate) => candidate.id === input.workOrderId) : undefined
-      if (!workOrder) return fail('workOrderId', 'Not an open work order of this site.')
+      if (!workOrder) return fail('workOrderId', 'Not an open work order of this site.', 'Non è un ordine di lavoro aperto di questo stabilimento.')
       const operation = input.operationId ? workOrder.operations.find((candidate) => candidate.id === input.operationId) : undefined
-      if (!operation) return fail('operationId', 'Not an operation of the work order.')
-      if (operation.remaining === 0) return fail('operationId', `Op ${operation.seq} ${operation.name} is done: nothing to place.`)
-      if (world.slots.some((slot) => slot.workOrderId === workOrder.id && slot.workOrderOperationId === operation.id)) return fail('operationId', `Op ${operation.seq} ${operation.name} already has a bar on the board: move that one.`)
-      if (!input.startAt) return fail('startAt', 'Give the start.')
+      if (!operation) return fail('operationId', 'Not an operation of the work order.', 'Non è un’operazione dell’ordine di lavoro.')
+      if (operation.remaining === 0) return fail('operationId', `Op ${operation.seq} ${operation.name} is done: nothing to place.`, `L’operazione ${operation.seq} ${operation.name} è finita: non c’è niente da mettere.`)
+      if (world.slots.some((slot) => slot.workOrderId === workOrder.id && slot.workOrderOperationId === operation.id)) return fail('operationId', `Op ${operation.seq} ${operation.name} already has a bar on the board: move that one.`, `L’operazione ${operation.seq} ${operation.name} ha già una barra sul tabellone: sposta quella.`)
+      if (!input.startAt) return fail('startAt', 'Give the start.', 'Scegli l’inizio.')
       const lane: LaneRef = input.lane ?? world.operationLanes.get(operation.id)!
       const info = world.lanes.get(laneKey(lane))
-      if (!info) return fail('lane', 'Not a lane of this site.')
+      if (!info) return fail('lane', 'Not a lane of this site.', 'Non è una corsia di questo stabilimento.')
       assertFits(world, operation, lane, info.name)
       const start = at(input.startAt)
       const end = input.endAt ? at(input.endAt) : endFor(world, workOrder, operation, lane, start, slotMinutes(world, workOrder, operation, lane, 0))
@@ -363,7 +363,7 @@ export async function getWhatIf(caller: CommandCaller, scenarioId: string) {
 }
 
 function assertDraft(row: Pick<ScenarioRow, 'status'>, version: number, current: number, id: string): void {
-  if (row.status !== 'DRAFT') throw new ScheduleRefusal('WHAT_IF_CLOSED', `The what-if is ${row.status.toLowerCase()}: it never changes.`)
+  if (row.status !== 'DRAFT') throw new ScheduleRefusal('WHAT_IF_CLOSED', said(`The what-if is ${row.status.toLowerCase()}: it never changes.`, 'La simulazione è chiusa: non cambia più.'))
   if (version !== current) throw new StaleVersionError('WhatIfScenario', id, current, version)
 }
 
@@ -397,7 +397,7 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
     const row = (await tx.whatIfScenario.findUniqueOrThrow({ where: { id: target.id }, select: SCENARIO_COLUMNS })) as ScenarioRow
     assertDraft(row, body.version, row.version, row.id)
     const moves = movesOf(row.moves)
-    if (moves.length === 0) throw new ScheduleRefusal('NOTHING_TO_RESCHEDULE', 'The what-if has no move to apply: try a move first, or discard it.')
+    if (moves.length === 0) throw new ScheduleRefusal('NOTHING_TO_RESCHEDULE', said('The what-if has no move to apply: try a move first, or discard it.', 'La simulazione non ha spostamenti da applicare: prima provane uno, o scartala.'))
     const world = await worldFor(tx, row.site, moves, now)
     const conflicts = await conflictsOf(tx, world, moves)
     const clashes = conflicts.flatMap((conflict, index) => (conflict ? [{ index, code: conflict.code, words: conflict.words }] : []))
@@ -410,7 +410,7 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
         clashes.map((clash) => ({ path: `moves/${clash.index}/${clash.code}`, message: clash.words })),
       )
     }
-    if (clashes.length === moves.length) throw new ScheduleRefusal('WHAT_IF_CONFLICTS', 'Every move of the what-if clashes with the working plan as it is now: nothing to apply.', clashes.map((clash) => ({ path: `moves/${clash.index}/${clash.code}`, message: clash.words })))
+    if (clashes.length === moves.length) throw new ScheduleRefusal('WHAT_IF_CONFLICTS', said('Every move of the what-if clashes with the working plan as it is now: nothing to apply.', 'Ogni spostamento della simulazione è in conflitto con il piano di lavoro di adesso: non c’è niente da applicare.'), clashes.map((clash) => ({ path: `moves/${clash.index}/${clash.code}`, message: clash.words })))
     const virtual = virtualOf(world, moves, conflicts)
     const capacity = capacityWith(world, virtual.slots)
     const reason = body.overloadReason?.trim() ? body.overloadReason.trim() : null
@@ -427,12 +427,12 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
       const lane = world.lanes.get(laneKey(moves[first.index]!.to!.lane))?.name ?? 'A lane'
       const day = first.over[0]!
       throw new DomainError('conflict', `${overs.length === 1 ? '1 move' : `${overs.length} moves`} would overbook ${overs.length === 1 ? 'its lane' : 'their lanes'} (${lane} would be at ${day.loadPct ?? '—'}% on ${dayWords(day.date)}, +${day.overMinutes} min over). Give a reason to keep ${overs.length === 1 ? 'it' : 'them'}, or try ${overs.length === 1 ? 'it' : 'them'} again.`, [
-        { path: 'body/overloadReason', message: 'Say why they stay on the overbooked lanes.' },
-        ...first.over.map((entry) => ({ path: `over/${entry.date}`, message: `${entry.bookedMinutes} of ${entry.availableMinutes} min (${entry.loadPct ?? '—'}%), +${entry.overMinutes} over.` })),
+        { path: 'body/overloadReason', ...inWords('Say why they stay on the overbooked lanes.', 'Scrivi perché restano sulle corsie sovraccariche.') },
+        ...first.over.map((entry) => ({ path: `over/${entry.date}`, ...inWords(`${entry.bookedMinutes} of ${entry.availableMinutes} min (${entry.loadPct ?? '—'}%), +${entry.overMinutes} over.`, `${entry.bookedMinutes} min su ${entry.availableMinutes} (${entry.loadPct ?? '—'}%), ${entry.overMinutes} in più.`) })),
         refusalIssue('OVERLOAD'),
       ])
     }
-    if (reason !== null && reason.length < 3) throw new ValidationError('Say in a few words why they stay on the overbooked lanes.', [{ path: 'body/overloadReason', message: 'At least 3 characters.' }])
+    if (reason !== null && reason.length < 3) throw new ValidationError('Say in a few words why they stay on the overbooked lanes.', [{ path: 'body/overloadReason', ...inWords('At least 3 characters.', 'Almeno 3 caratteri.') }], 'Scrivi in poche parole perché restano sulle corsie sovraccariche.')
     const overAt = new Set(overs.map((entry) => entry.index))
     const changes: LoggedChange[] = []
     let applied = 0
@@ -441,7 +441,7 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
       const current = move.slotId ? world.slots.find((slot) => slot.id === move.slotId)! : null
       if (move.kind === 'REMOVE') {
         const { count } = await tx.scheduleSlot.deleteMany({ where: { id: current!.id, version: current!.version, pinned: false } })
-        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'A bar moved meanwhile: reload the what-if.')
+        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('A bar moved meanwhile: reload the what-if.', 'Nel frattempo una barra si è spostata: ricarica la simulazione.'))
         changes.push({ kind: 'REMOVE', slotId: current!.id, workOrderId: current!.workOrderId, operationId: current!.workOrderOperationId, from: { lane: laneOfSlot(current!), startAt: current!.startAt, endAt: current!.endAt }, whatIfScenarioId: row.id })
         applied += 1
         continue
@@ -453,7 +453,7 @@ export async function applyWhatIf(caller: CommandCaller, scenarioId: string, bod
       if (move.kind === 'MOVE') {
         if (laneKey(laneOfSlot(current!)) === laneKey(to.lane) && current!.startAt.getTime() === at(to.startAt).getTime() && current!.endAt.getTime() === at(to.endAt).getTime()) continue
         const { count } = await tx.scheduleSlot.updateMany({ where: { id: current!.id, version: current!.version, pinned: false }, data: { ...laneColumns(to.lane), startAt: at(to.startAt), endAt: at(to.endAt), minutes, overloadReason: kept, version: current!.version + 1, updatedAt: now, updatedById: context.actorId } })
-        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'A bar moved meanwhile: reload the what-if.')
+        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('A bar moved meanwhile: reload the what-if.', 'Nel frattempo una barra si è spostata: ricarica la simulazione.'))
         changes.push({ kind: 'MOVE', slotId: current!.id, workOrderId: current!.workOrderId, operationId: current!.workOrderOperationId, from: { lane: laneOfSlot(current!), startAt: current!.startAt, endAt: current!.endAt }, to: { lane: to.lane, startAt: at(to.startAt), endAt: at(to.endAt) }, reason: kept, whatIfScenarioId: row.id })
       } else {
         await tx.scheduleSlot.create({

@@ -123,15 +123,15 @@ describe('custom roles', () => {
   it('checks the content and the key', () => {
     // B-CP-011 (Owner O6): a role that sees prices asks for two-factor.
     expect(roleProblems({ name: 'Night lead', requireMfa: true, permissions: ['users.view'], grains: ['price'] })).toEqual([])
-    expect(roleProblems({ name: 'Night lead', requireMfa: false, permissions: ['users.view'], grains: ['price'] })).toEqual([{ path: 'requireMfa', message: 'A role that sees price requires two-factor.' }])
+    expect(roleProblems({ name: 'Night lead', requireMfa: false, permissions: ['users.view'], grains: ['price'] })).toEqual([{ path: 'requireMfa', message: 'A role that sees price requires two-factor.', words: { en: 'A role that sees price requires two-factor.', it: 'Un ruolo che vede prezzi, costi o margini chiede il doppio fattore.' } }])
     expect(roleProblems({ name: 'Night lead', requireMfa: false, permissions: ['users.view'], grains: ['wages'] })).toEqual([])
-    expect(roleProblems({ name: 'Desk', requireMfa: false, permissions: ['users.view'], grains: ['price', 'cost', 'margin'] })).toEqual([{ path: 'requireMfa', message: 'A role that sees price, cost and margin requires two-factor.' }])
+    expect(roleProblems({ name: 'Desk', requireMfa: false, permissions: ['users.view'], grains: ['price', 'cost', 'margin'] })).toEqual([{ path: 'requireMfa', message: 'A role that sees price, cost and margin requires two-factor.', words: { en: 'A role that sees price, cost and margin requires two-factor.', it: 'Un ruolo che vede prezzi, costi o margini chiede il doppio fattore.' } }])
     expect(roleProblems({ name: '', requireMfa: false, permissions: ['quotes.export', 'money.price'], grains: ['salary' as never, 'cost'] })).toEqual([
-      { path: 'name', message: 'Expected 1 to 100 characters.' },
-      { path: 'permissions/0', message: 'Not a permission of the factory.' },
-      { path: 'permissions/1', message: 'A money grain: list it in grains.' },
-      { path: 'grains/0', message: 'salary is not a money grain (price, cost, margin, wages, pay).' },
-      { path: 'requireMfa', message: 'A role that sees cost requires two-factor.' },
+      { path: 'name', message: 'Expected 1 to 100 characters.', words: { en: 'Expected 1 to 100 characters.', it: 'Da 1 a 100 caratteri.' } },
+      { path: 'permissions/0', message: 'Not a permission of the factory.', words: { en: 'Not a permission of the factory.', it: 'Questo permesso non c’è.' } },
+      { path: 'permissions/1', message: 'A money grain: list it in grains.', words: { en: 'A money grain: list it in grains.', it: 'Questo è un permesso sugli importi: sceglilo tra gli importi.' } },
+      { path: 'grains/0', message: 'salary is not a money grain (price, cost, margin, wages, pay).', words: { en: 'salary is not a money grain (price, cost, margin, wages, pay).', it: 'Questo tipo di importo non c’è: sceglilo dall’elenco.' } },
+      { path: 'requireMfa', message: 'A role that sees cost requires two-factor.', words: { en: 'A role that sees cost requires two-factor.', it: 'Un ruolo che vede prezzi, costi o margini chiede il doppio fattore.' } },
     ])
     expect(customKeyProblems('night_lead')).toEqual([])
     expect(customKeyProblems('Night lead')).toHaveLength(1)
@@ -141,8 +141,8 @@ describe('custom roles', () => {
     expect(roleProblems({ name: 'Link sender', requireMfa: false, permissions: ['links.view', 'links.manage'], grains: [] })).toEqual([])
     // B-CP-011: requireMfa true, so only the link permissions are refused (a price role asks for two-factor).
     expect(roleProblems({ name: 'Customer', requireMfa: true, permissions: ['links.open', 'links.view', 'links.accept'], grains: ['price'] })).toEqual([
-      { path: 'permissions/0', message: 'Held only by a one-off link session, from its purpose; a role cannot give it.' },
-      { path: 'permissions/2', message: 'Held only by a one-off link session, from its purpose; a role cannot give it.' },
+      { path: 'permissions/0', message: 'Held only by a one-off link session, from its purpose; a role cannot give it.', words: { en: 'Held only by a one-off link session, from its purpose; a role cannot give it.', it: 'Questo permesso è solo dei link usati una volta: un ruolo non lo può dare.' } },
+      { path: 'permissions/2', message: 'Held only by a one-off link session, from its purpose; a role cannot give it.', words: { en: 'Held only by a one-off link session, from its purpose; a role cannot give it.', it: 'Questo permesso è solo dei link usati una volta: un ruolo non lo può dare.' } },
     ])
   })
 
@@ -267,7 +267,7 @@ describe('B-CP-011: only the Owner gives a role that sees prices (Owner O3)', ()
     // A role without the price grain (Buyer's cost, a no-money role) is given as before.
     expect(priceGiverProblems(['cost'], false, 'roleId')).toEqual([])
     expect(priceGiverProblems([], false, 'roleId')).toEqual([])
-    expect(ONLY_OWNER_GIVES_PRICES).toEqual({ code: 'onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.' })
+    expect(ONLY_OWNER_GIVES_PRICES).toEqual({ code: 'onlyOwnerGivesPrices', message: 'Only the Owner gives a role that sees prices.', words: { en: 'Only the Owner gives a role that sees prices.', it: 'Solo il titolare dà un ruolo che vede i prezzi.' } })
   })
 
   it('Finance is a price role, Sales and the Administrator are not', () => {

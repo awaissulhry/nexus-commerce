@@ -43,7 +43,7 @@ describe('planned against actual, against the tolerance (MES-012)', () => {
   it('asks a reason exactly when beyond; OTHER needs words; within it takes none', () => {
     const beyond = beyondOf(figures({ actualQuantity: 9, scrapQuantity: 1 }), '5')
     expect(beyondWords(beyond, '5')).toBe('Beyond the 5 % tolerance (garments made and scrap): give a reason.')
-    expect(reasonRefusal(beyond, undefined, undefined, '5')).toEqual({ code: 'REASON_NEEDED', message: 'Beyond the 5 % tolerance (garments made and scrap): give a reason.' })
+    expect(reasonRefusal(beyond, undefined, undefined, '5')).toEqual({ code: 'REASON_NEEDED', message: 'Beyond the 5 % tolerance (garments made and scrap): give a reason.', words: { en: 'Beyond the 5 % tolerance (garments made and scrap): give a reason.', it: 'Oltre la tolleranza del 5 % (capi fatti e scarto): scrivi un motivo.' } })
     expect(reasonRefusal(beyond, 'OTHER', ' ', '5')).toMatchObject({ code: 'NOTE_NEEDED' })
     expect(reasonRefusal(beyond, 'OTHER', 'A size was cut twice', '5')).toBeNull()
     expect(reasonRefusal(beyond, 'SHORT_PRODUCED', undefined, '5')).toBeNull()

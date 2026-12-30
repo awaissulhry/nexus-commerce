@@ -57,7 +57,7 @@ export async function officeLine(caller: CommandCaller, lineId: string, permissi
     const site = line ? (await sitesById(db, [line.siteId])).get(line.siteId) : undefined
     return line && site ? { line, site } : null
   })
-  if (!found || !reaches(context, permission, { companyId: found.site.companyId, siteId: found.site.id })) throw new NotFoundError('Line not found.')
+  if (!found || !reaches(context, permission, { companyId: found.site.companyId, siteId: found.site.id })) throw new NotFoundError('Production line not found.')
   assertEveryCustomer(context, { companyId: found.site.companyId, siteId: found.site.id }) // B-PR-07
   return found
 }

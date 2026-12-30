@@ -72,10 +72,10 @@ export interface AckBody {
 /** The version in force and the fingerprint of the language shown, or a 409 that says what to do. */
 async function checkShown(db: Pick<CommandTx, 'privacyNotice' | 'privacyNoticeText'>, companyId: string, kind: NoticeKind, body: AckBody): Promise<InForce> {
   const inForce = await noticeInForce(db, companyId, kind)
-  if (!inForce) throw new ConflictError('No notice is in force to acknowledge.')
-  if (inForce.id !== body.noticeId) throw new ConflictError(`A newer version (${inForce.label}) is in force: read it first.`)
+  if (!inForce) throw new ConflictError('No notice is in force to acknowledge.', 'Non c’è un’informativa in vigore da confermare.')
+  if (inForce.id !== body.noticeId) throw new ConflictError(`A newer version (${inForce.label}) is in force: read it first.`, `È in vigore una versione più nuova (${inForce.label}): prima leggila.`)
   const text = await db.privacyNoticeText.findFirst({ where: { noticeId: inForce.id, locale: body.locale }, select: { sha256: true } })
-  if (!text || text.sha256 !== body.sha256) throw new ConflictError(`The text shown is not version ${inForce.label} in that language: reload it and read it again.`)
+  if (!text || text.sha256 !== body.sha256) throw new ConflictError(`The text shown is not version ${inForce.label} in that language: reload it and read it again.`, `Il testo mostrato non è la versione ${inForce.label} in quella lingua: ricaricalo e leggilo di nuovo.`)
   return inForce
 }
 
@@ -139,7 +139,7 @@ export async function staffNotice(request: FastifyRequest, query: { locale?: str
 export async function acknowledgeStaffNotice(request: FastifyRequest, body: Omit<AckBody, 'deviceTime'>, idempotencyKey?: string) {
   const context: OfficeContext = officeOf(request)
   const companyId = context.companyId
-  if (!companyId) throw new ConflictError('Pick the company you work in first.')
+  if (!companyId) throw new ConflictError('Pick the company you work in first.', 'Prima scegli la società in cui lavori.')
   const sessionId = sessionIdOf(request)
   const { result } = await command(request, { name: 'privacy.acknowledgeStaffNotice', idempotencyKey, input: body }, async (tools) => {
     const inForce = await checkShown(tools.tx, companyId, 'OFFICE_STAFF', { ...body })

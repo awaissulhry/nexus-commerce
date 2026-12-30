@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -142,13 +142,13 @@ export async function allocate(caller: CommandCaller, workOrderId: string, body:
     const plan = await lockedWorkingPlan(tx, target.site, context.tenantId, { actorId: context.actorId, now, bump: true })
     const row = await tx.workOrder.findUniqueOrThrow({ where: { id: target.id }, select: { version: true, status: true, number: true, lineId: true } })
     if (row.version !== body.version) throw new StaleVersionError('WorkOrder', target.id, row.version, body.version)
-    if (LOCKED.has(row.status)) throw new ScheduleRefusal('WORK_ORDER_LOCKED', `${row.number} is ${row.status.toLowerCase()}: its allocation is kept as it was.`)
+    if (LOCKED.has(row.status)) throw new ScheduleRefusal('WORK_ORDER_LOCKED', said(`${row.number} is ${row.status.toLowerCase()}: its allocation is kept as it was.`, `${row.number} non è più aperto: la sua divisione resta com’era.`))
     const { count } = await tx.workOrder.updateMany({ where: { id: target.id, version: row.version }, data: { version: row.version + 1 } })
     if (count !== 1) throw new StaleVersionError('WorkOrder', target.id, row.version + 1, body.version)
     const today = businessDate(now, target.site.timezone)
     const world = await scheduleWorld(tx, target.site, { from: today, to: plusDays(today, 1) }, now)
     const workOrder = world.workOrders.find((candidate) => candidate.id === target.id)
-    if (!workOrder) throw new ScheduleRefusal('NOT_OPEN', `${row.number} is not open: it is not allocated.`)
+    if (!workOrder) throw new ScheduleRefusal('NOT_OPEN', said(`${row.number} is not open: it is not allocated.`, `${row.number} non è aperto: non si divide.`))
     const problems = allocationProblems({ lineId: body.lineId, parts: body.parts }, workOrder.garments)
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     // B-W2b-GB29 (G221, B-W2b-263's gap): a line given or changed, or a part placed or resized, is held while a gate of its
@@ -211,7 +211,7 @@ export async function allocate(caller: CommandCaller, workOrderId: string, body:
         }
       }
     }
-    if (audits.length === 0 && body.lineId === row.lineId) throw new ScheduleRefusal('ALREADY_ALLOCATED', `${row.number} is already allocated so.`)
+    if (audits.length === 0 && body.lineId === row.lineId) throw new ScheduleRefusal('ALREADY_ALLOCATED', said(`${row.number} is already allocated so.`, `${row.number} è già diviso così.`))
     await logChanges(tx, target.site, plan.id, logged, context.actorId, now) // B-W2b-329
     tools.audit({
       action: 'planning.schedule.allocate',

@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { itemPlanningProblems, mergeItemPlanning, type ItemPlanningValues } from '@nexus/factory-domain/planning/settings/items'
 // B-W2b-GB29 (G220): the seven planning rules per item (B-W2b-318) in the bulk write too.
@@ -35,29 +35,29 @@ import { auditValuesOf, defaultEfficiencyOf, itemParametersViewOf, itemPlanningV
 const at = (prefix: string, issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `${prefix}/${issue.path.replace(/^body\//, '')}`, message: issue.message }))
 
 function refuseAll(problems: readonly Issue[], what: string): void {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `${what}: ${problems.length} problems; nothing was saved.`, problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `${what}: ${problems.length} problems; nothing was saved.`, problems, problems.length === 1 ? undefined : `Ci sono ${problems.length} problemi: non è stato salvato niente.`)
 }
 
 /** POST /planning/item-parameters/bulk. */
 export async function bulkItemParameters(caller: CommandCaller, body: BulkItemParametersBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const site = await siteFor(caller, body.siteId, PLANNING_ITEMS_MANAGE)
-  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.')
+  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.', 'Questo stabilimento è archiviato: la sua pianificazione non cambia.')
   const changes = body.changes ?? []
   const removals = body.remove ?? []
-  if (changes.length + removals.length === 0) throw new ValidationError('Send at least one change or removal.', [{ path: 'body/changes', message: 'Nothing to save.' }])
-  if (changes.length + removals.length > 200) throw new ValidationError('At most 200 rows at once.', [{ path: 'body/changes', message: 'Send at most 200 changes and removals together.' }])
+  if (changes.length + removals.length === 0) throw new ValidationError('Send at least one change or removal.', [{ path: 'body/changes', ...inWords('Nothing to save.', 'Non c’è niente da salvare.') }], 'Cambia o togli almeno una riga.')
+  if (changes.length + removals.length > 200) throw new ValidationError('At most 200 rows at once.', [{ path: 'body/changes', ...inWords('Send at most 200 changes and removals together.', 'Cambia e togli al massimo 200 righe insieme.') }], 'Al massimo 200 righe insieme.')
   // The shape of each change, before anything is read.
   const shape: Issue[] = []
   changes.forEach((change, index) => {
     const existing = change.itemPlanningId !== undefined
-    if (existing && (change.version === undefined || change.itemId !== undefined || change.itemColourId !== undefined)) shape.push({ path: `body/changes/${index}`, message: 'A change of a row names the row and its version, not the item.' })
-    if (!existing && (change.itemId === undefined || change.version !== undefined)) shape.push({ path: `body/changes/${index}`, message: 'A new row names the item (and its colour), without a version.' })
+    if (existing && (change.version === undefined || change.itemId !== undefined || change.itemColourId !== undefined)) shape.push({ path: `body/changes/${index}`, ...inWords('A change of a row names the row and its version, not the item.', 'Una modifica dice la riga, non l’articolo: ricarica la pagina.') })
+    if (!existing && (change.itemId === undefined || change.version !== undefined)) shape.push({ path: `body/changes/${index}`, ...inWords('A new row names the item (and its colour), without a version.', 'Una riga nuova dice l’articolo (e il suo colore): ricarica la pagina.') })
   })
   const named = [...changes.flatMap((change) => (change.itemPlanningId ? [change.itemPlanningId] : [])), ...removals.map((row) => row.itemPlanningId)]
-  if (new Set(named).size !== named.length) shape.push({ path: 'body', message: 'A row is named twice: change or remove each row once.' })
+  if (new Set(named).size !== named.length) shape.push({ path: 'body', ...inWords('A row is named twice: change or remove each row once.', 'Una riga c’è due volte: cambiala o toglila una volta sola.') })
   const fresh = changes.flatMap((change) => (change.itemPlanningId === undefined && change.itemId ? [`${change.itemId}|${change.itemColourId ?? '*'}`] : []))
-  if (new Set(fresh).size !== fresh.length) shape.push({ path: 'body/changes', message: 'Two new rows name the same item and colour.' })
+  if (new Set(fresh).size !== fresh.length) shape.push({ path: 'body/changes', ...inWords('Two new rows name the same item and colour.', 'Due righe nuove hanno lo stesso articolo e colore.') })
   refuseAll(shape, 'The bulk change is not valid')
 
   const { result, replayed } = await command(caller, { name: 'planning.bulkItemParameters', idempotencyKey, input: body }, async (tools) => {
@@ -72,7 +72,7 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
         const row = await readItemPlanning(tx, change.itemPlanningId)
         const item = row ? await readItem(tx, row.itemId, actorOf(context)) : null
         if (!row || !item || row.siteId !== site.id) {
-          problems.push({ path: `${prefix}/itemPlanningId`, message: 'No such item parameters at this site.' })
+          problems.push({ path: `${prefix}/itemPlanningId`, ...inWords('No such item parameters at this site.', 'In questo stabilimento questi parametri articolo non ci sono.') })
           continue
         }
         if (row.version !== change.version) throw new StaleVersionError('ItemPlanning', row.id, row.version, change.version!)
@@ -91,20 +91,20 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
       const itemColourId = change.itemColourId ?? null
       const item = await readItem(tx, change.itemId!, actorOf(context))
       if (!item || (item.companyId !== null && item.companyId !== site.companyId)) {
-        problems.push({ path: `${prefix}/itemId`, message: 'No such item for this site: choose an item of the site’s company.' })
+        problems.push({ path: `${prefix}/itemId`, ...inWords('No such item for this site: choose an item of the site’s company.', 'Questo articolo non è di questo stabilimento: scegline uno della sua società.') })
         continue
       }
       if (item.status !== 'ACTIVE') {
-        problems.push({ path: `${prefix}/itemId`, message: `${item.code} is archived: archived items are not planned.` })
+        problems.push({ path: `${prefix}/itemId`, ...inWords(`${item.code} is archived: archived items are not planned.`, `${item.code} è archiviato: un articolo archiviato non si pianifica.`) })
         continue
       }
       if (itemColourId !== null && !item.colours.some((colour) => colour.id === itemColourId)) {
-        problems.push({ path: `${prefix}/itemColourId`, message: `No such colour of ${item.code}: choose one of its active colours, or none for every colour.` })
+        problems.push({ path: `${prefix}/itemColourId`, ...inWords(`No such colour of ${item.code}: choose one of its active colours, or none for every colour.`, `${item.code} non ha questo colore: scegli uno dei suoi colori attivi, o nessuno per tutti.`) })
         continue
       }
       await lockKey(tx, context.tenantId, site, item.id, itemColourId)
       const taken = await tx.itemPlanning.findFirst({ where: { siteId: site.id, itemId: item.id, itemColourId }, select: { id: true } })
-      if (taken) throw new ConflictError(`Row ${index + 1}: this site already plans ${item.code}${itemColourId ? ' in this colour' : ' (every colour)'} with item parameters ${taken.id}; change those instead.`)
+      if (taken) throw new ConflictError(`Row ${index + 1}: this site already plans ${item.code}${itemColourId ? ' in this colour' : ' (every colour)'} with item parameters ${taken.id}; change those instead.`, itemColourId ? `Riga ${index + 1}: questo stabilimento ha già i parametri di ${item.code} in questo colore: cambia quelli.` : `Riga ${index + 1}: questo stabilimento ha già i parametri di ${item.code} (tutti i colori): cambia quelli.`)
       const next = mergeItemPlanning(null, patch)
       const valueProblems = itemPlanningProblems(next.values)
       const facts = valueProblems.length === 0 ? await factProblems(tx, site, item, itemColourId, next.values, null) : []
@@ -118,7 +118,7 @@ export async function bulkItemParameters(caller: CommandCaller, body: BulkItemPa
     for (const [index, removal] of removals.entries()) {
       const row = await readItemPlanning(tx, removal.itemPlanningId)
       if (!row || row.siteId !== site.id || !(await readItem(tx, row.itemId, actorOf(context)))) {
-        problems.push({ path: `body/remove/${index}/itemPlanningId`, message: 'No such item parameters at this site.' })
+        problems.push({ path: `body/remove/${index}/itemPlanningId`, ...inWords('No such item parameters at this site.', 'In questo stabilimento questi parametri articolo non ci sono.') })
         continue
       }
       if (row.version !== removal.version) throw new StaleVersionError('ItemPlanning', row.id, row.version, removal.version)
@@ -172,10 +172,10 @@ export async function bulkLanes(caller: CommandCaller, body: BulkLanesBody, idem
   const context = officeContextOf(caller)
   const site = await siteFor(caller, body.siteId, PLANNING_SETTINGS_MANAGE)
   const keys = body.lanes.map((lane) => `${lane.kind}:${lane.id}`)
-  if (new Set(keys).size !== keys.length) throw new ValidationError('A lane is named twice.', [{ path: 'body/lanes', message: 'Name each lane once.' }])
+  if (new Set(keys).size !== keys.length) throw new ValidationError('A lane is named twice.', [{ path: 'body/lanes', ...inWords('Name each lane once.', 'Ogni corsia una volta sola.') }], 'Una corsia c’è due volte.')
   const shape: Issue[] = []
   body.lanes.forEach((lane, index) => {
-    if (lane.plannedEfficiencyPct !== undefined && efficiencyPctOf(lane.plannedEfficiencyPct) === null) shape.push({ path: `body/lanes/${index}/plannedEfficiencyPct`, message: 'Give a percent above 0 and at most 200, with at most two decimals (85 or 92.5).' })
+    if (lane.plannedEfficiencyPct !== undefined && efficiencyPctOf(lane.plannedEfficiencyPct) === null) shape.push({ path: `body/lanes/${index}/plannedEfficiencyPct`, ...inWords('Give a percent above 0 and at most 200, with at most two decimals (85 or 92.5).', 'Scrivi una percentuale sopra 0 e al massimo 200, con al massimo due decimali (85 o 92.5).') })
   })
   refuseAll(shape, 'The lanes cannot be saved this way')
   const { result, replayed } = await command(caller, { name: 'planning.bulkLanes', idempotencyKey, input: body }, async (tools) => {
@@ -187,10 +187,10 @@ export async function bulkLanes(caller: CommandCaller, body: BulkLanesBody, idem
     for (const [index, asked] of body.lanes.entries()) {
       const lane = (asked.kind === 'LINE' ? lines : workCentres).find((candidate) => candidate.id === asked.id)
       if (!lane) {
-        problems.push({ path: `body/lanes/${index}/id`, message: `No active ${asked.kind === 'LINE' ? 'line' : 'work centre'} of this site.` })
+        problems.push({ path: `body/lanes/${index}/id`, ...inWords(`No active ${asked.kind === 'LINE' ? 'line' : 'work centre'} of this site.`, asked.kind === 'LINE' ? 'Questa linea non è attiva in questo stabilimento.' : 'Questo centro di lavoro non è attivo in questo stabilimento.') })
         continue
       }
-      if (!lane.row && asked.version !== undefined) problems.push({ path: `body/lanes/${index}/version`, message: `${lane.code} has no capacity of its own yet: save it without a version.` })
+      if (!lane.row && asked.version !== undefined) problems.push({ path: `body/lanes/${index}/version`, ...inWords(`${lane.code} has no capacity of its own yet: save it without a version.`, `${lane.code} non ha ancora una capacità sua: ricarica la pagina e salvala.`) })
       if (lane.row && asked.version !== undefined && lane.row.version !== asked.version) throw new StaleVersionError(asked.kind === 'LINE' ? 'LineCapacity' : 'WorkCentreCapacity', lane.id, lane.row.version, asked.version)
       found.push({ index, lane })
     }
@@ -218,7 +218,7 @@ export async function bulkLanes(caller: CommandCaller, body: BulkLanesBody, idem
         } else {
           const base = { id: lane.id, companyId: lane.companyId, siteId: lane.siteId, ...data, createdById: context.actorId }
           const { count } = lane.kind === 'LINE' ? await tx.lineCapacity.createMany({ data: [{ ...base, lineId: lane.id }], skipDuplicates: true }) : await tx.workCentreCapacity.createMany({ data: [{ ...base, workCentreId: lane.id }], skipDuplicates: true })
-          if (count !== 1) throw new ConflictError(`The capacity of ${lane.code} was just saved by someone else; reload it and save again.`)
+          if (count !== 1) throw new ConflictError(`The capacity of ${lane.code} was just saved by someone else; reload it and save again.`, `Qualcun altro ha appena salvato la capacità di ${lane.code}: ricarica la pagina e salva di nuovo.`)
         }
       }
       const saved = (lane.kind === 'LINE' ? (await readLanes(tx, site.id, { kind: 'LINE', id: lane.id })).lines : (await readLanes(tx, site.id, { kind: 'WORK_CENTRE', id: lane.id })).workCentres)[0]!

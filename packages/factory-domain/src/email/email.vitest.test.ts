@@ -63,8 +63,8 @@ describe('addresses and recipients', () => {
     expect(recipients).toEqual({ to: ['ada@example.com'], cc: ['carlo@example.com'], bcc: ['eva@example.com'] })
     expect(recipientProblems(recipients)).toEqual([])
     expect(recipientProblems(normalizeRecipients({ to: [], cc: ['nope'] }))).toEqual([
-      { path: 'body/to', message: 'Name at least one recipient.' },
-      { path: 'body/cc/0', message: 'Not an email address.' },
+      { path: 'body/to', message: 'Name at least one recipient.', words: { en: 'Name at least one recipient.', it: 'Scegli almeno un destinatario.' } },
+      { path: 'body/cc/0', message: 'Not an email address.', words: { en: 'Not an email address.', it: 'Non è un indirizzo e-mail.' } },
     ])
     expect(recipientProblems(normalizeRecipients({ to: Array.from({ length: 51 }, (_, index) => `p${index}@example.com`) }))[0]?.message).toMatch(/at most 50/)
   })
@@ -74,8 +74,8 @@ describe('addresses and recipients', () => {
     expect(suppressedRecipients(recipients, ['gone@example.com'])).toEqual(['gone@example.com'])
     expect(suppressedRecipients(recipients, new Set<string>())).toEqual([])
     expect(suppressionProblems(recipients, new Set(['gone@example.com', 'eva@example.com']))).toEqual([
-      { path: 'body/cc/0', message: expect.stringMatching(/bounced or complained/) },
-      { path: 'body/bcc/0', message: expect.stringMatching(/bounced or complained/) },
+      { path: 'body/cc/0', message: expect.stringMatching(/bounced or complained/), words: { en: 'This address bounced or complained before; no mail goes to it.', it: 'Questo indirizzo prima ha rifiutato le nostre e-mail: non gli mandiamo niente.' } },
+      { path: 'body/bcc/0', message: expect.stringMatching(/bounced or complained/), words: { en: 'This address bounced or complained before; no mail goes to it.', it: 'Questo indirizzo prima ha rifiutato le nostre e-mail: non gli mandiamo niente.' } },
     ])
   })
 
@@ -276,7 +276,7 @@ describe('the MIME message', () => {
 
   it('caps the attachments of one mail at 10 MB together', () => {
     expect(attachmentSizeProblems([MAX_ATTACHMENT_BYTES - 1, 1])).toEqual([])
-    expect(attachmentSizeProblems([MAX_ATTACHMENT_BYTES, 1])).toEqual([{ path: 'body/attachments', message: expect.stringMatching(/hold 10\.1 MB together; a mail carries at most 10 MB/) }])
+    expect(attachmentSizeProblems([MAX_ATTACHMENT_BYTES, 1])).toEqual([{ path: 'body/attachments', message: expect.stringMatching(/hold 10\.1 MB together; a mail carries at most 10 MB/), words: { en: 'The attachments hold 10.1 MB together; a mail carries at most 10 MB. Share the larger files by link instead.', it: 'Gli allegati insieme sono 10.1 MB; una e-mail porta al massimo 10 MB. I file più grandi condividili con un link.' } }])
   })
 
   it('refuses a line break smuggled into a header value', () => {

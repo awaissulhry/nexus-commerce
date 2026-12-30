@@ -3,7 +3,7 @@ import { events as alertEvents } from '@nexus/factory-domain/alerts/events'
 import { KINDS, RULE_KINDS, isRuleKind, readThreshold, thresholdOf, type AlertChannel, type AlertSeverity, type RuleKind, type RuleTrigger } from '@nexus/factory-domain/alerts/kinds'
 import { ALERTS_RULES_MANAGE, ALERTS_VIEW } from '@nexus/factory-domain/alerts/permissions'
 import { cooldownWords, phraseText, alertPhrase, RULE_REFUSALS, ruleSentence, kindLabel, type RuleRefusal } from '@nexus/factory-domain/alerts/rules'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -163,17 +163,17 @@ async function checkFields(tx: CommandTx, kind: RuleKind, next: { companyId: str
   if (!threshold.ok) for (const problem of threshold.problems) issues.push({ path: 'body/threshold', message: problem })
   if (next.siteId !== null && next.companyId === null) throw refused('SITE_NEEDS_COMPANY', 'body/siteId')
   if (!next.channels.includes('IN_APP')) throw refused('NO_BELL', 'body/channels')
-  if (new Set(next.channels).size !== next.channels.length) issues.push({ path: 'body/channels', message: 'Each channel once.' })
-  if (next.companyId !== null && !(await tx.company.findUnique({ where: { id: next.companyId }, select: { id: true } }))) issues.push({ path: 'body/companyId', message: 'No such company.' })
+  if (new Set(next.channels).size !== next.channels.length) issues.push({ path: 'body/channels', ...inWords('Each channel once.', 'Ogni canale una volta sola.') })
+  if (next.companyId !== null && !(await tx.company.findUnique({ where: { id: next.companyId }, select: { id: true } }))) issues.push({ path: 'body/companyId', ...inWords('No such company.', 'Questa azienda non c’è.') })
   if (next.siteId !== null) {
     const site = await tx.site.findUnique({ where: { id: next.siteId }, select: { companyId: true } })
-    if (!site || site.companyId !== next.companyId) issues.push({ path: 'body/siteId', message: 'No such site of this company.' })
+    if (!site || site.companyId !== next.companyId) issues.push({ path: 'body/siteId', ...inWords('No such site of this company.', 'Questo stabilimento non è della società.') })
   }
   if (next.recipientRoleId !== null) {
     const role = await tx.role.findUnique({ where: { id: next.recipientRoleId }, select: { audience: true } })
-    if (!role || role.audience !== 'OFFICE') issues.push({ path: 'body/recipientRoleId', message: 'Choose an office role.' })
+    if (!role || role.audience !== 'OFFICE') issues.push({ path: 'body/recipientRoleId', ...inWords('Choose an office role.', 'Scegli un ruolo d’ufficio.') })
   }
-  if (issues.length > 0) throw new ValidationError('The rule is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The rule is not valid.', issues, 'La regola non va bene.')
   return (threshold as { threshold: Record<string, number | boolean> }).threshold
 }
 
@@ -186,7 +186,7 @@ export async function createRule(caller: CommandCaller, body: RuleFields & { rea
   const context = officeOf(caller)
   const actor = actorOf(context)
   const place = { companyId: body.companyId ?? null, siteId: body.siteId ?? null }
-  if (!mayManage(actor, place)) throw new ForbiddenError('You may not keep the rules of this place.')
+  if (!mayManage(actor, place)) throw new ForbiddenError('You may not keep the rules of this place.', 'Non puoi gestire le regole di questo posto.')
   const { result } = await command(caller, { name: 'alerts.createRule', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const spec = KINDS[body.ruleKind]
@@ -230,7 +230,7 @@ export async function updateRule(caller: CommandCaller, id: string, body: RuleFi
     const { tx, now } = tools
     await tx.$queryRaw`SELECT id FROM "AlertRule" WHERE id = ${id}::uuid FOR UPDATE`
     const row = await readRule(tx, actor, id)
-    if (!mayManage(actor, row)) throw new ForbiddenError('You may see this rule but not change it.')
+    if (!mayManage(actor, row)) throw new ForbiddenError('You may see this rule but not change it.', 'Puoi vedere questa regola, non cambiarla.')
     if (row.version !== body.version) throw new StaleVersionError('AlertRule', id, row.version, body.version)
     const kind = row.ruleKind as RuleKind
     const next = {
@@ -240,7 +240,7 @@ export async function updateRule(caller: CommandCaller, id: string, body: RuleFi
       channels: body.channels ?? (row.channels as AlertChannel[]),
       threshold: body.threshold === undefined ? row.threshold : { ...thresholdOf(kind, row.threshold), ...body.threshold },
     }
-    if (!mayManage(actor, next)) throw new ForbiddenError('You may not keep the rules of that place.')
+    if (!mayManage(actor, next)) throw new ForbiddenError('You may not keep the rules of that place.', 'Non puoi gestire le regole di quel posto.')
     const threshold = await checkFields(tx, kind, next)
     const data: Prisma.AlertRuleUncheckedUpdateManyInput = {}
     const fields: string[] = []
@@ -258,7 +258,7 @@ export async function updateRule(caller: CommandCaller, id: string, body: RuleFi
     set('channels', [...next.channels], JSON.stringify([...next.channels].sort()) !== JSON.stringify([...row.channels].sort()))
     set('cooldownMinutes', body.cooldownMinutes, body.cooldownMinutes !== undefined && body.cooldownMinutes !== row.cooldownMinutes)
     set('enabled', body.enabled, body.enabled !== undefined && body.enabled !== row.enabled)
-    if (fields.length === 0) throw new DomainError('conflict', 'Nothing to change: the rule is like that already.', [{ path: 'rule/UNCHANGED', message: 'Nothing to change.' }])
+    if (fields.length === 0) throw new DomainError('conflict', 'Nothing to change: the rule is like that already.', [{ path: 'rule/UNCHANGED', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], { en: 'Nothing to change: the rule is like that already.', it: 'Non c’è niente da cambiare: la regola è già così.' })
     const { count } = await tx.alertRule.updateMany({ where: { id, version: row.version }, data: { ...(data as Prisma.AlertRuleUpdateManyMutationInput), version: row.version + 1, updatedAt: now } })
     if (count === 0) throw new StaleVersionError('AlertRule', id, row.version + 1, row.version)
     const updated = await tx.alertRule.findUniqueOrThrow({ where: { id }, select: RULE_COLUMNS })
@@ -293,7 +293,7 @@ export async function testRule(caller: CommandCaller, id: string, body: { readon
     const kind = rule.ruleKind as RuleKind
     const threshold = body.threshold === undefined ? rule.threshold : { ...thresholdOf(kind, rule.threshold), ...body.threshold }
     const read = readThreshold(kind, threshold)
-    if (!read.ok) throw new ValidationError('The numbers are not valid.', read.problems.map((message) => ({ path: 'body/threshold', message })))
+    if (!read.ok) throw new ValidationError('The numbers are not valid.', read.problems.map((message) => ({ path: 'body/threshold', message })), 'I numeri non vanno bene.')
     const tried = { threshold: read.threshold, companyId: body.companyId === undefined ? rule.companyId : body.companyId, siteId: body.siteId === undefined ? rule.siteId : body.siteId }
     const tx = db as CommandTx
     let found: { recordType: string; recordId: string; label: string; scope: { companyId: string | null; siteId: string | null; partyId: string | null }; facts: unknown }[]

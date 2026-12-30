@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
-import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRIVACY_REQUESTS_MANAGE } from '@nexus/factory-domain/privacy/retention/permissions'
 import { PACKAGE_KEEP_DAYS, REQUEST_HELD_WORDS, type DataSubjectKind } from '@nexus/factory-domain/privacy/retention/requests'
@@ -99,7 +99,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
     const now = files.clock.now()
     const collected = await caller.withClient(async (db) => {
       const person = await personFacts(db, request.personKind as DataSubjectKind, request.personRecordType, request.personRecordId)
-      if (!person) throw new Refused("The person's record is no longer there: nothing to collect.")
+      if (!person) throw new Refused(said("The person's record is no longer there: nothing to collect.", 'La scheda della persona non c’è più: non c’è niente da raccogliere.'))
       const sections: Section[] = []
       const records: Array<{ recordType: string; recordId: string }> = []
       for (const source of sourcesFor(person.kind)) {
@@ -115,7 +115,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
       })
       return { person, sections, stored }
     })
-    if (collected.stored.length > PACKAGE_LIMITS.files) throw new Refused(`More than ${PACKAGE_LIMITS.files} files are about this person: the package holds at most ${PACKAGE_LIMITS.files}. Hand the rest over from their records.`)
+    if (collected.stored.length > PACKAGE_LIMITS.files) throw new Refused(said(`More than ${PACKAGE_LIMITS.files} files are about this person: the package holds at most ${PACKAGE_LIMITS.files}. Hand the rest over from their records.`, `Più di ${PACKAGE_LIMITS.files} file parlano di questa persona, il massimo di un pacchetto. Dai il resto dalle loro schede.`))
 
     const entries: ZipEntry[] = []
     let total = 0
@@ -128,7 +128,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
     const missing: Array<{ name: string; recordType: string; recordId: string }> = []
     let added = 0
     for (const file of collected.stored) {
-      if (total + file.sizeBytes > PACKAGE_LIMITS.zipBytes) throw new Refused(`The person's records and files together are larger than ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB, the most one package holds: hand the largest files over from their records.`)
+      if (total + file.sizeBytes > PACKAGE_LIMITS.zipBytes) throw new Refused(said(`The person's records and files together are larger than ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB, the most one package holds: hand the largest files over from their records.`, `Le schede e i file di questa persona insieme superano ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB, il massimo di un pacchetto: dai i file più grandi dalle loro schede.`))
       const bytes = await storeCall(() => files.storage.read(caller, file.storeAccountId, file.storageKey, file.sizeBytes))
       if (!bytes || sha(bytes) !== file.sha256) {
         missing.push({ name: file.originalName, recordType: file.recordType, recordId: file.recordId })
@@ -143,7 +143,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
     const all: ZipEntry[] = [{ path: 'README.txt', bytes: text }, { path: 'data.json', bytes: data }, ...entries]
     const sums = all.map((entry) => `${sha(entry.bytes)}  ${entry.path}`).join('\n')
     const zip = writeZip([...all, { path: 'SHA256SUMS.txt', bytes: Buffer.from(`${sums}\n`, 'utf8') }], now)
-    if (zip.length > PACKAGE_LIMITS.zipBytes) throw new Refused(`The package would be larger than ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB: hand the largest files over from their records.`)
+    if (zip.length > PACKAGE_LIMITS.zipBytes) throw new Refused(said(`The package would be larger than ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB: hand the largest files over from their records.`, `Il pacchetto supererebbe ${PACKAGE_LIMITS.zipBytes / 1024 / 1024} MiB: dai i file più grandi dalle loro schede.`))
     const day = businessDate(now)
     const prepared = await putGeneratedFile(files, caller, { companyId: request.companyId, recordType: 'DataRequest', recordId: request.id, kind: 'DOCUMENT', originalName: `personal-data-${day}.zip`, contentType: 'application/zip', body: zip, visibility: ['OFFICE'] })
 
@@ -165,7 +165,7 @@ export async function collectPackage(caller: CommandCaller, requestId: string, w
   } catch (error) {
     if (error instanceof InvalidStateError) return 'settled'
     if (error instanceof Refused) return failPackage(caller, requestId, error.message, work.causationId)
-    if (work.lastAttempt) return failPackage(caller, requestId, 'The collection stopped before it ended: collect the package again.', work.causationId)
+    if (work.lastAttempt) return failPackage(caller, requestId, said('The collection stopped before it ended: collect the package again.', 'La raccolta si è fermata prima della fine: raccogli di nuovo il pacchetto.'), work.causationId)
     throw error
   }
 }

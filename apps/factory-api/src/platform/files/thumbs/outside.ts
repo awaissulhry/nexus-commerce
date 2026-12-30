@@ -22,13 +22,13 @@ export async function keyShownTo(
   if ((context.audience !== 'partner' && context.audience !== 'link') || !isPicture(row.contentType)) return row.storageKey
   if (row.thumbnailKey) return row.thumbnailKey
   if (!isStrippable(row.contentType)) {
-    throw new ConflictError('This picture cannot be shown outside the office: its type keeps camera and location data. Ask your contact for a JPEG or a PDF.')
+    throw new ConflictError('This picture cannot be shown outside the office: its type keeps camera and location data. Ask your contact for a JPEG or a PDF.', 'Questa immagine non si può mostrare fuori dall’ufficio: il suo formato tiene i dati della fotocamera e del luogo. Chiedete al vostro contatto un JPEG o un PDF.')
   }
   const made = await makeStrippedCopy(runtime, storeCaller, row.id)
   if (made.key) return made.key
   // B-W2b-F56: the picture's bytes are missing from the store: 404 in words, never "being prepared".
   if (made.outcome === 'missing') throw new MissingFileError()
   throw new ConflictError(
-    made.outcome === 'store_unavailable' ? 'This picture is being prepared to be shown; try again in a minute.' : 'This picture cannot be shown outside the office. Ask your contact for a copy.',
+    made.outcome === 'store_unavailable' ? 'This picture is being prepared to be shown; try again in a minute.' : 'This picture cannot be shown outside the office. Ask your contact for a copy.', made.outcome === 'store_unavailable' ? 'Questa immagine si sta preparando: riprovate tra un minuto.' : 'Questa immagine non si può mostrare fuori dall’ufficio. Chiedete al vostro contatto un JPEG o un PDF.',
   )
 }

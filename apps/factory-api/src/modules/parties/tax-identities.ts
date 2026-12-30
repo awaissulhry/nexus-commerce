@@ -30,7 +30,7 @@ import {
  */
 
 const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-const dayTaken = (day: string) => new ConflictError(`The party has a tax identity from ${day}: correct that one, or give this one another first day.`)
+const dayTaken = (day: string) => new ConflictError(`The party has a tax identity from ${day}: correct that one, or give this one another first day.`, `C’è già un’identità fiscale dal ${day}: correggi quella, o da’ a questa un altro primo giorno.`)
 
 async function writableParty(caller: CommandCaller, partyId: string) {
   const party = await readParty(caller, partyId)
@@ -44,7 +44,7 @@ export async function addTaxIdentity(caller: CommandCaller, partyId: string, bod
   const context = contextOf(caller)
   const party = await writableParty(caller, partyId)
   const outcome = checkTaxIdentity({ ...body, validFrom: body.validFrom ?? today() })
-  if (!outcome.ok) throw new ValidationError('The tax identity is not valid.', prefixed(outcome.issues))
+  if (!outcome.ok) throw new ValidationError('The tax identity is not valid.', prefixed(outcome.issues), 'L’identità fiscale non va bene.')
   const identity = outcome.identity
 
   const { result } = await command(caller, { name: 'parties.addTaxIdentity', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
@@ -75,7 +75,7 @@ export async function updateTaxIdentity(caller: CommandCaller, partyId: string, 
   const { version, ...patch } = body
   const merge = (current: TaxIdentityFields) => checkTaxIdentity({ ...current, ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)) })
   const preview = merge(taxFieldsOf(seen))
-  if (!preview.ok) throw new ValidationError('The tax identity is not valid.', prefixed(preview.issues))
+  if (!preview.ok) throw new ValidationError('The tax identity is not valid.', prefixed(preview.issues), 'L’identità fiscale non va bene.')
   if (changedFields(taxFieldsOf(seen), preview.identity).length === 0) return getParty(caller, partyId)
 
   const { result } = await command(caller, { name: 'parties.updateTaxIdentity', idempotencyKey, input: { partyId, taxIdentityId, ...body } }, async (tools) => {
@@ -85,7 +85,7 @@ export async function updateTaxIdentity(caller: CommandCaller, partyId: string, 
     const row = await tx.partyTaxIdentity.findUniqueOrThrow({ where: { id: taxIdentityId }, select: TAX_COLUMNS })
     const current = taxFieldsOf(row)
     const change = merge(current)
-    if (!change.ok) throw new ValidationError('The tax identity is not valid.', prefixed(change.issues))
+    if (!change.ok) throw new ValidationError('The tax identity is not valid.', prefixed(change.issues), 'L’identità fiscale non va bene.')
     const next = change.identity
     const fields = changedFields(current, next)
     if (fields.includes('validFrom') && (await tx.partyTaxIdentity.findFirst({ where: { partyId, validFrom: dateValue(next.validFrom), id: { not: taxIdentityId } }, select: { id: true } }))) {

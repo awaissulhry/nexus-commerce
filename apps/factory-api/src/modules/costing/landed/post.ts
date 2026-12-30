@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { ACCOUNTANT_WAITS } from '@nexus/factory-domain/costing/ppv/settings'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { command, StaleVersionError, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -32,16 +33,16 @@ export async function postLanded(caller: CommandCaller, allocationId: string, ve
     const { tx, now } = tools
     const allocation = await tx.landedCostAllocation.findUniqueOrThrow({ where: { id: allocationId }, select: { status: true, companyId: true, supplierInvoiceLineId: true, amount: true, version: true } })
     if (allocation.version !== version) throw new StaleVersionError('LandedCostAllocation', allocationId, allocation.version, version)
-    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft is posted.`)
+    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft is posted.`, 'Questo costo accessorio non è più una bozza: si registra solo una bozza.')
     if (!(await actualSettingsOf(tx, allocation.companyId)).postingsOn) throw refused('WAITS_FOR_ACCOUNTANT', ACCOUNTANT_WAITS)
     const locked = await hardLockWords(tx, allocation.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     if (await tx.landedCostAllocation.findFirst({ where: { supplierInvoiceLineId: allocation.supplierInvoiceLineId, status: 'POSTED' }, select: { id: true } })) {
-      throw refused('POSTED_ALREADY', 'This charge is landed already: reverse that landed cost first.')
+      throw refused('POSTED_ALREADY', 'This charge is landed already: reverse that landed cost first.', 'Questo costo è già diviso: prima annulla quella divisione.')
     }
     const shares = await tx.landedCostShare.findMany({ where: { allocationId }, select: { lotId: true, amount: true } })
-    if (shares.length === 0) throw refused('NO_LOTS', 'This landed cost lands on no lot yet: change it to name the receipts.')
-    if (tools.context.audience !== 'office') throw refused('NOT_DRAFT', 'A landed cost is posted by a person.')
+    if (shares.length === 0) throw refused('NO_LOTS', 'This landed cost lands on no lot yet: change it to name the receipts.', 'Questo costo accessorio non ha ancora un lotto: scegli i suoi ricevimenti.')
+    if (tools.context.audience !== 'office') throw refused('NOT_DRAFT', 'A landed cost is posted by a person.', 'Un costo accessorio lo registra una persona.')
     try {
       await moveAt(tx, allocationId, version, { status: 'POSTED', postedAt: now, postedById: tools.context.actorId, updatedAt: now })
     } catch (error) {
@@ -61,8 +62,8 @@ export async function reverseLanded(caller: CommandCaller, allocationId: string,
     const { tx, now } = tools
     const allocation = await tx.landedCostAllocation.findUniqueOrThrow({ where: { id: allocationId }, select: { status: true, companyId: true, supplierInvoiceLineId: true, version: true } })
     if (allocation.version !== version) throw new StaleVersionError('LandedCostAllocation', allocationId, allocation.version, version)
-    if (allocation.status !== 'POSTED') throw refused('NOT_POSTED', allocation.status === 'DRAFT' ? 'This landed cost is a draft: remove it instead.' : 'This landed cost is reversed already: a landed cost is reversed once.')
-    if (tools.context.audience !== 'office') throw refused('NOT_POSTED', 'A landed cost is reversed by a person.')
+    if (allocation.status !== 'POSTED') throw refused('NOT_POSTED', allocation.status === 'DRAFT' ? said('This landed cost is a draft: remove it instead.', 'Questa divisione è una bozza: toglila.') : said('This landed cost is reversed already: a landed cost is reversed once.', 'Questa divisione è già stata annullata: si annulla una volta sola.'))
+    if (tools.context.audience !== 'office') throw refused('NOT_POSTED', 'A landed cost is reversed by a person.', 'Un costo accessorio lo annulla una persona.')
     const lots = (await tx.landedCostShare.findMany({ where: { allocationId }, select: { lotId: true } })).map((row) => row.lotId)
     try {
       await moveAt(tx, allocationId, version, { status: 'REVERSED', reversedAt: now, reversedById: tools.context.actorId, reverseReason: reason, updatedAt: now })

@@ -53,7 +53,7 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     // One at a time per version: the deposit (and the order) are made once.
     await tx.$queryRaw`SELECT id FROM "QuoteVersion" WHERE id = ${ids.versionId}::uuid FOR UPDATE`
     const version = await tx.quoteVersion.findUnique({ where: { id: ids.versionId }, select: VERSION_FACTS })
-    if (!version || version.quoteId !== ids.quoteId) throw new DomainError('not_found', 'Quote version not found.', undefined, { en: 'Quote version not found.', it: 'Questa versione dell’offerta non c’è.' })
+    if (!version || version.quoteId !== ids.quoteId) throw new DomainError('not_found', 'Quote version not found.', undefined, { en: 'Quote version not found.', it: 'Versione dell’offerta non trovata.' })
     if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`, 'Questa versione dell’offerta non è accettata.')
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true, channel: true, createdAt: true } })

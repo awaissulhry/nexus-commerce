@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { SIZE_RUN_RULES, type SizeRunRule } from '../planned-orders/rules'
 import { sizeShown } from '../../product/sizes/shown'
 
@@ -34,19 +34,19 @@ export function mergeSizeRun(current: SizeRunValues, patch: { readonly sizeRunRu
 /** What is wrong with a size-run setting (empty when nothing is). */
 export function sizeRunProblems(values: SizeRunValues, base = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (!(SIZE_RUN_RULES as readonly string[]).includes(values.sizeRunRule)) return [{ path: `${base}/sizeRunRule`, message: `Split a size run by ${SIZE_RUN_RULES.join(' or ')}.` }]
+  if (!(SIZE_RUN_RULES as readonly string[]).includes(values.sizeRunRule)) return [{ path: `${base}/sizeRunRule`, ...inWords(`Split a size run by ${SIZE_RUN_RULES.join(' or ')}.`, 'Scegli come dividere le taglie: tutte insieme, o a gruppi.') }]
   const { groups, codes, code } = SIZE_RUN_LIMITS
   if (values.sizeRunRule === 'ONE_GRID') {
-    if (values.sizeGroups.length > 0) problems.push({ path: `${base}/sizeGroups`, message: 'One grid keeps no size groups: clear them, or split the size run by SIZE_GROUPS.' })
+    if (values.sizeGroups.length > 0) problems.push({ path: `${base}/sizeGroups`, ...inWords('One grid keeps no size groups: clear them, or split the size run by SIZE_GROUPS.', 'Una griglia sola non ha gruppi di taglie: toglili, o dividi le taglie a gruppi.') })
     return problems
   }
-  if (values.sizeGroups.length < groups.min || values.sizeGroups.length > groups.max) problems.push({ path: `${base}/sizeGroups`, message: `Size groups are ${groups.min} to ${groups.max} groups of sizes (one group is one grid).` })
+  if (values.sizeGroups.length < groups.min || values.sizeGroups.length > groups.max) problems.push({ path: `${base}/sizeGroups`, ...inWords(`Size groups are ${groups.min} to ${groups.max} groups of sizes (one group is one grid).`, `I gruppi di taglie sono da ${groups.min} a ${groups.max} (ogni gruppo è una griglia).`) })
   const seen = new Set<string>()
   values.sizeGroups.forEach((group, index) => {
-    if (group.length < codes.min || group.length > codes.max) problems.push({ path: `${base}/sizeGroups/${index}`, message: `A size group lists ${codes.min} to ${codes.max} size codes.` })
+    if (group.length < codes.min || group.length > codes.max) problems.push({ path: `${base}/sizeGroups/${index}`, ...inWords(`A size group lists ${codes.min} to ${codes.max} size codes.`, `Un gruppo ha da ${codes.min} a ${codes.max} taglie.`) })
     for (const size of group) {
-      if (size.length < 1 || size.length > code || /\s/.test(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `A size code is 1 to ${code} characters with no space (“${sizeShown(size)}” is not).` })
-      else if (seen.has(size)) problems.push({ path: `${base}/sizeGroups/${index}`, message: `Size ${sizeShown(size)} is in two groups: a size is in one group only.` })
+      if (size.length < 1 || size.length > code || /\s/.test(size)) problems.push({ path: `${base}/sizeGroups/${index}`, ...inWords(`A size code is 1 to ${code} characters with no space (“${sizeShown(size)}” is not).`, `Una taglia ha da 1 a ${code} caratteri, senza spazi («${sizeShown(size)}» no).`) })
+      else if (seen.has(size)) problems.push({ path: `${base}/sizeGroups/${index}`, ...inWords(`Size ${sizeShown(size)} is in two groups: a size is in one group only.`, `La taglia ${sizeShown(size)} è in due gruppi: una taglia è in un gruppo solo.`) })
       seen.add(size)
     }
   })

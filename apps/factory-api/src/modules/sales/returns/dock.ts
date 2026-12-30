@@ -242,7 +242,7 @@ export async function receiveInCommand(tools: CommandTools, context: OfficeConte
   for (const [index, entry] of body.lines.entries()) {
     const line = byId.get(entry.lineId)
     const at = `body/lines/${index}`
-    if (!line) lineProblems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+    if (!line) lineProblems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
     else if (seenLines.has(line.id)) lineProblems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
     else if (line.grade !== null) lineProblems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is graded already: what else comes of it goes on a new return.`, `La riga ${line.seq} è già valutata: quello che arriva ancora va su un reso nuovo.`) })
     // B-W2b-341 (SAL-342): the …_service_safety_w2b_guards trigger refuses the same.
@@ -337,7 +337,7 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
     for (const [index, entry] of body.lines.entries()) {
       const line = byId.get(entry.lineId)
       const at = `body/lines/${index}`
-      if (!line) problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+      if (!line) problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
       else if (seenLines.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
       else if (line.receivedQuantity === 0) problems.push({ path: `${at}/lineId`, ...inWords(`Nothing of line ${line.seq} arrived yet: receive it first.`, `Della riga ${line.seq} non è ancora arrivato niente: prima ricevila.`) })
       else if (line.disposition !== null) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is decided: it keeps its grade.`, `La riga ${line.seq} è decisa: tiene la sua valutazione.`) })

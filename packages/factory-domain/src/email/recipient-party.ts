@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 /**
  * B-TH-004 (threads plan TH-0, WALL-G03/G04/G05; the brand wall, Owner rule 2026-11-16: "One brand must not be able to see
  * anything related to any other brand. But we, as the production unit, should be able to see it all."): ONE recipient rule for
@@ -100,5 +101,5 @@ export type RecipientRefusal = keyof typeof RECIPIENT_REFUSALS
 /** The words of one address held back, for the office (which may name the other party: the office sees every customer). */
 export function outsideAddressWords(address: OutsideAddress, nameOf: (partyId: string) => string): string {
   const names = address.parties.map(nameOf).filter((name) => name.trim() !== '')
-  return names.length > 0 ? `${address.address} belongs to ${names.join(', ')}.` : `${address.address} is not one of ours nor of this customer.`
+  return names.length > 0 ? said(`${address.address} belongs to ${names.join(', ')}.`, `${address.address} è di ${names.join(', ')}.`) : said(`${address.address} is not one of ours nor of this customer.`, `${address.address} non è né nostro né di questo cliente.`)
 }

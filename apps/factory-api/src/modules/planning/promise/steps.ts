@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { offeredValuesOf } from '../../product/options/offers'
 import type { Reader } from '../store'
 
@@ -34,10 +34,10 @@ export async function askedOptions(db: Reader, styleId: string, asked: readonly 
   const offered = new Set((await offeredValuesOf(db, styleId)).map((value) => value.id))
   const problems = asked.flatMap((valueId, index) =>
     asked.indexOf(valueId) !== index
-      ? [{ path: `body/optionValueIds/${index}`, message: 'This option is named twice.' }]
+      ? [{ path: `body/optionValueIds/${index}`, ...inWords('This option is named twice.', 'Questa opzione c’è due volte.') }]
       : offered.has(valueId)
         ? []
-        : [{ path: `body/optionValueIds/${index}`, message: 'Not an option the style offers (an active option of a group offered on the style).' }],
+        : [{ path: `body/optionValueIds/${index}`, ...inWords('Not an option the style offers (an active option of a group offered on the style).', 'Il modello non offre questa opzione (serve un’opzione attiva di un suo gruppo).') }],
   )
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return [...asked]

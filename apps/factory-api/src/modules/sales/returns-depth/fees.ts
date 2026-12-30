@@ -85,7 +85,7 @@ export async function previewFees(caller: CommandCaller, returnId: string, body:
     const asked = body.lines.flatMap((entry, index) => {
       const line = byId.get(entry.lineId)
       if (!line) {
-        problems.push({ path: `body/lines/${index}/lineId`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+        problems.push({ path: `body/lines/${index}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
         return []
       }
       const facts = sold.get(lineKeyOf(line))

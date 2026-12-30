@@ -186,7 +186,7 @@ describe('the item parameters import (B-W2b-20)', () => {
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'CREATE'], [3, 'UPDATE'], [4, 'CREATE'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR'], [8, 'ERROR'], [9, 'ERROR'], [10, 'ERROR']])
     expect(rows[1]).toMatchObject({ before: { safetyStock: '12.0000' }, after: { safetyStock: '10' } })
     expect(rows[3]!.errors).toEqual([{ column: 'supplier', message: 'No supplier SEED-NOPE.', words: { en: 'No supplier SEED-NOPE.', it: 'Il fornitore SEED-NOPE non c’è.' } }])
-    expect(rows[4]!.errors).toEqual([{ column: 'supplier', message: 'The preferred supplier is a party with the supplier role.' }])
+    expect(rows[4]!.errors).toEqual([{ column: 'supplier', message: 'The preferred supplier is a party with the supplier role.', words: { en: 'The preferred supplier is a party with the supplier role.', it: 'Il fornitore preferito ha il ruolo di fornitore.' } }])
     expect(rows[5]!.errors).toEqual([{ column: 'item', message: 'Item SEED-B-ONLY belongs to another company: import its parameters with that company.', words: { en: 'Item SEED-B-ONLY belongs to another company: import its parameters with that company.', it: 'L’articolo SEED-B-ONLY è di un’altra società: importa i suoi parametri con quella.' } }])
     expect(rows[6]!.errors).toEqual([{ column: 'site', message: 'No site Z9 in this company.', words: { en: 'No site Z9 in this company.', it: 'In questa società non c’è la sede Z9.' } }])
     expect(rows[7]!.errors).toEqual([{ column: 'colour', message: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', words: { en: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', it: 'L’articolo SEED-LEA-100 non ha il colore attivo VIOLA (scrivi * per tutti i colori).' } }])
@@ -220,8 +220,8 @@ describe('the item parameters import (B-W2b-20)', () => {
     const job = await upload('planner', csv([HEADER, 'A1;SEED-PRO-300;*;MIN_MAX;;;;;;;']))
     // MIN_MAX without its minimum and maximum is refused (the rule), so the switch names them in a sheet with them.
     expect((await rowsOf('planner', job.id))[0]!.errors).toEqual([
-      { column: 'minStock', message: 'A min/max rule needs the minimum stock: below it, the plan orders.' },
-      { column: 'maxStock', message: 'A min/max rule needs the maximum stock: the plan orders up to it.' },
+      { column: 'minStock', message: 'A min/max rule needs the minimum stock: below it, the plan orders.', words: { en: 'A min/max rule needs the minimum stock: below it, the plan orders.', it: 'A «minimo e massimo» serve la scorta minima: sotto quella, il piano ordina.' } },
+      { column: 'maxStock', message: 'A min/max rule needs the maximum stock: the plan orders up to it.', words: { en: 'A min/max rule needs the maximum stock: the plan orders up to it.', it: 'A «minimo e massimo» serve la scorta massima: il piano ordina fino a lì.' } },
     ])
     const sheet = csv(['Sito;Articolo;Colore;Metodo;Scorta minima;Scorta massima', 'A1;SEED-PRO-300;*;MIN_MAX;20;96'])
     const planned = await upload('planner', sheet)
@@ -289,7 +289,7 @@ describe('the item parameters import takes the planning rules per item (B-W2b-GB
     const [protector, leather] = await rowsOf('planner', job.id)
     // The review shows each value as it will be stored.
     expect(protector).toMatchObject({ action: 'UPDATE', after: { lotSizing: 'FIXED', fixedLotQty: '12.0000', scrapPct: '3.00', yieldPct: '95.00', delayDays: 2 } })
-    expect(leather!.errors).toEqual([{ column: 'planLevel', message: 'Only a finished garment or a component is planned by style, colour or size; a material is planned per colour.' }])
+    expect(leather!.errors).toEqual([{ column: 'planLevel', message: 'Only a finished garment or a component is planned by style, colour or size; a material is planned per colour.', words: { en: 'Only a finished garment or a component is planned by style, colour or size; a material is planned per colour.', it: 'Solo un capo finito o un componente si pianifica per modello, colore o taglia; un materiale si pianifica per colore.' } }])
     expect(await apply('planner', job)).toMatchObject({ status: 'APPLIED', appliedCount: 1 })
     expect(await admin('SELECT "lotSizing"::text AS "lotSizing", "fixedLotQty"::text AS "fixedLotQty", "scrapPct"::text AS "scrapPct", "yieldPct"::text AS "yieldPct", "delayDays" FROM "ItemPlanning" WHERE id = $1', [protectorRow])).toEqual([{ lotSizing: 'FIXED', fixedLotQty: '12.0000', scrapPct: '3.00', yieldPct: '95.00', delayDays: 2 }])
     expect((await admin(`SELECT after FROM "AuditLog" WHERE "tenantId" = $1 AND action = 'planning.importItemParameters' AND "recordId" = $2`, [tenant, protectorRow])).map((row) => row.after)).toContainEqual(expect.objectContaining({ lotSizing: 'FIXED', fixedLotQty: '12.0000' }))

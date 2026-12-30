@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { z } from 'zod'
 import { id, input, instant, output } from '../../core/contracts'
 import { PPV_AT, type PpvAt } from './rules'
@@ -13,8 +14,10 @@ import { PPV_AT, type PpvAt } from './rules'
  */
 
 /** The words of every figure that waits for the switch (the API's and the screens'). */
-export const ACCOUNTANT_WAITS =
-  "Waits for the accountant: the company's figures for the accountant (purchase price variance, cost of goods sold, landed cost) are off until a person switches them on in the costing settings, once the accountant has confirmed the rules (GATE-ACCOUNTANT)."
+export const ACCOUNTANT_WAITS = saidAlways(
+  "Waits for the accountant: the company's figures for the accountant (purchase price variance, cost of goods sold, landed cost) are off until a person switches them on in the costing settings, once the accountant has confirmed the rules (GATE-ACCOUNTANT).",
+  'Aspetta il commercialista: i numeri della società per lui (scostamento del prezzo d’acquisto, costo del venduto, costi accessori) sono spenti finché qualcuno non li accende nelle impostazioni dei costi, dopo la sua conferma.',
+)
 
 export const PPV_AT_WORDS: Readonly<Record<PpvAt, string>> = Object.freeze({
   RECEIPT: "At the goods receipt, at the purchase order's price.",

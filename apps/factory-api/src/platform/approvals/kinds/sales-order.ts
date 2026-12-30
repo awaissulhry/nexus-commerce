@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { afterPriceYesInCommand } from '../../../modules/sales/order-price/after-yes'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { SALES_ORDER_CHANGES, SALES_ORDER_FIELDS, salesOrderFacts } from '@nexus/factory-domain/sales/orders-depth/rules'
@@ -26,7 +27,7 @@ import { TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure
  * on meanwhile, and neither the yes nor the no moves it: a no is told to who set the price.
  */
 
-const HELD_GONE_ON = (number: string, status: string) => `${number} is ${status}: a yes is asked only while an order waits for one.`
+const HELD_GONE_ON = (number: string, status: string) => said(`${number} is ${status}: a yes is asked only while an order waits for one.`, `${number} non aspetta più un sì.`)
 
 async function readSubject(client: Reader, orderId: string, asAtTheConfirm = false): Promise<ApprovalSubject | null> {
   const order = await client.salesOrder.findUnique({ where: { id: orderId }, select: SUBJECT_COLUMNS })

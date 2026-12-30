@@ -54,8 +54,8 @@ export async function lockPrivacy(tools: Pick<CommandTools, 'tx'>, what: string,
   await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`factory.privacy|${what}|${companyId}`}::text, 0))`
 }
 
-export function refuse(problems: readonly Issue[], message: string): void {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems)
+export function refuse(problems: readonly Issue[], message: string, it?: string): void {
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems, problems.length === 1 ? undefined : it)
 }
 
 /** A date column as YYYY-MM-DD, or null. */

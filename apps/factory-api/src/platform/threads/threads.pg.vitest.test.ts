@@ -372,7 +372,7 @@ describe('attachments (COL-045, COL-050)', () => {
     const link = await file('Quote', quote, { visibility: ['OFFICE', 'LINK'], partyId: partyOne })
 
     // A file the party may not see never goes out with a shared message.
-    expect((await sendToParty(quote, 'With the internal file', [officeOnly])).problems).toEqual([{ path: 'body/attachments/0', message: "Share the file with the record's party first." }])
+    expect((await sendToParty(quote, 'With the internal file', [officeOnly])).problems).toEqual([{ path: 'body/attachments/0', message: "Share the file with the record's party first.", words: { en: "Share the file with the record's party first.", it: 'Prima condividi il file con il cliente o il fornitore della scheda.' } }])
     const { id } = await sendToParty(quote, 'Your documents.', [portal, link])
     const attachmentsOf = async (session: string) => ((await thread(session, 'Quote', quote)).messages as Json[]).find((message) => message.id === id)!.attachments.map((attachment: Json) => attachment.id)
     expect(await attachmentsOf('author')).toEqual([portal, link])

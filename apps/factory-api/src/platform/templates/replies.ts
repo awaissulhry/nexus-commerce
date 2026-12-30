@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -137,7 +137,7 @@ interface ReplyBody {
 /** The reply checked (400 with every problem), trimmed for storing. */
 function checked(words: ReplyBody): ReplyBody {
   const cleaned = { ...words, name: words.name.trim(), body: words.body.replace(/\r\n?/g, '\n').trim() }
-  refuseProblems(replyProblems(cleaned), 'The saved reply cannot be saved like this.')
+  refuseProblems(replyProblems(cleaned), said('The saved reply cannot be saved like this.', 'La risposta salvata così non si può salvare.'))
   return cleaned
 }
 
@@ -180,7 +180,7 @@ export async function updateReply(caller: CommandCaller, replyId: string, body: 
     companyId: body.companyId !== undefined ? body.companyId : before.companyId,
   })
   // Moving a reply to another company: the person writes mail for it (and shares there, for a shared one).
-  if (words.companyId !== before.companyId && (!mayUse(actor, words.companyId) || (before.ownerId === null && !mayShare(actor, words.companyId)))) throw new ValidationError('You do not keep replies for that company.', [{ path: 'body/companyId', message: 'You do not keep replies for that company.' }])
+  if (words.companyId !== before.companyId && (!mayUse(actor, words.companyId) || (before.ownerId === null && !mayShare(actor, words.companyId)))) throw new ValidationError('You do not keep replies for that company.', [{ path: 'body/companyId', ...inWords('You do not keep replies for that company.', 'Non gestisci le risposte di quella società.') }])
   await caller.withClient((db) => companyExists(db, words.companyId))
   const { result } = await command(caller, { name: 'templates.updateReply', idempotencyKey, input: { replyId, ...body }, record: { type: 'MessageTemplate', id: replyId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
@@ -300,7 +300,7 @@ async function fillValues(
   const record = await recordValues(db, body.recordType, body.recordId, language, audience)
   const contactId = body.contactId ?? record.contactId
   const contact = contactId && record.partyId ? await db.partyContact.findFirst({ where: { id: contactId, partyId: record.partyId, status: 'ACTIVE' }, select: { name: true, language: true } }) : null
-  if (body.contactId && !contact) throw new ValidationError('Pick an active contact of the record’s customer or supplier.', [{ path: 'body/contactId', message: 'Pick an active contact of the record’s customer or supplier.' }])
+  if (body.contactId && !contact) throw new ValidationError('Pick an active contact of the record’s customer or supplier.', [{ path: 'body/contactId', ...inWords('Pick an active contact of the record’s customer or supplier.', 'Scegli un contatto attivo del cliente o del fornitore della scheda.') }])
   const party = record.partyId ? await db.party.findUnique({ where: { id: record.partyId }, select: { legalName: true, tradeName: true } }) : null
   const companyId = record.companyId ?? scope.companyId ?? null
   const company = companyId ? await db.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }) : null
@@ -333,7 +333,7 @@ async function fillValues(
  */
 export async function fillReply(caller: CommandCaller, replyId: string, body: { readonly recordType: ReplyRecordType; readonly recordId: string; readonly contactId?: string | undefined; readonly audience?: ReplyAudience | undefined }) {
   const { context, row } = await seen(caller, replyId)
-  if (row.recordType !== null && row.recordType !== body.recordType) throw new ValidationError('This saved reply is for another kind of record.', [{ path: 'body/recordType', message: 'This saved reply is for another kind of record.' }])
+  if (row.recordType !== null && row.recordType !== body.recordType) throw new ValidationError('This saved reply is for another kind of record.', [{ path: 'body/recordType', ...inWords('This saved reply is for another kind of record.', 'Questa risposta salvata è per un altro tipo di scheda.') }])
   if (!isMessageLanguage(row.language)) throw new ValidationError(MESSAGE_LANGUAGE_WORDS.en, [{ path: 'params/replyId', ...inWords(MESSAGE_LANGUAGE_WORDS.en, MESSAGE_LANGUAGE_WORDS.it) }], MESSAGE_LANGUAGE_WORDS.it) // B-TH-098
   const language = row.language
   const audience: ReplyAudience = body.audience ?? 'CUSTOMER'

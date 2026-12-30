@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { MAX_WASTAGE_PCT } from '../../product/bom/rules'
 import { Dec, HUNDRED, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 
@@ -61,9 +62,9 @@ export function plannedLossOf(revision: { readonly plannedHideYieldPct: DecimalI
 
 /** A loss someone types or accepts: 0 to MAX_LOSS_PCT, at most two places; the problem in words, or null. */
 export function lossProblem(value: string): string | null {
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value)) return 'A cutting loss is a percentage with at most two decimals.'
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(value)) return said('A cutting loss is a percentage with at most two decimals.', 'Uno sfrido di taglio è una percentuale con al massimo due decimali.')
   const loss = dec(value)
-  if (loss.isNegative() || loss.gt(MAX_LOSS_PCT)) return `A cutting loss is 0 to ${MAX_LOSS_PCT} % (the wastage a BOM line may carry is at most ${MAX_WASTAGE_PCT} %).`
+  if (loss.isNegative() || loss.gt(MAX_LOSS_PCT)) return said(`A cutting loss is 0 to ${MAX_LOSS_PCT} % (the wastage a BOM line may carry is at most ${MAX_WASTAGE_PCT} %).`, `Uno sfrido di taglio va da 0 a ${MAX_LOSS_PCT} % (una riga di distinta ne porta al massimo ${MAX_WASTAGE_PCT} %).`)
   return null
 }
 
@@ -118,7 +119,7 @@ export const proposalStands = (proposal: LossProposal, seen: { readonly toPct: s
 /** A dismissal's reason: 3 to 500 characters; the problem in words, or null. */
 export function dismissReasonProblem(reason: string | null | undefined): string | null {
   const text = (reason ?? '').trim()
-  if (text.length < 3) return 'Say why, in at least 3 characters.'
-  if (text.length > 500) return 'At most 500 characters.'
+  if (text.length < 3) return said('Say why, in at least 3 characters.', 'Scrivi perché, con almeno 3 caratteri.')
+  if (text.length > 500) return said('At most 500 characters.', 'Al massimo 500 caratteri.')
   return null
 }

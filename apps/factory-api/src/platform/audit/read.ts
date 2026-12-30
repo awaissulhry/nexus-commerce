@@ -13,7 +13,7 @@ import { wallHurtCalls, withoutHurtCalls } from './hurt-wall' // FR-1e (review S
 import { heardAt, hearsEveryPayment, paymentsHeld, wallMoneyWords, type RecordReach } from './money-words'
 import type { CommandTx } from '../../core/command'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { AuditEntryView, AuditListEntryView, AuditTileName, AuditViewName } from './contract'
 
@@ -311,7 +311,7 @@ const ENTRY_SELECT = {
 function instantOf(value: string | undefined, path: string): Date | undefined {
   if (value === undefined) return undefined
   const parsed = parseInstant(value)
-  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
+  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, ...inWords('Expected an ISO 8601 time with a zone.', 'Qui va un giorno con la sua ora.') }], 'Non è un’ora.')
   return parsed
 }
 
@@ -344,7 +344,7 @@ export async function listAudit(
   let page: Prisma.AuditLogWhereInput = {}
   if (query.before) {
     const anchor = await client.auditLog.findFirst({ where: { AND: [scope, { id: query.before }] }, select: { id: true, at: true } })
-    if (!anchor) throw new ValidationError('No such entry to page from.', [{ path: 'querystring/before', message: 'Not an entry of this log.' }])
+    if (!anchor) throw new ValidationError('No such entry to page from.', [{ path: 'querystring/before', ...inWords('Not an entry of this log.', 'Ricarica l’elenco.') }], 'Questa voce non c’è più: ricarica l’elenco.')
     page = { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
   }
   const rows = await client.auditLog.findMany({

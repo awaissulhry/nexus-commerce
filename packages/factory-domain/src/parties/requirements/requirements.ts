@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * A customer's requirements (B-W2b-290; SAL-014; design sales.customers record › Requirements "Customer requirements":
@@ -75,20 +75,20 @@ export function normaliseRequirement(input: RequirementInput): { kind: Requireme
 export function requirementProblems(input: RequirementInput): Issue[] {
   const issues: Issue[] = []
   const words = clean(input.words)
-  if (words === '') issues.push({ path: 'words', message: 'Say the rule in words.' })
-  else if (words.length > REQUIREMENT_LIMITS.words) issues.push({ path: 'words', message: `At most ${REQUIREMENT_LIMITS.words} characters.` })
-  if (input.appliesAt.length === 0) issues.push({ path: 'appliesAt', message: 'Say where it is shown: the quote, the order, the pick & pack screen, the shipping checklist or the invoice.' })
-  else if (new Set(input.appliesAt).size !== input.appliesAt.length) issues.push({ path: 'appliesAt', message: 'Each place once.' })
+  if (words === '') issues.push({ path: 'words', ...inWords('Say the rule in words.', 'Scrivi la regola a parole.') })
+  else if (words.length > REQUIREMENT_LIMITS.words) issues.push({ path: 'words', ...inWords(`At most ${REQUIREMENT_LIMITS.words} characters.`, `Al massimo ${REQUIREMENT_LIMITS.words} caratteri.`) })
+  if (input.appliesAt.length === 0) issues.push({ path: 'appliesAt', ...inWords('Say where it is shown: the quote, the order, the pick & pack screen, the shipping checklist or the invoice.', 'Scegli dove si mostra: l’offerta, l’ordine, la schermata di prelievo e imballo, la checklist di spedizione o la fattura.') })
+  else if (new Set(input.appliesAt).size !== input.appliesAt.length) issues.push({ path: 'appliesAt', ...inWords('Each place once.', 'Ogni posto una volta sola.') })
   const styles = input.styleIds ?? []
-  if (styles.length > REQUIREMENT_LIMITS.styles) issues.push({ path: 'styleIds', message: `At most ${REQUIREMENT_LIMITS.styles} styles; none means every style.` })
-  else if (new Set(styles).size !== styles.length) issues.push({ path: 'styleIds', message: 'Each style once.' })
+  if (styles.length > REQUIREMENT_LIMITS.styles) issues.push({ path: 'styleIds', ...inWords(`At most ${REQUIREMENT_LIMITS.styles} styles; none means every style.`, `Al massimo ${REQUIREMENT_LIMITS.styles} modelli; nessuno vuol dire tutti.`) })
+  else if (new Set(styles).size !== styles.length) issues.push({ path: 'styleIds', ...inWords('Each style once.', 'Ogni modello una volta sola.') })
   return issues
 }
 
 /** Why a requirement is ended, when given: up to 500 characters. */
 export function endReasonProblem(reason: string | null | undefined): string | null {
   const text = (reason ?? '').trim()
-  return text.length > REQUIREMENT_LIMITS.endReason ? `At most ${REQUIREMENT_LIMITS.endReason} characters.` : null
+  return text.length > REQUIREMENT_LIMITS.endReason ? said(`At most ${REQUIREMENT_LIMITS.endReason} characters.`, `Al massimo ${REQUIREMENT_LIMITS.endReason} caratteri.`) : null
 }
 
 export interface RequirementFacts {

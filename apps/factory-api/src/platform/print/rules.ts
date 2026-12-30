@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { stockProblems } from '@nexus/factory-domain/labels/zpl'
 import { defineMachine } from '@nexus/factory-domain/state/machine'
 import { RelayError } from '../../adapters/print-relay/port'
@@ -32,7 +32,7 @@ export const MAX_PRINT_ATTEMPTS = 5
 /** A printer's code: 1 to 24 capital letters, digits or hyphens. */
 export const PRINTER_CODE = /^[A-Z0-9][A-Z0-9-]{0,23}$/
 /** What a job says that was taken back before a printer had it (take-back.ts): it is never sent again. */
-export const TAKEN_BACK = 'Taken back: a new label was printed, or its box was opened again.'
+export const TAKEN_BACK = saidAlways('Taken back: a new label was printed, or its box was opened again.', 'Ritirata: è stata stampata un’etichetta nuova, o la sua scatola è stata riaperta.')
 /** The longest relay message kept on a job. */
 const ERROR_MAX = 300
 
@@ -78,7 +78,7 @@ export function printerProblems(printer: PrinterShape, at = 'body'): Issue[] {
 
 /** The words a job keeps of a relay's refusal: the relay's own message, or a plain one for anything else. */
 export function relayMessage(error: unknown): string {
-  const message = error instanceof RelayError ? error.message : 'The print relay could not be reached.'
+  const message = error instanceof RelayError ? error.message : said('The print relay could not be reached.', 'Il programma di stampa non risponde.')
   return message.length > ERROR_MAX ? `${message.slice(0, ERROR_MAX - 3)}...` : message
 }
 

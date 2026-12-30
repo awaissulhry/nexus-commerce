@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { SheetCategory } from '../sheet-components/components'
 import type { StandardParts } from '../standards/rules'
@@ -61,11 +62,11 @@ export const KEEP_REFUSALS = ['SAME_AS_KEPT', 'TOTAL_MOVED', 'MISSING_PARTS', 'K
 export type KeepRefusal = (typeof KEEP_REFUSALS)[number]
 
 export const KEEP_REFUSAL_WORDS: Readonly<Record<KeepRefusal, string>> = Object.freeze({
-  SAME_AS_KEPT: 'This cost is kept already.',
-  TOTAL_MOVED: 'The cost moved since you read it: look at the cost now again, then keep it.',
-  MISSING_PARTS: 'Parts of the cost are missing: add them first, then keep the cost.',
-  KEPT_TODAY: 'A standard cost of this product was kept today already: a new one can be kept from tomorrow.',
-  NO_COST_GRAIN: 'Keeping a cost needs the cost right.',
+  SAME_AS_KEPT: saidAlways('This cost is kept already.', 'Questo costo è già tenuto.'),
+  TOTAL_MOVED: saidAlways('The cost moved since you read it: look at the cost now again, then keep it.', 'Il costo è cambiato dopo che l’hai letto: guarda di nuovo il costo di adesso, poi tienilo.'),
+  MISSING_PARTS: saidAlways('Parts of the cost are missing: add them first, then keep the cost.', 'Mancano delle parti del costo: prima aggiungile, poi tieni il costo.'),
+  KEPT_TODAY: saidAlways('A standard cost of this product was kept today already: a new one can be kept from tomorrow.', 'Oggi è già stato tenuto un costo standard di questo prodotto: uno nuovo si può tenere da domani.'),
+  NO_COST_GRAIN: saidAlways('Keeping a cost needs the cost right.', 'Per tenere un costo ti serve il permesso di vedere i costi.'),
 })
 
 /**

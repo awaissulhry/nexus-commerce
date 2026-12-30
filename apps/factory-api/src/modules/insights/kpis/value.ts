@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { applyCalc, measuresOfCalc } from '@nexus/factory-domain/insights/kpis/calc'
@@ -85,7 +85,7 @@ export interface NowQuery {
 /** The fiscal year start a fiscal period is cut by: the named company's (a fiscal period needs one). */
 async function fiscalStartOf(caller: CommandCaller, kind: PeriodKind, companyId: string | undefined): Promise<number> {
   if (kind !== 'FISCAL_QUARTER' && kind !== 'FISCAL_YEAR') return 1
-  if (!companyId) throw new ValidationError('A fiscal period is a company’s: choose the company.', [{ path: 'querystring/companyId', message: 'Required with a fiscal period.' }])
+  if (!companyId) throw new ValidationError('A fiscal period is a company’s: choose the company.', [{ path: 'querystring/companyId', ...inWords('Required with a fiscal period.', 'Con un periodo fiscale serve la società.') }], 'Un periodo fiscale è di una società: scegli quale.')
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: companyId }, select: { fiscalYearStartMonth: true } }))
   return company?.fiscalYearStartMonth ?? 1
 }

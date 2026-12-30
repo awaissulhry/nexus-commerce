@@ -1,7 +1,7 @@
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { gainsCustomer, passKnownContent } from './known-content'
 import { FILES_MANAGE, FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { isMoneyPaper, MONEY_PAPER_STAYS } from '@nexus/factory-domain/files/priced'
@@ -52,11 +52,11 @@ export interface UseOnBody {
 }
 
 export const USE_ON_WORDS = Object.freeze({
-  otherParty: (name: string) => `${name} belongs to another customer's record: a file is carried only to a record of the same customer, or to one of no customer.`,
-  sameRecord: 'The file is on this record already.',
-  ownedTarget: "This record's files are kept by its own screen: add the file there.",
+  otherParty: (name: string) => said(`${name} belongs to another customer's record: a file is carried only to a record of the same customer, or to one of no customer.`, `${name} è della scheda di un altro cliente: un file si porta solo su una scheda dello stesso cliente, o di nessuno.`),
+  sameRecord: saidAlways('The file is on this record already.', 'Il file è già su questa scheda.'),
+  ownedTarget: saidAlways("This record's files are kept by its own screen: add the file there.", 'I file di questa scheda si aggiungono nella sua pagina: aggiungi lì il file.'),
   // END CHECK (fix wave 3c): the files.manage refusal in words (it was "You may not do this.").
-  shareNeedsManage: "Sharing the copy with the record's customer needs the right to manage files: carry it for the office only, or ask a colleague who may.",
+  shareNeedsManage: saidAlways("Sharing the copy with the record's customer needs the right to manage files: carry it for the office only, or ask a colleague who may.", 'Per condividere la copia con il cliente della scheda ti serve il permesso di gestire i file: portalo solo per l’ufficio, o chiedi a un collega che può farlo.'),
 })
 
 /** Money by its record; and a price list's PDF: each customer is sent one made for them, by the list's own page. */
@@ -68,7 +68,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
   const actor = actorOf(context)
   // The source as the person may read it (its company, its record's own scope: B-TH-029).
   const source = await readVisible(caller, fileId)
-  if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is carried to another record.`)
+  if (source.status !== 'AVAILABLE') throw new InvalidStateError(`This file is ${source.status}; only an available file is carried to another record.`, 'Questo file non è disponibile: si porta su un’altra scheda solo un file disponibile.')
   if (staysThere(source)) throw new DomainError('conflict', MONEY_PAPER_STAYS.en, [{ path: 'refusal/MONEY_PAPER', message: MONEY_PAPER_STAYS.en, words: MONEY_PAPER_STAYS }], { en: MONEY_PAPER_STAYS.en, it: MONEY_PAPER_STAYS.it })
   const kind: FileKind = source.kind === 'FISCAL_ARCHIVE' ? 'DOCUMENT' : (source.kind as FileKind)
   if (readsThroughModule(body.recordType) || ownerOf(body.recordType, kind)) throw new ValidationError(USE_ON_WORDS.ownedTarget, [{ path: 'body/recordType', message: USE_ON_WORDS.ownedTarget }])
@@ -80,7 +80,7 @@ export async function useFileOn(runtime: FilesRuntime, caller: CommandCaller, fi
     category: (await client.storedFile.findUnique({ where: { id: source.id }, select: { category: true } }))?.category ?? null,
   }))
   if (!target || !mayOnThread(actor, FILES_READ, body.recordType, target) || !(await caller.withClient((client) => ownOrderHolds(client, context, { type: body.recordType, id: body.recordId }, target)))) throw new NotFoundError('Record not found.')
-  if (!can(actor, FILES_UPLOAD, target)) throw new ForbiddenError('Adding files to this record needs the right to upload files over it.')
+  if (!can(actor, FILES_UPLOAD, target)) throw new ForbiddenError('Adding files to this record needs the right to upload files over it.', 'Per aggiungere file a questa scheda ti serve il permesso di caricarli qui.')
   // The brand wall: the source's customer (its record's; else the party the file is shared with) is the target's, or either has none.
   // B-PR-08a part 2: a work order's, hold's or NCR's customer is its wall party (records.ts; several or none: the every-party marker).
   const sourceParty = fileRecordParty(from) ?? source.partyId ?? null

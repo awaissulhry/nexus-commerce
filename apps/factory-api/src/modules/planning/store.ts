@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { FactoryClient, LocationKind, Prisma } from '@nexus/factory-db'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -140,7 +141,7 @@ export async function readDemand(db: Reader, site: SiteRow): Promise<DemandRead>
     if (row.siteId === site.id || onlyPlant) return true
     unplaced.push({
       code: 'NO_SITE',
-      message: `${row.order.number} line ${row.seq} is not planned: its making site is not chosen yet and the company has several plants.`,
+      ...inWords(`${row.order.number} line ${row.seq} is not planned: its making site is not chosen yet and the company has several plants.`, `La riga ${row.seq} di ${row.order.number} non è pianificata: il suo stabilimento non è ancora scelto e la società ne ha più di uno.`),
       orderId: row.orderId,
       orderLineId: row.id,
     })

@@ -80,7 +80,7 @@ export async function sendBack(files: FilesRuntime, caller: CommandCaller, retur
       named = []
       for (const [index, lineId] of body.lineIds.entries()) {
         const line = back.get(lineId)
-        if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Non è una riga di questo reso.') })
+        if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
         else if (named.includes(lineId)) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
         else {
           const held = sendBackHeld(line)
