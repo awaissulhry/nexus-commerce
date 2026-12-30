@@ -397,7 +397,7 @@ describe('the way back, and the tax office later', () => {
   it('one press takes back what one press brought in; then the same file may come again', async () => {
     const files = [invoice('BACK/1'), invoice('BACK/2')]
     const ids = (await take('owner', files)).rows.flatMap((row: Json) => row.invoices.map((one: Json) => one.id))
-    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: ids, reason: 'Undone' })).toEqual({ back: 2, stay: [] })
+    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: ids, reason: 'Undone' })).toEqual({ back: 2, stay: [], numbersStay: [] })
     expect((await rowsOf('BACK/1')).map((row) => row.status)).toEqual(['VOIDED'])
     expect((await take('owner', files)).rows.map((row: Json) => row.state)).toEqual(['IN', 'IN'])
   })
@@ -407,7 +407,7 @@ describe('the way back, and the tax office later', () => {
     const seen = (await call('owner', 'GET', `/payables/invoices/${one.id}`)).invoice
     const free = (await call('owner', 'POST', `/payables/invoices/${one.id}/without-order`, { version: seen.version })).invoice
     await call('second', 'POST', `/payables/invoices/${one.id}/approve`, { version: free.version })
-    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [one.id], reason: 'Undone' })).toEqual({ back: 0, stay: ['STAY/1'] })
+    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [one.id], reason: 'Undone' })).toEqual({ back: 0, stay: ['STAY/1'], numbersStay: [] })
   })
 
   describe('and the tax office’s own copy', () => {

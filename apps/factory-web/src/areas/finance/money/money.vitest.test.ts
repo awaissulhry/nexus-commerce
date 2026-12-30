@@ -265,4 +265,14 @@ describe('credit notes of what we must pay: asked before the bank’s data is co
     expect([payable(right), payable({ ...right, taxOffice: { why: 'OTHER_SUM', currency: 'EUR' } })]).toEqual([true, false])
     expect(refusedKey('TAX_OFFICE_OTHER')).toBe('pay.no.TAX_OFFICE_OTHER')
   })
+
+  it('who is alone in the company reads whose yes it is, and nobody tells them to give a right to somebody', () => {
+    const may = drawn(payScreen, 'alone', 'it')
+    expect(may).toContain('Qui ci sei solo tu: questo sì è tuo')
+    const off = drawn(payScreen, 'alone-switch', 'it')
+    expect(off).toContain('Qui nessun altro può dire sì')
+    for (const page of [may, off]) expect(page).not.toContain('Nessuno può ancora dire sì')
+    // Somebody else is there: no card, and their names.
+    expect(drawn(payScreen, 'mine', 'it')).not.toMatch(/Qui ci sei solo tu|Qui nessun altro/)
+  })
 })
