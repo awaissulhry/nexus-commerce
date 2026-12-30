@@ -276,11 +276,11 @@
       },
       "PAID": "{name} pagato",
       "PART_PAID": "{name}: pagato in parte, {open} ancora da pagare",
-      "DUE": "{name} {amount} aperto, da pagare ora",
-      "LATE": "{name} {amount} aperto, scaduto dal {date}",
-      "LATER_DAY": "{name} {amount} da pagare il {date}",
-      "LATER_INVOICE": "{name} {amount} da pagare alla fattura",
-      "LATER": "{name} {amount} non ancora dovuto"
+      "DUE": "{name}: {amount} aperto, da pagare ora",
+      "LATE": "{name}: {amount} aperto, scaduto dal {date}",
+      "LATER_DAY": "{name}: {amount} da pagare il {date}",
+      "LATER_INVOICE": "{name}: {amount} da pagare alla fattura",
+      "LATER": "{name}: {amount} non ancora dovuto"
     },
     "totalsInfo": "Quanto costa l'ordine, quanto è pagato e quanto resta da pagare. Una sola fonte: le righe e i costi extra di questo ordine.",
     "totalsAnswer": {

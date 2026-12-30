@@ -33,6 +33,7 @@ import {
   type SignInHead,
   type UnsubscribeAnswer,
 } from './api'
+import { lockedTopics, mailsThatStay } from '../shared/mails-that-stay'
 import {
   accessOf,
   addressCookieValue,
@@ -234,12 +235,12 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
         ownLocale.current = own
         switchLocale(own)
       }
-      show({ kind: 'first-visit', displayName: signed.user.displayName, asksSummaries: true, terms: { state: 'loading' } }, { banner: null })
+      show({ kind: 'first-visit', displayName: signed.user.displayName, asksSummaries: true, stays: 'NONE', terms: { state: 'loading' } }, { banner: null })
       void readEmailSettings(api)
         .then((settings) => {
           const asks = asksSummaries(settings.topics)
           held.current.asksSummaries = asks
-          setModel((current) => (current.screen.kind === 'first-visit' ? { ...current, screen: { ...current.screen, asksSummaries: asks } } : current))
+          setModel((current) => (current.screen.kind === 'first-visit' ? { ...current, screen: { ...current.screen, asksSummaries: asks, stays: mailsThatStay(lockedTopics(settings.topics)) } } : current))
         })
         .catch(() => undefined)
     },
@@ -465,7 +466,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       ...current,
       screen: {
         kind: 'unsubscribe',
-        read: { email: mails.email, topics: mails.topics.map((entry) => entry.words[locale]), alreadyOff: mails.alreadyOff, onlySignIn: mails.keeps === null, settingsHref: safeNext(mails.settingsPath) ?? '/p/signin' },
+        read: { email: mails.email, topics: mails.topics.map((entry) => entry.words[locale]), alreadyOff: mails.alreadyOff, stays: mailsThatStay(mails.stays), settingsHref: safeNext(mails.settingsPath) ?? '/p/signin' },
         stopped: current.screen.kind === 'unsubscribe' && current.screen.stopped,
       },
     }))

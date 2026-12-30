@@ -62,6 +62,14 @@ export function isGuest(me: Pick<PortalMe, 'user' | 'party'>): boolean {
   return kinds.length > 0 && kinds.every((kind) => kind === 'GUEST')
 }
 
+/**
+ * Whether the top bar's Chat stands there. An accountant's one conversation is their page's own ("Ask finance", about their firm): a button to a list of
+ * one says nothing new. With any other conversation in the list it is the way to that one.
+ */
+export function showsChatButton(guest: boolean, partyId: string, rows: readonly { readonly key: { readonly recordType: string; readonly recordId: string } }[] | null): boolean {
+  return !guest || (rows ?? []).some((row) => row.key.recordType !== 'Party' || row.key.recordId !== partyId)
+}
+
 /** The person's language: theirs when it is one the portal speaks, else Italian. */
 export const localeOfPerson = (locale: string): Locale => (locale === 'en' ? 'en' : 'it')
 
@@ -285,7 +293,8 @@ export const backOnFrequency = (topic: string): EmailFrequency => (isTopic(topic
 // ---- B-TH-273 (PL3-F05; Owner decision 5, B-TH-045): the topic whose default is "as it happens" (messages: a message from us often
 // waits for the person's answer) says so beside its setting; a locked topic says why it is locked instead, any other nothing.
 /** The words' key of the note beside a topic's setting, or null. */
-export const emailTopicNoteKey = (topic: { readonly topic: string; readonly locked: boolean }): string | null => (topic.locked ? null : topic.topic === 'CLAIMS' ? 'email.returnsAtOnce' : backOnFrequency(topic.topic) === 'INSTANT' ? 'email.defaultInstant' : null)
+export const emailTopicNoteKey = (topic: { readonly topic: string; readonly locked: boolean }, /** Goods come back to us from this person's company: a customer's only. */ returns = true): string | null =>
+  topic.locked ? null : topic.topic === 'CLAIMS' ? (returns ? 'email.returnsAtOnce' : null) : backOnFrequency(topic.topic) === 'INSTANT' ? 'email.defaultInstant' : null
 // ---- end B-TH-273
 
 /** The one switch: every non-essential topic off, or back to its default (messages as it happens, the rest daily). */

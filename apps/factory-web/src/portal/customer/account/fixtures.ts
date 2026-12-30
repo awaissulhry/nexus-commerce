@@ -1,4 +1,4 @@
-import { LOCKED_REASON, PARTNER_EMAIL_TOPICS, TOPIC_WORDS, isTransactional } from '@nexus/factory-domain/portal/notifications/topics'
+import { lockedReason, PARTNER_EMAIL_TOPICS, TOPIC_WORDS, isTransactional } from '@nexus/factory-domain/portal/notifications/topics'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -131,7 +131,7 @@ function emailsOf(locale: Locale, changes = 0): AccountViewModel['emails'] {
   const chosen: Record<string, EmailFrequency> = { DATES: 'DAILY', CLAIMS: 'INSTANT', DOCUMENTS: changes > 0 ? 'OFF' : 'WEEKLY', MESSAGES: 'INSTANT', REMINDERS: 'WEEKLY' }
   return {
     state: 'ready',
-    topics: PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, name: TOPIC_WORDS[topic][locale], frequency: isTransactional(topic) ? 'INSTANT' : (chosen[topic] ?? 'DAILY'), locked: isTransactional(topic), reason: isTransactional(topic) ? LOCKED_REASON[locale] : null })),
+    topics: PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, name: TOPIC_WORDS[topic][locale], frequency: isTransactional(topic) ? 'INSTANT' : (chosen[topic] ?? 'DAILY'), locked: isTransactional(topic), reason: isTransactional(topic) ? lockedReason()[locale] : null })),
     allOff: false,
     changes,
     saving: false,

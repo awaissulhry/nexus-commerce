@@ -11,6 +11,14 @@
   min-width: 0;
 }
 
+/* What we ask for by name, and below it what comes with each lot: the gap of the list's own groups. */
+.fw-psdoc-asks {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--nds-density-gap) * 1.5);
+  min-width: 0;
+}
+
 .fw-psdoc-strong {
   color: var(--nds-text);
   font-weight: var(--nds-font-weight-semibold);

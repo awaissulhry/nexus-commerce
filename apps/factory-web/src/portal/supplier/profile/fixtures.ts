@@ -1,4 +1,4 @@
-import { LOCKED_REASON, PARTNER_EMAIL_TOPICS, TOPIC_WORDS, isTransactional } from '@nexus/factory-domain/portal/notifications/topics'
+import { isTransactional, lockedReason, topicsFor, topicWords } from '@nexus/factory-domain/portal/notifications/topics'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { formatDate, formatDateTime } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -158,7 +158,7 @@ function page(locale: Locale, input: { read?: SupplierProfile; edits?: ProfileEd
     inviteHeld: admin ? null : words(locale, 'portal-account')('held.adminInvites', { names: 'Luca Prova' }),
     emails: {
       state: 'ready',
-      topics: PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, name: TOPIC_WORDS[topic][locale], frequency: isTransactional(topic) ? 'INSTANT' : 'DAILY', locked: isTransactional(topic), reason: isTransactional(topic) ? LOCKED_REASON[locale] : null })),
+      topics: topicsFor('SUPPLIER').map((topic) => ({ topic, name: topicWords(topic, 'SUPPLIER')[locale], frequency: isTransactional(topic) ? 'INSTANT' : 'DAILY', locked: isTransactional(topic), reason: isTransactional(topic) ? lockedReason('SUPPLIER')[locale] : null })),
       allOff: false,
       changes: 0,
       saving: false,

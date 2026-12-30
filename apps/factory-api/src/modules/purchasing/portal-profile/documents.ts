@@ -31,6 +31,8 @@ import { completeUpload, requestUpload, systemCallerOf } from '../../../platform
 import { assertOutsideUploadsOpen } from '../../../platform/files/multipart/outside'
 import { processFiles } from '../../../platform/files/service'
 import { closeOne, TASK_COLUMNS, type TaskRow } from '../../../platform/portal/tasks/store'
+import { readItems } from '../../inventory/receipts/store'
+import { orderLinesOf } from '../ship-notices/store'
 import { ACTIONS, iso, keyFor, lockSupplier, partyUploads, supplierUploader, type UploadRecord } from './store'
 import { refusedFileOf } from './task-source'
 import { companyZone } from '../../../core/zones'
@@ -390,8 +392,50 @@ async function documentRows(client: FactoryClient, session: PortalSession, uploa
   return rows.sort((a, b) => order[a.state] - order[b.state] || (a.daysLeft ?? 99_999) - (b.daysLeft ?? 99_999) || a.name.localeCompare(b.name))
 }
 
+export interface LotReportRow {
+  readonly record: { readonly type: string; readonly id: string; readonly label: string }
+  /** The materials of the order that need it, by the name the supplier reads on the order. */
+  readonly articles: string[]
+}
+
+/**
+ * The orders that need a chromium VI report with each lot, while goods of such a line are still to come. No request of ours and no rule: the order's
+ * own line says it (requiresCrViTest), and the lot waits in our warehouse until its report is here. An order with a rule of its own for a report is
+ * asked there, once.
+ */
+async function lotReports(client: FactoryClient, session: PortalSession, asked: readonly AskedRow[]): Promise<LotReportRow[]> {
+  const orders = await client.purchaseOrder.findMany({
+    where: {
+      partyId: session.partyId,
+      companyId: session.company.id,
+      status: { in: ['SENT', 'CHANGES_PROPOSED', 'CONFIRMED', 'PARTLY_RECEIVED'] },
+      lines: { some: { requiresCrViTest: true, cancelledAt: null, closedShortAt: null } },
+    },
+    orderBy: [{ requestedDate: 'asc' }, { id: 'asc' }],
+    take: RECORDS_MAX,
+    select: { id: true, number: true, status: true, lines: { where: { requiresCrViTest: true, cancelledAt: null, closedShortAt: null }, orderBy: { seq: 'asc' }, select: { id: true, itemId: true, confirmedQuantity: true } } },
+  })
+  const names = await readItems(client, orders.flatMap((order) => order.lines.map((line) => line.itemId)))
+  const rows: LotReportRow[] = []
+  for (const order of orders) {
+    if (asked.some((row) => row.category === 'TEST_REPORT' && [row.record, ...row.forRecords].some((record) => record.id === order.id))) continue
+    // Nothing of it came yet: every line the supplier delivers is still to come. Only an order that came in part is counted line by line.
+    const came = order.status === 'PARTLY_RECEIVED' ? new Set((await orderLinesOf(client, order.id, null)).filter((line) => Number(line.facts.received) >= Number(line.facts.expected)).map((line) => line.id)) : null
+    const lines = order.lines.filter((line) => !came?.has(line.id) && !line.confirmedQuantity?.isZero())
+    if (lines.length > 0) rows.push({ record: { type: 'PurchaseOrder', id: order.id, label: order.number }, articles: [...new Set(lines.map((line) => names.get(line.itemId)!.name))] })
+  }
+  return rows
+}
+
 /** GET /portal/supplier-documents. */
 export async function supplierDocuments(request: FastifyRequest, now: Date) {
+  const answer = await askedAndSent(request, now)
+  const session = portalSessionOf(request)
+  return { ...answer, withLots: await system(request, session).withClient((client) => lotReports(client, session, answer.requested)) }
+}
+
+/** What we ask for and what they sent, with its counts (Home reads only this). */
+async function askedAndSent(request: FastifyRequest, now: Date) {
   const session = portalSessionOf(request)
   const today = await portalDay(request, now)
   const { uploads, documents, rules } = await system(request, session).withClient(async (client) => {
@@ -420,7 +464,7 @@ export async function supplierDocuments(request: FastifyRequest, now: Date) {
 
 /** Home's counts: what we ask for, and documents expiring within 30 days or expired. */
 export async function supplierDocumentCounts(request: FastifyRequest, now: Date): Promise<{ readonly requested: number; readonly expiring: number }> {
-  const answer = await supplierDocuments(request, now)
+  const answer = await askedAndSent(request, now)
   return { requested: answer.counts.requested, expiring: answer.counts.expiring }
 }
 

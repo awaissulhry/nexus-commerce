@@ -64,6 +64,8 @@ export const supplierDocumentsSchema = z.object({
   mayUpload: z.boolean(),
   categories: z.array(z.string()),
   requested: z.array(askedRow),
+  /** Orders that need a chromium VI report with each lot while such goods are still to come: a standing line, never counted as asked. */
+  withLots: z.array(z.object({ record: recordRef, articles: z.array(z.string()) })),
   documents: z.array(documentRow),
   counts: z.object({ requested: z.number(), waiting: z.number(), expiring: z.number(), refused: z.number() }),
   live: z.object({ events: z.array(z.string()) }),

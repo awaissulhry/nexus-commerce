@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { lockedTopics, mailsThatStay } from '../shared/mails-that-stay'
 import { solveChallenge as referenceSolve } from '@nexus/factory-domain/abuse/pow'
 import { createApiClient } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
@@ -85,6 +86,11 @@ describe('the own password', () => {
 })
 
 describe('whose portal', () => {
+  it('says which mails always come by what the API locks on: a customer three kinds, a supplier our orders, an accountant none', () => {
+    const topics = (locked: string[]) => ['ORDERS', 'SHIPPED', 'INVOICES', 'MESSAGES'].map((topic) => ({ topic, locked: locked.includes(topic) }))
+    expect([['ORDERS', 'SHIPPED', 'INVOICES'], ['ORDERS'], []].map((locked) => mailsThatStay(lockedTopics(topics(locked))))).toEqual(['ALL', 'OURS', 'NONE'])
+  })
+
   it('takes the invitation address as the API does: a slug, a code or none; the cookie keeps it', () => {
     expect(portalAddress('Seed', 'SCA')).toEqual({ tenant: 'seed', company: 'SCA' })
     expect(portalAddress('seed', null)).toEqual({ tenant: 'seed', company: '' })

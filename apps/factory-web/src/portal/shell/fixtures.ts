@@ -1,5 +1,5 @@
 import { KIND_RULES, taskWords, type PartnerTaskKind } from '@nexus/factory-domain/portal/tasks/kinds'
-import { TOPIC_WORDS, LOCKED_REASON, PARTNER_EMAIL_TOPICS, isTransactional } from '@nexus/factory-domain/portal/notifications/topics'
+import { TOPIC_WORDS, lockedReason, PARTNER_EMAIL_TOPICS, isTransactional } from '@nexus/factory-domain/portal/notifications/topics'
 import type { PartnerMessage } from '@nexus/ui/patterns/PartnerThread/index'
 import { defineDesignScreen } from '../../lib/design/design-screen'
 import { formatDate, formatDateTime, formatTime } from '../../lib/i18n/format'
@@ -250,7 +250,7 @@ function emailPopup(locale: Locale, changes = 0): PortalFramePopup {
       open: true,
       state: 'ready',
       // B-TH-273 (PL3-F05): messages say "as it happens by default" beside their setting.
-      topics: PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, name: TOPIC_WORDS[topic][locale], frequency: isTransactional(topic) ? 'INSTANT' : (chosen[topic] ?? 'DAILY'), locked: isTransactional(topic), reason: isTransactional(topic) ? LOCKED_REASON[locale] : null, note: emailTopicNoteKey({ topic, locked: isTransactional(topic) }) ? t(emailTopicNoteKey({ topic, locked: isTransactional(topic) })!) : null })),
+      topics: PARTNER_EMAIL_TOPICS.map((topic) => ({ topic, name: TOPIC_WORDS[topic][locale], frequency: isTransactional(topic) ? 'INSTANT' : (chosen[topic] ?? 'DAILY'), locked: isTransactional(topic), reason: isTransactional(topic) ? lockedReason()[locale] : null, note: emailTopicNoteKey({ topic, locked: isTransactional(topic) }) ? t(emailTopicNoteKey({ topic, locked: isTransactional(topic) })!) : null })),
       allOff: false,
       changes,
       saving: false,

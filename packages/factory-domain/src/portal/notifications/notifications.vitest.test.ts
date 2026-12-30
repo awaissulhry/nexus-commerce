@@ -11,8 +11,8 @@ import { KIND_RULES } from '../tasks/kinds'
 import { digestFrequenciesAt, inSummary } from './digest'
 import { partnerLiveViewFor, /* B-PR-16 */ PARTNER_LIVE_EVENTS } from './live'
 import { composeDigestMail, composeNotificationMail, readUnsubscribeToken, unsubscribeToken, unsubscribeUrl } from './mail'
-import { PARTNER_MESSAGE_KEYS, partnerSentence, topicOfNotice } from './messages'
-import { allNonEssentialOff, changeProblems, frequencyOf, NON_ESSENTIAL_TOPICS, rowsOfChange, settingsOf, topicWords, TRANSACTIONAL_TOPICS, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
+import { PARTNER_MESSAGE_KEYS, PARTNER_MESSAGE_TEMPLATES, partnerSentence, topicOfNotice } from './messages'
+import { allNonEssentialOff, alwaysMailed, changeProblems, frequencyOf, lockedReason, NON_ESSENTIAL_TOPICS, rowsOfChange, settingsOf, topicsFor, topicWords, TRANSACTIONAL_TOPICS, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
 const T = '00000000-0000-7000-8000-0000000000aa'
 const U = '00000000-0000-7000-8000-0000000000bb'
@@ -36,15 +36,27 @@ describe('partner e-mail settings (B-W2b-167, COL-063)', () => {
     expect(frequencyOf('DATES', stored, true)).toBe('WEEKLY')
     expect(frequencyOf('REMINDERS', stored, true)).toBe('DAILY')
     expect(frequencyOf('DOCUMENTS', rowsOfChange({ nonEssential: 'OFF' }), true)).toBe('OFF')
-    expect(settingsOf(stored, true).find((entry) => entry.topic === 'DOCUMENTS')).toEqual({ topic: 'DOCUMENTS', frequency: 'INSTANT', locked: false, stored: false })
+    expect(settingsOf(stored, 'GUEST').find((entry) => entry.topic === 'DOCUMENTS')).toEqual({ topic: 'DOCUMENTS', frequency: 'INSTANT', locked: false, stored: false })
     // They have no orders, goods or claims: their list holds only what can reach them, in their words, and "all off" asks only for those.
-    expect(settingsOf(stored, true).map((entry) => entry.topic)).toEqual(['DOCUMENTS', 'MESSAGES', 'REMINDERS'])
-    expect([topicWords('DOCUMENTS', true).en, topicWords('DOCUMENTS').en, topicWords('MESSAGES', true).en]).toEqual(['Accounting files ready', 'Documents ready', 'Messages'])
+    expect(settingsOf(stored, 'GUEST').map((entry) => entry.topic)).toEqual(['DOCUMENTS', 'MESSAGES', 'REMINDERS'])
+    expect([topicWords('DOCUMENTS', 'GUEST').en, topicWords('DOCUMENTS').en, topicWords('MESSAGES', 'GUEST').en]).toEqual(['Accounting files ready', 'Documents ready', 'Messages'])
     const quiet = new Map([['DOCUMENTS', 'OFF'], ['MESSAGES', 'OFF'], ['REMINDERS', 'OFF']] as const)
-    expect([allNonEssentialOff(quiet, true), allNonEssentialOff(quiet)]).toEqual([true, false])
+    expect([allNonEssentialOff(quiet, 'GUEST'), allNonEssentialOff(quiet)]).toEqual([true, false])
     expect(frequencyOf('MESSAGES', rowsOfChange({ nonEssential: 'OFF' }))).toBe('OFF')
     expect(settingsOf(stored).find((entry) => entry.topic === 'MESSAGES')).toEqual({ topic: 'MESSAGES', frequency: 'INSTANT', locked: false, stored: false })
     expect(settingsOf(stored).find((entry) => entry.topic === 'SHIPPED')).toEqual({ topic: 'SHIPPED', frequency: 'INSTANT', locked: true, stored: false })
+  })
+
+  it('shows a supplier and a workshop only what can reach them, by their own names; their orders are ours, and no invoice or delivery mail stays', () => {
+    const none = new Map<PartnerEmailTopic, PartnerEmailFrequency>()
+    for (const kind of ['SUPPLIER', 'SUBCONTRACTOR']) expect(settingsOf(none, kind).map((entry) => entry.topic)).toEqual(['ORDERS', 'CLAIMS', 'DOCUMENTS', 'MESSAGES', 'REMINDERS'])
+    expect([topicWords('ORDERS', 'SUPPLIER').en, topicWords('ORDERS', 'SUBCONTRACTOR').en, topicWords('DOCUMENTS', 'SUPPLIER').en, topicWords('CLAIMS', 'SUPPLIER').en, topicWords('MESSAGES', 'SUPPLIER').en]).toEqual(['Purchase orders', 'Jobs', 'Documents we ask for', 'Claims', 'Messages'])
+    expect([alwaysMailed('SUPPLIER'), alwaysMailed('GUEST'), alwaysMailed('CUSTOMER'), alwaysMailed(null)]).toEqual([['ORDERS'], [], ['ORDERS', 'SHIPPED', 'INVOICES'], ['ORDERS', 'SHIPPED', 'INVOICES']])
+    expect([lockedReason('SUPPLIER').en, lockedReason('CUSTOMER').en, lockedReason().it]).toEqual(['Needed to run our orders.', 'Needed to run your orders.', 'Servono per gestire i vostri ordini.'])
+    // "All off" asks a supplier only for the four they may turn off; every request we can make of them has its topic in their list.
+    expect(allNonEssentialOff(new Map([['CLAIMS', 'OFF'], ['DOCUMENTS', 'OFF'], ['MESSAGES', 'OFF'], ['REMINDERS', 'OFF']] as const), 'SUPPLIER')).toBe(true)
+    for (const kind of ['CONFIRM_PO', 'UPLOAD_DOCUMENT', 'ANSWER_QUESTIONNAIRE', 'APPROVE', 'ANSWER_MESSAGE', 'CONFIRM_KIT', 'REPORT_PROGRESS'] as const) expect(topicsFor('SUPPLIER')).toContain(KIND_RULES[kind].topic)
+    for (const key of ['portal.order.sent', 'portal.claim.sent', 'portal.job.order_changed', 'portal.message.posted', 'portal.task.reminded'] as const) expect(topicsFor('SUBCONTRACTOR')).toContain(PARTNER_MESSAGE_TEMPLATES[key].topic)
   })
 
   it('refuses a transactional topic set to anything but as it happens; one switch turns all non-essential mail off', () => {
