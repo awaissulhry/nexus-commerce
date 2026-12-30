@@ -10,7 +10,7 @@ import { afterLook } from '../../frame/press-look'
 import { callWords } from '../../tasks/help/model'
 import { Ticks, type TickState } from '../../tasks/shared/view/TaskParts'
 import type { CallForMe } from '../api'
-import { agoOf, buttonsOf, cardToShow, mineOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
+import { agoOf, buttonsOf, cardToShow, comerSaid, mineOf, minutesSince, placeKey, placeName, shownCalls, toneOf, type Cards, type CardState, type CardWord, type SentAnswers } from '../model'
 import { NotSentYet } from './NotSentYet'
 import { NumberLine } from './NumberLine'
 import '../calls.css'
@@ -165,7 +165,7 @@ function CallCard({ call, others, now, sent, card, onPress, onDrawn, onBasket, n
         {call.hurt && !call.closed && call.comers.length > 0 ? (
           <ul className="fw-call-comers">
             {call.comers.map((comer, index) => (
-              <li key={index}>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</li>
+              <li key={index}>{comerSaid(t, comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), comer)}</li>
             ))}
           </ul>
         ) : null}

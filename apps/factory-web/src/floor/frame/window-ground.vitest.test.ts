@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { keepPlace } from './keep-place'
-import { filledIn, groundDoes, guardGround, restInside } from './window-ground'
+import { filledIn, groundDoes, guardGround, restInside, restPage } from './window-ground'
 
 describe('the dark ground of a window', () => {
   it('rests after a card was pressed, came or went; then it closes the window, or asks when somebody worked in it', () => {
@@ -29,23 +29,26 @@ describe('what stands in the window keeps its place when a card comes', () => {
   })
 })
 
-describe('a window whose inside moved a moment ago', () => {
+describe('a window whose inside moved a moment ago, and a page into which a card came', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
-  /** An element that is what `is` says, in an open window. */
+  /** An element that is what `is` says, in an open window or in one of `page`'s places. */
   class Fake {
-    constructor(private readonly is: string) {}
+    constructor(
+      private readonly is: string,
+      private readonly page: string | null = null,
+    ) {}
     matches = () => false
-    closest = (what: string) => (what === '[role="dialog"]' || what.split(', ').includes(this.is) ? this : null)
+    closest = (what: string) => ((what === '[role="dialog"]' ? this.page === null : what.split(', ').some((one) => one === this.is || one === this.page)) ? this : null)
   }
-  const pressed = (is: string, byFinger = true): boolean => {
+  const pressed = (is: string, byFinger = true, page: string | null = null): boolean => {
     vi.stubGlobal('Element', Fake)
     const heard = new Map<string, (event: unknown) => void>()
     const end = guardGround(() => undefined, { addEventListener: (type: string, does: (event: unknown) => void) => heard.set(type, does), removeEventListener: () => undefined } as unknown as Window)
     let went = true
-    heard.get('click')!({ target: new Fake(is), detail: byFinger ? 1 : 0, preventDefault: () => undefined, stopImmediatePropagation: () => (went = false) })
+    heard.get('click')!({ target: new Fake(is, page), detail: byFinger ? 1 : 0, preventDefault: () => undefined, stopImmediatePropagation: () => (went = false) })
     end()
     return went
   }
@@ -63,5 +66,16 @@ describe('a window whose inside moved a moment ago', () => {
     expect(pressed(WORK, false)).toBe(true)
     vi.advanceTimersByTime(1)
     expect(pressed(WORK)).toBe(true)
+  })
+  it('"All used?" came by itself: 200 ms later no row and no button of the card is pressed, 700 ms later each is; what helps goes at once, the foot and an open window are not held', () => {
+    vi.useFakeTimers({ now: 2_000_000 })
+    restPage()
+    vi.advanceTimersByTime(200)
+    const places = ['.nds-floor-frame-main', '.fw-bk-used']
+    expect(places.map((place) => pressed(WORK, true, place))).toEqual([false, false])
+    expect(HELPS.map((is) => pressed(is, true, places[0]))).toEqual(HELPS.map(() => true))
+    expect([pressed(WORK, false, places[0]), pressed(WORK, true, '.nds-floor-frame-actions'), pressed(WORK)]).toEqual([true, true, true])
+    vi.advanceTimersByTime(500)
+    expect(places.map((place) => pressed(WORK, true, place))).toEqual([true, true])
   })
 })

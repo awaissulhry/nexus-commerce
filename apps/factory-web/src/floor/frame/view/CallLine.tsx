@@ -6,7 +6,7 @@ import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { useDataLanguage } from '../../../lib/floor-words/data-words'
 import type { CallForMe } from '../../calls/api'
-import { placeKey, placeName, toneOf, type SentAnswer } from '../../calls/model'
+import { comerSaid, placeKey, placeName, toneOf, type SentAnswer } from '../../calls/model'
 import { callWords } from '../../tasks/help/model'
 import { comerOf } from '../call-size'
 import '../../calls/calls.css'
@@ -34,7 +34,7 @@ export function CallLine({ call, sent, more = 0, onOpen }: { readonly call: Call
         ) : null}
         {call.hurt ? null : <span className="fw-call-line-what">{callWords(call.type, lang)}</span>}
         <span>{t(placeKey(call), { name: placeName(call) })}</span>
-        {comer ? <span>{t(comer.here ? 'comer.here' : 'comer.coming', { name: comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), count: comer.minutes })}</span> : null}
+        {comer ? <span>{comerSaid(t, comer.name ?? t(comer.office ? 'comer.office' : 'comer.somebody'), comer)}</span> : null}
         {waits ? <span>{fw('notKnownYet')}</span> : null}
         {more > 0 ? <span>{t('more', { count: more })}</span> : null}
       </span>

@@ -89,6 +89,10 @@
   "comer": {
     "coming_one": "{name} {count} منٹ سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
     "coming_other": "{name} {count} منٹ سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
+    "comingHours_one": "{name} {count} گھنٹے سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
+    "comingHours_other": "{name} {count} گھنٹوں سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
+    "comingDays_one": "{name} {count} دن سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
+    "comingDays_other": "{name} {count} دنوں سے آ رہا ہے۔ ابھی پہنچا نہیں۔",
     "here": "{name} وہاں ہے۔",
     "press": "کوئی پہنچ چکا ہے؟ وہ ”میں یہاں ہوں“ دبائے۔",
     "office": "دفتر",

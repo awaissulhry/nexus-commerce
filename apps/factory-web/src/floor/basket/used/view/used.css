@@ -71,6 +71,11 @@
 .fw-fdock > .fw-bk-used {
   margin: 0 0 var(--nds-space-8);
 }
+/* On a phone: the first card of the page. */
+.nds-floor-frame-main .fw-bk-used {
+  margin-block-end: var(--nds-space-12);
+  box-shadow: none;
+}
 @container nds-floor-frame (max-width: 479.98px) {
   .fw-bk-used-acts {
     flex: 1 1 100%;

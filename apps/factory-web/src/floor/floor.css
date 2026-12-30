@@ -698,6 +698,10 @@
 .fw-floor-large .fw-bk-used-what {
   flex-basis: 10rem; /* its picture stays beside it on a small phone */
 }
+/* In the page they are large with the page. */
+.fw-floor-large .nds-floor-frame-main .fw-bk-used-what {
+  zoom: normal;
+}
 /* The windows too: they stand outside of the frame. Their head and foot keep their size, as the page's do; on a tablet the window is wider by as much. */
 [data-floor-large] .nds-modal.fw-floor-dialog > .nds-modal-b {
   --fw-page-zoom: 1.2;

@@ -242,6 +242,14 @@
 .fw-bk-design[data-long] .nds-floor-btn-label {
   font-size: clamp(0.8125rem, calc(5.2cqi - 5px), 1em);
 }
+/* "Large words" on a small phone: two lines, or the word runs over its button. */
+@container nds-floor-frame (max-width: 319.98px) {
+  .fw-bk-design[data-long] .nds-floor-btn-label {
+    font-size: 0.875rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
 
 /* ── the step bar: framed in the colour of where it is; Change a pill; the parts; "3 Patch & print → 4 Stitching" ─────────── */
 .fw-bk-stepbar {
