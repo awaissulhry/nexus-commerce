@@ -314,6 +314,8 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "postalCodeWrong": "Postal code of the registered office: it has 5 digits",
+      "province": "Province of the registered office (2 letters)",
       "vatNumberWrong": "VAT number: a digit is wrong",
       "fiscalCodeWrong": "Codice fiscale: a character is wrong",
       "rea": "Register entry (REA: office and number)",

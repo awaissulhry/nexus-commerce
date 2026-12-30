@@ -154,6 +154,10 @@
   },
   "missing": {
     "address": "address",
+    "province": "province of the registered office",
+    "postalCodeWrong": "a postal code of 5 digits",
+    "vatNumberWrong": "a right VAT number",
+    "fiscalCodeWrong": "a right codice fiscale",
     "vatNumber": "VAT or tax number",
     "fiscalCode": "codice fiscale",
     "rea": "company register (REA)",

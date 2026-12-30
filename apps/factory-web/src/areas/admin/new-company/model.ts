@@ -1,7 +1,7 @@
 import { companyStart, companyTaxNumber, currenciesFor, freeCompanyCode, siteNameOf, TIME_ZONES, type CompanyStanding } from '@nexus/factory-domain/org/start'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { companyPrefix } from '../../../lib/session/session'
-import { isCap, isProvince } from '../companies/model'
+import { isCap, isProvince } from '@nexus/factory-domain/org/own-numbers'
 import { ORG_CODE, type SiteKind } from '../shared/api'
 import type { CompanyStart, MadeCompany, NewCompanyBody, NewCompanyFacts } from './api'
 import { cityOf } from '../../../lib/i18n/zone-city'
@@ -133,8 +133,12 @@ export interface StartRow {
 }
 
 /** A field of the company by the name a person knows it: one tax number outside Italy, the register entry as one thing. */
-const FIELDS = ['address', 'vatNumber', 'fiscalCode', 'rea', 'regimeFiscale', 'pec'] as const
-const fieldsOf = (paths: readonly string[]): string[] => FIELDS.filter((field) => paths.includes(field))
+const FIELDS: readonly (readonly [path: string, word: string])[] = [
+  ...['address', 'province', 'vatNumber', 'fiscalCode', 'rea', 'regimeFiscale', 'pec'].map((field) => [field, field] as const),
+  // There, and wrong: the invoice is refused all the same.
+  ...['postalCode', 'vatNumber', 'fiscalCode'].map((field) => [`${field}/WRONG`, `${field}Wrong`] as const),
+]
+const fieldsOf = (paths: readonly string[]): string[] => FIELDS.filter(([path]) => paths.includes(path)).map(([, word]) => word)
 
 /** What the new company still needs, in the order it is needed; what is there already is not said. */
 export function startRows(start: CompanyStart, may: (right: string) => boolean, made: MadeCompany | null = null): StartRow[] {

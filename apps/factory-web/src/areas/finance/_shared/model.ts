@@ -452,6 +452,8 @@ const NAMED_CHECKS: Readonly<Record<string, { readonly key: string; readonly fix
   'company/taxNumber': { key: 'check.COMPANY_NUMBER', fix: 'companyPage' },
   'company/vatNumber/WRONG': { key: 'check.COMPANY_VAT_WRONG', fix: 'companyPage' },
   'company/fiscalCode/WRONG': { key: 'check.COMPANY_FISCAL_WRONG', fix: 'companyPage' },
+  'company/postalCode/WRONG': { key: 'check.COMPANY_CAP_WRONG', fix: 'companyPage' },
+  'company/province': { key: 'check.COMPANY_PROVINCE', fix: 'companyPage' },
   'company/rea': { key: 'check.COMPANY_REA', fix: 'companyPage' },
   'company/fiscalCode': { key: 'check.COMPANY_FISCAL', fix: 'companyPage' },
   'company/country/REGIME': { key: 'check.COMPANY_REGIME', fix: 'companyPage' },

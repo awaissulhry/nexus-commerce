@@ -61,6 +61,12 @@ describe('after the press', () => {
     expect(rows.map((row) => row.action && ('href' in row.action ? row.action.href : 'here'))).toEqual([`/w/SB/admin/companies/${START.company.id}?tab=legal`, 'here', '/w/SB/admin/connections#mail', `/w/SB/admin/privacy?company=${START.company.id}&view=notices`, `/w/SB/admin/privacy?company=${START.company.id}&view=notices`, '/w/SB/admin/users?new=worker'])
   })
 
+  it('names what the first invoice would be refused for: a province that is missing, a CAP or a number that is wrong', () => {
+    const lacking = (missing: readonly string[]) => startRows({ ...START, papers: { ...START.papers, missing: [] }, invoices: { missing: [...missing] } }, every).find((row) => row.id === 'tax')?.fields
+    expect(lacking(['company/province', 'company/postalCode/WRONG', 'company/vatNumber/WRONG'].map((path) => path.replace('company/', '')))).toEqual(['province', 'postalCodeWrong', 'vatNumberWrong'])
+    for (const locale of ['it', 'en'] as const) for (const word of ['province', 'postalCodeWrong', 'vatNumberWrong', 'fiscalCodeWrong']) expect(createTranslator(locale, CATALOGUE[locale][NS]!)(`missing.${word}`)).not.toContain('missing.')
+  })
+
   it('what is there is not said; what somebody may not repair has no button; what they may not know is not there', () => {
     expect(startRows({ ...START, papers: { missing: [], may: true }, bank: { set: true, may: true }, mail: 'WORKS', letter: null, portalTerms: null, workers: null }, every)).toEqual([])
     const rows = startRows({ ...START, bank: { set: false, may: false }, papers: { missing: ['address'], may: false } }, () => false)

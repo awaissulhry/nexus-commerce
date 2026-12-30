@@ -39,6 +39,14 @@ describe('what keeps a company from issuing', () => {
     expect(sellerProblems({ ...HOME, vatNumber: 'IT12345670008', fiscalCode: '123' }).map((issue) => issue.path)).toEqual(['company/vatNumber/WRONG', 'company/fiscalCode/WRONG'])
     expect(sellerProblems({ ...HOME, vatNumber: 'IT123' }).map((issue) => issue.path)).toEqual(['company/vatNumber'])
   })
+  it('a CAP that is not five digits and a province that is not there stop it here, not in the file that is refused', () => {
+    const at = (address: object) => sellerProblems({ ...HOME, address: { ...ADDRESS, ...address } }).map((issue) => issue.path)
+    expect(at({ postalCode: '2012' })).toEqual(['company/postalCode/WRONG'])
+    expect([at({ province: null }), at({ province: ' ' }), at({ province: 'M' }), at({ province: 'mi' })]).toEqual([['company/province'], ['company/province'], ['company/province'], []])
+    // One without a CAP is asked for whole; abroad nobody asks.
+    expect(at({ postalCode: '', province: null })).toEqual(['company/address'])
+    expect(sellerProblems({ ...ABROAD, address: { ...ABROAD.address, postalCode: '5131' } })).toEqual([])
+  })
   it('one thing is said once', () => {
     expect(sellerProblems({ ...HOME, address: null, vatNumber: null }).map((issue) => issue.path)).toEqual(['company/vatNumber', 'company/address'])
     expect(sellerProblems({ ...ABROAD, fiscalCode: null }).map((issue) => issue.path)).toEqual(['company/taxNumber'])

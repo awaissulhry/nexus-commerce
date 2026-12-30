@@ -423,7 +423,7 @@ function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
   const outside = isAbroadCompany(company)
-  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'vatNumber/WRONG': 'company-vatNumber', 'fiscalCode/WRONG': 'company-fiscalCode', fiscalCode: 'company-fiscalCode', rea: 'company-reaOffice', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'vatNumber/WRONG': 'company-vatNumber', 'fiscalCode/WRONG': 'company-fiscalCode', 'postalCode/WRONG': 'company-postalCode', province: 'company-province', fiscalCode: 'company-fiscalCode', rea: 'company-reaOffice', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">

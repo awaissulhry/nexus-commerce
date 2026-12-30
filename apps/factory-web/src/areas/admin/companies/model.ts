@@ -1,4 +1,4 @@
-import { ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
+import { isCap, isProvince, ownNumberProblems } from '@nexus/factory-domain/org/own-numbers'
 import { companyCountry } from '@nexus/factory-domain/documents/legal'
 import { allZones, zoneOfCountry, zonesOfCountry } from '@nexus/factory-domain/parties/zones'
 import { isApiError, issuePath } from '../../../lib/api/errors'
@@ -84,7 +84,7 @@ export const issueKey = (path: string, italian = true): string => {
   const own = field === 'vatNumber' || field === 'address'
   return field.startsWith('country/') ? `company.country.stop.${field.slice(8)}` : field === 'taxNumber' ? 'company.abroad.numberMissing' : `org.issue.${field}${italian || !own ? '' : 'Abroad'}`
 }
-export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'pec', 'rea', 'fiscalCode', 'legalName', 'shareCapital', 'currency'] as const
+export const ISSUE_FIELDS = ['vatNumber', 'regimeFiscale', 'address', 'province', 'pec', 'rea', 'fiscalCode', 'legalName', 'shareCapital', 'currency'] as const
 
 /** The one most serious gap, said plainly (design 02 admin.org "Can each company work?"). */
 export type Readiness =
@@ -150,11 +150,6 @@ export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[], c
 export type AddressDraft = Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'> & { readonly line2?: string }
 
 const noAddress = (draft: AddressDraft): boolean => [draft.line1, draft.line2 ?? '', draft.postalCode, draft.city].every((part) => part.trim() === '')
-
-/** A CAP has five digits: with another number an electronic invoice does not leave. */
-export const isCap = (typed: string): boolean => /^\d{5}$/.test(typed.trim())
-/** The province of an Italian company: two letters (MI). Its invoices ask for it, as for the CAP. */
-export const isProvince = (typed: string): boolean => /^[A-Za-z]{2}$/.test(typed.trim())
 
 /** What an address still lacks: street and town, and in Italy the postal code (some countries have none), whole. */
 export function addressProblems(draft: AddressDraft): Record<string, string> {

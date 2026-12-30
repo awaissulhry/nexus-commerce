@@ -154,6 +154,10 @@
   },
   "missing": {
     "address": "indirizzo",
+    "province": "provincia della sede",
+    "postalCodeWrong": "un CAP di 5 cifre",
+    "vatNumberWrong": "una partita IVA giusta",
+    "fiscalCodeWrong": "un codice fiscale giusto",
     "vatNumber": "partita IVA o codice fiscale",
     "fiscalCode": "codice fiscale",
     "rea": "registro imprese (REA)",

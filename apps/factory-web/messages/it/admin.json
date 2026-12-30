@@ -314,6 +314,8 @@
       "OFFICE": "Ufficio"
     },
     "issue": {
+      "postalCodeWrong": "CAP della sede: sono 5 cifre",
+      "province": "Provincia della sede (2 lettere)",
       "vatNumberWrong": "Partita IVA: una cifra è sbagliata",
       "fiscalCodeWrong": "Codice fiscale: un carattere è sbagliato",
       "rea": "Iscrizione REA (ufficio e numero)",
