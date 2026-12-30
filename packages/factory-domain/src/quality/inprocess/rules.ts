@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
-import type { Issue } from '../../core/errors'
+import { inWords, type BothWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { PlanStage } from '../plans/rules'
 
@@ -115,13 +115,13 @@ export interface Place {
 /** Where a check must be (the database's rule, in words; paths without the `body/` prefix). */
 export function placeProblems(kind: InProcessKind, place: Place): Issue[] {
   const problems: Issue[] = []
-  if ((place.bundleId || place.workOrderOperationId) && !place.workOrderId) problems.push({ path: 'workOrderId', message: 'A bundle or an operation is checked with its work order.' })
+  if ((place.bundleId || place.workOrderOperationId) && !place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A bundle or an operation is checked with its work order.', 'Un cesto o un’operazione si controlla con il suo ordine di lavoro.') })
   if (kind === 'FIRST_PIECE') {
-    if (!place.workOrderId) problems.push({ path: 'workOrderId', message: 'A first piece names its work order.' })
-    if (!place.bundleId) problems.push({ path: 'bundleId', message: 'A first piece names the first bundle of its run: the one it is cut, sewn or made from.' })
+    if (!place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A first piece names its work order.', 'Per un primo capo indica l’ordine di lavoro.') })
+    if (!place.bundleId) problems.push({ path: 'bundleId', ...inWords('A first piece names the first bundle of its run: the one it is cut, sewn or made from.', 'Per un primo capo indica il primo cesto della lavorazione: quello da cui è tagliato, cucito o fatto.') })
   }
-  if (kind === 'CUTTING' && !place.workOrderId) problems.push({ path: 'workOrderId', message: 'A cutting inspection names the work order whose pieces it checks.' })
-  if ((kind === 'ROVING' || kind === 'END_OF_LINE') && !place.lineId && !place.workOrderId) problems.push({ path: 'lineId', message: `A ${kind === 'ROVING' ? 'roving' : 'end-of-line'} check names its line or its work order.` })
+  if (kind === 'CUTTING' && !place.workOrderId) problems.push({ path: 'workOrderId', ...inWords('A cutting inspection names the work order whose pieces it checks.', 'Per un controllo taglio indica l’ordine di lavoro dei pezzi che controlli.') })
+  if ((kind === 'ROVING' || kind === 'END_OF_LINE') && !place.lineId && !place.workOrderId) problems.push({ path: 'lineId', ...inWords(`A ${kind === 'ROVING' ? 'roving' : 'end-of-line'} check names its line or its work order.`, `Per un controllo ${kind === 'ROVING' ? 'itinerante' : 'di fine linea'} indica la linea o l’ordine di lavoro.`) })
   return problems
 }
 
@@ -144,18 +144,18 @@ const whole = (value: number, from: number, to: number) => Number.isInteger(valu
  */
 export function findingProblems(kind: InProcessKind, finding: Finding): Issue[] {
   const problems: Issue[] = []
-  if (!OUTCOMES_OF[kind].includes(finding.outcome)) problems.push({ path: 'outcome', message: `A ${wordsIn(KIND_WORDS[kind], 'en').toLowerCase()} is ${OUTCOMES_OF[kind].join(', ')}.` })
-  if (!whole(finding.pieces, 1, LIMITS.pieces)) problems.push({ path: 'pieces', message: `At least one piece is looked at (up to ${LIMITS.pieces}).` })
-  if (!whole(finding.defectivePieces, 0, Math.max(0, Math.min(finding.pieces, LIMITS.pieces)))) problems.push({ path: 'defectivePieces', message: 'The pieces with a defect are from 0 up to the pieces looked at.' })
-  if (!whole(finding.defects, 0, LIMITS.defects)) problems.push({ path: 'defects', message: `The defects found are from 0 (up to ${LIMITS.defects}).` })
-  else if (finding.defects < finding.defectivePieces) problems.push({ path: 'defects', message: 'Each piece with a defect has at least one defect.' })
+  if (!OUTCOMES_OF[kind].includes(finding.outcome)) problems.push({ path: 'outcome', ...inWords(`A ${wordsIn(KIND_WORDS[kind], 'en').toLowerCase()} is ${OUTCOMES_OF[kind].join(', ')}.`, `Per «${wordsIn(KIND_WORDS[kind], 'it')}» l’esito è: ${OUTCOMES_OF[kind].map((outcome) => wordsIn(OUTCOME_WORDS[outcome], 'it').toLowerCase()).join(', ')}.`) })
+  if (!whole(finding.pieces, 1, LIMITS.pieces)) problems.push({ path: 'pieces', ...inWords(`At least one piece is looked at (up to ${LIMITS.pieces}).`, `Si controlla almeno un pezzo (al massimo ${LIMITS.pieces}).`) })
+  if (!whole(finding.defectivePieces, 0, Math.max(0, Math.min(finding.pieces, LIMITS.pieces)))) problems.push({ path: 'defectivePieces', ...inWords('The pieces with a defect are from 0 up to the pieces looked at.', 'I pezzi con un difetto vanno da 0 al numero di pezzi controllati.') })
+  if (!whole(finding.defects, 0, LIMITS.defects)) problems.push({ path: 'defects', ...inWords(`The defects found are from 0 (up to ${LIMITS.defects}).`, `I difetti trovati vanno da 0 a ${LIMITS.defects}.`) })
+  else if (finding.defects < finding.defectivePieces) problems.push({ path: 'defects', ...inWords('Each piece with a defect has at least one defect.', 'Ogni pezzo con un difetto ha almeno un difetto.') })
   if (problems.length > 0) return problems
   const { outcome } = finding
-  if (outcome === 'PASS' && finding.defects > 0) problems.push({ path: 'defects', message: kind === 'CUTTING' ? 'A cutting pass rejects no piece: record a fail with the pieces to recut.' : 'A pass has no defect: record the defect instead.' })
-  if (outcome === 'GREEN' && finding.defectivePieces > 0) problems.push({ path: 'outcome', message: 'Green means every piece looked at is right: one piece wrong is amber, two or more red.' })
-  if (outcome === 'FAIL' && finding.defectivePieces < 1) problems.push({ path: 'defectivePieces', message: kind === 'CUTTING' ? 'A cutting fail names the pieces rejected (they are recut).' : 'A defect sent back names at least one piece with it.' })
-  if (kind === 'END_OF_LINE' && outcome === 'FAIL' && !finding.defectCodeId) problems.push({ path: 'defectCodeId', message: 'Pick the defect found from the list.' })
-  if (finding.defects === 0 && finding.defectCodeId) problems.push({ path: 'defectCodeId', message: 'A defect is named only when one was found.' })
+  if (outcome === 'PASS' && finding.defects > 0) problems.push({ path: 'defects', ...inWords(kind === 'CUTTING' ? 'A cutting pass rejects no piece: record a fail with the pieces to recut.' : 'A pass has no defect: record the defect instead.', kind === 'CUTTING' ? 'Un controllo taglio passato non respinge nessun pezzo: registra «non passato» con i pezzi da ritagliare.' : 'Un controllo passato non ha difetti: registra il difetto.') })
+  if (outcome === 'GREEN' && finding.defectivePieces > 0) problems.push({ path: 'outcome', ...inWords('Green means every piece looked at is right: one piece wrong is amber, two or more red.', 'Verde vuol dire che ogni pezzo controllato è giusto: un pezzo sbagliato è giallo, due o più sono rosso.') })
+  if (outcome === 'FAIL' && finding.defectivePieces < 1) problems.push({ path: 'defectivePieces', ...inWords(kind === 'CUTTING' ? 'A cutting fail names the pieces rejected (they are recut).' : 'A defect sent back names at least one piece with it.', kind === 'CUTTING' ? 'Se il controllo taglio non passa, indica i pezzi respinti (si ritagliano).' : 'Se rimandi un difetto, indica almeno un pezzo che lo ha.') })
+  if (kind === 'END_OF_LINE' && outcome === 'FAIL' && !finding.defectCodeId) problems.push({ path: 'defectCodeId', ...inWords('Pick the defect found from the list.', 'Scegli dall’elenco il difetto trovato.') })
+  if (finding.defects === 0 && finding.defectCodeId) problems.push({ path: 'defectCodeId', ...inWords('A defect is named only when one was found.', 'Indica un difetto solo se ne hai trovato uno.') })
   return problems
 }
 
@@ -228,27 +228,27 @@ export function resultProblems(results: readonly ResultInput[], checks: readonly
   const problems: Issue[] = []
   const byCode = new Map(checks.map((check) => [check.code, check]))
   const seen = new Set<string>()
-  if (results.length > LIMITS.results) return [{ path: 'results', message: `At most ${LIMITS.results} results in one save.` }]
+  if (results.length > LIMITS.results) return [{ path: 'results', ...inWords(`At most ${LIMITS.results} results in one save.`, `Al massimo ${LIMITS.results} risultati in un salvataggio.`) }]
   results.forEach((result, index) => {
     const at = (field: string) => `results/${index}/${field}`
     const check = byCode.get(result.code)
     const unit = result.sampleIndex ?? 1
-    if (!check) return void problems.push({ path: at('code'), message: `${result.code} is not a check of this plan version.` })
-    if (check.type === 'INSTRUCTION') return void problems.push({ path: at('code'), message: `${result.code} is an instruction: it takes no result.` })
-    if (!Number.isInteger(unit) || unit < 1 || unit > LIMITS.pieces) problems.push({ path: at('sampleIndex'), message: 'The unit of the sample is from 1.' })
+    if (!check) return void problems.push({ path: at('code'), ...inWords(`${result.code} is not a check of this plan version.`, `${result.code} non è un controllo di questa versione del piano.`) })
+    if (check.type === 'INSTRUCTION') return void problems.push({ path: at('code'), ...inWords(`${result.code} is an instruction: it takes no result.`, `${result.code} è un’istruzione: non ha un risultato.`) })
+    if (!Number.isInteger(unit) || unit < 1 || unit > LIMITS.pieces) problems.push({ path: at('sampleIndex'), ...inWords('The unit of the sample is from 1.', 'I capi del campione si contano da 1.') })
     const key = `${result.code}|${unit}`
-    if (seen.has(key)) problems.push({ path: at('code'), message: `${result.code} is answered once per unit.` })
+    if (seen.has(key)) problems.push({ path: at('code'), ...inWords(`${result.code} is answered once per unit.`, `${result.code} ha una sola risposta per capo.`) })
     seen.add(key)
-    if (result.note && result.note.length > LIMITS.note) problems.push({ path: at('note'), message: `At most ${LIMITS.note} characters.` })
+    if (result.note && result.note.length > LIMITS.note) problems.push({ path: at('note'), ...inWords(`At most ${LIMITS.note} characters.`, `Al massimo ${LIMITS.note} caratteri.`) })
     if (result.outcome === 'NOT_APPLICABLE') return
     const value = (result.value ?? '').trim()
-    if (check.type === 'MEASUREMENT' && !DECIMAL.test(value)) return void problems.push({ path: at('value'), message: 'A measurement takes a number (up to three decimals).' })
-    if (check.type === 'COUNT' && !/^\d{1,9}$/.test(value)) return void problems.push({ path: at('value'), message: 'A count takes a whole number.' })
-    if (check.type === 'CHOICE' && !check.choices.includes(value)) return void problems.push({ path: at('value'), message: `Pick one of: ${check.choices.join(', ')}.` })
-    if (check.type === 'FREE_TEXT' && value === '') return void problems.push({ path: at('value'), message: 'Write the answer.' })
+    if (check.type === 'MEASUREMENT' && !DECIMAL.test(value)) return void problems.push({ path: at('value'), ...inWords('A measurement takes a number (up to three decimals).', 'Per una misura scrivi un numero (al massimo tre decimali).') })
+    if (check.type === 'COUNT' && !/^\d{1,9}$/.test(value)) return void problems.push({ path: at('value'), ...inWords('A count takes a whole number.', 'Per un conteggio scrivi un numero intero.') })
+    if (check.type === 'CHOICE' && !check.choices.includes(value)) return void problems.push({ path: at('value'), ...inWords(`Pick one of: ${check.choices.join(', ')}.`, `Scegli una di queste: ${check.choices.join(', ')}.`) })
+    if (check.type === 'FREE_TEXT' && value === '') return void problems.push({ path: at('value'), ...inWords('Write the answer.', 'Scrivi la risposta.') })
     if (check.type === 'MEASUREMENT' && check.nominal !== null && check.tolerance !== null) {
       const by = measuredOutcome(value, check.nominal, check.tolerance)
-      if (by !== result.outcome) problems.push({ path: at('outcome'), message: `${value} against ${check.nominal} ± ${check.tolerance} is a ${by === 'PASS' ? 'pass' : 'fail'}, by the numbers.` })
+      if (by !== result.outcome) problems.push({ path: at('outcome'), ...inWords(`${value} against ${check.nominal} ± ${check.tolerance} is a ${by === 'PASS' ? 'pass' : 'fail'}, by the numbers.`, `${value} rispetto a ${check.nominal} ± ${check.tolerance}: secondo i numeri ${by === 'PASS' ? 'passa' : 'non passa'}.`) })
     }
   })
   return problems
@@ -322,6 +322,7 @@ export function undecidedFirstPieces<Row extends FirstPieceRow>(rows: readonly R
 export interface FirstPieceRefusal {
   readonly code: 'FIRST_PIECE'
   readonly message: string
+  readonly words?: BothWords
   /** The same in Italian, for the window that asks "go on anyway?". */
   readonly messageIt: string
   readonly fix: string
@@ -412,8 +413,8 @@ export const OPERATOR_NOT_NAMED = 'This site records checks per operation, not p
 /** A reason (cancel) in words, trimmed, or the problem. */
 export function reasonProblem(reason: string | null | undefined, path = 'reason'): Issue | null {
   const text = (reason ?? '').trim()
-  if (text === '') return { path, message: 'Say why.' }
-  if (text.length > LIMITS.reason) return { path, message: `At most ${LIMITS.reason} characters.` }
+  if (text === '') return { path, ...inWords('Say why.', 'Scrivi perché.') }
+  if (text.length > LIMITS.reason) return { path, ...inWords(`At most ${LIMITS.reason} characters.`, `Al massimo ${LIMITS.reason} caratteri.`) }
   return null
 }
 
@@ -427,7 +428,7 @@ export function reasonProblem(reason: string | null | undefined, path = 'reason'
 export function firstPieceMakerRefusal(workOrderNumber: string): { readonly code: 'MAKER'; readonly message: string; readonly fix: string } {
   return {
     code: 'MAKER',
-    message: `You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, decides its first piece.`,
+    ...inWords(`You made garments of work order ${workOrderNumber} (its cut log, bundles or scans name you): another inspector, who made none of them, decides its first piece.`, `Hai lavorato ai capi dell’ordine di lavoro ${workOrderNumber} (ci sono i tuoi tagli, cesti o scansioni): il primo capo lo decide un’altra persona, che non ne ha fatto nessuno.`),
     fix: 'Ask another inspector to decide the first piece.',
   }
 }

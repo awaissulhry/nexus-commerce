@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -30,23 +30,23 @@ export function coverageProblems(input: CoverageInput, style: CoveredStyle | nul
   const sizes = input.sizes ?? []
   const hasStyle = typeof input.styleId === 'string' && input.styleId !== ''
   const hasItem = typeof input.itemId === 'string' && input.itemId !== ''
-  if (hasStyle === hasItem) return [{ path: 'styleId', message: 'A coverage covers exactly one style or one item.' }]
+  if (hasStyle === hasItem) return [{ path: 'styleId', ...inWords('A coverage covers exactly one style or one item.', 'Una copertura vale per un solo modello o un solo articolo.') }]
 
   const problems: Issue[] = []
   if (hasItem) {
-    if (colourwayIds.length > 0) problems.push({ path: 'colourwayIds', message: "An item's coverage names no colourways." })
-    if (sizes.length > 0) problems.push({ path: 'sizes', message: "An item's coverage names no sizes." })
-    if (input.allowsMadeToMeasure) problems.push({ path: 'allowsMadeToMeasure', message: 'Made-to-measure units are covered through a style, not an item.' })
+    if (colourwayIds.length > 0) problems.push({ path: 'colourwayIds', ...inWords("An item's coverage names no colourways.", 'La copertura di un articolo non ha colori.') })
+    if (sizes.length > 0) problems.push({ path: 'sizes', ...inWords("An item's coverage names no sizes.", 'La copertura di un articolo non ha taglie.') })
+    if (input.allowsMadeToMeasure) problems.push({ path: 'allowsMadeToMeasure', ...inWords('Made-to-measure units are covered through a style, not an item.', 'Un capo su misura si copre con il modello, non con un articolo.') })
     return problems
   }
-  for (const value of duplicates(colourwayIds)) problems.push({ path: 'colourwayIds', message: `Colourway ${value} is listed twice.` })
-  for (const value of duplicates(sizes)) problems.push({ path: 'sizes', message: `Size ${value} is listed twice.` })
+  for (const value of duplicates(colourwayIds)) problems.push({ path: 'colourwayIds', ...inWords(`Colourway ${value} is listed twice.`, `Il colore ${value} è scritto due volte.`) })
+  for (const value of duplicates(sizes)) problems.push({ path: 'sizes', ...inWords(`Size ${value} is listed twice.`, `La taglia ${value} è scritta due volte.`) })
   if (style) {
     colourwayIds.forEach((value, index) => {
-      if (!style.colourwayIds.includes(value)) problems.push({ path: `colourwayIds/${index}`, message: 'Not a colourway of the style.' })
+      if (!style.colourwayIds.includes(value)) problems.push({ path: `colourwayIds/${index}`, ...inWords('Not a colourway of the style.', 'Non è un colore del modello.') })
     })
     sizes.forEach((value, index) => {
-      if (!style.sizes.includes(value)) problems.push({ path: `sizes/${index}`, message: `Size ${value} is not in the style's size range (${sizeShown(style.sizes.join(', ')) || 'none'}).` })
+      if (!style.sizes.includes(value)) problems.push({ path: `sizes/${index}`, ...inWords(`Size ${value} is not in the style's size range (${sizeShown(style.sizes.join(', ')) || 'none'}).`, `La taglia ${value} non è tra quelle del modello (${sizeShown(style.sizes.join(', ')) || 'nessuna'}).`) })
     })
   }
   return problems

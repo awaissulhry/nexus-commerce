@@ -162,7 +162,7 @@
       "approvals": {
         "officeMail": {
           "name": "Approvazioni via e-mail",
-          "what": "Ogni 5 minuti: Home › Approvazioni parte via e-mail a chi l'ha chiesta."
+          "what": "Ogni 5 minuti: Oggi › Approvazioni parte via e-mail a chi l'ha chiesta."
         }
       },
       "approvalsOut": {
@@ -449,6 +449,10 @@
         "confirmationReminders": {
           "name": "Solleciti di conferma ai fornitori",
           "what": "Ogni giorno alle 09:00: si sollecitano i fornitori che non hanno confermato un ordine (solo dove attivo)."
+        },
+        "completeOrders": {
+          "name": "Ordini completi",
+          "what": "Ogni quarto d’ora: un ordine che ora è completo, perché può mancare di più, diventa ricevuto."
         }
       },
       "quality": {

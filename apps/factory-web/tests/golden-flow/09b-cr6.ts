@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { inspectHides } from './_harness/incoming'
 import { defineStage } from './_harness/stages'
 import { answerOf, dialog, pdf, pickDate, press } from './_harness/ui'
 
@@ -7,7 +8,7 @@ export default defineStage({
   async run(flow) {
     const inspector = await flow.desk('inspector')
     const { page } = inspector
-    const lots = flow.state.receipt.lots as { leather: { id: string; code: string }; protectors: { id: string; code: string } }
+    const lots = flow.state.receipt.lots as { leather: { id: string; code: string; hides: string[] }; protectors: { id: string; code: string } }
 
     const release = async (code: string) => {
       await press(page.getByRole('button', { name: 'Release lot…' }).first())
@@ -31,6 +32,10 @@ export default defineStage({
       await answerOf(page, 'POST', /^\/quality\/lots\/[0-9a-f-]+\/results$/, () => press(form.getByRole('button', { name: 'Save result' })))
       await expect(page.getByText(`Result saved: lot ${lots.leather.code} passes its chromium VI test.`).first()).toBeVisible()
       await flow.shot(page, 'cr6-pass')
+    })
+
+    await flow.step('the incoming inspection of the hides, which the delivery opened by itself: hide by hide on the tablet, signed', async () => {
+      await inspectHides(flow, lots.leather)
     })
 
     await flow.step('the inspector releases the leather lot (she did not receive it): it is usable stock', async () => {

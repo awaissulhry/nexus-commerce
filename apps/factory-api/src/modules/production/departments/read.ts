@@ -20,11 +20,11 @@ export const DEPARTMENTS_FLOOR = 'floor.work' as Permission
 function readingRight(actor: Actor): Permission {
   if (actor.audience === 'floor') {
     if (holds(actor, DEPARTMENTS_FLOOR)) return DEPARTMENTS_FLOOR
-    throw new ForbiddenError('The departments are read on a floor device signed in to work.')
+    throw new ForbiddenError('The departments are read on a floor device signed in to work.', 'I reparti si leggono su un tablet del reparto, dopo l’accesso per lavorare.')
   }
   if (holds(actor, WORKORDERS_VIEW)) return WORKORDERS_VIEW
   if (holds(actor, PRODUCT_STYLES_VIEW)) return PRODUCT_STYLES_VIEW
-  throw new ForbiddenError('Reading the departments needs the right to see the work orders or the products.')
+  throw new ForbiddenError('Reading the departments needs the right to see the work orders or the products.', 'Per vedere i reparti serve il diritto di vedere gli ordini di lavoro o i prodotti.')
 }
 
 const asWords = (value: Prisma.JsonValue | null): Record<string, string> =>

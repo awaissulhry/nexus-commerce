@@ -1,5 +1,5 @@
 import { grainPermission, type Grain } from '../auth/grains/grains'
-import { ValidationError, type Issue } from '../core/errors'
+import { inWords, ValidationError, type Issue } from '../core/errors'
 import { isUuid } from '../core/ids'
 import type { Grant, Permission } from '../core/permissions'
 import {
@@ -465,17 +465,17 @@ export function linkTerms(
   now: Date,
 ): { readonly expiresAt: Date; readonly maxUses: number } {
   const rule = PURPOSE_RULES[purpose]
-  if (!rule) throw new ValidationError('The purpose is not known.', [{ path: 'purpose', message: `Expected one of ${LINK_PURPOSES.join(', ')}.` }])
+  if (!rule) throw new ValidationError('The purpose is not known.', [{ path: 'purpose', ...inWords(`Expected one of ${LINK_PURPOSES.join(', ')}.`, 'Questo tipo di link non esiste.') }], 'Questo tipo di link non esiste.')
   const issues: Issue[] = []
   const days = asked.expiresInDays ?? rule.expiryDays.default
   if (!Number.isSafeInteger(days) || days < 1 || days > rule.expiryDays.max) {
-    issues.push({ path: 'expiresInDays', message: `Expected 1 to ${rule.expiryDays.max} days for a ${purpose} link.` })
+    issues.push({ path: 'expiresInDays', ...inWords(`Expected 1 to ${rule.expiryDays.max} days for a ${purpose} link.`, `Questo link dura da 1 a ${rule.expiryDays.max} giorni.`) })
   }
   const maxUses = asked.maxUses ?? rule.uses.default
   if (!Number.isSafeInteger(maxUses) || maxUses < 1 || maxUses > rule.uses.max) {
-    issues.push({ path: 'maxUses', message: `Expected 1 to ${rule.uses.max} uses for a ${purpose} link.` })
+    issues.push({ path: 'maxUses', ...inWords(`Expected 1 to ${rule.uses.max} uses for a ${purpose} link.`, `Questo link si può usare da 1 a ${rule.uses.max} volte.`) })
   }
-  if (issues.length > 0) throw new ValidationError('The link terms are not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The link terms are not valid.', issues, 'Il link così non si può fare.')
   return { expiresAt: new Date(now.getTime() + days * DAY_MS), maxUses }
 }
 

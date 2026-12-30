@@ -147,7 +147,7 @@ export function NewNcrDialog({ prefix, dialog, sites, people, can, actions }: { 
           </div>
           <Field label={t('new.affected')} required>
             <span className="fw-ncr-row">
-              <Input size="sm" inputMode="decimal" value={draft.quantityAffected} onChange={(event) => set({ quantityAffected: event.target.value })} aria-describedby="ncr-new-unit" />
+              <Input size="sm" inputMode="decimal" aria-label={t('new.affected')} value={draft.quantityAffected} onChange={(event) => set({ quantityAffected: event.target.value })} aria-describedby="ncr-new-unit" />
               <Select size="sm" id="ncr-new-unit" aria-label={t('new.unit')} value={draft.uom} onChange={(event) => set({ uom: event.target.value as NewNcrDraft['uom'] })}>
                 {UOMS.map((uom) => (
                   <option key={uom} value={uom}>

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isCurrencyCode } from '@nexus/factory-domain/core/money'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -66,7 +66,7 @@ import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../platform/list-filters/where'
 import { companyDay, companyZone } from '../../core/zones'
 import { dayToSay, groupToday, onItsDay, onTheirDay, type GroupToday } from '../../core/today'
-import { cameHidesOf, expectedOf } from '../inventory/receipts/store'
+import { cameHidesOf, expectedOf, withoutAreaTolerance } from '../inventory/receipts/store'
 
 /**
  * Purchase orders (B-W1-30; SCM-050, SCM-053; A2 SCR-058 "Purchase orders", SCR-059 the record): the list, the record, a
@@ -113,9 +113,9 @@ export function assertDraft(order: Pick<OrderRow, 'status'>): void {
  * (standingCheckOf through the override kit); an ARCHIVED party, or one that is no supplier, never.
  */
 export function assertBuyable(party: PartyRow, /** The clock of the company that orders. */ zone: string, path = 'body/partyId', options: { readonly standingPassed?: boolean | undefined } = {}): void {
-  if (!isPurchaseParty(party.roles)) throw new ValidationError('This party is not a supplier.', [{ path, message: 'Give the party the supplier role first.' }])
+  if (!isPurchaseParty(party.roles)) throw new ValidationError('This party is not a supplier.', [{ path, ...inWords('Give the party the supplier role first.', 'Prima dalle il ruolo di fornitore.') }], 'Questa azienda non è un fornitore.')
   if (party.status === 'ARCHIVED' || (party.status === 'BLOCKED' && !options.standingPassed)) {
-    throw new DomainError('conflict', `${party.legalName} is ${party.status.toLowerCase()}: no purchase order goes to it; pick another approved source.`, [{ path, message: `The supplier is ${party.status}.` }])
+    throw new DomainError('conflict', `${party.legalName} is ${party.status.toLowerCase()}: no purchase order goes to it; pick another approved source.`, [{ path, ...inWords(`The supplier is ${party.status}.`, `Il fornitore è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }], { en: `${party.legalName} is ${party.status.toLowerCase()}: no purchase order goes to it; pick another approved source.`, it: `${party.legalName} è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}: non gli si manda nessun ordine. Scegli un’altra fonte approvata.` })
   }
   // B-W2b-311 (SCM-008): on hold, blocked or inactive as a supplier, in words.
   if (!options.standingPassed) assertNoNewOrder(party, zone, path)
@@ -160,7 +160,7 @@ export interface DraftHeader {
 export async function contactProblems(tools: CommandTools, partyId: string, contactId: string | null | undefined): Promise<Issue[]> {
   if (!contactId) return []
   const contact = await tools.tx.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true } })
-  return !contact || contact.partyId !== partyId || contact.status !== 'ACTIVE' ? [{ path: 'body/contactId', message: 'Not an active contact of this supplier.' }] : []
+  return !contact || contact.partyId !== partyId || contact.status !== 'ACTIVE' ? [{ path: 'body/contactId', ...inWords('Not an active contact of this supplier.', 'Questo non è un contatto attivo di questo fornitore.') }] : []
 }
 
 /**
@@ -230,17 +230,17 @@ export async function createOrder(caller: CommandCaller, body: CreateOrderInput,
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
     if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
-    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
+    if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
     const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
-    if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.')
+    if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     // owr-ov-f2 (BLOCKS F9): a standing the person may pass waits for its reason (409 override/SUPPLIER_NOT_ACTIVE without one).
     const zone = await companyZone(tx, body.companyId)
     const standing = standingCheckOf(context, { companyId: body.companyId, siteId: body.siteId, partyId: party.id }, party, zone)
     await passChecks(tools, standing ? [standing] : [], body.override)
     assertBuyable(party, zone, 'body/partyId', { standingPassed: standing !== null })
     const issues = await contactProblems(tools, party.id, body.contactId)
-    if (body.currency !== undefined && !isCurrencyCode(body.currency)) issues.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
-    if (body.requestedDate && body.requestedDate < (await companyDay(tx, body.companyId, now))) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
+    if (body.currency !== undefined && !isCurrencyCode(body.currency)) issues.push({ path: 'body/currency', ...inWords('Expected an ISO 4217 currency code.', 'Qui va il codice di una valuta, come EUR.') })
+    if (body.requestedDate && body.requestedDate < (await companyDay(tx, body.companyId, now))) issues.push({ path: 'body/requestedDate', ...inWords('The delivery date asked for is today or later.', 'La data di consegna chiesta è oggi o un giorno dopo.') })
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     const { typedNumber: typed, override: _override, ...header } = body
     const { id } = await insertDraft(tools, { companyId: body.companyId, siteId: site.id, party, header, source: 'OFFICE', typedNumber: typed })
@@ -264,13 +264,13 @@ export async function updateOrder(caller: CommandCaller, orderId: string, body: 
   const { version, ...fields } = body
   return onOrder(caller, order, { name: 'purchasing.update', idempotencyKey, input: { orderId, ...body }, version }, async (tools, current) => {
     const names = Object.keys(fields).filter((key) => fields[key as keyof DraftHeader] !== undefined)
-    if (names.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+    if (names.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Non cambia niente.') }], 'Non cambia niente.')
     if (names.some((name) => name !== 'internalNote')) assertDraft(current)
     const issues = await contactProblems(tools, current.partyId, fields.contactId)
-    if (fields.requestedDate && fields.requestedDate < (await companyDay(tools.tx, current.companyId, tools.now))) issues.push({ path: 'body/requestedDate', message: 'The delivery date asked for is today or later.' })
+    if (fields.requestedDate && fields.requestedDate < (await companyDay(tools.tx, current.companyId, tools.now))) issues.push({ path: 'body/requestedDate', ...inWords('The delivery date asked for is today or later.', 'La data di consegna chiesta è oggi o un giorno dopo.') })
     if (fields.currency !== undefined && fields.currency !== current.currency) {
-      if (!isCurrencyCode(fields.currency)) issues.push({ path: 'body/currency', message: 'Expected an ISO 4217 currency code.' })
-      else if ((await tools.tx.purchaseOrderLine.count({ where: { purchaseOrderId: current.id } })) > 0) issues.push({ path: 'body/currency', message: 'The lines are priced in the current currency: remove them first.' })
+      if (!isCurrencyCode(fields.currency)) issues.push({ path: 'body/currency', ...inWords('Expected an ISO 4217 currency code.', 'Qui va il codice di una valuta, come EUR.') })
+      else if ((await tools.tx.purchaseOrderLine.count({ where: { purchaseOrderId: current.id } })) > 0) issues.push({ path: 'body/currency', ...inWords('The lines are priced in the current currency: remove them first.', 'Le righe hanno il prezzo nella valuta di ora: prima toglile.') })
     }
     if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
     const data: Prisma.PurchaseOrderUncheckedUpdateInput = {}
@@ -353,15 +353,16 @@ export async function expectedLinesOf(client: Prisma.TransactionClient, filters:
     take: EXPECTED_LINES_READ + 1,
     select: { id: true, purchaseOrderId: true, seq: true, itemId: true, itemColourId: true, uom: true, quantity: true, baseQuantity: true, confirmedQuantity: true, needDate: true, confirmedDate: true, areaTolerancePct: true, purchaseOrder: { select: { companyId: true, partyId: true } } },
   })
-  const page = rows.slice(0, EXPECTED_LINES_READ)
-  // B-W2b-GF5 (G140): a line received within its delivery tolerance under is no longer expected (as the receipt decides).
-  const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
-  const sums = page.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: page.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
+  const found = rows.slice(0, EXPECTED_LINES_READ)
+  const sums = found.length === 0 ? [] : await client.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: found.map((row) => row.id) }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(sums.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
-  const hides = await cameHidesOf(client, page)
+  const hides = await cameHidesOf(client, found)
+  const page = found.map((row) => withoutAreaTolerance({ ...row, cameHides: hides.get(row.id) ?? null }, received.get(row.id) ?? new Decimal(0)))
+  // B-W2b-GF5 (G140): a line received within its delivery tolerance under is no longer expected (as the receipt decides).
+  const tolerances = await lineTolerancesOf(client, page.map((row) => ({ id: row.id, itemId: row.itemId, uom: row.uom, areaTolerancePct: row.areaTolerancePct, order: row.purchaseOrder })))
   const lines = page.flatMap((row): ExpectedLine[] => {
     const came = received.get(row.id) ?? new Decimal(0)
-    const expected = expectedOf({ ...row, cameHides: hides.get(row.id) ?? null }, came)
+    const expected = expectedOf(row, came)
     if (lineDifference({ expected, receivedBefore: came, receiving: '0', ...differenceTolerance(tolerances.get(row.id), row.areaTolerancePct) }).complete) return []
     // A line the supplier confirmed at 0 (it cannot deliver it) is expected never: it is no delivery.
     if (row.confirmedQuantity !== null && row.confirmedQuantity.isZero()) return []
@@ -436,7 +437,7 @@ export async function orderBarWhere(client: Prisma.TransactionClient, actor: Act
   if (expected?.kind !== 'day') return { rest, status }
   const days = onTheirDay<Prisma.PurchaseOrderLineWhereInput>(today, (ids) => ({ purchaseOrder: { companyId: { in: ids } } }), (own) => dayWhere<Prisma.PurchaseOrderLineWhereInput>(expected, { today: own, column: (day) => (day ? { OR: [{ confirmedDate: day }, { confirmedDate: null, needDate: day }] } : { id: { in: [] } }) }))
   const found = await expectedLinesOf(client, [...base, rest], today, days)
-  if (!found.complete) throw new ValidationError(`More than ${EXPECTED_LINES_READ.toLocaleString('en-US')} open lines are expected then: add a supplier or a shorter time.`, [{ path: 'query/f', message: 'expectedOn: too many lines.' }])
+  if (!found.complete) throw new ValidationError(`More than ${EXPECTED_LINES_READ.toLocaleString('en-US')} open lines are expected then: add a supplier or a shorter time.`, [{ path: 'query/f', message: 'expectedOn: too many lines.' }], `In quel periodo si aspettano più di ${EXPECTED_LINES_READ.toLocaleString('it-IT')} righe: scegli un fornitore o un periodo più corto.`)
   return { rest: { AND: [rest, { id: { in: [...new Set(found.lines.map((line) => line.purchaseOrderId))] } }] }, status }
 }
 // ---- end N33
@@ -626,9 +627,9 @@ export async function cancelOrder(caller: CommandCaller, orderId: string, body: 
     const received = await receiptStopsCancel(tools.tx, current.id)
     if (received) throw new InvalidStateError(received)
     const told = supplierHolds(from, current.revision)
-    if (told && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier has this order: cancelling it tells the supplier, which needs the right to send purchase orders.')
+    if (told && !mayOn(context, PURCHASING_SEND, current)) throw new ForbiddenError('The supplier has this order: cancelling it tells the supplier, which needs the right to send purchase orders.', 'Il fornitore ha già questo ordine e lo saprà: per annullarlo ti serve il permesso di mandare ordini d’acquisto.')
     const reason = body.reason.trim()
-    if (reason === '') throw new ValidationError('Say why the order is cancelled.', [{ path: 'body/reason', message: 'Required.' }])
+    if (reason === '') throw new ValidationError('Say why the order is cancelled.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché l’ordine è annullato.')
     const { tx, now } = tools
     const reach = await reachOf(tx, current, (await endLineFactsOf(tx, current)).filter((line) => !line.cancelled && !line.closedShort))
     assertPeggingReached(actorOf(context), PURCHASING_MANAGE, current, reach) // gh-c WS-PU-3: an act on what the plan pegs needs every party

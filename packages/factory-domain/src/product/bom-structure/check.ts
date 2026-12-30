@@ -1,3 +1,4 @@
+import { asSaid, inWords, type BothWords, saidOf } from '../../core/errors'
 import { BOM_BLOCKERS, BOM_WARNINGS, type BomColourway, type BomIssueCode, type SizeQuantity } from '../bom/rules'
 import type { ItemKind, ItemSourcing, MaterialStatus } from '../materials/rules'
 import { ROUTING_BLOCKERS, ROUTING_WARNINGS, type RoutingIssueCode } from '../routing/rules'
@@ -98,6 +99,7 @@ export interface BomCheckItem {
   readonly code: BomCheckCode
   readonly severity: BomCheckSeverity
   readonly message: string
+  readonly words?: BothWords | undefined
   readonly cell: BomCheckCell
 }
 
@@ -151,6 +153,7 @@ export interface ReleaseFinding {
   readonly colourwayId: string | null
   readonly stepId: string | null
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** W1's finding with its cell: a colour of one colour for every colourway lands on the line's colour, not the grid. */
@@ -221,8 +224,8 @@ function sizesUsed(line: StructureLine, range: readonly string[]): string[] {
 export function structureIssues(facts: StructureFacts): BomCheck {
   const blockers: BomCheckItem[] = []
   const warnings: BomCheckItem[] = []
-  const block = (code: (typeof STRUCTURE_BLOCKERS)[number], message: string, at: Partial<BomCheckCell>) => blockers.push({ code, severity: 'BLOCKER', message, cell: cellOf(at) })
-  const warn = (code: (typeof STRUCTURE_WARNINGS)[number], message: string, at: Partial<BomCheckCell>) => warnings.push({ code, severity: 'WARNING', message, cell: cellOf(at) })
+  const block = (code: (typeof STRUCTURE_BLOCKERS)[number], message: string, it: string | undefined, at: Partial<BomCheckCell>) => blockers.push({ code, severity: 'BLOCKER', ...(it === undefined ? asSaid(message) : inWords(message, it)), cell: cellOf(at) })
+  const warn = (code: (typeof STRUCTURE_WARNINGS)[number], message: string, it: string, at: Partial<BomCheckCell>) => warnings.push({ code, severity: 'WARNING', ...inWords(message, it), cell: cellOf(at) })
   const activeColourways = facts.style.colourways.filter((colourway) => colourway.status === 'ACTIVE')
 
   for (const line of [...facts.lines].sort((a, b) => a.seq - b.seq)) {
@@ -231,56 +234,56 @@ export function structureIssues(facts: StructureFacts): BomCheck {
     const name = `Line ${line.seq} (${material.code})`
     const lineId = line.id
 
-    if (material.approval === 'BLOCKED') block('MATERIAL_BLOCKED', `${name}: the material is blocked (refused for use); choose another one.`, { lineId, column: 'itemId' })
+    if (material.approval === 'BLOCKED') block('MATERIAL_BLOCKED', `${name}: the material is blocked (refused for use); choose another one.`, `${name.replace('Line', 'Riga')}: il materiale è bloccato (non si usa); scegline un altro.`, { lineId, column: 'itemId' })
     const ppeLine = facts.style.ppe && (material.isPpeComponent || line.section === 'PROTECTION')
     if (ppeLine && material.approval === 'PENDING') {
-      warn('PPE_MATERIAL_NOT_APPROVED', `${name}: a PPE line whose material is not approved yet; approve it, or take an approved one.`, { lineId, column: 'itemId' })
+      warn('PPE_MATERIAL_NOT_APPROVED', `${name}: a PPE line whose material is not approved yet; approve it, or take an approved one.`, `${name.replace('Line', 'Riga')}: una riga di un DPI con un materiale non ancora approvato; approvalo, o prendine uno approvato.`, { lineId, column: 'itemId' })
     }
     if (line.parentLineId !== null && inGroupCircle(facts.lines, line.id)) {
-      block('GROUP_CIRCLE', `${name}: it is grouped under a line that is grouped under it (a circle); ungroup one of them.`, { lineId, column: 'parentLineId' })
+      block('GROUP_CIRCLE', `${name}: it is grouped under a line that is grouped under it (a circle); ungroup one of them.`, `${name.replace('Line', 'Riga')}: sta sotto una riga che sta sotto di lei; togline una dal gruppo.`, { lineId, column: 'parentLineId' })
     }
 
     for (const alternate of facts.alternates.filter((entry) => entry.lineId === line.id).sort((a, b) => a.priority - b.priority)) {
       const at = { lineId, column: 'alternates' as const, alternateId: alternate.id }
-      if (alternate.approval === 'BLOCKED') block('ALTERNATE_BLOCKED', `${name}: alternate ${alternate.priority} (${alternate.code}) is a blocked material; remove it or take another one.`, at)
-      else if (alternate.status !== 'ACTIVE') warn('ALTERNATE_ARCHIVED', `${name}: alternate ${alternate.priority} (${alternate.code}) is archived, so it is never taken; remove it or take another one.`, at)
+      if (alternate.approval === 'BLOCKED') block('ALTERNATE_BLOCKED', `${name}: alternate ${alternate.priority} (${alternate.code}) is a blocked material; remove it or take another one.`, `${name.replace('Line', 'Riga')}: l’alternativa ${alternate.priority} (${alternate.code}) è un materiale bloccato; toglila o scegline un’altra.`, at)
+      else if (alternate.status !== 'ACTIVE') warn('ALTERNATE_ARCHIVED', `${name}: alternate ${alternate.priority} (${alternate.code}) is archived, so it is never taken; remove it or take another one.`, `${name.replace('Line', 'Riga')}: l’alternativa ${alternate.priority} (${alternate.code}) è archiviata, quindi non si usa mai; toglila o prendine un’altra.`, at)
     }
 
     if (line.subAssemblyRevisionId === null) continue
     const at = { lineId, column: 'subAssembly' as const }
     const target = facts.subAssemblies.get(line.subAssemblyRevisionId)
     if (!target) {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: its sub-assembly version cannot be read; take a released version you can see.`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: its sub-assembly version cannot be read; take a released version you can see.`, `${name.replace('Line', 'Riga')}: la versione del suo sottoassieme non si legge; scegli una versione rilasciata che puoi vedere.`, at)
       continue
     }
     const part = `${target.code} version ${target.revision}`
     if (target.status === 'DRAFT') {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is a draft. Release ${part} first, or take its released version (no draft part under a released parent).`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is a draft. Release ${part} first, or take its released version (no draft part under a released parent).`, `${name.replace('Line', 'Riga')}: prende il sottoassieme ${part}, che è una bozza. Prima rilascia ${part}, o prendi la sua versione rilasciata.`, at)
     } else if (target.status === 'OBSOLETE') {
-      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is obsolete. Take the released version of ${target.code}.`, at)
+      block('SUB_ASSEMBLY_NOT_RELEASED', `${name}: it takes sub-assembly ${part}, which is obsolete. Take the released version of ${target.code}.`, `${name.replace('Line', 'Riga')}: prende il sottoassieme ${part}, che è superato. Prendi la versione rilasciata di ${target.code}.`, at)
     }
-    if (target.styleStatus === 'ARCHIVED') warn('SUB_ASSEMBLY_STYLE_ARCHIVED', `${name}: sub-assembly ${target.code} is an archived style.`, at)
+    if (target.styleStatus === 'ARCHIVED') warn('SUB_ASSEMBLY_STYLE_ARCHIVED', `${name}: sub-assembly ${target.code} is an archived style.`, `${name.replace('Line', 'Riga')}: il sottoassieme ${target.code} è un modello archiviato.`, at)
     const madeProblem = subAssemblyMaterialProblem({ seq: line.seq, styleId: facts.style.id, uom: line.uom, customerSupplied: line.customerSupplied, material })
     if (madeProblem) {
       const made = material.kind === 'COMPONENT' && material.sourcing !== 'BUY'
       const counted = (SUB_ASSEMBLY_UOMS as readonly Uom[]).includes(line.uom)
-      block('SUB_ASSEMBLY_NOT_MADE', madeProblem, { lineId, column: !made ? 'itemId' : !counted ? 'uom' : 'subAssembly' })
+      block('SUB_ASSEMBLY_NOT_MADE', madeProblem, undefined, { lineId, column: !made ? 'itemId' : !counted ? 'uom' : 'subAssembly' })
     }
     const verdict = facts.circles.get(line.id)
     const circle = verdict ? circleProblem(line.seq, target, verdict, facts.codeOf) : null
-    if (circle) block(verdict!.circleStyleId !== null ? 'SUB_ASSEMBLY_CIRCLE' : 'SUB_ASSEMBLY_TOO_DEEP', circle, at)
+    if (circle) block(verdict!.circleStyleId !== null ? 'SUB_ASSEMBLY_CIRCLE' : 'SUB_ASSEMBLY_TOO_DEEP', circle, undefined, at)
     if (outputBatches(line.uom, material.units, target) === null) {
-      block('SUB_ASSEMBLY_UNIT', `${name}: it counts ${target.code} in ${unitShort(line.uom, 'en')} and the BOM of ${part} makes ${withUnit(target.outputQuantity, target.outputUom, 'en')}: ${material.code} does not convert one to the other. Change the line's unit.`, { lineId, column: 'uom' })
+      block('SUB_ASSEMBLY_UNIT', `${name}: it counts ${target.code} in ${unitShort(line.uom, 'en')} and the BOM of ${part} makes ${withUnit(target.outputQuantity, target.outputUom, 'en')}: ${material.code} does not convert one to the other. Change the line's unit.`, `${name.replace('Line', 'Riga')}: conta ${target.code} in ${unitShort(line.uom, 'it')}, e la distinta di ${part} fa ${withUnit(target.outputQuantity, target.outputUom, 'it')}: ${material.code} non si converte. Cambia l’unità della riga.`, { lineId, column: 'uom' })
     }
     for (const size of sizesUsed(line, facts.style.sizes)) {
       if (subAssemblySize(size, target) === null) {
-        block('SUB_ASSEMBLY_SIZE_MISSING', `${name}: ${target.code} has no size ${sizeShown(size)} (its range: ${sizeShown(target.sizes.join(', ')) || 'none'}). Add size ${sizeShown(size)} to ${target.code}, or give line ${line.seq} 0 in size ${sizeShown(size)}.`, { lineId, column: 'sizes', size })
+        block('SUB_ASSEMBLY_SIZE_MISSING', `${name}: ${target.code} has no size ${sizeShown(size)} (its range: ${sizeShown(target.sizes.join(', ')) || 'none'}). Add size ${sizeShown(size)} to ${target.code}, or give line ${line.seq} 0 in size ${sizeShown(size)}.`, `${name.replace('Line', 'Riga')}: ${target.code} non ha la taglia ${sizeShown(size)} (le sue: ${sizeShown(target.sizes.join(', ')) || 'nessuna'}). Aggiungi la taglia ${sizeShown(size)} a ${target.code}, o scrivi 0 nella riga ${line.seq} per questa taglia.`, { lineId, column: 'sizes', size })
       }
     }
     for (const colourway of activeColourways) {
       if (line.colourwayId !== null && line.colourwayId !== colourway.id) continue
       if (subAssemblyColourway(colourway.code, target) === null) {
-        block('SUB_ASSEMBLY_COLOURWAY_MISSING', `${name}: ${target.code} has no active colourway ${colourway.code}, nor one only colourway to take. Add colourway ${colourway.code} to ${target.code}.`, { lineId, column: 'subAssembly', colourwayId: colourway.id })
+        block('SUB_ASSEMBLY_COLOURWAY_MISSING', `${name}: ${target.code} has no active colourway ${colourway.code}, nor one only colourway to take. Add colourway ${colourway.code} to ${target.code}.`, `${name.replace('Line', 'Riga')}: ${target.code} non ha il colore attivo ${colourway.code}, né un solo colore da prendere. Aggiungi il colore ${colourway.code} a ${target.code}.`, { lineId, column: 'subAssembly', colourwayId: colourway.id })
       }
     }
   }
@@ -303,11 +306,11 @@ export function bomCheck(release: { readonly blockers: readonly ReleaseFinding[]
 }
 
 /** The release's refusal issues of the structure's blockers (W1's keep their own paths): `lines/<id>/<column>[/<size | colourway | alternate>]`. */
-export function structureRefusalIssues(blockers: readonly BomCheckItem[]): { path: string; message: string }[] {
+export function structureRefusalIssues(blockers: readonly BomCheckItem[]): { path: string; message: string; words?: BothWords | undefined }[] {
   return blockers.map((item) => {
     const { cell } = item
-    if (cell.lineId === null) return { path: `bom/${item.code}`, message: item.message }
+    if (cell.lineId === null) return { path: `bom/${item.code}`, ...saidOf(item) }
     const tail = cell.alternateId !== null ? `/${cell.alternateId}` : cell.size !== null ? `/${cell.size}` : cell.colourwayId !== null ? `/${cell.colourwayId}` : ''
-    return { path: `lines/${cell.lineId}/${cell.column ?? item.code}${tail}`, message: item.message }
+    return { path: `lines/${cell.lineId}/${cell.column ?? item.code}${tail}`, ...saidOf(item) }
   })
 }

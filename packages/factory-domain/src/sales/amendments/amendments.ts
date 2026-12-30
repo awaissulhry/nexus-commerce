@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { LINE_CHANGE_STATUSES, MAX_REASON, type SalesOrderStatus } from '../orders/orders'
@@ -358,7 +358,7 @@ export function amendmentProblems(check: AmendmentCheck): Issue[] {
     if (existing.closedShort && (sizesChange || sizePrice || line.unitPrice !== undefined)) issues.push({ path: `${at}/sizes`, message: 'This line is closed short: reopen it first.' })
     // One garment to measure is one person's: more of them on this line would share one basket and one sheet. A put-back restores what was.
     const measured = (rows: readonly { readonly size: string; readonly quantity: number }[]): number => rows.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0
-    if (check.putBack !== true && line.sizes !== undefined && measured(line.sizes) > Math.max(1, measured(existing.sizes))) issues.push({ path: `${at}/sizes`, message: ONE_PERSON_WORDS.en })
+    if (check.putBack !== true && line.sizes !== undefined && measured(line.sizes) > Math.max(1, measured(existing.sizes))) issues.push({ path: `${at}/sizes`, ...inWords(ONE_PERSON_WORDS.en, ONE_PERSON_WORDS.it) })
     // B-SA-042 (P6', R1): a size may go under what work orders make — the gap is proposed to them (a WorkOrderChange), never refused here.
     if (existing.kind === 'SIZE_GRID' && line.sizes !== undefined && line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, message: 'A line keeps at least one piece: leave the line out to remove it.' })
   })

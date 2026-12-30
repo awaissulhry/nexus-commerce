@@ -37,7 +37,7 @@ export async function claimedGoods(db: Reader, claimIds: readonly string[], /** 
       unitCost: true,
       item: { select: { currency: true } },
       move: { select: { valuations: { select: { unitCost: true } } } },
-      receiptLine: { select: { purchaseOrderLine: { select: { unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true, purchaseOrder: { select: { currency: true } } } } } },
+      receiptLine: { select: { hideCount: true, baseQuantity: true, purchaseOrderLine: { select: { uom: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true, purchaseOrder: { select: { currency: true } } } } } },
       claim: { select: { currency: true } },
     },
   })
@@ -59,7 +59,7 @@ export async function claimedGoods(db: Reader, claimIds: readonly string[], /** 
     row.hides += line.hideId === null ? 0 : 1
     // What it left the stock with; else what its delivery cost; else what the claim asks for it.
     const bought = line.receiptLine?.purchaseOrderLine ?? null
-    const worth = line.move?.valuations[0]?.unitCost.toString() ?? (bought ? worthPerBaseOf(bought, bought.purchaseOrder.currency, line.item.currency) : null) ?? (line.claim.currency === line.item.currency ? (line.unitCost?.toString() ?? null) : null)
+    const worth = line.move?.valuations[0]?.unitCost.toString() ?? (bought ? worthPerBaseOf(bought, bought.purchaseOrder.currency, line.item.currency, line.receiptLine) : null) ?? (line.claim.currency === line.item.currency ? (line.unitCost?.toString() ?? null) : null)
     if (worth === null) continue
     row.worth = row.worth.plus(new Dec(worth).times(line.baseQuantity.toString()))
     row.worthOf = row.worthOf.plus(line.baseQuantity.toString())

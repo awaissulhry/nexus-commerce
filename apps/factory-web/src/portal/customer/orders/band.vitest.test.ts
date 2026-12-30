@@ -101,8 +101,13 @@ describe('w1.2 — the band’s chips: health (Late / At risk, never On track), 
   // pp-fx4 (walk W-20): the gallery's Delivered order showed "Late · Material delivery late" and "Urgent" in its band.
   it('W-20: a delivered or cancelled order shows no Late chip', () => {
     for (const status of ['DELIVERED', 'CANCELLED'] as const) expect(bandChipsOf({ production: LATE_URGENT }, status), status).toBeNull()
+    // Who does not read the production (Finance, a designer) reads it by the promise, as on the list and on Home.
+    const late = { health: { computed: 'LATE', raised: null } }
+    expect(bandChipsOf({ production: null, today: '2026-12-29' }, 'IN_PRODUCTION', '2026-12-27')).toEqual(late)
+    expect(bandChipsOf({ production: { health: health('ON_TRACK'), urgency: urgency('REGULAR') }, today: '2026-12-29' }, 'READY', '2026-12-28')).toEqual(late)
+    for (const [status, promise] of [['IN_PRODUCTION', '2026-12-29'], ['IN_PRODUCTION', null], ['SHIPPED', '2026-12-27'], ['DELIVERED', '2026-12-27'], ['REQUESTED', '2026-12-27']] as const) expect(bandChipsOf({ production: null, today: '2026-12-29' }, status, promise), `${status} ${promise}`).toBeNull()
     for (const status of ['IN_PRODUCTION', 'SHIPPED', 'PARTLY_SHIPPED'] as const) expect(bandChipsOf({ production: LATE_URGENT }, status), status).toMatchObject({ health: { computed: 'LATE' } })
-    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).toContain('const chips = bandChipsOf(facts, order.status)')
+    expect(readFileSync(new URL('./band.ts', import.meta.url), 'utf8')).toContain('const chips = bandChipsOf(facts, order.status, order.promiseDate)')
   })
 
   // owb-po-lm3 (LOOK MATCH, on purpose): the design's band draws the status chip and Late only — no Urgent, no Made from.

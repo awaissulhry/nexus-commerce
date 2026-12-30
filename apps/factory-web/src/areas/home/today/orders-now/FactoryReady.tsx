@@ -49,6 +49,8 @@ export interface ToReady {
   readonly next: Kept | null
   /** The road to the first printed basket while it is not printed; empty: it is, or the person does not see the orders. */
   readonly road: readonly Point[]
+  /** One person alone cannot finish a garment: said under the road until two work on the floor. */
+  readonly needsTwo?: ReadyLists['needsTwo']
 }
 export const NOTHING_TO_READY: ToReady = Object.freeze({ order: 0, floor: 0, papersOnly: false, unread: false, next: null, road: [] })
 const keptOf = (points: readonly Point[]): Kept | null => points.flatMap((point) => (point.action ? [{ id: point.id, href: point.action.href }] : []))[0] ?? null
@@ -59,7 +61,7 @@ export function toReadyOf(lists: ReadyLists): ToReady {
   // missing all the same: while a printed basket waits, the floor is told true.
   const needed = [...lists.floor, ...lists.aside].filter((point) => OPEN.includes(point.state) && FLOOR_NEEDS.includes(point.id))
   // A point that could not be read is not done: "all is ready" is said only when it is.
-  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length + needed.filter((point) => lists.aside.includes(point)).length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), next: keptOf(needed.length > 0 ? needed : lists.order.filter(isLeft)), unread: lists.road.length === 0 && lists.order.some((point) => point.state === 'failed'), road: roadOpen(lists) ? lists.road : [] }
+  return { order: lists.order.filter(isLeft).length, floor: needed.length > 0 ? floor.length + needed.filter((point) => lists.aside.includes(point)).length : 0, papersOnly: station && needed.length > 0 && needed.every((point) => PAPERS.includes(point.id)), next: keptOf(needed.length > 0 ? needed : lists.order.filter(isLeft)), unread: lists.road.length === 0 && lists.order.some((point) => point.state === 'failed'), road: roadOpen(lists) ? lists.road : [], ...(lists.needsTwo ? { needsTwo: lists.needsTwo } : {}) }
 }
 
 /** A new factory: what is still to do, by the page's own lists; null: being read. Not asked: nothing. */
@@ -84,10 +86,10 @@ export function useFactoryReady(asked: boolean, permissions: readonly string[], 
  * The next step of a new factory, first of all: the road to its first basket; then, while nothing on the floor ever moved (`still`), the floor, until
  * somebody can work there, and what else is open. A factory that works is asked nothing here.
  */
-export type FirstStep = { readonly kind: 'road'; readonly road: readonly Point[] } | { readonly kind: 'ready' | 'floor'; readonly count: number; readonly papersOnly?: boolean; readonly unread?: boolean; readonly next?: Kept | null }
+export type FirstStep = { readonly kind: 'road'; readonly road: readonly Point[]; readonly needsTwo?: ReadyLists['needsTwo'] } | { readonly kind: 'ready' | 'floor'; readonly count: number; readonly papersOnly?: boolean; readonly unread?: boolean; readonly next?: Kept | null }
 export function firstStepsOf(toReady: ToReady | null, still: boolean): FirstStep[] {
   if (!toReady) return []
-  if (toReady.road.length > 0) return [{ kind: 'road', road: toReady.road }]
+  if (toReady.road.length > 0) return [{ kind: 'road', road: toReady.road, ...(toReady.needsTwo ? { needsTwo: toReady.needsTwo } : {}) }]
   if (toReady.unread) return [{ kind: 'ready', count: toReady.order, unread: true }]
   if (!still) return []
   if (toReady.floor > 0) return [{ kind: 'floor', count: toReady.floor, papersOnly: toReady.papersOnly, next: toReady.next }]
@@ -102,7 +104,7 @@ export function FirstStepCard({ step, prefix }: { readonly step: FirstStep; read
   if (step.kind === 'road')
     return (
       <WithMessages namespaces={['factory-setup']}>
-        <RoadRow road={step.road} href={href} prefix={prefix} />
+        <RoadRow road={step.road} needsTwo={step.needsTwo} href={href} prefix={prefix} />
       </WithMessages>
     )
   const words = `orders.first.${step.kind}`
@@ -116,11 +118,11 @@ export function FirstStepCard({ step, prefix }: { readonly step: FirstStep; read
   )
 }
 
-function RoadRow({ road, href, prefix }: { readonly road: readonly Point[]; readonly href: string; readonly prefix: string }) {
+function RoadRow({ road, needsTwo, href, prefix }: { readonly road: readonly Point[]; readonly needsTwo: ReadyLists['needsTwo']; readonly href: string; readonly prefix: string }) {
   const t = useT('factory-setup')
   return (
     <RowCard tone="blue" href={href} plain title={t('road.title')} sub={t('road.count', { done: road.filter((point) => point.state === 'done').length, total: road.length })}>
-      <Road road={road} onGo={(point) => point.action && keepPoint(walkMemory(), prefix, { id: point.id, href: point.action.href })} />
+      <Road road={road} needsTwo={needsTwo} onGo={(point) => point.action && keepPoint(walkMemory(), prefix, { id: point.id, href: point.action.href })} />
     </RowCard>
   )
 }

@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import { REGISTER_KINDS, REGISTER_RISKS, REGISTER_SOURCE_TYPES, REGISTER_STATUSES } from '@nexus/factory-domain/compliance/register/rules'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
@@ -104,7 +105,7 @@ export const traceSchema = z.object({
   customers: z.array(z.object({ partyId: z.string(), code: z.string(), name: z.string(), garments: z.number(), shipmentNumbers: z.array(z.string()), ddtNumbers: z.array(z.string()) })),
   counts: z.object({ workOrders: z.number(), concerned: z.number(), released: z.number(), packed: z.number(), shipped: z.number(), returned: z.number(), customers: z.number() }),
   shippedGoods: z.boolean(),
-  problems: z.array(z.object({ path: z.string(), code: z.string(), message: z.string() })),
+  problems: z.array(z.object({ path: z.string(), code: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)),
 })
 export type Trace = z.infer<typeof traceSchema>
 
@@ -114,7 +115,7 @@ export type DutyCode = (typeof DUTY_CODES)[number]
 export const entryDetailSchema = entrySchema.extend({
   trace: traceSchema,
   duties: z.array(z.object({ code: z.enum(DUTY_CODES), required: z.boolean(), done: z.boolean(), law: z.string() })),
-  toClose: z.array(z.object({ code: z.string(), message: z.string() })),
+  toClose: z.array(z.object({ code: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)),
 })
 export type EntryDetail = z.infer<typeof entryDetailSchema>
 

@@ -1,16 +1,16 @@
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { localeOf } from '@nexus/factory-domain/email/rules'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { hashPassword, verifyPassword } from '@nexus/factory-domain/auth/password/password'
+import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf } from '@nexus/factory-domain/files/preview/rules'
 import { fileSetProblems, newerVersionOf, newerVersionWords, type CandidateFile, type NewerVersion } from '@nexus/factory-domain/links/files'
 import { linkFilesMail } from '@nexus/factory-domain/links/mail'
-import { linkPasswordProblem, passwordHeld, passwordStep, passwordWords } from '@nexus/factory-domain/links/password'
+import { linkPasswordProblem, passwordHeld, passwordSaid, passwordStep } from '@nexus/factory-domain/links/password'
 import { mintUnlock, unlockOpens } from '@nexus/factory-domain/links/unlock'
 import { PAY_BY_LINK_REFUSAL, PAYROLL_EXPORT, payByLinkProblem } from '@nexus/factory-domain/links/pay'
 import { mayOpenPriced, opensMoneyPaper, PRICED_REFUSALS, PRICED_WORDS, seesPrices } from '@nexus/factory-domain/files/priced' // B-CP-023
@@ -21,6 +21,7 @@ import { linkTerms, PURPOSE_RULES, type LinkPurpose } from '@nexus/factory-domai
 import { linkTokenHash, mintLinkToken } from '@nexus/factory-domain/links/token'
 import type { CommandCaller } from '../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../core/context'
+import { verifyPassword } from '../../core/prove'
 import { abuseKey } from '../abuse/guard'
 import { officeAuthOf } from '../auth/sessions/office-auth'
 import { emailOrThrow } from '../auth/users/email'
@@ -145,14 +146,14 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   const auth = officeAuthOf(request.server)
   const purpose = body.purpose as LinkPurpose
   const rule = PURPOSE_RULES[purpose]
-  if (!rule?.fileSet) throw new ValidationError('This purpose shares no files.', [{ path: 'body/purpose', message: 'A set of files goes by a DOCUMENT_VIEW or SECURE_FILE link.' }])
+  if (!rule?.fileSet) throw new ValidationError('This purpose shares no files.', [{ path: 'body/purpose', ...inWords('A set of files goes by a DOCUMENT_VIEW or SECURE_FILE link.', 'Questo tipo di link non porta file.') }], 'Con questo tipo di link non si mandano file.')
   if (!can(actor, LINKS_MANAGE, { companyId: body.companyId, partyId: body.partyId })) throw new ForbiddenError()
   if (body.password !== undefined) {
     const problem = linkPasswordProblem(body.password)
     if (problem) throw new ValidationError(problem, [{ path: 'body/password', message: problem }])
   }
   const typed = body.email === undefined ? null : emailOrThrow(body.email)
-  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', message: 'Choose the contact the files go to.' }])
+  if (!body.contactId && typed === null) throw new ValidationError('Choose the contact, or type the address.', [{ path: 'body/contactId', ...inWords('Choose the contact the files go to.', 'Scegli il contatto a cui vanno i file.') }], 'Scegli il contatto, oppure scrivi l’indirizzo.')
 
   // Read as the office person: what their scope shows, and only files their files.read reaches.
   const facts = await request.withClient(async (client) => {
@@ -162,12 +163,12 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
     const user = await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } })
     return { party, contact, company, user, files: await candidatesOf(client, body.fileIds) }
   })
-  if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== body.companyId)) throw new NotFoundError('Party not found.')
-  if (!facts.company) throw new NotFoundError('Company not found.')
+  if (!facts.party || (facts.party.companyId !== null && facts.party.companyId !== body.companyId)) throw new NotFoundError('Party not found.', 'L’azienda non si trova.')
+  if (!facts.company) throw new NotFoundError('Company not found.', 'La società non si trova.')
   if (body.contactId) {
-    if (!facts.contact || facts.contact.partyId !== body.partyId) throw new ValidationError('Not a contact of this party.', [{ path: 'body/contactId', message: 'Not a contact of this party.' }])
-    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', message: 'This contact is archived or has no e-mail address.' }])
-    if (typed !== null && typed !== facts.contact.email.trim().toLowerCase()) throw new ValidationError('That is not the address on file.', [{ path: 'body/email', message: "The link goes to the contact's address on file." }])
+    if (!facts.contact || facts.contact.partyId !== body.partyId) throw new ValidationError('Not a contact of this party.', [{ path: 'body/contactId', ...inWords('Not a contact of this party.', 'Questa azienda non ha questo contatto.') }])
+    if (facts.contact.status !== 'ACTIVE' || !facts.contact.email) throw new ValidationError('This contact has no address to send to.', [{ path: 'body/contactId', ...inWords('This contact is archived or has no e-mail address.', 'Questo contatto è archiviato o non ha un indirizzo e-mail.') }], 'Questo contatto non ha un indirizzo e-mail.')
+    if (typed !== null && typed !== facts.contact.email.trim().toLowerCase()) throw new ValidationError('That is not the address on file.', [{ path: 'body/email', ...inWords("The link goes to the contact's address on file.", 'Il link va all’indirizzo salvato del contatto.') }], 'Questo non è l’indirizzo del contatto.')
   }
   const to = body.contactId ? facts.contact!.email!.trim().toLowerCase() : typed!
   const visible = new Map([...facts.files].filter(([, file]) => can(actor, FILES_READ, { companyId: file.companyId })))
@@ -181,7 +182,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
     if (pay) throw new LinkRefusedError(PAY_BY_LINK_REFUSAL, pay, [{ path: `body/fileIds/${index}`, message: pay }])
     // ---- B-CP-023 (the money wall D6; review B1, payByLinkProblem's pattern): a priced file goes by link only from someone who
     // sees prices (409 refusal/PRICED_BY_LINK in words; the words never name the file to a person who may not open it).
-    if (file && (!mayOpenPriced(file, seesPrices(actor)) || !opensMoneyPaper(actor, file))) throw new LinkRefusedError(PRICED_REFUSALS.LINK, PRICED_WORDS.byLink.en, [{ path: `body/fileIds/${index}`, message: PRICED_WORDS.byLink.en }])
+    if (file && (!mayOpenPriced(file, seesPrices(actor)) || !opensMoneyPaper(actor, file))) throw new LinkRefusedError(PRICED_REFUSALS.LINK, PRICED_WORDS.byLink.en, [{ path: `body/fileIds/${index}`, ...inWords(PRICED_WORDS.byLink.en, PRICED_WORDS.byLink.it) }], PRICED_WORDS.byLink.it)
     // ---- end B-CP-023
   }
   const problems = fileSetProblems(body.fileIds, visible, body.companyId).map((issue) => ({ ...issue, path: `body/${issue.path}` }))
@@ -189,7 +190,7 @@ export async function createFileLink(request: FastifyRequest, body: FileLinkInpu
   for (const [index, fileId] of body.fileIds.entries()) {
     const file = visible.get(fileId)!
     if (readsThroughModule(file.recordType)) {
-      const message = `"${file.originalName}" is handed out by its own page, not by a share link.`
+      const message = said(`"${file.originalName}" is handed out by its own page, not by a share link.`, `«${file.originalName}» si consegna dalla sua pagina, non con un link.`)
       throw new ValidationError(message, [{ path: `body/fileIds/${index}`, message }])
     }
   }
@@ -335,7 +336,7 @@ const unlocked = (request: FastifyRequest, link: LinkSession, set: Pick<ReadSet,
 
 /** The password must have been given (its unlock key), else 403 in words (issue `password`). */
 function requireUnlocked(request: FastifyRequest, link: LinkSession, set: Pick<ReadSet, 'password'>, now: Date): void {
-  if (!unlocked(request, link, set, now)) throw new DomainError('forbidden', 'Type the password the sender gave you first.', [{ path: 'password', message: 'Required.' }])
+  if (!unlocked(request, link, set, now)) throw new DomainError('forbidden', 'Type the password the sender gave you first.', [{ path: 'password', message: 'Required.' }], { en: 'Type the password the sender gave you first.', it: 'Prima scrivete la password che vi ha dato chi ha mandato il link.' })
 }
 
 /** B-W2b-GF1 (G212): a link's password and receipt as its page reads them (any record), and whether this request is unlocked. */
@@ -415,7 +416,7 @@ export async function checkLinkPassword(request: FastifyRequest, reply: FastifyR
   const clock = officeAuthOf(request.server).clock
   const system = systemCallerOf(request)(link.tenantId)
   const stored = await system.withClient((client) => client.oneOffLink.findUnique({ where: { id: link.id }, select: { passwordHash: true, passwordTries: true, passwordHeldUntil: true } }))
-  if (!stored?.passwordHash) throw new LinkRefusedError('NO_PASSWORD', 'This link has no password: its files are listed as they are.')
+  if (!stored?.passwordHash) throw new LinkRefusedError('NO_PASSWORD', 'This link has no password: its files are listed as they are.', [], 'Questo link non ha una password: i file si vedono subito.')
   const before = { tries: stored.passwordTries, heldUntil: stored.passwordHeldUntil }
   const heldNow = passwordStep(before, false, clock.now())
   if (heldNow.kind === 'held') return refuseHeld(reply, heldNow.until, clock.now())
@@ -426,7 +427,7 @@ export async function checkLinkPassword(request: FastifyRequest, reply: FastifyR
     const [row] = await tx.$queryRaw<{ passwordTries: number; passwordHeldUntil: Date | null }[]>`SELECT "passwordTries", "passwordHeldUntil" FROM "OneOffLink" WHERE id = ${link.id}::uuid FOR UPDATE`
     if (!row) throw linkUnavailable()
     const step = passwordStep({ tries: row.passwordTries, heldUntil: row.passwordHeldUntil }, check.ok, now)
-    if (step.kind === 'held') return { kind: 'held' as const, until: toUtcIso(step.until), words: passwordWords(step, now) }
+    if (step.kind === 'held') return { kind: 'held' as const, until: toUtcIso(step.until), words: passwordSaid(step, now) }
     if (step.kind === 'right') {
       if (step.next) await tx.oneOffLink.updateMany({ where: { id: link.id }, data: { passwordTries: 0, passwordHeldUntil: null } })
       // Every command is audited: when the files were opened with the password (never the password).
@@ -435,19 +436,19 @@ export async function checkLinkPassword(request: FastifyRequest, reply: FastifyR
     }
     await tx.oneOffLink.updateMany({ where: { id: link.id }, data: { passwordTries: step.next.tries, passwordHeldUntil: step.next.heldUntil } })
     audit({ action: 'links.passwordWrong', recordType: 'OneOffLink', recordId: link.id, companyId: link.companyId, after: { tries: step.next.tries, heldUntil: iso(step.next.heldUntil) } })
-    return { kind: step.triesLeft > 0 ? ('wrong' as const) : ('held' as const), until: iso(step.next.heldUntil), words: passwordWords(step, now) }
+    return { kind: step.triesLeft > 0 ? ('wrong' as const) : ('held' as const), until: iso(step.next.heldUntil), words: passwordSaid(step, now) }
   })
   if (result.kind === 'held') return refuseHeld(reply, new Date(result.until!), clock.now(), result.words)
-  if (result.kind === 'wrong') throw new ValidationError(result.words!, [{ path: 'body/password', message: result.words! }])
+  if (result.kind === 'wrong') throw new ValidationError(result.words!.en, [{ path: 'body/password', ...inWords(result.words!.en, result.words!.it) }], result.words!.it)
   const unlock = mintUnlock(unlockKey(request), link.id, clock.now(), link.expiresAt)
   return { unlock: unlock.value, unlockedUntil: toUtcIso(unlock.until) }
 }
 
-function refuseHeld(reply: FastifyReply, until: Date, now: Date, words?: string | null): never {
+function refuseHeld(reply: FastifyReply, until: Date, now: Date, words?: BothWords | null): never {
   const seconds = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 1000))
   void reply.header('retry-after', String(seconds))
-  const message = words ?? passwordWords({ kind: 'held', until }, now)
-  throw new DomainError('rate_limited', message, [{ path: 'password/HELD', message: toUtcIso(until) }, { path: 'retryAfter', message: String(seconds) }])
+  const said = words ?? passwordSaid({ kind: 'held', until }, now)
+  throw new DomainError('rate_limited', said.en, [{ path: 'password/HELD', message: toUtcIso(until) }, { path: 'retryAfter', message: String(seconds) }], said)
 }
 
 /** One file of the set, available, behind the password. */
@@ -457,15 +458,15 @@ async function fileOfSet(request: FastifyRequest, fileId: string) {
   const set = await readSet(request, link)
   requireUnlocked(request, link, set, now)
   const file = set.files.find((entry) => entry.id === fileId)
-  if (!file) throw new NotFoundError('File not found.')
-  if (file.status !== 'AVAILABLE') throw new InvalidStateError('This file is no longer available. Ask the sender for it.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
+  if (file.status !== 'AVAILABLE') throw new InvalidStateError('This file is no longer available. Ask the sender for it.', 'Questo file non è più disponibile: chiedetelo a chi vi ha mandato il link.')
   const system = systemCallerOf(request)(link.tenantId)
   // s3-files (N31; contract § 6): a file marked priced since the link was made goes only while its maker still sees prices and still
   // makes links over this customer (else as if it were gone: the holder learns nothing of prices).
   if (file.priced) {
     const maker = await system.withClient((client) => client.oneOffLink.findUnique({ where: { id: link.id }, select: { createdById: true } }))
     const goes = await system.withClient((client) => pricedMayGo(client, file, { tenantId: link.tenantId, userId: maker?.createdById ?? null, now, right: { permission: LINKS_MANAGE, scope: { companyId: link.companyId, partyId: link.partyId } } }))
-    if (!goes) throw new InvalidStateError('This file is no longer available. Ask the sender for it.')
+    if (!goes) throw new InvalidStateError('This file is no longer available. Ask the sender for it.', 'Questo file non è più disponibile: chiedetelo a chi vi ha mandato il link.')
   }
   return { link, file, system }
 }
@@ -492,8 +493,8 @@ export async function downloadSetFile(request: FastifyRequest, fileId: string, i
 /** GET /link/files/:fileId/preview: DOCUMENT_VIEW, a PDF or a picture, in the page; reading uses nothing. */
 export async function previewSetFile(request: FastifyRequest, fileId: string) {
   const { link, file, system } = await fileOfSet(request, fileId)
-  if (link.purpose !== 'DOCUMENT_VIEW') throw new LinkRefusedError('NO_PREVIEW', 'These files are never shown in the browser: download them.')
-  if (previewModeOf(file.contentType) !== 'inline') throw new LinkRefusedError('NO_PREVIEW', 'This file cannot be shown in the page: download it.')
+  if (link.purpose !== 'DOCUMENT_VIEW') throw new LinkRefusedError('NO_PREVIEW', 'These files are never shown in the browser: download them.', [], 'Questi file non si vedono nella pagina: scaricateli.')
+  if (previewModeOf(file.contentType) !== 'inline') throw new LinkRefusedError('NO_PREVIEW', 'This file cannot be shown in the page: download it.', [], 'Questo file non si può mostrare nella pagina: scaricatelo.')
   const key = await shownKey(request, system, file)
   const runtime = processFiles()
   const preview = await storeCall(() =>
@@ -508,11 +509,11 @@ export async function confirmReceipt(request: FastifyRequest, body: { readonly t
   const now = officeAuthOf(request.server).clock.now()
   const set = await readLock(request, link)
   requireUnlocked(request, link, set, now)
-  if (set.receipt) throw new LinkRefusedError('RECEIVED', `You confirmed it already, on ${toUtcIso(set.receipt.at)}.`)
+  if (set.receipt) throw new LinkRefusedError('RECEIVED', `You confirmed it already, on ${toUtcIso(set.receipt.at)}.`, [], 'Lo avete già confermato.')
   const { result } = await linkCommand(request, { name: 'links.receive', idempotencyKey, input: { typedName: body.typedName ?? null } }, async (tools) => {
     const use = await useLink(tools, request, { action: 'receive', typedName: body.typedName })
     const { count } = await tools.tx.oneOffLink.updateMany({ where: { id: link.id, receivedAt: null, revokedAt: null }, data: { receivedAt: tools.now, receivedName: use.typedName } })
-    if (count !== 1) throw new LinkRefusedError('RECEIVED', 'You confirmed it already.')
+    if (count !== 1) throw new LinkRefusedError('RECEIVED', 'You confirmed it already.', [], 'Lo avete già confermato.')
     return { receipt: { at: toUtcIso(tools.now), name: use.typedName } }
   })
   return result

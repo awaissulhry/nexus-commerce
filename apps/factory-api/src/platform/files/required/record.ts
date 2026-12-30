@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { dayOf, daysUntil, expiryDateProblem, expiryStateOf } from '@nexus/factory-domain/files/expiry/rules'
@@ -116,7 +116,7 @@ export async function setDocument(
   if (body.category === undefined && body.expiresOn === undefined) throw new ValidationError('Say what changes: the kind of document or its expiry date.', [{ path: 'body', message: 'Nothing to change.' }])
   const today = businessDate(now)
   const problem = body.expiresOn ? expiryDateProblem(body.expiresOn, today) : null
-  if (problem) throw new ValidationError('The expiry date is not valid.', [{ path: 'body/expiresOn', message: problem }])
+  if (problem) throw new ValidationError('The expiry date is not valid.', [{ path: 'body/expiresOn', ...inWords(problem.en, problem.it) }], 'La scadenza non va bene.')
   if (file.status !== 'AVAILABLE' || !isCurrentVersion({ status: file.status, supersededAt: file.supersededAt ?? null })) {
     throw new ConflictError('Only the current version of a file says what it is and until when: an earlier version is read-only.')
   }

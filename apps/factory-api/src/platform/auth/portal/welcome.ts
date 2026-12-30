@@ -4,7 +4,7 @@ import { hashPassword } from '@nexus/factory-domain/auth/password/password'
 import { mayKeepSignedIn } from '@nexus/factory-domain/auth/portal/session'
 import { sessionLengthsMs } from '@nexus/factory-domain/auth/sessions/lengths'
 import { matchesPortalToken, mintPortalToken, parsePortalToken, portalTokenHash, type PortalToken } from '@nexus/factory-domain/auth/portal/token'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { FactoryClient } from '@nexus/factory-db'
 import { StaleVersionError, type CommandTx } from '../../../core/command'
@@ -40,7 +40,7 @@ import { admitted } from '../token-gate'
  * submit too. The token is in no row, audit row, event, receipt, answer or log: only its SHA-256 is stored.
  */
 
-export const WELCOME_LINK_DEAD = 'This link does not work any more.'
+export const WELCOME_LINK_DEAD = saidAlways('This link does not work any more.', 'Questo link non funziona più.')
 export const linkDead = () => new NotFoundError(WELCOME_LINK_DEAD)
 
 export interface WelcomeBody {

@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { deviceCookieOf } from '../../../platform/auth/floor/cookies'
@@ -28,7 +28,7 @@ export default defineRoutes('production.onbehalf', manifest, async (app) => {
   const sameKey = (request: FastifyRequest, clientScanId: string) => {
     const header = idempotencyKeyFrom(request)
     if (header !== undefined && header !== clientScanId) {
-      throw new ValidationError('The Idempotency-Key is the entry’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal the clientScanId.' }])
+      throw new ValidationError('The Idempotency-Key is the entry’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal the clientScanId.', 'Deve essere uguale al clientScanId.') }], 'La chiave dell’invio (Idempotency-Key) è il clientScanId della registrazione: manda lo stesso valore, o nessuno.')
     }
   }
 

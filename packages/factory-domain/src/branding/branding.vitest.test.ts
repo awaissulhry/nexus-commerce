@@ -52,7 +52,7 @@ describe('company branding (B-W2b-161)', () => {
     expect(normaliseAccent('#12345')).toBeNull()
     expect(normaliseAccent('red')).toBeNull()
     expect(normaliseAccent(null)).toBeNull()
-    expect(brandingOf({ ...EMPTY, accentColour: 'blue' }).problems).toEqual([{ path: 'body/accentColour', message: expect.stringContaining('#rrggbb') }])
+    expect(brandingOf({ ...EMPTY, accentColour: 'blue' }).problems).toMatchObject([{ path: 'body/accentColour', message: expect.stringContaining('#rrggbb') }])
     expect(brandingOf({ ...EMPTY, accentColour: '  ' }).values.accentColour).toBeNull()
   })
 

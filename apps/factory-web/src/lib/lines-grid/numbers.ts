@@ -1,3 +1,5 @@
+import type { Locale } from '../i18n/locales'
+import { typedShown } from '../i18n/typed-decimal'
 import type { CellInput } from './model'
 
 /**
@@ -51,10 +53,14 @@ export function readNumber(text: string): NumberRead {
 /** What a number that can be read two ways says: the key of the lines grid's catalogue and its values ("Write 1200 or 1.20"). */
 export const unclearSay = (read: { readonly whole: string; readonly decimal: string }, whole = false): { readonly key: string; readonly params: Readonly<Record<string, string>> } => ({ key: whole ? 'unclear.whole' : 'unclear.number', params: { whole: read.whole, decimal: plainNumber(read.decimal, 2) } })
 
+/** The values of such a sentence as its reader types them: "Scrivi 1200 oppure 1,20". */
+export const sayParams = (params: Readonly<Record<string, string | number>>, locale: Locale): Record<string, string | number> =>
+  typeof params.decimal === 'string' ? { ...params, decimal: typedShown(params.decimal, locale) } : { ...params }
+
 /** Its words, for a screen that reads a number the same way outside the grid (`t`: the lines grid's catalogue). */
-export const unclearIn = (t: (key: string, params?: Record<string, string | number>) => string, read: { readonly whole: string; readonly decimal: string }, whole = false): string => {
+export const unclearIn = (t: (key: string, params?: Record<string, string | number>) => string, read: { readonly whole: string; readonly decimal: string }, locale: Locale, whole = false): string => {
   const { key, params } = unclearSay(read, whole)
-  return t(key, { ...params })
+  return t(key, sayParams(params, locale))
 }
 
 /**

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { WARNING_REASONS } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { FINDING_SEVERITIES, LABEL_RULE_KEYS, LABEL_RULE_OUTCOMES } from '@nexus/factory-domain/compliance/label-rules/rules'
 import { LABEL_KINDS, LABEL_QR_TARGETS } from '@nexus/factory-domain/compliance/labels/rules'
-import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { templateDetail } from '../labels/contract'
 
 /**
@@ -12,7 +12,7 @@ import { templateDetail } from '../labels/contract'
  */
 
 const lawRef = output({ law: z.string(), plain: z.string(), href: z.string().nullable() })
-const finding = output({ path: z.string(), message: z.string(), severity: z.enum(FINDING_SEVERITIES) })
+const finding = output({ path: z.string(), message: z.string(), words: bothWords().optional(), severity: z.enum(FINDING_SEVERITIES) })
 
 const checkView = output({
   key: z.enum(LABEL_RULE_KEYS),
@@ -23,6 +23,8 @@ const checkView = output({
   /** The label must not print while this is so (FAIL, WAITING, UNKNOWN). */
   blocks: z.boolean(),
   words: z.string(),
+  /** The same in Italian, where it is known. */
+  wordsIt: z.string().optional(),
   law: z.array(lawRef),
   findings: z.array(finding),
 })

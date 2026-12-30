@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Reminder } from '../../../receivables/api'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { dayInstant, money, sdiErrorKey, type Phrase } from '../../../_shared/model'
-import type { GoodsRow, LateRow, MailState, NotSentRow, Press, RefusedRow, SaidRow } from '../api'
+import type { FreeRow, GoodsRow, LateRow, MailState, NotSentRow, Press, RefusedRow, SaidRow } from '../api'
 import { hardHolds, mailProblemKey } from '../model'
 import type { OrderVat } from '../../../../_shared/vat-check/api'
 import { PanelFrame } from './PanelFrame'
@@ -235,6 +235,37 @@ export function SaidPanel({ row, busy, problem, mayAnswer, onMoney, orderHref, o
       {orderHref && (
         <a className="fw-fin-link" href={orderHref}>
           {t('said.order')}
+        </a>
+      )}
+    </PanelFrame>
+  )
+}
+
+/** Money on a deposit that no invoice takes any more: one press takes it off, and it can be given back or put on another bill. */
+export function FreePanel({ row, busy, problem, href, onFree, onClose }: { readonly row: FreeRow; readonly busy: boolean; readonly problem: Phrase | null; readonly href: string | null; readonly onFree: (() => void) | null; readonly onClose?: () => void }) {
+  const t = useT('finance-desk')
+  const locale = useLocale()
+  return (
+    <PanelFrame
+      title={`${row.order.number} · ${row.party.name}`}
+      onClose={onClose}
+      foot={
+        onFree && (
+          <div className="fw-ivd-go">
+            <Button variant="primary" disabled={busy} onClick={onFree}>
+              {busy && <Spinner size={14} />} {t('free.go')}
+            </Button>
+          </div>
+        )
+      }
+    >
+      <Problem words={problem} />
+      <p>{row.amount === undefined ? t('free.whyPlain') : t('free.why', { amount: money(row.amount, row.currency, locale) })}</p>
+      <p>{t('free.after')}</p>
+      <p className="fw-fin-hint">{t(onFree ? 'free.noBack' : 'free.ask')}</p>
+      {href && (
+        <a className="fw-fin-link" href={href}>
+          {t('deposit.order')}
         </a>
       )}
     </PanelFrame>

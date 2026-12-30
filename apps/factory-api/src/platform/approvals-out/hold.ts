@@ -12,6 +12,7 @@ import { ERASED_NAME } from '@nexus/factory-domain/privacy/retention/erasure'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandTx } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { saidTo } from '../../core/said-to'
 import { asPerson } from '../portal/tasks/as-person'
 import { commandOn } from '../portal/tasks/clock'
 import { portalSessionOf } from '../auth/portal/authenticator'
@@ -53,8 +54,8 @@ const refusedAs = (code: HoldRefusal, locale: ApprovalLocale): Refused => ({ cod
 /** The person may answer for its party here, now; else in words. */
 function answerer(request: FastifyRequest) {
   const who = portalWho(request)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.')
-  if (!who.userId || !can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })) throw new ForbiddenError('Your access lets you read these requests, not answer them: ask your admin for the right to approve.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
+  if (!who.userId || !can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })) throw new ForbiddenError('Your access lets you read these requests, not answer them: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere queste richieste, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
   return { who, userId: who.userId }
 }
 
@@ -106,7 +107,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
           const { files } = await besideTransaction(() => prepare(ground, who, row.id, body))
           // The request's lock: an Undo, the worker and a second press on the same request go one after the other.
           const current = await lockRequest(tools.tx, row.id, ask.version)
-          if (current.partyId !== who.partyId || current.status !== 'OPEN') throw new ConflictError('This request changed since you read it. Read it again.')
+          if (current.partyId !== who.partyId || current.status !== 'OPEN') throw new ConflictError('This request changed since you read it. Read it again.', 'Questa richiesta è cambiata nel frattempo: rileggetela.')
           await refuseWhileHeld(tools.tx, row.id, who.locale)
           const finalAt = finalAtOf(tools.now)
           const hold = await tools.tx.approvalAnswerHold.create({
@@ -124,7 +125,7 @@ export async function holdAnswers(app: FastifyInstance, request: FastifyRequest,
       if (left !== null) undoSeconds = Math.min(left, undoSeconds ?? left)
     } catch (error) {
       if (!isDomainError(error)) throw error
-      rows.push({ requestId: row.id, holdId: null, held: false, refusal: { code: error.code, message: error.message } })
+      rows.push({ requestId: row.id, holdId: null, held: false, refusal: { code: error.code, message: saidTo(error, who.locale) } })
     }
   }
   return { rows, notFound, undoSeconds }
@@ -160,7 +161,7 @@ export async function undoHolds(app: FastifyInstance, request: FastifyRequest, h
       rows.push({ holdId, requestId: hold.requestId, takenBack: true, refusal: null })
     } catch (error) {
       if (!isDomainError(error)) throw error
-      rows.push({ holdId, requestId: hold.requestId, takenBack: false, refusal: { code: error.code, message: error.message } })
+      rows.push({ holdId, requestId: hold.requestId, takenBack: false, refusal: { code: error.code, message: saidTo(error, who.locale) } })
     }
   }
   return { rows, notFound }

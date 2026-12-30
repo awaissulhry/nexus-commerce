@@ -6,14 +6,14 @@ import { Banner } from '@nexus/ui/components'
 import { Button } from '@nexus/ui/primitives'
 import { isApiError } from '../../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../../lib/api/client'
-import { useT } from '../../../../lib/i18n/provider'
-import { joinedNoteOf, reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../../lib/order-draft/review-send'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { afterSend, joinedNoteOf, reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../../lib/order-draft/review-send'
 import { ReviewSendWindow } from '../../../../lib/order-draft/view/ReviewSendWindow'
 import type { InPlaceAct } from '../../../../lib/prices-sheet/model'
 import type { PriceOrder } from '../../../../lib/prices-sheet/schema'
 import { pictureReader } from '../../../../lib/record-picture/api'
 import { usePortalApi, usePortalFrame } from '../../../shell/frame'
-import { changeHeader, fetchDraft, sendDraft, withdrawSent } from '../../neworder/api'
+import { changeHeader, fetchDraft, sendDraft, takeTodaysPrices, withdrawSent } from '../../neworder/api'
 import { useOffline } from '../../orders/hooks'
 import { SHEET_NS } from '../../orders/sheet/view/SheetParts'
 import { portalOrderHref } from './model'
@@ -34,10 +34,11 @@ export function usePricesRowActs(reload: () => void): { readonly onRowAct: (orde
   const frame = usePortalFrame()
   const router = useRouter()
   const ts = useT(SHEET_NS)
+  const locale = useLocale()
   const offline = useOffline()
   const pictures = useMemo(() => pictureReader(api), [api])
   const mayOrder = frame.me.permissions.includes('portal.orderRequests.manage') && !frame.me.preview
-  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; results: ReturnType<typeof sendResultsOf> | null } | null>(null)
+  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; results: ReturnType<typeof sendResultsOf> | null; refused?: unknown; pricesRefused?: unknown } | null>(null)
   const [askWithdraw, setAskWithdraw] = useState<PriceOrder | null>(null)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -63,7 +64,7 @@ export function usePricesRowActs(reload: () => void): { readonly onRowAct: (orde
     if (!review || review.busy) return
     const draft = review.drafts[0]
     if (!draft) return
-    setReview({ ...review, busy: true })
+    setReview({ ...review, busy: true, refused: null, pricesRefused: null })
     try {
       const note = joinedNoteOf(draft.note, review.note)
       const version = note === null ? draft.version : (await changeHeader(api, draft.id, { version: draft.version, note }, newIdempotencyKey())).request.version
@@ -73,7 +74,27 @@ export function usePricesRowActs(reload: () => void): { readonly onRowAct: (orde
       frame.refreshTasks()
       reload()
     } catch (error) {
-      setReview((now) => (now ? { ...now, busy: false, results: { sent: 0, refused: now.drafts.map((one) => ({ id: one.id, title: one.title, words: refusalWords(error) })) } } : now))
+      // Why is said in the window, beside what it is now.
+      const now = afterSend(draft, review.note, await fetchDraft(api, draft.id).catch(() => null), locale)
+      if (now.gone) {
+        setReview(null)
+        if (now.sent) setNotice(`${ts('ordersSheet.sentOne', { title: draft.title })} ${ts('ordersSheet.sentBody')}`)
+        reload()
+      } else setReview((shown) => (shown ? { ...shown, busy: false, refused: error, note: now.note, drafts: [now.draft] } : shown))
+    }
+  }
+  /** A price changed since it was shown: today's are taken here, and the order can be sent. */
+  const takePrices = async (draft: ReviewDraft) => {
+    setReview((now) => (now ? { ...now, busy: true, refused: null, pricesRefused: null } : now))
+    try {
+      const record = await takeTodaysPrices(api, draft.id, draft.version)
+      setReview((now) => (now ? { ...now, busy: false, drafts: [{ ...draft, ...reviewDraftOf(record, draft.title, locale) }] } : now))
+    } catch (error) {
+      // A colleague may have changed it: read again, or every next press would be refused as well.
+      const fresh = afterSend(draft, '', await fetchDraft(api, draft.id).catch(() => null), locale)
+      setReview((now) => (now && !fresh.gone ? { ...now, busy: false, pricesRefused: error, drafts: [fresh.draft] } : null))
+      if (fresh.sent) setNotice(`${ts('ordersSheet.sentOne', { title: draft.title })} ${ts('ordersSheet.sentBody')}`)
+      if (fresh.gone) reload()
     }
   }
   const withdrawOne = async (order: PriceOrder) => {
@@ -146,9 +167,11 @@ export function usePricesRowActs(reload: () => void): { readonly onRowAct: (orde
             held: review.busy && review.drafts.length === 0 ? ts('ordersSheet.busy') : mayOrder ? heldOffline : ts('ordersSheet.sendNotYours'),
             busy: review.busy,
             results: review.results,
+            refused: review.refused,
+            pricesRefused: review.pricesRefused,
             pictures: { read: pictures, source: 'customerRequest' },
           }}
-          actions={{ onClose: () => setReview((now) => (now?.busy ? now : null)), onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)), onSend: () => void sendReviewed() }}
+          actions={{ onClose: () => setReview((now) => (now?.busy ? now : null)), onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)), onSend: () => void sendReviewed(), onTakePrices: (one) => void takePrices(one), onOpenDraft: (one) => router.push(`${frame.prefix}/orders/requests/${one.id}`) }}
         />
       ) : null}
     </>

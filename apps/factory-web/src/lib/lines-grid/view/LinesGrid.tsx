@@ -9,8 +9,6 @@ import {
   GridFooterStrip,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
-  NexusGrid,
   SHEET_GRID_OPTIONS,
   actionsColumn,
   actionsColumnWidth,
@@ -22,8 +20,11 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
+import { NexusGrid } from '#table'
+import { useCardsUntilTable } from '#table-or-cards'
 import { WithMessages } from '../../../record-panels/i18n'
-import { useT } from '../../i18n/provider'
+import { useLocale, useT } from '../../i18n/provider'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import { useRoomWidth } from '../../order-cells/use-room-width'
 import {
@@ -52,13 +53,13 @@ import {
 import { allowedColumns, hiddenCount, labelOf, shownColumns, type GridLayout } from '../labels'
 import { gridRoomOf, minWidthIn, pinIn, rowNeedOf } from '../pin-fit' // next round E5 (Owner D4 = A): the price band pinned only when it fits
 import { choicesOf } from '../choices'
-import { plainNumber } from '../numbers'
+import { sayParams } from '../numbers'
 import { pastePlan, writesOfPaste, type PasteColumn } from '../paste'
 import { createGridWriter } from '../writer'
 import { controlBeside } from '../leave-grid'
 import { useRowLeaves } from '../../typed-cell/use-row-leaves'
-import { cellKey, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
-import { GridCell, markOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { cellKey, columnIn, heldBack, waitingCells, writtenMeanwhile, type OpenedCell } from '../opened-cell'
+import { GridCell, markOf, refusalOf, savedSeen, typedSeen, typedText, type GridCellContext } from './cells'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { quickStepsOf } from '../quick'
 import { ChipsCellEditor } from './ChipsCellEditor'
@@ -205,16 +206,25 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const [unsaved, setUnsaved] = useState<Unsaved>(() => new Map())
   const tRef = useRef(t)
   tRef.current = t
+  const locale = useLocale()
+  const localeRef = useRef(locale)
+  localeRef.current = locale
   const savedIn = useCallback((row: Pick<GridRow<R>, 'line'> | undefined, colId: string): string => {
     const column = byIdRef.current.get(colId)
     return row?.line && column ? (column.editText ?? column.text)(row.line) : ''
   }, [])
-  const [waiting] = useState(waitingCells)
+  /** The same as its person reads it, for the words about it. */
+  const seenIn = useCallback((row: Pick<GridRow<R>, 'line'> | undefined, colId: string): string => {
+    const column = byIdRef.current.get(colId)
+    return row?.line && column ? savedSeen(column, row.line, localeRef.current) : ''
+  }, [])
+  const rowOf = useCallback((key: string) => rowsRef.current.find((row) => row.key === key), [])
+  const [waiting] = useState(() => waitingCells((cell) => byIdRef.current.get(columnIn(cell))?.edit?.kind === 'number'))
   const [writer] = useState(() =>
     createGridWriter({
       write: () => propsRef.current.onWrite,
       isLine: (key) => rowsRef.current.some((row) => row.key === key && row.line !== null),
-      words: (key, params) => tRef.current(key, params),
+      words: (key, params) => tRef.current(key, params && sayParams(params, localeRef.current)),
       onUnsaved: setUnsaved,
       onSaving: () => setSave({ kind: 'saving' }),
       // Refused before, it goes again with its row: not over what somebody else wrote there since.
@@ -222,7 +232,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
         const cell = cellKey(key, columnId)
         const now = savedIn(rowsRef.current.find((row) => row.key === key), columnId)
         const typed = typedText(input)
-        return waiting.again(cell, now, typed) ? heldBack(typed, now, phoneRef.current ? 'again' : 'enter') : null
+        return waiting.again(cell, now, typed) ? heldBack(typedSeen(input, localeRef.current), seenIn(rowOf(key), columnId), phoneRef.current ? 'again' : 'enter') : null
       },
       onHeld: (key, columnId, input) => waiting.holds(cellKey(key, columnId), input, savedIn(rowsRef.current.find((row) => row.key === key), columnId)),
       onAnswers: () => setSave({ kind: 'idle' }), // the rows refused are in `unsaved`: the bar says them (SaveWords)
@@ -266,12 +276,12 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const typed = typedText(value)
       if (value.kind !== 'unclear' && writtenMeanwhile(start, cell, now, typed)) {
         waiting.holds(cell, value, now)
-        return writer.queue(key, colId, heldBack(typed, now, keep))
+        return writer.queue(key, colId, heldBack(typedSeen(value, localeRef.current), seenIn(rowOf(key), colId), keep))
       }
       waiting.goes(cell, knownIn(key, colId))
       writer.queue(key, colId, value)
     },
-    [knownIn, savedIn, waiting, writer],
+    [knownIn, rowOf, savedIn, seenIn, waiting, writer],
   )
   /** A phone's card: the row as its field or window was opened. */
   const putFromCard = useCallback((row: GridRow<R>, colId: string, value: CellInput) => put(row.key, colId, value, opens(row, colId), 'again'), [opens, put])
@@ -523,7 +533,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   const need = rowNeedOf(shown, gridGeometry.selectColW + (hasRowActs ? actionsColumnWidth(undefined) : 0))
   const roomOf = useCallback((width: number) => gridRoomOf(width, need), [need])
   const { ref, value: room } = useRoomWidth(roomOf, 'pinned')
-  const phone = room === 'phone'
+  const phone = useCardsUntilTable(room === 'phone')
   phoneRef.current = phone
   const columnDefs = useMemo(() => {
     const cellOf = (column: LinesGridColumn<R>, startsBand: boolean): ColDef<GridRow<R>> => {
@@ -551,10 +561,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
           const row = params.data
           if (!row) return ''
           const typedCell = (params.context as GridCellContext | undefined)?.unsaved.get(row.key)?.cells[column.colId]
-          const own = now()
-          if (!typedCell) return (own.editText ?? own.text)(row.line)
-          const number = typedNumberOf(typedCell)
-          return number === null ? typedText(typedCell) : plainNumber(number)
+          return typedCell ? typedSeen(typedCell, locale) : savedSeen(now(), row.line, locale)
         },
         editable: (params) => {
           const row = params.data
@@ -622,7 +629,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
     return bands
     // The cells read the typed words and the refusals from the grid's context (set above): a write never rebuilds the columns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shape, hasRowActs, writes, editorWords, cellsOf, t, room, passOn])
+  }, [shape, hasRowActs, writes, editorWords, cellsOf, t, locale, room, passOn])
 
   const rowSelection = useMemo(
     () =>

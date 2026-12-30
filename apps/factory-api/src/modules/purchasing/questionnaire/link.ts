@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -149,7 +149,7 @@ export async function linkCodeOfConduct(request: FastifyRequest, language?: 'it'
     party: await client.party.findUnique({ where: { id: link.partyId }, select: { language: true } }),
   }))
   const code = read.version ? codeOfConduct(questionsOf(read.version.questions)) : null
-  if (!read.version || !code) throw new NotFoundError('This questionnaire has no code of conduct to read.')
+  if (!read.version || !code) throw new NotFoundError('This questionnaire has no code of conduct to read.', 'Questo questionario non ha un codice di condotta da leggere.')
   const locale = language ?? localeOf(read.party?.language)
   const report = codeReport(code.document, locale, read.company?.tradeName ?? read.company?.legalName ?? '')
   const pdf = await renderCodePdf(report, read.version.publishedAt ?? read.version.updatedAt)
@@ -205,14 +205,14 @@ export async function linkAnnounceDocument(request: FastifyRequest, body: Docume
   const question = questionsOf(version.questions).find((entry) => entry.key === body.questionKey)
   const contentType = normaliseContentType(body.contentType)
   const problems: Issue[] = [
-    ...(question?.kind === 'FILE' ? [] : [{ path: 'body/questionKey', message: 'A question of this questionnaire that asks for a document.' }]),
-    ...(DOCUMENT_TYPES.has(contentType) ? [] : [{ path: 'body/contentType', message: 'A PDF, JPEG or PNG.' }]),
-    ...(body.sizeBytes <= MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 20 MB.' }]),
+    ...(question?.kind === 'FILE' ? [] : [{ path: 'body/questionKey', ...inWords('A question of this questionnaire that asks for a document.', 'Una domanda di questo questionario che chiede un documento.') }]),
+    ...(DOCUMENT_TYPES.has(contentType) ? [] : [{ path: 'body/contentType', ...inWords('A PDF, JPEG or PNG.', 'Un PDF, un JPEG o un PNG.') }]),
+    ...(body.sizeBytes <= MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 20 MB.', 'Al massimo 20 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The upload is not valid.', problems, 'Il file così non va bene.')
   const facts = await linkFacts(request, link)
   const held = (await uploadedOf(request, link, facts.createdAt)).length
-  if (held >= 20) throw new ConflictError('This link holds 20 documents already: send your answer, or ask us for a new link.')
+  if (held >= 20) throw new ConflictError('This link holds 20 documents already: send your answer, or ask us for a new link.', 'Con questo link ci sono già 20 documenti: mandate la risposta, o chiedeteci un link nuovo.')
   const answer = await requestUpload(
     processFiles(),
     supplierUploader(request, link),
@@ -227,7 +227,7 @@ export async function linkCompleteDocument(request: FastifyRequest, fileId: stri
   const link = questionnaireLinkOf(request)
   const facts = await linkFacts(request, link)
   const mine = isUuid(fileId) ? (await uploadedOf(request, link, facts.createdAt)).find((row) => row.id === fileId) : undefined
-  if (!mine) throw new NotFoundError('File not found.')
+  if (!mine) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(processFiles(), supplierUploader(request, link), fileId, idempotencyKeyFrom(request))
   return { file: uploadedView(view) }
 }
@@ -244,7 +244,7 @@ export interface SubmitBody {
   readonly truthful: boolean
 }
 
-const withBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const withBody = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
 
 /** The review task, written as platform/tasks writes one, by the system (no maker). */
 async function openReviewTask(tools: Pick<CommandTools, 'tx' | 'now' | 'audit' | 'emit'>, input: { readonly id: string; readonly companyId: string; readonly partyId: string; readonly label: string; readonly assigneeId: string | null; readonly assignedById: string | null; readonly title: string; readonly description: string; readonly dueDate: string }) {
@@ -291,18 +291,18 @@ export async function linkSubmit(app: FastifyInstance, request: FastifyRequest, 
   }))
   if (!read.version || !read.party) throw linkUnavailable()
   const today = businessDate(clock.now(), read.company?.timezone)
-  if (read.version.id !== body.questionnaireId) throw new ConflictError('The questionnaire changed meanwhile: read it again (your answers are kept where the questions are the same).')
+  if (read.version.id !== body.questionnaireId) throw new ConflictError('The questionnaire changed meanwhile: read it again (your answers are kept where the questions are the same).', 'Il questionario è cambiato nel frattempo: rileggetelo (le vostre risposte restano dove le domande sono uguali).')
   const questions = questionsOf(read.version.questions)
   // Checked whole before the link is used: a send that cannot go uses nothing.
   const problems = answerProblems(questions, body, today)
-  if (problems.length > 0) throw new ValidationError('The questionnaire cannot be sent like this.', withBody(problems))
+  if (problems.length > 0) throw new ValidationError('The questionnaire cannot be sent like this.', withBody(problems), 'Il questionario così non si può mandare.')
   const documents = filesOf(questions, body.answers)
   const uploaded = await uploadedOf(request, link, facts.createdAt)
   const missing = documents.filter((document) => uploaded.find((row) => row.id === document.fileId)?.status !== 'AVAILABLE')
   if (missing.length > 0) {
     throw new ValidationError(
       'A document has not arrived, or is still being checked: wait a moment, or upload it again.',
-      missing.map((document) => ({ path: `body/answers/${document.key}/value`, message: 'This document has not arrived, or is still being checked.' })),
+      missing.map((document) => ({ path: `body/answers/${document.key}/value`, ...inWords('This document has not arrived, or is still being checked.', 'Questo documento non è arrivato, o lo stiamo ancora controllando.') })), 'Un documento non è arrivato, o lo stiamo ancora controllando: aspettate un momento, o caricatelo di nuovo.',
     )
   }
   const answers = cleanAnswers(questions, body.answers)

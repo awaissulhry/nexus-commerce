@@ -1,5 +1,5 @@
 import { certificateGate, garmentRequest, type GateResult } from '@nexus/factory-domain/compliance/cert-gate/gate'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, type BothWords, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_VIEW } from '@nexus/factory-domain/product/bom/permissions'
@@ -25,20 +25,20 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
  * made-to-measure line (W2b-5) ask this when they are built.
  */
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The check cannot be made like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The check cannot be made like this.', issues, issues.length === 1 ? undefined : 'Così il controllo non si può fare.')
 const PLAIN = /^\d{1,6}(?:\.\d{1,4})?$/
 
 function bodyProblems(body: MtmCheckBody): Issue[] {
   const out: Issue[] = []
-  if (!body.styleId && !body.templateId) out.push({ path: 'body/styleId', message: 'Name a style, or a measurement template.' })
-  if ((body.measurementProfileId === undefined) === (body.measurements === undefined)) out.push({ path: 'body/measurements', message: 'Send the measures, or name a measurement profile: one of the two.' })
+  if (!body.styleId && !body.templateId) out.push({ path: 'body/styleId', ...inWords('Name a style, or a measurement template.', 'Scegli un modello, o un modello di misure.') })
+  if ((body.measurementProfileId === undefined) === (body.measurements === undefined)) out.push({ path: 'body/measurements', ...inWords('Send the measures, or name a measurement profile: one of the two.', 'Scrivi le misure, oppure scegli una scheda di misure: una delle due.') })
   if (!body.styleId) {
-    for (const field of ['baseSize', 'colourwayId', 'revisionId', 'date'] as const) if (body[field] !== undefined) out.push({ path: `body/${field}`, message: 'Only with a style.' })
+    for (const field of ['baseSize', 'colourwayId', 'revisionId', 'date'] as const) if (body[field] !== undefined) out.push({ path: `body/${field}`, ...inWords('Only with a style.', 'Solo con un modello.') })
   }
   if (body.measurements) {
     const entries = Object.entries(body.measurements)
-    if (entries.length > MTM_LIMITS.measures) out.push({ path: 'body/measurements', message: `At most ${MTM_LIMITS.measures} measures.` })
-    for (const [code, entry] of entries) if (!PLAIN.test(entry.value)) out.push({ path: `body/measurements/${code}/value`, message: 'A number with at most 6 digits and 4 decimals ("100.5").' })
+    if (entries.length > MTM_LIMITS.measures) out.push({ path: 'body/measurements', ...inWords(`At most ${MTM_LIMITS.measures} measures.`, `Al massimo ${MTM_LIMITS.measures} misure.`) })
+    for (const [code, entry] of entries) if (!PLAIN.test(entry.value)) out.push({ path: `body/measurements/${code}/value`, ...inWords('A number with at most 6 digits and 4 decimals ("100.5").', 'Un numero con al massimo 6 cifre e 4 decimali ("100.5").') })
   }
   return out
 }
@@ -48,7 +48,7 @@ async function revisionOf(db: Reader, styleId: string, revisionId: string | unde
   const select = { id: true, styleId: true, revision: true, status: true } as const
   if (revisionId !== undefined) {
     const row = isUuid(revisionId) ? await db.styleRevision.findUnique({ where: { id: revisionId }, select }) : null
-    if (!row || row.styleId !== styleId) throw invalid([{ path: 'body/revisionId', message: 'Not a version of this style.' }])
+    if (!row || row.styleId !== styleId) throw invalid([{ path: 'body/revisionId', ...inWords('Not a version of this style.', 'Questa versione non è di questo modello.') }])
     return row
   }
   return (await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select })) ?? (await db.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, orderBy: { revision: 'desc' }, select }))
@@ -97,7 +97,7 @@ async function consumptionLines(db: Reader, revisionId: string, colourwayId: str
   return { lines, leftOut }
 }
 
-const certificateOf = (result: GateResult): CertificateFacts & { certificateNumber: string | null; message: string | null } => ({
+const certificateOf = (result: GateResult): CertificateFacts & { certificateNumber: string | null; message: string | null; words?: BothWords | undefined } => ({
   allowed: result.allowed,
   outcome: result.outcome,
   certificateNumber: result.outcome === 'covered' ? result.certificate.number : null,
@@ -119,25 +119,25 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
         ? await db.style.findUnique({ where: { id: body.styleId }, select: { id: true, code: true, companyId: true, brandPartyId: true, mtmAllowed: true, measurementTemplateId: true, sizes: true, sizeScaleId: true } })
         : null
       : null
-    if (body.styleId && (!style || !can(actor, PRODUCT_STYLES_VIEW, { companyId: style.companyId, partyId: style.brandPartyId }))) throw new NotFoundError('Style not found.') // B-PR-10
+    if (body.styleId && (!style || !can(actor, PRODUCT_STYLES_VIEW, { companyId: style.companyId, partyId: style.brandPartyId }))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10
 
     const profile = body.measurementProfileId
       ? isUuid(body.measurementProfileId)
         ? await db.measurementProfile.findUnique({ where: { id: body.measurementProfileId }, select: { id: true, partyId: true, revision: true, garmentType: true, measurements: true } })
         : null
       : null
-    if (body.measurementProfileId && (!profile || !can(actor, SALES_MEASUREMENTS_VIEW, { partyId: profile.partyId }))) throw new NotFoundError('Measurement profile not found.')
+    if (body.measurementProfileId && (!profile || !can(actor, SALES_MEASUREMENTS_VIEW, { partyId: profile.partyId }))) throw new NotFoundError('Measurement profile not found.', 'La scheda di misure della persona non si trova.')
 
     const templateId = body.templateId ?? style?.measurementTemplateId ?? null
     const record = templateId ? await readTemplate(db, { id: templateId }) : profile ? await readTemplate(db, { code: profile.garmentType }) : null
     if (!record) {
-      if (body.templateId) throw new NotFoundError('Measurement template not found.')
-      throw new InvalidStateError(`Style ${style!.code} has no measurement template${profile ? `, and garment type ${profile.garmentType} has none either` : ''}: choose the template its made-to-measure units are measured with.`)
+      if (body.templateId) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
+      throw new InvalidStateError(`Style ${style!.code} has no measurement template${profile ? `, and garment type ${profile.garmentType} has none either` : ''}: choose the template its made-to-measure units are measured with.`, `Il modello ${style!.code} non ha un modello di misure${profile ? `, e nemmeno il tipo di capo ${profile.garmentType}` : ''}: scegli con quale si misurano i suoi capi su misura.`)
     }
-    if (!can(actor, PRODUCT_STYLES_VIEW, { companyId: record.template.companyId })) throw new NotFoundError('Measurement template not found.')
+    if (!can(actor, PRODUCT_STYLES_VIEW, { companyId: record.template.companyId })) throw new NotFoundError('Measurement template not found.', 'Il modello di misure non si trova.')
 
     if (style && body.baseSize !== undefined && !style.sizes.includes(body.baseSize)) {
-      throw invalid([{ path: 'body/baseSize', message: `${sizeShown(body.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).` }])
+      throw invalid([{ path: 'body/baseSize', ...inWords(`${sizeShown(body.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).`, `${sizeShown(body.baseSize)} non è tra le taglie di ${style.code} (${sizeShown(style.sizes.join(', ')) || 'nessuna'}).`) }])
     }
     const sizeRows = style ? await db.size.findMany({ where: { scaleId: style.sizeScaleId, code: { in: style.sizes } }, select: { code: true, seq: true, bodyMeasures: true } }) : []
     const sizes: SizeFacts[] = sizeRows.map((row) => ({ code: row.code, seq: row.seq, bodyMeasures: bodyMeasuresOf(row.bodyMeasures) }))
@@ -148,12 +148,12 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
     const seesBom = style !== null && can(actor, PRODUCT_BOM_VIEW, { companyId: style.companyId })
     let lines: ConsumptionLine[] | null = null
     if (style && seesBom) {
-      if (!revision) notes.push(`Style ${style.code} has no version: no BOM to scale.`)
+      if (!revision) notes.push(said(`Style ${style.code} has no version: no BOM to scale.`, `Il modello ${style.code} non ha una versione: non c’è una distinta da adattare.`))
       else {
         const read = await consumptionLines(db, revision.id, body.colourwayId)
         lines = read.lines
-        if (read.leftOut.colourway > 0) notes.push(`${read.leftOut.colourway} line(s) of ${body.colourwayId ? 'other colourways' : 'one colourway only'} left out${body.colourwayId ? '' : ': name the colourway to include its own'}.`)
-        if (read.leftOut.option > 0) notes.push(`${read.leftOut.option} line(s) that depend on an option left out.`)
+        if (read.leftOut.colourway > 0) notes.push(said(`${read.leftOut.colourway} line(s) of ${body.colourwayId ? 'other colourways' : 'one colourway only'} left out${body.colourwayId ? '' : ': name the colourway to include its own'}.`, `${read.leftOut.colourway} righe di ${body.colourwayId ? 'altri colori' : 'un solo colore'} restano fuori${body.colourwayId ? '' : ': scegli il colore per contare le sue'}.`))
+        if (read.leftOut.option > 0) notes.push(said(`${read.leftOut.option} line(s) that depend on an option left out.`, `${read.leftOut.option} righe che dipendono da un’opzione restano fuori.`))
       }
     }
 
@@ -166,7 +166,7 @@ export async function checkMeasures(caller: CommandCaller, body: MtmCheckBody): 
       const unit = garmentRequest(request, { colourwayId: request.colourwayId, size: '', madeToMeasure: true, measures: style.sizes.length === 0 ? null : { measurements: measures, ...(await sizeMeasuresFor(db, style)) } })
       certificate = certificateOf(certificateGate(unit))
     } else if (style) {
-      notes.push('The certificate is asked for a colourway: name one to have it checked.')
+      notes.push(said('The certificate is asked for a colourway: name one to have it checked.', 'Il certificato si controlla per un colore: scegline uno.'))
     }
 
     const template = checkTemplateOf(record)

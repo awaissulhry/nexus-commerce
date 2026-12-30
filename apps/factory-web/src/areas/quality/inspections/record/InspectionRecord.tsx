@@ -71,6 +71,7 @@ import { depthCan, measurementDefect } from '../depth/model'
 import { DepthMessages } from '../depth/parts'
 import { useAmendments } from '../depth/use-amendments'
 import { useFinalDepth } from '../depth/use-final-depth'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * The inspection record's container (`/w/<company>/quality/inspections/<id>?tab=checks|decision`, SCR-076): reads the
@@ -525,6 +526,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
         depth: { can: depthRights, final: depthFinal.state, amendments: amendments.state, chartFrom, chartSize },
       }}
       stepUp={stepUp}
+      alone={(read.value.alone ?? final.value?.alone) ? <Alone says={read.value.alone ?? final.value?.alone} companyId={read.value.inspection.companyId} onSwitched={() => void load()} /> : undefined}
       actions={{
         onDialog: openDialog,
         onAnswer,

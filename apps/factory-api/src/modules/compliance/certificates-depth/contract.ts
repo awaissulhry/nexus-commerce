@@ -3,7 +3,7 @@ import { CERTIFICATE_STATUSES } from '@nexus/factory-domain/compliance/certifica
 import { BODY_ADDRESS_MAX, BODY_EMAIL_MAX, BODY_NAME_MAX, BODY_NOTE_MAX, BODY_PHONE_MAX, BODY_SCOPE_MAX, BODY_SCOPES_MAX, BODY_URL_MAX, CERTIFICATE_KINDS } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
 import { ARTICLE_CODE_MAX } from '@nexus/factory-domain/compliance/certificates-depth/bought-in'
 import { LEVEL_FAMILIES } from '@nexus/factory-domain/compliance/certificates-depth/levels'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
  * Certificates in depth (B-W2b-255; PRD-282, PRD-286, PRD-287, PRD-290, QHS-106): the notified body directory, a
@@ -115,7 +115,7 @@ export const editBodyContract = defineContract({
 // ---- a certificate in depth -------------------------------------------------------------------------------------------
 
 const levelProperty = output({ key: z.string(), values: z.array(z.string()), required: z.boolean(), zone: z.boolean() })
-const problem = output({ path: z.string(), message: z.string() })
+const problem = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 export const depthView = output({
   certificate: certificateSummary.extend({

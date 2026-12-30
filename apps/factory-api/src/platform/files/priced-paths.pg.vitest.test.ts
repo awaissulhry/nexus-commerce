@@ -156,7 +156,7 @@ describe('as Sales worker: attaching the priced document anywhere is "File not f
     const before = await outboundCount()
     const mail = await call('salesWorker', 'POST', `/threads/SalesOrder/${SO1}/emails`, { to: ['buyer.alpha@example.com'], subject: 'Your order', body: 'Here is the paper, with a copy to me.', cc: ['sales.copy@example.com'], attachments: [confirmation.id], sendOutside: true })
     expect(mail.status, mail.raw).toBe(400)
-    expect(mail.body.error.issues).toContainEqual(NOT_FOUND)
+    expect(mail.body.error.issues).toContainEqual(expect.objectContaining(NOT_FOUND))
     expect(mail.raw).not.toContain(CONFIRMATION)
     expect(await outboundCount()).toBe(before)
     const owners = await call('owner', 'POST', `/threads/SalesOrder/${SO1}/emails`, { to: ['buyer.alpha@example.com'], subject: 'Your order', body: 'Here is the paper.', attachments: [confirmation.id], sendOutside: true })
@@ -167,9 +167,9 @@ describe('as Sales worker: attaching the priced document anywhere is "File not f
   it('to an office note: refused in the same words (a portal reply to the customer asks the same check, attachmentProblems PARTNER)', async () => {
     const note = await call('salesWorker', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'Forwarding the paper.', attachments: [confirmation.id] })
     expect(note.status, note.raw).toBe(400)
-    expect(note.body.error.issues).toEqual([NOT_FOUND])
+    expect(note.body.error.issues).toMatchObject([NOT_FOUND])
     // The Production manager's note too; the plain artwork goes.
-    expect((await call('productionManager', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'For the pattern room.', attachments: [confirmation.id] })).body.error?.issues).toEqual([NOT_FOUND])
+    expect((await call('productionManager', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'For the pattern room.', attachments: [confirmation.id] })).body.error?.issues).toMatchObject([NOT_FOUND])
     expect((await call('salesWorker', 'POST', `/threads/SalesOrder/${SO1}/notes`, { body: 'The logo, for the pattern room.', attachments: [artwork.id] })).status).toBe(201)
   })
 })
@@ -179,7 +179,7 @@ describe('by link: a priced file is not sent by link by someone who does not see
     const base = { purpose: 'DOCUMENT_VIEW', companyId: companyA, partyId: P1, email: 'buyer.alpha@example.com', send: false }
     const refused = await call('planner', 'POST', '/links/files', { ...base, fileIds: [artwork.id, confirmation.id] })
     expect(refused.status, refused.raw).toBe(409)
-    expect(refused.body.error.issues).toEqual([
+    expect(refused.body.error.issues).toMatchObject([
       { path: 'refusal/PRICED_BY_LINK', message: PRICED_WORDS.byLink.en },
       { path: 'body/fileIds/1', message: PRICED_WORDS.byLink.en },
     ])

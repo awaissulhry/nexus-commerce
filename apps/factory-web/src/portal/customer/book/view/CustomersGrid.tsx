@@ -11,7 +11,6 @@ import {
   GridFooterStrip,
   GridSearchSlot,
   GridToolbar,
-  LoadedRowsSelectionHeader,
   gridGeometry,
   groupToneClasses,
   type ColDef,
@@ -21,12 +20,14 @@ import {
   type ICellRendererParams,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../../../lib/i18n/grid-parts'
 import { FitGrid } from '../../../../lib/grid-fit/FitGrid'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { RecordPicture } from '../../../../lib/record-picture/view/RecordPicture'
 import type { ReadPictures } from '../../../../lib/record-picture/cache'
 import { ListKeysInfo } from '../../../../list-frame/ListKeysInfo'
 import { useRoomWidth } from '../../../../lib/order-cells/use-room-width'
+import { useCardsUntilTable } from '#table-or-cards'
 import { BOOK_KINDS, type BookCustomer, type BookKind } from '../api'
 import { HiddenWords } from '../../designers/view/HiddenWords' // N22 (session 6)
 import { addressLine, customerHref, deliveryAddress, isPhoneRoom, mainContact, orderHref, type KindFilter } from '../model'
@@ -105,7 +106,8 @@ export const ownKeys = (params: { readonly event: KeyboardEvent }): boolean => {
 export function CustomersGrid(props: CustomersGridProps) {
   const { t, shown, archive } = props
   const apiRef = useRef<GridApi<Row> | null>(null)
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
+  const phone = useCardsUntilTable(narrow)
   const rows = useMemo<Row[]>(() => {
     const list: Row[] = shown.map((customer) => ({ key: customer.id, kind: 'P', customer }))
     const head: Row[] = props.context.mayManage ? [{ key: 'N', kind: 'N' }] : []

@@ -238,14 +238,14 @@ function Machines({ model, actions }: { model: MachinesListModel; actions?: Mach
     const SiteCell = ({ data }: ICellRendererParams<Machine>) => <span className="fw-pl-code">{data?.siteCode ?? ''}</span>
     const list: ColDef<Machine>[] = [
       { colId: 'asset', headerName: t('col.asset'), minWidth: 150, flex: 0.8, cellRenderer: AssetCell },
+      { colId: 'status', headerName: t('col.status'), minWidth: 172, flex: 0.9, cellRenderer: StatusCell },
+      ...(depth ? ([{ colId: 'nextCheck', headerName: d('col.nextCheck'), minWidth: 170, flex: 0.8, cellRenderer: NextCheckCell }] satisfies ColDef<Machine>[]) : []),
       { colId: 'make', headerName: t('col.make'), minWidth: 170, flex: 1, cellRenderer: MakeCell },
       { colId: 'station', headerName: t('col.station'), minWidth: canEdit ? 200 : 150, flex: 1, cellRenderer: StationCell },
       { colId: 'workCentre', headerName: t('col.workCentre'), minWidth: canEdit ? 180 : 130, flex: 0.9, cellRenderer: CentreCell },
-      { colId: 'status', headerName: t('col.status'), minWidth: 172, flex: 0.9, cellRenderer: StatusCell },
       { colId: 'work', headerName: t('col.openWork'), minWidth: 132, flex: 0.6, cellRenderer: WorkCell },
       ...(depth
         ? ([
-            { colId: 'nextCheck', headerName: d('col.nextCheck'), minWidth: 170, flex: 0.8, cellRenderer: NextCheckCell },
             { colId: 'ce', headerName: d('col.ce'), minWidth: 120, flex: 0.5, cellRenderer: CeCell },
             { colId: 'tag', headerName: d('col.tag'), minWidth: 130, flex: 0.5, cellRenderer: TagCell },
           ] satisfies ColDef<Machine>[])

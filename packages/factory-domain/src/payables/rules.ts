@@ -1,3 +1,4 @@
+import { TAX_OFFICE_OTHER } from './from-file/same'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
 import type { MatchStatus } from './match'
@@ -45,8 +46,12 @@ export const OPEN_STATUSES: readonly InvoiceStatus[] = Object.freeze(['RECEIVED'
 export const APPROVABLE_MATCHES: readonly MatchStatus[] = Object.freeze(['MATCHED', 'DIFFERENCES', 'NO_PO'])
 
 export const isTyped = (source: InvoiceSource): boolean => source !== 'SDI'
+/** Its figures are those of the supplier's own XML (SDI delivered it, or a person brought the file): nobody typed them, and nobody changes them here. */
+export const saysItself = (invoice: { readonly source: InvoiceSource; readonly xmlFileId?: string | null }): boolean => !isTyped(invoice.source) || (invoice.xmlFileId ?? null) !== null
 
 export interface InvoiceFacts {
+  /** It came from a file, and the tax office's own copy says something else (./from-file/same). */
+  readonly taxOfficeOther?: boolean | undefined
   readonly number: string
   readonly status: InvoiceStatus
   readonly source: InvoiceSource
@@ -60,7 +65,7 @@ export interface InvoiceFacts {
   readonly xmlFileId: string | null
   /** Differences outside the tolerance nobody accepted yet. */
   readonly unaccepted: number
-  /** A typed invoice: its lines' net adds up to (minor units); null for SDI (SDI checked the file). */
+  /** A typed invoice: its lines' net adds up to (minor units); null for one that says itself (SDI checked the file). */
   readonly linesNet: number | null
   readonly netTotal: number
   readonly lines: number
@@ -80,6 +85,7 @@ export const linesAddUp = (invoice: Pick<InvoiceFacts, 'linesNet' | 'lines' | 'n
 export function approvalProblems(invoice: InvoiceFacts, approverId: string): Refusal[] {
   const problems: Refusal[] = []
   if (invoice.status !== 'RECEIVED') problems.push({ code: 'NOT_RECEIVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: only a received invoice is approved.` })
+  if (invoice.taxOfficeOther) problems.push({ code: 'TAX_OFFICE_OTHER', message: TAX_OFFICE_OTHER })
   if (invoice.createdById !== null && invoice.createdById === approverId) problems.push({ code: 'OWN_INVOICE', message: 'You entered this invoice, so someone else approves it.' })
   else if (invoice.mappedByIds?.includes(approverId)) problems.push({ code: 'OWN_MAPPING', message: 'You mapped or matched its lines, so someone else approves it.' })
   else if (invoice.acceptedByIds?.includes(approverId)) problems.push({ code: 'OWN_ACCEPTANCE', message: 'You accepted one of its differences, so someone else approves it.' })
@@ -93,6 +99,13 @@ export function approvalProblems(invoice: InvoiceFacts, approverId: string): Ref
   }
   return problems
 }
+
+/**
+ * The refusals of an invoice's yes that only say "you did a part of it yourself": who entered it, mapped it, accepted a difference, received
+ * its goods or sent its order. A person who is alone may give the yes over them (approvals/alone); every other refusal stands.
+ */
+export const OWN_WORK_CODES: readonly string[] = Object.freeze(['OWN_INVOICE', 'OWN_MAPPING', 'OWN_ACCEPTANCE', 'RECEIVED_THE_GOODS', 'OWN_ORDER'])
+export const isOwnWork = (refusal: { readonly code: string }): boolean => OWN_WORK_CODES.includes(refusal.code)
 
 /** The audit actions on an invoice that prepare it for approval (payables API: invoices.ts, approval.ts). */
 export const PREPARING_ACTIONS = ['payables.addLine', 'payables.changeLine', 'payables.withoutOrder', 'payables.acceptDifference'] as const
@@ -138,12 +151,12 @@ export function preparersOf(facts: PreparationFacts): { mappedByIds: string[]; a
 }
 
 /** What may be done to the invoice now, in words for the held actions (the record's band). */
-export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
+export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind' | 'xmlFileId'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
   const open = OPEN_STATUSES.includes(invoice.status)
   const typed = isTyped(invoice.source)
   const state = invoice.status.toLowerCase()
   return {
-    edit: !typed ? 'It came through SDI: what it says never changes (the supplier’s credit note corrects it).' : open ? null : `It is ${state}: a typed invoice is corrected while received or disputed.`,
+    edit: !typed ? 'It came through SDI: what it says never changes (the supplier’s credit note corrects it).' : saysItself(invoice) ? 'It came from the supplier’s own file: what it says never changes. The wrong file? Cancel it and take the right one.' : open ? null : `It is ${state}: a typed invoice is corrected while received or disputed.`,
     map: open ? null : `It is ${state}: its lines are mapped while it is received or disputed.`,
     dispute: invoice.status === 'RECEIVED' ? null : `It is ${state}: only a received invoice is disputed.`,
     reopen: invoice.status === 'DISPUTED' ? null : 'Only a disputed invoice is reopened.',

@@ -48,6 +48,7 @@ import { HoldsMessages } from './view/parts'
 import { HoldsView } from './view/HoldsView'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { useFollow } from '../../../lib/typed-cell/use-follow'
+import { Alone } from '../../../lib/alone/Alone'
 
 /** The most selected holds whose release checks are read for "Release N" (one read each). */
 const DETAILS_MAX = 50
@@ -484,6 +485,7 @@ function HoldsContainer() {
   return (
     <>
       <HoldsView
+        alone={detail.value?.release.alone ? <Alone says={detail.value.release.alone} companyId={detail.value.hold.companyId} onSwitched={() => void loadDetail()} /> : undefined}
         model={{
           prefix,
           me,

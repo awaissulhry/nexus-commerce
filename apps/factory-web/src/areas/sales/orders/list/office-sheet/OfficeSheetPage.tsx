@@ -27,7 +27,7 @@ import { PrintStartWindow } from '../../record/print/PrintStartWindow'
 import { PrintAgainWindow } from '../../record/print/PrintAgainWindow'
 import { ShipWholeOrderWindow } from '../../record/shipments/ShipWholeOrderWindow'
 import { isSheetFilter, type SheetRowRead } from './api'
-import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useCardsUntilTable, useListAsCards } from '#table-or-cards'
 import { useRoomWidth } from '../../../../../lib/order-cells/use-room-width'
 import { isPhoneRoom, sheetPairOf } from '../../../../../lib/orders-sheet/rows' // N16
 import { NS, OFFICE_COLUMNS, TILES, filtersOf, pageOf, tilePressed, tilesOf, tilesOnAPhone } from './map'
@@ -112,7 +112,8 @@ function Page() {
       fallback={<RecordPicture source={model.pictures.sourceOf({ kind: row.kind })} recordId={row.id} number={row.number ?? ''} size="cell" read={model.pictures.read} />}
     />
   )
-  const { ref, value: phone } = useRoomWidth(isPhoneRoom, false)
+  const { ref, value: narrow } = useRoomWidth(isPhoneRoom, false)
+  const phone = useCardsUntilTable(narrow)
   const done = actions.onDone
   const close = actions.onCloseWindow
   // owb-of-wf2 (W1–W3): the design's 8 tabs with their counts, and its view switch "Sheet | List" — the same for both views.
@@ -172,7 +173,7 @@ function Page() {
     />
   )
   // The bar is one press ("Filters") in a phone's window; in a wider one with little room for the list (a wide chat) it is a panel, on a line of its own.
-  const filtersInLine = useCardList()
+  const filtersInLine = useListAsCards()
   const filterBar = <ListFilterBar filter={bar} />
 
   return (
@@ -309,7 +310,7 @@ function Page() {
         </span>
       )}
 
-      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}`)} companyId={model.companyId} onClose={close} onDone={done} />}
+      {shown?.kind === 'pick' && <PickCustomerWindow seed={shown.seed} party={shown.party ?? null} product={shown.product} onStarted={(id) => router.push(`${model.prefix}/sales/orders/new?draft=${encodeURIComponent(id)}&tab=lines${shown.product ? '' : '&add=1'}`)} companyId={model.companyId} onClose={close} onDone={done} />}
       {shown?.kind === 'delete' && <DeleteDraftsWindow rows={shown.rows} onClose={close} onDone={done} />}
       {shown?.kind === 'asks' && <AsksWindow row={shown.row} pictures={model.pictures} onClose={close} onDone={done} />}
       {shown?.kind === 'review' && <ReviewChangeWindow row={shown.row} lineId={shown.lineId} sizes={shown.sizes} onClose={close} onDone={done} /* owr-s2-42 item 4: the order page’s ONE window */ />}

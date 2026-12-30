@@ -14,6 +14,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { SEQ_STEP } from '@nexus/factory-domain/product/routing/rules'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
+import { ownClock } from '../../../core/today'
 import { keptDepartmentId, readOperations, readSteps, usableDepartmentIds } from '../routing/read' // owb-pd2: a copied step keeps its department
 import { insertSteps } from '../routing/store' // owr-s4-ea E1: the default "Make" step
 import { takeNewVersion } from '../save-and-use/orders'
@@ -56,6 +57,7 @@ import {
   type LineRecord,
 } from './store'
 import { readsLibrary } from '../materials/pick'
+import { asDate } from '../routing-depth/store'
 
 /**
  * A style's revisions beyond their DRAFT shell (plan A1 §2.5; features PRD-076, PRD-100): a frozen revision copied into
@@ -87,7 +89,7 @@ export async function copyRevision(caller: CommandCaller, styleId: string, sourc
     const id = await copyRevisionInCommand(tools, styleId, sourceId, body, changeOrder)
     return bomViewInTx(tools.tx, styleId, id)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another version was started at the same time: load the style again.', 'Un’altra versione è cominciata nello stesso momento: rileggi il modello.')
     throw error
   })
   return result
@@ -99,7 +101,7 @@ export async function copyRevisionInCommand(tools: CommandTools, styleId: string
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const source = await findRevision(tx, styleId, sourceId)
-    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`)
+    if (source.status === 'DRAFT') throw new InvalidStateError(`Version ${source.revision} is a draft: change it in place; only a frozen version is copied.`, `La versione ${source.revision} è una bozza: cambiala lì. Si copia solo una versione congelata.`)
     const revisions = await tx.styleRevision.findMany({ where: { styleId }, select: { revision: true, status: true } })
     const refusal = newRevisionRefusal(locked.status, revisions)
     if (refusal) throw new ConflictError(refusal)
@@ -303,7 +305,7 @@ async function insertDefaultMakeStep(tools: CommandTools, target: { readonly sty
     tools.audit({ recordType: 'StyleRevision', recordId: target.revisionId, companyId: target.companyId, after: { defaultStep: { seq: SEQ_STEP, code: operation.code, name: 'Make', departmentId: department.id } } })
     return
   }
-  throw new InvalidStateError('There is no open department with its own operation for the "Make" step: add a department first.')
+  throw new InvalidStateError('There is no open department with its own operation for the "Make" step: add a department first.', 'Non c’è un reparto aperto con una sua operazione per il passo «Make»: prima aggiungi un reparto.')
 }
 
 /**
@@ -381,13 +383,16 @@ export async function releaseRevisionInCommand(tools: CommandTools, styleId: str
       tools.audit({ recordType: 'StyleRevision', recordId: previous.id, companyId: locked.companyId, before: { status: 'RELEASED' }, after: { status: 'OBSOLETE', replacedBy: { id: revisionId, revision: row.revision } } })
     }
     const releasedById = tools.context.audience === 'office' ? tools.context.actorId : null
+    // Planned for no day: it begins on the product's own day (the database alone would take Italy's).
+    const clock = await ownClock(tx, locked.companyId, now)
+    const planned = (await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { effectiveFrom: true } })).effectiveFrom
     await tx.styleRevision.update({
       where: { id: revisionId },
-      data: { status: 'RELEASED', releasedAt: now, releasedById, ...(body.changeNote === undefined ? {} : { changeNote: body.changeNote }), completenessPct: gate.completenessPct },
+      data: { status: 'RELEASED', releasedAt: now, releasedById, effectiveFrom: planned ?? asDate(clock.day), ...(body.changeNote === undefined ? {} : { changeNote: body.changeNote }), completenessPct: gate.completenessPct },
       select: { id: true },
     })
     // B-W2b-225 (PRD-124): it takes effect today (a draft planned for another day is refused); the old revision's days end.
-    const days = await effectivityAtReleaseInCommand(tools, { revisionId, revision: row.revision }, previous?.id ?? null)
+    const days = await effectivityAtReleaseInCommand(tools, { revisionId, revision: row.revision }, previous?.id ?? null, clock)
     tools.audit({
       recordType: 'StyleRevision',
       recordId: revisionId,
@@ -454,7 +459,7 @@ export async function obsoleteRevision(caller: CommandCaller, styleId: string, r
     assertTransition(styleRevisionMachine, row.status, 'OBSOLETE')
     const version = await bumpRevision(tx, revisionId, body.version, now, { status: 'OBSOLETE' })
     // B-W2b-225 (PRD-124): a released revision withdrawn stops applying today.
-    const effectiveTo = row.status === 'RELEASED' ? await effectivityAtWithdrawalInCommand(tools, revisionId) : null
+    const effectiveTo = row.status === 'RELEASED' ? await effectivityAtWithdrawalInCommand(tools, revisionId, await ownClock(tx, locked.companyId, now)) : null
     tools.audit({
       recordType: 'StyleRevision',
       recordId: revisionId,

@@ -22,7 +22,11 @@ import {
   type LineAsk,
   type LineEntry,
   type LineFacts,
+  answered,
   type LinesEntry,
+  pickedWith,
+  withMake,
+  withStyle,
 } from './model'
 
 /** Session 2 PR 4 (D3, D7, N13) — one line as both Confirm windows ask it: its product, its colour, its sizes, and what is sent. */
@@ -59,6 +63,25 @@ describe('how a line starts', () => {
     expect(linesStartOf([ask('a', { close: [same] })], true).lines.a).toMatchObject({ make: 'OLD', styleId: 's-1' })
     expect(linesStartOf([ask('a', { close: [{ ...same, same: false }] })], true).lines.a).toMatchObject({ make: 'NEW', styleId: null })
     expect(linesStartOf([ask('a')], false).lines.a).toMatchObject({ make: 'OLD', styleId: null })
+  })
+  it('a product picked on one line goes to the lines after it with the same words; one that was picked by hand stays, and so do the lines before', () => {
+    const asks = [ask('a'), ask('b', { words: ' lanyards WITH our-logo ', size: '52' }), ask('c', { words: 'Something else' }), ask('d')]
+    const start = linesStartOf(asks, true).lines
+    const pick = (lines: LinesEntry['lines'], on: number, styleId: string) => ({ ...lines, ...pickedWith(asks, lines, asks[on]!, (entry, of) => withStyle(withMake(entry, of, 'OLD'), styleId)) })
+    const first = pick(start, 0, 's-1')
+    expect(asks.map((one) => first[one.id]!.styleId)).toEqual(['s-1', 's-1', null, 's-1'])
+    // Its size, pieces and price stay its own.
+    expect(first.b).toMatchObject({ size: start.b!.size, pieces: start.b!.pieces, make: 'OLD' })
+    const second = pick(first, 1, 's-2')
+    // "d" went with "a": another line picked anew leaves it there, "a" picked anew takes it along.
+    expect(asks.map((one) => second[one.id]!.styleId)).toEqual(['s-1', 's-2', null, 's-1'])
+    expect(asks.map((one) => pick(second, 0, 's-3')[one.id]!.styleId)).toEqual(['s-3', 's-2', null, 's-3'])
+    const later = pick(start, 1, 's-7')
+    expect(asks.map((one) => pick(later, 0, 's-8')[one.id]!.styleId)).toEqual(['s-8', 's-7', null, 's-7'])
+    // A line that got its colour is answered: no pick of another line takes that colour away. A size typed before there is a product answers nothing yet.
+    const coloured = { ...first, d: answered(first.d!, { colour: { id: 'c-1' } as never }) }
+    expect(pick(coloured, 0, 's-5').d).toMatchObject({ styleId: 's-1', colour: { id: 'c-1' } })
+    expect(pick({ ...start, d: answered(start.d!, { size: '52' }) }, 0, 's-6').d).toMatchObject({ styleId: 's-6', size: '52' })
   })
   it('lines of equal words are ONE new product: the first asks its name and kind, the body names it once', () => {
     const asks = [ask('a'), ask('b', { words: ' lanyards WITH our-logo ', colourText: 'Blue' }), ask('c', { words: null }), ask('d', { words: null })]

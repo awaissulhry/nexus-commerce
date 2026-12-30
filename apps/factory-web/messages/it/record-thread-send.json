@@ -26,6 +26,7 @@
     "files_one": "{count} file",
     "files_other": "{count} file",
     "from": "Da te, con l'indirizzo di risposta di questo record, così la risposta torna qui.",
+    "fromMailbox": "Da te, dalla casella della fabbrica. La risposta arriva in quella casella, non qui.",
     "correction": "Una correzione di una mail che hai inviato: la vecchia resta e dice “Corretto più sotto”.",
     "undo": "Dopo Invia hai 10 secondi per riprenderla."
   },

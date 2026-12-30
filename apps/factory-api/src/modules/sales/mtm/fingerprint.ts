@@ -1,3 +1,5 @@
+import { startsShared } from '../../../core/only-tell'
+
 /**
  * What makes a made-to-measure document "the same" (B-W2b-368, XF1:05; B-W2b-358's gaps):
  *
@@ -24,6 +26,7 @@ const running = new Map<string, Promise<unknown>>()
 export async function oncePerRevision<Result>(key: string, make: () => Promise<Result>): Promise<Result> {
   const current = running.get(key)
   if (current) return current as Promise<Result>
+  if (!startsShared()) return make()
   const run = make().finally(() => running.delete(key))
   running.set(key, run)
   return run

@@ -2,7 +2,8 @@ import type { z } from 'zod'
 import {
   APPROVAL_KIND_WORDS,
   APPROVAL_REFUSALS,
-  askersOf, // B-OP-020
+  askersOf,
+  isOwnRequest, // B-OP-020
   changeSize,
   ownRequestWords,
   parseCondition,
@@ -17,6 +18,8 @@ import {
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 // FR-6 (fix round 21 Dec, R4 D): each value with its words — never JSON, an id, a bare code or money without its grain.
+import { mayBeAlone } from '@nexus/factory-domain/approvals/alone'
+import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { changeWords, currencyOfFacts, factWords, fileIdsOf, type ValueContext } from '@nexus/factory-domain/approvals/value-words'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -27,6 +30,7 @@ import { recheckSubject, type Recheck } from './engine'
 import type { HistoryLine } from './history/source'
 import { kindOf } from './kinds'
 import { reasonWords } from '../reasons/service'
+import { aloneSays } from './alone'
 import { askersOfTask, decideCheck, decidersOf, fieldsOfKind, grainsOf, heldGrain, hiddenFieldsOf, isApprover, peopleNames, roleNames, type DecideCheck, type HeldApproverRole, type Reader, type TaskRow } from './store'
 
 /**
@@ -47,6 +51,8 @@ export interface ViewContext {
   readonly context: OfficeContext
   readonly roles: readonly HeldApproverRole[]
   readonly now: Date
+  /** The companies in which the reader may say yes to their own ask (./alone.ts); absent: none. */
+  readonly aloneIn?: ReadonlySet<string>
 }
 
 type RuleRef = { id: string; name: string; kind: string; condition: unknown; approverRoleId: string | null; approverUserId: string | null; signatureMeaning: string | null }
@@ -130,7 +136,7 @@ function rowOf(task: TaskRow, view: ViewContext, data: Lookups, recheckState: Re
   const worker = task.requestedByWorkerId ? data.workers.get(task.requestedByWorkerId) : undefined
   const askers = [task.requestedById, task.createdById, worker?.userId ?? null].filter((id): id is string => id !== null)
   const deciding = task.ruleIds.map((id) => data.rules.get(id)).find((rule) => rule && rule.approverRoleId === task.approverRoleId && rule.approverUserId === task.approverUserId)
-  const check = decideCheck(view.context, task, askers, view.roles)
+  const check = decideCheck(view.context, task, askers, view.roles, view.aloneIn)
   const pending = task.status === 'PENDING'
   return {
     id: task.id,
@@ -186,7 +192,10 @@ type Decision = TaskDetailView['withdraw']
 
 /** The no: the request's approver who did not ask it (no re-check: a changed subject may still be refused); held in the yes's words. */
 function rejectOf(check: DecideCheck, approve: Decision): Decision {
-  return check.allowed ? { allowed: true, why: null } : check.code === 'OWN_REQUEST' ? approve : { allowed: false, why: APPROVAL_REFUSALS[check.code] }
+  if (check.allowed) return { allowed: true, why: null }
+  // A no to one's own ask is a withdrawal: also for a person who may say yes to it alone.
+  if (check.code === 'OWN_REQUEST') return approve.allowed ? { allowed: false, why: APPROVAL_REFUSALS.OWN_REQUEST } : approve
+  return { allowed: false, why: APPROVAL_REFUSALS[check.code] }
 }
 
 /** Taking it back: only the person who asked (or wrote) it, while it is pending (the withdraw route's own rule). */
@@ -235,8 +244,10 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   const reasons = task.rejectReasonCode ? await reasonWords(db as Parameters<typeof reasonWords>[0], 'APPROVAL_REJECT') : new Map()
   const reason = task.rejectReasonCode ? reasons.get(task.rejectReasonCode) : undefined
   const person = (id: string | null) => (id ? { id, name: data.people.get(id) ?? '', me: id === me } : null)
-  const check = decideCheck(view.context, task, askers, view.roles)
+  const check = decideCheck(view.context, task, askers, view.roles, view.aloneIn)
   const approve = check.allowed ? row.approve : check.code === 'OWN_REQUEST' ? { allowed: false, why: ownRequestWords(deciders.map((entry) => entry.name)) } : row.approve
+  // Addressed to one other person: only they decide it, and the switch changes nothing.
+  const alone = task.status === 'PENDING' && isOwnRequest(askers, me) && mayBeAlone(task.kind) && (task.approverUserId === null || task.approverUserId === me) ? await aloneSays(db, view.context, { companyId: task.companyId, permission: APPROVALS_DECIDE }) : null
   const changed = state?.state === 'CHANGED' ? state.changed.filter((entry) => !heldGrain(entry.grain, grains)) : []
   // FR-6: the values in words; a re-checked fact is said as the fact it is (its definition), a change as its kind's table says.
   const changes = preview.changes.filter((change) => !heldGrain(change.grain, grains))
@@ -245,6 +256,7 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
   return {
     ...row,
     approve,
+    alone,
     changes: changes.map((change) => ({ field: change.field, label: labelOf(fields, change.field), from: change.from, to: change.to, ...changeWords(task.kind, change.field, change.from, change.to, values), grain: change.grain ?? null })),
     fingerprint: task.fingerprint,
     recheckLine:
@@ -269,6 +281,7 @@ export async function taskDetailOf(db: Reader, task: TaskRow, view: ViewContext,
           reasonLabel: reason ? { en: reason.labelEn, it: reason.labelIt } : null,
           reason: task.rejectReason,
           stepUpAt: task.stepUpAt ? toUtcIso(task.stepUpAt) : null,
+          alone: task.decidedAlone,
         }
       : null,
     withdrawn: task.withdrawnAt ? { at: toUtcIso(task.withdrawnAt), by: person(task.withdrawnById) } : null,

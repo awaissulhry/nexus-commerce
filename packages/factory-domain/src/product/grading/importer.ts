@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { measureText, sameMeasure } from '../measures/rules'
@@ -53,8 +54,8 @@ export const gradeRulesImporter = defineImporter({
   batchSize: 200,
   validateRow: (values) => {
     const issues: RowIssue[] = []
-    if (!RULE_CODE.test(String(values.rule))) issues.push({ column: 'rule', message: `A rule code is ${RULE_CODE_RULE}.` })
-    if (parseStep(String(values.step)) === null) issues.push({ column: 'step', message: 'Write the step as "50-52" (from size 50 to size 52) or "*" (the standard increment).' })
+    if (!RULE_CODE.test(String(values.rule))) issues.push({ column: 'rule', ...inWords(`A rule code is ${RULE_CODE_RULE}.`, `Il codice di una regola: ${RULE_CODE_RULE}.`) })
+    if (parseStep(String(values.step)) === null) issues.push({ column: 'step', ...inWords('Write the step as "50-52" (from size 50 to size 52) or "*" (the standard increment).', 'Scrivi il passo così: "50-52" (dalla taglia 50 alla 52), oppure "*" (il passo normale).') })
     return issues
   },
   plan: (values, existing) => planStepRow(values, existing),
@@ -75,7 +76,7 @@ export function importRecordValues(step: { readonly ruleCode: string; readonly p
 /** What one row does: a new step needs its increment; a known one changes its increment (the rule's own fields stay). */
 export function planStepRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
-    if (values.increment === undefined) return { action: 'ERROR', errors: [{ column: 'increment', message: 'The increment is needed for a new step.' }] }
+    if (values.increment === undefined) return { action: 'ERROR', errors: [{ column: 'increment', ...inWords('The increment is needed for a new step.', 'Per un passo nuovo serve l’incremento.') }] }
     return { action: 'CREATE', after: values }
   }
   const raw = existing.values[RECORD]

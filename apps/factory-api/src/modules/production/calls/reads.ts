@@ -219,7 +219,7 @@ export async function lineBoard(caller: CommandCaller, query: { readonly lineId?
     const lineId = query.lineId ?? (context.audience === 'floor' ? (await devicePlaceOf(db, context.deviceId)).lineId : null)
     if (!lineId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the line.', [{ path: 'querystring/lineId', ...inWords('Name the line.', 'Indica la linea.') }], context.audience === 'floor' ? 'Questo tablet non mostra nessuna linea: di’ quale linea.' : 'Di’ quale linea.')
     const line = await db.line.findUnique({ where: { id: lineId }, select: { id: true, companyId: true, siteId: true, code: true, name: true } })
-    if (!line) throw new NotFoundError('Line not found.', 'Linea non trovata.')
+    if (!line) throw new NotFoundError('Line not found.')
     const scope = { companyId: line.companyId, siteId: line.siteId }
     assertMay(context, PRODUCTION_CALLS_VIEW, scope, 'Line')
     const stations = await db.station.findMany({ where: { lineId: line.id, status: 'ACTIVE' }, orderBy: [{ code: 'asc' }, { id: 'asc' }], select: { id: true, code: true, name: true } })

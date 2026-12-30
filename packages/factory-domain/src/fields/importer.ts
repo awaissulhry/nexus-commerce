@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 import type { Grain } from '../auth/grains/grains'
 import { cell, type CellValue } from '../imports/cells'
 import { defineImporter, type Importer, type RowIssue } from '../imports/importer'
@@ -53,9 +54,9 @@ export const VALUE_COLUMNS = Object.freeze(['value', 'number', ...MONEY_NAMES] a
 function rowIssues(values: Readonly<Record<string, CellValue>>): RowIssue[] {
   const given = VALUE_COLUMNS.filter((name) => values[name] !== undefined)
   const issues: RowIssue[] = []
-  if (given.length === 0) issues.push({ column: 'value', message: "Give the value (a number field's in the Number column, a money field's amount in the column of its grain)." })
-  if (given.length > 1) issues.push({ column: given[1]!, message: 'One value per row: the value, a number or an amount.' })
-  if (given.length === 1 && MONEY_NAMES.includes(given[0] as (typeof MONEY_NAMES)[number]) && values.currency === undefined) issues.push({ column: 'currency', message: "Give the amount's currency (EUR)." })
+  if (given.length === 0) issues.push({ column: 'value', ...inWords("Give the value (a number field's in the Number column, a money field's amount in the column of its grain).", 'Scrivi il valore (un numero nella colonna dei numeri, un importo nella sua colonna).') })
+  if (given.length > 1) issues.push({ column: given[1]!, ...inWords('One value per row: the value, a number or an amount.', 'Un valore per riga: il valore, un numero o un importo.') })
+  if (given.length === 1 && MONEY_NAMES.includes(given[0] as (typeof MONEY_NAMES)[number]) && values.currency === undefined) issues.push({ column: 'currency', ...inWords("Give the amount's currency (EUR).", 'Scrivi la valuta dell’importo (EUR).') })
   return issues
 }
 

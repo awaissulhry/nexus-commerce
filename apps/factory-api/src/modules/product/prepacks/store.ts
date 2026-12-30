@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { editRefusal as ruleRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
 import type { PrepackView, StylePrepacksView } from '@nexus/factory-domain/product/prepacks/contracts'
@@ -98,7 +98,7 @@ export function prepackViewOf(row: PrepackRow, lines: readonly LineRow[], scale:
 
 /** Why a prepack of this style cannot be added or changed now (archived; the style's edit rule, kind DETAILS), or null. */
 export async function styleRefusalOf(client: Client, style: Pick<StyleRow, 'id' | 'status'>): Promise<string | null> {
-  if (style.status === 'ARCHIVED') return 'This style is archived: reactivate it before changing its prepacks.'
+  if (style.status === 'ARCHIVED') return said('This style is archived: reactivate it before changing its prepacks.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi assortimenti.')
   const { rule, facts } = await editRuleOf(client, style.id)
   return ruleRefusal(rule, 'DETAILS', facts)?.message ?? null
 }
@@ -130,8 +130,8 @@ export async function stylePrepacksView(client: Client, style: StyleRow): Promis
   }
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The prepack is not valid.', issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The prepack is not valid.', issues, issues.length === 1 ? undefined : 'L’assortimento così non va bene.')
 
 /**
  * The last net (the lead: "a database refusal never reaches a person as a 500"): a refusal of the …_sizes_measures_w2b_guards
@@ -146,7 +146,7 @@ export async function prepacksGuarded<T>(work: () => Promise<T>, taken = 'Someon
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === 'P0001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the prepacks again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the prepacks again.`, 'Nel frattempo gli assortimenti sono cambiati: rileggili.')
     }
     if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError(taken)
     throw error

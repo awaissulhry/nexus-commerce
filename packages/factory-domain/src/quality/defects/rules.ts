@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { LANGUAGE_CODE, REASON_COLOURS, REASON_ICONS, type ReasonWords } from '../../reasons/rules'
 
 /**
@@ -90,18 +90,18 @@ export function wordsProblems(draft: WordsDraft, what: 'defect' | 'disposition' 
   const problems: Issue[] = []
   for (const field of ['labelIt', 'labelEn'] as const) {
     const value = draft[field]
-    if (blank(value)) problems.push({ path: field, message: field === 'labelIt' ? `Name the ${what} in Italian.` : `Name the ${what} in English.` })
-    else if (value !== undefined && value.trim().length > DEFECT_LIMITS.label) problems.push({ path: field, message: `At most ${DEFECT_LIMITS.label} characters.` })
+    if (blank(value)) problems.push({ path: field, ...inWords(field === 'labelIt' ? `Name the ${what} in Italian.` : `Name the ${what} in English.`, `Scrivi il nome in ${field === 'labelIt' ? 'italiano' : 'inglese'}.`) })
+    else if (value !== undefined && value.trim().length > DEFECT_LIMITS.label) problems.push({ path: field, ...inWords(`At most ${DEFECT_LIMITS.label} characters.`, `Al massimo ${DEFECT_LIMITS.label} caratteri.`) })
   }
   const entries = Object.entries(draft.labelI18n ?? {})
-  if (entries.length > DEFECT_LIMITS.languages) problems.push({ path: 'labelI18n', message: `At most ${DEFECT_LIMITS.languages} other languages.` })
+  if (entries.length > DEFECT_LIMITS.languages) problems.push({ path: 'labelI18n', ...inWords(`At most ${DEFECT_LIMITS.languages} other languages.`, `Al massimo altre ${DEFECT_LIMITS.languages} lingue.`) })
   for (const [language, words] of entries) {
-    if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, message: 'A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.' })
-    else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, message: 'Leave a language out instead of blank words.' })
-    else if (words !== null && words.trim().length > DEFECT_LIMITS.label) problems.push({ path: `labelI18n/${language}`, message: `At most ${DEFECT_LIMITS.label} characters.` })
+    if (!LANGUAGE_CODE.test(language) || language === 'it' || language === 'en') problems.push({ path: `labelI18n/${language}`, ...inWords('A language is its ISO 639 code (ro, ur, zh); Italian and English have their own words.', 'Una lingua è il suo codice ISO 639 (ro, ur, zh); italiano e inglese hanno i loro campi.') })
+    else if (words !== null && words.trim() === '') problems.push({ path: `labelI18n/${language}`, ...inWords('Leave a language out instead of blank words.', 'Togli la lingua invece di lasciare le parole vuote.') })
+    else if (words !== null && words.trim().length > DEFECT_LIMITS.label) problems.push({ path: `labelI18n/${language}`, ...inWords(`At most ${DEFECT_LIMITS.label} characters.`, `Al massimo ${DEFECT_LIMITS.label} caratteri.`) })
   }
-  if (draft.icon !== undefined && draft.icon !== null && !(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', message: 'Pick one of the icons offered.' })
-  if (draft.colour !== undefined && draft.colour !== null && !(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', message: 'Pick one of the colours offered.' })
+  if (draft.icon !== undefined && draft.icon !== null && !(REASON_ICONS as readonly string[]).includes(draft.icon)) problems.push({ path: 'icon', ...inWords('Pick one of the icons offered.', 'Scegli una delle icone proposte.') })
+  if (draft.colour !== undefined && draft.colour !== null && !(REASON_COLOURS as readonly string[]).includes(draft.colour.toLowerCase())) problems.push({ path: 'colour', ...inWords('Pick one of the colours offered.', 'Scegli uno dei colori proposti.') })
   return problems
 }
 
@@ -131,31 +131,31 @@ export interface DefectDraft extends WordsDraft {
  */
 export function defectDraftProblems(draft: DefectDraft, facts: { readonly isCategory: boolean; readonly creating: boolean; readonly parent?: { readonly isCategory: boolean } | null }): Issue[] {
   const problems: Issue[] = []
-  if (facts.creating && (draft.code === undefined || !DEFECT_CODE.test(draft.code))) problems.push({ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits, hyphens and underscores, starting with a letter (SEAM-OPEN).' })
+  if (facts.creating && (draft.code === undefined || !DEFECT_CODE.test(draft.code))) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits, hyphens and underscores, starting with a letter (SEAM-OPEN).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre, trattini e trattini bassi, e inizia con una lettera (SEAM-OPEN).') })
   problems.push(...wordsProblems(draft, 'defect'))
   if (facts.creating) {
-    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', message: 'Name the defect in Italian.' })
-    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', message: 'Name the defect in English.' })
+    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the defect in Italian.', 'Scrivi il nome del difetto in italiano.') })
+    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the defect in English.', 'Scrivi il nome del difetto in inglese.') })
     if (!facts.isCategory) {
-      if (facts.parent === null || facts.parent === undefined) problems.push({ path: 'parentId', message: 'File the defect under a category of the library.' })
-      else if (!facts.parent.isCategory) problems.push({ path: 'parentId', message: 'The library has two levels: file the defect under a category, not under another defect.' })
+      if (facts.parent === null || facts.parent === undefined) problems.push({ path: 'parentId', ...inWords('File the defect under a category of the library.', 'Metti il difetto in una categoria dell’elenco.') })
+      else if (!facts.parent.isCategory) problems.push({ path: 'parentId', ...inWords('The library has two levels: file the defect under a category, not under another defect.', 'L’elenco ha due livelli: metti il difetto in una categoria, non sotto un altro difetto.') })
     }
   }
   if (facts.isCategory) {
-    if (draft.severity !== undefined && draft.severity !== null) problems.push({ path: 'severity', message: 'A category has no class: its defects have one each.' })
-    if (draft.zone !== undefined && draft.zone !== null) problems.push({ path: 'zone', message: 'A category has no zone: its defects have one each.' })
-    if (draft.needsDetail === true) problems.push({ path: 'needsDetail', message: 'Only a defect asks for a note.' })
+    if (draft.severity !== undefined && draft.severity !== null) problems.push({ path: 'severity', ...inWords('A category has no class: its defects have one each.', 'Una categoria non ha una classe: ogni suo difetto ha la propria.') })
+    if (draft.zone !== undefined && draft.zone !== null) problems.push({ path: 'zone', ...inWords('A category has no zone: its defects have one each.', 'Una categoria non ha una zona: ogni suo difetto ha la propria.') })
+    if (draft.needsDetail === true) problems.push({ path: 'needsDetail', ...inWords('Only a defect asks for a note.', 'Solo un difetto può chiedere una nota.') })
   } else {
-    if (facts.creating && (draft.severity === undefined || draft.severity === null)) problems.push({ path: 'severity', message: 'Give the defect its default class: critical, major or minor.' })
-    if (!facts.creating && draft.severity === null) problems.push({ path: 'severity', message: 'A defect keeps a default class: critical, major or minor.' })
+    if (facts.creating && (draft.severity === undefined || draft.severity === null)) problems.push({ path: 'severity', ...inWords('Give the defect its default class: critical, major or minor.', 'Dai al difetto la sua classe: critica, maggiore o minore.') })
+    if (!facts.creating && draft.severity === null) problems.push({ path: 'severity', ...inWords('A defect keeps a default class: critical, major or minor.', 'Un difetto ha sempre una classe: critica, maggiore o minore.') })
   }
-  if (draft.zone !== undefined && draft.zone !== null && !isGarmentZone(draft.zone)) problems.push({ path: 'zone', message: 'Pick a zone of the garment map.' })
+  if (draft.zone !== undefined && draft.zone !== null && !isGarmentZone(draft.zone)) problems.push({ path: 'zone', ...inWords('Pick a zone of the garment map.', 'Scegli una zona sul disegno del capo.') })
   if (draft.stages !== undefined) {
     const known = draft.stages.filter((stage) => (QUALITY_STAGES as readonly string[]).includes(stage))
-    if (known.length !== draft.stages.length) problems.push({ path: 'stages', message: 'Pick stages of the factory (incoming, stock, cutting, in-line, final, packing, customer, audit).' })
-    else if (new Set(known).size !== known.length) problems.push({ path: 'stages', message: 'Name each stage once.' })
+    if (known.length !== draft.stages.length) problems.push({ path: 'stages', ...inWords('Pick stages of the factory (incoming, stock, cutting, in-line, final, packing, customer, audit).', 'Scegli le fasi della fabbrica (arrivo, magazzino, taglio, in linea, finale, imballaggio, cliente, audit).') })
+    else if (new Set(known).size !== known.length) problems.push({ path: 'stages', ...inWords('Name each stage once.', 'Indica ogni fase una sola volta.') })
   }
-  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', message: 'A whole number from 0.' })
+  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', ...inWords('A whole number from 0.', 'Un numero intero, da 0 in su.') })
   return problems
 }
 
@@ -216,29 +216,29 @@ export interface DispositionDraft extends WordsDraft {
 /** A new code (`creating`) or a change of one: the change never names the code, outcome, move or follow-up. */
 export function dispositionDraftProblems(draft: DispositionDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
-  if (creating && (draft.code === undefined || !DISPOSITION_CODE.test(draft.code))) problems.push({ path: 'code', message: 'A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (SCRAP).' })
+  if (creating && (draft.code === undefined || !DISPOSITION_CODE.test(draft.code))) problems.push({ path: 'code', ...inWords('A code is 2 to 40 upper-case letters, digits and underscores, starting with a letter (SCRAP).', 'Un codice ha da 2 a 40 lettere maiuscole, cifre e trattini bassi, e inizia con una lettera (SCRAP).') })
   problems.push(...wordsProblems(draft, 'disposition'))
   if (creating) {
-    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', message: 'Name the disposition in Italian.' })
-    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', message: 'Name the disposition in English.' })
-    if (draft.outcome === undefined) problems.push({ path: 'outcome', message: 'Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.' })
+    if (draft.labelIt === undefined) problems.push({ path: 'labelIt', ...inWords('Name the disposition in Italian.', 'Scrivi il nome della destinazione in italiano.') })
+    if (draft.labelEn === undefined) problems.push({ path: 'labelEn', ...inWords('Name the disposition in English.', 'Scrivi il nome della destinazione in inglese.') })
+    if (draft.outcome === undefined) problems.push({ path: 'outcome', ...inWords('Say what the disposition decides: use as is, rework, repair, regrade, return to the supplier, quarantine or scrap.', 'Indica che cosa decide la destinazione: usa così com’è, rilavora, ripara, cambia scelta, rendi al fornitore, quarantena o scarto.') })
     else {
       const rule = OUTCOME_RULES[draft.outcome]
       const move = draft.stockMoveReason === undefined ? rule.moves[0]! : draft.stockMoveReason
       const followUp = draft.followUp === undefined ? rule.followUps[0]! : draft.followUp
       if (!rule.moves.includes(move)) problems.push({ path: 'stockMoveReason', message: `${outcomeWords(draft.outcome)} ${movesWords(rule.moves)}.` })
       if (!rule.followUps.includes(followUp)) problems.push({ path: 'followUp', message: `${outcomeWords(draft.outcome)} ${followUpsWords(rule.followUps)}.` })
-      if (draft.outcome === 'USE_AS_IS' && draft.reinspection === true) problems.push({ path: 'reinspection', message: 'Goods used as they are are not inspected again.' })
+      if (draft.outcome === 'USE_AS_IS' && draft.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'I prodotti usati così come sono non si ispezionano di nuovo.') })
     }
   } else {
     for (const field of ['code', 'outcome', 'stockMoveReason', 'followUp'] as const) {
-      if (draft[field] !== undefined) problems.push({ path: field, message: 'The code, what it decides, its stock move and its follow-up never change (decisions keep them): set it inactive and add another.' })
+      if (draft[field] !== undefined) problems.push({ path: field, ...inWords('The code, what it decides, its stock move and its follow-up never change (decisions keep them): set it inactive and add another.', 'Il codice, la decisione, il movimento di magazzino e il seguito non cambiano mai (le decisioni li conservano): rendilo non attivo e aggiungine un altro.') })
     }
   }
   if (draft.approvalAmount !== undefined && draft.approvalAmount !== null && (!Number.isInteger(draft.approvalAmount) || draft.approvalAmount < 0 || draft.approvalAmount > MAX_APPROVAL_AMOUNT)) {
-    problems.push({ path: 'approvalAmount', message: 'A value from 0, in cents of the company currency.' })
+    problems.push({ path: 'approvalAmount', ...inWords('A value from 0, in cents of the company currency.', 'Un valore da 0 in su, in centesimi della valuta dell’azienda.') })
   }
-  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', message: 'A whole number from 0.' })
+  if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < 0 || draft.sortOrder > 1_000_000)) problems.push({ path: 'sortOrder', ...inWords('A whole number from 0.', 'Un numero intero, da 0 in su.') })
   return problems
 }
 

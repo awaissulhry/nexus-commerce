@@ -11,10 +11,11 @@ import { problemKey, problemNotice, type Notice } from '../../shared/model'
 import type { RevealModel } from '../../shared/view/OneTimeReveal'
 import { writeHref } from '../../privacy/model'
 import { isStepUpCancelled, useStepUp } from '../../shared/step-up'
-import { personThreadMounted, workerTabOf, type WorkerDialog, type WorkerProfileDraft } from './model'
+import { isMe, personThreadMounted, workerTabOf, type WorkerDialog, type WorkerProfileDraft } from './model'
 import { WorkerRecordView } from './view/WorkerRecordView'
 // ---- B-TH-269: the docked thread on the worker (RecordFrame, docked CLOSED — R-10, GDPR art. 4; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { readAlone } from '../../../../lib/alone/api'
 
 /**
  * `/w/<company>/admin/users/floor/<id>` (SCR-011 floor): the worker comes from `GET /auth/floor/workers` (no read of one
@@ -31,6 +32,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   const params = useSearchParams()
   const tab = workerTabOf(params?.get('tab')) // B-TH-269
   const [worker, setWorker] = useState<Worker | null>(null)
+  const [alone, setAlone] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [siteName, setSiteName] = useState<string | null>(null)
   const [companyId, setCompanyId] = useState<string | null>(null)
@@ -64,6 +66,17 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
   useEffect(() => {
     void load()
   }, [load])
+
+  // My own worker: an Owner who is alone, in a company that switched it on, manages their own badge, PIN and roles.
+  const mine = isMe(worker, session.user.id)
+  useEffect(() => {
+    if (!mine || !companyId) return setAlone(false)
+    let live = true
+    readAlone(api, companyId).then((found) => (live ? setAlone(found.joinsNew) : undefined), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [api, companyId, mine])
 
   const change = async (sentence: string, work: () => Promise<Worker | void>, done: string | null): Promise<boolean> => {
     setBusy(true)
@@ -130,6 +143,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
         siteName,
         floorRoles,
         me: session.user.id,
+        alone,
         can: { manage: held.has('workers.manage'), credentials: held.has('workers.credentials'), roles: held.has('workers.roles') },
         dialog,
         busy,
@@ -154,6 +168,7 @@ export function WorkerRecord({ workerId }: { workerId: string }) {
                 return saved
               }, 'worker.done.saved')
             : Promise.resolve(false),
+        onApart: () => (worker ? change('stepUp.sentence.default', () => editWorker(api, worker.id, { version: worker.version, userId: null }), 'worker.done.apart') : Promise.resolve(false)),
         onIssueBadge: issue,
         onResetPin: () => tellPin(false),
         onLost: async (then) => {

@@ -21,10 +21,14 @@ import { MatchPanel } from './MatchPanel'
 export interface SupplierInvoiceDepth {
   readonly area?: ReactNode
   readonly dual?: ReactNode
+  /** Beside an invoice one prepared oneself that nobody else could say yes to (lib/alone/Alone). */
+  readonly alone?: ReactNode
   readonly payment?: ReactNode
   /** Broken goods: the open claims of its order, or the claim a credit note is for. Above every tab: read before a yes. */
   readonly claims?: ReactNode
   /** Goods of this supplier that wait for their price: said above every tab, with the window that writes it. */
+  /** A bill from abroad: our own Italian document (../../self-invoices/BillNeed). */
+  readonly need?: ReactNode
   readonly goods?: ReactNode
 }
 
@@ -65,7 +69,9 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
   const can = model.can
   const mapHeld = !can.manage ? { key: 'held.manage' } : actionHeld(invoice, 'map')
   const editHeld = !can.manage ? { key: 'held.manage' } : actionHeld(invoice, 'edit')
-  const typed = invoice.source !== 'SDI'
+  /** Its figures are the supplier's own file's: read only. */
+  const fromFile = invoice.source !== 'SDI' && invoice.files.xml !== null
+  const typed = invoice.source !== 'SDI' && !fromFile
   const live = useRef({ actions, model })
   live.current = { actions, model }
   const options = useMemo(
@@ -172,7 +178,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         {t('lines.col.map')}
       </span>
       <div className="fw-fpy-head">
-        <span className="fw-fpy-muted">{typed ? t('lines.typedHint') : t('lines.sdiHint')}</span>
+        <span className="fw-fpy-muted">{t(typed ? 'lines.typedHint' : fromFile ? 'lines.fileHint' : 'lines.sdiHint')}</span>
         <span className="fw-fpy-inline">
           {typed && (
             <Button size="sm" heldReason={held(editHeld)} onClick={() => actions?.onDialog?.({ kind: 'line', lineId: null, draft: EMPTY_LINE })}>
@@ -254,7 +260,7 @@ function InvoiceFacts({ invoice, model, actions }: { invoice: SupplierInvoice; m
         labelCase="sentence"
         columns={2}
         items={[
-          { label: t('col.source'), value: t(`source.${invoice.source}`) },
+          { label: t('col.source'), value: t(`source.${invoice.source !== 'SDI' && invoice.files.xml !== null ? 'FILE' : invoice.source}`) },
           { label: t('col.match'), value: t(`match.${invoice.matchStatus}`) }, // owr-b-22b (B2): every state in words (the band flags only what waits)
           {
             label: t('foreign.kind'),
@@ -405,8 +411,9 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
                 label: t('approval.approver'),
                 value: approval.approvedBy ? `${approval.approvedBy.name ?? t('match.someone')} · ${formatDateTime(approval.approvedAt!, { locale })}` : t('approval.notYet'),
               },
+              ...(approval.saidAlone ? [{ label: t('approval.alone'), value: t('approval.aloneSaid') }] : []),
               ...(approval.note ? [{ label: t('approval.note'), value: approval.note }] : []),
-              { label: t('approval.registered'), value: invoice.registeredBy ? t('approval.registeredBy', { name: invoice.registeredBy.name ?? t('match.someone') }) : t('approval.registeredSdi') },
+              { label: t('approval.registered'), value: invoice.registeredBy ? t(invoice.files.xml ? 'approval.registeredFile' : 'approval.registeredBy', { name: invoice.registeredBy.name ?? t('match.someone') }) : t('approval.registeredSdi') },
             ]}
           />
           {invoice.status === 'RECEIVED' &&
@@ -420,6 +427,7 @@ export function ApprovalTab({ invoice, model, actions, depth }: TabProps) {
               ))}
             </ul>
           )}
+          {depth?.alone}
           {invoice.dispute && (
             <Banner tone="warning" title={t('approval.disputed', { date: formatDate(invoice.dispute.at, { locale }) })}>
               {invoice.dispute.reason}

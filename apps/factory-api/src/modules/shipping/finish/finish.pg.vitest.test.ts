@@ -316,7 +316,7 @@ describe('what the Shipping page reads of a packed shipment', () => {
       expect([asked.status, asked.body.error.issues.map((issue: Json) => issue.path)]).toEqual([409, asks.map((kind) => `warning/${kind}`)])
       // Half of it passed asks the other half; a sum is never in the words.
       const half = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: ['PRICE_TO_FOLLOW'] })
-      expect(half.body.error.issues).toEqual([{ path: 'warning/PRICE_YES_WAITS', message: expect.not.stringMatching(/\d/) }])
+      expect(half.body.error.issues).toMatchObject([{ path: 'warning/PRICE_YES_WAITS', message: expect.not.stringMatching(/\d/) }])
       const gone = await post('warehouse', `/shipping/shipments/${shipment.id}/ship`, { overrides: asks })
       expect(gone.status, gone.text).toBe(200)
       const [kept] = (await w.admin<Json>(`SELECT after FROM "AuditLog" WHERE "recordId" = $1 AND action = 'shipping.ship' ORDER BY at DESC LIMIT 1`, [shipment.id])) as [Json]

@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { type BothWords, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { COSTING_VIEW } from '@nexus/factory-domain/costing/permissions'
@@ -10,6 +10,7 @@ import type { CompareQuery, CostSectionView, VersionsCompareView } from '@nexus/
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownClock } from '../../../core/today'
 import { companyFor, loadCostFacts, type CostingCompany } from '../../costing/store'
 import { contextOf, readStyleFor, type BomStyleRow } from '../bom/store'
 import { headOf, readSnapshots, revisionOfStyle, type Db, type RevisionRow } from './read'
@@ -28,7 +29,7 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 async function pairOf(db: Db, styleId: string, query: Pick<CompareQuery, 'from' | 'to'>): Promise<[RevisionRow, RevisionRow]> {
   const from = await revisionOfStyle(db, styleId, query.from)
   const to = await revisionOfStyle(db, styleId, query.to)
-  if (!from || !to) throw new NotFoundError('Version not found.')
+  if (!from || !to) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   return [from, to]
 }
 
@@ -100,7 +101,7 @@ async function costOf(caller: CommandCaller, style: BomStyleRow, from: RevisionR
     const leftCells = exactCells(leftSheet)
     const rightCells = exactCells(rightSheet)
     const colourways = new Map([...left.colourways, ...right.colourways].map((colourway) => [colourway.id, { code: colourway.code, name: colourway.name }]))
-    const missing = new Map<string, { code: string; message: string }>()
+    const missing = new Map<string, { code: string; message: string; words?: BothWords | undefined }>()
     for (const entry of [...missingView(leftSheet, leftCells), ...missingView(rightSheet, rightCells)]) missing.set(`${entry.code}:${entry.message}`, { code: entry.code, message: entry.message })
     const complete = (cells: readonly ExactCell[]) => cells.length > 0 && cells.every((cell) => cell.missing.length === 0)
     return {
@@ -120,13 +121,13 @@ const withoutSuppliers = (snapshot: SpecSnapshot): SpecSnapshot => ({ ...snapsho
 
 export async function compareVersions(caller: CommandCaller, styleId: string, query: CompareQuery): Promise<VersionsCompareView> {
   const style = await readStyleFor(caller, styleId)
-  if (query.from === query.to) throw new ValidationError('Pick two different versions.', [{ path: 'querystring/to', message: 'The same version as `from`.' }])
-  const { from, to, snapshots } = await caller.withClient(async (client) => {
+  if (query.from === query.to) throw new ValidationError('Pick two different versions.', [{ path: 'querystring/to', ...inWords('The same version as `from`.', 'È la stessa versione.') }], 'Scegli due versioni diverse.')
+  const { from, to, snapshots, zone } = await caller.withClient(async (client) => {
     const [from, to] = await pairOf(client, styleId, query)
     const read = await readSnapshots(client, [from, to])
     // Who does not read the library of materials (the factory designer) compares without who sells or sews what.
     const snapshots = readsLibrary(contextOf(caller), style.companyId) ? read : read.map(withoutSuppliers)
-    return { from, to, snapshots: snapshots as [SpecSnapshot, SpecSnapshot] }
+    return { from, to, snapshots: snapshots as [SpecSnapshot, SpecSnapshot], zone: (await ownClock(client, style.companyId, serverClock.now())).zone }
   })
   const sections: CompareSection[] = compareSpecs(snapshots[0], snapshots[1], style.sizes)
   const differs = differsOf(sections)
@@ -135,8 +136,8 @@ export async function compareVersions(caller: CommandCaller, styleId: string, qu
   const cost = grains.has('cost') ? await costOf(caller, style, from, to, query.companyId) : undefined
   return {
     style: { id: style.id, code: style.code, name: style.name, sizes: [...style.sizes] },
-    before: headOf(from),
-    after: headOf(to),
+    before: headOf(from, zone),
+    after: headOf(to, zone),
     sections: sections.map((entry) => ({ ...entry, fields: [...entry.fields], sizes: [...entry.sizes], lines: [...entry.lines], totals: [...entry.totals] })),
     differs,
     words: differsWords(differs),

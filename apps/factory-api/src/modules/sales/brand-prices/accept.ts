@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { acceptanceInForce, PRICE_ACCEPT_WORDS, REACCEPTED_WORDS, type PriceAcceptRefusal } from '@nexus/factory-domain/sales/brand-prices/accept'
@@ -25,7 +25,7 @@ import { acceptancesOf, announceBrandPrices, auditBrandPrice, brandPriceRowsOf, 
  * (orders.manage + price, unchanged). Answers the price check.
  */
 
-const refused = (code: PriceAcceptRefusal): DomainError => new DomainError('conflict', PRICE_ACCEPT_WORDS[code].en, [{ path: `priceAccept/${code}`, message: PRICE_ACCEPT_WORDS[code].en }])
+const refused = (code: PriceAcceptRefusal): DomainError => new DomainError('conflict', PRICE_ACCEPT_WORDS[code].en, [{ path: `priceAccept/${code}`, ...inWords(PRICE_ACCEPT_WORDS[code].en, PRICE_ACCEPT_WORDS[code].it) }], PRICE_ACCEPT_WORDS[code])
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => (tools.context.audience === 'office' ? tools.context.actorId : SYSTEM_ACTOR_ID)
 const isFinal = (status: string): boolean => status === 'CLOSED' || status === 'CANCELLED'
 
@@ -48,12 +48,12 @@ export interface AcceptBody {
   readonly reason?: string | undefined
 }
 const missing = (path: string, message: string): ValidationError => new ValidationError(message, [{ path: `body/${path}`, message }])
-const REASON_WORDS = 'Say why (3 to 500 characters): it is kept in the price history.'
+const REASON_WORDS = saidAlways('Say why (3 to 500 characters): it is kept in the price history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella storia del prezzo.')
 
 /** POST /sales/orders/:orderId/price-check/accept. */
 export async function acceptPriceDifference(caller: CommandCaller, orderId: string, body: AcceptBody, idempotencyKey?: string) {
   const { context, order } = await pricedOrder(caller, orderId, ORDERS_MONEY_PLAN)
-  if (body.ourNet === undefined || body.brandNet === undefined) throw missing(body.ourNet === undefined ? 'ourNet' : 'brandNet', 'Send both nets as you read them on the price check.')
+  if (body.ourNet === undefined || body.brandNet === undefined) throw missing(body.ourNet === undefined ? 'ourNet' : 'brandNet', said('Send both nets as you read them on the price check.', 'Servono i due importi netti che hai letto nel controllo dei prezzi.'))
   if (body.reason === undefined) throw missing('reason', REASON_WORDS)
   const nets = { ourNet: body.ourNet, brandNet: body.brandNet }
   if (isFinal(order.status)) throw refused('CLOSED')

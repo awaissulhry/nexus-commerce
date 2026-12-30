@@ -1,0 +1,70 @@
+import { NOT_READ, STAYS_OUT } from '@nexus/factory-domain/payables/from-file/rules'
+import type { FileRow } from './api'
+
+/** What stands in the window "From a file": pure. */
+
+export const TAKES = '.xml,.p7m,.zip'
+/** So much goes to the server at once: more is sent one part after the other. */
+export const PART = Object.freeze({ bytes: 8 * 1_048_576, files: 40 })
+/** The largest file that is read (a ZIP of a whole month). */
+export const LARGEST = 25 * 1_048_576
+
+/** The files in parts that travel together, in their order; a large one alone. */
+export function partsOfFiles<T extends { readonly size: number }>(files: readonly T[]): T[][] {
+  const parts: T[][] = []
+  let size = 0
+  for (const file of files) {
+    const last = parts.at(-1)
+    if (!last || last.length >= PART.files || size + file.size > PART.bytes) {
+      parts.push([file])
+      size = file.size
+    } else {
+      last.push(file)
+      size += file.size
+    }
+  }
+  return parts
+}
+
+/** What one press brings in. */
+export const comesIn = (rows: readonly FileRow[]): FileRow[] => rows.filter((row) => row.state === 'READY' || row.state === 'NEW')
+export const staysOut = (rows: readonly FileRow[]): FileRow[] => rows.filter((row) => row.state === 'NO')
+export const isIn = (rows: readonly FileRow[]): FileRow[] => rows.filter((row) => row.state === 'IN')
+/** Of the invoices, those that are not here yet: a file may hold one that is. */
+export const openOf = (row: FileRow): FileRow['invoices'] => row.invoices.filter((invoice) => invoice.id === null)
+export const countOf = (rows: readonly FileRow[]): number => comesIn(rows).reduce((sum, row) => sum + openOf(row).length, 0)
+export const hereAlready = (rows: readonly FileRow[]): number => rows.reduce((sum, row) => sum + (row.state === 'HERE' ? row.invoices.length : row.state === 'READY' ? row.invoices.length - openOf(row).length : 0), 0)
+export const notices = (rows: readonly FileRow[]): number => rows.filter((row) => row.state === 'NOTICE').length
+/** Their names, each once: they become suppliers with the same press. */
+export function newOnes(rows: readonly FileRow[]): string[] {
+  const names = new Map<string, string>()
+  for (const row of rows) if (row.state === 'NEW') names.set(row.sender?.taxNumber ?? row.sender?.name ?? row.key, row.sender?.name ?? '')
+  return [...names.values()]
+}
+
+/** The window's rows after another part was read: the same file twice stands there once. */
+export function joined(rows: readonly FileRow[], more: readonly FileRow[]): FileRow[] {
+  const known = new Set(rows.map((row) => row.key))
+  return [...rows, ...more.filter((row) => !known.has(row.key) && known.add(row.key))]
+}
+
+/** After the press: what the server said of the files it was asked for; the others stand as they stood. One that came in just now came in, also when it was sent twice. */
+export const answered = (rows: readonly FileRow[], said: readonly FileRow[]): FileRow[] => {
+  const by = new Map(said.map((row) => [row.key, row] as const))
+  return rows.map((row) => (row.state === 'IN' ? row : (by.get(row.key) ?? row)))
+}
+/** The invoices this press brought in: `before` is what stood there when it was pressed. */
+export const cameNow = (before: readonly FileRow[], after: readonly FileRow[]): string[] => {
+  const known = new Set(isIn(before).map((row) => row.key))
+  return isIn(after).flatMap((row) => (known.has(row.key) ? [] : row.invoices.flatMap((invoice) => (invoice.id ? [invoice.id] : []))))
+}
+
+/** The reasons that have their own words. */
+export const WHY_STAYS: readonly string[] = [...NOT_READ.filter((why) => why !== 'NOTICE'), ...STAYS_OUT]
+/** Why a file stays out, as a key of `finance-money` with its words. `may`: who may add a new supplier. */
+export function whyWords(row: Pick<FileRow, 'why' | 'who' | 'sender'>, may: readonly string[]): { readonly key: string; readonly params: Record<string, string> } {
+  const code = WHY_STAYS.includes(row.why ?? '') ? row.why! : 'OTHER'
+  if (code === 'NEW_NOT_YOU') return { key: may.length > 0 ? 'file.why.NEW_NOT_YOU' : 'file.why.NEW_NOBODY', params: { name: row.sender?.name ?? '', names: may.join(', ') } }
+  if ((code === 'OTHER_ADDRESSEE' || code === 'OURS') && !row.who) return { key: `file.why.${code}_NAMELESS`, params: {} }
+  return { key: `file.why.${code}`, params: { who: row.who ?? row.sender?.name ?? '' } }
+}

@@ -4,10 +4,11 @@ import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { isMarkedJson } from '@nexus/factory-domain/money/marked'
 import { priceText, samePrice } from '@nexus/factory-domain/pricing/agreed'
+import { requestPriceOnOrder } from './with-vat'
 import { orderPriceStateOf, priceOfColours, PRICE_AGREED_ACTION, PRICE_AGREED_BACK_ACTION, PRICE_BACK_ACTION, PRICE_GIVEN_ACTION, priceHoldOf, type AskedLine, type GivenOnce, type OrderPriceState, type PricedLine, type PriceFrom, type PriceHold, type SizePrice } from '@nexus/factory-domain/sales/order-price/rules'
 import type { OrderPriceKind } from '@nexus/factory-domain/sales/order-price/contracts'
 import { SPLIT_OFF_ACTION } from '@nexus/factory-domain/sales/orders-depth/rules'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { CommandTx } from '../../../core/command'
 import { orderLineLeathers } from '../../pricing/agreed-or-list'
 import { requestLineUnitPricesOf } from '../../pricing/portal'
@@ -52,6 +53,8 @@ export interface PriceRecord {
   readonly since: Date
   /** The request it was, or is: an ask made before the Confirm stands on it. */
   readonly requestIds: readonly string[]
+  /** The order of a private customer: its prices stand with their VAT (a request's are without it). */
+  readonly withVat: boolean
 }
 export interface PriceAskRow {
   readonly id: string
@@ -84,7 +87,7 @@ export interface AgreedElsewhere {
 
 const text = (value: { toString(): string } | null | undefined): string | null => (value === null || value === undefined ? null : priceText(value.toString()))
 const REQUEST = { id: true, companyId: true, partyId: true, number: true, subject: true, customerRef: true, status: true, version: true, currency: true, salesOrderId: true, sentAt: true, createdAt: true } as const
-const ORDER = { id: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, version: true, currency: true, createdAt: true, portalOrderRequests: { select: { id: true, subject: true } } } as const
+const ORDER = { id: true, taxMode: true, companyId: true, partyId: true, number: true, customerRef: true, status: true, version: true, currency: true, createdAt: true, portalOrderRequests: { select: { id: true, subject: true } } } as const
 
 /** The record a page names: a request that became an order is that order. Null: unknown. */
 export async function priceRecordOf(db: Reader, kind: OrderPriceKind, id: string): Promise<PriceRecord | null> {
@@ -92,11 +95,11 @@ export async function priceRecordOf(db: Reader, kind: OrderPriceKind, id: string
     const row = await db.portalOrderRequest.findUnique({ where: { id }, select: REQUEST })
     if (!row) return null
     if (row.salesOrderId) return priceRecordOf(db, 'ORDER', row.salesOrderId)
-    return { kind: 'REQUEST', id: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, subject: row.subject?.trim() || row.customerRef?.trim() || '', status: row.status, version: row.version, currency: row.currency, since: row.sentAt ?? row.createdAt, requestIds: [row.id] }
+    return { kind: 'REQUEST', withVat: false, id: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, subject: row.subject?.trim() || row.customerRef?.trim() || '', status: row.status, version: row.version, currency: row.currency, since: row.sentAt ?? row.createdAt, requestIds: [row.id] }
   }
   const row = await db.salesOrder.findUnique({ where: { id }, select: ORDER })
   if (!row) return null
-  return { kind: 'ORDER', id: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, subject: row.portalOrderRequests.find((request) => request.subject?.trim())?.subject?.trim() || row.customerRef?.trim() || '', status: row.status, version: row.version, currency: row.currency, since: row.createdAt, requestIds: row.portalOrderRequests.map((request) => request.id) }
+  return { kind: 'ORDER', withVat: priceBasisOf(row.taxMode) === 'GROSS', id: row.id, companyId: row.companyId, partyId: row.partyId, number: row.number, subject: row.portalOrderRequests.find((request) => request.subject?.trim())?.subject?.trim() || row.customerRef?.trim() || '', status: row.status, version: row.version, currency: row.currency, since: row.createdAt, requestIds: row.portalOrderRequests.map((request) => request.id) }
 }
 
 /** The prices may still be typed: a draft or sent request, an order until it is ready to go, also while it waits for our yes. */
@@ -315,12 +318,26 @@ async function givenRowsOf(db: Reader, record: PriceRecord, sources: readonly Sp
   return [...own, ...before]
 }
 
+/** A price given on a request, as the order that came of it writes it: every amount of the row. */
+const lineWith = (line: GivenLine, as: (price: string) => string): GivenLine => {
+  const sizes = (rows: readonly SizePrice[]) => rows.map((size) => ({ ...size, price: as(size.price) }))
+  return {
+    ...line,
+    price: as(line.price),
+    before: line.before === null ? null : as(line.before),
+    byHand: line.byHand === null ? null : as(line.byHand),
+    ...(line.bySize ? { bySize: sizes(line.bySize) } : {}),
+    ...(line.sizesBefore ? { sizesBefore: sizes(line.sizesBefore) } : {}),
+  }
+}
+
 async function givenOn(db: Reader, record: PriceRecord): Promise<PastRow[]> {
-  const rows = await db.auditLog.findMany({ where: { action: { in: [PRICE_GIVEN_ACTION, PRICE_BACK_ACTION] }, recordId: { in: recordIdsOf(record) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true, at: true, actorId: true, requestId: true } })
+  const onOrder = await requestPriceOnOrder(db, record)
+  const rows = await db.auditLog.findMany({ where: { action: { in: [PRICE_GIVEN_ACTION, PRICE_BACK_ACTION] }, recordId: { in: recordIdsOf(record) } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, after: true, at: true, actorId: true, requestId: true, recordId: true } })
   const back = new Set(rows.flatMap((row) => (row.action === PRICE_BACK_ACTION ? [String((row.after as { givenId?: unknown } | null)?.givenId)] : [])))
   const given = rows.flatMap((row): PastRow[] => {
     const one = row.action === PRICE_GIVEN_ACTION ? givenOf(row.after) : null
-    return one && !back.has(one.givenId) ? [{ ...one, at: row.at, byId: row.actorId, pressId: row.requestId }] : []
+    return one && !back.has(one.givenId) ? [{ ...one, lines: record.withVat && row.recordId !== record.id ? one.lines.map((line) => lineWith(line, onOrder)) : one.lines, at: row.at, byId: row.actorId, pressId: row.requestId }] : []
   })
   if (given.length === 0) return []
   const replaced = await replacedOn(db, record)

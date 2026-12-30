@@ -5,6 +5,7 @@ import type { TaskDetail, TaskRow } from '../api'
 import { rowsOf, type InboxRow } from '../inbox'
 import type { BulkLine, InboxViewModel, ReviewTab } from '../model'
 import type { HistoryLine } from '../../../../shell/panels/approvals/api'
+import { designAlone } from '../../../../lib/alone/fixtures'
 
 /**
  * SCR-030 — Home › Approvals in depth (B-W2b-307) — the cases the screen's `../fixtures.ts` draws (this file exports no
@@ -250,6 +251,9 @@ export const DEPTH_CASES: readonly { id: string; label: string; model: InboxView
     model: depthModel({ controls: { view: 'mine', f: '', q: '', changed: false, open: PO.id }, rows: { items: mineRows, problem: null }, taskReview: review('change', { ...PO_DETAIL, requester: { ...ME }, approve: { allowed: false, why: 'You asked for this.' }, reject: { allowed: false, why: 'You asked for this.' }, deciders: [{ id: id(902), name: 'Marco Demo' }, { id: id(903), name: 'Lucia Prova' }] }) }),
     note: 'Approve and Reject are held: "You asked for this; Marco Demo or Lucia Prova can approve it."',
   },
+  { id: 'own-alone', label: 'My own request, and nobody else could say yes: the company may switch it on', model: depthModel({ controls: { view: 'mine', f: '', q: '', changed: false, open: PO.id }, rows: { items: mineRows, problem: null }, taskReview: { ...review('change', { ...PO_DETAIL, requester: { ...ME }, approve: { allowed: false, why: 'You asked for this.' }, reject: { allowed: false, why: 'You asked for this.' }, deciders: [] })!, alone: designAlone() } }) },
+  { id: 'own-alone-code', label: 'The same: its code', model: depthModel({ controls: { view: 'mine', f: '', q: '', changed: false, open: PO.id }, rows: { items: mineRows, problem: null }, taskReview: { ...review('change', { ...PO_DETAIL, requester: { ...ME }, approve: { allowed: false, why: 'You asked for this.' }, reject: { allowed: false, why: 'You asked for this.' }, deciders: [] })!, alone: designAlone({ code: { open: true, busy: false, problem: null } }) } }) },
+  { id: 'own-alone-on', label: 'Switched on: the yes is mine, and the history says that one person did both', model: depthModel({ controls: { view: 'mine', f: '', q: '', changed: false, open: PO.id }, rows: { items: mineRows, problem: null }, taskReview: { ...review('change', { ...PO_DETAIL, requester: { ...ME }, approve: { allowed: true, why: null }, reject: { allowed: false, why: 'You asked for this.' }, deciders: [] })!, alone: designAlone({ says: 'MAY' }) } }) },
   {
     id: 'w2b-307-changed',
     label: 'B-W2b-307 · changed since asked (held)',

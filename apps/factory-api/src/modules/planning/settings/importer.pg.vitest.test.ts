@@ -185,11 +185,11 @@ describe('the item parameters import (B-W2b-20)', () => {
     const rows = await rowsOf('planner', job.id)
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'CREATE'], [3, 'UPDATE'], [4, 'CREATE'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR'], [8, 'ERROR'], [9, 'ERROR'], [10, 'ERROR']])
     expect(rows[1]).toMatchObject({ before: { safetyStock: '12.0000' }, after: { safetyStock: '10' } })
-    expect(rows[3]!.errors).toEqual([{ column: 'supplier', message: 'No supplier SEED-NOPE.' }])
+    expect(rows[3]!.errors).toEqual([{ column: 'supplier', message: 'No supplier SEED-NOPE.', words: { en: 'No supplier SEED-NOPE.', it: 'Il fornitore SEED-NOPE non c’è.' } }])
     expect(rows[4]!.errors).toEqual([{ column: 'supplier', message: 'The preferred supplier is a party with the supplier role.' }])
-    expect(rows[5]!.errors).toEqual([{ column: 'item', message: 'Item SEED-B-ONLY belongs to another company: import its parameters with that company.' }])
-    expect(rows[6]!.errors).toEqual([{ column: 'site', message: 'No site Z9 in this company.' }])
-    expect(rows[7]!.errors).toEqual([{ column: 'colour', message: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).' }])
+    expect(rows[5]!.errors).toEqual([{ column: 'item', message: 'Item SEED-B-ONLY belongs to another company: import its parameters with that company.', words: { en: 'Item SEED-B-ONLY belongs to another company: import its parameters with that company.', it: 'L’articolo SEED-B-ONLY è di un’altra società: importa i suoi parametri con quella.' } }])
+    expect(rows[6]!.errors).toEqual([{ column: 'site', message: 'No site Z9 in this company.', words: { en: 'No site Z9 in this company.', it: 'In questa società non c’è la sede Z9.' } }])
+    expect(rows[7]!.errors).toEqual([{ column: 'colour', message: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', words: { en: 'Item SEED-LEA-100 has no active colour VIOLA (write * for every colour).', it: 'L’articolo SEED-LEA-100 non ha il colore attivo VIOLA (scrivi * per tutti i colori).' } }])
     // The grey lining is min/max: a switch to a reorder point needs its lot size too (the PATCH's rule).
     expect(rows[8]!.errors).toEqual([{ column: 'lotSize', message: 'A reorder-point rule needs the lot size: how much to order each time.' }])
     expect(await admin('SELECT count(*)::int AS n FROM "ItemPlanning" WHERE "siteId" = $1', [siteA1])).toEqual([{ n: 3 }])
@@ -239,7 +239,7 @@ describe('the item parameters import (B-W2b-20)', () => {
     const page = async (session: string) => (await call(session, 'GET', `/planning/item-parameters?siteId=${siteA1}&q=SEED-FG-BRAND`)).json().items.map((row: Json) => row.item.code)
     expect([await page('planner'), await page('oneCustomer')]).toEqual([['SEED-FG-BRAND'], []])
     const told = async (session: string) => (await rowsOf(session, (await upload(session, sheet(30))).id)).map((row) => [row.action, row.before, row.errors])
-    expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'item', message: 'No item SEED-FG-BRAND.' }]]])
+    expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'item', message: 'No item SEED-FG-BRAND.', words: { en: 'No item SEED-FG-BRAND.', it: 'L’articolo SEED-FG-BRAND non c’è.' } }]]])
     expect(await told('planner')).toEqual([['UPDATE', { buyLeadTimeDays: 21 }, null]])
     // By the row, by the item, and among the reorder rules: the same.
     const [stored] = await admin<{ id: string; itemId: string; version: number }>('SELECT p.id, p."itemId", p.version FROM "ItemPlanning" p JOIN "Item" i ON i.id = p."itemId" WHERE i.code = $1', ['SEED-FG-BRAND'])
@@ -277,7 +277,7 @@ describe('the item parameters import (B-W2b-20)', () => {
     expect(everyCompany.body).toContain("Item parameters belong to a company's sites: import them for one company.")
     const limited = await upload('plannerB1', sheet)
     expect(limited).toMatchObject({ status: 'PLANNED', errorCount: 1 })
-    expect((await rowsOf('plannerB1', limited.id))[0]!.errors).toEqual([{ column: 'site', message: 'Keeping the item parameters of site A1 needs the right to keep the item parameters at that site.' }])
+    expect((await rowsOf('plannerB1', limited.id))[0]!.errors).toEqual([{ column: 'site', message: 'Keeping the item parameters of site A1 needs the right to keep the item parameters at that site.', words: { en: 'Keeping the item parameters of site A1 needs the right to keep the item parameters at that site.', it: 'Per i parametri degli articoli della sede A1 ti serve il permesso di tenerli in quella sede.' } }])
   })
 })
 

@@ -9,6 +9,7 @@ import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { partnerLocaleOf } from '@nexus/factory-domain/threads/partner/rules'
 import { StaleVersionError, type CommandTools } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { mayAct } from '../../core/only-tell'
 import { portalSessionOf, type PortalSession } from '../../platform/auth/portal/authenticator'
 import { appClock, commandOn } from '../../platform/portal/tasks/clock'
 import { PRIVACY_WORDS } from '@nexus/factory-domain/brand-privacy/rules' // N22 (session 6)
@@ -233,6 +234,8 @@ export function bookTools(tx: Prisma.TransactionClient, now: Date, reader: BookR
  */
 export async function bookWrite<T>(reader: BookReader, work: (book: BookTx) => Promise<T>): Promise<T> {
   assertManages(reader)
+  // It leaves no receipt: a request that only asks what was done never writes here (core/only-tell.ts).
+  mayAct()
   const now = appClock(reader.app).now()
   return reader.scoped((client) => client.$transaction(async (tx) => work(bookTools(tx, now, reader)), { maxWait: 10_000, timeout: 15_000 }))
 }

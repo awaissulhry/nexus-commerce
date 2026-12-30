@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canTransition } from '../../state/machine'
-import { activationProblems, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
+import { activationProblems, EVERY_MEASURE, roomWarning, bodyMeasuresText, manufactureText, renderLabel, wrapText, type CellCertificate, type LabelTemplateFacts, type LabelValues } from './render'
+import { standardSize } from './standard'
 import { contentProblems, defaultLabelCode, labelTemplateMachine, layoutOf, LABEL_CODE, printedFields, styleProblems, type LabelStyle } from './rules'
 import { withoutBodyData } from '../../labels/zpl'
 import { garmentLabelZpl } from './zpl'
@@ -76,7 +77,7 @@ describe('the label template (PRD-331)', () => {
     expect(contentProblems(TEMPLATE)).toEqual([])
     expect(styleProblems(TEMPLATE, STYLE)).toEqual([])
     expect(activationProblems(TEMPLATE, STYLE, '2026-10-29')).toEqual([])
-    expect(layoutOf({ fields: ['ceMark'], colour: 'red' }).problems).toEqual([{ path: 'layout', message: expect.stringContaining('colour') }])
+    expect(layoutOf({ fields: ['ceMark'], colour: 'red' }).problems).toMatchObject([{ path: 'layout', message: expect.stringContaining('colour') }])
   })
 
   it('codes: the default is LBL-<style>, capitals, at most 32 characters', () => {
@@ -140,10 +141,10 @@ describe('the label template (PRD-331)', () => {
 
   it('category III needs the notified body after CE; category II and not-PPE never carry one', () => {
     const catIII: LabelStyle = { ...STYLE, ppeCategory: 'CATEGORY_III', ppeStandard: 'EN 1621-4:2013', ppeClass: null }
-    expect(styleProblems(TEMPLATE, catIII)).toEqual([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('category III PPE: the CE marking is followed by the identification number') }])
+    expect(styleProblems(TEMPLATE, catIII)).toMatchObject([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('category III PPE: the CE marking is followed by the identification number') }])
     const withNb = { ...TEMPLATE, layout: { ...TEMPLATE.layout, notifiedBodyNumber: '9999' } }
     expect(styleProblems(withNb, catIII)).toEqual([])
-    expect(styleProblems(withNb, STYLE)).toEqual([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('No notified-body number after the CE mark') }])
+    expect(styleProblems(withNb, STYLE)).toMatchObject([{ path: 'layout/notifiedBodyNumber', message: expect.stringContaining('No notified-body number after the CE mark') }])
     expect(styleProblems(withNb, { ...STYLE, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })[0]!.message).toContain('is not PPE')
     expect(block(renderLabel(withNb, { ...VALUES, style: catIII, certificate: null }), 'ceMark')).toMatchObject({ value: 'CE 9999', graphic: { kind: 'CE', notifiedBodyNumber: '9999' } })
   })
@@ -159,7 +160,7 @@ describe('the label template (PRD-331)', () => {
   it('a PPE style must name its standard, and EN 17092 / EN 13594 their class', () => {
     expect(paths(styleProblems(TEMPLATE, { ...STYLE, ppeStandard: null, ppeClass: null }))).toEqual(['style/ppeStandard'])
     const gloves: LabelStyle = { ...STYLE, productType: 'GLOVES', ppeStandard: 'EN 13594:2015', ppeClass: null }
-    expect(styleProblems(TEMPLATE, gloves)).toEqual([{ path: 'style/ppeClass', message: 'Style TEST-JKT-01 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
+    expect(styleProblems(TEMPLATE, gloves)).toMatchObject([{ path: 'style/ppeClass', message: 'Style TEST-JKT-01 is made to EN 13594:2015 but names no class: the pictogram prints the class (1, 2, 1KP, 2KP).' }])
     expect(styleProblems(TEMPLATE, { ...gloves, ppeClass: '1KP' })).toEqual([])
     // EN 17092 parts set their class.
     expect(styleProblems(TEMPLATE, { ...STYLE, ppeClass: null })).toEqual([])
@@ -175,7 +176,7 @@ describe('the label template (PRD-331)', () => {
   it('refuses text too long for the layout, and a label too narrow', () => {
     const small = { ...TEMPLATE, widthMm: '30', heightMm: '30' }
     const problems = activationProblems(small, STYLE, '2026-10-29')
-    expect(problems).toEqual([{ path: 'heightMm', message: expect.stringMatching(/^The text is too long for the layout: the label needs \d+\.\d{2} mm of height and has 25\.00 mm inside its margins/) }])
+    expect(problems).toMatchObject([{ path: 'heightMm', message: expect.stringMatching(/^The text is too long for the layout: the label needs \d+\.\d{2} mm of height and has 25\.00 mm inside its margins/) }])
     const compact = { ...TEMPLATE, heightMm: '62', layout: { ...TEMPLATE.layout, preset: 'COMPACT' as const } }
     expect(activationProblems(compact, STYLE, '2026-10-29')).toEqual([])
     expect(activationProblems({ ...compact, layout: { ...compact.layout, preset: 'STANDARD' } }, STYLE, '2026-10-29').map((problem) => problem.path)).toEqual(['heightMm'])
@@ -206,11 +207,11 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(block(label, 'class')!.lines.map((line) => line.text)).toEqual(['Classe / Class AA'])
     expect(block(label, 'standard')).toMatchObject({ value: 'EN 17092-3:2020', source: { kind: 'STYLE', words: 'From style TEST-JKT-01: EN 17092 part 3, edition 2020.' } })
     expect(block(label, 'size')).toMatchObject({ value: '52', placeholder: false, source: { kind: 'SIZE_SCALE', words: 'From size scale TEST-EU-JKT: size 52.' } })
-    expect(block(label, 'bodyMeasures')!.value).toBe('chest 100-104 cm, height 176-182 cm')
+    expect(block(label, 'bodyMeasures')!.value).toBe('petto / chest 100-104 cm, altezza / height 176-182 cm')
     expect(block(label, 'batchOrSerial')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'LOT ________', language: null }], source: { kind: 'SAMPLE' } })
     expect(block(label, 'manufactureDate')).toMatchObject({ value: '2026-Q4', placeholder: true })
     expect(block(label, 'ceMark')).toMatchObject({ value: 'CE', source: { kind: 'RULE', words: expect.stringContaining('no notified-body number') } })
-    expect(block(label, 'composition')!.lines.map((line) => line.text)).toEqual(['lining: 100% polyester'])
+    expect(block(label, 'composition')!.lines.map((line) => line.text)).toEqual(['fodera / lining: 100% poliestere / polyester'])
     expect(block(label, 'care')!.graphic).toMatchObject({ kind: 'CARE', symbols: [{ code: 'wash-not' }, { code: 'bleach-not' }, { code: 'iron-not' }, { code: 'dryclean-professional' }] })
     expect(label.fit).toMatchObject({ widthMm: '50.00', heightMm: '80.00', availableMm: '75.00', charsPerLine: 45, fits: true })
   })
@@ -231,7 +232,7 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(paths(renderLabel(TEMPLATE, real).problems)).toEqual(['status'])
     expect(paths(renderLabel(active, { ...real, identification: { ...real.identification, value: null } }).problems)).toEqual(['batchOrSerial'])
     const refused = renderLabel(active, { ...real, certificate: { outcome: 'refused', certificate: null, reasons: ['Certificate TEST-CERT-0001 expired on 2026-10-28.'], date: '2026-10-29' } })
-    expect(refused.problems).toEqual([
+    expect(refused.problems).toMatchObject([
       { path: 'certificate', message: 'No valid certificate covers BLK 52 of style TEST-JKT-01 on 2026-10-29: its garment label is not printed (Reg. (EU) 2016/425 art. 17). Certificate TEST-CERT-0001 expired on 2026-10-28.' },
     ])
     expect(block(refused, 'pictogram')!.source).toMatchObject({ kind: 'STYLE', words: 'From style TEST-JKT-01: class AA; no valid certificate covers BLK 52 on 2026-10-29.' })
@@ -283,15 +284,15 @@ describe('the rendered label of a cell, with the source of each value', () => {
     const label = renderLabel(active, made([{ profileId: 'p1', takenOn: '2026-10-20', checked: true, measures: whole }]))
     expect(label).toMatchObject({ printable: true, problems: [] })
     expect(block(label, 'size')).toMatchObject({ value: 'MTM', lines: [{ text: 'Su misura / Made to measure' }] })
-    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'chest 102.5 cm, height 179 cm, waist 88 cm', source: { kind: 'MEASUREMENTS', recordType: 'MeasurementProfile', recordId: 'p1' } })
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 102.5 cm, altezza / height 179 cm, vita / waist 88 cm', source: { kind: 'MEASUREMENTS', recordType: 'MeasurementProfile', recordId: 'p1' } })
     const zpl = garmentLabelZpl(label, 203)
-    expect(zpl).toContain('chest 102.5 cm')
+    expect(zpl).toContain('petto / chest 102.5 cm')
     expect(zpl).not.toContain('64')
     // A page that shows the print job reads "---" there, and every other line as it is printed.
     expect(withoutBodyData(zpl)).not.toMatch(/102\.5|179/)
     expect(withoutBodyData(zpl)).toContain('^FDSu misura / Made to measure^FS')
     expect(withoutBodyData(zpl).split('\n')).toHaveLength(zpl.split('\n').length)
-    expect(withoutBodyData(garmentLabelZpl(renderLabel(active, { ...VALUES, sample: false, identification: made([]).identification }), 203))).toContain('chest 100-104 cm')
+    expect(withoutBodyData(garmentLabelZpl(renderLabel(active, { ...VALUES, sample: false, identification: made([]).identification }), 203))).toContain('petto / chest 100-104 cm')
 
     // It waits in words, and those words hold no measure of the person.
     const unseen = renderLabel(active, made([{ profileId: 'p1', takenOn: '2026-10-20', checked: false, measures: whole }]))
@@ -301,14 +302,55 @@ describe('the rendered label of a cell, with the source of each value', () => {
     const changed = renderLabel(active, made([{ profileId: 'p1', takenOn: '2026-10-20', checked: true, measures: { chest: whole.chest } }, { profileId: 'p2', takenOn: '2027-01-12', checked: true, measures: { ...whole, chest: { value: '110', unit: 'cm' } } }]))
     expect([paths(changed.problems), changed.measuredAgain]).toEqual([['personMeasuresChanged'], { takenOn: '2027-01-12', points: ['chest'] }])
     expect(JSON.stringify(changed)).not.toMatch(/102\.5|110|179/)
-    expect(renderLabel(active, made([])).problems).toEqual([{ path: 'personMeasures', message: expect.stringContaining('names no record of measures') }])
+    expect(renderLabel(active, made([])).problems).toMatchObject([{ path: 'personMeasures', message: expect.stringContaining('names no record of measures') }])
 
     // A preview has nobody yet; a garment that protects nobody says no body at all.
     const sample = renderLabel(TEMPLATE, made([], { sample: true }))
     expect(sample.problems).toEqual([])
-    expect(block(sample, 'bodyMeasures')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'height --- cm, chest --- cm' }] })
+    expect(block(sample, 'bodyMeasures')).toMatchObject({ value: null, placeholder: true, lines: [{ text: 'altezza / height --- cm, petto / chest --- cm' }] })
     const plain = renderLabel({ ...active, layout: { ...active.layout, fields: ['model', 'size', 'bodyMeasures', 'care'] } }, made([{ profileId: 'p1', takenOn: '2026-10-20', checked: true, measures: whole }], { style: { ...STYLE, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }, certificate: null }))
     expect(plain.blocks.map((entry) => entry.field)).not.toContain('bodyMeasures')
+  })
+
+  it('a label in use that is too short for its languages keeps printing as it did, and says how high it must be; a new one is not taken into use', () => {
+    const three = [
+      { part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '60' }, { fibre: 'polyester', percent: '28' }, { fibre: 'elastane', percent: '12' }] },
+      { part: 'lining', fibres: [{ fibre: 'polyester', percent: '80' }, { fibre: 'cotton', percent: '20' }] },
+      { part: 'padding', fibres: [{ fibre: 'polyester', percent: '100' }] },
+    ]
+    const inUse = { ...TEMPLATE, status: 'ACTIVE' as const, composition: three }
+    const garment = { ...VALUES, sample: false, identification: { kind: 'BATCH' as const, value: 'BA-00012', recordType: 'WorkOrder', recordId: 'w1', reference: 'WO-00012' } }
+    const label = renderLabel(inUse, garment)
+    expect(label).toMatchObject({ printable: true, problems: [], fit: { fits: true } })
+    expect(block(label, 'composition')!.lines.map((line) => line.text).join(' ')).toBe('outer fabric: 60% polyamide, 28% polyester, 12% elastane lining: 80% polyester, 20% cotton padding: 100% polyester')
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'chest 100-104 cm, height 176-182 cm' })
+    const said = label.warnings.find((warning) => warning.path === 'heightMm')!.message
+    const enough = /at least ([\d.]+) mm high/.exec(said)![1]!
+    expect(label.saysOnce).toEqual({ neededMm: enough })
+    // Exactly that height holds it in each language, and the label is not told so again.
+    const taller = renderLabel({ ...inUse, heightMm: enough }, garment)
+    expect(taller).toMatchObject({ printable: true, problems: [] })
+    expect(paths(taller.warnings)).not.toContain('heightMm')
+    expect(taller.saysOnce).toBeNull()
+    expect(block(taller, 'composition')!.lines.map((line) => line.text).join(' ')).toContain('imbottitura / padding: 100% poliestere / polyester')
+    // The page of a label in use does not call it broken; the same content as a new version waits for its height.
+    expect(paths(activationProblems(inUse, STYLE, '2026-12-29'))).not.toContain('heightMm')
+    expect(paths(activationProblems({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29'))).toContain('heightMm')
+    // It is told on its page, whoever prints; a taller one, and one that is not in use yet, are not.
+    expect(roomWarning(inUse, STYLE, '2026-12-29')).toMatchObject({ path: 'heightMm', message: expect.stringContaining('at least'), words: { it: expect.stringMatching(/^Questa etichetta è troppo bassa .* alta almeno \d+\.\d{2} mm\.$/) } })
+    expect(roomWarning({ ...inUse, heightMm: '120.00' }, STYLE, '2026-12-29')).toBeNull()
+    expect(roomWarning({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29')).toBeNull()
+    // Too short also for what it said before: it is refused, as it was.
+    expect(renderLabel({ ...inUse, heightMm: '50.00' }, garment).printable).toBe(false)
+  })
+
+  it('the standard label leaves room for all three measures of a body in each language, so that the first garment prints in all of them', () => {
+    const two = { ...TEMPLATE, status: 'DRAFT' as const, composition: [{ part: 'outer fabric', fibres: [{ fibre: 'polyamide', percent: '88' }, { fibre: 'elastane', percent: '12' }] }, { part: 'lining', fibres: [{ fibre: 'polyester', percent: '100' }] }] }
+    const size = standardSize((tried) => activationProblems({ ...two, ...tried }, STYLE, '2026-12-29'))
+    const label = renderLabel({ ...two, ...size, status: 'ACTIVE' }, { ...VALUES, sample: false, size: { ...VALUES.size!, bodyMeasures: EVERY_MEASURE }, identification: { kind: 'BATCH', value: 'BA-00012', recordType: 'WorkOrder', recordId: 'w1', reference: 'WO-00012' } })
+    expect(label).toMatchObject({ printable: true, problems: [] })
+    expect(paths(label.warnings)).not.toContain('heightMm')
+    expect(block(label, 'bodyMeasures')).toMatchObject({ value: 'petto / chest 100-104 cm, altezza / height 176-182 cm, vita / waist 100-104 cm' })
   })
 
   it('wraps, dates and measures as printed', () => {
@@ -316,6 +358,7 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(wrapText('ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10)).toEqual(['ABCDEFGHIJ', 'KLMNOPQRST', 'UVWXYZ'])
     expect([manufactureText('2026-01-01', 'QUARTER'), manufactureText('2026-12-31', 'QUARTER'), manufactureText('2026-07-15', 'MONTH')]).toEqual(['2026-Q1', '2026-Q4', '2026-07'])
     expect(bodyMeasuresText({ chest: { min: '100', max: null, unit: 'cm' }, waist: { min: null, max: '90', unit: 'cm' } })).toBe('chest from 100 cm, waist up to 90 cm')
+    expect(bodyMeasuresText({ chest: { min: '100', max: null, unit: 'cm' }, waist: { min: null, max: '90', unit: 'cm' } }, ['it', 'en'])).toBe('petto / chest da / from 100 cm, vita / waist fino a / up to 90 cm')
     expect(printedFields({ ...TEMPLATE, layout: { ...TEMPLATE.layout, fields: [] }, care: [], composition: [], animalOriginPhrase: false }, false)).toEqual(['model', 'size', 'batchOrSerial', 'manufactureDate', 'maker'])
   })
 })

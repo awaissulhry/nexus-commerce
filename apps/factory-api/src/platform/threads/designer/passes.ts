@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PARTNERS_APPROVALS_ASK } from '@nexus/factory-domain/approvals-out/permissions'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -64,10 +64,10 @@ interface Opened {
 /** The order's conversation, as this person reaches it (its own walls), else not found. */
 async function opened(client: Client, context: OfficeContext, at: Place): Promise<Opened> {
   const place = isUuid(at.id) ? await orderPlaceOf(client, at.type, at.id) : null
-  if (!place) throw new NotFoundError('Record not found.')
+  if (!place) throw new NotFoundError('Record not found.', 'Non si trova.')
   const actor = actorOf(context)
   const scope = await wallScopeOf(client, { recordType: at.type, recordId: at.id, companyId: place.companyId, siteId: null, partyId: place.partyId })
-  if (!mayOnThread(actor, THREADS_READ, at.type, scope) || !(await orderWallHolds(client, context, at, scope))) throw new NotFoundError('Record not found.')
+  if (!mayOnThread(actor, THREADS_READ, at.type, scope) || !(await orderWallHolds(client, context, at, scope))) throw new NotFoundError('Record not found.', 'Non si trova.')
   const step = designerStepOf(actor, at.type, scope)
   return { at, companyId: place.companyId, partyId: place.partyId, scope, step, mayPass: step === null && mayContact(actor, place) && mayOnThread(actor, THREADS_POST, at.type, scope) }
 }
@@ -224,21 +224,21 @@ export async function handOver(caller: CommandCaller, at: Place, body: { readonl
   const attachments = body.kind === 'MESSAGE' ? uniqueIds(body.attachments) : []
   if (body.kind === 'MESSAGE') {
     const problems = noteProblems({ bodyText: text, mentions: [], attachments })
-    if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio così non si può mandare.')
   }
   const place = await caller.withClient((client) => opened(client, context, at))
   // Somebody of the office writes to the customer themself; a designer who may write does so in the chat; at no contact they ask first.
   if (place.step === null) throw new ForbiddenError()
   if (!mayHandOver(body.kind, place.step)) {
-    if (place.step === 'WRITE') throw new InvalidStateError(PASS_WORDS.WRITES_ALREADY.en)
+    if (place.step === 'WRITE') throw new InvalidStateError(PASS_WORDS.WRITES_ALREADY.en, PASS_WORDS.WRITES_ALREADY.it)
     throw onlyOffice('NOT_PASSED')
   }
   const { result } = await command(caller, { name: 'threads.designerPass.handOver', idempotencyKey, input: { recordType: at.type, recordId: at.id, kind: body.kind, bodyText: text, attachments } }, async (tools) => {
-    if (body.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { userId: context.actorId, recordType: at.type, recordId: at.id, kind: 'ASK', state: 'WAITS' }, select: { id: true } }))) throw new InvalidStateError(PASS_WORDS.ASKED_ALREADY.en)
+    if (body.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { userId: context.actorId, recordType: at.type, recordId: at.id, kind: 'ASK', state: 'WAITS' }, select: { id: true } }))) throw new InvalidStateError(PASS_WORDS.ASKED_ALREADY.en, PASS_WORDS.ASKED_ALREADY.it)
     if (attachments.length > 0) {
       const { thread } = await ensureThread(tools, at, context.actorId)
       const problems = await attachmentProblems(tools.tx, context, thread, attachments, 'OFFICE')
-      if (problems.length > 0) throw new ValidationError('The message is not valid.', problems)
+      if (problems.length > 0) throw new ValidationError('The message is not valid.', problems, 'Il messaggio così non si può mandare.')
     }
     const id = newId()
     await tools.tx.designerPass.create({ data: { id, partyId: place.partyId, userId: context.actorId, recordType: at.type, recordId: at.id, kind: body.kind, state: 'WAITS', bodyText: text, attachmentFileIds: attachments, createdById: context.actorId, createdAt: tools.now, updatedAt: tools.now }, select: { id: true } })
@@ -259,7 +259,7 @@ async function passFor(caller: CommandCaller, passId: string, version: number, w
     return (who === 'OFFICE' ? place.mayPass : place.step !== null && row.userId === context.actorId) ? { row, place } : null
   })
   if (!found) throw new NotFoundError('Not found.')
-  if (found.row.version !== version) throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (found.row.version !== version) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
   return found
 }
 
@@ -275,7 +275,7 @@ async function moveIn(tools: CommandTools, row: Pick<Row, 'id' | 'version' | 'ki
     where: { id: row.id, version: row.version },
     data: { state: move.state, movedById: byId, movedAt: tools.now, movedWords: move.words ?? null, movedActId: null, ...(move.sentMessageId === undefined ? {} : { sentMessageId: move.sentMessageId }), version: { increment: 1 }, updatedAt: tools.now },
   })
-  if (moved.count === 0) throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (moved.count === 0) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
   tools.audit({ action: 'orders.designer.pass', recordType: row.recordType, recordId: row.recordId, companyId, after: { passId: row.id, kind: row.kind, state: move.state } })
   tools.emit({ type: 'thread.designer_answered', subject: row.recordId, companyId, payload: { passId: row.id, kind: row.kind as DesignerPassKind, state: move.state, recordType: row.recordType, recordId: row.recordId, userId: row.userId, byId, partyId: row.partyId } })
 }
@@ -287,7 +287,7 @@ const shownBy = (row: Row) => ({ shownFor: row.id, record: { type: row.recordTyp
 export async function sendPass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly body?: string | undefined; readonly namesNoOtherCustomer?: boolean | undefined; readonly sameFileOk?: boolean | undefined; readonly pricesInWordsOk?: boolean | undefined }): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
-  if (row.kind !== 'MESSAGE' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (row.kind !== 'MESSAGE' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
   const shown = shownBy(row)
   await showFiles(caller, context, { ...shown, sameFileOk: body.sameFileOk === true })
   // The office's own message, by its one way to the customer (every check of it: the mis-send text, a price in words, the portal's readers). The
@@ -309,7 +309,7 @@ export async function sendPass(caller: CommandCaller, passId: string, body: { re
 export async function declinePass(caller: CommandCaller, passId: string, body: { readonly version: number; readonly words?: string | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, body.version, 'OFFICE')
-  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
   await command(caller, { name: 'threads.designerPass.decline', idempotencyKey, input: { passId, version: body.version, words: body.words ?? null } }, async (tools) => {
     await moveIn(tools, row, place.companyId, context.actorId, { state: 'DECLINED', words: cleanBody(body.words ?? '') || null })
     return null
@@ -321,7 +321,7 @@ export async function declinePass(caller: CommandCaller, passId: string, body: {
 export async function takeBackPass(caller: CommandCaller, passId: string, version: number, idempotencyKey?: string): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, version, 'DESIGNER')
-  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en)
+  if (row.kind === 'SHOWN' || row.state !== 'WAITS') throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
   await command(caller, { name: 'threads.designerPass.takeBack', idempotencyKey, input: { passId, version } }, async (tools) => {
     await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
     return null
@@ -334,13 +334,13 @@ export async function undoPass(caller: CommandCaller, passId: string, version: n
   const { context } = officeOf(caller)
   const { row, place } = await passFor(caller, passId, version, 'OFFICE')
   await command(caller, { name: 'threads.designerPass.undo', idempotencyKey, input: { passId, version } }, async (tools) => {
-    if (!mayUndoPass({ kind: row.kind as DesignerPassKind, state: row.state as DesignerPassState, movedAt: row.movedAt }, tools.now)) throw new InvalidStateError(PASS_WORDS.NO_UNDO.en)
+    if (!mayUndoPass({ kind: row.kind as DesignerPassKind, state: row.state as DesignerPassState, movedAt: row.movedAt }, tools.now)) throw new InvalidStateError(PASS_WORDS.NO_UNDO.en, PASS_WORDS.NO_UNDO.it)
     if (row.kind === 'SHOWN') {
       await moveIn(tools, row, place.companyId, context.actorId, { state: 'TAKEN_BACK' })
       return null
     }
     // Asked anew meanwhile: that wish waits already, one at a time.
-    if (row.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { kind: 'ASK', state: 'WAITS', userId: row.userId, recordType: row.recordType, recordId: row.recordId }, select: { id: true } }))) throw new ConflictError(PASS_WORDS.CHANGED.en)
+    if (row.kind === 'ASK' && (await tools.tx.designerPass.findFirst({ where: { kind: 'ASK', state: 'WAITS', userId: row.userId, recordType: row.recordType, recordId: row.recordId }, select: { id: true } }))) throw new ConflictError(PASS_WORDS.CHANGED.en, PASS_WORDS.CHANGED.it)
     if (row.sentMessageId !== null) await unsend(tools, context, row, place)
     await moveIn(tools, row, place.companyId, context.actorId, { state: 'WAITS', sentMessageId: null })
     return null
@@ -363,14 +363,14 @@ async function unsend(tools: CommandTools, context: OfficeContext, row: Row, pla
 /** POST /threads/:recordType/:recordId/designer-passes/show */
 export async function showToDesigner(caller: CommandCaller, at: Place, body: { readonly userId: string; readonly messageId?: string | undefined; readonly approvalRequestId?: string | undefined }, idempotencyKey?: string): Promise<{ pass: PassView }> {
   const { context } = officeOf(caller)
-  if ((body.messageId === undefined) === (body.approvalRequestId === undefined)) throw new ValidationError('Name one word of the customer.', [{ path: 'body/messageId', message: 'Name a message, or an answer to a design.' }])
+  if ((body.messageId === undefined) === (body.approvalRequestId === undefined)) throw new ValidationError('Name one word of the customer.', [{ path: 'body/messageId', ...inWords('Name a message, or an answer to a design.', 'Scegli un messaggio, oppure una risposta a un disegno.') }], 'Scegli una sola frase del cliente.')
   const read = await caller.withClient(async (client) => {
     const place = await opened(client, context, at)
     if (!place.mayPass) throw new ForbiddenError()
     // Only to a designer who works on this order.
     const works = await client.recordFollower.findFirst({ where: { userId: body.userId, OR: [{ recordType: at.type, recordId: at.id }, ...(await linkedTo(client, at))] }, select: { id: true } })
-    if (!works || !(await designersAmong(client, [body.userId], place.scope, serverClock.now())).has(body.userId)) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }])
-    const notTheirs = () => new ValidationError(PASS_WORDS.NOT_A_CUSTOMER_WORD.en, [{ path: 'body/messageId', message: PASS_WORDS.NOT_A_CUSTOMER_WORD.en, words: PASS_WORDS.NOT_A_CUSTOMER_WORD }])
+    if (!works || !(await designersAmong(client, [body.userId], place.scope, serverClock.now())).has(body.userId)) throw new ValidationError(PASS_WORDS.NOT_A_DESIGNER.en, [{ path: 'body/userId', message: PASS_WORDS.NOT_A_DESIGNER.en, words: PASS_WORDS.NOT_A_DESIGNER }], PASS_WORDS.NOT_A_DESIGNER.it)
+    const notTheirs = () => new ValidationError(PASS_WORDS.NOT_A_CUSTOMER_WORD.en, [{ path: 'body/messageId', message: PASS_WORDS.NOT_A_CUSTOMER_WORD.en, words: PASS_WORDS.NOT_A_CUSTOMER_WORD }], PASS_WORDS.NOT_A_CUSTOMER_WORD.it)
     if (body.messageId) {
       const message = await client.message.findFirst({ where: { id: body.messageId, audience: 'PARTNER', held: false, eventKey: null, thread: { recordType: at.type, recordId: at.id } }, select: { id: true, threadId: true } })
       if (!message) throw notTheirs()

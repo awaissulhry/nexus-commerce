@@ -64,7 +64,7 @@ describe('after the press', () => {
   })
 
   it('who can do it is named only where the person cannot do it themself; one press puts it on their Today, and takes it back', () => {
-    const start = { ...START, takesOrders: false, numbers: { missing: 18, may: false }, who: WHO }
+    const start = { ...START, lawNumbers: 'MISSING' as const, numbers: { missing: 18, may: false }, who: WHO }
     const rows = startRows(start, every, { ...MADE, left: ['numbers', 'places'] })
     expect(rows.filter((row) => row.who).map((row) => [row.id, row.who!.map((person) => person.name)])).toEqual([['numbers', ['Otto Demo']], ['places', ['Otto Demo', 'Wanda Esempio']]])
     expect(rows.filter((row) => row.action && row.who)).toEqual([])
@@ -92,8 +92,13 @@ describe('after the press', () => {
   })
 
   it('the Administrator reads who makes the numbers; in Italy the data of the first invoice are named', () => {
-    const start = { ...START, takesOrders: false, numbers: { missing: 18, may: false } }
+    const start = { ...START, lawNumbers: 'MISSING' as const, numbers: { missing: 18, may: false } }
     expect(startRows(start, every, { ...MADE, left: ['numbers', 'places'] }).slice(0, 2)).toEqual([{ id: 'numbers', state: 'warn', detail: 'row.numbers.notYours' }, { id: 'places', state: 'warn', detail: 'row.places.notYours' }])
+    // The other papers make their own numbers with the first one: once those of the law are there, nothing is missing.
+    expect(startRows({ ...start, lawNumbers: 'THERE' as const }, every, { ...MADE, left: ['numbers'] }).map((row) => row.id)).not.toContain('numbers')
+    expect(startRows({ ...START, lawNumbers: 'MISSING' as const, numbers: { missing: 2, may: true } }, every)[0]).toMatchObject({ id: 'numbers', detail: 'row.numbers.missing', action: { key: 'act.fillIn' } })
+    // Closed by a person: said so, and the way leads to the numbers, never to a press that makes none.
+    expect(startRows({ ...START, lawNumbers: 'CLOSED', numbers: { missing: 0, may: true } }, every)[0]).toMatchObject({ id: 'numbers', detail: 'row.numbers.closed', action: { key: 'act.look', href: expect.stringMatching(/\/admin\/documents\?view=numbers$/) } })
     const italian = startRows({ ...START, papers: { missing: [], may: true }, invoices: { missing: ['pec', 'regimeFiscale'] } }, every)[0]
     expect(italian).toMatchObject({ id: 'tax', detail: 'row.tax.invoices', fields: ['regimeFiscale', 'pec'] })
   })

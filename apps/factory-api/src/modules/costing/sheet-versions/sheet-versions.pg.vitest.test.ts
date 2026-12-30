@@ -16,6 +16,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { companyOfOne, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Cost sheet versions on the local stack (B-W2b-420; FIN-013, FIN-014, FIN-015, FIN-016; follow-up KS3:01) with the app's real
@@ -355,6 +356,29 @@ describe('gh-c WS-CS-1: a private-label cost sheet is its brand’s', () => {
       expect((await ok('maker', 'GET', `/costing/cost-sheets/${seeded.sheetIds.approvedA}`)).sheet ?? {}).toBeTruthy()
     } finally {
       await admin(`UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1`, [jacket, jacketRow!.brandPartyId])
+    }
+  })
+})
+
+describe('one person alone (platform/approvals/alone)', () => {
+  it('makes a version, asks for its yes and gives it, only while the company switched that on; the sheet and the history say who and that they were alone', async () => {
+    const mine = (await ok('owner', 'POST', '/costing/cost-sheets', { styleId: jacket, from: 'COMPONENTS', revisionId: id('product:revision:JKT-01:1'), companyId: companyA, seasonId: null, leaveOutMissing: true, piecesPerCarton: 12 }, 201)).sheet
+    const submitted = (await ok('owner', 'POST', `/costing/cost-sheets/${mine.id}/submit`, { version: mine.version })).sheet
+    const task = (await admin<{ id: string; version: number }>('SELECT id, version FROM "ApprovalTask" WHERE id = $1', [submitted.approval.taskId]))[0]!
+    const yes = () => call('owner', 'POST', `/approvals/tasks/${task.id}/approve`, { version: task.version, comment: null })
+    const world = await companyOfOne(admin, { tenantId: tenant, companyId: companyA, personId: PEOPLE.owner })
+    try {
+      expect((await yes()).statusCode).toBe(403)
+      // A yes without a request is the costs' own switch ("one person may keep a cost"), never this one.
+      await world.switched(true)
+      expect(await tried(admin, /approved by someone other than the person who made it/, `UPDATE "CostSheet" SET state = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, "approvalTaskId" = NULL, version = version + 1 WHERE id = $1`, [mine.id, PEOPLE.owner])).toBe(false)
+      const said = await yes()
+      expect(said.statusCode, said.body).toBe(200)
+      expect(await sheetOf(mine.id)).toMatchObject({ state: 'APPROVED', approvedById: PEOPLE.owner, approvalTaskId: task.id })
+      expect(await world.lastSaidBy()).toBe(PEOPLE.owner)
+      expect(await admin(`SELECT after->>'alone' AS alone FROM "AuditLog" WHERE action = 'costing.approveCostSheetVersion' AND "recordId" = $1`, [mine.id])).toEqual([{ alone: 'true' }])
+    } finally {
+      await world.back()
     }
   })
 })

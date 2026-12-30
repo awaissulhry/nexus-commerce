@@ -1008,6 +1008,8 @@ const officeRecord = output({
    * styleDraft (a draft or a sent request, product.styles.manage over its company, fewer than 50 style drafts).
    */
   may: output({ order: z.boolean(), quote: z.boolean(), refuse: z.boolean(), confirm: z.boolean(), styleDraft: z.boolean() }),
+  /** A private customer pays this VAT (percent) on top of each price of this order, which is typed without it; null: a business, or no price is read. */
+  vatOnTop: notMoney(z.string().nullable()),
 })
 
 export const officeListContract = defineContract({
@@ -1078,7 +1080,7 @@ export const acceptContract = defineContract({
     version,
     as: z.enum(ACCEPT_AS),
     promiseDate: day.nullish(),
-    /** ORDER: a unit price typed per catalogue line of the request (else the customer's list price today). */
+    /** A unit price typed per line of the request, without VAT (else the customer's list price today). */
     lines: z.array(input({ lineId: id(), unitPrice: money.price(z.string().regex(/^\d{1,12}(\.\d{1,6})?$/)) })).max(ORDERING_LIMITS.lines).optional(),
     /**
      * B-CP-077: each described or made-to-measure line of the request and the style line(s) it is made into — a style and colourway

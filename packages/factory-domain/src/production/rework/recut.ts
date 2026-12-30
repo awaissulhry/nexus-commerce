@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 import { dotsOf, fitText, LABEL_LAYOUT, MAX_LABEL_COPIES, stockProblems, zplText, type LabelStock } from '../../labels/zpl'
 import type { CutTicketKind, CutTicketStatus } from '../cutorders/rules'
@@ -84,9 +85,9 @@ export interface RecutWorkOrder {
  * sentence for each case ("no panel is recut for it until the hold is lifted").
  */
 export function orderStop(workOrder: RecutWorkOrder, words: { readonly held: string; readonly closed: string }): { readonly code: 'WORK_ORDER_ON_HOLD' | 'WORK_ORDER_NOT_OPEN'; readonly message: string } | null {
-  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', message: `Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: ${words.held}.` }
+  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: ${words.held}.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: aspetta che torni attivo.`) }
   if (!(RECUT_OPEN_STATUSES as readonly string[]).includes(workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${workOrder.number} is ${String(workOrder.status).toLowerCase().replace('_', ' ')}: ${words.closed}.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${String(workOrder.status).toLowerCase().replace('_', ' ')}: ${words.closed}.`, `L’ordine di lavoro ${workOrder.number} non è in lavorazione adesso: si può solo mentre è avviato.`) }
   }
   return null
 }
@@ -156,29 +157,29 @@ export function recutMakeRefusal(facts: RecutMakeFacts): RecutRefusal | null {
   if (stop) return stop
   const replacement = facts.replacement
   if (replacement) {
-    if (replacement.kind !== 'RECUT') return { code: 'REPLACEMENT_NOT_RECUT', message: 'That replacement lowers the order: it is not recut.' }
-    if (replacement.status !== 'OPEN') return { code: 'REPLACEMENT_NOT_OPEN', message: `That replacement is ${replacement.status.toLowerCase()}: it takes no recut ticket.` }
-    if (replacement.recutTicketId !== null) return { code: 'REPLACEMENT_HAS_TICKET', message: 'That replacement has its recut ticket already.' }
-    if (replacement.workOrderSizeId !== facts.cell.id) return { code: 'REPLACEMENT_OTHER_CELL', message: `That replacement is of another cell than ${facts.cell.label}.` }
+    if (replacement.kind !== 'RECUT') return { code: 'REPLACEMENT_NOT_RECUT', ...inWords('That replacement lowers the order: it is not recut.', 'Questa sostituzione riduce la quantità dell’ordine: non si ritaglia.') }
+    if (replacement.status !== 'OPEN') return { code: 'REPLACEMENT_NOT_OPEN', ...inWords(`That replacement is ${replacement.status.toLowerCase()}: it takes no recut ticket.`, 'Questa sostituzione non è aperta adesso: non prende un buono di ritaglio.') }
+    if (replacement.recutTicketId !== null) return { code: 'REPLACEMENT_HAS_TICKET', ...inWords('That replacement has its recut ticket already.', 'Questa sostituzione ha già il suo buono di ritaglio.') }
+    if (replacement.workOrderSizeId !== facts.cell.id) return { code: 'REPLACEMENT_OTHER_CELL', ...inWords(`That replacement is of another cell than ${facts.cell.label}.`, `Questa sostituzione è di un’altra taglia, non di ${facts.cell.label}.`) }
     if ((replacement.part ?? null) !== facts.part) {
-      return { code: 'REPLACEMENT_OTHER_PART', message: `That replacement recuts ${replacement.part ?? 'whole garments'}, not ${facts.part ?? 'whole garments'}.` }
+      return { code: 'REPLACEMENT_OTHER_PART', ...inWords(`That replacement recuts ${replacement.part ?? 'whole garments'}, not ${facts.part ?? 'whole garments'}.`, `Questa sostituzione ritaglia ${replacement.part ?? 'capi interi'}, non ${facts.part ?? 'capi interi'}.`) }
     }
-    if (facts.quantity > replacement.quantity) return { code: 'MORE_THAN_REPLACEMENT', message: `That replacement asks ${plural(replacement.quantity, 'set')}; ${facts.quantity} asked.` }
+    if (facts.quantity > replacement.quantity) return { code: 'MORE_THAN_REPLACEMENT', ...inWords(`That replacement asks ${plural(replacement.quantity, 'set')}; ${facts.quantity} asked.`, `Questa sostituzione chiede ${replacement.quantity} set; ne hai chiesti ${facts.quantity}.`) }
   }
-  if (!facts.bundle && !replacement) return { code: 'BUNDLE_NEEDED', message: 'Scan the bundle the new panels join.' }
+  if (!facts.bundle && !replacement) return { code: 'BUNDLE_NEEDED', ...inWords('Scan the bundle the new panels join.', 'Scansiona il fascio dove vanno i pezzi nuovi.') }
   if (facts.bundle) {
-    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', message: `Bundle ${facts.bundle.code} is voided: recut panels join a live bundle.` }
-    if (facts.bundle.workOrderSizeId !== facts.cell.id) return { code: 'NOT_OF_CELL', message: `Bundle ${facts.bundle.code} is not of ${facts.cell.label}.` }
+    if (facts.bundle.status !== 'ACTIVE') return { code: 'BUNDLE_NOT_ACTIVE', ...inWords(`Bundle ${facts.bundle.code} is voided: recut panels join a live bundle.`, `Il fascio ${facts.bundle.code} è annullato: i pezzi ritagliati vanno in un fascio valido.`) }
+    if (facts.bundle.workOrderSizeId !== facts.cell.id) return { code: 'NOT_OF_CELL', ...inWords(`Bundle ${facts.bundle.code} is not of ${facts.cell.label}.`, `Il fascio ${facts.bundle.code} non è di ${facts.cell.label}.`) }
     if (facts.quantity < 1 || facts.quantity > facts.bundle.live) {
-      return { code: 'MORE_THAN_BUNDLE', message: `Bundle ${facts.bundle.code} carries ${plural(facts.bundle.live, 'garment')}: recut 1 to ${facts.bundle.live} sets; ${facts.quantity} asked.` }
+      return { code: 'MORE_THAN_BUNDLE', ...inWords(`Bundle ${facts.bundle.code} carries ${plural(facts.bundle.live, 'garment')}: recut 1 to ${facts.bundle.live} sets; ${facts.quantity} asked.`, `Il fascio ${facts.bundle.code} ha ${facts.bundle.live} capi: ritaglia da 1 a ${facts.bundle.live} set; ne hai chiesti ${facts.quantity}.`) }
     }
   }
   if (facts.part !== null && facts.cell.parts.length > 0 && !facts.cell.parts.includes(facts.part)) {
-    return { code: 'NOT_A_PART', message: `${facts.part} is not a part of ${facts.cell.label} (${facts.cell.parts.join(', ')}).` }
+    return { code: 'NOT_A_PART', ...inWords(`${facts.part} is not a part of ${facts.cell.label} (${facts.cell.parts.join(', ')}).`, `${facts.part} non è una parte di ${facts.cell.label} (${facts.cell.parts.join(', ')}).`) }
   }
-  if (!facts.lot && !facts.endBits) return { code: 'NO_SOURCE', message: 'Say where the panels are cut from: the same shade lot, or end bits.' }
+  if (!facts.lot && !facts.endBits) return { code: 'NO_SOURCE', ...inWords('Say where the panels are cut from: the same shade lot, or end bits.', 'Di’ da dove si tagliano i pezzi: lo stesso lotto di tonalità, o i ritagli.') }
   if (facts.lot) {
-    if (!ofMaterial(facts.lot, facts.materials)) return { code: 'LOT_OTHER_MATERIAL', message: `Lot ${facts.lot.code} is not of a material ${facts.cell.label} is made of.` }
+    if (!ofMaterial(facts.lot, facts.materials)) return { code: 'LOT_OTHER_MATERIAL', ...inWords(`Lot ${facts.lot.code} is not of a material ${facts.cell.label} is made of.`, `Il lotto ${facts.lot.code} non è di un materiale di ${facts.cell.label}.`) }
     if (!sameShade(facts.lot, facts.shadeLots)) {
       return { code: 'LOT_NOT_SAME_SHADE', message: `Lot ${facts.lot.code} is not the shade of the bundle (${facts.shadeLots.map((lot) => lot.code).join(', ')}): cut from the same shade lot or from end bits.`, it: `Il lotto ${facts.lot.code} non ha la tonalità del cesto (${facts.shadeLots.map((lot) => lot.code).join(', ')}): taglia dallo stesso lotto di tonalità o dai ritagli.` }
     }
@@ -188,7 +189,7 @@ export function recutMakeRefusal(facts: RecutMakeFacts): RecutRefusal | null {
 
 /** What to look at although nothing stops the recut. */
 export function recutWarnings(facts: Pick<RecutMakeFacts, 'lot' | 'shadeLots'>): RecutWarning[] {
-  if (facts.lot && facts.shadeLots.length === 0) return [{ code: 'SHADE_UNKNOWN', message: `The bundle's shade lot is not known: check by eye that lot ${facts.lot.code} matches its shade.` }]
+  if (facts.lot && facts.shadeLots.length === 0) return [{ code: 'SHADE_UNKNOWN', ...inWords(`The bundle's shade lot is not known: check by eye that lot ${facts.lot.code} matches its shade.`, `Il lotto di tonalità del fascio non è noto: controlla a occhio che il lotto ${facts.lot.code} abbia la stessa tonalità.`) }]
   return []
 }
 
@@ -202,9 +203,9 @@ export interface RecutTicketFacts {
 }
 
 function goneRefusal(ticket: RecutTicketFacts): RecutRefusal | null {
-  if (ticket.kind !== 'RECUT') return { code: 'TICKET_IS_CUT', message: `Ticket ${ticket.number} cuts a cut order: scan it on the cut ticket, not as a recut.` }
-  if (ticket.status === 'VOID') return { code: 'TICKET_VOID', message: `Recut ticket ${ticket.number} was voided${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: nothing is cut for it.` }
-  if (ticket.status === 'DONE') return { code: 'TICKET_DONE', message: `Recut ticket ${ticket.number} is done: its panels joined their bundle.` }
+  if (ticket.kind !== 'RECUT') return { code: 'TICKET_IS_CUT', ...inWords(`Ticket ${ticket.number} cuts a cut order: scan it on the cut ticket, not as a recut.`, `Il cartellino ${ticket.number} taglia un ordine di taglio: scansionalo nella pagina del taglio, non come ritaglio.`) }
+  if (ticket.status === 'VOID') return { code: 'TICKET_VOID', ...inWords(`Recut ticket ${ticket.number} was voided${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: nothing is cut for it.`, `Il buono di ritaglio ${ticket.number} è annullato${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: per questo non si taglia niente.`) }
+  if (ticket.status === 'DONE') return { code: 'TICKET_DONE', ...inWords(`Recut ticket ${ticket.number} is done: its panels joined their bundle.`, `Il buono di ritaglio ${ticket.number} è finito: i suoi pezzi sono già nel loro fascio.`) }
   return null
 }
 
@@ -212,10 +213,10 @@ function goneRefusal(ticket: RecutTicketFacts): RecutRefusal | null {
 export function recutStartRefusal(ticket: RecutTicketFacts, workOrder: RecutWorkOrder, bundle: { readonly code: string; readonly status: string } | null): RecutRefusal | null {
   const gone = goneRefusal(ticket)
   if (gone) return gone
-  if (ticket.status === 'STARTED') return { code: 'TICKET_STARTED', message: `Recut ticket ${ticket.number} was started already: scan it again when the panels are cut.` }
+  if (ticket.status === 'STARTED') return { code: 'TICKET_STARTED', ...inWords(`Recut ticket ${ticket.number} was started already: scan it again when the panels are cut.`, `Il buono di ritaglio ${ticket.number} è già iniziato: scansionalo di nuovo quando i pezzi sono tagliati.`) }
   const stop = workOrderStop(workOrder)
   if (stop) return stop
-  if (bundle && bundle.status !== 'ACTIVE') return { code: 'BUNDLE_VOID', message: `Bundle ${bundle.code} was voided: its recut is not cut; the office voids ticket ${ticket.number}.` }
+  if (bundle && bundle.status !== 'ACTIVE') return { code: 'BUNDLE_VOID', ...inWords(`Bundle ${bundle.code} was voided: its recut is not cut; the office voids ticket ${ticket.number}.`, `Il fascio ${bundle.code} è annullato: il suo ritaglio non si taglia; l’ufficio annulla il buono ${ticket.number}.`) }
   return null
 }
 
@@ -223,7 +224,7 @@ export function recutStartRefusal(ticket: RecutTicketFacts, workOrder: RecutWork
 export function recutFinishRefusal(ticket: RecutTicketFacts): RecutRefusal | null {
   const gone = goneRefusal(ticket)
   if (gone) return gone
-  if (ticket.status === 'OPEN') return { code: 'TICKET_NOT_STARTED', message: `Recut ticket ${ticket.number} was not started: scan it at the start of cutting first.` }
+  if (ticket.status === 'OPEN') return { code: 'TICKET_NOT_STARTED', ...inWords(`Recut ticket ${ticket.number} was not started: scan it at the start of cutting first.`, `Il buono di ritaglio ${ticket.number} non è iniziato: prima scansionalo quando inizi a tagliare.`) }
   return null
 }
 

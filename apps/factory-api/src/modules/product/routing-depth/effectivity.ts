@@ -1,19 +1,20 @@
 import { InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import type { EffectivityQuery, EffectivityView } from '@nexus/factory-domain/product/routing-depth/contracts'
 import { effectiveDays, effectivityWords, endOfDays, releaseDayRefusal, revisionOn } from '@nexus/factory-domain/product/routing-depth/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { ownClock } from '../../../core/today'
 import { contextOf, readStyleFor } from '../routing/store'
 import { asDate, dayOf, REVISION_DAY_COLUMNS, revisionDaysOf } from './store'
 
 /**
  * Routing versions with effectivity (B-W2b-225; PRD-124; B-W2b-205's StyleRevision.effectiveFrom / effectiveTo). A
- * revision's routing applies to new work orders from the day it is released (Europe/Rome; the database fills
- * effectiveFrom from releasedAt) until the next revision's release day (the replaced revision's effectiveTo, set here in
+ * revision's routing applies to new work orders from the day it is released (the day of the
+ * product's company; the release writes it) until the next revision's release day (the replaced revision's effectiveTo, set here in
  * the release's own command). A work order made before keeps its frozen copy: its revision and operations are frozen from
  * its release on (W1), whatever is released after.
  *
@@ -29,29 +30,32 @@ import { asDate, dayOf, REVISION_DAY_COLUMNS, revisionDaysOf } from './store'
  *                  only with workorders.view).
  */
 
-const todayIn = (now: Date): BusinessDate => businessDate(now)
+/** The product's day and the clock it is read on (core/today ownClock). */
+interface ProductClock {
+  readonly day: BusinessDate
+  readonly zone: string
+}
 
 /** Inside the release command, after the status moves. Answers the days written, for the audit row. */
-export async function effectivityAtReleaseInCommand(tools: CommandTools, released: { readonly revisionId: string; readonly revision: number }, previousId: string | null): Promise<{ effectiveFrom: BusinessDate | null; previousEffectiveTo: BusinessDate | null }> {
+export async function effectivityAtReleaseInCommand(tools: CommandTools, released: { readonly revisionId: string; readonly revision: number }, previousId: string | null, clock: ProductClock): Promise<{ effectiveFrom: BusinessDate | null; previousEffectiveTo: BusinessDate | null }> {
   const { tx, now } = tools
   const row = await tx.styleRevision.findUniqueOrThrow({ where: { id: released.revisionId }, select: REVISION_DAY_COLUMNS })
-  const today = todayIn(now)
   const effectiveFrom = dayOf(row.effectiveFrom)
-  const refusal = releaseDayRefusal(released.revision, effectiveFrom, today)
+  const refusal = releaseDayRefusal(released.revision, effectiveFrom, clock.day)
   if (refusal) throw new InvalidStateError(refusal)
   if (!previousId || effectiveFrom === null) return { effectiveFrom, previousEffectiveTo: null }
   const previous = await tx.styleRevision.findUniqueOrThrow({ where: { id: previousId }, select: REVISION_DAY_COLUMNS })
-  const end = endOfDays(revisionDaysOf(previous), effectiveFrom)
+  const end = endOfDays(revisionDaysOf(previous, clock.zone), effectiveFrom)
   if (end === null) return { effectiveFrom, previousEffectiveTo: null }
   await tx.styleRevision.update({ where: { id: previousId }, data: { effectiveTo: asDate(end), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   return { effectiveFrom, previousEffectiveTo: end }
 }
 
 /** Inside the obsolete command of a RELEASED revision withdrawn without a replacement. */
-export async function effectivityAtWithdrawalInCommand(tools: CommandTools, revisionId: string): Promise<BusinessDate | null> {
+export async function effectivityAtWithdrawalInCommand(tools: CommandTools, revisionId: string, clock: ProductClock): Promise<BusinessDate | null> {
   const { tx, now } = tools
   const row = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: REVISION_DAY_COLUMNS })
-  const end = endOfDays(revisionDaysOf(row), todayIn(now))
+  const end = endOfDays(revisionDaysOf(row, clock.zone), clock.day)
   if (end === null || row.status !== 'OBSOLETE' || row.releasedAt === null) return null
   await tx.styleRevision.update({ where: { id: revisionId }, data: { effectiveTo: asDate(end), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
   return end
@@ -64,11 +68,11 @@ const MAX_NUMBERS = 20
 export async function getEffectivity(caller: CommandCaller, styleId: string, query: EffectivityQuery): Promise<EffectivityView> {
   const style = await readStyleFor(caller, styleId)
   const actor = actorOf(contextOf(caller))
-  const today = todayIn(serverClock.now())
-  const on = query.on ?? today
   return caller.withClient(async (client) => {
+    const { day: today, zone } = await ownClock(client, style.companyId, serverClock.now())
+    const on = query.on ?? today
     const rows = await client.styleRevision.findMany({ where: { styleId }, select: REVISION_DAY_COLUMNS, orderBy: { revision: 'asc' } })
-    const days = effectiveDays(rows.map(revisionDaysOf))
+    const days = effectiveDays(rows.map((row) => revisionDaysOf(row, zone)))
     const inEffect = revisionOn(days, on)
     const current = revisionOn(days, today)
     const counts = await client.workOrder.groupBy({ by: ['styleRevisionId', 'status'], where: { styleId, status: { in: [...OPEN] }, styleRevisionId: { not: null } }, _count: { _all: true } })

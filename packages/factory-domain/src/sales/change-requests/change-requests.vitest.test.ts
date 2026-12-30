@@ -181,13 +181,13 @@ describe('what is asked, at the click (SAL-077, SAL-078)', () => {
       { orderLineId: L2, size: '50', quantityBefore: 2, quantity: 0 },
     ])
     const held = changeFacts({ order: order({ lines: [line(L1, 10, { cut: { day: '2026-10-12', leather: true } }), line(L2, 20)] }) })
-    expect(changeProblems({ cells: [{ lineId: L1, size: '52', quantity: 5 }] }, held)).toEqual([{ path: 'body/cells/0/LEATHER_CUT', message: 'Not possible: the leather was cut on 12 Oct.' }])
+    expect(changeProblems({ cells: [{ lineId: L1, size: '52', quantity: 5 }] }, held)).toMatchObject([{ path: 'body/cells/0/LEATHER_CUT', message: 'Not possible: the leather was cut on 12 Oct.' }])
     expect(changeProblems({ cells: [{ lineId: L2, size: '48', quantity: 1 }] }, changeFacts()).map((issue) => issue.path)).toEqual(['body/cells/0/size'])
     expect(changeProblems({ cells: [{ lineId: L2, size: '50', quantity: 2 }] }, changeFacts())[0]!.message).toBe('Size 50 of line 20 already has 2 piece(s).')
     expect(changeProblems({ cells: [{ lineId: L2, size: '50', quantity: 0 }, { lineId: L2, size: '52', quantity: 0 }] }, changeFacts())[0]!.message).toBe('Every piece of line 20 is asked away: ask to cancel that line instead.')
     // A garment made to measure is one person's: another one is another row.
     const measured = changeFacts({ order: order({ lines: [line(L1, 10, { sizes: [{ size: 'MTM', quantity: 1 }] }), line(L2, 20)] }) })
-    expect(changeProblems({ cells: [{ lineId: L1, size: 'MTM', quantity: 3 }] }, measured)).toEqual([{ path: 'body/cells/0/quantity', message: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' }])
+    expect(changeProblems({ cells: [{ lineId: L1, size: 'MTM', quantity: 3 }] }, measured)).toMatchObject([{ path: 'body/cells/0/quantity', message: 'Made to measure, one row for each person: type 1 and add a row for each of the others.' }])
     expect(changeProblems({ cells: [], requestedDate: '2026-11-06' }, changeFacts())[0]!.path).toBe('body/requestedDate')
     expect(changeProblems({ cells: [], requestedDate: '2026-12-01' }, changeFacts())[0]!.message).toBe('The order already asks for this date.')
     expect(changeProblems({ cells: [], shipToAddressId: L1 }, changeFacts({ addressOk: false }))[0]!.path).toBe('body/shipToAddressId')
@@ -637,7 +637,7 @@ describe('B-PR-26: what the office may answer, the counter-offer as the customer
     for (const locale of ['it', 'en'] as const) expect(JSON.stringify(counterFactsOf({ kind: 'RUSH', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: COUNTER_B26 }, locale))).not.toMatch(/2500|25[.,]00|€/)
     expect(counterFactsOf({ kind: 'HOLD', orderNumber: 'SO-1', askedOn: '2026-11-05', requestedDate: null, counter: { date: null, fee: 0, note: null } }, 'it')).toContainEqual({ label: 'Costo', value: 'Nessun costo' })
     expect(counterGoneWords('en')).toBe('This counter-offer no longer waits: the request moved on since.')
-    expect(ASKED_ONLY_FROM_COUNTER).toMatch(/Home › Approvals/)
+    expect(ASKED_ONLY_FROM_COUNTER).toMatch(/Today › Approvals/)
   })
 
   it('a partly shipped order: a cancel of what is left (a line shipped in full is not asked); the cut-offs and cut lines still hold', () => {

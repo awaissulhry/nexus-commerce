@@ -7,6 +7,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { formatTime } from '../../../lib/i18n/format'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { answerApproval, approvalFileBytes, fetchApproval } from '../home/api'
 import { PORTAL_SAMPLE_ROUNDS_FILTERS, PORTAL_SAMPLE_STYLES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33
 import { listFilter } from '../../../list-frame/filters/model' // N33
@@ -47,7 +48,7 @@ function Closed() {
   const { t } = useSamplesWords()
   const frame = usePortalFrame()
   usePortalBand({ title: t('title'), back: { href: frame.prefix, label: t('noAccess.home') } })
-  return <SamplesClosedView model={{ homeHref: frame.prefix, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName) }} />
+  return <SamplesClosedView model={closedHere(frame)} />
 }
 
 type Dialog = Omit<DecisionDialogModel, 'held' | 'position' | 'row'> & { queue: string[] }

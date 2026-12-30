@@ -12,7 +12,7 @@ import {
   type StandardChangeKind,
   type StandardChangeStatus,
 } from '@nexus/factory-domain/compliance/register-of-rules/rules'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type BothWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -47,7 +47,7 @@ const settings = () => ({ ...COMMAND_SETTINGS, clock: rulesClock() })
 const dateOf = (value: BusinessDate | null): Date | null => (value === null ? null : new Date(`${value}T00:00:00.000Z`))
 
 /** A move refused by its rule: 409 with `refusal/<CODE>`. */
-const refused = (refusal: { code: string; message: string }) => new DomainError('conflict', refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
+const refused = (refusal: { code: string; message: string; words?: BothWords }) => new DomainError('conflict', refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message, ...(refusal.words && { words: refusal.words }) }])
 
 export interface RaiseInput {
   readonly kind: StandardChangeKind
@@ -139,7 +139,7 @@ export interface RecordBody {
 export async function recordChange(caller: CommandCaller, standardId: string, body: RecordBody, key: string | null | undefined): Promise<{ change: ChangeView }> {
   const context = officeOf(caller)
   assertMayKeep(context, RULES_MANAGE, null, WHAT)
-  if (body.newStandardId === standardId) throw new ValidationError('The change is not valid.', [{ path: 'body/newStandardId', message: 'The new edition is another entry of the register, not the standard itself.' }])
+  if (body.newStandardId === standardId) throw new ValidationError('The change is not valid.', [{ path: 'body/newStandardId', ...inWords('The new edition is another entry of the register, not the standard itself.', 'La nuova edizione è un’altra voce del registro, non la stessa norma.') }], 'La modifica non è valida.')
   const { result } = await rulesGuarded(() =>
     runCommand(
       caller,
@@ -148,7 +148,7 @@ export async function recordChange(caller: CommandCaller, standardId: string, bo
         const entry = await tools.tx.regulationOrStandard.findUnique({ where: { id: standardId }, select: { id: true, code: true, edition: true } })
         if (!entry) throw new NotFoundError('There is no such entry in the register.')
         if (body.newStandardId && !(await tools.tx.regulationOrStandard.findUnique({ where: { id: body.newStandardId }, select: { id: true } }))) {
-          throw new ValidationError('The change is not valid.', [{ path: 'body/newStandardId', message: 'Name an entry of the register (add the new edition first).' }])
+          throw new ValidationError('The change is not valid.', [{ path: 'body/newStandardId', ...inWords('Name an entry of the register (add the new edition first).', 'Indica una voce del registro (prima aggiungi la nuova edizione).') }], 'La modifica non è valida.')
         }
         const row = await raiseChangeInCommand(tools, entry, {
           kind: body.kind,
@@ -169,7 +169,7 @@ export async function recordChange(caller: CommandCaller, standardId: string, bo
 /** The change locked, at the version read; refused in words when it is CLOSED. */
 async function lockedChange(tools: CommandTools, changeId: string): Promise<ChangeRow> {
   const row = await tools.tx.standardChange.findUniqueOrThrow({ where: { id: changeId }, select: CHANGE_SELECT })
-  if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', message: 'This change is closed: it never changes.' })
+  if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', ...inWords('This change is closed: it never changes.', 'Questa novità è chiusa e non cambia più.') })
   return row
 }
 
@@ -272,9 +272,9 @@ export async function addCertificates(caller: CommandCaller, changeId: string, b
         const { tx, now, audit } = tools
         const row = await lockedChange(tools, changeId)
         const fresh = [...new Set(body.certificateIds)].filter((id) => !row.certificateIds.includes(id))
-        if (fresh.length === 0) throw refused({ code: 'NOTHING_NEW', message: 'The change names these certificates already.' })
+        if (fresh.length === 0) throw refused({ code: 'NOTHING_NEW', ...inWords('The change names these certificates already.', 'La novità indica già questi certificati.') })
         const found = await tx.certificate.findMany({ where: { id: { in: fresh }, status: { in: [...TOUCHED_CERTIFICATE_STATUSES] } }, select: { id: true } })
-        if (found.length !== fresh.length) throw new ValidationError('The certificates are not valid.', [{ path: 'body/certificateIds', message: 'Name registered certificates in force (valid or suspended), not drafts or ended ones.' }])
+        if (found.length !== fresh.length) throw new ValidationError('The certificates are not valid.', [{ path: 'body/certificateIds', ...inWords('Name registered certificates in force (valid or suspended), not drafts or ended ones.', 'Indica certificati registrati in vigore (validi o sospesi), non bozze o finiti.') }], 'I certificati non sono validi.')
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { certificateIds: [...row.certificateIds, ...fresh], updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, before: { certificateIds: row.certificateIds }, after: { certificateIds: next.certificateIds } })
         moved(tools, next, 'CERTIFICATES')
@@ -295,9 +295,9 @@ export async function openImpactTask(caller: CommandCaller, changeId: string, bo
   const words = await caller.withClient(async (db) => {
     const row = await db.standardChange.findUnique({ where: { id: changeId }, select: CHANGE_SELECT })
     if (!row) throw new NotFoundError('There is no such change in the watch.')
-    if (row.version !== body.version) throw new ConflictError(`This change changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it.`)
-    if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', message: 'This change is closed: it never changes.' })
-    if (row.taskId) throw refused({ code: 'TASK_NAMED', message: 'This change has its impact task already.' })
+    if (row.version !== body.version) throw new ConflictError(`This change changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it.`, 'Questa novità è cambiata da quando l’hai letta: ricarica la pagina.')
+    if (row.status === 'CLOSED') throw refused({ code: 'CLOSED', ...inWords('This change is closed: it never changes.', 'Questa novità è chiusa e non cambia più.') })
+    if (row.taskId) throw refused({ code: 'TASK_NAMED', ...inWords('This change has its impact task already.', 'Questa novità ha già il suo compito di valutazione.') })
     const [view] = await changeViews(db, [row], await ruleDay(db, rulesClock().now()))
     const certificateOf = new Map(view!.certificates.map((certificate) => [certificate.id, certificate.number]))
     return impactTask(
@@ -329,7 +329,7 @@ export async function openImpactTask(caller: CommandCaller, changeId: string, bo
       async (tools) => {
         const { tx, now, audit } = tools
         const row = await lockedChange(tools, changeId)
-        if (row.taskId) throw refused({ code: 'TASK_NAMED', message: 'This change has its impact task already.' })
+        if (row.taskId) throw refused({ code: 'TASK_NAMED', ...inWords('This change has its impact task already.', 'Questa novità ha già il suo compito di valutazione.') })
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { taskId: task.id, updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, after: { taskId: task.id } })
         moved(tools, next, 'TASK')
@@ -352,7 +352,7 @@ export async function closeChange(caller: CommandCaller, changeId: string, body:
       async (tools) => {
         const { tx, now, audit } = tools
         const row = await lockedChange(tools, changeId)
-        if (row.status !== 'ASSESSED') throw refused({ code: 'NOT_ASSESSED', message: 'Assess the impact of this change before closing it.' })
+        if (row.status !== 'ASSESSED') throw refused({ code: 'NOT_ASSESSED', ...inWords('Assess the impact of this change before closing it.', 'Valuta l’effetto di questa novità prima di chiuderla.') })
         const next = await tx.standardChange.update({ where: { id: changeId }, data: { status: 'CLOSED', closedAt: now, closedById: context.actorId, updatedAt: now }, select: CHANGE_SELECT })
         audit({ recordType: 'StandardChange', recordId: changeId, companyId: null, before: { status: 'ASSESSED' }, after: { status: 'CLOSED' } })
         moved(tools, next, 'CLOSED')

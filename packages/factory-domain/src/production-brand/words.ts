@@ -216,7 +216,7 @@ export const PRODUCTION_ROLE_NOT_OFFERED_WORDS: Words = Object.freeze({
 // ---- B-PR-22a: the customer's urgency commands from its portal (refusals in words; never a name, a place or another customer) --
 
 /** An id that is not one of its own orders (another customer's, or none): neutral, as an unknown id. */
-export const ORDER_NOT_FOUND_WORDS: Words = Object.freeze({ it: 'Ordine non trovato.', en: 'Order not found.' })
+export const ORDER_NOT_FOUND_WORDS: Words = Object.freeze({ it: 'L’ordine non si trova.', en: 'Order not found.' })
 
 /** Its order went into production a moment ago: our keeper has not written its production state yet. */
 export const NOT_KEPT_YET_WORDS: Words = Object.freeze({

@@ -278,7 +278,7 @@ describe('who a copy is for', () => {
   it('refuses a section asked twice or not the caller’s, at its place', () => {
     // The part's ONE name since round 38 (#2282, owr-s4-7s: SECTION_WORDS.BOM = 'Materials').
     expect(sectionProblems(['BOM', 'BOM', 'CONSTRUCTION'], new Set(['BOM']), { CONSTRUCTION: 'Needs the routing.' })).toEqual([
-      { path: 'body/sections/1', message: 'Materials is asked twice.' },
+      { path: 'body/sections/1', message: 'Materials is asked twice.', words: { en: 'Materials is asked twice.', it: 'La stessa parte è scelta due volte.' } },
       { path: 'body/sections/2', message: 'Needs the routing.' },
     ])
   })

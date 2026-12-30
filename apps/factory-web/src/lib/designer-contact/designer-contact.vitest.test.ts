@@ -1,8 +1,10 @@
 import { createElement, type ReactElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { pageDayOf } from '../i18n/clock'
 import { LOCALES } from '../i18n/locales'
 import { CATALOGUE, messagesFor } from '../i18n/messages'
+import { momentAt } from '../i18n/moment'
 import { I18nProvider } from '../i18n/provider'
 import { changed, DESIGNER_CONTACT_NS, formOf, marksOf, passableTo, passStateKey, saidKey, stripOf, unansweredOf, untilsOf, usualEnd, type ContactForm } from './model'
 import { passSchema, type Contact, type Pass } from './schemas'
@@ -200,10 +202,11 @@ describe('on the messages', () => {
 })
 
 describe('the note of a design in the chat', () => {
-  const at = (hours: number, minutes: number) => { const day = new Date(); day.setHours(hours, minutes, 0, 0); return day.toISOString() }
+  // Today on the page's clock, not on the machine's: at half past midnight in Italy a machine on UTC still has the day before.
+  const at = (time: string) => momentAt(pageDayOf(new Date()), time)!.toISOString()
   const time = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
-  const sent = at(13, 18)
-  const answered = at(14, 2)
+  const sent = at('13:18')
+  const answered = at('14:02')
   const design = (approval: Partial<NonNullable<Pass['approval']>> | null, more: Partial<Pass> = {}) =>
     pass({ kind: 'DESIGN', state: 'SENT', messageId: 'm-1', moved: { at: sent, by: 'Sam Sales', words: null, stopped: false }, approval: approval && { requestId: 'r-1', version: 1, status: 'OPEN', by: null, at: null, takeBack: false, ...approval }, ...more })
   const mark = (one: Pass, reader: 'office' | 'designer' = 'office', locale: 'en' | 'it' = 'en') =>

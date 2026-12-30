@@ -48,6 +48,7 @@ export const brand = (id: string, name: string, people: Login[], over: Partial<L
   may: MAY,
   rulesMissingAt: null,
   contact: null,
+  nobodyGetsOrders: false,
   people,
   ...over,
 })

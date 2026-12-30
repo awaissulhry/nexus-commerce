@@ -42,6 +42,7 @@ export function MatchPanel({
 }) {
   const t = useT(PAYABLES_NAMESPACE)
   const locale = useLocale()
+  const said = (entry: { readonly words: { readonly it: string; readonly en: string } }): string => entry.words[locale === 'it' ? 'it' : 'en']
   const words = useUnitWords()
   const qty = (value: string | null, unit: string) => (value === null ? '—' : `${decimal(value, locale)} ${words(unit)}`)
   const times = (value: string | null, unit: string, price: string | undefined) =>
@@ -71,7 +72,7 @@ export function MatchPanel({
               </span>
               <span className="fw-fpy-inline">
                 <Pill tone={entry.accepted ? 'success' : VERDICT_TONE[entry.verdict]}>{entry.accepted ? t('match.accepted') : t(`verdict.${entry.verdict}`)}</Pill>
-                <span>{locale === 'it' ? entry.words.it : entry.words.en}</span>
+                {(entry.accepted || said(entry) !== t(`verdict.${entry.verdict}`)) && <span>{said(entry)}</span>}
               </span>
             </div>
             <div className="fw-fpy-match-cols">

@@ -18,7 +18,7 @@ export function CostWindow({ quote, seesMargin, busy, onClose, onSave }: { quote
   const t = useT('sales')
   const locale = useLocale()
   // The products as they stood when the window opened: a save of one of them does not take its field away.
-  const [products] = useState(() => productsWithoutCost(quote))
+  const [products] = useState(() => productsWithoutCost(quote, true))
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>(() => Object.fromEntries(products.map((product) => [product.styleId, product.unitCost === null ? '' : typedShown(product.unitCost, locale)])))
   const [refused, setRefused] = useState(false)
   const read = useMemo(() => costsTyped(products, typed), [products, typed])
@@ -69,7 +69,7 @@ export function CostWindow({ quote, seesMargin, busy, onClose, onSave }: { quote
               {margin !== null && (
                 <span className="fw-quo-hint" role="status">
                   {t('cost.margin', { price: unitPrice(product.netUnit, currency, locale), pct: percent(margin, locale) })}{' '}
-                  {floor === null ? null : Number(margin) < Number(floor) ? t('cost.under', { floor: percent(floor, locale) }) : t('cost.over', { floor: percent(floor, locale) })}
+                  {floor === null ? null : Number(margin) < Number(floor) ? t('cost.under', { floor: percent(floor, locale) }) : t(quote.approval.another ? 'cost.overSeen' : 'cost.over', { floor: percent(floor, locale) })}
                 </span>
               )}
             </Field>

@@ -960,6 +960,8 @@
     "step1None": "L'esito: non firmato.",
     "pin": "PIN al banco",
     "code": "codice di autenticazione",
+    "saidAlone": "La stessa persona ha fatto e controllato questi capi: nell’azienda nessun altro poteva.",
+    "releasedAlone": "La stessa persona ha fatto e rilasciato questi capi: nell’azienda nessun altro poteva.",
     "step2Alone": "Il rilascio: un ispettore che non ha prodotto nessuno dei capi può rilasciare da solo.",
     "step2Second": "Il rilascio: da una seconda persona, non l'ispettore che ha firmato.",
     "ruleNow": "Regola in vigore: {rule}.",

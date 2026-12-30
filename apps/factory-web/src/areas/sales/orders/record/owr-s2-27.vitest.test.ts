@@ -188,7 +188,9 @@ describe('owr-s2-27 step 5: the Confirm window — the day we promise and the op
     for (const locale of LOCALES) for (const key of ['cf.usual', 'cf.usualCustomer', 'cf.backLater']) expect(CATALOGUE[locale][ORDER_FLOW_NS]?.[key], `${locale} ${key}`).toBeTruthy()
     const view = read('../draft/view/ConfirmOrderWindowView.tsx')
     expect(view).toContain('usual={confirm.look?.usualDay ?? null}')
-    expect(view).toContain("more={<span className=\"fw-cf-back\">{f('cf.backLater')}</span>}")
+    expect(view).toContain("<span className=\"fw-cf-back\">{f(quote ? 'cf.quoteStays' : 'cf.backLater')}</span>")
+    // While the button waits, the foot says why instead.
+    expect(view).toContain('<span className="fw-cf-back">{actHeld}</span>')
   })
   it('what is still open of the order stops nothing: one note, each with its name and what is open', () => {
     expect(read('../draft/view/ConfirmOrderWindowView.tsx')).toContain("stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`)")

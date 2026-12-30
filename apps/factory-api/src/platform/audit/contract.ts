@@ -50,7 +50,10 @@ export const auditHistoryContract = defineContract({
  * Idempotency-Key. `counts` (asked with `withCounts`): how many entries of each saved view fall in the same time window
  * and scope, so the tiles and the list agree.
  */
-export const AUDIT_VIEWS = ['roles', 'access', 'deletes', 'settings'] as const
+/** `alone`: what one person said yes to alone (platform/approvals/alone). It is opened by its address and has no tile, so no count. */
+export const AUDIT_VIEWS = ['roles', 'access', 'deletes', 'settings', 'alone'] as const
+export const AUDIT_TILES = ['roles', 'access', 'deletes', 'settings'] as const satisfies readonly (typeof AUDIT_VIEWS)[number][]
+export type AuditTileName = (typeof AUDIT_TILES)[number]
 export type AuditViewName = (typeof AUDIT_VIEWS)[number]
 
 export const auditListEntry = auditEntry.extend({

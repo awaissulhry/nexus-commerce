@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -39,9 +39,9 @@ import type { Room } from '../../../platform/files/room'
 
 type Capability = 'approve' | 'comment' | 'upload'
 const CAPABILITY_WORDS: Readonly<Record<Capability, string>> = {
-  approve: 'Your access lets you read our jobs, not answer them: ask your admin for the right to approve.',
-  comment: 'Your access lets you read our jobs, not report on them: ask your admin for the right to comment.',
-  upload: 'Your access lets you read our jobs, not send files: ask your admin for the right to upload.',
+  approve: saidAlways('Your access lets you read our jobs, not answer them: ask your admin for the right to approve.', 'Potete leggere le nostre lavorazioni, ma non rispondere: chiedete al vostro amministratore il permesso di approvare.'),
+  comment: saidAlways('Your access lets you read our jobs, not report on them: ask your admin for the right to comment.', 'Potete leggere le nostre lavorazioni, ma non scrivere: chiedete al vostro amministratore il permesso di scrivere.'),
+  upload: saidAlways('Your access lets you read our jobs, not send files: ask your admin for the right to upload.', 'Potete leggere le nostre lavorazioni, ma non mandare file: chiedete al vostro amministratore il permesso di mandare file.'),
 }
 
 interface Prepared {
@@ -55,7 +55,7 @@ interface Prepared {
 async function prepare(request: FastifyRequest, orderId: string, capability: Capability): Promise<Prepared> {
   const session = portalSessionOf(request)
   const order = await request.withClient((client) => heldJob(client, session, orderId))
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.', 'Questa è solo un’anteprima del portale: non fa niente per il laboratorio.')
   if (!mayActOf(request, session, order)[capability]) throw new ForbiddenError(CAPABILITY_WORDS[capability])
   const rows = await request.withClient((client) => readJobRows(client, order))
   const context = await systemOf(request, session.tenantId).withClient((client) => readJobContext(client, rows, session.partyId))
@@ -149,11 +149,11 @@ function workshopUploader(request: FastifyRequest, tenantId: string, companyId: 
 async function photoLine(request: FastifyRequest, orderId: string, kitLineId: string) {
   const session = portalSessionOf(request)
   const order = await request.withClient((client) => heldJob(client, session, orderId))
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.', 'Questa è solo un’anteprima del portale: non fa niente per il laboratorio.')
   if (!mayActOf(request, session, order).upload) throw new ForbiddenError(CAPABILITY_WORDS.upload)
   const line = isUuid(kitLineId) ? await request.withClient((client) => client.subcontractKitLine.findFirst({ where: { id: kitLineId, subcontractOrderId: order.id }, select: { id: true, seq: true, status: true } })) : null
-  if (!line) throw new ValidationError('Not a line of this kit.', [{ path: 'body/kitLineId', message: 'Not a line of this kit.' }])
-  if (line.status !== 'SENT') throw new InvalidStateError(`Kit line ${line.seq} has not left us yet.`)
+  if (!line) throw new ValidationError('Not a line of this kit.', [{ path: 'body/kitLineId', ...inWords('Not a line of this kit.', 'Non è una riga di questo kit.') }])
+  if (line.status !== 'SENT') throw new InvalidStateError(`Kit line ${line.seq} has not left us yet.`, `La riga ${line.seq} del kit non è ancora partita da noi.`)
   return { session, order, line }
 }
 
@@ -164,7 +164,7 @@ const kitRoom = (line: { readonly id: string; readonly seq: number }, partyId: s
   at: line.id,
   where: { recordType: 'SubcontractKitLine', recordId: line.id, partyId },
   most: MAX_KIT_PHOTOS,
-  full: () => new InvalidStateError(`Kit line ${line.seq} holds ${MAX_KIT_PHOTOS} of your photos already: write to us in the messages.`),
+  full: () => new InvalidStateError(`Kit line ${line.seq} holds ${MAX_KIT_PHOTOS} of your photos already: write to us in the messages.`, `La riga ${line.seq} del kit ha già ${MAX_KIT_PHOTOS} delle vostre foto: per altro scriveteci nei messaggi.`),
 })
 
 /** POST /portal/jobs/:id/kit/photos: announce a photo of a kit line (PHOTO, the job's company, shared with the party). */
@@ -173,10 +173,10 @@ export async function announcePhoto(request: FastifyRequest, orderId: string, bo
   await assertOutsideUploadsOpen(request)
   const { session, order, line } = await photoLine(request, orderId, body.kitLineId)
   const problems = [
-    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', message: 'A photo: JPEG, PNG, WebP or HEIC.' }]),
-    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', message: 'At most 15 MB.' }]),
+    ...(PHOTO_TYPES.includes(normaliseContentType(body.contentType)) ? [] : [{ path: 'body/contentType', ...inWords('A photo: JPEG, PNG, WebP or HEIC.', 'Serve una foto: JPEG, PNG, WebP o HEIC.') }]),
+    ...(body.sizeBytes <= PHOTO_MAX_BYTES ? [] : [{ path: 'body/sizeBytes', ...inWords('At most 15 MB.', 'Al massimo 15 MB.') }]),
   ]
-  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The photo cannot be sent as it stands.', problems, 'Questa foto così non si può mandare.')
   const answer = await requestUpload(
     processFiles(),
     workshopUploader(request, session.tenantId, order.companyId, order.partyId),
@@ -191,13 +191,13 @@ export async function announcePhoto(request: FastifyRequest, orderId: string, bo
 export async function completePhoto(request: FastifyRequest, orderId: string, fileId: string) {
   const session = portalSessionOf(request)
   const order = await request.withClient((client) => heldJob(client, session, orderId))
-  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.')
+  if (session.preview) throw new ForbiddenError('A preview reads the portal; it never acts for the workshop.', 'Questa è solo un’anteprima del portale: non fa niente per il laboratorio.')
   if (!mayActOf(request, session, order).upload) throw new ForbiddenError(CAPABILITY_WORDS.upload)
   const kit = await request.withClient((client) => client.subcontractKitLine.findMany({ where: { subcontractOrderId: order.id }, select: { id: true, seq: true } }))
   const file = isUuid(fileId)
     ? await systemOf(request, session.tenantId).withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: 'SubcontractKitLine', recordId: { in: kit.map((line) => line.id) }, partyId: order.partyId }, select: { id: true, recordId: true } }))
     : null
-  if (!file) throw new NotFoundError('File not found.')
+  if (!file) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const view = await completeUpload(processFiles(), workshopUploader(request, session.tenantId, order.companyId, order.partyId), fileId, idempotencyKeyFrom(request), { room: kitRoom(kit.find((line) => line.id === file.recordId)!, order.partyId) })
   return { file: fileOf(view) }
 }

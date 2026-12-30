@@ -118,6 +118,8 @@ export interface BasketPageViewModel {
   readonly qc: QcCardModel | null
   /** Its labels still to print, or to look at once they are sewn in (labels-owed); nothing to say draws nothing. */
   readonly labels?: ReactNode
+  /** At Cutting: which material, how much, from which lot and shelf; nothing to say draws nothing. */
+  readonly cutFrom?: ReactNode
   /** "Print without them": the garment label names no fibres for a textile part; null: this person prints no labels. */
   readonly fibresAct?: ReactNode
   /** Somebody said here why the label prints without them: it prints later, with the release. */
@@ -403,6 +405,7 @@ function Basket({ model, view, read, onAction }: { readonly model: BasketPageVie
         {bar ? <StepBar bar={bar} code={name} {...(view.basket.repair ? { readyWords: tb('flag.repairDone') } : {})} onChange={model.stepsReady ? () => onAction({ type: 'dock', action: 'changeStep' }) : null} /> : null}
         {model.elsewhere && model.scanned && model.dock.dock.kind !== 'workThere' && bar ? <ElsewhereLine view={view} now={bar.now} next={bar.next} /> : null}
         <Facts view={view} timeZone={model.timeZone} />
+        {model.cutFrom}
         {/* owr-s5-f4 (look18 N8; P fplus.js:94 fHold): a work order on hold is the head's ONE "On hold" chip (and the dock's held acts with
             the floor's words) — no card; a quality hold or a first piece says its kind in the floor's words. Never the server's English
             sentence (it names the office's work order number and reason). */}
@@ -632,40 +635,46 @@ function Elsewhere({ model, view, onAction }: { readonly model: BasketPageViewMo
   const here = model.dock.here
   const offRoute = !view.here.onRoute
   const step = bar ? (bar.next ?? bar.now) : null
+  const changed = () => onAction({ type: 'changed' })
   return (
-    <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
-      <Route className="fw-bk-lock-icon" aria-hidden="true" />
-      <p className="fw-bk-lock-id">
-        <bdi>{basketNameOf(view.basket.code)}</bdi>
-      </p>
-      <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
-      {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
-      {/* Nobody checked it: it is not taken here, and goes to Quality. */}
-      {model.inspection === 'NOT_CHECKED' ? (
-        <p className="fw-bk-dock-note" data-tone="danger">
-          <strong>{fw('check.notChecked')}</strong>
-          <br />
-          {tb('check.notCheckedLine')}
+    <div className="fw-bk-stack">
+      {/* A call for this basket goes out from here too: who has it, and who comes, is seen here. */}
+      <ProblemCard read={view} onChanged={changed} />
+      <AskCard read={view} onChanged={changed} />
+      <section className="fw-bk-card fw-bk-lock" data-tone="warning" role="status">
+        <Route className="fw-bk-lock-icon" aria-hidden="true" />
+        <p className="fw-bk-lock-id">
+          <bdi>{basketNameOf(view.basket.code)}</bdi>
         </p>
-      ) : null}
-      {dock.kind === 'takeHere' ? (
-        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
-          {fw('dock.takeHere')}
-          {here ? <DockChip dept={here} /> : null}
-        </FloorButton>
-      ) : null}
-      {dock.kind === 'offRoute' && model.dock.canAsk ? (
-        <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
-          {fw('dock.askLeader')}
-        </FloorButton>
-      ) : null}
-      {model.dock.problem ? (
-        <p role="alert" className="fw-bk-dock-note" data-tone="danger">
-          {model.dock.problem}
-        </p>
-      ) : null}
-      {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={() => onAction({ type: 'changed' })} /> : null}
-    </section>
+        <h2 className="fw-bk-lock-title">{offRoute ? (step ? tb('elsewhere.offRoute', { step: stepWord(step) }) : fw('elsewhere.offRouteNoNext')) : fw('elsewhere.title')}</h2>
+        {!offRoute && bar?.now ? <StepName dept={bar.now.dept} name={bar.now.name} /> : null}
+        {/* Nobody checked it: it is not taken here, and goes to Quality. */}
+        {model.inspection === 'NOT_CHECKED' ? (
+          <p className="fw-bk-dock-note" data-tone="danger">
+            <strong>{fw('check.notChecked')}</strong>
+            <br />
+            {tb('check.notCheckedLine')}
+          </p>
+        ) : null}
+        {dock.kind === 'takeHere' ? (
+          <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-dept-fill ${here ? departmentToneClass(here.tone) : ''}`} icon={<ArrowRight className="fw-bk-mirror" />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'takeHere' })}>
+            {fw('dock.takeHere')}
+            {here ? <DockChip dept={here} /> : null}
+          </FloorButton>
+        ) : null}
+        {dock.kind === 'offRoute' && model.dock.canAsk ? (
+          <FloorButton size="lg" variant="primary" className={`fw-bk-big fw-bk-ask ${departmentToneClass('purple')}`} icon={<UserCheck />} heldReason={held} onClick={() => onAction({ type: 'dock', action: 'askLeader' })}>
+            {fw('dock.askLeader')}
+          </FloorButton>
+        ) : null}
+        {model.dock.problem ? (
+          <p role="alert" className="fw-bk-dock-note" data-tone="danger">
+            {model.dock.problem}
+          </p>
+        ) : null}
+        {model.helpReady ? <AskWindow open={model.askOpen} onClose={() => onAction({ type: 'closeAsk' })} read={view} onChanged={changed} /> : null}
+      </section>
+    </div>
   )
 }
 

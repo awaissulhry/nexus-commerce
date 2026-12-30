@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { typedNumberField } from '../../platform/numbering/contract'
 import { LINK_STATES } from '@nexus/factory-domain/links/purposes'
 import { money } from '@nexus/factory-domain/money/marked'
@@ -33,7 +33,7 @@ const orderParams = input({ purchaseOrderId: id() })
 const lineParams = input({ purchaseOrderId: id(), lineId: id() })
 
 // owr-ov-f1 (the override kit): a stop this person may pass with "Do it anyway…" and a reason (purchasing/send-overrides.ts).
-const checkView = output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), overridable: z.boolean().optional() })
+const checkView = output({ code: z.enum(SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), words: bothWords().optional(), overridable: z.boolean().optional() })
 
 const linkStateView = output({
   id: id(),
@@ -80,6 +80,8 @@ const lineView = output({
   confirmedDate: z.string().nullable(),
   /** Received so far by the posted goods receipts, in the material's base unit. */
   receivedBaseQuantity: z.string(),
+  /** What it expects in the base unit: what the supplier confirmed, else what was ordered; hides an order counts with the area of those that came. */
+  expectedBaseQuantity: z.string(),
   /** The plan lines this line buys (What to buy & make), with their run's state and decision. */
   plan: z.array(output({ requirementId: id(), runId: id(), runStatus: z.string(), decision: z.string() })),
   /** B-W2a-52: cancelled (nothing more of it is wanted) or closed short (the rest will not come); null while open. */
@@ -586,7 +588,7 @@ export const expectedContract = defineContract({
   },
 })
 
-const refusedView = output({ code: z.enum(ERROR_CODES), message: z.string(), issues: z.array(output({ path: z.string(), message: z.string() })) })
+const refusedView = output({ code: z.enum(ERROR_CODES), message: z.string(), words: bothWords().optional(), issues: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })) })
 
 export const sendManyContract = defineContract({
   body: input({

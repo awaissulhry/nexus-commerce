@@ -60,7 +60,7 @@ function pricedLines(facts: PriceFacts, body: Pick<PricesTyped, 'lines'>): Price
     const line = lines.get(entry.lineId)
     if (!line || named.has(entry.lineId)) throw new NotFoundError(LINE_GONE)
     named.add(entry.lineId)
-    if (line.version !== entry.version) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (line.version !== entry.version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     // The contract leaves a price out only for who may not see it, and they never come this far.
     if (entry.price === undefined) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
     const price = priceText(entry.price)
@@ -93,10 +93,10 @@ export function auditGiven(tools: CommandTools, record: PriceRecord, givenId: st
 async function writeRequestPrices(tools: CommandTools, record: PriceRecord, lines: readonly { readonly lineId: string; readonly version: number; readonly price: string | null }[]): Promise<void> {
   await tools.tx.$queryRaw`SELECT 1 FROM "PortalOrderRequest" WHERE id = ${record.id}::uuid FOR UPDATE`
   const current = await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: record.id }, select: { status: true } })
-  if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  if (current.status !== 'DRAFT' && current.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en, PRICES_WRITE_WORDS.notOpen.it)
   for (const line of lines) {
     const { count } = await tools.tx.portalOrderRequestLine.updateMany({ where: { id: line.lineId, requestId: record.id, removedAt: null, version: line.version }, data: { handUnitPrice: line.price, version: { increment: 1 } } })
-    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (count !== 1) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
   }
   if (lines.length > 0) tools.emit({ type: 'portal_order_request.draft_changed', subject: record.id, companyId: record.companyId, payload: { requestId: record.id, partyId: record.partyId } })
 }
@@ -197,14 +197,14 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
   if (changes.some((entry) => samePrice(entry.line.price, '0')) && !body.freeReason) throw new ValidationError(FREE_WORDS, [{ path: 'body/freeReason', message: FREE_WORDS }])
   const first = record.kind === 'ORDER' ? changes.filter((entry) => entry.line.before === null) : []
   const later = changes.filter((entry) => !first.includes(entry))
-  if (later.some((entry) => !lineOpen(facts.record, { price: entry.line.before }))) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en)
+  if (later.some((entry) => !lineOpen(facts.record, { price: entry.line.before }))) throw new ConflictError(PRICES_WRITE_WORDS.frozenLine.en, PRICES_WRITE_WORDS.frozenLine.it)
   const givenId = newId()
 
   const firstPrices = new Map(first.map((entry) => [entry.line.lineId, { price: entry.line.price, agreed: facts.lines.find((line) => line.lineId === entry.line.lineId)?.behind ?? agreedNow }]))
   const askWithTheChange = await askedWithTheChange(caller, context, record)
   const askAndSay = async (tools: CommandTools) => {
     // A later price from the sheet comes this way only while they still think about the one before. Their answer may land in this very moment.
-    if (body.ask === 'BY_ITSELF' && later.length > 0 && (facts.ask === null || (await lockRequest(tools.tx, facts.ask.id)).status !== 'OPEN')) throw new ConflictError(AGREED_WORDS.stale.en)
+    if (body.ask === 'BY_ITSELF' && later.length > 0 && (facts.ask === null || (await lockRequest(tools.tx, facts.ask.id)).status !== 'OPEN')) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     // Inside an amendment the order is locked and moved on already.
     if (first.length > 0) await firstPriceInCommand(tools, record.id, firstPrices, later.length > 0 ? undefined : facts.record.version)
     await withdrawPriceAsks(tools, context, record, askedAnew(ask?.locale ?? 'en'))
@@ -213,7 +213,7 @@ async function givePrices(caller: CommandCaller, kind: OrderPriceKind, id: strin
     // A second person of the factory is asked about this price first: the customer reads the question after their yes (./after-yes). The work goes on.
     const second = withTheChange === null && ask !== null && record.kind === 'ORDER' ? await priceYesOpen(tools.tx, record.id) : null
     // They said no to this very price: the customer is never asked about it. Another price is asked there first.
-    if (second === 'NO' && body.ask === true) throw new ConflictError(SECOND_FIRST_WORDS.NO.en)
+    if (second === 'NO' && body.ask === true) throw new ConflictError(SECOND_FIRST_WORDS.NO.en, SECOND_FIRST_WORDS.NO.it)
     const afterYes = second !== null
     if (ask && withTheChange === null && !afterYes) await askPriceInCommand(tools, context, record, ask)
     auditGiven(tools, record, givenId, given, afterYes ? null : (withTheChange ?? ask?.requestId ?? null), body.freeReason ?? null, afterYes)
@@ -250,9 +250,9 @@ export async function takePriceBack(caller: CommandCaller, kind: OrderPriceKind,
   const lines = new Map(facts.lines.map((line) => [line.lineId, line]))
   const moved = given.lines.filter((line) => !samePrice(line.before, line.price))
   const unchanged = moved.every((line) => samePrice(lines.get(line.lineId)?.price ?? null, line.price) && !lines.get(line.lineId)?.bySize)
-  if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en)
+  if (!pricesOpen(facts.record, facts.lines)) throw new ConflictError(PRICES_WRITE_WORDS.notOpen.en, PRICES_WRITE_WORDS.notOpen.it)
   const held = priceBackHeld({ answered, unchanged, confirmed: record.kind === 'ORDER', hadNone: moved.some((line) => line.before === null) })
-  if (held) throw new ConflictError(held.en)
+  if (held) throw new ConflictError(held.en, held.it)
   const askWithTheChange = await askedWithTheChange(caller, context, record)
   const withdraw = async (tools: CommandTools, by: OfficeContext) => {
     await withdrawPriceAsks(tools, by, record, PRICE_TAKEN_BACK.en)

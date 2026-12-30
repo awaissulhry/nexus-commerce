@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { BomLineScaleBody, BomLineScaleView } from '@nexus/factory-domain/product/mtm-rules/contracts'
@@ -17,7 +17,7 @@ import { contextOf, decimalOrNull } from './store'
  * marks no line. Audited on the line and the revision; W1's `style.bom_changed`.
  */
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The BOM line cannot be marked like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The BOM line cannot be marked like this.', issues, issues.length === 1 ? undefined : 'Così la riga di distinta non si può segnare.')
 const blank = (value: string | null): string | null => (value === null || value.trim() === '' ? null : value.trim())
 
 export async function setLineScale(caller: CommandCaller, styleId: string, revisionId: string, lineId: string, body: BomLineScaleBody, idempotencyKey?: string): Promise<BomLineScaleView> {
@@ -27,8 +27,8 @@ export async function setLineScale(caller: CommandCaller, styleId: string, revis
   const pointCode = blank(body.pointCode)
   const typedFactor = blank(body.factor)
   const issues: Issue[] = []
-  if ((pointCode === null) !== (typedFactor === null)) issues.push({ path: pointCode === null ? 'body/pointCode' : 'body/factor', message: 'A point and its factor, or neither (the line then takes the base size’s quantity).' })
-  if (typedFactor !== null && !scaleFactorOk(typedFactor)) issues.push({ path: 'body/factor', message: 'The share of the quantity that follows the point: above 0, at most 10, at most 4 decimals ("1", "0.8").' })
+  if ((pointCode === null) !== (typedFactor === null)) issues.push({ path: pointCode === null ? 'body/pointCode' : 'body/factor', ...inWords('A point and its factor, or neither (the line then takes the base size’s quantity).', 'Un punto e il suo fattore, oppure nessuno dei due (allora la riga prende la quantità della taglia base).') })
+  if (typedFactor !== null && !scaleFactorOk(typedFactor)) issues.push({ path: 'body/factor', ...inWords('The share of the quantity that follows the point: above 0, at most 10, at most 4 decimals ("1", "0.8").', 'La parte della quantità che segue il punto: sopra 0, al massimo 10, con al massimo 4 decimali ("1", "0.8").') })
   if (issues.length > 0) throw invalid(issues)
   const factor = decimalOrNull(typedFactor)
 
@@ -36,14 +36,14 @@ export async function setLineScale(caller: CommandCaller, styleId: string, revis
     const { tx, now } = tools
     const draft = await lockDraft(tools, styleId, revisionId, body.version)
     const line = isUuid(lineId) ? await tx.bomLine.findFirst({ where: { id: lineId, revisionId }, select: { id: true, seq: true, mtmScalePointId: true, mtmScaleFactor: true } }) : null
-    if (!line) throw new NotFoundError('BOM line not found.')
+    if (!line) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
     let point: { id: string; code: string } | null = null
     if (pointCode !== null) {
       const facts = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, mtmAllowed: true, measurementTemplateId: true } })
-      if (!facts.mtmAllowed) throw new InvalidStateError(`Style ${facts.code} is not made to measure: its BOM lines are not marked to scale.`)
-      if (facts.measurementTemplateId === null) throw new InvalidStateError(`Style ${facts.code} has no measurement template: choose it before marking a line to scale.`)
+      if (!facts.mtmAllowed) throw new InvalidStateError(`Style ${facts.code} is not made to measure: its BOM lines are not marked to scale.`, `Il modello ${facts.code} non si fa su misura: le sue righe di distinta non seguono le misure.`)
+      if (facts.measurementTemplateId === null) throw new InvalidStateError(`Style ${facts.code} has no measurement template: choose it before marking a line to scale.`, `Il modello ${facts.code} non ha un modello di misure: prima sceglilo, poi segna la riga.`)
       const found = await tx.measurementPoint.findFirst({ where: { templateId: facts.measurementTemplateId, code: pointCode }, select: { id: true, code: true, status: true } })
-      if (!found || found.status !== 'ACTIVE') throw invalid([{ path: 'body/pointCode', message: `${pointCode} is not an active point of the measurement template of ${facts.code}.` }])
+      if (!found || found.status !== 'ACTIVE') throw invalid([{ path: 'body/pointCode', ...inWords(`${pointCode} is not an active point of the measurement template of ${facts.code}.`, `${pointCode} non è un punto attivo del modello di misure di ${facts.code}.`) }])
       point = { id: found.id, code: found.code }
     }
     const beforePoint = line.mtmScalePointId === null ? null : await tx.measurementPoint.findUnique({ where: { id: line.mtmScalePointId }, select: { code: true } })

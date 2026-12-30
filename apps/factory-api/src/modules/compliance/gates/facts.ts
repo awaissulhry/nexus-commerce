@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { sizesToMake } from '@nexus/factory-domain/product/styles/to-measure'
 import { certificateGate, type GateRequest, type PpeCategory } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -237,12 +238,12 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
   }
 
   const coverageOf = (target: GateTarget): CheckResult => {
-    if (style.asksProtection) return { state: 'MISSING', message: `Nobody said yet if style ${style.row.code} protects its rider.`, fix: "say it on the product's page first.", facts: { code: 'protection.notSaid' }, evidence: null }
+    if (style.asksProtection) return { state: 'MISSING', ...inWords(`Nobody said yet if style ${style.row.code} protects its rider.`, `Nessuno ha ancora detto se il modello ${style.row.code} protegge chi lo porta.`), fix: "say it on the product's page first.", facts: { code: 'protection.notSaid' }, evidence: null }
     // FR-EC: a style with no size of its own answers a cell (colourway × size) with its certificate; with no cell asked, as before.
     if (!certificate || (sizes.length === 0 && !(target.colourwayId && target.size))) {
       return style.subject.ppeCategory === 'CATEGORY_II' || style.subject.ppeCategory === 'CATEGORY_III'
-        ? { state: 'MISSING', message: `Style ${style.row.code} has no colourway or size to cover yet.`, fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).', facts: { code: 'certificate.noCells' }, evidence: null }
-        : { state: 'NOT_NEEDED', message: `Style ${style.row.code} needs no certificate.`, fix: null, facts: { code: 'certificate.notRequired' }, evidence: null }
+        ? { state: 'MISSING', ...inWords(`Style ${style.row.code} has no colourway or size to cover yet.`, `Il modello ${style.row.code} non ha ancora un colore o una taglia da coprire.`), fix: 'add its colourways and sizes, then cover them (Compliance › Certificates).', facts: { code: 'certificate.noCells' }, evidence: null }
+        : { state: 'NOT_NEEDED', ...inWords(`Style ${style.row.code} needs no certificate.`, `Il modello ${style.row.code} non ha bisogno di un certificato.`), fix: null, facts: { code: 'certificate.notRequired' }, evidence: null }
     }
     if (target.colourwayId && target.size) {
       const cell = certificateCoverageResult(resultOf(answers.get(target.key)!), day)
@@ -256,11 +257,11 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
     )
     const lacking = results.filter((entry) => entry.result.state === 'MISSING')
     if (lacking.length > 0) {
-      return { state: 'MISSING', message: `Not covered: ${lacking.map((entry) => entry.label).join(', ')}. ${lacking[0]!.result.message}`, fix: lacking[0]!.result.fix, facts: { code: 'certificate.missing', cells: lacking.map((entry) => entry.label) }, evidence: null }
+      return { state: 'MISSING', ...inWords(`Not covered: ${lacking.map((entry) => entry.label).join(', ')}. ${lacking[0]!.result.message}`, `Non coperto da un certificato: ${lacking.map((entry) => entry.label).join(', ')}.`), fix: lacking[0]!.result.fix, facts: { code: 'certificate.missing', cells: lacking.map((entry) => entry.label) }, evidence: null }
     }
     const expiring = results.filter((entry) => entry.result.state === 'EXPIRING')
     if (expiring.length > 0) return expiring.sort((a, b) => String(a.result.facts.validTo).localeCompare(String(b.result.facts.validTo)))[0]!.result
-    return results[0]?.result ?? { state: 'NOT_NEEDED', message: `Style ${style.row.code} has no active colourway.`, fix: null, facts: { code: 'certificate.noCells' }, evidence: null }
+    return results[0]?.result ?? { state: 'NOT_NEEDED', ...inWords(`Style ${style.row.code} has no active colourway.`, `Il modello ${style.row.code} non ha un colore attivo.`), fix: null, facts: { code: 'certificate.noCells' }, evidence: null }
   }
 
   const covering = (target: GateTarget): { id: string; number: string } | null => {
@@ -310,7 +311,7 @@ export async function checkerFor(db: Reader, options: CheckerOptions): Promise<C
           return operatorResult(requirement.operatorRole ?? 'MANUFACTURER', found ? { id: found.row.id, printedName: found.row.printedName } : null, market)
         }
         default:
-          return { state: 'MANUAL', message: 'Checked by a person: no check computes it here.', fix: null, facts: { code: 'manual', check }, evidence: null }
+          return { state: 'MANUAL', ...inWords('Checked by a person: no check computes it here.', 'Lo verifica una persona: qui nessun controllo lo calcola.'), fix: null, facts: { code: 'manual', check }, evidence: null }
       }
   }
 }

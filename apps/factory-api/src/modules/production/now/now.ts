@@ -107,7 +107,7 @@ function worstLate(lates: readonly (Late | null)[]): Late | null {
 export async function productionNow(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  if (!holds(actor, WORKORDERS_VIEW)) throw new ForbiddenError('The page Production needs the right to see the work orders.')
+  if (!holds(actor, WORKORDERS_VIEW)) throw new ForbiddenError('The page Production needs the right to see the work orders.', 'Per la pagina Produzione serve il diritto di vedere gli ordini di lavoro.')
   const now = serverClock.now()
   return systemView(caller).withClient(async (db: Reader) => {
     const sites = await sitesOf(db, actor, query.siteId)

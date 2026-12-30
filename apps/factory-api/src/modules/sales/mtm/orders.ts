@@ -59,7 +59,7 @@ export async function measuresLater(caller: CommandCaller, orderId: string, body
     const order = await tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { id: true, number: true, status: true, version: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     if (order.version !== body.version) throw new StaleVersionError('SalesOrder', order.id, order.version, body.version)
     if (order.status !== 'PENDING_APPROVAL' || !(await waitsForMeasures(tx, order.id))) throw new ConflictError('This order does not wait for the review of its measures.')
-    if (await takenBackNoYesSince(tx, order.id)) throw new ConflictError(TAKEN_BACK_WORDS.en)
+    if (await takenBackNoYesSince(tx, order.id)) throw new ConflictError(TAKEN_BACK_WORDS.en, TAKEN_BACK_WORDS.it)
     const other = await otherWaitOf(tools, order)
     if (other) throw new ConflictError(OTHER_WAIT_WORDS[other])
     await passChecks(tools, [{ code: 'MEASURES_NOT_REVIEWED', words: 'Its made-to-measure measures are not reviewed yet: it goes on, the review follows.', overridable: true }], { reason: body.reason, codes: ['MEASURES_NOT_REVIEWED'] })

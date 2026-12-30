@@ -89,7 +89,7 @@ function softRefused(answer: { status: number; body: Json }, path: string, refus
 /** A refusal by a HARD lock, said by the command (never the database's 500). */
 function hardRefused(answer: { status: number; body: Json }, months: string, path: string, refused: string) {
   expectStatus(answer, 409)
-  expect(answer.body.error.issues).toEqual([{ path, message: 'Dated inside a month closed for good.' }])
+  expect(answer.body.error.issues).toMatchObject([{ path, message: 'Dated inside a month closed for good.' }])
   expect(answer.body.error.message).toMatch(new RegExp(`^${months} is closed for good for ${company} \\(a hard lock since .+\\): `))
   expect(answer.body.error.message).toContain(`: ${refused}. Only someone who may lift a hard lock`)
 }
@@ -277,7 +277,7 @@ describe('stock moves (a write-off) and the HARD close', () => {
         () => null,
         (error: unknown) => error,
       )
-    expect(mapError(refused)).toEqual({
+    expect(mapError(refused)).toMatchObject({
       status: 409,
       code: 'conflict',
       message: expect.stringMatching(new RegExp(`^${monthLabel(month)} is closed for good \\(a hard lock\\): the payment \\(CRO-LOCKS-RAW\\) dated ${dayWords(today)} is not written\\. Only someone who may lift a hard lock`)),

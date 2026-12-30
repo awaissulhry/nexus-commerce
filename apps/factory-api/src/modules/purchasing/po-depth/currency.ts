@@ -25,7 +25,7 @@ export async function putRate(caller: CommandCaller, orderId: string, body: { re
     assertDraft(current)
     const { tx } = tools
     const company = await tx.company.findUniqueOrThrow({ where: { id: current.companyId }, select: { currency: true } })
-    if (!takesRate(current.currency, company.currency)) throw new ConflictError(`The order is in ${current.currency}, the company's own currency: it takes no rate at order.`)
+    if (!takesRate(current.currency, company.currency)) throw new ConflictError(`The order is in ${current.currency}, the company's own currency: it takes no rate at order.`, `L’ordine è in ${current.currency}, la valuta della società: non ha bisogno di un cambio.`)
     const before = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: current.id }, select: { rateAtOrder: true, companyNetAmount: true } })
     const typed = body.rateAtOrder === null ? null : body.rateAtOrder.trim()
     if (typed !== null) {

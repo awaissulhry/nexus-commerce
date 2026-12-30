@@ -4,8 +4,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { sheetPaper, sheetPicturesOf, type SheetDoor, type SheetFacts } from '@nexus/factory-domain/product/sheet/paper'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { sheetPaper, sheetPicturesOf, type SheetDoor, type SheetFacts, type SheetLanguage } from '@nexus/factory-domain/product/sheet/paper'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { systemCallerOf } from '../../../platform/files/files'
@@ -21,6 +21,7 @@ import { readStyle } from '../styles/store'
 import { pictureBytes } from '../techpack/documents'
 import { renderSheet } from './pdf'
 import type { SheetQuery } from './contract'
+import { portalDay } from '../../../platform/portal/clock'
 
 /**
  * owr-s4-5 step 3 (S4; brief owr-s4-server-B.md § 3 = C4, S4 lead answer 6; design prod.js:140-143, :180) — the product sheet as a
@@ -56,6 +57,8 @@ export interface SheetFile {
 const nameOf = (row: { readonly tradeName: string | null; readonly legalName: string } | null): string | null => (row ? row.tradeName?.trim() || row.legalName : null)
 
 export interface SheetRead {
+  /** The paper's language: the portal person's; at the office the customer's whose design it is, else that of the person who asks. */
+  readonly language: SheetLanguage
   readonly facts: SheetFacts
   /** The FRONT and BACK pictures' files (null: none). */
   readonly front: string | null
@@ -95,28 +98,37 @@ export async function materialsOf(db: Reader, styleId: string, revisionId: strin
 
 /**
  * The facts of the sheet for one door (see the module comment); `revisionId` is the revision to read the material and pictures of.
- * owr-s4-20c: `locale` = the portal person's language (the product's name as the customer reads it); the office passes none.
+ * `locale` = the language of the person who asks: the portal's customer reads the paper in it; the office's paper of a customer's design is in
+ * that customer's own language, for it goes to them.
  */
+const inLanguage = (texts: unknown, language: SheetLanguage): string | null => {
+  const text = texts !== null && typeof texts === 'object' ? (texts as Record<string, unknown>)[language] : null
+  return typeof text === 'string' && text.trim() !== '' ? text.trim() : null
+}
+
 async function sheetRead(db: Reader, styleId: string, revisionId: string | null, door: SheetDoor, companyId: string | null, partyId: string | null, locale: string | null = null, shown: ReadonlySet<string> | null = null): Promise<SheetRead> {
   const style = await db.style.findUnique({
     where: { id: styleId },
     select: { id: true, name: true, code: true, productType: true, productTypeProfileId: true, brandPartyId: true, sizes: true, mtmAllowed: true, ppeCategory: true, protectionSaid: true, ppeStandard: true, ppeClass: true, companyId: true },
   })
   if (!style) throw new NotFoundError('Style not found.')
-  const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true } }) : null
+  const type = style.productTypeProfileId ? await db.productTypeProfile.findUnique({ where: { id: style.productTypeProfileId }, select: { name: true, nameI18n: true } }) : null
   // The office names the customer; the portal only says whether it is the customer's own design.
-  const brand = style.brandPartyId === null ? null : door === 'portal' ? (style.brandPartyId === partyId ? 'yours' : null) : nameOf(await db.party.findUnique({ where: { id: style.brandPartyId }, select: { tradeName: true, legalName: true } }))
+  const customer = style.brandPartyId === null || door === 'portal' ? null : await db.party.findUnique({ where: { id: style.brandPartyId }, select: { tradeName: true, legalName: true, language: true } })
+  const brand = style.brandPartyId === null ? null : door === 'portal' ? (style.brandPartyId === partyId ? 'yours' : null) : nameOf(customer)
+  const language: SheetLanguage = customer ? (customer.language === 'it' ? 'it' : 'en') : partnerLocaleOf(locale)
   const revisions = door === 'portal' ? [] : await db.styleRevision.findMany({ where: { styleId, status: { in: ['RELEASED', 'DRAFT'] } }, select: { revision: true, status: true }, orderBy: { revision: 'desc' } })
   const owner = style.companyId ?? companyId
   const company = owner ? await db.company.findUnique({ where: { id: owner }, select: { tradeName: true, legalName: true } }) : null
   const pictures = await pictureFilesOf(db, styleId, revisionId, shown)
   return {
+    language,
     facts: {
       // The one read of a product's name for a customer: the page, its paper and the file's name say the same.
-      name: door === 'portal' && locale !== null ? ((await productNamesIn(db, [style.id], partnerLocaleOf(locale))).get(style.id) ?? style.name) : style.name,
+      name: locale !== null ? ((await productNamesIn(db, [style.id], language)).get(style.id) ?? style.name) : style.name,
       code: style.code,
       productType: style.productType,
-      typeName: type?.name ?? null,
+      typeName: type ? (inLanguage(type.nameI18n, language) ?? type.name) : null,
       customerName: brand,
       sizes: [...style.sizes],
       madeToMeasure: style.mtmAllowed && style.sizes.length === 0,
@@ -133,7 +145,7 @@ async function sheetRead(db: Reader, styleId: string, revisionId: string | null,
 }
 
 async function paint(read: SheetRead, door: SheetDoor, bytes: ReadonlyMap<string, Buffer>): Promise<SheetFile> {
-  const paper = sheetPaper(read.facts, door)
+  const paper = sheetPaper(read.facts, door, read.language)
   const pdf = await renderSheet(paper, { front: read.front ? (bytes.get(read.front) ?? null) : null, back: read.back ? (bytes.get(read.back) ?? null) : null }, serverClock.now())
   return { pdf, fileName: paper.fileName }
 }
@@ -151,7 +163,8 @@ export async function officeSheet(caller: CommandCaller, styleId: string, query:
         : ((await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true }, orderBy: { revision: 'desc' } })) ??
           (await db.styleRevision.findFirst({ where: { styleId }, select: { id: true }, orderBy: { revision: 'desc' } })))
     if (query.revisionId !== undefined && !revision) throw new NotFoundError('Version not found.')
-    return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null)
+    const person = context.audience === 'office' ? ((await db.user.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? 'it') : 'it'
+    return sheetRead(db, styleId, revision?.id ?? null, 'office', workCompany, null, person)
   })
   const bytes = await pictureBytes(caller, [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
   return paint(read, 'office', bytes)
@@ -195,10 +208,10 @@ export async function portalSheetFor(db: FactoryClient, input: { readonly compan
 export async function portalSheet(app: FastifyInstance, request: FastifyRequest, styleId: string): Promise<SheetFile> {
   const reader = portalReader(app, request)
   if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
-  const day = businessDate(appClock(app).now())
+  const day = await portalDay(request, appClock(app).now())
   const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!read) throw new NotFoundError('Style not found.')
+  if (!read) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   // The store is read after the reach check, as the tenant's system (the partner role holds no store account).
   const bytes = await pictureBytes(systemCallerOf(request)(reader.session.tenantId), [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
   return paint(read, 'portal', bytes)

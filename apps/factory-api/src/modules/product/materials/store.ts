@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -258,17 +258,17 @@ export function mayWrite(actor: Actor, permission: Permission, companyId: string
 
 export function assertMayWrite(context: RequestContext, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A material for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'A material for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un materiale di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** The material as the caller may see it; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readMaterial(caller: CommandCaller, materialId: string): Promise<MaterialRowData> {
   const context = contextOf(caller)
-  if (!isUuid(materialId)) throw new NotFoundError('Material not found.')
+  if (!isUuid(materialId)) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
   const row = (await caller.withClient((client) => client.item.findUnique({ where: { id: materialId }, select: materialColumns(context) }))) as MaterialRowData | null
   // W2a wave 5: a finished garment's item (kind FINISHED) is not a material.
-  if (!row || (row.kind as string) === 'FINISHED' || !can(actorOf(context), PRODUCT_MATERIALS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.')
+  if (!row || (row.kind as string) === 'FINISHED' || !can(actorOf(context), PRODUCT_MATERIALS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
   return row
 }
 
@@ -289,10 +289,10 @@ export async function supplierProblems(client: FactoryClient | CommandTx, suppli
   if (supplierId === null) return []
   const party = await client.party.findUnique({ where: { id: supplierId }, select: { roles: true, status: true, companyId: true } })
   const at = 'body/defaultSupplierId'
-  if (!party) return [{ path: at, message: 'No such supplier.' }]
-  if (!party.roles.includes('SUPPLIER')) return [{ path: at, message: 'This party is not a supplier.' }]
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `This supplier is ${party.status.toLowerCase()}.` }]
-  if (party.companyId !== null && party.companyId !== companyId) return [{ path: at, message: "This supplier belongs to another company than the material's." }]
+  if (!party) return [{ path: at, ...inWords('No such supplier.', 'Questo fornitore non c’è.') }]
+  if (!party.roles.includes('SUPPLIER')) return [{ path: at, ...inWords('This party is not a supplier.', 'Questo non è un fornitore: prima dagli il ruolo di fornitore.') }]
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`This supplier is ${party.status.toLowerCase()}.`, `Questo fornitore è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
+  if (party.companyId !== null && party.companyId !== companyId) return [{ path: at, ...inWords("This supplier belongs to another company than the material's.", 'Questo fornitore è di un’altra società rispetto al materiale.') }]
   return []
 }
 
@@ -300,9 +300,9 @@ export async function supplierProblems(client: FactoryClient | CommandTx, suppli
 export async function libraryColourProblems(client: FactoryClient | CommandTx, colourId: string | null | undefined, companyId: string | null, at: string): Promise<Issue[]> {
   if (colourId === null || colourId === undefined) return []
   const colour = await client.colour.findUnique({ where: { id: colourId }, select: { status: true, companyId: true } })
-  if (!colour) return [{ path: at, message: 'No such library colour.' }]
-  if (colour.status !== 'ACTIVE') return [{ path: at, message: 'This library colour is archived.' }]
-  if (colour.companyId !== null && colour.companyId !== companyId) return [{ path: at, message: "This library colour belongs to another company than the material's." }]
+  if (!colour) return [{ path: at, ...inWords('No such library colour.', 'Questo colore non è nella libreria.') }]
+  if (colour.status !== 'ACTIVE') return [{ path: at, ...inWords('This library colour is archived.', 'Questo colore della libreria è archiviato.') }]
+  if (colour.companyId !== null && colour.companyId !== companyId) return [{ path: at, ...inWords("This library colour belongs to another company than the material's.", 'Questo colore della libreria è di un’altra società rispetto al materiale.') }]
   return []
 }
 

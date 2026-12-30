@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { PORTAL_COMMENT } from '@nexus/factory-domain/auth/partners/permissions'
-import { DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type BothWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -14,6 +14,7 @@ import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import { excerptOf } from '@nexus/factory-domain/threads/rules'
 import { partnerThreadWords } from '@nexus/factory-domain/threads/partner/rules'
 import type { CommandTools } from '../../../core/command'
+import { saidInBoth } from '../../../core/said-to'
 import { systemCallerOf } from '../../../platform/files/files'
 import { commandOn } from '../../../platform/portal/tasks/clock'
 import { postPartnerMessage } from '../../../platform/threads/partner/service'
@@ -74,7 +75,7 @@ function twiceProblems(orderIds: readonly string[]): Issue[] {
   const seen = new Set<string>()
   const issues: Issue[] = []
   orderIds.forEach((orderId, index) => {
-    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, message: 'This order is named twice.' })
+    if (seen.has(orderId)) issues.push({ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(orderId)
   })
   return issues
@@ -117,16 +118,15 @@ const refusedResult = (order: OwnOrder, words: Words): ProblemResult => ({ order
 /** A thread's refusal of one order's post, in words the customer may read (they never name anyone). */
 function refusalWords(error: DomainError): Words {
   if (error instanceof NotFoundError) return ORDER_NOT_FOUND_WORDS
-  const text = error.message.trim()
-  return text ? { it: text, en: text } : PROBLEM_WORDS.NOT_SENT
+  return error.message.trim() ? saidInBoth(error) : PROBLEM_WORDS.NOT_SENT
 }
 
 /** POST /portal/production/problems */
 export async function reportProblem(app: FastifyInstance, request: FastifyRequest, body: ProblemBody, idempotencyKey: string | undefined) {
   const twice = twiceProblems(body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Ogni ordine una volta sola.')
   // A picture belongs to its order: it goes with a problem of one order only (the thread checks that the files are that order's).
-  if ((body.fileIds?.length ?? 0) > 0 && body.orderIds.length !== 1) throw new ValidationError(PROBLEM_WORDS.PICTURES_ONE.en, [{ path: 'body/fileIds', message: PROBLEM_WORDS.PICTURES_ONE.en }])
+  if ((body.fileIds?.length ?? 0) > 0 && body.orderIds.length !== 1) throw new ValidationError(PROBLEM_WORDS.PICTURES_ONE.en, [{ path: 'body/fileIds', ...inWords(PROBLEM_WORDS.PICTURES_ONE.en, PROBLEM_WORDS.PICTURES_ONE.it) }], PROBLEM_WORDS.PICTURES_ONE.it)
   const reader = portalReader(app, request)
   const { session } = reader
   if (session.preview) throw new ForbiddenError(partnerThreadWords('PREVIEW', session.person.locale, session.company.name))
@@ -134,7 +134,7 @@ export async function reportProblem(app: FastifyInstance, request: FastifyReques
   const orders = await ownOrders(request, reader, body.orderIds)
   // A foreign id is neither acted on nor named: only counted; none of its own → the words of an unknown order.
   const notFound = body.orderIds.length - orders.length
-  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+  if (orders.length === 0) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
 
   // 2. One portal message per order, in its own thread (threads' own command each; one after the other).
   const results = new Map<string, ProblemResult>()
@@ -153,8 +153,9 @@ export async function reportProblem(app: FastifyInstance, request: FastifyReques
     }
   }
   if (posted.length === 0) {
-    const issues = orders.map((order) => ({ path: `body/orderIds/${order.index}`, message: results.get(order.orderId)?.words?.en ?? PROBLEM_WORDS.NOT_SENT.en }))
-    throw new DomainError('conflict', PROBLEM_WORDS.NONE_SENT.en, issues)
+    const wordsOf = (words: BothWords) => inWords(words.en, words.it)
+    const issues = orders.map((order) => ({ path: `body/orderIds/${order.index}`, ...wordsOf(results.get(order.orderId)?.words ?? PROBLEM_WORDS.NOT_SENT) }))
+    throw new DomainError('conflict', PROBLEM_WORDS.NONE_SENT.en, issues, PROBLEM_WORDS.NONE_SENT)
   }
 
   // 3. The issues and the batch's one task, in the tenant's system scope (ProductionIssue and Task are the office's tables).
@@ -192,7 +193,7 @@ export async function raiseProblemsInCommand(tools: CommandTools, input: RaisePr
   const fresh = input.orders.filter((entry) => numberOf.has(entry.orderId) && !raised.has(entry.messageId))
   if (fresh.length === 0) {
     const first = known[0]
-    if (!first) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en)
+    if (!first) throw new NotFoundError(ORDER_NOT_FOUND_WORDS.en, ORDER_NOT_FOUND_WORDS.it)
     return { batchId: first.batchId ?? first.id, issueIds: known.map((row) => row.id), raisedAt: first.raisedAt.toISOString() }
   }
   const batchId = newId()

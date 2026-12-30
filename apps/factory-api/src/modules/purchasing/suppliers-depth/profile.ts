@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { changeProfile, PROFILE_FIELDS, type ProfileField, type ProfilePatch } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { command, type CommandCaller } from '../../../core/command'
@@ -19,7 +19,7 @@ export interface ProfileBody extends ProfilePatch {
   readonly version: number
 }
 
-const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
 
 /** parties.view: the supplier's depth (see view.ts). */
 export async function getProfile(caller: CommandCaller, partyId: string) {
@@ -35,7 +35,7 @@ export async function updateProfile(caller: CommandCaller, partyId: string, body
   assertWritable(seen.status)
   const { version, ...patch } = body
   const preview = changeProfile(profileOf(seen), patch, seen.roles)
-  if (!preview.ok) throw new ValidationError('The supplier profile is not valid.', prefixed(preview.issues))
+  if (!preview.ok) throw new ValidationError('The supplier profile is not valid.', prefixed(preview.issues), 'Il profilo del fornitore così non va bene.')
 
   const { result } = await command(
     caller,
@@ -45,7 +45,7 @@ export async function updateProfile(caller: CommandCaller, partyId: string, body
       const row = (await readSupplierRow(tx, partyId))!
       assertWritable(row.status)
       const change = changeProfile(profileOf(row), patch, row.roles)
-      if (!change.ok) throw new ValidationError('The supplier profile is not valid.', prefixed(change.issues))
+      if (!change.ok) throw new ValidationError('The supplier profile is not valid.', prefixed(change.issues), 'Il profilo del fornitore così non va bene.')
       if (change.changed.length > 0) {
         const pick = (profile: typeof change.profile, fields: readonly ProfileField[]) => Object.fromEntries(fields.map((field) => [field, profile[field]]))
         const next = change.profile

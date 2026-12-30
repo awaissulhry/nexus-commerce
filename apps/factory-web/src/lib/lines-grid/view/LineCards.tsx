@@ -5,10 +5,10 @@ import { ChevronDown, MoreHorizontal, Plus } from 'lucide-react'
 import { Button, Checkbox, Input } from '@nexus/ui/primitives'
 import { Card, Menu, type MenuItemDef } from '@nexus/ui/components'
 import { Modal } from '../../i18n/ds-parts'
-import { useT } from '../../i18n/provider'
+import { useLocale, useT } from '../../i18n/provider'
 import { inputOfEdit, LINES_GRID_NS, type CellInput, type GridRow, type GridRowActions, type LinesGridColumn, type RowTone } from '../model'
 import { choicesOf } from '../choices'
-import { ChangeWords, markOf, nothingOf, refusalOf, typedNumberOf, typedText, type GridCellContext } from './cells'
+import { ChangeWords, markOf, nothingOf, refusalOf, savedSeen, typedNumberOf, typedSeen, type GridCellContext } from './cells'
 import { ChipsCellEditor } from './ChipsCellEditor'
 import { ListCellEditor, type ListEditorWords } from './ListCellEditor'
 import { PriceCellEditor } from './PriceCellEditor'
@@ -62,6 +62,7 @@ export function LineCards<R>(props: {
   readonly opens?: { readonly at: number } | null
 }): ReactElement {
   const t = useT(LINES_GRID_NS)
+  const locale = useLocale()
   const [asked, setOpen] = useState<{ readonly row: GridRow<R>; readonly column: LinesGridColumn<R> } | null>(null)
   // The row and the column as they are NOW: the choices may come, and the line may be saved, while its list is open.
   const open = asked ? { row: props.rows.find((row) => row.key === asked.row.key) ?? asked.row, column: props.columns.find((column) => column.colId === asked.column.colId) ?? asked.column } : null
@@ -179,7 +180,7 @@ export function LineCards<R>(props: {
       {open && (edit?.kind === 'list' || keep) ? (
         <Modal open onClose={() => setOpen(null)} title={t('cards.listTitle', { column: labelOf(open.column), n: props.rows.findIndex((row) => row.key === open.row.key) + 1 })} size="sm" sheet>
           {edit?.kind !== 'list' ? (
-            <PriceCellEditor value={(open.column.editText ?? open.column.text)(open.row.line)} keep={keep!} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
+            <PriceCellEditor value={savedSeen(open.column, open.row.line, locale)} keep={keep!} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : edit.chips ? (
             <ChipsCellEditor done={t('quick.done')} value={(open.column.editText ?? open.column.text)(open.row.line)} options={edit.options(open.row.line, typedOf(open.row))} more={edit.chips.more(open.row.line)} title={edit.chips.title(open.row.line, typedOf(open.row))} ownWords={edit.chips.ownWords} ownWordsHint={edit.chips.ownWordsHint} foot={edit.chips.foot} label={labelOf(open.column)} onValueChange={report} stopEditing={() => setOpen(null)} inSheet />
           ) : (
@@ -195,10 +196,11 @@ export function LineCards<R>(props: {
 function CardValue<R>({ changed, row, column, may, label, placeholder, typed, refusal, onPick, onInput }: { readonly changed: GridCellContext['changed']; readonly row: GridRow<R>; readonly column: LinesGridColumn<R>; readonly may: boolean; readonly label: string; readonly placeholder: string; readonly typed: CellInput | undefined; readonly refusal: string | null; readonly onPick: () => void; readonly onInput: (row: GridRow<R>, columnId: string, input: CellInput) => void }): ReactElement {
   /** The open field: what is in it, and the row and its words as it was opened (a colleague may write the same field meanwhile: ../opened-cell.ts). */
   const [editing, setEditing] = useState<{ readonly text: string; readonly start: string; readonly row: GridRow<R>; readonly typed: boolean } | null>(null)
-  const typedWords = typed ? typedText(typed) : null
+  const locale = useLocale()
+  const typedWords = typed ? typedSeen(typed, locale) : null
   const number = typedNumberOf(typed)
   const text = typedWords === null ? column.text(row.line) : number !== null && column.typedNumber ? column.typedNumber(number) : typedWords
-  const start = typedWords ?? (column.editText ?? column.text)(row.line)
+  const start = typedWords ?? savedSeen(column, row.line, locale)
   const sub = typed ? null : (column.sub?.(row.line) ?? null)
   const change = typed || row.line === null ? null : (column.change?.(row.line) ?? null)
   const own = typed ? typed.kind === 'words' && column.edit?.kind === 'list' : (column.ownWords?.(row.line) ?? false)

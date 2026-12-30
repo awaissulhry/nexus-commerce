@@ -119,12 +119,12 @@ describe('change orders (PRD-170: one approval stage, four eyes)', () => {
     const mine = { approverId: 'q', required: true, decision: null }
     const carried = [{ number: null, raisedById: null }, { number: 'CR-2026-0001', raisedById: 'q' }]
     // Naming: nobody names themselves, the author's co-manager included; naming another person is allowed.
-    expect(selfNamedRefusal(order, 'q', 'q')).toEqual({ code: 'SELF_NAMED', message: 'Nobody names themselves an approver of change order ECO-2026-0001: someone else names who decides it (four eyes).' })
+    expect(selfNamedRefusal(order, 'q', 'q')).toEqual({ code: 'SELF_NAMED', message: 'Nobody names themselves an approver of change order ECO-2026-0001: someone else names who decides it (four eyes).', words: { en: 'Nobody names themselves an approver of change order ECO-2026-0001: someone else names who decides it (four eyes).', it: 'Nessuno sceglie se stesso per approvare l’ordine di modifica ECO-2026-0001: lo sceglie un’altra persona.' } })
     expect(selfNamedRefusal(order, 'author', 'q')).toBeNull()
     expect(selfNamedRefusal(order, null, 'q')).toBeNull()
     // Deciding: an approval they named themselves to, or a carried request they raised, is refused; a third person decides.
     expect(ownWorkRefusal(submitted, 'q', { namedById: 'q', carried: [] })).toMatchObject({ code: 'SELF_NAMED' })
-    expect(ownWorkRefusal(submitted, 'q', { namedById: 'author', carried })).toEqual({ code: 'OWN_REQUEST', message: 'You raised change request CR-2026-0001, which change order ECO-2026-0001 carries: a person who did not ask for the change decides it (four eyes).' })
+    expect(ownWorkRefusal(submitted, 'q', { namedById: 'author', carried })).toEqual({ code: 'OWN_REQUEST', message: 'You raised change request CR-2026-0001, which change order ECO-2026-0001 carries: a person who did not ask for the change decides it (four eyes).', words: { en: 'You raised change request CR-2026-0001, which change order ECO-2026-0001 carries: a person who did not ask for the change decides it (four eyes).', it: 'La richiesta CR-2026-0001 dentro l’ordine di modifica ECO-2026-0001 l’hai fatta tu: decide una persona che non l’ha chiesta.' } })
     expect(ownWorkRefusal(submitted, 'r', { namedById: 'author', carried })).toBeNull()
     expect(decideRefusal(submitted, mine, 'q', 'APPROVED', null, { namedById: 'q', carried: [] })).toMatchObject({ code: 'SELF_NAMED' })
     expect(decideRefusal(submitted, mine, 'q', 'REJECTED', 'Too short', { namedById: 'author', carried })).toMatchObject({ code: 'OWN_REQUEST' })

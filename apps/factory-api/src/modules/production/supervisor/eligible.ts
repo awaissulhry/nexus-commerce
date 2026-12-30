@@ -1,6 +1,6 @@
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { SUPERVISOR_REFUSALS, supervisorRefusals, type SupervisorCandidate, type SupervisorRefusal } from '@nexus/factory-domain/production-brand/supervisor'
@@ -74,7 +74,7 @@ export function refusalsOver(candidate: Candidate, scopes: readonly CustomerScop
 
 /** The refusals in the office's words at `path` (empty: eligible). */
 export function refusalIssues(refusals: readonly EligibilityRefusal[], path: string): Issue[] {
-  return refusals.map((refusal) => ({ path, message: ELIGIBILITY_WORDS[refusal].en }))
+  return refusals.map((refusal) => ({ path, ...inWords(ELIGIBILITY_WORDS[refusal].en, ELIGIBILITY_WORDS[refusal].it) }))
 }
 
 /** A person's refusals at `path`, the person read inside the caller's transaction (no such person: "only a person of the office"). */

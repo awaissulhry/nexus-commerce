@@ -167,7 +167,7 @@
     "firstDecides": "The first rule switched on whose approver is not the person asking decides.",
     "noneByDefault": "No approval rule is switched on by default: only the Owner switches one on.",
     "inbox": "The requests wait in",
-    "inboxLink": "Home › Approvals"
+    "inboxLink": "Today › Approvals"
   },
   "alerts": {
     "title": "Low-stock alerts",

@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { isApiError } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { confirmFake, fetchConformity, fetchIntent, fetchLibrary, fetchOpenItems, isLibraryChip, startPayment, statementHref, type ConformityRead, type FakeScenario, type LibraryChip, type LibraryRead, type OpenItemsRead, type PaymentIntent, type PayMethod } from './api'
 import { documentsBandOf } from './band'
 import {
@@ -73,7 +74,7 @@ function Closed() {
   const { t } = useDocumentWords()
   const frame = usePortalFrame()
   usePortalBand({ title: t('title'), back: { href: frame.prefix, label: t('noAccess.home') } })
-  return <DocumentsClosedView model={{ homeHref: frame.prefix, admins: (frame.access?.admins ?? []).map((admin) => admin.displayName) }} />
+  return <DocumentsClosedView model={closedHere(frame)} />
 }
 
 type Async<T> = { state: 'loading' | 'error' | 'ready'; value: T | null }

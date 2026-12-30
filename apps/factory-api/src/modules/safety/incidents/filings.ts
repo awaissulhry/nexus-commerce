@@ -151,7 +151,7 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
   const { result, replayed } = await command(caller, { name: 'safety.addInailFiling', idempotencyKey, input: { incidentId, ...body } }, async (tools) => {
     const incident = await lockedIncident(tools.tx, incidentId)
     const person = isUuid(body.incidentPersonId) ? await tools.tx.incidentPerson.findFirst({ where: { id: body.incidentPersonId, incidentId }, select: { id: true, involvement: true, employeeId: true, noDaysReportAt: true } }) : null
-    if (!person) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+    if (!person) throw new NotFoundError('Person not found.')
     if (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || person.employeeId === null) refuse(refusalOf('FILING_NOT_EMPLOYEE', 'incidentPersonId'))
     const existing = (await tools.tx.inailFiling.findMany({ where: { incidentPersonId: person!.id }, select: { type: true } })).map((row) => row.type as FilingType)
     // B-W2b-GF2: a fatal accident's report takes neither an absence nor a certificate; one per person.
@@ -184,11 +184,11 @@ export async function addFiling(caller: CommandCaller, incidentId: string, body:
  */
 export async function answerDays(caller: CommandCaller, incidentId: string, personId: string, none: boolean, body: { readonly version: number }, idempotencyKey?: string) {
   await guard(caller, incidentId)
-  if (!isUuid(personId)) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+  if (!isUuid(personId)) throw new NotFoundError('Person not found.')
   const { result, replayed } = await command(caller, { name: none ? 'safety.noDaysReport' : 'safety.daysReportOpen', idempotencyKey, input: { incidentId, personId, ...body } }, async (tools) => {
     const incident = await lockedIncident(tools.tx, incidentId)
     const person = await tools.tx.incidentPerson.findFirst({ where: { id: personId, incidentId }, select: { version: true, involvement: true, ...OURS, noDaysReportAt: true, inailFilings: { where: { type: { not: 'FATAL' } }, select: { id: true } } } })
-    if (!person) throw new NotFoundError('Person not found.', 'Persona non trovata.')
+    if (!person) throw new NotFoundError('Person not found.')
     assertVersion('person', person.version, body.version)
     if (none && (incident.kind !== 'INJURY' || person.involvement !== 'INJURED' || !isOurs(person))) refuse(refusalOf('FILING_NOT_EMPLOYEE'))
     // A report by days stands: it is marked "not needed" itself.

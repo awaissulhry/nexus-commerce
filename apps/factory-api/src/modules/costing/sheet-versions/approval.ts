@@ -17,6 +17,7 @@ import { keepStandardsInCommand, keptSheetOf } from '../keep/standards'
 import { refused, versionRefusalOf } from './refusals'
 import { leftOutOf, linesOf, lockSeries, readSheetFor, SHEET_COLUMNS, type SheetRow } from './store'
 import { assertDraft, emitChanged, versionRowOf } from './versions'
+import { isAloneFor } from '../../../platform/approvals/alone'
 
 /**
  * A cost sheet version's approval and lock (B-W2b-420; FIN-015; Rule 1: prices are released from an approved sheet), through
@@ -146,12 +147,14 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
     const sheet = await tools.tx.costSheet.findUnique({ where: { id: task.recordId }, select: SHEET_COLUMNS })
     if (!sheet || task.decidedById === null) return
     assertDraft(sheet)
-    if (sheet.createdById !== null && sheet.createdById === task.decidedById) throw refused('OWN_SHEET')
+    // Its maker only while they are alone in the company, which the request says then too (platform/approvals/alone); the database asks it again.
+    const own = sheet.createdById !== null && sheet.createdById === task.decidedById
+    if (own && !(await isAloneFor(tools.tx, { companyId: task.companyId, personId: task.decidedById, permission: APPROVALS_DECIDE }))) throw refused('OWN_SHEET')
     if (!(await seasonOpen(tools, sheet.seasonId))) throw refused('SEASON_CLOSED')
     await lockSeries(tools.tx, tenantOf(tools), sheet.key)
     const supersededId = await freezeInForce(tools, sheet, task.decidedById)
     await tools.tx.costSheet.update({ where: { id: sheet.id }, data: { state: 'APPROVED', approvedAt: tools.now, approvedById: task.decidedById, approvalTaskId: task.id, version: { increment: 1 }, updatedAt: tools.now }, select: { id: true } })
-    tools.audit({ action: 'costing.approveCostSheetVersion', recordType: 'CostSheet', recordId: sheet.id, companyId: sheet.companyId, before: { state: 'DRAFT' }, after: { state: 'APPROVED', approvedById: task.decidedById, taskId: task.id, supersededId } })
+    tools.audit({ action: 'costing.approveCostSheetVersion', recordType: 'CostSheet', recordId: sheet.id, companyId: sheet.companyId, before: { state: 'DRAFT' }, after: { state: 'APPROVED', ...(own ? { alone: true } : {}), approvedById: task.decidedById, taskId: task.id, supersededId } })
     tools.emit({ type: 'cost_sheet.approved', subject: sheet.id, companyId: sheet.companyId, payload: { sheetId: sheet.id, styleId: sheet.styleId, sheetVersion: sheet.sheetVersion, taskId: task.id, approvedById: task.decidedById, supersededId } })
     // owb-pd3: a sheet Keep sent for approval leaves its standard costs behind now (a standard kept today already: they follow
     // from Finance; the approval stands).

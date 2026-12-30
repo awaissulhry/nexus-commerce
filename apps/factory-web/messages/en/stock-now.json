@@ -165,7 +165,9 @@
       "tooMuch": "More came than we may take from this supplier. Put in stock what was ordered and send the rest back.",
       "contact": "This person has no e-mail address any more. Say that you told them yourself, or tell them later.",
       "other": "It could not be put in stock. Look at the numbers and try again."
-    }
+    },
+    "within": "{quantity} {uom} less: within {pct} %, so it is complete.",
+    "withinChange": "Change what may differ"
   },
   "leather": {
     "EACH": "Yes, hide by hide",
@@ -400,7 +402,8 @@
     "paperPhoto": "Their paper, photo {number}",
     "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
     "paperUndrawn": "This photo cannot be shown here.",
-    "paperFile": "Save it as a file"
+    "paperFile": "Save it as a file",
+    "noSiteAdd": "Add your factory’s address…"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
@@ -860,5 +863,45 @@
     "somebody": "Somebody"
   },
   "twoWays": "This could be two numbers. Write {small} or {large}.",
-  "twoWaysOf": "{thing}: this could be two numbers. Write {small} or {large}."
+  "twoWaysOf": "{thing}: this could be two numbers. Write {small} or {large}.",
+  "waits": {
+    "TEST_FAILED": "Its test is not good",
+    "TEST_WAITS": "Waits for the chromium VI test",
+    "REJECTED": "It was refused",
+    "HOLD": "Quality put it aside",
+    "NOT_GOOD": "Something is not good",
+    "CHECK": "Waits for somebody to check it",
+    "door": {
+      "result": "Write the result…",
+      "release": "Check and release…",
+      "open": "Open the lot",
+      "openAll": "Open what waits"
+    }
+  },
+  "giveAll": {
+    "press": "Give all to this work",
+    "busy": "One moment…",
+    "given": "Left the stock for this work",
+    "line": "{name}: {quantity}",
+    "hides_one": "{name}: {count} hide, {quantity}",
+    "hides_other": "{name}: {count} hides, {quantity}",
+    "lots_one": "lot {codes}",
+    "lots_other": "lots {codes}",
+    "places": "it lay in {codes}",
+    "leftOut_one": "{count} material is given by hand",
+    "leftOut_other": "{count} materials are given by hand",
+    "nothing": "This work has all it needs.",
+    "open": "Open in Stock",
+    "openOf": "Open in Stock: {name}",
+    "why": {
+      "NONE_HERE": "{name}: there is none in stock. It needs {needs}.",
+      "SHORT": "{name}: it needs {needs}, here are {here}.",
+      "ON_HOLD": "{name}: it is here, but on hold or waiting for its test. It needs {needs}.",
+      "SEVERAL_LOTS": "{name}: several lots are here. Say from which one to take {needs}.",
+      "SHADES": "{name}: no one shade has enough for {needs}.",
+      "IN_ROLLS": "{name}: it is in rolls with a tag, given roll by roll. It needs {needs}.",
+      "FOR_OTHERS": "{name}: what is here is reserved for other work. It needs {needs}.",
+      "BY_HAND": "{name}: choose what to give. It needs {needs}."
+    }
+  }
 }

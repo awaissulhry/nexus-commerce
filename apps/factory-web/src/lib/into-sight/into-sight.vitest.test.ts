@@ -2,6 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { FIRST_ROWS, wayTo } from './rows-in-sight'
+import { lineOf, saysTheSame, toneOf, wordsOf } from './said-above'
+import { seenOnly } from './seen-only'
 import { inSight } from './use-said-in-sight'
 
 const SRC = fileURLToPath(new URL('../..', import.meta.url))
@@ -52,5 +55,60 @@ describe('what a press opens in another part of the page', () => {
     expect(inSight({ top: 80, bottom: 100 }, seen)).toBe(false) // behind the head that stays
     expect(inSight({ top: 901, bottom: 930 }, seen)).toBe(false)
     expect(readFileSync(join(SRC, 'areas/planning/board/view/BoardView.tsx'), 'utf8')).toContain('useSaidInSight<HTMLSpanElement>(model.notice, model.noticeTurn)')
+  })
+})
+
+describe('what a page says at its top is also said at the foot', () => {
+  interface Fake { classes?: string; title?: string; desc?: string; button?: string; extra?: string }
+  /** A line as the design system draws it, inside a part that may hold more. */
+  const line = ({ classes = 'nds-banner info', title, desc, button = '' }: Fake): Element => {
+    const self = {
+      nodeType: 1, textContent: `${title ?? ''}${desc ?? ''}${button}`,
+      classList: { contains: (name: string) => classes.split(' ').includes(name) },
+      matches: (css: string) => css === '.nds-banner', closest: (css: string) => (css === '.nds-banner' ? self : null),
+      querySelector: (css: string) => (css.endsWith('title') ? (title ? { textContent: title } : null) : desc ? { textContent: desc } : null),
+    }
+    return self as unknown as Element
+  }
+  const around = (inner: Element, more = ''): Element =>
+    ({ nodeType: 1, textContent: `${more}${inner.textContent}`, matches: () => false, closest: () => null, querySelector: () => inner }) as unknown as Element
+  const added = (node: Element) => ({ type: 'childList', target: around(node), addedNodes: [node] }) as unknown as MutationRecord
+
+  it('a line that came alone, also in a box of its own; not the note of a tab that was opened', () => {
+    const said = line({ title: '1 rule switched on.' })
+    expect(lineOf(added(said))).toEqual([said])
+    expect(lineOf(added(around(said)))).toEqual([said])
+    expect(lineOf(added(around(said, 'Prices Terms Contacts ')))).toEqual([])
+  })
+  it('other words in the line that stands there already', () => {
+    const said = line({ title: 'Saved.' })
+    const words = { nodeType: 3, parentElement: said }
+    expect(lineOf({ type: 'characterData', target: words, addedNodes: [] } as unknown as MutationRecord)).toEqual([said])
+  })
+  it('its title, else what stands under it, never the words of its button; in its own colour', () => {
+    expect(wordsOf(line({ title: ' 1 rule\n switched on. ', desc: 'More', button: 'Dismiss' }))).toBe('1 rule switched on.')
+    expect(wordsOf(line({ desc: 'It did not go.', button: 'Dismiss' }))).toBe('It did not go.')
+    expect(toneOf(line({ classes: 'nds-banner danger' }))).toBe('danger')
+    expect(toneOf(line({ classes: 'nds-banner neutral' }))).toBe('info')
+  })
+  it('a line that counts is said once for a press; two answers are said both', () => {
+    expect(saysTheSame('Sent 5 s ago', 'Sent 16 s ago')).toBe(true)
+    expect(saysTheSame('Inviato 2 minuti fa', 'Inviato 3 minuti fa')).toBe(true)
+    expect(saysTheSame('Saving…', 'Saved.')).toBe(false)
+    expect(saysTheSame('2 of 5 sent', '5 of 5 sent')).toBe(false)
+  })
+  it('at the foot the words are for the eyes only, for the line is read aloud by itself; the same words are the same message', () => {
+    expect(seenOnly('Saved.').props).toMatchObject({ 'aria-hidden': true, children: 'Saved.' })
+    expect(seenOnly('Saved.')).toBe(seenOnly('Saved.'))
+  })
+  it('stands in the place of every shell; the bars of Scrap bring their rows into sight', () => {
+    expect(readFileSync(join(SRC, 'lib/undo/place.tsx'), 'utf8')).toContain('  useSaidAbove()\n')
+    expect(readFileSync(join(SRC, 'areas/production/scrap/view/ScrapView.tsx'), 'utf8')).toContain('onPicked()')
+  })
+  it('a chosen tile brings the first rows of its list into sight, no further than they need', () => {
+    expect(wayTo({ top: 1000, bottom: 3000 }, 900)).toBe(100 + FIRST_ROWS)
+    expect(wayTo({ top: 850, bottom: 960 }, 900)).toBe(60) // a short list: to its end
+    expect(wayTo({ top: 500, bottom: 3000 }, 900)).toBe(0)
+    for (const shell of ['shell/office/OfficeShell.tsx', 'portal/shell/PortalShell.tsx']) expect(readFileSync(join(SRC, shell), 'utf8')).toContain('  useRowsInSight()\n')
   })
 })

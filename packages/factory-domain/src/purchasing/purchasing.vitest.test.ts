@@ -89,7 +89,7 @@ describe('what a line may say', () => {
       'body/thicknessMaxMm',
       'body/areaTolerancePct',
     ])
-    expect(lineProblems(ok, { ...leather, status: 'ARCHIVED' })).toEqual([{ path: 'body/itemId', message: 'The material is archived: it is not bought any more.' }])
+    expect(lineProblems(ok, { ...leather, status: 'ARCHIVED' })).toEqual([{ path: 'body/itemId', message: 'The material is archived: it is not bought any more.', words: { en: 'The material is archived: it is not bought any more.', it: 'Il materiale è archiviato: non si compra più.' } }])
   })
 
   it('refuses the leather fields on another material', () => {

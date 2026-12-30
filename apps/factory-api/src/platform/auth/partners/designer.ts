@@ -4,7 +4,7 @@ import { designerState, designerWords, DESIGNER_WORDS, personRefusals, portalDes
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -53,7 +53,7 @@ import { lockParty, partyById, type PartnerParty } from './store'
 
 type Reader = FactoryClient | CommandTx
 
-const CUSTOMER_NOT_FOUND = 'Customer not found.'
+const CUSTOMER_NOT_FOUND = saidAlways('Customer not found.', 'Il cliente non si trova.')
 /** The most office people one pick list reads. */
 export const DESIGNER_PICK_MAX = 500
 
@@ -92,9 +92,9 @@ async function reachCustomer(request: FastifyRequest, partyId: string): Promise<
   return { context, actor, party, mayManage: mayChange(actor, party, 'partners.manage') }
 }
 
-const MANAGE_HELD = "Your role does not name this customer's factory designer at every company it works with."
+const MANAGE_HELD = saidAlways("Your role does not name this customer's factory designer at every company it works with.", 'Il tuo ruolo non può scegliere il designer di questo cliente per tutte le società con cui lavora.')
 
-const refusalIssues = (refusals: readonly DesignerRefusal[], path: string, customer: string): Issue[] => refusals.map((refusal) => ({ path, message: designerWords(refusal, customer).en }))
+const refusalIssues = (refusals: readonly DesignerRefusal[], path: string, customer: string): Issue[] => refusals.map((refusal) => ({ path, ...inWords(designerWords(refusal, customer).en, designerWords(refusal, customer).it) }))
 
 /** The slot as the office reads it. */
 async function slotAnswer(db: Reader, tenantId: string, party: PartnerParty, mayManage: boolean, now: Date) {
@@ -154,7 +154,7 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
   const { context, party, mayManage } = await reachCustomer(request, partyId)
   if (!mayManage) throw new ForbiddenError(MANAGE_HELD)
   if (!isCustomer(party)) {
-    const message = DESIGNER_WORDS.ONLY_CUSTOMERS.en
+    const message = said(DESIGNER_WORDS.ONLY_CUSTOMERS.en, DESIGNER_WORDS.ONLY_CUSTOMERS.it)
     throw new DomainError('conflict', message, [{ path: 'params/partyId', message }])
   }
   const shape = refusalIssues(slotRefusals(body), 'body/backupId', party.name)
@@ -166,7 +166,7 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
     if (body.version !== version) throw new StaleVersionError('PortalSettings', party.id, version, body.version)
     const designerMoved = body.designerId !== (before?.factoryDesignerId ?? null)
     const backupMoved = body.backupId !== (before?.factoryDesignerBackupId ?? null)
-    if (!designerMoved && !backupMoved) throw new InvalidStateError(DESIGNER_WORDS.NOTHING_CHANGES.en)
+    if (!designerMoved && !backupMoved) throw new InvalidStateError(DESIGNER_WORDS.NOTHING_CHANGES.en, DESIGNER_WORDS.NOTHING_CHANGES.it)
     // A person newly named in a slot is checked (one named already stays, even if made inactive or out of reach since).
     const scopes = await scopesOf(tx, party)
     const issues: Issue[] = []

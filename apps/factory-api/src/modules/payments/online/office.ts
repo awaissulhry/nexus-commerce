@@ -1,6 +1,6 @@
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import type { FastifyRequest } from 'fastify'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { formatExpiry } from '@nexus/factory-domain/email/compose'
@@ -46,7 +46,7 @@ async function contactOf(caller: CommandCaller, { companyId, partyId }: { readon
     const select = { id: true, name: true, email: true, status: true, partyId: true } as const
     if (contactId !== undefined) {
       const named = await client.partyContact.findUnique({ where: { id: contactId }, select })
-      if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new ValidationError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.", [{ path: 'body/contactId', message: 'Not an active contact with an address.' }])
+      if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new ValidationError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.", [{ path: 'body/contactId', ...inWords('Not an active contact with an address.', 'Non è un contatto attivo con un indirizzo.') }], 'Questo cliente non ha un contatto attivo con questa e-mail: scegline un altro, oppure aggiungi l’indirizzo al contatto.')
       await assertReadPrices(client, { companyId, partyId }, [named.email])
       return { email: named.email.trim().toLowerCase(), name: named.name }
     }
@@ -54,7 +54,7 @@ async function contactOf(caller: CommandCaller, { companyId, partyId }: { readon
       const [found] = await whoMayReadPrices(client, { companyId, partyId }, await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))
       if (found?.email) return { email: found.email.trim().toLowerCase(), name: found.name }
     }
-    throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the payment page.')
+    throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the payment page.', 'Il cliente non ha un contatto attivo per fatture o ordini con un’e-mail: aggiungine uno (Clienti › Contatti), oppure scegli un contatto, poi manda la pagina di pagamento.')
   })
 }
 
@@ -64,7 +64,7 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
   assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, facts ? { companyId: facts.companyId, partyId: facts.partyId } : null, 'Invoice')
   const invoice = facts!
   if (invoice.refusal === 'NOT_PAYABLE') throw new InvalidStateError(START_REFUSALS.NOT_PAYABLE)
-  if (invoice.refusal === 'NOT_OPEN') throw new InvalidStateError('Nothing is open on this invoice: there is no payment page to send.')
+  if (invoice.refusal === 'NOT_OPEN') throw new InvalidStateError('Nothing is open on this invoice: there is no payment page to send.', 'Su questa fattura non c’è niente da pagare: non serve una pagina di pagamento.')
   const contact = await contactOf(request, invoice, body.contactId)
   const party = await request.withClient((db) => db.party.findUnique({ where: { id: invoice.partyId }, select: { language: true } }))
   const locale = party?.language === 'en' ? 'en' : 'it'
@@ -78,7 +78,7 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
     const { tx, now } = tools
     await assertNoPayByLink(tx, { recordType: 'Invoice', recordId: invoiceId })
     const again = await targetFacts(tx, 'INVOICE', invoiceId)
-    if (!again || again.open <= 0) throw new InvalidStateError('Nothing is open on this invoice: there is no payment page to send.')
+    if (!again || again.open <= 0) throw new InvalidStateError('Nothing is open on this invoice: there is no payment page to send.', 'Su questa fattura non c’è niente da pagare: non serve una pagina di pagamento.')
     const older = await tx.oneOffLink.findMany({ where: { recordType: 'Invoice', recordId: invoiceId, purpose: 'PAYMENT', email: contact.email }, select: { id: true, revokedAt: true, expiresAt: true, uses: true, maxUses: true } })
     const revokedLinkIds: string[] = []
     for (const link of older.filter((entry) => linkState(entry, now) === 'LIVE')) {
@@ -106,12 +106,12 @@ export async function sendPayLink(email: EmailRuntime, request: FastifyRequest, 
 
 export async function officeIntents(request: FastifyRequest, query: { readonly invoiceId?: string | undefined; readonly depositRequestId?: string | undefined }) {
   const context = officeContextOf(request)
-  if ((query.invoiceId === undefined) === (query.depositRequestId === undefined)) throw new ValidationError('Name one invoice or one deposit request.', [{ path: 'query', message: 'invoiceId or depositRequestId.' }])
+  if ((query.invoiceId === undefined) === (query.depositRequestId === undefined)) throw new ValidationError('Name one invoice or one deposit request.', [{ path: 'query', ...inWords('invoiceId or depositRequestId.', 'Una fattura, oppure una richiesta di acconto.') }], 'Serve una fattura, oppure una richiesta di acconto.')
   const target = query.invoiceId ? ('INVOICE' as const) : ('DEPOSIT_REQUEST' as const)
   const targetId = (query.invoiceId ?? query.depositRequestId)!
   return request.withClient(async (db) => {
     const facts = await targetFacts(db, target, targetId)
-    if (!facts) throw new NotFoundError(target === 'INVOICE' ? 'Invoice not found.' : 'Deposit request not found.')
+    if (!facts) throw new NotFoundError(target === 'INVOICE' ? 'Invoice not found.' : 'Deposit request not found.', target === 'INVOICE' ? 'La fattura non si trova.' : 'La richiesta di acconto non si trova.')
     assertMay(context, PAYMENTS_VIEW, PAYMENTS_VIEW, { companyId: facts.companyId, partyId: facts.partyId }, target === 'INVOICE' ? 'Invoice' : 'Deposit request')
     const rows = await db.paymentIntent.findMany({ where: target === 'INVOICE' ? { invoiceId: targetId } : { depositRequestId: targetId }, select: INTENT_COLUMNS, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 200 })
     return { intents: rows.map(officeIntentView) }

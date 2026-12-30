@@ -89,12 +89,12 @@ async function receiptCostOf(tx: CommandTx, move: Asked): Promise<Known | null> 
 }
 
 async function priceOfDelivery(tx: CommandTx, receiptLineId: string, itemId: string): Promise<Known | null> {
-  const line = await tx.goodsReceiptLine.findUnique({ where: { id: receiptLineId }, select: { purchaseOrderLineId: true } })
+  const line = await tx.goodsReceiptLine.findUnique({ where: { id: receiptLineId }, select: { purchaseOrderLineId: true, hideCount: true, baseQuantity: true } })
   if (!line?.purchaseOrderLineId) return null
-  const orderLine = await tx.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true, purchaseOrder: { select: { revision: true, status: true, currency: true } } } })
+  const orderLine = await tx.purchaseOrderLine.findUnique({ where: { id: line.purchaseOrderLineId }, select: { uom: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true, purchaseOrder: { select: { revision: true, status: true, currency: true } } } })
   // "Price as agreed" (0) is no price, and one that can still be taken back is none yet: the goods wait. A present is worth 0.
   if (!orderLine || !priceStands(orderLine)) return null
   const item = await tx.item.findUnique({ where: { id: itemId }, select: { currency: true } })
-  const worth = item ? worthPerBaseOf(orderLine, orderLine.purchaseOrder.currency, item.currency) : null
+  const worth = item ? worthPerBaseOf(orderLine, orderLine.purchaseOrder.currency, item.currency, line) : null
   return worth === null ? null : { method: 'PURCHASE_PRICE', unitCost: worth }
 }

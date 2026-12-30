@@ -1,5 +1,5 @@
 import { editRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
-import { ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { SetStyleMarketsBody, StyleMarketsView } from '@nexus/factory-domain/product/markets/contracts'
 import { fitsStyle, marketChanges, marketCodesProblems, normaliseCode, orderedCodes } from '@nexus/factory-domain/product/markets/rules'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
@@ -51,7 +51,7 @@ async function viewOf(db: Reader, styleId: string, mayChange: boolean): Promise<
       offered: row.status === 'ACTIVE' && fitsStyle(row, style.companyId),
     }))
   let refusal: StyleMarketsView['refusal'] = null
-  if (style.status === 'ARCHIVED') refusal = { code: 'STYLE_ARCHIVED', message: `Style ${style.code} is archived: reactivate it before changing where it is sold.` }
+  if (style.status === 'ARCHIVED') refusal = { code: 'STYLE_ARCHIVED', ...inWords(`Style ${style.code} is archived: reactivate it before changing where it is sold.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi cambia dove si vende.`) }
   else {
     const rule = await editRuleOf(db, styleId)
     refusal = editRefusal(rule.rule, 'DETAILS', rule.facts)
@@ -86,7 +86,7 @@ function marketRefusal(error: unknown): never {
   const original = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if (original?.originalCode === '23514' && typeof original.originalMessage === 'string' && original.originalMessage.startsWith('product: style ') && original.originalMessage.includes(' market')) {
     const words = original.originalMessage.slice('product: '.length)
-    throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}: read the markets again and pick again.`)
+    throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}: read the markets again and pick again.`, 'Nel frattempo i mercati sono cambiati: rileggili e scegli di nuovo.')
   }
   throw error
 }
@@ -106,10 +106,10 @@ export async function setStyleMarkets(caller: CommandCaller, styleId: string, bo
     async (tools) => {
       const { tx } = tools
       const row = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, companyId: true, status: true, marketCodes: true } })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Style ${row.code} is archived: reactivate it before changing where it is sold.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Style ${row.code} is archived: reactivate it before changing where it is sold.`, `Il modello ${row.code} è archiviato: prima riattivalo, poi cambia dove si vende.`)
       const rows = await marketRows(tx)
       const problems = marketCodesProblems({ codes, before: row.marketCodes, markets: new Map(rows.map((market) => [market.code, choiceOf(market)])), styleCompanyId: row.companyId })
-      if (problems.length > 0) throw new ValidationError('The markets are not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+      if (problems.length > 0) throw new ValidationError('The markets are not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) })), 'I mercati così non vanno bene.')
       const next = orderedCodes(codes, rows)
       const { added, removed } = marketChanges(row.marketCodes, next)
       const moved = added.length > 0 || removed.length > 0 || next.join('|') !== row.marketCodes.join('|')

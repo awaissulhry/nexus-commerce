@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SAFETY_STATES } from '@nexus/factory-domain/production/calls/usual'
 import type { ApiClient } from '../../../lib/api/client'
 import { departmentsAnswerSchema } from '../../../lib/department/use-departments'
+import { address } from '../shared/api'
 import { siteEmergencySchema } from '../shared/emergency/emergency'
 
 /**
@@ -42,6 +43,7 @@ const setupSchema = z.object({
   places: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), places: z.number(), missing: z.array(z.object({ kind: z.string(), name: z.string() })), may: z.boolean() })) }).nullable(),
   morningRun: z.object({ usual: z.string(), sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), at: z.string().nullable(), may: z.boolean() })) }).nullable(),
   helpCalls: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), calls: z.number(), safety: z.enum(SAFETY_STATES), missing: z.array(namedCall), may: z.boolean() })) }).nullable(),
+  addresses: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), written: z.boolean(), usual: address.nullable(), may: z.boolean() })) }).nullable(),
   shiftEnds: z.object({ sites: z.array(z.object({ siteId: z.string(), companyId: z.string(), name: z.string(), ends: z.array(z.string()), usual: z.array(z.string()), may: z.boolean() })) }).nullable(),
   emergency: z.object({ sites: z.array(siteEmergencySchema.extend({ companyId: z.string(), name: z.string(), may: z.boolean() })) }).nullable(),
   machines: z.object({ may: z.boolean(), types: z.number(), missing: z.number() }).nullable(),
@@ -81,6 +83,7 @@ export const readSetup = (api: ApiClient): Promise<SetupAnswer> => api.get('/adm
 export interface FillBody {
   numbers?: { companyId: string; starts: { kind: string; startValue: number }[] }[]
   sizes?: boolean
+  addresses?: string[]
   departments?: number[]
   workCentres?: boolean
   stations?: boolean
@@ -94,7 +97,7 @@ export interface FillBody {
 }
 
 const fillAnswer = z.object({
-  made: z.object({ numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), stations: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), shiftEnds: z.number(), helpCalls: z.number(), machines: z.number(), cartons: z.number() }),
+  made: z.object({ addresses: z.number(), numbers: z.number(), sizes: z.number(), departments: z.number(), workCentres: z.number(), stations: z.number(), baskets: z.number(), places: z.number(), morningRun: z.number(), shiftEnds: z.number(), helpCalls: z.number(), machines: z.number(), cartons: z.number() }),
   helpCalls: z.array(z.object({ siteId: z.string(), name: z.string(), added: z.array(namedCall), safetyOn: z.boolean() })),
   left: z.array(z.string()),
 })

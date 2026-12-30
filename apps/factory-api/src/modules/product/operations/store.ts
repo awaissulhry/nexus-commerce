@@ -65,16 +65,16 @@ export function fieldsOf(row: OperationRowData): OperationFields {
 
 export function assertMayWrite(context: RequestContext, companyId: string | null): void {
   if (!mayWrite(actorOf(context), PRODUCT_OPERATIONS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'An operation for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'An operation for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un’operazione di tutte le società la cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** The operation as the caller may see it; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readOperation(caller: CommandCaller, operationId: string): Promise<OperationRowData> {
   const context = contextOf(caller)
-  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.')
+  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   const row = await caller.withClient((client) => client.operation.findUnique({ where: { id: operationId }, select: OPERATION_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.')
+  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   return row
 }
 

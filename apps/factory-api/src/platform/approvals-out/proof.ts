@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { namedFor, wordsSaidFor } from '../portal/product-name'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
@@ -47,9 +48,9 @@ export const PROOF_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>({
     const label = { it: `${line.order.number} · riga ${line.seq}`, en: `${line.order.number} · line ${line.seq}` }
     const held =
       line.kind !== 'MADE_TO_MEASURE'
-        ? `Line ${line.seq} of ${line.order.number} is not made to measure: a design proof is asked on a made-to-measure line.`
+        ? said(`Line ${line.seq} of ${line.order.number} is not made to measure: a design proof is asked on a made-to-measure line.`, `La riga ${line.seq} di ${line.order.number} non è su misura: il sì alla grafica si chiede su una riga su misura.`)
         : line.order.status === 'CLOSED' || line.order.status === 'CANCELLED'
-          ? `${line.order.number} is ${line.order.status.toLowerCase()}.`
+          ? said(`${line.order.number} is ${line.order.status.toLowerCase()}.`, `${line.order.number} è già chiuso o annullato.`)
           : null
     return { companyId: line.companyId, siteId: null, partyId: line.partyId, label, held, thread: { type: 'SalesOrder', id: line.orderId } }
   },

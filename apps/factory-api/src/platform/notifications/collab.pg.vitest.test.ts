@@ -172,6 +172,47 @@ describe('"All read" and its Undo', () => {
   })
 })
 
+describe('a mention that was read where it stands', () => {
+  const open = async () => ((await notifications('reader')).items as Json[]).flatMap((item) => (item.group.ids.length > 0 ? item.group.ids : [item.id]))
+  const asks = async () => ((await ok('reader', 'GET', '/home/today?include=MENTIONS&category=MENTION')).items as Json[]).map((item) => item.anchor)
+
+  it('stands on Today with its message, and is done everywhere once it stood on the screen; one that nobody saw still waits, however far the mark went', async () => {
+    mark = new Date()
+    const first = (await note('sales', 'Is the address right?', ['reader'])).message.id as string
+    const second = (await note('sales', 'And the bank?', ['reader'])).message.id as string
+    expect(await fanOutSince(['thread.user_mentioned'])).toBe(2)
+    expect(await open()).toHaveLength(2)
+    expect((await asks()).sort()).toEqual([`message:${first}`, `message:${second}`].sort())
+    // Somebody else reads the same chat: the reader's own mentions wait on.
+    await ok('sales', 'POST', `/threads/Company/${companyOne}/read`, {})
+    expect(await open()).toHaveLength(2)
+    await ok('sales', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first, second] })
+    expect(await open()).toHaveLength(2)
+    // The mark alone says nothing of a message above the screen: the reader went straight to the newest.
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { messageId: second, onScreen: [second] })
+    expect(await asks()).toEqual([`message:${first}`])
+    // Put off by the person: it comes back when they said, whatever they look at meanwhile.
+    const [waiting] = await open()
+    await ok('reader', 'POST', '/notifications/snooze', { ids: [waiting], until: new Date(Date.now() + 3_600_000).toISOString() })
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first] })
+    expect(((await notifications('reader', '?state=SNOOZED')).items as Json[]).map((item) => item.id)).toEqual([waiting])
+    await admin(`UPDATE "Notification" SET "snoozedAt" = NULL, "snoozedUntil" = NULL WHERE id = $1`, [waiting])
+    // Seen at last, though the mark stands further on.
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { onScreen: [first] })
+    expect(await open()).toEqual([])
+    expect(await asks()).toEqual([])
+    expect(await ok('reader', 'GET', '/notifications/counts')).toMatchObject({ unread: 0 })
+  })
+
+  it('makes no notice at all when the chat stood open and it was read before the worker came', async () => {
+    mark = new Date()
+    const { message } = await note('sales', 'Are you there?', ['reader'])
+    await ok('reader', 'POST', `/threads/Company/${companyOne}/read`, { messageId: message.id })
+    expect(await fanOutSince(['thread.user_mentioned'])).toBe(0)
+    expect(await open()).toEqual([])
+  })
+})
+
 describe('followers of a record (COL-011) and quiet defaults (PLT-142)', () => {
   it('follow, mute, unfollow; news of a note reaches the followers who did not mute it, never its author', async () => {
     const followed = await ok('owner', 'PUT', `/threads/Company/${companyOne}/followers/me`, { following: true })

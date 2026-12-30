@@ -38,6 +38,7 @@ import { useFlowWords } from '../flow-words'
 import { MAKE_STATUSES } from '../line-moves'
 import { autoReasonOf, goodsLines } from '../lines-draft'
 import { NO_LINES_READS } from '../lines-tab-model'
+import { ownDayOf } from '../promise-days'
 import { cellFactsOf, checksOf, closesShort, coloursOf, heldOfOffice, isLineText, leatherOfNew, LINE_TEXTS, keptPricesOf, lineOf, missingOfNew, moneyNowOf, officeLinesIn, officePricesOf, officeRefusalOf, officeSameOf, piecesNowOf, priceSourceOf, sayOf, sizesOfStyle, stylesWithColours, takeOutWayOf, toMakeOf } from '../lines/office-model'
 import { priceCheckOf } from '../money/price'
 import { readOf } from '../overview/model'
@@ -161,7 +162,10 @@ function Lines({ order, model, actions }: { readonly order: Order; readonly mode
   const cellSubOf = (row: TypedLine, cell: 'pieces' | 'note'): string | null => {
     if (cell === 'note') return writes && notesOf(row).floor !== '' ? t('lines.notes.alsoFloor') : null
     const toMake = toMakeOf(order, row)
-    return toMake === null ? null : t('lines.short.toMake', { count: toMake })
+    const line = lineOf(order, row)
+    // A line that comes on another day than the order says its day, under its pieces.
+    const own = line && !line.takenOut ? ownDayOf(order, line) : null
+    return [toMake === null ? null : t('lines.short.toMake', { count: toMake }), own ? t('lines.ownDay', { day: formatDate(dayInstant(own), { locale }) }) : null].filter(Boolean).join(' · ') || null
   }
 
   // ---- the doors of the grid ---------------------------------------------------------------------------------------------------------------

@@ -44,7 +44,7 @@ describe('a new piece or a change (planPiece)', () => {
   it('keeps sizes in the range order and refuses one outside it', () => {
     const plan = planPiece(null, { name: 'Sleeve', sizes: ['54', '52'] }, world(), 20)
     expect(plan.ok && plan.piece.sizes).toEqual(['52', '54'])
-    expect(planPiece(null, { name: 'Sleeve', sizes: ['48'] }, world(), 20)).toEqual({ ok: false, issues: [{ path: 'sizes', message: "Not in the style's range: 48." }] })
+    expect(planPiece(null, { name: 'Sleeve', sizes: ['48'] }, world(), 20)).toEqual({ ok: false, issues: [{ path: 'sizes', message: "Not in the style's range: 48.", words: { en: "Not in the style's range: 48.", it: 'Non sono tra le taglie del modello: 48.' } }] })
     expect(planPiece(null, { name: 'Sleeve', sizes: ['52', '52'] }, world(), 20)).toMatchObject({ ok: false, issues: [{ path: 'sizes', message: 'Each size once.' }] })
   })
 

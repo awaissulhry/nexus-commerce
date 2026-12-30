@@ -21,7 +21,7 @@ const SHOWN = 200
 export async function listStopped(caller: CommandCaller, query: { readonly siteId?: string | undefined }) {
   const context = officeOf(caller)
   const sees = { quality: holdsAnywhere(context, QUALITY_HOLDS_VIEW), plain: holdsAnywhere(context, WORKORDERS_VIEW) }
-  if (!sees.quality && !sees.plain) throw new ForbiddenError('Your role does not see what is on hold.')
+  if (!sees.quality && !sees.plain) throw new ForbiddenError('Your role does not see what is on hold.', 'Il tuo ruolo non vede che cosa è bloccato.')
   const quality = sees.quality ? await listHolds(caller, { status: 'ACTIVE', ...(query.siteId ? { siteId: query.siteId } : {}) } as Parameters<typeof listHolds>[1]) : { holds: [], truncated: false }
   const problems = new Map<string, { id: string; number: string }>()
   const { plain, more } = await caller.withClient(async (client) => {

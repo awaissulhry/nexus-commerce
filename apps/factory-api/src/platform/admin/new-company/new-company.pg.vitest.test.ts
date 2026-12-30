@@ -194,7 +194,7 @@ describe('the Administrator, who does not keep the numbers', () => {
   it('makes a company without them and is told; the Owner’s “Fill in” makes the rest', async () => {
     away = await ok('admin', 'POST', '/org/new-company', { ...NEW, name: 'Seed Warehouse Works', kind: 'WAREHOUSE', city: 'Lahore' }, 201)
     expect(away).toMatchObject({ company: { code: 'SWW' }, made: { numbers: 0, places: 0, workCentres: 0, departments: 0, looks: 1 }, left: ['numbers', 'places'] })
-    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: false, numbers: { missing: START_KINDS.length, may: false } })
+    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true, lawNumbers: 'MISSING', numbers: { missing: START_KINDS.length, may: false } })
     // Who can finish it is named, by their live roles: who keeps numbers at this company, never one of another company or one who left.
     const role = newId()
     await admin(`INSERT INTO "Role" (id, "tenantId", key, name, permissions, "requireMfa") VALUES ($1, $2, 'number-keeper', 'Number keeper (test)', $3, false)`, [role, T, ['numbering.manage', 'companies.view']])
@@ -213,7 +213,15 @@ describe('the Administrator, who does not keep the numbers', () => {
     expect(await whoOf('owner')).toEqual({ numbers: [], places: [], looks: [], bank: [], notices: [], basis: [] })
     expect((await whoOf('reader')).numbers).toEqual([])
     await ok('owner', 'POST', '/admin/setup/fill', { numbers: [{ companyId: away.company.id, starts: [{ kind: 'INVOICE', startValue: 1 }, { kind: 'DDT', startValue: 1 }] }] })
-    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true })
+    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true, lawNumbers: 'THERE' })
+    // Orders whose series a person closed get no number: that company takes none.
+    await admin(`UPDATE "NumberSeries" SET status = 'CLOSED' WHERE "companyId" = $1 AND kind = 'SALES_ORDER'`, [away.company.id])
+    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: false, lawNumbers: 'THERE' })
+    await admin(`UPDATE "NumberSeries" SET status = 'ACTIVE' WHERE "companyId" = $1 AND kind = 'SALES_ORDER'`, [away.company.id])
+    // The delivery notes closed by a person: "Fill in" makes only what never was, so it is no way out and is not offered.
+    await admin(`UPDATE "NumberSeries" SET status = 'CLOSED' WHERE "companyId" = $1 AND kind = 'DDT'`, [away.company.id])
+    expect(await ok('admin', 'GET', `/org/companies/${away.company.id}/start`)).toMatchObject({ takesOrders: true, lawNumbers: 'CLOSED' })
+    await admin(`UPDATE "NumberSeries" SET status = 'ACTIVE' WHERE "companyId" = $1 AND kind = 'DDT'`, [away.company.id])
   })
 })
 

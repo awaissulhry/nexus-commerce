@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { followTop, type Stands } from './windows'
+import { followTop, topWindow, type Stands } from './windows'
 
 /**
  * Where an Undo stands: in the open window on top, above its buttons, else at the foot of the page. A few plain objects stand for the page (the
@@ -40,6 +40,9 @@ class El {
   focus() {
     this.ownerDocument.activeElement = this
   }
+  matches(selector: string): boolean {
+    return selector.split(', ').some((name) => this.classList.contains(name.slice(1)))
+  }
 }
 
 class Page {
@@ -53,10 +56,10 @@ class Page {
     for (const look of [...this.looks]) look()
   }
   /** A window opens on top, with its body and (mostly) its buttons. */
-  open(buttons = true): El {
+  open(buttons = true, name = ''): El {
     const backdrop = this.body.insertBefore(new El(this), null)
     const window = backdrop.insertBefore(new El(this), null)
-    window.className = 'nds-modal md'
+    window.className = `nds-modal md ${name}`.trim()
     for (const part of ['nds-modal-h', 'nds-modal-b', ...(buttons ? ['nds-modal-f'] : [])]) window.insertBefore(new El(this), null).className = part
     this.onTop()
     return window
@@ -106,6 +109,18 @@ describe('an Undo stands where it can be pressed', () => {
     const now = () => places.at(-1)!
     return { places, end, now, slot: () => now().slot as unknown as El | null }
   }
+
+  it.each(['fw-hurt-screen', 'fw-hurt-coming'])('%s takes no message in: it waits at the foot, under it, and comes back to the window below when it closes. It is a window all the same: a notice that waits for one waits', (name) => {
+    const below = page.open()
+    const undo = say(1)
+    expect(messages(below)).toEqual(['1'])
+    const hurt = page.open(true, name)
+    expect([undo.slot(), parts(hurt).includes('fw-undo-window')]).toEqual([null, false])
+    // ./done-at-foot.ts asks this before it draws over the page.
+    expect(topWindow(page as unknown as ParentNode)).toBe(hurt)
+    page.close(hurt)
+    expect(messages(below)).toEqual(['1'])
+  })
 
   it('no window: at the foot of the page, and nothing is put anywhere', () => {
     const bar = say(1)

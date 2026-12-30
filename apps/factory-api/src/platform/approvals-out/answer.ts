@@ -5,7 +5,7 @@ import { APPROVAL_KINDS, KIND_RULES, ORDER_REQUEST_RECORD, type ApprovalDecision
 import { PORTAL_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answeredLate, answerHeld, answerProblems, answerWords, markupDraftProblems, markupShapesOf, typedNameOf, type MarkupDraft } from '@nexus/factory-domain/approvals-out/rules'
 import { PORTAL_APPROVE } from '@nexus/factory-domain/auth/partners/permissions'
-import { ConflictError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -14,6 +14,7 @@ import { userAgentOf } from '@nexus/factory-domain/links/evidence'
 import { PORTAL_SALES_ORDERS_VIEW } from '@nexus/factory-domain/sales/portal-orders/permissions'
 import { COMMAND_SETTINGS, idempotencyKeyFrom, runCommand, type CommandCaller, type CommandTools } from '../../core/command'
 import { actorOf, requireContext } from '../../core/context'
+import { saidTo } from '../../core/said-to'
 import type { Clock } from '../../core/time'
 import { portalSessionOf } from '../auth/portal/authenticator'
 import { officeAuthOf } from '../auth/sessions/office-auth'
@@ -170,13 +171,13 @@ export async function prepare(ground: AnswerGround, who: Answerer, requestId: st
       ? await system.withClient((client) => client.storedFile.findUnique({ where: { id: body.markup!.fileId }, select: { id: true, companyId: true, recordType: true, recordId: true, contentType: true, status: true, supersededAt: true, visibility: true } }))
       : null
     // owr-buildc-ns9f: only a file the party reads on the page (shared with it), never an office-only one of the request.
-    if (!file || file.recordType !== RECORD || file.recordId !== row.id || file.status !== 'AVAILABLE' || file.supersededAt !== null || !sharedWithParty(file.visibility)) problems.push({ path: 'body/markup/fileId', message: 'Mark one of the photos or files of this request.' })
+    if (!file || file.recordType !== RECORD || file.recordId !== row.id || file.status !== 'AVAILABLE' || file.supersededAt !== null || !sharedWithParty(file.visibility)) problems.push({ path: 'body/markup/fileId', ...inWords('Mark one of the photos or files of this request.', 'Segnate una delle foto o dei file di questa richiesta.') })
     else {
       problems.push(...markupDraftProblems(body.markup, markupTargetOf(file.contentType)))
       markupFile = file
     }
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The answer is not complete.', problems, problems.length === 1 ? undefined : 'La risposta non è completa.')
   const files = (await system.withClient((client) => filesOf(client, row.id))).map((file) => file.id)
   if (body.files !== undefined && !sameFiles(body.files, files)) {
     // A page never shows a file that may not reach them: it is not asked for either.
@@ -223,7 +224,7 @@ async function answerInCommand(tools: CommandTools, ground: AnswerGround, who: A
       updatedAt: tools.now,
     },
   })
-  if (count !== 1) throw new InvalidStateError('This request is answered already.')
+  if (count !== 1) throw new InvalidStateError('This request is answered already.', 'Questa richiesta ha già una risposta.')
   const answered = { ...refOf(current), status: body.decision, answer: words, typedName, answeredAt }
   const adapter = adapterOf(kind, row.recordType)
   if (adapter?.onAnswered) await adapter.onAnswered(tools, answered)
@@ -568,6 +569,8 @@ async function portalRow(request: FastifyRequest, requestId: string): Promise<Pa
   return row
 }
 
+const READS_ONLY = { en: 'Your access lets you read this request, not answer it: ask your admin for the right to approve.', it: 'Il vostro accesso vi permette di leggere questa richiesta, non di rispondere: chiedete al vostro amministratore il permesso di approvare.' } as const
+
 /** GET /portal/approvals/:requestId. */
 export async function portalApproval(app: FastifyInstance, request: FastifyRequest, requestId: string) {
   const who = portalWho(request)
@@ -589,7 +592,7 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
       ...page.may,
       answer: page.may.answer && mine,
       withChanges: page.may.withChanges && mine,
-      held: page.may.held ?? (!mayApprove ? 'Your access lets you read this request, not answer it: ask your admin for the right to approve.' : (named?.held ?? answerer ?? (held ? HOLD_REFUSALS.WAITS_ALREADY[who.locale] : null))),
+      held: page.may.held ?? (!mayApprove ? READS_ONLY[who.locale] : (named?.held ?? answerer ?? (held ? HOLD_REFUSALS.WAITS_ALREADY[who.locale] : null))),
     },
   }
 }
@@ -598,8 +601,8 @@ export async function portalApproval(app: FastifyInstance, request: FastifyReque
 export async function answerInPortal(app: FastifyInstance, request: FastifyRequest, requestId: string, body: AnswerBody) {
   const who = portalWho(request)
   const row = await portalRow(request, requestId)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.')
-  if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError('Your access lets you read this request, not answer it: ask your admin for the right to approve.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
+  if (!can(actorOf(requireContext(request)), PORTAL_APPROVE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(READS_ONLY.en, READS_ONLY.it)
   return answer(app, request, who, requestId, body, (work) => commandOn(app, request, { name: 'approvalsOut.answer', idempotencyKey: idempotencyKeyFrom(request), input: { requestId, ...body } }, work))
 }
 
@@ -651,11 +654,11 @@ export async function answerManyInPortal(
   idempotencyKey: string | undefined,
 ): Promise<{ readonly rows: readonly AnsweredRow[]; readonly notFound: number; readonly locale: ApprovalLocale }> {
   const who = portalWho(request)
-  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.')
+  if (who.preview) throw new ForbiddenError('A preview reads the portal; it never answers for the partner.', 'Questa è solo un’anteprima del portale: non risponde per il cliente o il fornitore.')
   const actor = actorOf(requireContext(request))
   // Every request answered here is of the portal's company and the session's party (checked per row below): one check for all.
   const userId = who.userId
-  if (!userId || !can(actor, PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })) throw new ForbiddenError('Your access lets you read these requests, not answer them: ask your admin for the right to approve.')
+  if (!userId || !can(actor, PORTAL_APPROVE, { companyId: who.companyId, partyId: who.partyId })) throw new ForbiddenError('Your access lets you read these requests, not answer them: ask your admin for the right to approve.', 'Il vostro accesso vi permette di leggere queste richieste, non di rispondere: chiedete al vostro amministratore il permesso di approvare.')
   const rows: AnsweredRow[] = []
   let notFound = 0
   for (const item of input.items) {
@@ -683,7 +686,7 @@ export async function answerManyInPortal(
       } catch (error) {
         if (!isDomainError(error)) throw error
         const now = await request.withClient((client) => readPartner(client, row.id))
-        rows.push({ ...base, done: false, replayed: false, status: (now?.status ?? row.status) as ApprovalStatus, refusal: { code: error.code, message: error.message } })
+        rows.push({ ...base, done: false, replayed: false, status: (now?.status ?? row.status) as ApprovalStatus, refusal: { code: error.code, message: saidTo(error, who.locale) } })
         continue
       }
     }

@@ -4,7 +4,7 @@ import type { MaterialWhereUsedView, WhereUsedQuery, WhereUsedRow } from '@nexus
 import { CURRENT_REVISION_STATES, WHERE_USED_LIMIT, whereUsedOrder, type ApprovalReach } from '@nexus/factory-domain/product/materials-depth/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import { OPEN_STATES, WHERE_USED_PERMISSION } from '@nexus/factory-domain/product/where-used/rules'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { contextOf, readMaterial } from '../materials/store'
@@ -120,7 +120,7 @@ export async function materialWhereUsed(caller: CommandCaller, materialId: strin
     const colours = await db.itemColour.findMany({ where: { itemId: materialId }, select: { id: true, code: true, name: true, status: true }, orderBy: [{ code: 'asc' }] })
     const itemColourId = query.itemColourId ?? null
     if (itemColourId !== null && !colours.some((colour) => colour.id === itemColourId)) {
-      throw new ValidationError('Not a colour of this material.', [{ path: 'querystring/itemColourId', message: `Pick one of ${material.code}'s colours.` }])
+      throw new ValidationError('Not a colour of this material.', [{ path: 'querystring/itemColourId', ...inWords(`Pick one of ${material.code}'s colours.`, `Scegli uno dei colori di ${material.code}.`) }], 'Questo colore non è di questo materiale.')
     }
     const stylesAllowed = holds(actor, PRODUCT_STYLES_VIEW)
     const uses = await usesOf(db, materialId)

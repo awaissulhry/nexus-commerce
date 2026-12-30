@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../../lib/api/readers-own'
 import { z } from 'zod'
 import { CERTIFICATE_STATUSES } from '@nexus/factory-domain/compliance/certificates/rules'
 import { CERTIFICATE_KINDS } from '@nexus/factory-domain/compliance/certificates-depth/bodies'
@@ -71,7 +72,7 @@ export const depthSchema = z.object({
     properties: z.array(z.object({ key: z.string(), values: z.array(z.string()), required: z.boolean(), zone: z.boolean() })),
     values: z.record(z.string(), z.string()).nullable(),
     marking: z.string().nullable(),
-    problems: z.array(z.object({ path: z.string(), message: z.string() })),
+    problems: z.array(z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)),
   }),
   ownBrand: z.object({
     brandHeld: z.boolean(),

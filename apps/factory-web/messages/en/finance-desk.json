@@ -151,7 +151,8 @@
     "wordsFix": "Change the words…",
     "words": "Add words…",
     "wrong": "Something is wrong with it?",
-    "writtenOff": "Written off: nobody asks it"
+    "writtenOff": "Written off: nobody asks it",
+    "ownPaper": "The tax office gets this document as a file. The supplier never sees it."
   },
   "go": {
     "credit": "Make it and send",
@@ -179,7 +180,8 @@
     "unsent": "Has its number, the mail did not go · {count}",
     "notSent": "Not at the tax office yet · {count}",
     "vat": "The VAT of a deposit is not clear · {count}",
-    "deposit": "Deposit paid, its invoice waits · {count}"
+    "deposit": "Deposit paid, its invoice waits · {count}",
+    "free": "Paid too much on a deposit · {count}"
   },
   "held": {
     "answer": "Your role does not book payments. Ask Finance.",
@@ -242,7 +244,8 @@
       "NO_PAPER": "Not sent: the PDF is not made yet.",
       "NO_PRICES": "Not sent: this person’s login shows no prices.",
       "NO_RIGHT": "Your role does not send mails.",
-      "REFUSED": "Not sent: the mail was not taken."
+      "REFUSED": "Not sent: the mail was not taken.",
+      "OUR_OWN": "It is our own document about this supplier’s bill: it goes to the tax office, never to them."
     },
     "withPdf": "with the PDF"
   },
@@ -459,5 +462,25 @@
     "notMade": "nobody has made its invoice yet",
     "closed": "the month is closed",
     "order": "Open the order’s money"
+  },
+  "free": {
+    "line": "Paid, and no invoice needs it",
+    "why": "{amount} lie on the deposit of this order, and no invoice needs them any more: all its goods are invoiced and paid.",
+    "whyPlain": "Money lies on the deposit of this order, and no invoice needs it any more: all its goods are invoiced and paid.",
+    "after": "Free this money, and you can give it back or put it on another bill of the same customer. You find it in Payments.",
+    "noBack": "It does not go back onto this deposit. The customer is not asked for it again, and gets no message.",
+    "ask": "Somebody who records payments can free it.",
+    "go": "Free this money",
+    "done": "The money of {customer} is free. Give it back or put it on another bill: it is in Payments.",
+    "stop": {
+      "NOT_OPEN": "This deposit is not open any more: no money lies on it.",
+      "DRAFT": "Its deposit invoice is a draft. Issue it or delete it first.",
+      "REFUSED": "The tax office refused an invoice of these goods. Once it is right, it takes this money.",
+      "GOODS_LEFT": "Not all goods of this order are invoiced yet. The next invoice may take this money.",
+      "PLACE_FIRST": "An invoice of these goods is still open. This money goes there first.",
+      "OWN_INVOICE": "This money still needs its deposit invoice. That comes first.",
+      "NOTHING": "No money is free here any more: somebody was faster, or an invoice has it.",
+      "ASKED_BEFORE_SHIPPING": "This was asked before shipping, and goods are still here. It is free once they have left."
+    }
   }
 }

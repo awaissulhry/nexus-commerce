@@ -49,7 +49,7 @@ const changesOf = (changes: MassPreviewBody['changes']): MassChange[] => changes
 /** A new price of a material moves the cost of every customer's products that take it: asked and applied by who reaches every one of them. */
 function assertMayMass(actor: Actor): void {
   if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.')
-  if (!reachesWholeWarehouse(actor, COSTING_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesWholeWarehouse(actor, COSTING_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 /** POST /costing/mass-updates/preview */

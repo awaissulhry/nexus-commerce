@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -182,7 +182,7 @@ export async function officeDispatch(caller: CommandCaller, query: OfficeDispatc
   if (!context) throw new UnauthenticatedError()
   if (context.audience !== 'office') throw new ForbiddenError()
   const asked = [query.lineId ? 'lineId' : null, query.workCentreId ? 'workCentreId' : null, query.stationId ? 'stationId' : null].filter(Boolean)
-  if (asked.length !== 1) throw new ValidationError('Name one line, work centre or station.', [{ path: 'querystring', message: 'Give exactly one of lineId, workCentreId and stationId.' }])
+  if (asked.length !== 1) throw new ValidationError('Name one line, work centre or station.', [{ path: 'querystring', ...inWords('Give exactly one of lineId, workCentreId and stationId.', 'Uno solo dei tre: linea, centro di lavoro o postazione.') }], 'Indica una linea, un centro di lavoro o una postazione.')
   const now = serverClock.now()
   return caller.withClient(async (db) => {
     let target: Target | null = null
@@ -196,7 +196,7 @@ export async function officeDispatch(caller: CommandCaller, query: OfficeDispatc
       const row = await db.station.findUnique({ where: { id: query.stationId! }, select: { id: true, code: true, name: true, lineId: true, workCentreId: true, site: { select: SITE } } })
       if (row) target = { kind: 'STATION', id: row.id, code: row.code, name: row.name, lineId: row.lineId, workCentreId: row.workCentreId, site: row.site }
     }
-    if (!target || !can(actorOf(context), WORKORDERS_VIEW, { companyId: target.site.companyId, siteId: target.site.id })) throw new NotFoundError(`${asked[0] === 'lineId' ? 'Line' : asked[0] === 'workCentreId' ? 'Work centre' : 'Station'} not found.`)
+    if (!target || !can(actorOf(context), WORKORDERS_VIEW, { companyId: target.site.companyId, siteId: target.site.id })) throw new NotFoundError(`${asked[0] === 'lineId' ? 'Line' : asked[0] === 'workCentreId' ? 'Work centre' : 'Station'} not found.`, asked[0] === 'lineId' ? 'Linea non trovata.' : asked[0] === 'workCentreId' ? 'Centro di lavoro non trovato.' : 'Postazione non trovata.')
     assertEveryCustomer(context, WORKORDERS_VIEW, { companyId: target.site.companyId, siteId: target.site.id }) // B-PR-07: a lane's list holds every customer's work
     const site = target.site
     return listFor(db, target, now, (ids) => materialFlags(db, site, ids), (ids) => customerCodesOf(db, ids))

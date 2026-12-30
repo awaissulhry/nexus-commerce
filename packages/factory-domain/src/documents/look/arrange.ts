@@ -245,7 +245,7 @@ function contentOf(thing: Thing, band: boolean, context: Context, cell: Pick<Cel
     ...from.lines.map((text, index) => line(index === 0 ? theme.party.first : theme.party.line, text, index === 0 ? { before: theme.party.afterHeading } : {})),
   ]
   const logo = (height: number, maxWidth: number | null): PictureBox => ({ source: band && context.hasDarkLogo ? 'LOGO_DARK' : 'LOGO', height, maxWidth, plate: band && !context.hasDarkLogo })
-  const paragraphs = (value: string | null | undefined, type: Type): Content | null => (filled(value) ? words(value.split('\n').map((text) => line(type, text.trim() === '' ? ' ' : text)), { splits: true }) : null)
+  const paragraphs = (value: string | null | undefined, type: Type): Content | null => (filled(value) ? words(value.split(/\r\n?|\n/).map((text) => line(type, text.trim() === '' ? ' ' : text)), { splits: true }) : null)
 
   switch (thing.kind) {
     case 'company': {

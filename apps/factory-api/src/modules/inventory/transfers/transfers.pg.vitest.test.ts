@@ -56,7 +56,7 @@ let connection: Redis
 let localRoot = ''
 let serial = 0
 const idem = () => `transfers-${Date.now()}-${++serial}`
-const YEAR = String(new Date().getUTCFullYear())
+const YEAR = businessDate(new Date()).slice(0, 4)
 const extra = { transit: newId(), transitA2: newId(), user: newId(), receiverUser: newId() }
 
 const grant = (permissions: readonly Permission[], companies: Grant['companies'] = 'all', sites: Grant['sites'] = 'all'): Grant => ({ permissions, companies, sites, parties: 'all' })

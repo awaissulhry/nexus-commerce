@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { RowValues } from '@nexus/factory-domain/imports/importer'
 import { STATUS_COLUMNS, supplierOfRow, type ImportedSupplier } from '@nexus/factory-domain/purchasing/suppliers-depth/importer'
@@ -43,7 +43,7 @@ export async function suppliersOf(client: CommandTx, partyIds: readonly string[]
 export function authorizeSupplier(actor: Actor, job: { readonly companyId: string | null }, columns: readonly string[]): Issue[] {
   if (!columns.some((column) => STATUS_COLUMNS.includes(column as never))) return []
   const reaches = grantsFor(actor, PURCHASING_SUPPLIERS_STATUS).some((grant) => grant.companies === 'all' || (job.companyId !== null && grant.companies.includes(job.companyId)))
-  return reaches ? [] : [{ path: 'columns/supplierStatus', message: 'Setting where suppliers stand needs the right to set their status: leave the Supplier status and Status reason columns out.' }]
+  return reaches ? [] : [{ path: 'columns/supplierStatus', ...inWords('Setting where suppliers stand needs the right to set their status: leave the Supplier status and Status reason columns out.', 'Per cambiare lo stato dei fornitori ti serve quel permesso: togli dal foglio le colonne dello stato e del suo motivo.') }]
 }
 
 /** A new party's first supplier status from its row (undefined: the row names none, the parties' own rule applies). */

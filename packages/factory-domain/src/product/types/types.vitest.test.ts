@@ -54,7 +54,7 @@ describe('product types inherit (PRD-008)', () => {
     expect(missingAttributes({ gender: 'MEN', hsCode: ' ', ppeClass: null }, effectiveType([touring, jacket]).requiredAttributes)).toEqual(['hsCode', 'ppeClass'])
     expect(parentCircle('jacket', [touring, jacket])).toBe(true)
     expect(parentCircle('other', [touring, jacket])).toBe(false)
-    expect(inheritedPpeProblems('GLOVES', effectiveType([jacket]))).toEqual([{ path: 'defaultPpeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }])
+    expect(inheritedPpeProblems('GLOVES', effectiveType([jacket]))).toEqual([{ path: 'defaultPpeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.', words: { en: 'Rider gloves are made to EN 13594, not EN 17092.', it: 'I guanti da moto seguono la EN 13594, non la EN 17092.' } }])
     expect(inheritedPpeProblems('JACKET', effectiveType([{ ...jacket, defaultPpeCategory: null }]))).toMatchObject([{ path: 'defaultPpeCategory' }])
     expect(typeProblems({ code: 'A B', name: 'x', requiredAttributes: ['gender', 'gender', 'colour'], defaultPpeStandard: null, defaultPpeClass: null }).map((issue) => issue.path)).toEqual(['code', 'requiredAttributes/1', 'requiredAttributes/2'])
   })

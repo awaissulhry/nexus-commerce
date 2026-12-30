@@ -98,6 +98,6 @@ describe('uploads from outside need a scanner that works, and the yes of the Own
     )
     expect(thrown).toBeInstanceOf(DomainError)
     expect((thrown as DomainError).code).toBe('not_ready')
-    expect((thrown as DomainError).issues).toEqual([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('cannot be added here yet') }])
+    expect((thrown as DomainError).issues).toMatchObject([{ path: UPLOADS_CLOSED_ISSUE, message: expect.stringContaining('cannot be added here yet') }])
   })
 })

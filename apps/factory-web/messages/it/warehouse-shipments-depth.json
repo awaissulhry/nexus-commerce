@@ -913,12 +913,12 @@
     "switchOn": "Invio automatico",
     "switchOff": "Solo a mano",
     "auto": {
-      "on": "La mail di spedizione parte da sola verso i contatti ordini del cliente, nella loro lingua, quando la merce parte.",
-      "off": "L'avviso al cliente della sede è spento (Impostazioni di spedizione): nulla parte da solo; Invia di nuovo lo manda a mano.",
+      "on": "La mail che dice che la merce è partita elenca anche i colli: ognuno con il suo numero e il contenuto. Una sola mail, nella lingua del contatto ordini del cliente.",
+      "off": "L'avviso al cliente della sede è spento (Impostazioni di spedizione): la mail che dice che la merce è partita non elenca i colli. Invia di nuovo manda l'avviso a mano.",
       "sent": "L'avviso di questa spedizione è stato inviato."
     },
     "why": {
-      "SWITCH_OFF": "L'avviso al cliente della sede è spento: nulla parte da solo.",
+      "SWITCH_OFF": "L'avviso al cliente della sede è spento: la mail che dice che la merce è partita non elenca i colli.",
       "NOT_LEFT": "La merce non è ancora partita: l'avviso parte quando parte con i suoi numeri di tracciamento.",
       "CANCELLED": "La spedizione è annullata: nessun avviso.",
       "TEST_LABELS": "È partita con etichette TEST (modalità test): nessun cliente riceve mai un numero di tracciamento TEST.",

@@ -22,11 +22,13 @@
     "off": "off"
   },
   "act": {
+    "address": "Write the address…",
     "look": "Look at the usual measures",
     "setUp": "Set up…",
     "connect": "Connect…",
     "add": "Add…",
     "open": "Open…",
+    "write": "Write them…",
     "switchOn": "Switch on",
     "fill": "Fill in…",
     "certificate": "Add the certificate…",
@@ -105,6 +107,7 @@
     "site": {
       "none": "{name} has no site yet",
       "noPlant": "No site is a factory yet",
+      "noAddress": "{name} has no address yet: no order to a supplier can go",
       "done": "{names}"
     },
     "tax": {
@@ -339,6 +342,7 @@
     "go": "Fill in",
     "listFirst": "You see the list first.",
     "short": {
+      "addresses": "the address of the plant",
       "numbers_one": "Numbers for 1 paper",
       "numbers_other": "Numbers for {count} papers",
       "sizes": "sizes {names}",
@@ -355,7 +359,10 @@
       "cartons": "boxes to pack in"
     },
     "intro": "This is what is missing. Take a tick off to leave a thing out. Nothing that is there already changes.",
+    "addressAt": "{name}: {address}, the address of the company.",
+    "addresses": "An order to a supplier prints it: that is where the goods arrive. You can change it on the page of the plant.",
     "part": {
+      "addresses": "Address of the plant",
       "numbers": "Numbers for papers",
       "sizes": "Sizes",
       "departments": "Departments",
@@ -399,6 +406,8 @@
     "title": "Made: {list}",
     "nothing": "Everything was there already: nothing was made.",
     "left": "Left for a person with the right: {list}",
+    "addresses_one": "the address of 1 plant",
+    "addresses_other": "the address of {count} plants",
     "numbers_one": "numbers for 1 paper",
     "numbers_other": "numbers for {count} papers",
     "sizes_one": "1 size list",
@@ -458,6 +467,8 @@
   "road": {
     "title": "Your first basket",
     "count": "{done} of {total} done",
+    "two": "At least two people are needed: who takes the leather in does not release it, and who sews does not check.",
+    "twoAdd": "Add a person…",
     "step": {
       "site": "Your site",
       "company": "Your company",
@@ -467,6 +478,7 @@
       "print": "Print it"
     },
     "press": {
+      "address": "Write the address…",
       "site": "Add your site…",
       "company": "Add your company…",
       "fill": "Fill in the usual things…",
@@ -477,8 +489,10 @@
       "draft": "Open the draft",
       "confirm": "Look and confirm…",
       "open": "Open…",
+      "write": "Write them…",
       "print": "Open the order",
-      "orderFirst": "Order first"
+      "orderFirst": "Order first",
+      "printFirst": "Print first"
     }
   },
   "then": "Then"

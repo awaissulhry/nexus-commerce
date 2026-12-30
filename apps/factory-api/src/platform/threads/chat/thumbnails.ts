@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { readsQuestion } from '../../approvals-out/answer'
 import { systemCallerOf } from '../../files/files'
@@ -56,7 +56,7 @@ async function readableRecords(reader: ChatReader, files: readonly Asked[]): Pro
 
 /** POST /chat/thumbnails · POST /portal/chat/thumbnails (see the file's head). */
 export async function chatThumbnails(request: CommandCaller, body: { readonly fileIds: readonly string[] }) {
-  if (new Set(body.fileIds).size !== body.fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', message: 'Each file once.' }])
+  if (new Set(body.fileIds).size !== body.fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', ...inWords('Each file once.', 'Ogni file una volta sola.') }], 'Lo stesso file è stato chiesto due volte.')
   const reader = chatReaderOf(request)
   // The asked files as the reader's own scope reads them (the portal: its party's shared files only — row-level security).
   const asked = await asReader(reader, (client) => client.storedFile.findMany({ where: { id: { in: [...body.fileIds] } }, select: { id: true, recordType: true, recordId: true } }))

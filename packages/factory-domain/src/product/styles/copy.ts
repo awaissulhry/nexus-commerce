@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../../core/errors'
 import type { BomLineData } from '../bom/rules'
 import type { StepData } from '../routing/rules'
 import type { Subcontract } from '../routing/subcontract'
@@ -35,7 +36,7 @@ export type CopyablePart = (typeof COPYABLE_PARTS)[number]
 
 /** Why a part cannot be picked in this wave, in words. */
 export const PART_NOT_YET: Readonly<Partial<Record<CopyPart, string>>> = Object.freeze({
-  OPTIONS: 'Style options are copied once option groups arrive (W2b).',
+  OPTIONS: saidAlways('Style options are copied once option groups arrive (W2b).', 'Le opzioni non si copiano ancora.'),
 })
 
 /** A part named in words (refusals and reasons). */
@@ -103,9 +104,9 @@ export function offerReasonWords(part: CopyPart, reason: OfferReason): string {
     case 'NOT_MADE_TO_MEASURE':
       return `${reason.style} is not made to measure.`
     case 'NO_REVISION':
-      return `${reason.style} has no version yet.`
+      return said(`${reason.style} has no version yet.`, `${reason.style} non ha ancora una versione.`)
     case 'NO_BOM_LINES':
-      return `Version ${reason.revision} has no BOM lines.`
+      return said(`Version ${reason.revision} has no BOM lines.`, `${reason.style} non è su misura.`)
     case 'NO_ROUTING_STEPS':
       return `Version ${reason.revision} has no routing steps.`
     case 'NO_LABEL':

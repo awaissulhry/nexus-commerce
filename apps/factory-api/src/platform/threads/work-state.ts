@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as threadEvents } from '@nexus/factory-domain/threads/events'
@@ -26,7 +26,7 @@ export const DONE_WORDS = Object.freeze({
   CLOSED: { it: 'Questa conversazione è chiusa: riaprila per segnarla come fatta.', en: 'This conversation is closed: reopen it to mark it done.' },
 })
 
-const refusal = (code: keyof typeof DONE_WORDS): DomainError => new DomainError('conflict', DONE_WORDS[code].en, [{ path: `refusal/${code}`, message: DONE_WORDS[code].en }])
+const refusal = (code: keyof typeof DONE_WORDS): DomainError => new DomainError('conflict', DONE_WORDS[code].en, [{ path: `refusal/${code}`, ...inWords(DONE_WORDS[code].en, DONE_WORDS[code].it) }], { en: DONE_WORDS[code].en, it: DONE_WORDS[code].it })
 
 export interface DoneView {
   readonly at: string

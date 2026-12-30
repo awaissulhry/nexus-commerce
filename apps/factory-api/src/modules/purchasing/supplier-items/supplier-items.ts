@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -63,8 +63,8 @@ const reaches = (actor: Actor, row: Pick<SourceRow, 'companyId' | 'partyId'>): b
 /** The source the caller may see (404 otherwise), and keep (403 otherwise) when asked. */
 function assertReach(context: OfficeContext, row: SourceRow | null, keep: boolean): asserts row is SourceRow {
   const actor = actorOf(context)
-  if (!row || !reaches(actor, row)) throw new NotFoundError('Approved source not found.')
-  if (keep && !mayKeep(actor, row)) throw new ForbiddenError(row.companyId === null ? 'A source for every company is kept only by a role over every company.' : undefined)
+  if (!row || !reaches(actor, row)) throw new NotFoundError('Approved source not found.', 'La fonte approvata non si trova.')
+  if (keep && !mayKeep(actor, row)) throw new ForbiddenError(row.companyId === null ? 'A source for every company is kept only by a role over every company.' : undefined, row.companyId === null ? 'Una fonte di tutte le società la tiene solo chi lavora per tutte.' : undefined)
 }
 
 const readRow = (db: Reader, id: string): Promise<SourceRow | null> =>
@@ -169,8 +169,8 @@ export async function createSource(caller: CommandCaller, body: CreateSourceInpu
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const scope = { companyId: body.companyId, partyId: body.partyId }
-  if (!can(actor, PURCHASING_VIEW, scope)) throw new NotFoundError('Supplier not found.')
-  if (!mayKeep(actor, scope)) throw new ForbiddenError(body.companyId === null ? 'A source for every company is kept only by a role over every company.' : undefined)
+  if (!can(actor, PURCHASING_VIEW, scope)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
+  if (!mayKeep(actor, scope)) throw new ForbiddenError(body.companyId === null ? 'A source for every company is kept only by a role over every company.' : undefined, body.companyId === null ? 'Una fonte di tutte le società la tiene solo chi lavora per tutte.' : undefined)
   const { result } = await command(caller, { name: 'purchasing.sources.create', idempotencyKey, input: body }, async (tools) => {
     const { id, demoted } = await insertSourceInCommand(tools, { tenantId: context.tenantId, createdById: context.actorId, action: 'purchasing.sources.create' }, body)
     return answer(tools, id, demoted)
@@ -187,31 +187,31 @@ export async function createSource(caller: CommandCaller, body: CreateSourceInpu
 export async function insertSourceInCommand(tools: CommandTools, by: { readonly tenantId: string; readonly createdById: string | null; readonly action: string }, body: CreateSourceInput): Promise<{ id: string; demoted: SourceRow | null }> {
   const { tx } = tools
   const party = isUuid(body.partyId) ? await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, legalName: true, tradeName: true, roles: true, status: true, currency: true } }) : null
-  if (!party || (party.companyId !== null && body.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.')
+  if (!party || (party.companyId !== null && body.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   const name = party.tradeName ?? party.legalName
   if (party.companyId !== null && body.companyId === null) {
-    throw new ValidationError(`${name} supplies one company only: its source holds for that company.`, [{ path: 'body/companyId', message: "Give the supplier's company." }])
+    throw new ValidationError(`${name} supplies one company only: its source holds for that company.`, [{ path: 'body/companyId', ...inWords("Give the supplier's company.", 'Scegli la società del fornitore.') }], `${name} fornisce una sola società: la sua fonte vale per quella.`)
   }
-  if (!isPurchaseParty(party.roles)) throw new ValidationError(`${name} is not a supplier.`, [{ path: 'body/partyId', message: 'Give the party the supplier role first.' }])
-  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${name} is archived: it is no approved source any more.`)
+  if (!isPurchaseParty(party.roles)) throw new ValidationError(`${name} is not a supplier.`, [{ path: 'body/partyId', ...inWords('Give the party the supplier role first.', 'Prima dalle il ruolo di fornitore.') }], `${name} non è un fornitore.`)
+  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${name} is archived: it is no approved source any more.`, `${name} è archiviato: non è più una fonte approvata.`)
   const item = isUuid(body.itemId) ? await tx.item.findUnique({ where: { id: body.itemId }, select: ITEM_COLUMNS }) : null
-  if (!item || (item.companyId !== null && body.companyId !== null && item.companyId !== body.companyId)) throw new NotFoundError('Material not found.')
+  if (!item || (item.companyId !== null && body.companyId !== null && item.companyId !== body.companyId)) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
   if (item.companyId !== null && body.companyId === null) {
-    throw new ValidationError(`${item.code} is one company's material: its source holds for that company.`, [{ path: 'body/companyId', message: "Give the material's company." }])
+    throw new ValidationError(`${item.code} is one company's material: its source holds for that company.`, [{ path: 'body/companyId', ...inWords("Give the material's company.", 'Scegli la società del materiale.') }], `${item.code} è di una sola società: la sua fonte vale per quella.`)
   }
-  if (item.status !== 'ACTIVE') throw new InvalidStateError(`${item.code} is archived: it is not bought any more.`)
+  if (item.status !== 'ACTIVE') throw new InvalidStateError(`${item.code} is archived: it is not bought any more.`, `${item.code} è archiviato: non si compra più.`)
   const colour = body.itemColourId
     ? isUuid(body.itemColourId)
       ? await tx.itemColour.findUnique({ where: { id: body.itemColourId }, select: { id: true, itemId: true, status: true, supplierColourCode: true } })
       : null
     : null
-  if (body.itemColourId && (!colour || colour.itemId !== item.id)) throw new ValidationError('Not a colour of this material.', [{ path: 'body/itemColourId', message: 'Choose one of the material’s colours.' }])
-  if (colour && colour.status !== 'ACTIVE') throw new ValidationError('The colour is archived.', [{ path: 'body/itemColourId', message: 'Choose an active colour.' }])
+  if (body.itemColourId && (!colour || colour.itemId !== item.id)) throw new ValidationError('Not a colour of this material.', [{ path: 'body/itemColourId', ...inWords('Choose one of the material’s colours.', 'Scegli uno dei colori del materiale.') }], 'Questo materiale non ha questo colore.')
+  if (colour && colour.status !== 'ACTIVE') throw new ValidationError('The colour is archived.', [{ path: 'body/itemColourId', ...inWords('Choose an active colour.', 'Scegli un colore attivo.') }], 'Il colore è archiviato.')
 
   await lockSourcesOf(tx, by.tenantId, item.id)
   const others = (await sourcesOfItem(tx, item.id)).map(factsOf)
   const candidate = { companyId: body.companyId, partyId: party.id, itemId: item.id, itemColourId: colour?.id ?? null }
-  if (duplicateOf(candidate, others)) throw new ConflictError(`${name} already has an approved source of ${item.code} for this company and colour: change that one.`)
+  if (duplicateOf(candidate, others)) throw new ConflictError(`${name} already has an approved source of ${item.code} for this company and colour: change that one.`, `${name} è già una fonte approvata di ${item.code} per questa società e questo colore: cambia quella.`)
   const primary = primaryOf(candidate, others)
   const preference: SourcePreference = body.preference ?? (primary ? 'BACKUP' : 'PRIMARY')
   const fields: SourceFields = {
@@ -252,7 +252,7 @@ async function lockedRow(tools: CommandTools, context: OfficeContext, id: string
 /** The same without the caller's reach (the price list import checks it per row with the person who applies). */
 async function lockRowInCommand(tools: CommandTools, tenantId: string, id: string, version: number | null): Promise<{ row: SourceRow; item: ItemRow; others: SourceRow[] }> {
   const first = await readRow(tools.tx, id)
-  if (!first) throw new NotFoundError('Approved source not found.')
+  if (!first) throw new NotFoundError('Approved source not found.', 'La fonte approvata non si trova.')
   await lockSourcesOf(tools.tx, tenantId, first.itemId)
   const all = await sourcesOfItem(tools.tx, first.itemId)
   const row = all.find((entry) => entry.id === id)!
@@ -273,7 +273,7 @@ export async function updateSource(caller: CommandCaller, id: string, body: Sour
   assertReach(context, await caller.withClient((client) => readRow(client, id)), true)
   const { version, ...input } = body
   const names = FIELD_NAMES.filter((name) => input[name] !== undefined)
-  if (names.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (names.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Non cambia niente.') }], 'Non cambia niente.')
   const { result } = await command(caller, { name: 'purchasing.sources.update', idempotencyKey, input: { id, ...body } }, async (tools) => {
     assertReach(context, await readRow(tools.tx, id), true)
     const { demoted } = await changeSourceInCommand(tools, { tenantId: context.tenantId, action: 'purchasing.sources.update' }, id, version, input)
@@ -290,7 +290,7 @@ export async function updateSource(caller: CommandCaller, id: string, body: Sour
  */
 export async function changeSourceInCommand(tools: CommandTools, by: { readonly tenantId: string; readonly action: string }, id: string, version: number | null, input: SourceInput): Promise<{ demoted: SourceRow | null }> {
   const { row, item, others } = await lockRowInCommand(tools, by.tenantId, id, version)
-  if (row.status !== 'ACTIVE') throw new InvalidStateError('The source is archived: approve it again first.')
+  if (row.status !== 'ACTIVE') throw new InvalidStateError('The source is archived: approve it again first.', 'La fonte è archiviata: prima approvala di nuovo.')
   // Another unit: what is not sent with it is counted over, so the same goods cost the same money.
   const kept = factsOf(row)
   const over = input.purchaseUom !== undefined && input.purchaseUom !== kept.purchaseUom ? countedOver({ ...kept, purchaseFactor: row.purchaseFactor.toString() }, input.purchaseUom, unitsOf(item)) : null
@@ -325,7 +325,7 @@ export async function archiveSource(caller: CommandCaller, id: string, body: { r
   assertReach(context, await caller.withClient((client) => readRow(client, id)), true)
   const { result } = await command(caller, { name: 'purchasing.sources.archive', idempotencyKey, input: { id, ...body } }, async (tools) => {
     const { row } = await lockedRow(tools, context, id, body.version)
-    if (row.status === 'ARCHIVED') throw new InvalidStateError('The source is archived already.')
+    if (row.status === 'ARCHIVED') throw new InvalidStateError('The source is archived already.', 'La fonte è già archiviata.')
     await write(tools, row, { status: 'ARCHIVED' })
     const reason = blankToNull(body.reason)
     tools.audit({ action: 'purchasing.sources.archive', recordType: 'SupplierItem', recordId: id, companyId: row.companyId, ...(reason ? { reason } : {}), before: { status: 'ACTIVE', preference: row.preference }, after: { status: 'ARCHIVED' } })
@@ -341,12 +341,12 @@ export async function restoreSource(caller: CommandCaller, id: string, body: { r
   assertReach(context, await caller.withClient((client) => readRow(client, id)), true)
   const { result } = await command(caller, { name: 'purchasing.sources.restore', idempotencyKey, input: { id, ...body } }, async (tools) => {
     const { row, item, others } = await lockedRow(tools, context, id, body.version)
-    if (row.status === 'ACTIVE') throw new InvalidStateError('The source is approved already.')
+    if (row.status === 'ACTIVE') throw new InvalidStateError('The source is approved already.', 'La fonte è già approvata.')
     const facts = others.map(factsOf)
-    if (duplicateOf(row, facts)) throw new ConflictError(`The supplier has another approved source of ${item.code} for this company and colour: archive that one first.`)
+    if (duplicateOf(row, facts)) throw new ConflictError(`The supplier has another approved source of ${item.code} for this company and colour: archive that one first.`, `Il fornitore ha un’altra fonte approvata di ${item.code} per questa società e questo colore: prima archivia quella.`)
     const party = await tools.tx.party.findUnique({ where: { id: row.partyId }, select: { status: true, legalName: true, tradeName: true } })
-    if (party?.status === 'ARCHIVED') throw new InvalidStateError(`${party.tradeName ?? party.legalName} is archived: it is no approved source any more.`)
-    if (item.status !== 'ACTIVE') throw new InvalidStateError(`${item.code} is archived: it is not bought any more.`)
+    if (party?.status === 'ARCHIVED') throw new InvalidStateError(`${party.tradeName ?? party.legalName} is archived: it is no approved source any more.`, `${party.tradeName ?? party.legalName} è archiviato: non è più una fonte approvata.`)
+    if (item.status !== 'ACTIVE') throw new InvalidStateError(`${item.code} is archived: it is not bought any more.`, `${item.code} è archiviato: non si compra più.`)
     const preference: SourcePreference = row.preference === 'PRIMARY' && primaryOf(row, facts) ? 'BACKUP' : (row.preference as SourcePreference)
     await write(tools, row, { status: 'ACTIVE', preference })
     const fields = preference === row.preference ? ['status'] : ['status', 'preference']

@@ -101,7 +101,7 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
         TODAY,
       ),
     )
-    expect(issues).toEqual([
+    expect(issues).toMatchObject([
       { path: 'body/supplierRef', message: 'At most 60 characters.' },
       { path: 'body/lines/0', message: 'That is the quantity and date asked: answer "as asked".' },
       { path: 'body/lines/1/lineId', message: 'Line 10 is answered twice.' },
@@ -111,13 +111,13 @@ describe('the answer (SCM-085): confirm all as asked, or line by line', () => {
       { path: 'body/lines/3/lineId', message: 'Not a line of this order.' },
       { path: 'body/lines', message: 'Answer line 30 too.' },
     ])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'SPLIT', deliveries: [{ quantity: '600', date: '2026-11-20' }], reason: 'r' }, { lineId: L20, answer: 'AS_ASKED', reason: 'why not' }, { lineId: L30, answer: 'SPLIT', deliveries: [{ quantity: '12', date: '2026-12-01' }, { quantity: '12', date: '2026-12-01' }], reason: 'r' }] }, TODAY))).toEqual([
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'SPLIT', deliveries: [{ quantity: '600', date: '2026-11-20' }], reason: 'r' }, { lineId: L20, answer: 'AS_ASKED', reason: 'why not' }, { lineId: L30, answer: 'SPLIT', deliveries: [{ quantity: '12', date: '2026-12-01' }, { quantity: '12', date: '2026-12-01' }], reason: 'r' }] }, TODAY))).toMatchObject([
       { path: 'body/lines/0/deliveries', message: 'A split is 2 deliveries, each with its quantity and date.' },
       { path: 'body/lines/1/reason', message: 'Not part of an answer AS_ASKED.' },
       { path: 'body/lines/2/deliveries/1/date', message: 'The two deliveries are on two different days.' },
     ])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toEqual([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' }])
-    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'OTHER', date: '2028-11-03', reason: 'r' }, { lineId: L20, answer: 'OTHER', reason: 'r' }, { lineId: L30, answer: 'OTHER', quantity: '1.23456', reason: 'r' }] }, TODAY))).toEqual([
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'ALL_AS_ASKED', lines: [{ lineId: L10, answer: 'AS_ASKED' }] }, TODAY))).toMatchObject([{ path: 'body/lines', message: '"Confirm all as asked" takes no lines: answer line by line instead.' }])
+    expect(issuesOf(() => planAnswer(LINES, { mode: 'BY_LINE', lines: [{ lineId: L10, answer: 'OTHER', date: '2028-11-03', reason: 'r' }, { lineId: L20, answer: 'OTHER', reason: 'r' }, { lineId: L30, answer: 'OTHER', quantity: '1.23456', reason: 'r' }] }, TODAY))).toMatchObject([
       { path: 'body/lines/0/date', message: 'Give a date within two years.' },
       { path: 'body/lines/1', message: 'Give the other quantity, the other date, or both.' },
       { path: 'body/lines/2/quantity', message: 'Give the quantity as a number with at most four decimals.' },
@@ -145,8 +145,8 @@ describe('decline, words for people', () => {
   it('a decline has a reason; "another reason" needs its note', () => {
     expect(declineText({ reason: 'NO_CAPACITY' })).toBe('No capacity for this order.')
     expect(declineText({ reason: 'MATERIAL_NOT_AVAILABLE', note: ' Hides sold out ' })).toBe('The material is not available: Hides sold out')
-    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toEqual([{ path: 'body/note', message: 'Say why you decline the order.' }])
-    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toEqual([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.' }])
+    expect(issuesOf(() => declineText({ reason: 'OTHER', note: ' ' }))).toMatchObject([{ path: 'body/note', message: 'Say why you decline the order.' }])
+    expect(issuesOf(() => declineText({ reason: 'LATER' as never }))).toMatchObject([{ path: 'body/reason', message: 'Expected one of NO_CAPACITY, MATERIAL_NOT_AVAILABLE, OTHER.' }])
   })
 
   it("the link page's end state and the buyer's note", () => {
@@ -158,6 +158,13 @@ describe('decline, words for people', () => {
     expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'DECLINED', byName: null, supplierRef: null, note: null, summary: null, declineReason: 'No capacity for this order.' })).toBe(
       'The supplier declined PO-2026-0001 through its link.\nNo capacity for this order.\nChange the order and send it again, or cancel it.',
     )
+    // In the company's language, by the supplier's name; the reason a decline was given with is kept in English and said in Italian.
+    expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'CONFIRMED', supplier: 'Conceria Esempio', byName: 'Mario Rossi', supplierRef: 'OC-1', note: 'Grazie', summary: 'all 3 lines as asked' }, 'it')).toBe(
+      'Conceria Esempio ha confermato PO-2026-0001 dal suo link (Mario Rossi, loro riferimento OC-1): tutto come richiesto.\nLa loro nota: Grazie',
+    )
+    expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'CONFIRMED', supplier: 'Conceria Esempio', byName: null, supplierRef: null, note: null, summary: 'all 2 lines as asked', via: 'PORTAL' })).toBe('Conceria Esempio confirmed PO-2026-0001 in the portal: all 2 lines as asked.')
+    for (const [kept, said] of [['No capacity for this order.', 'Nessuna capacità per questo ordine.'], ['Another reason: ferie', 'Un altro motivo: ferie'], ['Cannot deliver any line of the order.\nLine 10: …\nNote: Fermo produzione', `Non può consegnare nessuna riga dell'ordine: i motivi sono nell'ordine, sotto "Risposta del fornitore".\nLa loro nota: Fermo produzione`]] as const)
+      expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'DECLINED', supplier: null, byName: null, supplierRef: null, note: null, summary: null, declineReason: kept }, 'it')).toBe(`Il fornitore non accetta PO-2026-0001 dal suo link.\n${said}\nCambia l'ordine e invialo di nuovo, oppure annullalo.`)
     expect(buyerNote({ documentNumber: 'PO-2026-0001', outcome: 'PROPOSED', byName: null, supplierRef: null, note: null, summary: '1 later date', lines: ['Line 10: …'] })).toMatch(/^The supplier proposed changes to PO-2026-0001 through its link: 1 later date\.\nLine 10: …\nAccept or refuse them/)
   })
 })

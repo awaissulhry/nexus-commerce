@@ -552,7 +552,7 @@
   },
   "spec": {
     "sizeChart": "the style's size chart",
-    "value": "{nominal} ± {tolerance} {unit}"
+    "value": "{nominal} ± {tolerance} {unit}"
   },
   "sampling": {
     "howMuch": "How much to inspect",

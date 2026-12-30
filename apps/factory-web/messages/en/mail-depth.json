@@ -270,7 +270,7 @@
     "noAddress": "No address: the company receives no mail at a domain now.",
     "replace": "Replace…",
     "turnOff": "Turn off…",
-    "toMail": "Open Home › Mail to sort",
+    "toMail": "Open Today › Mail to sort",
     "held": {
       "noRight": "Needs the right to manage team inboxes",
       "noDomain": "Add the mail domain first",

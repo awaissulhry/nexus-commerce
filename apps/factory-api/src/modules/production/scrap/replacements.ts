@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { cellLabel, partsOf } from '@nexus/factory-domain/production/cutting/rules'
@@ -24,7 +24,7 @@ import { reachesWorkOrder, viaWorkOrder, type WorkOrderReach } from '../work-ord
 import { scrapPostingHeld } from './over-limit'
 // B-W2b-219: a RECUT done by its DONE recut ticket.
 import { doneByTicketRefusal } from '../rework/recut-close'
-import { inWords } from '../settings/cutting-rules'
+import { inWords as ruleInWords } from '../settings/cutting-rules'
 
 /**
  * Replace scrapped garments (B-W2a-13; MES-130; design production.scrap "Replace scrapped quantity"): a RECUT for the
@@ -129,7 +129,7 @@ async function askInCommand(tools: CommandTools, workOrderId: string, body: AskI
   let source: AskFacts['source'] = null
   // owr-s5-gh-server-p2 (glitch hunt S5-18): one source only — a scan and a rework together stored the rework on another work order's
   // request, using up that rework's scrap to replace.
-  if (body.sourceScanId && body.reworkOrderId) throw new ValidationError('Name one source: the scan or the rework, not both.', [{ path: 'body/reworkOrderId', message: 'Name one source: the scan or the rework, not both.' }])
+  if (body.sourceScanId && body.reworkOrderId) throw new ValidationError('Name one source: the scan or the rework, not both.', [{ path: 'body/reworkOrderId', ...inWords('Name one source: the scan or the rework, not both.', 'Indica una sola origine: la scansione o la rilavorazione, non tutte e due.') }])
   if (body.sourceScanId) {
     const scan = (await tx.operationScan.findUnique({ where: { id: body.sourceScanId }, select: { id: true, bundleId: true, scrapQuantity: true, kind: true } }))!
     const bundle = await tx.bundle.findUnique({ where: { id: scan.bundleId }, select: { workOrderSizeId: true, code: true } })
@@ -218,11 +218,11 @@ export async function changeReplacement(caller: CommandCaller, replacementId: st
   if (change === 'cancel' && !body.reason?.trim()) throw bodyIssue('reason', 'Say why the request is cancelled.')
   // B-W2b-219: a RECUT is done by its cut log entry, or (none named) by its DONE recut ticket (./rework/recut-close).
   const byTicket = change === 'done' && !body.cutLogId
-  const { result, replayed } = await inWords(() => command(caller, { name: `production.${change}Replacement`, idempotencyKey, input: { replacementId, change, ...body } }, async (tools) => {
+  const { result, replayed } = await ruleInWords(() => command(caller, { name: `production.${change}Replacement`, idempotencyKey, input: { replacementId, change, ...body } }, async (tools) => {
     const { tx } = tools
     const row = await lockReplacement(tx, replacementId)
     if (!row) throw new NotFoundError('Replacement not found.')
-    if (row.version !== body.version) throw new ConflictError(`This request changed since you read it (version ${row.version}, not ${body.version}): read it again.`)
+    if (row.version !== body.version) throw new ConflictError(`This request changed since you read it (version ${row.version}, not ${body.version}): read it again.`, `Questa richiesta è cambiata da quando l’hai letta (versione ${row.version}, non ${body.version}): rileggila.`)
     const ticketProblem = byTicket ? await doneByTicketRefusal(tx, row) : null
     if (ticketProblem) throw new ConflictError(ticketProblem)
     const refusal = byTicket ? null : refusalOf(change, row, context, await doneFacts(tools, row, body))

@@ -1,4 +1,4 @@
-import { NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { LineOptionBody, LineOptionView } from '@nexus/factory-domain/product/options/contracts'
@@ -25,7 +25,7 @@ export async function setLineOption(caller: CommandCaller, styleId: string, revi
       const { tx } = tools
       const draft = await lockDraft(tools, styleId, revisionId, body.version)
       const line = isUuid(lineId) ? await tx.bomLine.findFirst({ where: { id: lineId, revisionId }, select: { id: true, seq: true, itemId: true, optionValueId: true } }) : null
-      if (!line) throw new NotFoundError('BOM line not found.')
+      if (!line) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
       const issues: Issue[] = []
       let label: string | null = null
       if (body.optionValueId !== null) {
@@ -33,9 +33,9 @@ export async function setLineOption(caller: CommandCaller, styleId: string, revi
         const value = await tx.optionValue.findUnique({ where: { id: body.optionValueId }, select: { code: true, groupId: true, status: true } })
         const group = value ? await tx.optionGroup.findUnique({ where: { id: value.groupId }, select: { code: true } }) : null
         const offered = value ? await tx.styleOptionGroup.findFirst({ where: { styleId, groupId: value.groupId, status: 'ACTIVE' }, select: { id: true } }) : null
-        if (!value) issues.push({ path: 'body/optionValueId', message: 'No such option.' })
-        else if (body.optionValueId !== line.optionValueId && value.status !== 'ACTIVE') issues.push({ path: 'body/optionValueId', message: `Option ${value.code} is archived.` })
-        else if (body.optionValueId !== line.optionValueId && !offered) issues.push({ path: 'body/optionValueId', message: `Style ${draft.style.code} does not offer ${group?.code ?? 'its group'}: offer the group on the style first.` })
+        if (!value) issues.push({ path: 'body/optionValueId', ...inWords('No such option.', 'Questa opzione non c’è.') })
+        else if (body.optionValueId !== line.optionValueId && value.status !== 'ACTIVE') issues.push({ path: 'body/optionValueId', ...inWords(`Option ${value.code} is archived.`, `L’opzione ${value.code} è archiviata.`) })
+        else if (body.optionValueId !== line.optionValueId && !offered) issues.push({ path: 'body/optionValueId', ...inWords(`Style ${draft.style.code} does not offer ${group?.code ?? 'its group'}: offer the group on the style first.`, `Il modello ${draft.style.code} non offre ${group?.code ?? 'il suo gruppo'}: prima offri il gruppo nel modello.`) })
         label = `${group?.code ?? '?'}: ${value?.code ?? '?'}`
       }
       if (issues.length > 0) throw invalid(issues, 'BOM line')

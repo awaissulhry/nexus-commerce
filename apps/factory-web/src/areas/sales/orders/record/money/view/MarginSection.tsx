@@ -144,6 +144,7 @@ function Filled({ order, model, actions, detail, title, info }: { order: Order; 
             <WithMessages namespaces={[MARGINS_NAMESPACE]}>
               <MarginLines detail={detail} can={marginCan} />
             </WithMessages>
+            {detail.fromProduct ? <p className="fw-pt-quiet">{t('moneyTab.margin.fromProduct')}</p> : null}
           </div>
         ) : null}
         {design ? null : (
@@ -267,7 +268,8 @@ export function DesignMarginAnswer({ view, detail }: { view: MarginView; detail:
   const f = useFlowWords()
   const locale = useLocale()
   const now = view.meter.now
-  if (now === null) return <>{f('owr.money.margin.noPrice')}</>
+  // A price without a cost: it is the cost that is missing.
+  if (now === null) return <>{f((detail.value ?? 0) > 0 ? 'owr.money.margin.noCost' : 'owr.money.margin.noPrice')}</>
   const against = view.meter.target ?? view.meter.floor
   const amount = detail.estimateMargin
   const parts: ReactNode[] = []

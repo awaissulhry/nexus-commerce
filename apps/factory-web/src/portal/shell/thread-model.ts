@@ -142,6 +142,7 @@ export function portalMessageOf(message: PartnerMessageRead, locale: string): Po
     ...(message.deleted ? { deleted: true } : {}), // owr-s1-5 (5.4): "This message was deleted"
     ...(message.floorKind ? { floorKind: message.floorKind } : {}), // session 5 N24
     ...(message.fileWaits ? { fileWaits: true } : {}), // session 5 N23
+    ...(message.byHand ? { byHand: true } : {}),
     ...(message.seen ? { seen: true } : {}),
     ...(message.oks ? { oks: message.oks } : {}),
     ...(message.authorFaceKey ? { authorFaceKey: message.authorFaceKey } : {}), // owr-s1-5 (r19, r20)

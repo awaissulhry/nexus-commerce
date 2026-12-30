@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { SUBSTANCES_MANAGE, SUBSTANCES_VIEW } from '@nexus/factory-domain/compliance/substances/permissions'
 import { planProblems, planSwitchRefusal, RULE_CODE_OF_TEST, type PlanDraft } from '@nexus/factory-domain/compliance/test-plans/rules'
 import type { SubstanceTest } from '@nexus/factory-domain/compliance/substances/rules'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -61,7 +61,7 @@ async function readPlan(db: Reader, actor: Actor, planId: string): Promise<PlanR
 }
 
 function assertMayKeep(actor: Actor, companyId: string | null): void {
-  if (!mayWrite(actor, SUBSTANCES_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'A test plan rule for every company is kept only by a role over every company.' : 'Keeping test plan rules needs the right to keep the restricted substance list over this company.')
+  if (!mayWrite(actor, SUBSTANCES_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'A test plan rule for every company is kept only by a role over every company.' : 'Keeping test plan rules needs the right to keep the restricted substance list over this company.', companyId === null ? 'Una regola di prova per tutte le società la tiene solo chi ha un ruolo su tutte.' : 'Per tenere le regole di prova serve il permesso di tenere l’elenco delle sostanze di questa società.')
 }
 
 /** What the plan names, checked against the database (the material, the substance rule of its test). */
@@ -69,14 +69,14 @@ async function namedProblems(db: Reader, draft: PlanDraft & { readonly substance
   const issues: Issue[] = []
   if (draft.itemId) {
     const item = isUuid(draft.itemId) ? await db.item.findUnique({ where: { id: draft.itemId }, select: { kind: true, companyId: true } }) : null
-    if (!item || item.kind === 'FINISHED') issues.push({ path: 'body/itemId', message: 'A material (never a finished garment).' })
-    else if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', message: "Another company's material." })
+    if (!item || item.kind === 'FINISHED') issues.push({ path: 'body/itemId', ...inWords('A material (never a finished garment).', 'Un materiale (mai un capo finito).') })
+    else if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', ...inWords("Another company's material.", 'Il materiale è di un’altra società.') })
   }
   if (draft.substanceRuleId) {
     const rule = isUuid(draft.substanceRuleId) ? await db.substanceRule.findUnique({ where: { id: draft.substanceRuleId }, select: { code: true, companyId: true, key: true } }) : null
-    if (!rule) issues.push({ path: 'body/substanceRuleId', message: 'Not a substance rule.' })
-    else if (rule.companyId !== null && rule.companyId !== companyId) issues.push({ path: 'body/substanceRuleId', message: "Another company's substance rule." })
-    else if (rule.code !== 'CMR' && rule.code !== 'OTHER' && rule.code !== RULE_CODE_OF_TEST[draft.test as SubstanceTest]) issues.push({ path: 'body/substanceRuleId', message: `Rule ${rule.key} is a ${rule.code} rule: a ${draft.test} test proves a ${RULE_CODE_OF_TEST[draft.test as SubstanceTest] ?? '?'} rule.` })
+    if (!rule) issues.push({ path: 'body/substanceRuleId', ...inWords('Not a substance rule.', 'Non è una regola sulle sostanze.') })
+    else if (rule.companyId !== null && rule.companyId !== companyId) issues.push({ path: 'body/substanceRuleId', ...inWords("Another company's substance rule.", 'La regola sulle sostanze è di un’altra società.') })
+    else if (rule.code !== 'CMR' && rule.code !== 'OTHER' && rule.code !== RULE_CODE_OF_TEST[draft.test as SubstanceTest]) issues.push({ path: 'body/substanceRuleId', ...inWords(`Rule ${rule.key} is a ${rule.code} rule: a ${draft.test} test proves a ${RULE_CODE_OF_TEST[draft.test as SubstanceTest] ?? '?'} rule.`, `La regola ${rule.key} è di un altro tipo: questa prova ne dimostra una ${RULE_CODE_OF_TEST[draft.test as SubstanceTest] ?? '?'}.`) })
   }
   return issues
 }
@@ -99,14 +99,14 @@ export async function createPlan(caller: Caller, body: CreateBody, key: string |
   const companyId = body.companyId ?? null
   assertMayKeep(actor, companyId)
   const problems = planProblems(body)
-  if (problems.length > 0) throw new ValidationError('The test plan rule is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The test plan rule is not valid.', problems, 'La regola del piano di prova non è valida.')
   const { result } = await substancesGuarded(() =>
     runCommand(
       caller,
       { name: 'compliance.testPlans.create', idempotencyKey: key, input: body },
       async (tools) => {
         const named = await namedProblems(tools.tx, body, companyId)
-        if (named.length > 0) throw new ValidationError('The test plan rule is not valid.', named)
+        if (named.length > 0) throw new ValidationError('The test plan rule is not valid.', named, 'La regola del piano di prova non è valida.')
         const id = newId()
         const on = body.switchedOn !== false
         const row = await tools.tx.testPlanRule.create({
@@ -182,7 +182,7 @@ export async function editPlan(caller: Caller, planId: string, body: EditBody, k
           offReason: row.offReason,
         }
         const problems = [...planProblems(draft), ...(await namedProblems(tools.tx, draft, row.companyId))]
-        if (problems.length > 0) throw new ValidationError('The test plan rule is not valid.', problems)
+        if (problems.length > 0) throw new ValidationError('The test plan rule is not valid.', problems, 'La regola del piano di prova non è valida.')
         const status = body.status ?? row.status
         const updated = await tools.tx.testPlanRule.update({
           where: { id: row.id },

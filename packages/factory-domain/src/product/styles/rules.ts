@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { asSaid, said, type BothWords, inWords, type Issue } from '../../core/errors'
 import { LOCALES } from '../../email/rules'
 import { defineMachine } from '../../state/machine'
 import type { LocalisedNames } from '../materials/rules'
@@ -153,29 +153,29 @@ export function ppeProblems(style: PpeFields): Issue[] {
   const { productType, ppeCategory, ppeStandard, ppeClass } = style
   if (ppeCategory === 'NOT_PPE') {
     const issues: Issue[] = []
-    if (ppeStandard !== null) issues.push({ path: 'ppeStandard', message: 'A garment that is not PPE is made to no PPE standard.' })
-    if (ppeClass !== null) issues.push({ path: 'ppeClass', message: 'A garment that is not PPE has no protection class.' })
+    if (ppeStandard !== null) issues.push({ path: 'ppeStandard', ...inWords('A garment that is not PPE is made to no PPE standard.', 'Un capo che non è un DPI non segue una norma per DPI.') })
+    if (ppeClass !== null) issues.push({ path: 'ppeClass', ...inWords('A garment that is not PPE has no protection class.', 'Un capo che non è un DPI non ha una classe di protezione.') })
     return issues
   }
-  if (ppeStandard === null) return ppeClass === null ? [] : [{ path: 'ppeClass', message: 'Name the standard the class is of.' }]
-  if (!STANDARD.test(ppeStandard)) return [{ path: 'ppeStandard', message: 'Write the standard with its edition, as "EN 17092-4:2020" (at most 40 characters).' }]
+  if (ppeStandard === null) return ppeClass === null ? [] : [{ path: 'ppeClass', ...inWords('Name the standard the class is of.', 'Scrivi la norma a cui appartiene la classe.') }]
+  if (!STANDARD.test(ppeStandard)) return [{ path: 'ppeStandard', ...inWords('Write the standard with its edition, as "EN 17092-4:2020" (at most 40 characters).', 'Scrivi la norma con il suo anno, come «EN 17092-4:2020» (al massimo 40 caratteri).') }]
   const garment = EN_17092.exec(ppeStandard)
   if (garment) {
-    if (garment[1] === '1') return [{ path: 'ppeStandard', message: 'EN 17092-1 holds the test methods: name the part of the class (EN 17092-2 to -6).' }]
-    if (productType === 'GLOVES') return [{ path: 'ppeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }]
-    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', message: 'A garment made to EN 17092 is Category II PPE (PPE Guidelines, items 14.2-14.4).' }]
-    if (ppeClass !== null && !(EN_17092_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', message: `EN 17092 classes are ${EN_17092_CLASSES.join(', ')}.` }]
+    if (garment[1] === '1') return [{ path: 'ppeStandard', ...inWords('EN 17092-1 holds the test methods: name the part of the class (EN 17092-2 to -6).', 'La EN 17092-1 contiene i metodi di prova: scrivi la parte della classe (da EN 17092-2 a -6).') }]
+    if (productType === 'GLOVES') return [{ path: 'ppeStandard', ...inWords('Rider gloves are made to EN 13594, not EN 17092.', 'I guanti da moto seguono la EN 13594, non la EN 17092.') }]
+    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', ...inWords('A garment made to EN 17092 is Category II PPE (PPE Guidelines, items 14.2-14.4).', 'Un capo secondo la EN 17092 è un DPI di categoria II.') }]
+    if (ppeClass !== null && !(EN_17092_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', ...inWords(`EN 17092 classes are ${EN_17092_CLASSES.join(', ')}.`, `Le classi della EN 17092 sono ${EN_17092_CLASSES.join(', ')}.`) }]
     const partClass = classOfStandard(ppeStandard)
-    if (partClass !== null && ppeClass !== null && ppeClass !== partClass) return [{ path: 'ppeClass', message: `${ppeStandard} is class ${partClass}.` }]
+    if (partClass !== null && ppeClass !== null && ppeClass !== partClass) return [{ path: 'ppeClass', ...inWords(`${ppeStandard} is class ${partClass}.`, `${ppeStandard} è la classe ${partClass}.`) }]
     return []
   }
   if (EN_13594.test(ppeStandard)) {
-    if (productType !== 'GLOVES') return [{ path: 'ppeStandard', message: 'EN 13594 is the standard of rider gloves.' }]
-    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', message: 'Rider gloves made to EN 13594 are Category II PPE (PPE Guidelines, item 14.4).' }]
-    if (ppeClass !== null && !(EN_13594_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', message: `EN 13594 levels are ${EN_13594_CLASSES.join(', ')}.` }]
+    if (productType !== 'GLOVES') return [{ path: 'ppeStandard', ...inWords('EN 13594 is the standard of rider gloves.', 'La EN 13594 è la norma dei guanti da moto.') }]
+    if (ppeCategory === 'CATEGORY_I') return [{ path: 'ppeCategory', ...inWords('Rider gloves made to EN 13594 are Category II PPE (PPE Guidelines, item 14.4).', 'I guanti da moto secondo la EN 13594 sono un DPI di categoria II.') }]
+    if (ppeClass !== null && !(EN_13594_CLASSES as readonly string[]).includes(ppeClass)) return [{ path: 'ppeClass', ...inWords(`EN 13594 levels are ${EN_13594_CLASSES.join(', ')}.`, `I livelli della EN 13594 sono ${EN_13594_CLASSES.join(', ')}.`) }]
     return []
   }
-  if (ppeClass !== null && (ppeClass.length > 20 || !/^[A-Z0-9][A-Z0-9 .+/-]*$/.test(ppeClass))) return [{ path: 'ppeClass', message: 'A class is at most 20 capital letters, digits, spaces or . + / -.' }]
+  if (ppeClass !== null && (ppeClass.length > 20 || !/^[A-Z0-9][A-Z0-9 .+/-]*$/.test(ppeClass))) return [{ path: 'ppeClass', ...inWords('A class is at most 20 capital letters, digits, spaces or . + / -.', 'Una classe ha al massimo 20 lettere maiuscole, cifre, spazi o . + / -.') }]
   return []
 }
 
@@ -209,7 +209,7 @@ export function garmentTrackingRefusal(style: { readonly code: string; readonly 
   const done = [uses.labels > 0 ? 'garment labels printed' : null, uses.serials > 0 ? 'serials given' : null, uses.releases > 0 ? 'garments released' : null].filter((entry): entry is string => entry !== null)
   if (done.length === 0) return null
   const list = done.length === 1 ? done[0] : `${done.slice(0, -1).join(', ')} and ${done.at(-1)}`
-  return `Style ${style.code} has work orders with ${list}: its garments stay numbered by ${style.tracking === 'SERIAL' ? 'serial' : 'batch'} (Q31). Another numbering is a new style.`
+  return said(`Style ${style.code} has work orders with ${list}: its garments stay numbered by ${style.tracking === 'SERIAL' ? 'serial' : 'batch'} (Q31). Another numbering is a new style.`, `Il modello ${style.code} ha già ordini di lavoro: i suoi capi restano numerati per ${style.tracking === 'SERIAL' ? 'numero di serie' : 'lotto'}. Per un’altra numerazione fai un modello nuovo.`)
 }
 
 // ---- the range ----------------------------------------------------------------------------------------------------------
@@ -219,18 +219,18 @@ export function garmentTrackingRefusal(style: { readonly code: string; readonly 
  * one; at most 60. Paths are `sizes/<index>`.
  */
 export function rangeProblems(sizes: readonly string[], scale: ScaleSizes, kept: readonly string[] = []): Issue[] {
-  if (sizes.length > MAX_RANGE_SIZES) return [{ path: 'sizes', message: `A range has at most ${MAX_RANGE_SIZES} sizes.` }]
+  if (sizes.length > MAX_RANGE_SIZES) return [{ path: 'sizes', ...inWords(`A range has at most ${MAX_RANGE_SIZES} sizes.`, `Un modello ha al massimo ${MAX_RANGE_SIZES} taglie.`) }]
   const byCode = new Map(scale.map((size) => [size.code, size]))
   const seen = new Set<string>()
   const issues: Issue[] = []
   sizes.forEach((code, index) => {
     const path = `sizes/${index}`
     const size = byCode.get(code)
-    if (!SIZE_CODE.test(code)) issues.push({ path, message: `Expected ${SIZE_CODE_RULE}.` })
+    if (!SIZE_CODE.test(code)) issues.push({ path, ...inWords(`Expected ${SIZE_CODE_RULE}.`, `Il codice della taglia: ${SIZE_CODE_RULE}.`) })
     else if (code === TO_MEASURE_SIZE && !kept.includes(code)) issues.push({ path, message: NOT_A_SIZE_WORDS })
-    else if (seen.has(code)) issues.push({ path, message: `Size ${code} is listed twice.` })
-    else if (!size) issues.push({ path, message: `The style's size scale has no size ${code}.` })
-    else if (size.status !== 'ACTIVE' && !kept.includes(code)) issues.push({ path, message: `Size ${code} is archived in the scale: it is no longer added to a range.` })
+    else if (seen.has(code)) issues.push({ path, ...inWords(`Size ${code} is listed twice.`, `La taglia ${code} c’è due volte.`) })
+    else if (!size) issues.push({ path, ...inWords(`The style's size scale has no size ${code}.`, `La scala taglie del modello non ha la taglia ${code}.`) })
+    else if (size.status !== 'ACTIVE' && !kept.includes(code)) issues.push({ path, ...inWords(`Size ${code} is archived in the scale: it is no longer added to a range.`, `La taglia ${code} è archiviata nella scala: non si aggiunge più.`) })
     seen.add(code)
   })
   return issues
@@ -240,8 +240,8 @@ export function rangeProblems(sizes: readonly string[], scale: ScaleSizes, kept:
 
 function textProblem(value: string | null, max: number): string | null {
   if (value === null) return null
-  if (value.trim() !== value || value === '') return 'Expected text without leading or trailing spaces.'
-  return value.length > max ? `At most ${max} characters.` : null
+  if (value.trim() !== value || value === '') return said('Expected text without leading or trailing spaces.', 'Qui va un testo senza spazi all’inizio e alla fine.')
+  return value.length > max ? said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) : null
 }
 
 /** Every rule a style breaks against its scale's sizes; `kept` are range sizes it had before (an archived one stays). */
@@ -251,9 +251,9 @@ export function styleProblems(style: StyleFields, scale: ScaleSizes, kept: reado
     if (message) issues.push({ path, message })
   }
   if (!STYLE_CODE.test(style.code)) add('code', `Expected ${STYLE_CODE_RULE}.`)
-  add('name', style.name.trim() === '' ? 'Name the style.' : textProblem(style.name, 200))
+  add('name', style.name.trim() === '' ? said('Name the style.', 'Dai un nome al modello.') : textProblem(style.name, 200))
   for (const [locale, name] of Object.entries(style.nameI18n ?? {})) {
-    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, `Names are kept in ${LOCALES.join(' and ')}.`)
+    if (!(LOCALES as readonly string[]).includes(locale)) add(`nameI18n/${locale}`, said(`Names are kept in ${LOCALES.join(' and ')}.`, 'I nomi si scrivono in italiano e in inglese.'))
     else add(`nameI18n/${locale}`, name === undefined ? null : textProblem(name, 200))
   }
   add('description', textProblem(style.description, 4000))
@@ -261,14 +261,14 @@ export function styleProblems(style: StyleFields, scale: ScaleSizes, kept: reado
 
   issues.push(...rangeProblems(style.sizes, scale, kept))
   if (style.baseSize !== null && !style.sizes.includes(style.baseSize)) {
-    add('baseSize', style.sizes.length === 0 ? 'Choose the range before its base size.' : `The base size is one of the range: ${sizeShown(style.sizes.join(', '))}.`)
+    add('baseSize', style.sizes.length === 0 ? said('Choose the range before its base size.', 'Prima scegli le taglie, poi la taglia base.') : said(`The base size is one of the range: ${sizeShown(style.sizes.join(', '))}.`, `La taglia base è una di queste: ${sizeShown(style.sizes.join(', '))}.`))
   }
 
   issues.push(...ppeProblems(style))
   issues.push(...customsProblems(style))
-  if (style.gender !== null && !(STYLE_GENDERS as readonly string[]).includes(style.gender)) add('gender', `Expected one of ${STYLE_GENDERS.join(', ')}.`)
+  if (style.gender !== null && !(STYLE_GENDERS as readonly string[]).includes(style.gender)) add('gender', said(`Expected one of ${STYLE_GENDERS.join(', ')}.`, `Scegli uno di questi: ${STYLE_GENDERS.join(', ')}.`))
   if (style.measurementTemplateId !== null && !style.mtmAllowed) {
-    add('measurementTemplateId', 'A measurement template is for a style that may be made to measure (mtmAllowed).')
+    add('measurementTemplateId', said('A measurement template is for a style that may be made to measure (mtmAllowed).', 'Un modello di misure è solo per un modello che si può fare su misura.'))
   }
   return issues
 }
@@ -377,8 +377,8 @@ export interface StyleUsage {
 /** The refusals of a valid change that the style's SKUs decide (a 409 each): its code and its scale stay. */
 export function styleChangeRefusals(current: StyleFields, next: StyleFields, usage: StyleUsage): string[] {
   const refusals: string[] = []
-  if (usage.variants > 0 && next.code !== current.code) refusals.push(`The style has SKUs, which start with its code: its code stays ${current.code}.`)
-  if (usage.variants > 0 && next.sizeScaleId !== current.sizeScaleId) refusals.push('The style has SKUs in sizes of its scale: its size scale stays.')
+  if (usage.variants > 0 && next.code !== current.code) refusals.push(said(`The style has SKUs, which start with its code: its code stays ${current.code}.`, `Il modello ha degli SKU, che cominciano con il suo codice: il codice resta ${current.code}.`))
+  if (usage.variants > 0 && next.sizeScaleId !== current.sizeScaleId) refusals.push(said('The style has SKUs in sizes of its scale: its size scale stays.', 'Il modello ha degli SKU nelle taglie della sua scala: la scala taglie resta.'))
   return refusals
 }
 
@@ -390,18 +390,19 @@ export type StyleWarningCode = (typeof STYLE_WARNINGS)[number]
 export interface StyleWarning {
   readonly code: StyleWarningCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the style page points out without refusing it (A2 SCR-041). */
 export function styleWarnings(style: StyleFields, facts: { readonly activeColourways: number; readonly missingCells: number }): StyleWarning[] {
   const warnings: StyleWarning[] = []
-  const warn = (code: StyleWarningCode, message: string) => warnings.push({ code, message })
-  if (style.sizes.length === 0) warn('NO_SIZE_RANGE', 'Choose the sizes it is made in: the SKUs are built from them.')
-  else if (style.baseSize === null) warn('NO_BASE_SIZE', 'Choose the base (sample) size grading works from.')
-  if (facts.activeColourways === 0) warn('NO_COLOURWAY', 'Add a colourway: orders, BOM colours and stock are per colourway.')
-  if (facts.missingCells > 0) warn('SKUS_MISSING', `${facts.missingCells} colour and size combination(s) have no SKU yet: generate the SKUs.`)
-  if (style.ppeCategory !== 'NOT_PPE' && style.ppeStandard === null) warn('NO_PPE_STANDARD', 'Name the harmonised standard it is made to: the label, the certificate and the declaration of conformity need it.')
-  else if (style.ppeCategory !== 'NOT_PPE' && style.ppeClass === null) warn('NO_PPE_CLASS', 'Name the class it is made for: the label shows it.')
-  if (style.mtmAllowed && style.measurementTemplateId === null) warn('NO_MEASUREMENT_TEMPLATE', 'Choose the measurement template a made-to-measure unit is measured with.')
+  const warn = (code: StyleWarningCode, message: string) => warnings.push({ code, ...asSaid(message) })
+  if (style.sizes.length === 0) warn('NO_SIZE_RANGE', said('Choose the sizes it is made in: the SKUs are built from them.', 'Scegli le taglie in cui si fa: da lì nascono gli SKU.'))
+  else if (style.baseSize === null) warn('NO_BASE_SIZE', said('Choose the base (sample) size grading works from.', 'Scegli la taglia base: da lì si sviluppano le altre.'))
+  if (facts.activeColourways === 0) warn('NO_COLOURWAY', said('Add a colourway: orders, BOM colours and stock are per colourway.', 'Aggiungi un colore: ordini, colori della distinta e scorte sono per colore.'))
+  if (facts.missingCells > 0) warn('SKUS_MISSING', said(`${facts.missingCells} colour and size combination(s) have no SKU yet: generate the SKUs.`, `${facts.missingCells} combinazioni di colore e taglia non hanno ancora uno SKU: fai gli SKU.`))
+  if (style.ppeCategory !== 'NOT_PPE' && style.ppeStandard === null) warn('NO_PPE_STANDARD', said('Name the harmonised standard it is made to: the label, the certificate and the declaration of conformity need it.', 'Scrivi la norma che segue: serve all’etichetta, al certificato e alla dichiarazione di conformità.'))
+  else if (style.ppeCategory !== 'NOT_PPE' && style.ppeClass === null) warn('NO_PPE_CLASS', said('Name the class it is made for: the label shows it.', 'Scrivi la classe: l’etichetta la mostra.'))
+  if (style.mtmAllowed && style.measurementTemplateId === null) warn('NO_MEASUREMENT_TEMPLATE', said('Choose the measurement template a made-to-measure unit is measured with.', 'Scegli il modello di misure con cui si misura un capo su misura.'))
   return warnings
 }

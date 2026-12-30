@@ -9,6 +9,8 @@
  *   SHIP_TO_NO_WORKSHOP_PLACE a warning: it ships to a workshop that has no place of ours on the order's site, so the
  *                             receipt cannot land on the workshop's stock (SCM-147)
  */
+import type { BothWords } from '../../core/errors'
+
 export const DEPTH_SEND_CHECK_CODES = ['SCHEDULE_NOT_THE_LINE', 'DELIVERY_DATE_PAST', 'NO_RATE_AT_ORDER', 'SHIP_TO_NOT_USABLE', 'SHIP_TO_NO_WORKSHOP_PLACE'] as const
 export type DepthSendCheckCode = (typeof DEPTH_SEND_CHECK_CODES)[number]
 
@@ -18,6 +20,5 @@ export interface DepthCheck {
   readonly severity: 'BLOCKS' | 'WARNING'
   readonly path: string
   readonly message: string
-  /** The same in Italian, of a stop somebody may pass with a reason. */
-  readonly it?: string
+  readonly words?: BothWords | undefined
 }

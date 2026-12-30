@@ -45,6 +45,9 @@ export const designScreen = defineDesignScreen<SiteCase>({
   cases: [
     { id: 'structure', label: 'Structure: lines and their stations', model: site(), note: 'Stations on a line, then the ones standing alone (cutting tables, benches). Archive is held while a device is enrolled at the station.' },
     { id: 'structure-empty', label: 'A new plant: nothing yet', model: site({ structure: bare, devices: loaded([]), printers: loaded([]) }) },
+    { id: 'address', label: 'Change the address', model: site({ dialog: { kind: 'address' } }) },
+    { id: 'address-start', label: 'Write the address: the company’s own stands in the window', model: site({ structure: bare, devices: loaded([]), printers: loaded([]), addressStart: COMPANIES[0]!.address, dialog: { kind: 'address' } }) },
+    { id: 'no-address-office', label: 'An office without an address', model: site({ structure: { ...bare, site: { ...bare.site, kind: 'OFFICE' } }, devices: loaded([]), printers: loaded([]) }) },
     { id: 'add-line', label: 'Add a line', model: site({ dialog: { kind: 'line' } }) },
     { id: 'add-station', label: 'Add a station on a line', model: site({ dialog: { kind: 'station', lineId: LINES[0]!.id } }) },
     { id: 'add-station-refused', label: 'Add a station: code taken', model: site({ dialog: { kind: 'station' }, dialogProblem: 'problem.conflict' }) },

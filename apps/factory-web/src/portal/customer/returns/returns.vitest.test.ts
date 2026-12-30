@@ -174,8 +174,8 @@ describe('where it is', () => {
   })
 
   it('the 8D bar from the step reached (the domain’s own words); a plain CAPA has none', () => {
-    expect(eightDProgress({ en: 'D4 Root cause', it: 'D4 Causa radice' })).toEqual({ done: 3, of: 8 })
-    expect(eightDProgress({ en: 'D8 Closure — done', it: 'D8 Chiusura — fatto' })).toEqual({ done: 8, of: 8 })
+    expect(eightDProgress({ en: 'Why it happened', it: 'Perché è successo' })).toEqual({ done: 3, of: 8 })
+    expect(eightDProgress({ en: 'All steps done', it: 'Tutti i passi fatti' })).toEqual({ done: 8, of: 8 })
     expect(eightDProgress({ en: 'Plan', it: 'Pianificazione' })).toBeNull()
     expect(eightDProgress(null)).toBeNull()
   })
@@ -372,6 +372,9 @@ describe('B-TH-275 — returns, complaints and repairs dock their conversation',
     const cband = complaintBandOf({ words, record: complaint, tab: 'request', prefix: '/p/X', photosHeld: null })
     expect(cband.tabs?.items.map((item) => item.id)).toEqual(['request', 'status'])
     expect(cband.ask?.type).toBe('Complaint')
+    // "Add photos" waits while offline; who has no right to it does not see it in the band.
+    const photosOf = (photosHeld: string | null) => complaintBandOf({ words, record: complaint, tab: 'status', prefix: '/p/X', photosHeld }).actions?.map((action) => action.id)
+    expect([photosOf(null), photosOf('held.offline'), photosOf('held.mayUpload')]).toEqual([['photos'], ['photos'], []])
   })
 
   it('a repair has its OWN thread (RepairOrder, B-TH-081): docked, and "Ask a question" asks about the repair', () => {

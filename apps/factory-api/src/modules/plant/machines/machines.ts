@@ -4,6 +4,7 @@ import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PLANT_MACHINES_MANAGE, PLANT_REPORT, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import { lockedWords, machineDraftProblems, normalAssetNumber, OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES, retireRefusal, type MachineStatus, type MachineTile } from '@nexus/factory-domain/plant/rules'
+import { retiredReason } from '@nexus/factory-domain/plant/said'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { assertMay, assertMayWrite, assertVersion, bodyIssue, byOf, may, officeOf, problemsError, refused, scopeOf } from '../access'
@@ -267,7 +268,7 @@ export async function retireMachine(caller: CommandCaller, machineId: string, bo
     const openJobs = await tx.maintenanceJob.count({ where: { machineId, status: { in: [...OPEN_JOB_STATUSES] } } })
     const refusal = retireRefusal({ assetNumber: machine.assetNumber, status: machine.status as MachineStatus, openRequests, openJobs })
     if (refusal) refused(refusal)
-    await moveMachine(tools, machine, 'RETIRED', { reason: `Retired: ${body.reason.trim()}`.slice(0, 500), cause: 'RETIRE', recordType: 'Machine', recordId: machine.id, by: byOf(context) })
+    await moveMachine(tools, machine, 'RETIRED', { reason: retiredReason(body.reason.trim()), cause: 'RETIRE', recordType: 'Machine', recordId: machine.id, by: byOf(context) })
     // B-W2b-136 (design pop:retire "Plans end, kept for history"): its active statutory check plans end in the same command.
     await endPlansOfMachineInCommand(tools, machine.id, `Machine ${machine.assetNumber} retired: ${body.reason.trim()}`.slice(0, 500))
     const [view] = await machineViews(tx, [(await readMachine(tx, context, machine.id))!], context)

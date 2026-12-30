@@ -129,7 +129,7 @@ async function partyPlan(client: Reader, actor: Actor, keptId: string, droppedId
 
 async function materialSide(client: Reader, actor: Actor, id: string): Promise<Side> {
   const row = isUuid(id) ? await client.item.findUnique({ where: { id }, select: { id: true, code: true, name: true, status: true, companyId: true, version: true, kind: true } }) : null
-  if (!row || row.kind === 'FINISHED' || !can(actor, PRODUCT_MATERIALS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.')
+  if (!row || row.kind === 'FINISHED' || !can(actor, PRODUCT_MATERIALS_VIEW, { companyId: row.companyId })) throw new NotFoundError('Material not found.', 'Il materiale non si trova.')
   return { id: row.id, code: row.code, name: row.name, status: row.status, companyId: row.companyId, version: row.version, roles: [], kind: row.kind }
 }
 
@@ -214,8 +214,8 @@ async function lockKept(tx: CommandTx, recordType: DuplicateRecordType, id: stri
       ? await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "Party" WHERE "id" = ${id}::uuid FOR UPDATE`
       : await tx.$queryRaw<{ version: number }[]>`SELECT "version" FROM "Item" WHERE "id" = ${id}::uuid FOR UPDATE`
   const row = rows[0]
-  if (!row) throw new NotFoundError(recordType === 'PARTY' ? 'Party not found.' : 'Material not found.')
-  if (Number(row.version) !== version) throw new ConflictError(`The record that stays changed since it was read (version ${version}); it is now at version ${row.version}. Look at the merge again.`)
+  if (!row) throw new NotFoundError(recordType === 'PARTY' ? 'Party not found.' : 'Material not found.', recordType === 'PARTY' ? 'Il cliente o fornitore non si trova.' : 'Il materiale non si trova.')
+  if (Number(row.version) !== version) throw new ConflictError(`The record that stays changed since it was read (version ${version}); it is now at version ${row.version}. Look at the merge again.`, 'La scheda che resta è cambiata nel frattempo: riguarda l’unione prima di farla.')
   if (recordType === 'PARTY') await tx.party.update({ where: { id }, data: { version: { increment: 1 } }, select: { id: true } })
   else await tx.item.update({ where: { id }, data: { version: { increment: 1 } }, select: { id: true } })
 }
@@ -300,7 +300,7 @@ export async function mergeRecords(caller: CommandCaller, recordType: DuplicateR
         if (recordType === 'PARTY') await movePartyParts(tools, plan)
         else await moveMaterialParts(tools, plan)
       } catch (error) {
-        if (isForeignKeyViolation(error)) throw new ConflictError('A part of the duplicate is now used by another record: look at the merge again.')
+        if (isForeignKeyViolation(error)) throw new ConflictError('A part of the duplicate is now used by another record: look at the merge again.', 'Una parte del doppione ora la usa un’altra scheda: riguarda l’unione prima di farla.')
         throw error
       }
       const moved = { contacts: plan.move.contacts.length, addresses: plan.move.addresses.length, taxIdentities: plan.move.taxIdentities.length, colours: plan.move.colours.length }

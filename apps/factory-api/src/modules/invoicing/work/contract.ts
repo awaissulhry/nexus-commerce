@@ -48,6 +48,8 @@ export const workContract = defineContract({
       ),
       /** Paid deposits whose own invoice is due and not made, the first day of the law first (../../payments/deposit-waits.ts). Those that wait for a word on the VAT are in `vat`. */
       deposits: group(depositWaitView),
+      /** Money on a deposit that no invoice of its order takes any more (payments.view): a person frees it (../../payments/deposit-free.ts). */
+      free: group(output({ depositRequestId: id(), companyId: id(), party, order, amount: money.price(z.number().int()), currency: z.string(), mayFree: z.boolean() })),
       /** Deposits whose invoice would have another VAT than their order says: a person checks the number, or makes it (../order-vat). */
       vat: group(orderVatView),
       /** The tax office said no, or the file did not get there. */

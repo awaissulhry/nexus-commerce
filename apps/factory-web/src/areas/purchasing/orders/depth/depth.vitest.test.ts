@@ -16,7 +16,7 @@ import { designScreen as listScreen } from '../list/fixtures'
 import { nextStep, sendItems } from '../model'
 import { designScreen as recordScreen } from '../record/fixtures'
 import { EXPEDITE_REASONS, getDepth, MAX_CHASE_MESSAGE, OVERRIDE_REASON, REQUIREMENT_KINDS, REQUIREMENT_STATES, SOURCES, type Compliance } from './api'
-import { approvalOf, chaseModel, complianceOf, depthOf, depthOrder, kindsOf, liningLine, REQUEST, TODAY, WORKLIST_ROWS } from './demo/fixtures'
+import { approvalOf, chaseModel, complianceOf, depthModel, depthOf, depthOrder, kindsOf, liningLine, REQUEST, TODAY, WORKLIST_ROWS } from './demo/fixtures'
 import {
   allChecks,
   approvalPhrase,
@@ -55,9 +55,24 @@ import {
   supplierDateMode,
   withdrawHeld,
 } from './model'
+import { BlocksWords } from './view/LinesDepth'
 
 const BUYER = depthCanOf(ROLES.buyer)
 const PLANNER = depthCanOf(ROLES.planner)
+
+describe('what a line is for, before the plan was counted again', () => {
+  const said = (counted: boolean): string => {
+    const po = depthOrder(order('SENT'), [liningLine()])
+    const model = depthModel(po, [])
+    const demand = { ...model.demand.value!, lines: model.demand.value!.lines.map((line) => ({ ...line, counted, demands: [] })) }
+    return renderToString(createElement(I18nProvider, { locale: 'en', messages: messagesFor('en', Object.keys(CATALOGUE.en)) } as never, createElement(BlocksWords, { model: { ...model, demand: { ...model.demand, value: demand } }, line: po.lines[0]!, prefix: '/w/SCA' })))
+  }
+  it('a line written after the last count is not said to be waited for by nobody', () => {
+    const t = createTranslator('en', messagesFor('en', [DEPTH])[DEPTH]!)
+    expect(said(true)).toContain(t('blocks.none'))
+    expect(said(false)).toContain(t('blocks.notCounted'))
+  })
+})
 
 describe('the lists this screen mirrors (B-W2b-315, B-W2b-305)', () => {
   it('equal the domain’s', () => {
@@ -305,7 +320,7 @@ describe('the words', () => {
       for (const source of SOURCES) has(`date.sourceOf.${source}`)
       for (const state of ['HOLDS', 'NOT_VALID', 'OTHER_SUPPLIER', 'NOT_COVERING']) has(`kind.certificateState.${state}`)
       for (const kind of ['EXACT', 'WITHIN_TOLERANCE', 'OVER', 'SHORT']) has(`tolerance.kind.${kind}`)
-      for (const source of ['LINE', 'RULE', 'NONE']) has(`tolerance.source.${source}`)
+      for (const source of ['LINE', 'RULE', 'LEATHER', 'NONE']) has(`tolerance.source.${source}`)
       for (const key of ['failed', 'wrong', 'locked', 'noAuthenticator', 'tooMany']) has(`stepUp.problem.${key}`)
       has('later.days', 2)
     }

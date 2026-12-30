@@ -10,7 +10,7 @@ import { actorOf, requireContext } from '../../core/context'
  * factory's, every customer's: a person limited to some customers is refused, in words that name none, before anything is read.
  */
 export function assertEveryCustomer(request: FastifyRequest, permission: Permission): void {
-  if (!reachesEveryParty(actorOf(requireContext(request)), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(requireContext(request)), permission)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 /** Whether an answer may say a person's name beside their roles: who reads people and roles for every customer (the same two rules as their pages). */

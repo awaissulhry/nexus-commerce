@@ -142,7 +142,7 @@ export function BlocksWords({ model, line, prefix }: { model: OrderDepthModel; l
   const t = useT(DEPTH)
   if (!model.demand.value) return <span className="fw-by-cell-sub">{model.demand.problem ? t('blocks.failed') : '—'}</span>
   const blocks = lineBlocks(model.demand.value, line.id)
-  if (!blocks || (blocks.workOrders.length === 0 && blocks.salesOrders.length === 0)) return <span className="fw-by-cell-sub">{blocks && blocks.other > 0 ? t('blocks.stock') : t('blocks.none')}</span>
+  if (!blocks || (blocks.workOrders.length === 0 && blocks.salesOrders.length === 0)) return <span className="fw-by-cell-sub">{blocks && blocks.other > 0 ? t('blocks.stock') : t(model.demand.value.lines.find((entry) => entry.lineId === line.id)?.counted === false ? 'blocks.notCounted' : 'blocks.none')}</span>
   const late = [...blocks.salesOrders, ...blocks.workOrders].filter((entry) => entry.lateBy > 0)
   const shown = [...blocks.salesOrders.map((entry) => ({ ...entry, href: `${prefix}/sales/orders/${entry.id}` })), ...blocks.workOrders.map((entry) => ({ ...entry, href: `${prefix}/production/work-orders/${entry.id}` }))]
   return (

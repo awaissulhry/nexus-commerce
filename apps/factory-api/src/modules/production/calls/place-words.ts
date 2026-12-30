@@ -1,4 +1,5 @@
 import { placeFor, readerLocaleOf, type PlaceLocale, type ReaderLocale } from '@nexus/factory-domain/production/calls/place'
+import { listWords, readerWords } from '../../../platform/notifications/reader-words'
 import type { CallContext } from './access'
 import type { Reader } from './store'
 
@@ -13,7 +14,7 @@ const namedPlaces = (db: Pick<Reader, 'department'>, companyIds: readonly string
   db.department.findMany({ where: { OR: [{ companyId: null }, { companyId: { in: [...companyIds] } }] }, select: { name: true, shortName: true, nameI18n: true } })
 
 /** The language of who reads; null: not known, or one the screen does not speak there. */
-async function ownLocaleOf(db: Reader, context: CallContext): Promise<string | null> {
+export async function ownLocaleOf(db: Pick<Reader, 'user' | 'worker' | 'site'>, context: CallContext): Promise<string | null> {
   if (context.audience === 'office') return (await db.user.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
   const locale = (await db.worker.findUnique({ where: { id: context.actorId }, select: { locale: true } }))?.locale ?? null
   if (locale !== 'ur') return locale
@@ -31,14 +32,11 @@ export async function placeForUsers(db: Pick<Reader, 'department' | 'user'>, pla
 }
 
 /** What a call is about ("Machine problem"), for each person it is told to, in their own language: the words of the factory's list; its code where the list lacks it. */
-export async function kindForUsers(db: Pick<Reader, 'reasonCode' | 'user'>, code: string, company: PlaceLocale, userIds: readonly string[]): Promise<(userId: string) => string> {
-  const words = await db.reasonCode.findFirst({ where: { list: 'HELP_CALL', code }, select: { labelIt: true, labelEn: true, labelI18n: true } })
-  if (!words) return () => code
-  const locales = new Map((userIds.length === 0 ? [] : await db.user.findMany({ where: { id: { in: [...new Set(userIds)] } }, select: { id: true, locale: true } })).map((user) => [user.id, user.locale]))
-  return (userId) => {
-    const locale = readerLocaleOf(locales.get(userId), company)
-    return locale === 'it' ? words.labelIt : locale === 'en' ? words.labelEn : ((words.labelI18n as Record<string, string> | null)?.[locale] ?? words.labelEn)
-  }
+export async function kindForUsers(db: Pick<Reader, 'reasonCode' | 'user' | 'company'>, code: string, companyId: string, userIds: readonly string[]): Promise<(userId: string) => string> {
+  const kind = await db.reasonCode.findFirst({ where: { list: 'HELP_CALL', code }, select: { labelIt: true, labelEn: true, labelI18n: true } })
+  if (!kind) return () => code
+  const inWords = await readerWords(db, companyId, userIds)
+  return (userId) => inWords(userId, listWords(kind))
 }
 
 export type PlaceReader = (call: { readonly place: string | null; readonly companyId: string }) => { readonly place: string | null; readonly locale: ReaderLocale }

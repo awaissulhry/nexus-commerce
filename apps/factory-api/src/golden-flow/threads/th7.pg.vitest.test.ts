@@ -247,7 +247,7 @@ describe('B-TH-087 golden flow TH-7: customers send files — photos and a measu
     G.betaRequest = own.request.id
     await B('POST', `/portal/inquiries/${G.betaRequest}/files/${G.front}/complete`, undefined, 404)
     const stolen = await B('POST', `/portal/inquiries/${G.betaRequest}/files/attach`, { fileIds: [G.sheet] }, 400)
-    expect(stolen.error?.issues).toEqual([expect.objectContaining({ path: 'body/attachments/0', message: 'File not found.' })])
+    expect(stolen.error?.issues).toMatchObject([expect.objectContaining({ path: 'body/attachments/0', message: 'File not found.' })])
     expect((await B('GET', `/files?recordType=Inquiry&recordId=${G.betaRequest}`)).files).toEqual([])
     for (const q of [PHOTO_FRONT, SHEET, await officeNumber(G.request), BRAND_ALPHA.customerRef]) await B('GET', `/portal/search?q=${encodeURIComponent(q)}`)
     await B('GET', '/portal/inquiries?state=ALL')

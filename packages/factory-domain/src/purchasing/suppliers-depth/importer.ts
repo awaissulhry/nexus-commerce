@@ -1,3 +1,4 @@
+import { saidOf, inWords } from '../../core/errors'
 import { QUANTITY, UNIT_PRICE } from '../../core/money'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { defineImporter, type RecordValues, type RowIssue, type RowValues } from '../../imports/importer'
@@ -153,17 +154,17 @@ export interface SupplierRowPlan {
 export function supplierOfRow(values: RowValues, roles: readonly string[], current: ImportedSupplier | null): { readonly ok: true; readonly plan: SupplierRowPlan } | { readonly ok: false; readonly issues: readonly RowIssue[] } | null {
   const given = SUPPLIER_COLUMN_NAMES.filter((column) => values[column] !== undefined)
   if (given.length === 0) return null
-  if (!hasSupplierRole(roles)) return { ok: false, issues: [{ column: given[0], message: 'Supplier columns are a supplier’s: give the party the supplier, subcontractor or carrier role (fornitore, terzista, corriere), or leave them blank.' }] }
+  if (!hasSupplierRole(roles)) return { ok: false, issues: [{ column: given[0], ...inWords('Supplier columns are a supplier’s: give the party the supplier, subcontractor or carrier role (fornitore, terzista, corriere), or leave them blank.', 'Le colonne dei fornitori sono dei fornitori: dagli il ruolo di fornitore, terzista o corriere, oppure lasciale vuote.') }] }
   const issues: RowIssue[] = []
   const patch: Record<string, unknown> = {}
   if (values.supplierKinds !== undefined) {
     const { values: kinds, unknown } = wordsOf(String(values.supplierKinds), KIND_ALIASES)
-    if (unknown.length > 0) issues.push({ column: 'supplierKinds', message: `Not a supplier kind: ${unknown.join(', ')}. Expected conceria, tessitura, accessori, protezioni, terzista, corriere or servizi.` })
+    if (unknown.length > 0) issues.push({ column: 'supplierKinds', ...inWords(`Not a supplier kind: ${unknown.join(', ')}. Expected conceria, tessitura, accessori, protezioni, terzista, corriere or servizi.`, `Questi tipi di fornitore non ci sono: ${unknown.join(', ')}. Scrivi conceria, tessitura, accessori, protezioni, terzista, corriere o servizi.`) })
     else patch.kinds = kinds
   }
   if (values.tannages !== undefined) {
     const { values: tannages, unknown } = wordsOf(String(values.tannages), TANNAGE_WORDS)
-    if (unknown.length > 0) issues.push({ column: 'tannages', message: `Not a tannage: ${unknown.join(', ')}. Expected cromo, vegetale, senza cromo or mista.` })
+    if (unknown.length > 0) issues.push({ column: 'tannages', ...inWords(`Not a tannage: ${unknown.join(', ')}. Expected cromo, vegetale, senza cromo or mista.`, `Queste conce non ci sono: ${unknown.join(', ')}. Scrivi cromo, vegetale, senza cromo o mista.`) })
     else patch.tannages = tannages
   }
   if (values.hideOriginCountries !== undefined) patch.hideOriginCountries = normaliseCountries(splitList(String(values.hideOriginCountries)))
@@ -174,7 +175,7 @@ export function supplierOfRow(values: RowValues, roles: readonly string[], curre
   const before = current ?? { ...EMPTY_PROFILE, supplierStatus: null, supplierStatusReason: null }
   const change = changeProfile(before, patch as ProfilePatch, roles)
   if (!change.ok) {
-    return { ok: false, issues: change.issues.map((issue) => ({ column: PROFILE_COLUMN[issue.path as keyof SupplierProfile] ?? given[0], message: issue.message })) }
+    return { ok: false, issues: change.issues.map((issue) => ({ column: PROFILE_COLUMN[issue.path as keyof SupplierProfile] ?? given[0], ...saidOf(issue) })) }
   }
 
   let status: SupplierRowPlan['status'] = null
@@ -182,10 +183,10 @@ export function supplierOfRow(values: RowValues, roles: readonly string[], curre
     const from = before.supplierStatus
     const to = (values.supplierStatus as SupplierStatus | undefined) ?? from
     const reason = values.supplierStatusReason !== undefined ? cleanReason(String(values.supplierStatusReason)) : to === from ? before.supplierStatusReason : null
-    if (to === null) return { ok: false, issues: [{ column: 'supplierStatusReason', message: 'A status reason needs a supplier status: give the Supplier status column too.' }] }
+    if (to === null) return { ok: false, issues: [{ column: 'supplierStatusReason', ...inWords('A status reason needs a supplier status: give the Supplier status column too.', 'Il motivo dello stato vuole lo stato del fornitore: scrivi anche la colonna dello stato.') }] }
     if (!(to === from && reason === before.supplierStatusReason)) {
       const problems = statusChangeProblems(from, to, reason)
-      if (problems.length > 0) return { ok: false, issues: problems.map((issue) => ({ column: issue.path === 'reason' ? 'supplierStatusReason' : 'supplierStatus', message: issue.message })) }
+      if (problems.length > 0) return { ok: false, issues: problems.map((issue) => ({ column: issue.path === 'reason' ? 'supplierStatusReason' : 'supplierStatus', ...saidOf(issue) })) }
       status = { from, to, reason }
     }
   }

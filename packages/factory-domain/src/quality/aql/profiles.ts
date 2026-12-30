@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { SAFETY_LAW } from '../defects/severity'
 import { INSPECTION_LEVELS, isInspectionLevel } from './iso2859'
 import { AQL_VALUES_WORDS, isAqlValue } from './sampling'
@@ -45,6 +46,8 @@ export interface ProfileDraft {
 export interface ProfileProblem {
   readonly path: string
   readonly message: string
+  /** The message in both languages, where it has them. */
+  readonly words?: BothWords | undefined
 }
 
 /** Critical is locked at 0, in words with its law (QHS-002). */
@@ -55,33 +58,33 @@ export function profileDraftProblems(draft: ProfileDraft, creating: boolean): Pr
   const problems: ProfileProblem[] = []
   if (creating) {
     const code = draft.code?.trim() ?? ''
-    if (!PROFILE_CODE.test(code)) problems.push({ path: 'code', message: 'A code of 1 to 40 capitals, digits, dots, dashes or underscores, no spaces ("AQL-EXM").' })
+    if (!PROFILE_CODE.test(code)) problems.push({ path: 'code', ...inWords('A code of 1 to 40 capitals, digits, dots, dashes or underscores, no spaces ("AQL-EXM").', 'Un codice da 1 a 40 maiuscole, cifre, punti, trattini o trattini bassi, senza spazi ("AQL-EXM").') })
   } else if (draft.code !== undefined) {
-    problems.push({ path: 'code', message: "A profile's code never changes (inspections and plans name it): make a new profile instead." })
+    problems.push({ path: 'code', ...inWords("A profile's code never changes (inspections and plans name it): make a new profile instead.", 'Il codice di un profilo non cambia mai (è scritto su ispezioni e piani): fai un profilo nuovo.') })
   }
   if (creating || draft.name !== undefined) {
     const name = draft.name?.trim() ?? ''
-    if (name === '') problems.push({ path: 'name', message: 'Give the profile a name.' })
-    else if (name.length > PROFILE_LIMITS.name) problems.push({ path: 'name', message: `At most ${PROFILE_LIMITS.name} characters.` })
+    if (name === '') problems.push({ path: 'name', ...inWords('Give the profile a name.', 'Dai un nome al profilo.') })
+    else if (name.length > PROFILE_LIMITS.name) problems.push({ path: 'name', ...inWords(`At most ${PROFILE_LIMITS.name} characters.`, `Al massimo ${PROFILE_LIMITS.name} caratteri.`) })
   }
   if (creating || draft.inspectionLevel !== undefined) {
-    if (!isInspectionLevel(draft.inspectionLevel)) problems.push({ path: 'inspectionLevel', message: `An ISO 2859-1 inspection level: ${INSPECTION_LEVELS.join(', ')}.` })
+    if (!isInspectionLevel(draft.inspectionLevel)) problems.push({ path: 'inspectionLevel', ...inWords(`An ISO 2859-1 inspection level: ${INSPECTION_LEVELS.join(', ')}.`, `Un livello di ispezione della ISO 2859-1: ${INSPECTION_LEVELS.join(', ')}.`) })
   }
   for (const key of ['aqlMajor', 'aqlMinor'] as const) {
     if (!creating && draft[key] === undefined) continue
     const value = draft[key] ?? ''
-    if (!isAqlValue(value)) problems.push({ path: key, message: `An AQL of ISO 2859-1 Table 2-A (percent of units with a defect): ${AQL_VALUES_WORDS}. "${value}" is not one.` })
+    if (!isAqlValue(value)) problems.push({ path: key, ...inWords(`An AQL of ISO 2859-1 Table 2-A (percent of units with a defect): ${AQL_VALUES_WORDS}. "${value}" is not one.`, `Un AQL della ISO 2859-1, tabella 2-A (percentuale di unità con un difetto): ${AQL_VALUES_WORDS}. "${value}" non lo è.`) })
   }
   if (draft.aqlCritical !== undefined && !/^0+(\.0+)?$/.test(draft.aqlCritical.trim())) problems.push({ path: 'aqlCritical', message: CRITICAL_LOCKED_WORDS })
-  if ((draft.note?.trim().length ?? 0) > PROFILE_LIMITS.note) problems.push({ path: 'note', message: `At most ${PROFILE_LIMITS.note} characters.` })
+  if ((draft.note?.trim().length ?? 0) > PROFILE_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${PROFILE_LIMITS.note} characters.`, `Al massimo ${PROFILE_LIMITS.note} caratteri.`) })
   return problems
 }
 
 /** A written reason (a profile other than the one the chain gives): 3 to 500 characters; null when fine. */
 export function reasonProblem(reason: string | null | undefined, path = 'reason'): ProfileProblem | null {
   const text = reason?.trim() ?? ''
-  if (text.length < PROFILE_LIMITS.reasonMin) return { path, message: `Say why, in at least ${PROFILE_LIMITS.reasonMin} characters.` }
-  if (text.length > PROFILE_LIMITS.reason) return { path, message: `At most ${PROFILE_LIMITS.reason} characters.` }
+  if (text.length < PROFILE_LIMITS.reasonMin) return { path, ...inWords(`Say why, in at least ${PROFILE_LIMITS.reasonMin} characters.`, `Scrivi perché, con almeno ${PROFILE_LIMITS.reasonMin} caratteri.`) }
+  if (text.length > PROFILE_LIMITS.reason) return { path, ...inWords(`At most ${PROFILE_LIMITS.reason} characters.`, `Al massimo ${PROFILE_LIMITS.reason} caratteri.`) }
   return null
 }
 

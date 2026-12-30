@@ -1,3 +1,4 @@
+import type { BothWords } from '../core/errors'
 import { defineMachine } from '../state/machine'
 import { ZIP_TYPES } from '../files/design'
 
@@ -71,16 +72,19 @@ export const CSV_ENCODINGS = ['utf-8', 'windows-1252'] as const
 export type CsvEncoding = (typeof CSV_ENCODINGS)[number]
 
 /** Why a content type or file name is refused as a sheet, or null when it is a sheet. `zip`: the importer reads a ZIP of workbooks too. */
-export function sheetTypeProblem(contentType: string, fileName: string, zip = false): string | null {
+export function sheetWhyNot(contentType: string, fileName: string, zip = false): BothWords | null {
   const type = contentType.split(';')[0]!.trim().toLowerCase()
   const name = fileName.toLowerCase()
   if (type.includes('macroenabled') || /\.(xlsm|xltm|xlam)$/.test(name)) {
-    return 'Workbooks with macros (.xlsm) are refused: save the sheet as .xlsx (Excel Workbook) or .csv and upload that.'
+    return { en: 'Workbooks with macros (.xlsm) are refused: save the sheet as .xlsx (Excel Workbook) or .csv and upload that.', it: 'I file Excel con macro (.xlsm) non si possono caricare: serve lo stesso foglio salvato come .xlsx o .csv.' }
   }
   if (type === 'application/vnd.ms-excel' || /\.(xls|xlsb)$/.test(name)) {
-    return 'Old Excel files (.xls, .xlsb) are not read: save the sheet as .xlsx (Excel Workbook) or .csv and upload that.'
+    return { en: 'Old Excel files (.xls, .xlsb) are not read: save the sheet as .xlsx (Excel Workbook) or .csv and upload that.', it: 'I vecchi file Excel (.xls, .xlsb) non si leggono: serve lo stesso foglio salvato come .xlsx o .csv.' }
   }
   if (zip && ZIP_TYPES.includes(type)) return null
-  if (!SHEET_CONTENT_TYPES.includes(type)) return 'Expected a .csv file (text/csv) or an Excel workbook (.xlsx).'
+  if (!SHEET_CONTENT_TYPES.includes(type)) return { en: 'Expected a .csv file (text/csv) or an Excel workbook (.xlsx).', it: 'Serve un file .csv oppure un foglio Excel (.xlsx).' }
   return null
 }
+
+/** The same in English, for the record. */
+export const sheetTypeProblem = (contentType: string, fileName: string, zip = false): string | null => sheetWhyNot(contentType, fileName, zip)?.en ?? null

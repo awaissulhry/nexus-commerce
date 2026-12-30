@@ -172,8 +172,13 @@ export const reminderWords = (on: boolean): Words => ({ key: on ? 'reminders.on'
 /** The series the sales documents take, in the design's order (quote, order, RMA, repair). */
 export const SALES_SERIES = ['QUOTE', 'SALES_ORDER', 'RETURN', 'REPAIR'] as const
 
-export function salesSeries(series: readonly Series[]): { kind: (typeof SALES_SERIES)[number]; series: Series | null }[] {
-  return SALES_SERIES.map((kind) => ({ kind, series: series.filter((entry) => entry.kind === kind && entry.status === 'ACTIVE').sort((a, b) => (b.year ?? 0) - (a.year ?? 0))[0] ?? null }))
+/** `closed`: a person closed the only one there was, so its documents get no number; where there never was one, the first document makes it. */
+export function salesSeries(series: readonly Series[]): { kind: (typeof SALES_SERIES)[number]; series: Series | null; closed: boolean }[] {
+  return SALES_SERIES.map((kind) => {
+    const own = series.filter((entry) => entry.kind === kind)
+    const active = own.filter((entry) => entry.status === 'ACTIVE').sort((a, b) => (b.year ?? 0) - (a.year ?? 0))[0] ?? null
+    return { kind, series: active, closed: active === null && own.length > 0 }
+  })
 }
 
 // ---- refusals --------------------------------------------------------------------------------------------------------------------

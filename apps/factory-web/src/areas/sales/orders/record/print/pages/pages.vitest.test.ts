@@ -109,7 +109,7 @@ describe('which page is which product', () => {
     expect(openingOf({ ...read!, files: [suit!, approved], lines: read!.lines.slice(0, 1) }, [{ fileId: suit!.fileId, pages: 2 }, { fileId: 'approved', pages: 1 }])).toEqual({ choice: {}, filled: false })
     const second = { fileId: suit!.fileId, page: 2 }
     expect(toSaveOf(read!, { ...choice, 'line-10': second })).toEqual({ pages: [{ salesOrderLineId: 'line-10', ...second }, { salesOrderLineId: 'line-20', fileId: jacket!.fileId, page: 1 }], keep: [], none: [], older: [] })
-    for (const [locale, words, none] of [['en', 'It has a design of its own. Press the page of it that prints.', 'No page here'], ['it', 'Ha un disegno suo. Premete la pagina che si stampa.', 'Nessuna pagina']] as const) {
+    for (const [locale, words, none] of [['en', 'It has a design of its own. Press the page of it that prints.', 'No page here'], ['it', 'Ha un disegno suo. Premi la pagina che si stampa.', 'Nessuna pagina']] as const) {
       const html = textOf(drawnBy(model, locale))
       expect(html).toContain(words)
       // Never without one: only the jacket can be said to have none. The words above "Save" are not in the window's inside.

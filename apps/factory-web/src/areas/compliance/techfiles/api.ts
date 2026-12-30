@@ -1,3 +1,4 @@
+import { bothWords, readersOwn } from '../../../lib/api/readers-own'
 import { z } from 'zod'
 import {
   ANNEX_III_POINTS,
@@ -46,7 +47,7 @@ import { putToStore, readFromStore, sha256Hex } from '../../../record-panels/sto
 
 const seg = (value: string) => encodeURIComponent(value)
 const person = z.object({ id: z.string(), name: z.string() }).nullable()
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: bothWords.optional() }).transform(readersOwn)
 
 /** The evidence states an item's record or file can be in (factory-api techfiles/store.ts EVIDENCE_STATES). */
 export const EVIDENCE_STATES = ['CURRENT', 'DRAFT', 'SUPERSEDED', 'WITHDRAWN', 'EXPIRED', 'SUSPENDED', 'GONE'] as const

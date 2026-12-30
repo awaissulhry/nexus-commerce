@@ -148,7 +148,7 @@ describe('B-TH-051: hand the customer a task on its request', { timeout: SLOW_TE
   it('asking on A’s request under B’s name is "not a record of this partner" (naming no one)', async () => {
     const refused = await ask(beta, requests.open)
     expect(refused.status).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/recordId', message: 'Not a record of this partner.' }])
+    expect(refused.body.error.issues).toEqual([{ path: 'body/recordId', message: 'Not a record of this partner.', words: { en: 'Not a record of this partner.', it: 'Non è di questa azienda.' } }])
     // B's own open request takes its task.
     expect((await ask(beta, requests.betaOpen, 'UPLOAD_DOCUMENT')).status).toBe(200)
   })

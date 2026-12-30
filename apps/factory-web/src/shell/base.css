@@ -38,13 +38,19 @@ html:root {
 
 body {
   margin: 0;
-  background-color: var(--nds-bg);
   color: var(--nds-text);
   font-family: var(--nds-font-sans);
   font-size: var(--nds-font-size-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+}
+
+/* The ground of the screen is not of the paper: who prints with backgrounds (a calendar's marked days) would get every sheet grey. */
+@media screen {
+  body {
+    background-color: var(--nds-bg);
+  }
 }
 
 /* Words for a screen reader only. The design system's OrderedList, MediaChipField and SlotListEditor say a move in a `sr-only` line and
@@ -172,6 +178,10 @@ html[data-words='new'][data-later] .fw-words-line {
 
 @media print {
   html[data-words] .fw-words-line {
+    display: none;
+  }
+  /* A code on paper is scanned or read: its Copy button is for the screen. */
+  .nds-qr button {
     display: none;
   }
 }

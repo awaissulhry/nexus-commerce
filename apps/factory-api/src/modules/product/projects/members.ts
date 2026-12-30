@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PROJECT_LIMITS } from '@nexus/factory-domain/projects/rules'
@@ -134,12 +134,12 @@ export async function addOutsideInCommand(tools: CommandTools, row: ProjectRow, 
 /** POST /projects/:projectId/people */
 export async function addPerson(caller: CommandCaller, projectId: string, body: { readonly userId: string }, idempotencyKey?: string) {
   const { context, actor, row: seen } = await readableProject(caller, projectId)
-  if (!mayPost(actor, seen)) throw new ForbiddenError('Your role does not write in this project.')
+  if (!mayPost(actor, seen)) throw new ForbiddenError('Your role does not write in this project.', 'Il tuo ruolo non può scrivere in questo progetto.')
   const target = isUuid(body.userId) ? await caller.withClient((db) => db.user.findUnique({ where: { id: body.userId }, select: { id: true, audience: true } })) : null
-  if (!target) badBody('userId', 'No such person.')
+  if (!target) badBody('userId', said('No such person.', 'Questa persona non c’è.'))
   const outside = target.audience === 'PARTNER'
   // Adding a person of the outside company is keeping the project (projects.manage), never only writing in it.
-  if (outside && !mayManage(actor, seen)) badBody('userId', 'Only someone who manages projects adds people of the outside company.')
+  if (outside && !mayManage(actor, seen)) badBody('userId', said('Only someone who manages projects adds people of the outside company.', 'Le persone dell’altra azienda le aggiunge solo chi gestisce i progetti.'))
   await command(caller, { name: 'projects.addPerson', idempotencyKey, input: { projectId, userId: body.userId } }, async (tools) => {
     const row = await projectOr404(tools.tx, projectId)
     assertOpen(row.status)
@@ -172,7 +172,7 @@ export async function removePerson(caller: CommandCaller, projectId: string, use
     const row = await projectOr404(tools.tx, projectId)
     if (userId === row.leadId) refuse('MEMBER_LEAD')
     const entry = isUuid(userId) ? await tools.tx.recordFollower.findFirst({ where: { recordType: 'Project', recordId: row.id, userId }, select: { id: true, reason: true, muted: true, partyId: true } }) : null
-    if (!entry) throw new NotFoundError('This person is not in the project.')
+    if (!entry) throw new NotFoundError('This person is not in the project.', 'Questa persona non è nel progetto.')
     await tools.tx.recordFollower.delete({ where: { id: entry.id } })
     tools.audit({ action: 'threads.unfollow', recordType: 'RecordFollower', recordId: entry.id, companyId: row.companyId, before: { reason: entry.reason, muted: entry.muted }, after: { following: false, recordType: 'Project', recordId: row.id, userId, removedBy: context.actorId } })
     tools.emit({ type: 'thread.followers_changed', subject: row.id, companyId: row.companyId, payload: { recordType: 'Project', recordId: row.id, partyId: row.partyId /* B-SA-002: the project row's own customer */ } })

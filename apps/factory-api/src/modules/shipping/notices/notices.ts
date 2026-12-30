@@ -4,10 +4,10 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
 import { eventFor } from '@nexus/factory-domain/events/define'
-import { NOTICE_HELD_WORDS, NOTICE_TEMPLATE, noticeHeld, noticeHeldPath, noticeLocaleOf, noticeMail, type NoticeHeld, type NoticeParcel } from '@nexus/factory-domain/shipping/notices/rules'
+import { NOTICE_HELD_WORDS, NOTICE_TEMPLATE, noticeHeld, noticeHeldPath, noticeLocaleOf, noticeMail, parcelsInside, type NoticeHeld, type NoticeParcel } from '@nexus/factory-domain/shipping/notices/rules'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
 import { events as deliveryEvents } from '@nexus/factory-domain/shipping-delivery/events'
-import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTx } from '../../../core/command'
+import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { serverClock, type Clock } from '../../../core/time'
 import { sendingIdentity, suppressedAmong } from '../../../platform/email-out/outbound'
 import type { EmailRuntime } from '../../../platform/email-out/service'
@@ -119,6 +119,26 @@ export async function getNotice(caller: CommandCaller, shipmentId: string) {
 class NoticeHeldError extends DomainError {
   constructor(readonly held: NoticeHeld) {
     super('conflict', NOTICE_HELD_WORDS[held], [{ path: noticeHeldPath(held), message: NOTICE_HELD_WORDS[held] }])
+  }
+}
+
+/** The notice as part of the one mail that says that the goods left (../tracking-link/make), read and recorded in that mail's own command. */
+export interface NoticeInside {
+  textIn(locale: ReaderLocale): Promise<string>
+  /** The mails that carried it went into the outbox. */
+  sent(mails: number): void
+}
+
+/** Null: the site's switch is off, or the notice is held (no number to follow, a TEST label): the mail says only that the goods left. */
+export async function noticeInside(tools: Pick<CommandTools, 'tx' | 'emit' | 'audit'>, shipment: ShipmentHeader, recipients: number): Promise<NoticeInside | null> {
+  const facts = await noticeFactsOf(tools.tx, shipment)
+  if (noticeHeld({ status: shipment.status, parcels: facts.parcels, manualTrackingNumber: facts.manualTrackingNumber, recipients, switchOn: facts.switchOn, automatic: true, sentBefore: facts.sentBefore })) return null
+  return {
+    textIn: async (locale) => parcelsInside({ locale, manualTrackingNumber: facts.manualTrackingNumber, parcels: await noticeParcelsOf(tools.tx, shipment.id, facts.parcels, locale) }),
+    sent(mails) {
+      tools.audit({ action: 'shipping.customerNotice', recordType: 'Shipment', recordId: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { mails, automatic: true } })
+      tools.emit(eventFor(sentEvent, { subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { shipmentId: shipment.id, number: shipment.number, mails, automatic: true, partyId: shipment.partyId } }))
+    },
   }
 }
 

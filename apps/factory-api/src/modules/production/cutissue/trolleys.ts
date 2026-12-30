@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
@@ -227,10 +227,10 @@ export async function scanTrolley(caller: CommandCaller, query: { readonly code:
   const context = workerOf(caller)
   const code = codeOf(query.code, 'querystring/code')
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
-  if (!siteId) throw new ValidationError('Name the site of the trolley.', [{ path: 'querystring/siteId', message: 'The office names the site.' }])
+  if (!siteId) throw new ValidationError('Name the site of the trolley.', [{ path: 'querystring/siteId', ...inWords('The office names the site.', 'In ufficio lo stabilimento si sceglie.') }], 'Di’ di quale stabilimento è il carrello.')
   return caller.withClient(async (db) => {
     const issue = await openIssueOf(db, siteId, code)
-    if (issue && !may(context, PRODUCTION_TROLLEYS, issue, await issueParties(db, issue.id))) throw new NotFoundError('Trolley not found.')
+    if (issue && !may(context, PRODUCTION_TROLLEYS, issue, await issueParties(db, issue.id))) throw new NotFoundError('Trolley not found.', 'Carrello non trovato.')
     const view = issue ? await viewOf(db, issue) : null
     return { code, trolley: view, next: nextTrolleyStep(issue ? { status: issue.status as CutIssueStatus } : null) }
   })
@@ -259,7 +259,7 @@ async function workOrdersOn(tx: CommandTx, issueId: string): Promise<{ ids: stri
 /** Where a write happens: the tablet's own site, or (the office) the site of the bundle or trolley named. */
 function siteOf(context: OfficeContext | FloorContext, fallback: string | null): string {
   if (context.audience === 'floor') return context.siteId
-  if (!fallback) throw new ValidationError('Name the site of the trolley.', [{ path: 'body/siteId', message: 'The office names the site.' }])
+  if (!fallback) throw new ValidationError('Name the site of the trolley.', [{ path: 'body/siteId', ...inWords('The office names the site.', 'In ufficio lo stabilimento si sceglie.') }], 'Di’ di quale stabilimento è il carrello.')
   return fallback
 }
 
@@ -307,7 +307,7 @@ async function loadInCommand(tools: CommandTools, context: OfficeContext | Floor
   const wantedLine = lineOfLoad(lineId, issue ? issue.lineId : order.lineId)
   const lines = await readLines(tx, [wantedLine ?? '', order.lineId ?? ''].filter((value) => value !== ''))
   const line = wantedLine ? lines.get(wantedLine) : undefined
-  if (wantedLine && !line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', message: 'Name a line of the site.' }])
+  if (wantedLine && !line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'Linea non trovata.')
   const lineStop = lineRefusal(line ? { code: line.code, status: line.status, sameSite: line.siteId === siteId } : null)
   if (lineStop) refuse(lineStop)
   const scope = { companyId: order.companyId, siteId }
@@ -339,12 +339,12 @@ async function loadInCommand(tools: CommandTools, context: OfficeContext | Floor
 /** The trolley's open issue at the site, checked for the caller (404 when none is open or it is not theirs). */
 async function knownOpen(caller: CommandCaller, context: OfficeContext | FloorContext, code: string, siteId: string | undefined): Promise<{ issue: IssueRow | null; siteId: string }> {
   const site = context.audience === 'floor' ? context.siteId : siteId
-  if (!site) throw new ValidationError('Name the site of the trolley.', [{ path: 'body/siteId', message: 'The office names the site.' }])
+  if (!site) throw new ValidationError('Name the site of the trolley.', [{ path: 'body/siteId', ...inWords('The office names the site.', 'In ufficio lo stabilimento si sceglie.') }], 'Di’ di quale stabilimento è il carrello.')
   const { issue, parties } = await caller.withClient(async (db) => {
     const open = await openIssueOf(db, site, code)
     return { issue: open, parties: open ? await issueParties(db, open.id) : [] } // B-PR-04b
   })
-  if (issue && !may(context, PRODUCTION_TROLLEYS, issue, parties)) throw new NotFoundError('Trolley not found.')
+  if (issue && !may(context, PRODUCTION_TROLLEYS, issue, parties)) throw new NotFoundError('Trolley not found.', 'Carrello non trovato.')
   return { issue, siteId: site }
 }
 
@@ -361,7 +361,8 @@ export async function unloadTrolley(caller: CommandCaller, body: { readonly trol
     const lines = issue ? await readIssueLines(tx, [issue.id]) : []
     const bundle = await findBundle(tx, { code: body.bundle })
     const entry = bundle ? lines.find((line) => line.bundleId === bundle.id) : undefined
-    const refusal = unloadRefusal(openFacts(issue, lines.length), code, bundle?.code ?? body.bundle.trim().toUpperCase(), entry !== undefined)
+    // Not on this trolley: said with what was scanned, never with the code it has elsewhere.
+    const refusal = unloadRefusal(openFacts(issue, lines.length), code, entry ? bundle!.code : body.bundle.trim().toUpperCase(), entry !== undefined)
     if (refusal) refuse(refusal)
     await tx.cutIssueLine.delete({ where: { id: entry!.id }, select: { id: true } })
     await bump(tx, issue!.id, now)
@@ -389,7 +390,7 @@ export async function sendTrolley(caller: CommandCaller, body: { readonly trolle
     if (refusal) refuse(refusal)
     const lineId = body.lineId ?? issue!.lineId
     const line = (await readLines(tx, [lineId])).get(lineId)
-    if (!line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', message: 'Name a line of the site.' }])
+    if (!line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'Linea non trovata.')
     const lineStop = lineRefusal({ code: line.code, status: line.status, sameSite: line.siteId === siteId })
     if (lineStop) refuse(lineStop)
     // Every bundle on it is still live and past its processes (one may have been voided or given a process since it was loaded).
@@ -477,12 +478,12 @@ export async function cancelTrolley(caller: CommandCaller, issueId: string, body
     return { issue, parties: issue ? await issueParties(db, issue.id) : [] } // B-PR-04b
   })
   const known = seen(context, PRODUCTION_TROLLEYS, found.issue, 'Trolley', () => found.parties)
-  if (known.status !== 'LOADING') refuse({ code: 'TROLLEY_NOT_LOADING', message: `Trolley ${known.trolleyCode} is ${known.status.toLowerCase()}: only a trolley still loading is cancelled.` })
+  if (known.status !== 'LOADING') refuse({ code: 'TROLLEY_NOT_LOADING', ...inWords(`Trolley ${known.trolleyCode} is ${known.status.toLowerCase()}: only a trolley still loading is cancelled.`, `Il carrello ${known.trolleyCode} non è più in carico: si annulla solo un carrello che si sta ancora caricando.`) })
   const { result } = await command(caller, { name: 'production.cancelTrolley', idempotencyKey, input: { issueId, ...body }, record: { type: 'CutIssue', id: issueId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     await lockTrolley(tx, context.tenantId, known.siteId, known.trolleyCode)
     const current = (await readIssue(tx, issueId))!
-    if (current.status !== 'LOADING') refuse({ code: 'TROLLEY_NOT_LOADING', message: `Trolley ${current.trolleyCode} is ${current.status.toLowerCase()}: only a trolley still loading is cancelled.` })
+    if (current.status !== 'LOADING') refuse({ code: 'TROLLEY_NOT_LOADING', ...inWords(`Trolley ${current.trolleyCode} is ${current.status.toLowerCase()}: only a trolley still loading is cancelled.`, `Il carrello ${current.trolleyCode} non è più in carico: si annulla solo un carrello che si sta ancora caricando.`) })
     const reason = body.reason.trim()
     await tx.cutIssue.update({ where: { id: issueId }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, updatedAt: now }, select: { id: true } })
     const after = (await readIssue(tx, issueId))!

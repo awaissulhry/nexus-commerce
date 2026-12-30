@@ -5,8 +5,8 @@ import { openPdf, PdfOpenCancelled } from '@nexus/ui/components/PdfViewer/index'
 import { Spinner } from '@nexus/ui/primitives'
 import { loadPdfJs } from '../../../../../lib/pdf/load-pdfjs'
 
-/** The print scale: crisp on A4 paper (pdf.js draws a page at its own size × this). */
-const PRINT_SCALE = 2
+/** Dots of a drawn page for each point of its paper: 216 to the inch, as every other print of a PDF (lib/print-pdf.ts); small letters stay sharp. */
+const PRINT_SCALE = 3
 
 /**
  * Every page of one PDF drawn one under the other, for paper (the stand-in of a DS part: the DS PdfViewer shows ONE page
@@ -33,6 +33,8 @@ export function PdfPages({ data, title, loading, failed, pageLabel }: { data: Ui
           canvas.width = Math.floor(viewport.width)
           canvas.height = Math.floor(viewport.height)
           canvas.className = 'fw-sh-pack-page'
+          // Its own width on paper: a label of 10 × 15 cm is printed as large as it is, not as wide as the sheet.
+          canvas.style.setProperty('--paper-width', `${page.getViewport({ scale: 1 }).width}pt`)
           canvas.setAttribute('role', 'img')
           canvas.setAttribute('aria-label', pageLabel(number, document.numPages))
           const context = canvas.getContext('2d')

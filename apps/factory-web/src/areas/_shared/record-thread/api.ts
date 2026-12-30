@@ -69,6 +69,8 @@ export const officeMessageSchema = messageSchema.extend({
     })
     .nullable()
     .optional(),
+  /** Office only: a mail that one of us put in by hand, and who. */
+  broughtBy: z.object({ id: z.string(), name: z.string().nullable() }).optional().catch(undefined),
   // owb-f1d (server po2.3 + f1b): a quiet line's key, args and grouped count, and — office feed only — who made the change (null: the side).
   // owr-s1-4 (look r10, walk 110; S1-contract § 1): a line's quiet line also answers the line's words and pieces (office feed only, no price).
   event: z.object({ key: z.string(), args: z.record(z.string(), z.union([z.string(), z.number()])), count: z.number().int().min(1), who: z.string().nullable().optional(), whoId: z.string().nullable().optional().catch(undefined) /* owr-s1-14: "You …" */, line: z.object({ words: z.string(), pieces: z.number() }).nullable().optional().catch(undefined), whom: z.object({ name: z.string().nullable(), you: z.boolean().optional(), hidden: z.boolean().optional() }).passthrough().nullable().optional().catch(undefined) /* owr-s1-5: a person line's face */ }).nullable().optional().catch(undefined),
@@ -116,6 +118,8 @@ const page = z.object({
   contact: z.enum(CONTACT_STEPS).optional().catch(undefined),
   // The talk before this order, for who may open it; and, on a sent order that is an order now, that order: nothing new is written here.
   before: talkBeforeSchema,
+  /** Nobody of the customer can sign in to the portal now. */
+  noPortal: z.literal(true).optional().catch(undefined),
   now: nowOrderSchema,
   // An order's page: whom a message for the floor can reach now (nobody yet, nobody any more, or the work that is being made).
   floorWork: z.object({ state: z.enum(['NOT_STARTED', 'OVER', 'RUNS']), work: z.array(z.object({ id: z.string(), number: z.string(), name: z.string(), baskets: z.array(z.object({ id: z.string(), name: z.string() })) })) }).optional().catch(undefined),
@@ -189,9 +193,9 @@ export async function readHiddenNew(api: ApiClient, record: RecordKey, query: { 
 // ---- end B-TH-255
 
 // ---- B-TH-229 (B-TH-027 / B-TH-028): the person's own read mark; who answers the thread ---------------------------------------
-/** POST …/read: the person read the thread up to this message (the mark only moves forward); their reading after it. */
-export async function markThreadRead(api: ApiClient, record: RecordKey, messageId: string): Promise<Reading> {
-  const answer = await api.post(`${threadPath(record)}/read`, { body: { messageId }, schema: z.object({ reading: readingSchema }), idempotencyKey: globalThis.crypto.randomUUID() })
+/** POST …/read: the person read the thread up to this message (the mark only moves forward); their reading after it. `onScreen`: messages that name them and stood on their screen: what told them of these is done. */
+export async function markThreadRead(api: ApiClient, record: RecordKey, messageId: string, onScreen: readonly string[] = []): Promise<Reading> {
+  const answer = await api.post(`${threadPath(record)}/read`, { body: { messageId, ...(onScreen.length > 0 ? { onScreen: [...onScreen] } : {}) }, schema: z.object({ reading: readingSchema }), idempotencyKey: globalThis.crypto.randomUUID() })
   return answer.reading
 }
 

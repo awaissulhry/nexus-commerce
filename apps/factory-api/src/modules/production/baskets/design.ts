@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { basketMaterialOf } from '@nexus/factory-domain/production/baskets/label'
 import type { Prisma } from '@nexus/factory-db'
 import type { CommandCaller } from '../../../core/command'
@@ -51,7 +51,7 @@ import { asUnknownBasket, basketWordsFor, NOT_A_BASKET_WORDS } from './store'
  */
 
 /** The words of a refused restricted basket (need to know). */
-export const DESIGN_NEED_TO_KNOW_WORDS = 'This order is need to know: ask your team leader for its design.'
+export const DESIGN_NEED_TO_KNOW_WORDS = saidAlways('This order is need to know: ask your team leader for its design.', 'Quest’ordine è solo per le persone indicate: chiedi il disegno al tuo capo squadra.')
 
 /**
  * owr-s5-21 — the files of the style's FRONT / BACK pictures the sheet may show, by the Owner's "1" (see the file's head): of the floor's
@@ -96,12 +96,12 @@ async function orderLineOf(db: Reader, workOrderSizeId: string): Promise<{ reado
 }
 
 /** A basket of a restricted order shows its design, sizes and materials to the team leader and to who was given it by name today. */
-export async function assertDesignOpen(caller: CommandCaller, floor: FloorContext, basket: { readonly bundleId: string; readonly workOrderId: string }): Promise<void> {
+export async function assertDesignOpen(caller: CommandCaller, floor: FloorContext, basket: { readonly bundleId: string; readonly workOrderId: string }, words: string = DESIGN_NEED_TO_KNOW_WORDS, alsoAt?: Parameters<typeof assertNeedsToKnow>[4]): Promise<void> {
   const restricted = await systemView(caller).withClient(async (db: Reader) => {
     const bundle = await db.bundle.findUnique({ where: { id: basket.bundleId }, select: { workOrderSizeId: true } })
     return bundle !== null && (await orderLineOf(db, bundle.workOrderSizeId)).restricted
   })
-  if (restricted) await assertNeedsToKnow(caller, floor, basket, DESIGN_NEED_TO_KNOW_WORDS)
+  if (restricted) await assertNeedsToKnow(caller, floor, basket, words, alsoAt)
 }
 
 /** GET /production/baskets/:bundleId/design (see the file's head). */

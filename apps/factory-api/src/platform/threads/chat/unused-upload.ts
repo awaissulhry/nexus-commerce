@@ -18,20 +18,20 @@ const LIVE = ['AVAILABLE', 'PENDING_UPLOAD'] as const
  */
 export async function discardUpload(files: FilesRuntime, caller: CommandCaller, fileId: string, idempotencyKey?: string): Promise<{ discarded: boolean }> {
   const context = contextOf(caller) as OfficeContext
-  if (!isUuid(fileId)) throw new NotFoundError('File not found.')
+  if (!isUuid(fileId)) throw new NotFoundError('File not found.', 'Il file non si trova.')
   const { result } = await command(caller, { name: 'threads.discardUpload', idempotencyKey, input: { fileId } }, async (tools) => {
     const { tx, now } = tools
     const file = await tx.storedFile.findFirst({ where: { id: fileId, createdById: context.actorId, status: { in: [...LIVE] }, supersededAt: null }, select: { ...OWN_FILE, id: true, companyId: true, recordType: true, recordId: true, visibility: true, status: true, version: true, legalHold: true } })
-    if (!file || file.legalHold || file.visibility.some((audience) => audience !== 'OFFICE')) throw new NotFoundError('File not found.')
+    if (!file || file.legalHold || file.visibility.some((audience) => audience !== 'OFFICE')) throw new NotFoundError('File not found.', 'Il file non si trova.')
     const carries = { attachmentFileIds: { has: fileId } }
     const onAMessage =
       (await tx.message.findFirst({ where: carries, select: { id: true } })) !== null ||
       (await tx.chatWait.findFirst({ where: { ...carries, state: { in: ['WAITS', 'GOING', 'FAILED'] } }, select: { id: true } })) !== null ||
       (await tx.designerPass.findFirst({ where: carries, select: { id: true } })) !== null ||
       (await picturesAmong(tx, [fileId])).size > 0
-    if (!isOwnNewFile({ ...file, onAMessage }, context.actorId, now)) throw new NotFoundError('File not found.')
+    if (!isOwnNewFile({ ...file, onAMessage }, context.actorId, now)) throw new NotFoundError('File not found.', 'Il file non si trova.')
     const gone = await tx.storedFile.updateMany({ where: { id: fileId, version: file.version, status: file.status, visibility: { equals: ['OFFICE'] } }, data: { status: 'DELETED', deletedAt: now, version: { increment: 1 }, updatedAt: now } })
-    if (gone.count === 0) throw new NotFoundError('File not found.')
+    if (gone.count === 0) throw new NotFoundError('File not found.', 'Il file non si trova.')
     tools.audit({ recordType: 'StoredFile', recordId: fileId, companyId: file.companyId, before: { status: file.status }, after: { status: 'DELETED', neverSent: true } })
     // Every screen that reads the record's files reads them again.
     tools.emit({ type: 'file.removed', subject: fileId, companyId: file.companyId, payload: { fileId, recordType: file.recordType, recordId: file.recordId, fileIds: [fileId], partyId: null } })

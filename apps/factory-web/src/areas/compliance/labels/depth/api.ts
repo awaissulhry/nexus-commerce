@@ -1,3 +1,4 @@
+import { bothWords, readersOwn, readersOwnWords } from '../../../../lib/api/readers-own'
 import { z } from 'zod'
 import { WARNING_REASONS } from '@nexus/factory-domain/compliance/label-rules/marking'
 import { FINDING_SEVERITIES, LABEL_RULE_KEYS, LABEL_RULE_OUTCOMES } from '@nexus/factory-domain/compliance/label-rules/rules'
@@ -33,9 +34,10 @@ const ruleCheckSchema = z.object({
   outcome: z.enum(LABEL_RULE_OUTCOMES),
   blocks: z.boolean(),
   words: z.string(),
+  wordsIt: z.string().optional(),
   law: z.array(lawSchema),
-  findings: z.array(z.object({ path: z.string(), message: z.string(), severity: z.enum(FINDING_SEVERITIES) })),
-})
+  findings: z.array(z.object({ path: z.string(), message: z.string(), words: bothWords.optional(), severity: z.enum(FINDING_SEVERITIES) }).transform(readersOwn)),
+}).transform(readersOwnWords)
 export type RuleCheck = z.infer<typeof ruleCheckSchema>
 
 const senderSchema = z.object({ who: z.enum(['BRAND', 'COMPANY']), name: z.string().nullable(), address: z.string().nullable(), contact: z.string().nullable(), operatorId: z.string().nullable() })
@@ -103,7 +105,7 @@ export function saveMarking(api: ApiClient, template: Pick<LabelDetail, 'id' | '
 
 // ---- the textile, leather and origin checks (B-W2b-208) ---------------------------------------------------------------
 
-const textileFindingSchema = z.object({ path: z.string(), message: z.string(), severity: z.enum(['FAIL', 'WARN']) })
+const textileFindingSchema = z.object({ path: z.string(), message: z.string(), words: bothWords.optional(), severity: z.enum(['FAIL', 'WARN']) }).transform(readersOwn)
 export const TEXTILE_OUTCOMES = ['PASS', 'FAIL', 'WARN', 'UNKNOWN', 'NOT_APPLICABLE', 'OFF'] as const
 
 const partSchema = z.object({
@@ -131,7 +133,7 @@ export const textileChecksSchema = z.object({
       missing: z.array(z.object({ seq: z.number().int(), code: z.string(), why: z.string() })),
     }),
   ),
-  results: z.array(z.object({ key: z.enum(CHECK_KEYS), title: z.string(), on: z.boolean(), switchable: z.boolean(), outcome: z.enum(TEXTILE_OUTCOMES), words: z.string(), law: z.array(lawSchema), findings: z.array(textileFindingSchema) })),
+  results: z.array(z.object({ key: z.enum(CHECK_KEYS), title: z.string(), on: z.boolean(), switchable: z.boolean(), outcome: z.enum(TEXTILE_OUTCOMES), words: z.string(), wordsIt: z.string().optional(), law: z.array(lawSchema), findings: z.array(textileFindingSchema) }).transform(readersOwnWords)),
   asOf: z.string(),
 })
 export type TextileChecks = z.infer<typeof textileChecksSchema>

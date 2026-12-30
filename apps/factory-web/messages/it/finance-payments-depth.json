@@ -438,6 +438,7 @@
       "DRAFT": "Bozza",
       "PAID": "Pagata"
     },
+    "saidAlone": "Ha fatto tutto una sola persona: nell’azienda nessun altro poteva.",
     "stepUpSaid": "L'approvazione chiede un nuovo codice dell'autenticatore.",
     "title": "Proposta di pagamento",
     "titleWeek": "Proposta di pagamento — settimana {week}",
@@ -460,6 +461,7 @@
       "NOTHING_TO_CLAIM": "Non c'è nulla da contestare: l'area misurata è entro la tolleranza o supera quanto fatturato."
     },
     "proposal": {
+      "TAX_OFFICE_OTHER": "Una di queste viene da un file, e l’Agenzia delle Entrate dice altro. Toglila: vale quella dell’Agenzia.",
       "BANK_SAYS_PAID": "Per una di queste la banca ha già un pagamento. Toglila, o spunta che questo è un altro.",
       "CREDITS_CHANGED": "Una nota di credito ha cambiato l’importo da pagare: apri le righe e salvale di nuovo.",
       "CREDITS_COVER": "Le sue note di credito valgono quanto la fattura, o di più: non si bonifica niente. Chiudila in Dobbiamo pagare.",

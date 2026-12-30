@@ -126,9 +126,9 @@ export async function printDrawing(caller: CommandCaller, orderId: string, fileI
   await lookAtDesigns(caller, [order.id])
   const { result } = await command(caller, { name: ACTION, idempotencyKey, input: { orderId, fileIds: fileIds ?? null } }, async (tools) => {
     const drawing = await drawingOf(tools.tx, order.id, await goodsLinesOf(tools.tx, order.id))
-    if (!drawing) throw new DomainError('conflict', NO_DRAWING.en, [{ path: 'refusal/NO_DRAWING', message: NO_DRAWING.en, words: NO_DRAWING }])
+    if (!drawing) throw new DomainError('conflict', NO_DRAWING.en, [{ path: 'refusal/NO_DRAWING', message: NO_DRAWING.en, words: NO_DRAWING }], { en: NO_DRAWING.en, it: NO_DRAWING.it })
     const now = drawing.files.map((file) => file.fileId)
-    if (fileIds && !(fileIds.length === now.length && now.every((id) => fileIds.includes(id)))) throw new DomainError('conflict', MOVED.en, [{ path: 'refusal/DRAWING_MOVED', message: MOVED.en, words: MOVED }])
+    if (fileIds && !(fileIds.length === now.length && now.every((id) => fileIds.includes(id)))) throw new DomainError('conflict', MOVED.en, [{ path: 'refusal/DRAWING_MOVED', message: MOVED.en, words: MOVED }], { en: MOVED.en, it: MOVED.it })
     tools.audit({ recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { fileIds: now, names: drawing.files.map((file) => file.name), printedBefore: drawing.printedAt } })
     return { ...drawing, printedAt: toUtcIso(tools.now) }
   })

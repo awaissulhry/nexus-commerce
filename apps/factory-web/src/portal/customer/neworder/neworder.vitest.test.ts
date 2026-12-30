@@ -493,6 +493,13 @@ describe('B-TH-282 — New order takes files: held until Send, then onto the req
   let n = 0
   const keyOf = () => `k${++n}`
 
+  it('a whole mail says what to do with it; a type that the API does not keep is said before it goes up', () => {
+    const names = ['order.eml', 'order.msg', 'song.mp3', 'old.doc', 'order.xlsx', 'photo.heic', 'list.csv']
+    const { held } = holdFiles([], names.map((name) => ({ name, type: '', size: 900 })), keyOf)
+    expect(held.map((file) => file.problem?.key.split('.').pop() ?? null)).toEqual(['mail', 'mail', 'type', 'type', null, null, null])
+    for (const locale of ['it', 'en'] as const) expect(CATALOGUE[locale]['request-compose']!['files.problem.mail']).toBeTruthy()
+  })
+
   it('each file is checked as the API will: kinds by type, SVG refused naming the way out, sizes, at most 20 at once', () => {
     const { held, leftOut } = holdFiles([], [
       { name: 'sizes.pdf', type: 'application/pdf', size: 90_000 },

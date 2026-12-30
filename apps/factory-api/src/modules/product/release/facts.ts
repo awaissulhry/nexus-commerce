@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { labelRoomOf } from '../../compliance/labels/room'
 import type { FactoryClient } from '@nexus/factory-db'
 import { CERTIFIED_CATEGORIES, type PpeCategory } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -78,8 +79,8 @@ export interface GateOptions {
   readonly actor: Actor | null
 }
 
-const NOT_PPE = 'Not PPE: no certificate is needed.'
-const CATEGORY_I = 'Category I PPE is self-certified: no notified body certificate is needed.'
+const NOT_PPE = saidAlways('Not PPE: no certificate is needed.', 'Non è un DPI: non serve un certificato.')
+const CATEGORY_I = saidAlways('Category I PPE is self-certified: no notified body certificate is needed.', 'Un DPI di categoria I si dichiara da soli: non serve un certificato dell’organismo notificato.')
 
 /** The problems of a scope asked of a revision: a draft's whole scope; a frozen revision's later release (only what it adds). */
 export function problemsOf(revision: { readonly revision: number; readonly status: string }, planned: ReleaseScope, asked: ReleaseScope, style: ScopeStyle): ScopeProblem[] {

@@ -1,5 +1,5 @@
 import { THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { heldForOtherCustomer, NOTE_WORDS, writeOrder, type NoteSkip } from '@nexus/factory-domain/production-brand/notes'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -68,9 +68,9 @@ export function sharesOf<T extends Pick<SeenRecord, 'companyId' | 'partyId'>>(re
 /** The refusal of a text that names another customer on some records (R-47), each record named where it was picked. */
 export function namesOtherCustomerRefusal(held: readonly SeenRecord[]): DomainError {
   return new DomainError('conflict', NOTE_WORDS.NAMES_OTHER_CUSTOMER.en, [
-    { path: 'refusal/NAMES_OTHER_CUSTOMER', message: NOTE_WORDS.NAMES_OTHER_CUSTOMER.en },
+    { path: 'refusal/NAMES_OTHER_CUSTOMER', ...inWords(NOTE_WORDS.NAMES_OTHER_CUSTOMER.en, NOTE_WORDS.NAMES_OTHER_CUSTOMER.it) },
     ...held.map((record) => ({ path: `body/records/${record.index}`, message: `${record.label}: ${NOTE_WORDS.NAMES_OTHER_CUSTOMER_ON.en}` })),
-  ])
+  ], { en: NOTE_WORDS.NAMES_OTHER_CUSTOMER.en, it: NOTE_WORDS.NAMES_OTHER_CUSTOMER.it })
 }
 
 /**
@@ -137,9 +137,9 @@ export function notesAnswer(plan: NotePlan, batchId: string, done: { readonly wr
 export async function writeNotes(caller: CommandCaller, body: NoteDraftInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const plan = await caller.withClient((db) => planNotes(db, context, body, serverClock.now()))
-  if (plan.seen.length === 0) throw new NotFoundError(NOTE_WORDS.NONE_FOUND.en)
+  if (plan.seen.length === 0) throw new NotFoundError(NOTE_WORDS.NONE_FOUND.en, NOTE_WORDS.NONE_FOUND.it)
   // Seen, but none of them writable: nothing to write (403 in words).
-  if (!plan.seen.some((record) => record.canPost)) throw new ForbiddenError(NOTE_WORDS.CANNOT_POST.en)
+  if (!plan.seen.some((record) => record.canPost)) throw new ForbiddenError(NOTE_WORDS.CANNOT_POST.en, NOTE_WORDS.CANNOT_POST.it)
   const held = heldForOtherCustomer(plan.seen.filter((record) => record.canPost), body.namesNoOtherCustomer === true)
   if (held.length > 0) throw namesOtherCustomerRefusal(held)
   const askSupervisor = body.askSupervisor === true

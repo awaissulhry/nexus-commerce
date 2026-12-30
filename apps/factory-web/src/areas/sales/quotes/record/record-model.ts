@@ -1,3 +1,4 @@
+import type { MissingAt } from './missing/model'
 import type { ReactNode } from 'react'
 import type { PdfInput } from '@nexus/ui/components/PdfViewer/index'
 import type { DocumentSendModel } from '../../../_shared/document-send/model'
@@ -62,6 +63,8 @@ export interface QuoteRecordViewModel {
   prices: Readonly<Record<string, string>>
   save: SaveState
   composer: ComposerState
+  /** The product that was added just now: the cursor goes to its first size. */
+  justAdded?: { readonly styleId: string } | null
   versions: { items: QuoteVersionRow[] | null; people: Readonly<Record<string, string>>; problem: string | null }
   approvals: { items: ApprovalRow[] | null; problem: string | null }
   party: { value: PartyDetail | null; problem: string | null }
@@ -103,17 +106,22 @@ export interface QuoteRecordActions extends DuplicateActions {
   onUseListPrice?: (lineId: string) => void
   onRetry?: () => void
   onReload?: () => void
-  onCells?: (styleId: string, value: Record<string, Record<string, number>>) => void
+  /** `shown`: what the grid showed when it was typed in (the difference is what was typed). */
+  onCells?: (styleId: string, value: Record<string, Record<string, number>>, shown: Record<string, Record<string, number>>) => void
   onPrice?: (styleId: string, colourwayId: string, text: string) => Promise<boolean>
   onRemoveBlock?: (styleId: string) => void
   onAddColourway?: (styleId: string, colourwayId: string) => void
   onRetrySave?: () => void
   onComposerQuery?: (query: string) => void
   onComposerPick?: (styleId: string) => void
+  /** The product is not there yet: the window "A new product", with what was typed. */
+  onNewProduct?: (name: string) => void
   onComposerToggle?: (colourwayId: string) => void
   onComposerAdd?: () => void
   onComposerClear?: () => void
   onTermsSave?: (patch: Record<string, unknown>) => Promise<boolean>
+  /** What the customer does not have yet is added over the quote (an address, a person's e-mail); absent: no right to write their record. */
+  onMissing?: (at: MissingAt) => void
   /** gh-s1-quote (D2): Terms holds typed, unsaved changes (or none now) — the page counts them as unsaved work. Must be stable. */
   onTermsDirty?: (dirty: boolean) => void
   onDialog?: (dialog: QuoteDialog | null) => void

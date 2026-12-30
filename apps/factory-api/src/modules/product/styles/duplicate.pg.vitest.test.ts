@@ -134,7 +134,7 @@ describe('customs and origin data on a style (PRD-018)', () => {
   it('refuses a code of the wrong length or chapter, the EU as an origin and a mass of 0, in words, before the database', async () => {
     const { version } = (await ok('viewer', 'GET', `/product/styles/${jacket}`)).style
     const refusal = await refused('engineer', 'PATCH', `/product/styles/${jacket}`, { version, hsCode: '42031', originCountry: 'EU', netMassKg: '0' }, 400)
-    expect(refusal.issues).toEqual([
+    expect(refusal.issues).toMatchObject([
       { path: 'body/hsCode', message: 'Expected the commodity code of 6 (HS), 8 (CN) or 10 (TARIC) digits.' },
       { path: 'body/originCountry', message: 'Name the country of origin (ISO 3166-1, like IT), not the EU.' },
       { path: 'body/netMassKg', message: 'The net mass of one garment is above 0 kg.' },

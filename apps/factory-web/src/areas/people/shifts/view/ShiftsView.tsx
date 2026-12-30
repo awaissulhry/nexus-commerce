@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { CalendarClock, ChevronLeft, ChevronRight, MoreHorizontal, ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Menu } from '@nexus/ui/components'
-import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useListAsCards } from '#table-or-cards'
 import { Button, SegmentedControl, Select, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { ROSTER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { DateRangePicker } from '../../../../lib/i18n/ds-parts'
@@ -41,7 +41,7 @@ export function ShiftsView({ model, actions }: { model: ShiftsModel; actions?: S
 function Shifts({ model, actions }: { model: ShiftsModel; actions?: ShiftsActions }) {
   const t = useShiftWords()
   const locale = useLocale()
-  const phone = useCardList()
+  const phone = useListAsCards()
   const [help, setHelp] = useState(false)
   /** The cells selected on the sheet: Assign starts from them. */
   const cells = useRef<readonly CellRef[]>([])

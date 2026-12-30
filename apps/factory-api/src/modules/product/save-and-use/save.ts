@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PRODUCT_BOM_MANAGE, PRODUCT_BOM_RELEASE, PRODUCT_RELEASE_OVERRIDE } from '@nexus/factory-domain/product/bom/permissions'
 import { PRODUCT_CHANGES_OVERRIDE } from '@nexus/factory-domain/product/changes/permissions'
 import { CHANGE_ORDER_RELEASE_CODES } from '@nexus/factory-domain/product/release/gate'
@@ -47,7 +47,7 @@ export async function saveAndUse(caller: CommandCaller, styleId: string, body: S
     const version = await tx.styleRevision.findUniqueOrThrow({ where: { id: target }, select: { id: true, revision: true, version: true } })
     return { version, used: body.use, made: target !== seen.id, was: was && was.id !== target ? was : null, ...ordersFor(context, used.orders), certificates: used.certificates.map((number) => ({ number })) }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.', 'Qualcuno ha cambiato questo prodotto nello stesso momento: rileggilo.')
     throw error
   })
   // The card for who puts it into use, in the same press.
@@ -60,8 +60,8 @@ export async function saveAndUse(caller: CommandCaller, styleId: string, body: S
 export async function versionSeen({ tx }: CommandTools, styleId: string, body: Pick<SaveBody, 'revisionId' | 'version'>): Promise<{ readonly id: string; readonly revision: number; readonly status: string }> {
   await lockStyleRow(tx, styleId)
   const seen = await tx.styleRevision.findUniqueOrThrow({ where: { id: body.revisionId }, select: { id: true, revision: true, version: true, status: true } })
-  if (seen.status === 'OBSOLETE') throw new ConflictError(`Version ${seen.revision} is not in use any more: load the product again.`)
-  if (seen.version !== body.version) throw new ConflictError('Somebody changed this product at the same time: load it again.')
+  if (seen.status === 'OBSOLETE') throw new ConflictError(`Version ${seen.revision} is not in use any more: load the product again.`, `La versione ${seen.revision} non è più in uso: rileggi il prodotto.`)
+  if (seen.version !== body.version) throw new ConflictError('Somebody changed this product at the same time: load it again.', 'Qualcuno ha cambiato questo prodotto nello stesso momento: rileggilo.')
   return seen
 }
 
@@ -101,7 +101,7 @@ export async function askForTheCheck(caller: CommandCaller, styleId: string, tit
 /** The rights of the press, each asked before anything is written. */
 export function assertMaySave(context: RequestContext, companyId: string | null, status: 'DRAFT' | 'RELEASED' | 'OBSOLETE', body: SaveBody): void {
   const materials = body.materials !== undefined
-  if (!materials && body.route === undefined && status !== 'DRAFT') throw new ValidationError('Nothing is changed.', [{ path: 'body', message: 'Change the route or a material first.' }])
+  if (!materials && body.route === undefined && status !== 'DRAFT') throw new ValidationError('Nothing is changed.', [{ path: 'body', ...inWords('Change the route or a material first.', 'Prima cambia il percorso o un materiale.') }], 'Non è cambiato niente.')
   if (body.route !== undefined) assertMayWrite(context, PRODUCT_ROUTING_MANAGE, companyId)
   // The version written is a new one, or a started one: nobody works with it yet.
   if (materials || status !== 'DRAFT') assertMayEditDraft(context, companyId, 'DRAFT', PRODUCT_BOM_MANAGE)
@@ -125,7 +125,7 @@ export function editRulePart(override: SaveBody['override']): SaveBody['override
 
 export const versionStarted = (revision: number): DomainError => {
   const words = { en: `Version ${revision} is started already: change that one, or take it out first.`, it: `La versione ${revision} è già iniziata: modifica quella, o toglila prima.` }
-  return new DomainError('conflict', words.en, [{ path: 'refusal/VERSION_STARTED', message: words.en, words }])
+  return new DomainError('conflict', words.en, [{ path: 'refusal/VERSION_STARTED', message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /** The steps and materials the page named, as the new version has them. */
@@ -161,7 +161,7 @@ async function each<Row>(rows: readonly Row[] | undefined, at: string, write: (r
 async function writeMaterials(tools: CommandTools, styleId: string, revisionId: string, materials: NonNullable<SaveBody['materials']>, same: SameParts): Promise<void> {
   const lineOf = (id: string): string => {
     const line = same.line(id)
-    if (!line) throw new ConflictError('A material on the page is gone: load the product again.')
+    if (!line) throw new ConflictError('A material on the page is gone: load the product again.', 'Un materiale della pagina non c’è più: rileggi il prodotto.')
     return line
   }
   await each(materials.remove, 'body/materials/remove', async (id) => removeLineInCommand(tools, styleId, revisionId, lineOf(id), await countOf(tools, revisionId)))
@@ -173,7 +173,7 @@ async function writeMaterials(tools: CommandTools, styleId: string, revisionId: 
 async function writeRoute(tools: CommandTools, styleId: string, revisionId: string, route: NonNullable<SaveBody['route']>, same: SameParts): Promise<void> {
   const steps = route.map((entry) => {
     const stepId = entry.stepId === undefined ? undefined : same.step(entry.stepId)
-    if (entry.stepId !== undefined && !stepId) throw new ConflictError('A department on the page is gone: load the product again.')
+    if (entry.stepId !== undefined && !stepId) throw new ConflictError('A department on the page is gone: load the product again.', 'Un reparto della pagina non c’è più: rileggi il prodotto.')
     return { departmentId: entry.departmentId, ...(stepId ? { stepId } : {}), ...(entry.minutes === undefined ? {} : { minutes: entry.minutes }) }
   })
   const kept = new Set(steps.flatMap((step) => (step.stepId ? [step.stepId] : [])))

@@ -219,10 +219,10 @@ describe('the BOM import (PRD-090)', () => {
     const rows = await rowsOf('developer', job.id)
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'UPDATE'], [3, 'CREATE'], [4, 'ERROR'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR']])
     expect(rows[0]).toMatchObject({ before: { wastagePct: '12', sizes: '50=43;52=45;54=47.5' }, after: { wastagePct: '15', sizes: '50=44;52=45;54=47.5' } })
-    expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.' }])
-    expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.' }])
-    expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.' }])
-    expect(rows[5]!.errors).toEqual([{ column: 'supplier', message: 'This party is not a supplier.' }])
+    expect(rows[2]!.errors).toEqual([{ column: 'colour', message: 'SEED-LIN-200 has no colour ZZZ.', words: { en: 'SEED-LIN-200 has no colour ZZZ.', it: 'SEED-LIN-200 non ha il colore ZZZ.' } }])
+    expect(rows[3]!.errors).toEqual([{ column: 'style', message: 'No style SEED-XXX.', words: { en: 'No style SEED-XXX.', it: 'Il modello SEED-XXX non c’è.' } }])
+    expect(rows[4]!.errors).toEqual([{ column: 'qty', message: 'A size-dependent line takes its quantity per size: send sizes.', words: { en: 'A size-dependent line takes its quantity per size: send sizes.', it: 'Una riga che cambia con la taglia ha una quantità per ogni taglia: scrivile.' } }])
+    expect(rows[5]!.errors).toEqual([{ column: 'supplier', message: 'This party is not a supplier.', words: { en: 'This party is not a supplier.', it: 'Questo non è un fornitore: prima dagli il ruolo di fornitore.' } }])
 
     const applied = await apply('developer', job)
     expect(applied).toMatchObject({ status: 'APPLIED', appliedCount: 2, skippedCount: 0 })
@@ -240,7 +240,9 @@ describe('the BOM import (PRD-090)', () => {
   it('asks whose style it is: for a person kept to some customers another one’s style is not there, in their own sheet as on its page', async () => {
     const sheet = csv([HEADER, 'SEED-JKT-01;10;;;;17;;;;;;;', 'SEED-XXX;10;;;;17;;;;;;;'])
     const told = async (session: string) => (await rowsOf(session, (await upload(session, 'product.bom', sheet)).id)).map((row) => [row.action, row.before, row.errors])
-    const missing = ['ERROR', null, [{ column: 'style', message: 'No style SEED-XXX.' }]]
+    // Another customer's style and one that is not there: one sentence, in both languages.
+    const noStyle = (code: string) => ['ERROR', null, [{ column: 'style', message: `No style ${code}.`, words: { en: `No style ${code}.`, it: `Il modello ${code} non c’è.` } }]]
+    const missing = noStyle('SEED-XXX')
     const belongsTo = (party: string | null) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Style" SET "brandPartyId" = ${party === null ? 'NULL' : `'${party}'`} WHERE id = '${jacket}'; END $$`)
     const known = ['UPDATE', { wastagePct: '15' }, null]
     const [brand] = await admin<{ id: string }>('SELECT "brandPartyId" AS id FROM "Style" WHERE id = $1', [jacket])
@@ -250,7 +252,7 @@ describe('the BOM import (PRD-090)', () => {
       expect(await told('oneCustomer')).toEqual([known, missing])
       await belongsTo(brand!.id)
       expect((await call('oneCustomer', 'GET', bomUrl)).statusCode).toBe(404)
-      expect(await told('oneCustomer')).toEqual([['ERROR', null, [{ column: 'style', message: 'No style SEED-JKT-01.' }]], missing])
+      expect(await told('oneCustomer')).toEqual([noStyle('SEED-JKT-01'), missing])
       expect(await told('developer')).toEqual([known, missing])
     } finally {
       await belongsTo(brand!.id)
@@ -261,7 +263,7 @@ describe('the BOM import (PRD-090)', () => {
     const sheet = csv([HEADER, 'SEED-JKT-01;20;;2;;;;;;;;;'])
     const companyJob = await upload('developer', 'product.bom', sheet, { companyId: companyA })
     expect(companyJob).toMatchObject({ status: 'PLANNED', errorCount: 1 })
-    expect((await rowsOf('developer', companyJob.id))[0]!.errors).toEqual([{ column: 'style', message: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.' }])
+    expect((await rowsOf('developer', companyJob.id))[0]!.errors).toEqual([{ column: 'style', message: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.', words: { en: 'Style SEED-JKT-01 is made by every company: import its BOM with a job for every company.', it: 'Il modello SEED-JKT-01 è di tutte le società: importa la sua distinta con un lavoro per tutte.' } }])
     // A person over one company starts no job for every company.
     expect((await start('companyOne', 'product.bom', sheet)).statusCode).toBeGreaterThanOrEqual(400)
 
@@ -269,7 +271,7 @@ describe('the BOM import (PRD-090)', () => {
     expect((await call('developer', 'POST', `${bomUrl.replace(/\/bom$/, '')}/release`, { version: bom.revision.version })).statusCode).toBe(200)
     const frozen = await upload('developer', 'product.bom', sheet)
     expect((await rowsOf('developer', frozen.id))[0]!.errors).toEqual([
-      { column: 'style', message: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.' },
+      { column: 'style', message: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.', words: { en: 'Style SEED-JKT-01 has no draft version (a released version is frozen): start one, or copy the released one, before importing its BOM.', it: 'Il modello SEED-JKT-01 non ha una bozza (una versione rilasciata non cambia): prima iniziane una, o copia quella rilasciata.' } },
     ])
     // A released revision still exports.
     expect((await call('viewer', 'GET', `${bomUrl}/export?format=csv`)).statusCode).toBe(200)
@@ -291,7 +293,7 @@ describe('the operation library import (PRD-109)', () => {
     expect(job).toMatchObject({ status: 'PLANNED', updateCount: 1, createCount: 1, errorCount: 1 })
     const rows = await rowsOf('developer', job.id)
     expect(rows[0]).toMatchObject({ action: 'UPDATE', before: { machineType: 'post-bed', standardMinutes: '96.5' }, after: { machineType: 'Colonna 2 aghi', standardMinutes: '97.5' } })
-    expect(rows[2]!.errors).toEqual([{ column: 'workCentreKind', message: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.' }])
+    expect(rows[2]!.errors).toEqual([{ column: 'workCentreKind', message: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.', words: { en: 'Expected one of CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.', it: 'Qui va uno di questi: CUTTING, SEWING, ASSEMBLY, FINISHING, INSPECTION, PACKING, SUBCONTRACT.' } }])
     expect(await apply('developer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
 
     const sew = (await (await call('developer', 'GET', `/product/operations/${SEW_OPERATION}`)).json()).operation

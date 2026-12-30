@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { deviceCookieOf } from '../../../platform/auth/floor/cookies'
@@ -29,7 +29,7 @@ export default defineRoutes('production.guards', manifest, async (app) => {
   app.post('/production/guards/override', { schema: overrideContract, config: perDevice }, async (request, reply) => {
     const header = idempotencyKeyFrom(request)
     if (header !== undefined && header !== request.body.report.clientScanId) {
-      throw new ValidationError('The Idempotency-Key is the report’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal body.report.clientScanId.' }])
+      throw new ValidationError('The Idempotency-Key is the report’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal body.report.clientScanId.', 'Le due chiavi devono essere uguali.') }], 'Il tablet ha mandato due chiavi diverse per questa scansione. Riprova; se succede ancora, chiama l’ufficio.')
     }
     const result = await overrideReport(request, request.body)
     return reply.code(result.replayed ? 200 : 201).send(result)

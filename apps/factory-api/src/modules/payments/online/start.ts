@@ -51,7 +51,7 @@ const refuse = (code: StartRefusal): DomainError => new DomainError('conflict', 
 /** The target the session may pay (its party's, of its company), or 404 (another party's is as unknown as a wrong id). */
 export async function payableTarget(system: CommandCaller, origin: PayerOrigin, target: IntentTarget, targetId: string): Promise<TargetFacts> {
   const facts = await system.withClient((db) => targetFacts(db, target, targetId))
-  if (!facts || facts.partyId !== origin.partyId || facts.companyId !== origin.companyId) throw new NotFoundError(target === 'INVOICE' ? 'Invoice not found.' : 'Deposit request not found.')
+  if (!facts || facts.partyId !== origin.partyId || facts.companyId !== origin.companyId) throw new NotFoundError(target === 'INVOICE' ? 'Invoice not found.' : 'Deposit request not found.', target === 'INVOICE' ? 'La fattura non si trova.' : 'La richiesta di acconto non si trova.')
   return facts
 }
 

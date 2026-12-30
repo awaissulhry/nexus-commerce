@@ -12,14 +12,14 @@ import { useReturnWords } from '../words'
  * "Still loading…" after about a second, and the offline line.
  */
 
-export function NotInAccess({ admins, homeHref }: { admins: readonly string[]; homeHref: string }) {
+export function NotInAccess({ admins, homeHref, us = false }: { admins: readonly string[]; homeHref: string; /** the reader is the admin: only we can open it */ us?: boolean }) {
   const { t } = useReturnWords()
   return (
     <div className="fw-pret">
       <EmptyState
         icon={<Lock size={24} aria-hidden />}
         title={t('noAccess.title')}
-        description={admins.length > 0 ? t('noAccess.ask', { names: admins.join(', ') }) : t('noAccess.askAdmin')}
+        description={us ? t('noAccess.askUs') : admins.length > 0 ? t('noAccess.ask', { names: admins.join(', ') }) : t('noAccess.askAdmin')}
         action={
           <Button asChild>
             <a href={homeHref}>{t('noAccess.home')}</a>

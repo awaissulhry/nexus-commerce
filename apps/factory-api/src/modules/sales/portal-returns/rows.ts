@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, NotFoundError, ValidationError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { FACTORY_TOOK_OUT_WORDS, putBackHeld, returnRequestProblems, rowHeld, type RequestLine, type RowWish } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -50,14 +50,14 @@ export interface PortalRowChange {
 }
 
 /** The portal's words for the last live row (the office says "cancel the return"). */
-const LAST_ROW_WORDS = 'The last row of a request is never taken out: cancel the request instead.'
+const LAST_ROW_WORDS = saidAlways('The last row of a request is never taken out: cancel the request instead.', 'L’ultima riga di una richiesta non si toglie: annullate la richiesta.')
 
 /** The return of the person's company and party, in a state whose rows change (REQUESTED), else the held words. */
 async function heldRows(reader: PortalReader, returnId: string): Promise<CaseRma> {
   assertMayRequest(reader)
   const seen = await heldReturn(reader, returnId)
   const held = rowHeld(seen.status as ReturnStatus)
-  if (held) throw new InvalidStateError(held.en)
+  if (held) throw new InvalidStateError(held.en, held.it)
   return seen
 }
 
@@ -66,7 +66,7 @@ async function lockRequest(tools: Pick<CommandTools, 'tx'>, seen: CaseRma, versi
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus }[]>`SELECT "version", "status"::text AS "status" FROM "ReturnAuthorisation" WHERE "id" = ${seen.id}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Return not found.', 'Il reso non si trova.')
   const held = rowHeld(locked.status)
-  if (held) throw new InvalidStateError(held.en)
+  if (held) throw new InvalidStateError(held.en, held.it)
   if (locked.version !== version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, version)
 }
 
@@ -103,7 +103,7 @@ export async function portalAddRows(app: FastifyInstance, request: FastifyReques
     await lockRequest(tools, seen, body.version)
     const theirs = await factoryTookOut(tools.tx, seen.partyId, await tools.tx.returnLine.findMany({ where: { returnId: seen.id, removedAt: { not: null } }, select: { id: true, removedAt: true, removedById: true } }))
     // A sold item's words are the sold line's; a FREE row keeps its own (as the request's window, create.ts planRequest).
-    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), { partyId: seen.partyId } /* FR-1h: the customer's own sight */, (twinId) => (theirs.has(twinId) ? FACTORY_TOOK_OUT_WORDS.en : null))
+    const { planned, free, problems, aboveSold } = await planAddedRows(tools, seen, body.lines.map((line) => ({ ...line, description: line.kind === 'FREE' ? line.description : null, batchNumber: null })), { partyId: seen.partyId } /* FR-1h: the customer's own sight */, (twinId) => (theirs.has(twinId) ? said(FACTORY_TOOK_OUT_WORDS.en, FACTORY_TOOK_OUT_WORDS.it) : null))
     if (problems.length > 0) refuse(problems, 'These rows cannot be added like this.', 'Queste righe così non si possono aggiungere.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tools.tx, tenantId, planned.map((line) => line.key))
@@ -127,7 +127,7 @@ export async function portalChangeRow(app: FastifyInstance, request: FastifyRequ
     if (current.kind === 'SOLD') await lockSold(tools.tx, tenantOf(tools), [{ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }])
     await lockRequest(tools, seen, body.version)
     // "Put it back first" is no answer to the customer on a row the factory took out.
-    if ((await factoryTookOut(tools.tx, seen.partyId, [await lineOf(tools, seen, current.id)])).has(current.id)) throw new InvalidStateError(FACTORY_TOOK_OUT_WORDS.en)
+    if ((await factoryTookOut(tools.tx, seen.partyId, [await lineOf(tools, seen, current.id)])).has(current.id)) throw new InvalidStateError(FACTORY_TOOK_OUT_WORDS.en, FACTORY_TOOK_OUT_WORDS.it)
     await changeRowInCommand(tools, seen, current, body, { via: 'PORTAL', byPartner: true })
     await touchReturn(tools, seen)
     announce(tools, seen, 'CHANGED', [current.id])
@@ -164,7 +164,7 @@ export async function portalPutBackRow(app: FastifyInstance, request: FastifyReq
     await lockRequest(tools, seen, body.version)
     const locked = await lineOf(tools, seen, current.id)
     const heldBack = locked.removedAt === null ? null : putBackHeld(!(await factoryTookOut(tools.tx, seen.partyId, [locked])).has(locked.id))
-    if (heldBack) throw new InvalidStateError(heldBack.en)
+    if (heldBack) throw new InvalidStateError(heldBack.en, heldBack.it)
     await putBackInCommand(tools, seen, locked, { actorId: reader.session.userId, byPartner: true, via: 'PORTAL' })
     await touchReturn(tools, seen)
     announce(tools, seen, 'PUT_BACK', [current.id])

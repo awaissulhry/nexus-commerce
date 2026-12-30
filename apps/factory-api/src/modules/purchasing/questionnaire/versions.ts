@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUESTIONNAIRE_MANAGE, QUESTIONNAIRE_VIEW } from '@nexus/factory-domain/purchasing/questionnaire/permissions'
@@ -34,8 +34,8 @@ function officeOf(caller: CommandCaller): OfficeContext {
 function companyOf(caller: CommandCaller, write: boolean): { context: OfficeContext; companyId: string } {
   const context = officeOf(caller)
   const companyId = context.companyId
-  if (!companyId) throw new ValidationError('Choose the company first.', [{ path: 'headers/x-factory-company', message: 'The company the questionnaire belongs to.' }])
-  if (!can(actorOf(context), write ? QUESTIONNAIRE_MANAGE : QUESTIONNAIRE_VIEW, { companyId })) throw new ForbiddenError(write ? 'You may read the questionnaire, not change it.' : undefined)
+  if (!companyId) throw new ValidationError('Choose the company first.', [{ path: 'headers/x-factory-company', ...inWords('The company the questionnaire belongs to.', 'La società del questionario.') }], 'Prima scegli la società.')
+  if (!can(actorOf(context), write ? QUESTIONNAIRE_MANAGE : QUESTIONNAIRE_VIEW, { companyId })) throw new ForbiddenError(write ? 'You may read the questionnaire, not change it.' : undefined, write ? 'Puoi leggere il questionario, non cambiarlo.' : undefined)
   return { context, companyId }
 }
 
@@ -48,21 +48,21 @@ export async function listVersions(caller: CommandCaller) {
 
 function checked(questions: unknown): Prisma.InputJsonValue {
   const problems = questionProblems(questions)
-  if (problems.length > 0) throw new ValidationError('The questions are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The questions are not valid.', problems, 'Le domande così non vanno bene.')
   return questions as Prisma.InputJsonValue
 }
 
 /** POST /purchasing/questionnaires. */
 export async function createVersion(caller: CommandCaller, body: { readonly from?: 'STARTER' | 'LATEST' | undefined; readonly title?: string | undefined; readonly questions?: readonly unknown[] | undefined }, idempotencyKey?: string) {
   const { context, companyId } = companyOf(caller, true)
-  if (body.questions !== undefined && body.from !== undefined) throw new ValidationError('Give the questions, or say where they come from: not both.', [{ path: 'body/from', message: 'Leave it out with questions.' }])
+  if (body.questions !== undefined && body.from !== undefined) throw new ValidationError('Give the questions, or say where they come from: not both.', [{ path: 'body/from', ...inWords('Leave it out with questions.', 'Con le domande lascialo vuoto.') }], 'Scrivi le domande, o di’ da dove vengono: una delle due.')
   const { result } = await command(caller, { name: 'purchasing.questionnaire.create', idempotencyKey, input: { from: body.from ?? null, title: body.title ?? null, questions: body.questions?.length ?? null } }, async (tools) => {
     const { tx, now } = tools
     // One draft at a time: the company's versions locked in order (their revision numbers are unique).
     await tx.$queryRaw`SELECT id FROM "SupplierQuestionnaire" WHERE "companyId" = ${companyId}::uuid FOR UPDATE`
     const versions = await versionsOf(tx, companyId)
     const draft = versions.find((row) => row.publishedAt === null)
-    if (draft) throw new ConflictError(`Version ${draft.revision} is a draft still: change it or publish it first.`)
+    if (draft) throw new ConflictError(`Version ${draft.revision} is a draft still: change it or publish it first.`, `La versione ${draft.revision} è ancora una bozza: prima cambiala o pubblicala.`)
     const latest = versions[0] ?? null
     const questions =
       body.questions !== undefined ? checked(body.questions) : body.from === 'LATEST' && latest ? (latest.questions as Prisma.InputJsonValue) : (STARTER_QUESTIONS as unknown as Prisma.InputJsonValue)
@@ -79,8 +79,8 @@ export async function createVersion(caller: CommandCaller, body: { readonly from
 
 async function draftOf(caller: CommandCaller, id: string, companyId: string) {
   const row = isUuid(id) ? await caller.withClient((client) => client.supplierQuestionnaire.findFirst({ where: { id, companyId }, select: VERSION_COLUMNS })) : null
-  if (!row) throw new NotFoundError('Questionnaire version not found.')
-  if (row.publishedAt !== null) throw new InvalidStateError(`Version ${row.revision} is published: it is fixed. Make a new version to change it.`)
+  if (!row) throw new NotFoundError('Questionnaire version not found.', 'La versione del questionario non si trova.')
+  if (row.publishedAt !== null) throw new InvalidStateError(`Version ${row.revision} is published: it is fixed. Make a new version to change it.`, `La versione ${row.revision} è pubblicata e non cambia più: per cambiarla fai una versione nuova.`)
   return row
 }
 
@@ -92,7 +92,7 @@ export async function updateVersion(caller: CommandCaller, id: string, body: { r
   const { result } = await command(caller, { name: 'purchasing.questionnaire.update', idempotencyKey, input: { id, title: body.title ?? null, questions: body.questions?.length ?? null }, record: { type: 'SupplierQuestionnaire', id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const before = await tx.supplierQuestionnaire.findUniqueOrThrow({ where: { id }, select: VERSION_COLUMNS })
-    if (before.publishedAt !== null) throw new InvalidStateError(`Version ${before.revision} is published: it is fixed.`)
+    if (before.publishedAt !== null) throw new InvalidStateError(`Version ${before.revision} is published: it is fixed.`, `La versione ${before.revision} è pubblicata e non cambia più.`)
     const row = await tx.supplierQuestionnaire.update({ where: { id }, data: { ...(body.title !== undefined ? { title: body.title } : {}), ...(questions !== undefined ? { questions } : {}), updatedAt: now }, select: VERSION_COLUMNS })
     tools.audit({ recordType: VERSION_RECORD, recordId: id, companyId, before: { title: before.title, questions: questionsOf(before.questions).length }, after: { title: row.title, questions: questionsOf(row.questions).length } })
     return { version: versionView(row) }
@@ -105,7 +105,7 @@ export async function publishVersion(caller: CommandCaller, id: string, body: { 
   const { context, companyId } = companyOf(caller, true)
   const draft = await draftOf(caller, id, companyId)
   const problems = questionProblems(draft.questions)
-  if (problems.length > 0) throw new ValidationError('The questions are not valid: change them before publishing.', problems)
+  if (problems.length > 0) throw new ValidationError('The questions are not valid: change them before publishing.', problems, 'Le domande così non vanno bene: cambiale prima di pubblicare.')
   const { result } = await command(caller, { name: 'purchasing.questionnaire.publish', idempotencyKey, input: { id, version: body.version }, record: { type: 'SupplierQuestionnaire', id, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.supplierQuestionnaire.update({ where: { id }, data: { publishedAt: now, publishedById: context.actorId, updatedAt: now }, select: VERSION_COLUMNS })

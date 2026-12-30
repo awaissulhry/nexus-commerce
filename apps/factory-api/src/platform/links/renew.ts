@@ -250,10 +250,10 @@ async function renewFileLink(email: EmailRuntime, system: FastifyRequest, link: 
       // Again under the transaction: a second request (or the office) may have sent one meanwhile.
       const live = await tx.oneOffLink.findMany({ where: { recordType: link.recordType, recordId: link.recordId, purpose: link.purpose, email: to, revokedAt: null, id: { not: link.id } }, select: { expiresAt: true, revokedAt: true, uses: true, maxUses: true, renewalOfId: true, files: { select: { fileId: true } } } })
       const set = sameSet(facts.files.map((entry) => entry.fileId))
-      if (live.some((row) => linkState(row, tools.now) === 'LIVE' && (row.renewalOfId === link.id || sameSet(row.files.map((entry) => entry.fileId)) === set))) throw new InvalidStateError('A live link of these files went to that address already.')
+      if (live.some((row) => linkState(row, tools.now) === 'LIVE' && (row.renewalOfId === link.id || sameSet(row.files.map((entry) => entry.fileId)) === set))) throw new InvalidStateError('A live link of these files went to that address already.', 'Un link di questi file che funziona ancora è già andato a questo indirizzo.')
       const stillThere = await tx.storedFile.findMany({ where: { id: { in: facts.available.map((entry) => entry.fileId) }, status: 'AVAILABLE' }, select: { id: true } })
       const ids = facts.available.map((entry) => entry.fileId).filter((fileId) => stillThere.some((row) => row.id === fileId))
-      if (ids.length === 0) throw new InvalidStateError('None of its files is available any more.')
+      if (ids.length === 0) throw new InvalidStateError('None of its files is available any more.', 'Nessuno dei suoi file è più disponibile.')
       const terms = renewalTerms(link.purpose, link, tools.now)
       await tx.oneOffLink.createMany({
         data: [

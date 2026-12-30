@@ -9,7 +9,10 @@ import type { ApiClient } from '../../../lib/api/client'
 export const AUDIT_SURFACES = ['OFFICE', 'FLOOR', 'PARTNER', 'LINK', 'SYSTEM'] as const
 export type AuditSurface = (typeof AUDIT_SURFACES)[number]
 /** The saved views the API answers (platform/audit read.ts AUDIT_VIEW_ACTIONS). */
-export const AUDIT_VIEWS = ['roles', 'access', 'deletes', 'settings'] as const
+/** `alone`: what one person said yes to alone. Opened by its address (Today's line of a second person); it has no tile. */
+export const AUDIT_VIEWS = ['roles', 'access', 'deletes', 'settings', 'alone'] as const
+export const AUDIT_TILES = ['roles', 'access', 'deletes', 'settings'] as const satisfies readonly (typeof AUDIT_VIEWS)[number][]
+export type AuditTileName = (typeof AUDIT_TILES)[number]
 export type AuditViewName = (typeof AUDIT_VIEWS)[number]
 
 export const auditEntrySchema = z.object({

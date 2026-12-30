@@ -58,6 +58,7 @@ import {
 import {
   askHeld,
   changeCounts,
+  confirmationChecks,
   confirmationHeld,
   confirmationRecipient,
   confirmationState,
@@ -375,6 +376,17 @@ describe('SCR-429 and SCR-430: every case draws in both languages with no key le
       }
     })
   }
+})
+
+describe('the confirmation cannot be made without the company’s letterhead', () => {
+  it('it is said before Send, with the way to it; after a send without a link nobody reads of a link', () => {
+    const checks = (locale: 'en' | 'it', letterheadMissing: boolean) => confirmationChecks({ status: 'CONFIRMED', confirmation: { ...CONFIRMATION_NONE, letterheadMissing }, recipient: { email: 'a@b.example' }, companyHref: '/w/X/admin/companies/c' }, createTranslator(locale, messagesFor(locale, [NAMESPACE])[NAMESPACE]!) as never)
+    expect(checks('en', false).map((item) => [item.id, item.state])).toEqual([['confirmed', 'passes'], ['recipient', 'passes'], ['version', 'warning']])
+    expect(checks('en', true)[1]).toEqual({ id: 'letterhead', state: 'blocks', label: "The company's letterhead is not complete: address, codice fiscale, REA…", fix: { label: 'Complete it', href: '/w/X/admin/companies/c' } })
+    expect(checks('it', true)[1]!.fix!.label).toBe('Completala')
+    const sent = readFileSync(new URL('../../../_shared/document-send/view/DocumentSendView.tsx', import.meta.url), 'utf8')
+    expect(sent).toMatch(/model\.how\.kind === 'acceptLink' && <p className="fw-send-hint">\{t\('result\.linkNote'\)\}/)
+  })
 })
 
 describe('SCR-038 and SCR-039: the B-W2b-323 cases draw with no depth key left on screen', () => {

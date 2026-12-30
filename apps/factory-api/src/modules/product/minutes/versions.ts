@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ApproveBody, OperationMinutesView, ProposeBody, RejectBody, WaitingQuery, WaitingView } from '@nexus/factory-domain/product/minutes/contracts'
 import { decisionRefusal, inForceOn, pendingOf, planProposal, rejectionProblems, waitingToTakeEffect } from '@nexus/factory-domain/product/minutes/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
@@ -10,29 +10,10 @@ import { rowTest, type Ask } from '@nexus/factory-domain/views/filters/spec'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
+import { dayToSay, type GroupToday, groupToday, ownDay, testOnItsDay, zoneToSay } from '../../../core/today'
 import { asksOf } from '../../../platform/list-filters/where'
 import { changeAsks, smvBar } from '../changes/bar' // N33
-import {
-  actorIdOf,
-  contextOf,
-  dateOf,
-  dayOf,
-  lockOperation,
-  mayDecide,
-  mayPropose,
-  operationMinutesInTx,
-  operationMinutesViewOf,
-  readOperationFor,
-  readVersions,
-  readVersionsOf,
-  settleOperation,
-  smvOperations,
-  timeVersionViewOf,
-  todayOf,
-  userNames,
-  type MinutesOperationRow,
-  type VersionRecord,
-} from './store'
+import { actorIdOf, contextOf, dateOf, dayOf, lockOperation, mayDecide, mayPropose, operationMinutesInTx, operationMinutesViewOf, readOperationFor, readVersions, readVersionsOf, settleOperation, smvOperations, timeVersionViewOf, userNames, type MinutesOperationRow, type VersionRecord } from './store'
 
 /**
  * SMV governance (B-W2b-215; PRD-111, PRD-113; design products.operations › Minutes, pop-up "Propose SMV change", tile "SMV
@@ -50,8 +31,8 @@ import {
  * The operation row is locked FOR UPDATE first in each; a decision sends the version's `version` (compared under that lock).
  */
 
-const invalid = (message: string, issues: readonly Issue[]) => new ValidationError(message, issues)
-const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const invalid = (message: string, it: string, issues: readonly Issue[]) => new ValidationError(message, issues, it)
+const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
 
 function assertOffice(caller: CommandCaller) {
   const context = contextOf(caller)
@@ -65,7 +46,7 @@ function assertOffice(caller: CommandCaller) {
 export async function getOperationMinutes(caller: CommandCaller, operationId: string): Promise<OperationMinutesView> {
   const context = contextOf(caller)
   const row = await readOperationFor(caller, operationId)
-  return caller.withClient((client) => operationMinutesViewOf(client, context, row, todayOf(serverClock.now())))
+  return caller.withClient(async (client) => operationMinutesViewOf(client, context, row, await ownDay(client, row.companyId, serverClock.now())))
 }
 
 const thousandths = (value: { toString(): string }): number => Math.round(Number(value.toString()) * 1000)
@@ -75,23 +56,29 @@ const thousandths = (value: { toString(): string }): number => Math.round(Number
  * proposal and its operation), which a where cannot say, so the waiting rows (one per operation at most) are tested here: before the
  * limit and the count.
  */
-async function waitingBar(client: FactoryClient, asks: ReadonlyMap<string, Ask>, waiting: Prisma.OperationTimeVersionWhereInput, today: BusinessDate): Promise<Prisma.OperationTimeVersionWhereInput> {
+async function waitingBar(client: FactoryClient, asks: ReadonlyMap<string, Ask>, waiting: Prisma.OperationTimeVersionWhereInput, today: GroupToday): Promise<Prisma.OperationTimeVersionWhereInput> {
   if (asks.size === 0) return {}
-  const rows = await client.operationTimeVersion.findMany({ where: waiting, select: { id: true, operationId: true, proposedById: true, createdAt: true, effectiveFrom: true, standardMinutes: true, operation: { select: { standardMinutes: true } } } })
-  const inside = rowTest<typeof SMV_WAITING_FILTERS, SmvWaitingFacts>(SMV_WAITING_FILTERS, asks, SMV_WAITING_VALUES, today)
+  const rows = await client.operationTimeVersion.findMany({ where: waiting, select: { id: true, operationId: true, proposedById: true, createdAt: true, effectiveFrom: true, standardMinutes: true, operation: { select: { standardMinutes: true, companyId: true } } } })
+  const inside = testOnItsDay<(typeof rows)[number]>(
+    today,
+    (day) => {
+      const test = rowTest<typeof SMV_WAITING_FILTERS, SmvWaitingFacts>(SMV_WAITING_FILTERS, asks, SMV_WAITING_VALUES, day)
+      return (row) =>
+        test({
+          operationId: row.operationId,
+          proposedById: row.proposedById,
+          raised: businessDate(row.createdAt, zoneToSay(today, row.operation.companyId)),
+          effectiveFrom: dayOf(row.effectiveFrom),
+          oldMinutes: thousandths(row.operation.standardMinutes),
+          newMinutes: thousandths(row.standardMinutes),
+        })
+    },
+    (row) => row.operation.companyId,
+  )
   return {
     id: {
       in: rows
-        .filter((row) =>
-          inside({
-            operationId: row.operationId,
-            proposedById: row.proposedById,
-            raised: businessDate(row.createdAt),
-            effectiveFrom: dayOf(row.effectiveFrom),
-            oldMinutes: thousandths(row.operation.standardMinutes),
-            newMinutes: thousandths(row.standardMinutes),
-          }),
-        )
+        .filter(inside)
         .map((row) => row.id),
     },
   }
@@ -100,8 +87,8 @@ async function waitingBar(client: FactoryClient, asks: ReadonlyMap<string, Ask>,
 /** GET /product/minutes/waiting: the proposals waiting for a decision, oldest first, on operations the caller may see. */
 export async function listWaiting(caller: CommandCaller, query: WaitingQuery): Promise<WaitingView> {
   const context = contextOf(caller)
-  const today = todayOf(serverClock.now())
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const operationWhere = smvOperations(actorOf(context), query.companyId)
     const q = query.q
     // N33: Changes & versions asks its search, its "Waiting for me" and its filter bar here, before the limit; `mine` counts under them.
@@ -118,8 +105,8 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
     }
     const actor = actorOf(context)
     const own = await waitingBar(client, asksOf(actor, SMV_WAITING_FILTERS, query.f2), waiting, today) // N33: the Operations page's own list
-    const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, own, smvBar(changeAsks(actor, query.f, false))] } })
-    const where: Prisma.OperationTimeVersionWhereInput = { AND: [waiting, query.mine ? mine : {}, own, smvBar(changeAsks(actor, query.f))] }
+    const mineCount = await client.operationTimeVersion.count({ where: { AND: [waiting, mine, own, smvBar(changeAsks(actor, query.f, false), today)] } })
+    const where: Prisma.OperationTimeVersionWhereInput = { AND: [waiting, query.mine ? mine : {}, own, smvBar(changeAsks(actor, query.f), today)] }
     const rows = await client.operationTimeVersion.findMany({ where, select: { id: true, operationId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: query.limit })
     const count = await client.operationTimeVersion.count({ where })
     const operationIds = rows.map((row) => row.operationId)
@@ -139,7 +126,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
     return {
       versions: proposals.map(({ version, operation, all }) => ({
         operation: { id: operation.id, code: operation.code, name: operation.name, companyId: operation.companyId, standardMinutes: decimalText(operation.standardMinutes.toString()) },
-        proposal: timeVersionViewOf(version, names, inForceOn(all, today)?.id ?? null, new Set(waitingToTakeEffect(all, today).map((entry) => entry.id))),
+        proposal: timeVersionViewOf(version, names, inForceOn(all, dayToSay(today, operation.companyId))?.id ?? null, new Set(waitingToTakeEffect(all, dayToSay(today, operation.companyId)).map((entry) => entry.id))),
         mayDecide: mayDecide(context, operation.companyId) && version.proposedById !== actorIdOf(context),
       })),
       count,
@@ -153,7 +140,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
 function assertMayPropose(caller: CommandCaller, operation: MinutesOperationRow) {
   const context = assertOffice(caller)
   if (!mayPropose(context, operation.companyId)) {
-    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is proposed only by a role over every company.' : undefined)
+    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is proposed only by a role over every company.' : undefined, operation.companyId === null ? 'I minuti di un’operazione di tutte le società li propone solo chi lavora per tutte.' : undefined)
   }
   return context
 }
@@ -167,18 +154,18 @@ export async function proposeChange(caller: CommandCaller, operationId: string, 
   const { result } = await command(caller, { name: 'product.smv.propose', idempotencyKey, input: { operationId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const operation = await lockOperation(tx, operationId)
-    if (operation.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${operation.code} is archived: reactivate it before changing its SMV.`)
-    const today = todayOf(now)
+    if (operation.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${operation.code} is archived: reactivate it before changing its SMV.`, `L’operazione ${operation.code} è archiviata: prima riattivala, poi cambia i suoi minuti.`)
+    const today = await ownDay(tx, operation.companyId, now)
     const versions = await readVersions(tx, operationId)
     const pending = pendingOf(versions)
     if (pending && body.replaces !== pending.id) {
       throw new DomainError('conflict', `SMV version ${pending.number} of operation ${operation.code} waits for approval: a second person decides it first, or the new proposal replaces it (replaces: its id).`, [
-        { path: 'body/replaces', message: `Version ${pending.number} (${pending.id}) waits for approval.` },
-      ])
+        { path: 'body/replaces', ...inWords(`Version ${pending.number} (${pending.id}) waits for approval.`, `La versione ${pending.number} aspetta un sì.`) },
+      ], { en: `SMV version ${pending.number} of operation ${operation.code} waits for approval: a second person decides it first, or the new proposal replaces it (replaces: its id).`, it: `La versione ${pending.number} dei minuti dell’operazione ${operation.code} aspetta un sì: prima decide una seconda persona, oppure la proposta nuova la sostituisce.` })
     }
-    if (!pending && body.replaces !== undefined) throw invalid('Nothing to replace.', [{ path: 'body/replaces', message: 'No proposal of this operation waits for approval.' }])
+    if (!pending && body.replaces !== undefined) throw invalid('Nothing to replace.', 'Non c’è niente da sostituire.', [{ path: 'body/replaces', ...inWords('No proposal of this operation waits for approval.', 'Nessuna proposta di questa operazione aspetta un sì.') }])
     const plan = planProposal(body, today, versions)
-    if (!plan.ok) throw invalid('The SMV change is not valid.', prefixed(plan.issues))
+    if (!plan.ok) throw invalid('The SMV change is not valid.', 'Questi minuti così non vanno bene.', prefixed(plan.issues))
     const { proposal } = plan
 
     if (pending) {
@@ -227,7 +214,7 @@ export async function proposeChange(caller: CommandCaller, operationId: string, 
 }
 
 const onDuplicateNumber = (error: unknown): never => {
-  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another SMV version of this operation was proposed at the same time: load it again.')
+  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another SMV version of this operation was proposed at the same time: load it again.', 'Un’altra versione dei minuti di questa operazione è stata proposta nello stesso momento: rileggila.')
   throw error
 }
 
@@ -245,16 +232,16 @@ function emitVersion(tools: CommandTools, operation: MinutesOperationRow, versio
 /** The version of this operation (404 otherwise), read before the command. */
 async function versionFor(caller: CommandCaller, operationId: string, versionId: string): Promise<MinutesOperationRow> {
   const operation = await readOperationFor(caller, operationId)
-  if (!isUuid(versionId)) throw new NotFoundError('SMV version not found.')
+  if (!isUuid(versionId)) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   const found = await caller.withClient((client) => client.operationTimeVersion.findUnique({ where: { id: versionId }, select: { operationId: true } }))
-  if (!found || found.operationId !== operationId) throw new NotFoundError('SMV version not found.')
+  if (!found || found.operationId !== operationId) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   return operation
 }
 
 function assertMayDecide(caller: CommandCaller, operation: MinutesOperationRow) {
   const context = assertOffice(caller)
   if (!mayDecide(context, operation.companyId)) {
-    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is decided only by a role over every company.' : undefined)
+    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is decided only by a role over every company.' : undefined, operation.companyId === null ? 'Sui minuti di un’operazione di tutte le società decide solo chi lavora per tutte.' : undefined)
   }
   return context
 }
@@ -266,11 +253,11 @@ function assertMayDecide(caller: CommandCaller, operation: MinutesOperationRow) 
 async function decidable(tools: CommandTools, operationId: string, versionId: string, deciderId: string, decision: 'APPROVE' | 'REJECT', sentVersion: number) {
   const versions = await readVersions(tools.tx, operationId)
   const version = versions.find((entry) => entry.id === versionId)
-  if (!version) throw new NotFoundError('SMV version not found.')
+  if (!version) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   if (version.row.version !== sentVersion) throw new StaleVersionError('OperationTimeVersion', versionId, version.row.version, sentVersion)
   const refusal = decisionRefusal(version, deciderId, decision, versions)
-  if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message)
-  if (refusal) throw new InvalidStateError(refusal.message)
+  if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message, saidOf(refusal).words?.it)
+  if (refusal) throw new InvalidStateError(refusal.message, saidOf(refusal).words?.it)
   return version
 }
 
@@ -291,7 +278,7 @@ export async function approveVersion(caller: CommandCaller, operationId: string,
       tools.audit({ action: 'product.smv.approve', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'APPROVED', note } })
       emitVersion(tools, operation, version, 'APPROVED', 'APPROVED')
       const settled = await settleOperation(tools, operation, 'APPROVAL')
-      return { minutes: await operationMinutesInTx(tx, context, operationId, todayOf(now)), tookEffect: settled.tookEffect === versionId }
+      return { minutes: await operationMinutesInTx(tx, context, operationId, await ownDay(tx, operation.companyId, now)), tookEffect: settled.tookEffect === versionId }
     },
   )
   return result
@@ -303,7 +290,7 @@ export async function rejectVersion(caller: CommandCaller, operationId: string, 
   const context = assertMayDecide(caller, seen)
   const deciderId = actorIdOf(context)!
   const problems = rejectionProblems(body.note)
-  if (problems.length > 0) throw invalid('Say why the proposal is rejected.', prefixed(problems))
+  if (problems.length > 0) throw invalid('Say why the proposal is rejected.', 'Scrivi perché la proposta è rifiutata.', prefixed(problems))
   const { result } = await command(
     caller,
     { name: 'product.smv.reject', idempotencyKey, input: { operationId, versionId, ...body } },
@@ -315,7 +302,7 @@ export async function rejectVersion(caller: CommandCaller, operationId: string, 
       await tx.operationTimeVersion.update({ where: { id: versionId }, data: { status: 'REJECTED', decidedById: deciderId, decidedAt: now, decisionNote: note, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
       tools.audit({ action: 'product.smv.reject', recordType: 'OperationTimeVersion', recordId: versionId, companyId: operation.companyId, before: { status: 'PROPOSED' }, after: { status: 'REJECTED' }, reason: note })
       emitVersion(tools, operation, version, 'REJECTED', 'REJECTED')
-      return { minutes: await operationMinutesInTx(tx, context, operationId, todayOf(now)) }
+      return { minutes: await operationMinutesInTx(tx, context, operationId, await ownDay(tx, operation.companyId, now)) }
     },
   )
   return result

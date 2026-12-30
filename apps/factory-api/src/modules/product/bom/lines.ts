@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { AddLineBody, BomView, SetColoursBody, SetSizesBody, UpdateLineBody, UpdateRevisionBody } from '@nexus/factory-domain/product/bom/contracts'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
@@ -78,9 +78,9 @@ function recordChange(tools: CommandTools, draft: LockedDraft, lineIds: readonly
 async function plan(tools: CommandTools, draft: LockedDraft, current: LineRecord | null, change: LineChange, lines: readonly LineRecord[]) {
   const { tx } = tools
   const itemId = change.itemId ?? current?.itemId
-  if (itemId === undefined) throw invalid([{ path: 'body/itemId', message: 'Choose the material.' }])
+  if (itemId === undefined) throw invalid([{ path: 'body/itemId', ...inWords('Choose the material.', 'Scegli il materiale.') }])
   // Another brand's own material, or another company's, is as unknown as a wrong id, for who does not read the library: asked first.
-  if (itemId !== current?.itemId && !(await mayTake(tools, draft.style, itemId))) throw invalid([{ path: 'body/itemId', message: 'No such material.' }])
+  if (itemId !== current?.itemId && !(await mayTake(tools, draft.style, itemId))) throw invalid([{ path: 'body/itemId', ...inWords('No such material.', 'Questo materiale non c’è.') }])
   const material = await materialFor(tx, itemId, draft.style.companyId)
   const row = await tx.style.findUniqueOrThrow({ where: { id: draft.style.id }, select: { sizes: true, baseSize: true, mtmAllowed: true } })
   const style = bomStyleOf(row, await readColourways(tx, draft.style.id))
@@ -92,7 +92,7 @@ async function plan(tools: CommandTools, draft: LockedDraft, current: LineRecord
     if (problems.length > 0) throw invalid(problems)
   }
   const clash = lines.find((other) => other.seq === line.seq && other.id !== current?.id)
-  if (clash) throw new ConflictError(`Place ${line.seq} is taken by another line of this BOM: choose another.`)
+  if (clash) throw new ConflictError(`Place ${line.seq} is taken by another line of this BOM: choose another.`, `Il posto ${line.seq} è già di un’altra riga di questa distinta: scegline un altro.`)
   const routingSeq = line.routingSeq ?? null
   if (routingSeq !== null && routingSeq !== (current?.routingSeq ?? null)) {
     const problem = routingSeqProblem(routingSeq, await readSteps(tx, draft.revisionId))
@@ -120,7 +120,7 @@ export async function addLineInCommand(tools: CommandTools, styleId: string, rev
   {
     const draft = await lockDraft(tools, styleId, revisionId, version)
     const lines = await readLines(tools.tx, revisionId)
-    if (lines.length >= MAX_BOM_LINES) throw new ValidationError('The BOM is full.', [{ path: 'body', message: `A BOM has at most ${MAX_BOM_LINES} lines.` }])
+    if (lines.length >= MAX_BOM_LINES) throw new ValidationError('The BOM is full.', [{ path: 'body', ...inWords(`A BOM has at most ${MAX_BOM_LINES} lines.`, `Una distinta ha al massimo ${MAX_BOM_LINES} righe.`) }], 'La distinta è piena.')
     const line = await plan(tools, draft, null, change, lines)
     assertMainRules(lines, null, line, isMain) // owb-pd3
     const id = newId()
@@ -135,14 +135,14 @@ export async function addLineInCommand(tools: CommandTools, styleId: string, rev
 }
 
 const seqTaken = (error: unknown): never => {
-  if (isUniqueViolation(error)) throw new ConflictError('This place in the BOM is taken by another line: choose another.')
+  if (isUniqueViolation(error)) throw new ConflictError('This place in the BOM is taken by another line: choose another.', 'Questo posto nella distinta è già di un’altra riga: scegline un altro.')
   throw error
 }
 
 /** The line of this revision, read inside the command. */
 function lineOf(lines: readonly LineRecord[], lineId: string): LineRecord {
   const line = isUuid(lineId) ? lines.find((entry) => entry.id === lineId) : undefined
-  if (!line) throw new NotFoundError('BOM line not found.')
+  if (!line) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
   return line
 }
 

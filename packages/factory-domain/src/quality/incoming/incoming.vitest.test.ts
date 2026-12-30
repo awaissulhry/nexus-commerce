@@ -40,7 +40,7 @@ describe('hide results and marks', () => {
     expect(paths(markProblems([{ kind: 'ZONE', x: 0.2, y: 0.3, zone: 'A', outline: [{ x: 0, y: 0 }, { x: 1, y: 1 }] }]))).toEqual(['marks/0/outline'])
     expect(paths(markProblems([{ kind: 'ZONE', x: 0.2, y: 0.3, code: 'HIDE-SCAR', outline: [{ x: 0, y: 0 }, { x: 1, y: 1 }, { x: 1, y: 0 }] }]))).toEqual(['marks/0/code', 'marks/0/zone'])
     expect(paths(markProblems([{ kind: 'ZONE', x: 0.2, y: 0.3, zone: 'A', outline: [{ x: 0, y: 0 }, { x: 1, y: 1.5 }, { x: 1, y: 0 }] }]))).toEqual(['marks/0/outline'])
-    expect(markProblems(Array.from({ length: 61 }, () => ({ kind: 'DEFECT' as const, x: 0, y: 0, code: 'X' })))).toEqual([{ path: 'marks', message: 'At most 60 marks on one hide.' }])
+    expect(markProblems(Array.from({ length: 61 }, () => ({ kind: 'DEFECT' as const, x: 0, y: 0, code: 'X' })))).toMatchObject([{ path: 'marks', message: 'At most 60 marks on one hide.' }])
   })
 
   it('measures in an area unit; the tannery area only beside a measure', () => {
@@ -100,7 +100,7 @@ describe('the decision (QHS-034)', () => {
     const half = facts({ tally: tallyOf(['ACCEPTED', 'ACCEPTED', 'ACCEPTED', 'ACCEPTED', 'REJECTED']) })
     expect(decisionProblems({ accepted: '119', rejected: '1', toSort: '0' }, half)[0]!.message).toBe('Inspect the whole sample (5 of 13 hides done) before accepting hides outside it; reject or sort the rest now.')
     expect(decisionProblems({ accepted: '4', rejected: '1', toSort: '115' }, half)).toEqual([])
-    expect(decisionProblems({ accepted: '119', rejected: '1', toSort: '0' }, facts({ undecided: ['HD-0007'] }))[0]).toEqual({ path: 'hides', message: 'Decide every hide of the sample first: HD-0007 has no decision.' })
+    expect(decisionProblems({ accepted: '119', rejected: '1', toSort: '0' }, facts({ undecided: ['HD-0007'] }))[0]).toMatchObject({ path: 'hides', message: 'Decide every hide of the sample first: HD-0007 has no decision.' })
   })
 
   it('never accepts the whole lot over a critical defect or a missing mandatory check', () => {
@@ -198,7 +198,7 @@ describe('plan check results', () => {
   })
 
   it('never skips a critical check in silence', () => {
-    expect(resultProblems([{ planCheckId: 'c-crvi', outcome: 'NOT_APPLICABLE' }], checks, 13)[0]).toEqual({ path: 'results/0/note', message: 'Cr VI on the tag is a critical check: say why it does not apply.' })
+    expect(resultProblems([{ planCheckId: 'c-crvi', outcome: 'NOT_APPLICABLE' }], checks, 13)[0]).toMatchObject({ path: 'results/0/note', message: 'Cr VI on the tag is a critical check: say why it does not apply.' })
     expect(resultProblems([{ planCheckId: 'c-crvi', outcome: 'NOT_APPLICABLE', note: 'The lot has no tag: the lab tests it (made up).' }], checks, 13)).toEqual([])
   })
 
