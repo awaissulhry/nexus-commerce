@@ -21,6 +21,7 @@ import { undoStore } from '../undo/store'
 import { useUndoChanges } from '../undo/use-undo'
 import { gotItHere } from '../../tasks/mywork/order-change-seen'
 import { useBoxesHere } from '../../tasks/pack/phone/use-boxes'
+import { recordsNothing } from '../../rights-now'
 import { onBasketDevice, useBasketScan, useDepartmentPick, useSeen } from './home-kit'
 import { keepHome, keptHomeWith, offlineHomeOf } from './kept'
 import { homeReadsAgainOn } from './live'
@@ -222,6 +223,8 @@ export function BasketHome({ waiting = null }: { /** What waits for this person'
         chain: chain && (lineId || phone) ? homeChainOf(chain, current?.id ?? null) : null,
         badgeRefused: scanner.refused,
         scanHeld: me.notice.blocksScans ? t(noticeHeldKey(me.notice)) : null,
+        recordsNothing: recordsNothing(me),
+        checkAsksPin: me.workNames === 'STATION',
         scanField: me.device.mode !== 'PHONE',
         boxes: packing.boxes,
         boxesReadAt: packing.readAt,

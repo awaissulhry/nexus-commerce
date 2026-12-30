@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { type BothWords, saidOf, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -148,16 +148,16 @@ function materialOf(row: MaterialRow, colours: readonly ItemColourRow[]): Materi
 /** The style as the caller may see its BOM; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readStyleFor(caller: CommandCaller, styleId: string): Promise<BomStyleRow> {
   const context = contextOf(caller)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => client.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_BOM_VIEW, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+  if (!row || !can(actorOf(context), PRODUCT_BOM_VIEW, styleScope(row))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
   return row
 }
 
 /** A revision of this style (another style's is not found). */
 export async function findRevision(client: FactoryClient | CommandTx, styleId: string, revisionId: string): Promise<RevisionRow> {
   const row = isUuid(revisionId) ? await client.styleRevision.findUnique({ where: { id: revisionId }, select: REVISION_COLUMNS }) : null
-  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.')
+  if (!row || row.styleId !== styleId) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   return row
 }
 
@@ -176,16 +176,16 @@ export async function readRevisionFor(caller: CommandCaller, styleId: string, re
 export async function readRevisionForSizes(caller: CommandCaller, styleId: string, revisionId: string): Promise<{ style: BomStyleRow; revision: RevisionRow }> {
   const actor = actorOf(contextOf(caller))
   if (!holds(actor, PRODUCT_BOM_VIEW) && !holds(actor, PRODUCT_STYLES_VIEW)) throw new ForbiddenError()
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => client.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS }))
-  if (!row || (!can(actor, PRODUCT_BOM_VIEW, styleScope(row)) && !can(actor, PRODUCT_STYLES_VIEW, styleScope(row)))) throw new NotFoundError('Style not found.')
+  if (!row || (!can(actor, PRODUCT_BOM_VIEW, styleScope(row)) && !can(actor, PRODUCT_STYLES_VIEW, styleScope(row)))) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return { style: row, revision: await caller.withClient((client) => findRevision(client, styleId, revisionId)) }
 }
 // ---- end owb-pd4s
 
 export function assertMayWrite(context: RequestContext, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The BOM of a style for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'The BOM of a style for every company is changed only by a role over every company.' : undefined, companyId === null ? 'La distinta di un modello di tutte le società la cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
@@ -396,6 +396,7 @@ export interface ReleaseIssue {
   readonly colourwayId: string | null
   readonly stepId: string | null
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the release check reads: the draft's BOM against its style and materials, and its routing against the library. */
@@ -434,11 +435,11 @@ export function releaseBlocked(blockers: readonly ReleaseIssue[]): DomainError {
       : issue.lineId === null
         ? `bom/${issue.code}`
         : `lines/${issue.lineId}${issue.size === null ? '' : `/sizes/${issue.size}`}${issue.colourwayId === null ? '' : `/colours/${issue.colourwayId}`}`,
-    message: issue.message,
+    ...saidOf(issue),
   }))
   const routing = blockers.filter(isRoutingIssue).length
   const what = routing === 0 ? 'The BOM is' : routing === blockers.length ? 'The routing is' : 'The BOM and the routing are'
-  return new DomainError('invalid_state', `${what} not ready to release: ${blockers.length} problem(s) to fix first.`, issues)
+  return new DomainError('invalid_state', `${what} not ready to release: ${blockers.length} problem(s) to fix first.`, issues, { en: `${what} not ready to release: ${blockers.length} problem(s) to fix first.`, it: `Non è ancora pronto per il rilascio: prima ci sono ${blockers.length} cose da sistemare.` })
 }
 
 const issueView = (issue: ReleaseIssue) => ({ ...issue })
@@ -542,7 +543,7 @@ export async function ceCheckedOf(db: FactoryClient | CommandTx, revisionId: str
 /** The BOM as the command left it (its answer), with owr-s5-f5's CE marks checked on the revision (row 8, ./ce-checked). */
 export async function bomViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<BomView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return { ...bomViewOf(await loadBom(tx, style, await findRevision(tx, styleId, revisionId))), ceChecked: await ceCheckedOf(tx, revisionId) }
 }
 
@@ -574,7 +575,7 @@ export async function bumpRevision(tx: CommandTx, revisionId: string, expected: 
   const { count } = await tx.styleRevision.updateMany({ where: { id: revisionId, version: expected }, data: { ...data, version: expected + 1, updatedAt: now } })
   if (count === 1) return expected + 1
   const current = await tx.styleRevision.findUnique({ where: { id: revisionId }, select: { version: true } })
-  if (!current) throw new NotFoundError('Version not found.')
+  if (!current) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   throw new StaleVersionError('StyleRevision', revisionId, current.version, expected)
 }
 
@@ -610,8 +611,8 @@ export async function materialFor(tx: CommandTx, itemId: string, companyId: stri
   await lockMaterials(tx, [itemId])
   const { materials } = await readMaterials(tx, [itemId])
   const material = materials.get(itemId)
-  if (!material) throw invalid([{ path: 'body/itemId', message: 'No such material.' }])
-  if (!fits(material.companyId, companyId)) throw invalid([{ path: 'body/itemId', message: "This material belongs to another company than the style's." }])
+  if (!material) throw invalid([{ path: 'body/itemId', ...inWords('No such material.', 'Questo materiale non c’è.') }])
+  if (!fits(material.companyId, companyId)) throw invalid([{ path: 'body/itemId', ...inWords("This material belongs to another company than the style's.", 'Questo materiale è di un’altra società rispetto al modello.') }])
   return material
 }
 
@@ -620,15 +621,15 @@ export async function supplierProblems(tx: CommandTx, supplierId: string | null,
   if (supplierId === null) return []
   const party = await tx.party.findUnique({ where: { id: supplierId }, select: { roles: true, status: true, companyId: true } })
   const at = 'body/supplierId'
-  if (!party) return [{ path: at, message: 'No such supplier.' }]
-  if (!party.roles.includes('SUPPLIER')) return [{ path: at, message: 'This party is not a supplier.' }]
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `This supplier is ${party.status.toLowerCase()}.` }]
-  if (!fits(party.companyId, companyId)) return [{ path: at, message: "This supplier belongs to another company than the style's." }]
+  if (!party) return [{ path: at, ...inWords('No such supplier.', 'Questo fornitore non c’è.') }]
+  if (!party.roles.includes('SUPPLIER')) return [{ path: at, ...inWords('This party is not a supplier.', 'Questo non è un fornitore: prima dagli il ruolo di fornitore.') }]
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`This supplier is ${party.status.toLowerCase()}.`, `Questo fornitore è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
+  if (!fits(party.companyId, companyId)) return [{ path: at, ...inWords("This supplier belongs to another company than the style's.", 'Questo fornitore è di un’altra società rispetto al modello.') }]
   return []
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
 export const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 // ---- writes -------------------------------------------------------------------------------------------------------------

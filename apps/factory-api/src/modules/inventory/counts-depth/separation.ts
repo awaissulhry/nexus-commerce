@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -94,10 +94,10 @@ export async function saveSeparation(caller: CommandCaller, body: SeparationBody
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
   if (!mayWrite(actorOf(context), INVENTORY_RULES_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The warehouse rules of every company are changed only by a role over every company.' : 'Changing the warehouse rules needs the right to change them for the company.')
+    throw new ForbiddenError(companyId === null ? 'The warehouse rules of every company are changed only by a role over every company.' : 'Changing the warehouse rules needs the right to change them for the company.', companyId === null ? 'Le regole del magazzino di tutte le aziende le cambia solo chi ha un ruolo su tutte le aziende.' : 'Per cambiare le regole del magazzino serve questo diritto per l’azienda.')
   }
   if (companyId !== null) await assertCompany(caller, companyId)
-  if (body.counterNotApprover === undefined && body.receiverNotMatcher === undefined) throw new ValidationError('Send a switch to change.', [{ path: 'body/counterNotApprover', message: 'Send counterNotApprover or receiverNotMatcher.' }])
+  if (body.counterNotApprover === undefined && body.receiverNotMatcher === undefined) throw new ValidationError('Send a switch to change.', [{ path: 'body/counterNotApprover', ...inWords('Send counterNotApprover or receiverNotMatcher.', 'Una delle due: chi conta non approva, o chi riceve non accetta la fattura.') }], 'Scegli una regola da cambiare.')
   const reason = body.reason?.trim() ? body.reason.trim() : null
   const planned = (rows: SeparationRows) => {
     const own = companyId === null ? rows.tenant : rows.company
@@ -121,7 +121,7 @@ export async function saveSeparation(caller: CommandCaller, body: SeparationBody
     const rows = await separationRowsOf(tools.tx, context.tenantId, companyId)
     const now = planned(rows)
     if (now.loosened.some((rule) => !first.loosened.includes(rule))) {
-      throw new ValidationError('The rules in force changed meanwhile: read them again, then switch the rule off with the reason and a fresh code.', [{ path: 'body/version', message: 'Read the rules again.' }])
+      throw new ValidationError('The rules in force changed meanwhile: read them again, then switch the rule off with the reason and a fresh code.', [{ path: 'body/version', ...inWords('Read the rules again.', 'Rileggi le regole.') }], 'Intanto le regole in vigore sono cambiate: rileggile, poi spegni la regola con il motivo e un codice nuovo.')
     }
     loosened = now.loosened
     const before = { counterNotApprover: now.own?.counterNotApprover ?? null, receiverNotMatcher: now.own?.receiverNotMatcher ?? null, separationOffReason: now.own?.separationOffReason ?? null }
@@ -137,7 +137,7 @@ export async function saveSeparation(caller: CommandCaller, body: SeparationBody
       await tools.tx.inventorySettings
         .create({ data: { id, companyId, ...data, createdAt: tools.now, updatedAt: tools.now, createdById: context.actorId, updatedById: context.actorId }, select: { id: true } })
         .catch((error: unknown) => {
-          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These warehouse rules were just saved by someone else: read them again.')
+          if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These warehouse rules were just saved by someone else: read them again.', 'Un’altra persona ha appena salvato queste regole del magazzino: rileggile.')
           throw error
         })
     }

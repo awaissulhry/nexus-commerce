@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateGroupBody, GroupListView, GroupView, ListGroupsQuery, StatusBody, UpdateGroupBody } from '@nexus/factory-domain/product/options/contracts'
@@ -84,7 +84,7 @@ export async function getGroup(caller: CommandCaller, groupId: string): Promise<
 
 async function codeTaken(tx: CommandTx, code: string, except: string | null): Promise<Issue[]> {
   const other = await tx.optionGroup.findFirst({ where: { code, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })
-  return other ? [{ path: 'body/code', message: `The option group code ${code} is taken.` }] : []
+  return other ? [{ path: 'body/code', ...inWords(`The option group code ${code} is taken.`, `Il codice ${code} è già di un altro gruppo di opzioni.`) }] : []
 }
 
 /** The ACTIVE offers that would contradict the group's new picks or kind, in words. */
@@ -93,7 +93,7 @@ async function offerProblems(tx: CommandTx, groupId: string, kind: OptionGroupKi
   if (offers.length === 0) return []
   const codes = new Map((await tx.style.findMany({ where: { id: { in: offers.map((offer) => offer.styleId) } }, select: { id: true, code: true } })).map((style) => [style.id, style.code]))
   const clashing = offers.filter((offer) => offerPicksProblems(kind, picks, offer).length > 0).map((offer) => codes.get(offer.styleId) ?? '?')
-  return clashing.length === 0 ? [] : [{ path: 'body/maxPicks', message: `Style(s) ${clashing.sort().join(', ')} ask other picks of the group: change their own minimum and maximum first.` }]
+  return clashing.length === 0 ? [] : [{ path: 'body/maxPicks', ...inWords(`Style(s) ${clashing.sort().join(', ')} ask other picks of the group: change their own minimum and maximum first.`, `I modelli ${clashing.sort().join(', ')} chiedono un altro numero di scelte: prima cambia il loro minimo e massimo.`) }]
 }
 
 /** POST /product/option-groups */
@@ -108,7 +108,7 @@ export async function createGroup(caller: CommandCaller, body: CreateGroupBody, 
       command(caller, { name: 'product.options.createGroup', idempotencyKey, input: body }, async (tools) => {
         const { tx, now } = tools
         const issues: Issue[] = []
-        if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) issues.push({ path: 'body/companyId', message: 'No such company.' })
+        if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) issues.push({ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') })
         issues.push(...(await codeTaken(tx, body.code, null)), ...prefixed(groupPicksProblems(body.kind, draft)))
         if (issues.length > 0) throw invalid(issues)
         const id = newId()
@@ -119,7 +119,7 @@ export async function createGroup(caller: CommandCaller, body: CreateGroupBody, 
         tools.emit({ type: 'option_group.changed', subject: id, companyId, payload: { optionGroupId: id, code: body.code, change: 'CREATED', valueIds: [] } })
         return groupViewInTx(tx, id, tools.context)
       }),
-    `The option group code ${body.code} is taken.`,
+    said(`The option group code ${body.code} is taken.`, `Il codice ${body.code} è già di un altro gruppo di opzioni.`),
   )
   return result
 }
@@ -141,7 +141,7 @@ export async function updateGroup(caller: CommandCaller, groupId: string, body: 
     command(caller, { name: 'product.options.updateGroup', idempotencyKey, input: { groupId, ...body }, record: { type: 'OptionGroup', id: groupId, expectedVersion: body.version } }, async (tools) => {
       const { tx } = tools
       const row = await tx.optionGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_COLUMNS })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${row.code} is archived: restore it before changing it.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${row.code} is archived: restore it before changing it.`, `Il gruppo di opzioni ${row.code} è archiviato: prima ripristinalo, poi cambialo.`)
       const before = { code: row.code, name: row.name, nameI18n: namesOf(row.nameI18n), description: row.description, kind: row.kind, minPicks: row.minPicks, maxPicks: row.maxPicks }
       const next = { ...before }
       for (const field of FIELDS) if (asked(field)) (next as Record<Field, unknown>)[field] = sent(row, field)
@@ -193,7 +193,7 @@ export async function moveGroup(caller: CommandCaller, groupId: string, directio
       async (tools) => {
         const { tx } = tools
         const row = await tx.optionGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_COLUMNS })
-        if (row.status === to) throw new InvalidStateError(`Option group ${row.code} is already ${to.toLowerCase()}.`)
+        if (row.status === to) throw new InvalidStateError(`Option group ${row.code} is already ${to.toLowerCase()}.`, `Il gruppo di opzioni ${row.code} è già ${to === 'ARCHIVED' ? 'archiviato' : 'attivo'}.`)
         await tx.optionGroup.update({ where: { id: groupId }, data: { status: to, updatedAt: tools.now }, select: { id: true } })
         tools.audit({ recordType: 'OptionGroup', recordId: groupId, companyId: row.companyId, before: { status: row.status }, after: { status: to }, ...(body.reason ? { reason: body.reason } : {}) })
         tools.emit({ type: 'option_group.changed', subject: groupId, companyId: row.companyId, payload: { optionGroupId: groupId, code: row.code, change: direction === 'archive' ? 'ARCHIVED' : 'RESTORED', valueIds: [] } })

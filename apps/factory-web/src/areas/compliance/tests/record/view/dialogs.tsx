@@ -3,14 +3,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Banner, Field, phraseMatches } from '@nexus/ui/components'
 import { Button, Checkbox, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
-import { ConfirmPhraseField, DateField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { ConfirmPhraseField, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { DateField } from '../../../../../lib/date-field/DateField'
 import { CR_VI_EVIDENCE, LOT_DOCUMENT_KINDS, type EvidenceRule } from '@nexus/factory-domain/quality/lab/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import type { Lot } from '../../../../quality/_shared/lots'
 import { CheckList, Facts } from '../../../../quality/_shared/parts'
 import type { LotChecklist, LotDecision } from '../../api'
-import { CR_VI_METHODS, documentProblems, LEGAL_LIMIT, liveVerdict, mgKg, reasonProblem, resultProblems, type DocumentDraft, type ResultDraft } from '../../model'
-import { FileChooser } from '../../view/parts'
+import { checkSaid, CR_VI_METHODS, documentProblems, LEGAL_LIMIT, liveVerdict, mgKg, reasonProblem, resultProblems, type DocumentDraft, type ResultDraft } from '../../model'
+import { FileChooser, fixOf } from '../../view/parts'
 // B-W2b-288 (FU2:03): the lab's price, typed with the result (the cost grain only).
 import { BLANK_LAB_COST, LAB_COST_NAMESPACE, labCostProblem } from '../../lab-cost/lab-cost'
 import { LabCostField } from '../../lab-cost/view/LabCostField'
@@ -326,6 +327,7 @@ export function DocumentDialog({
 /** A decision on the lot: release, release again, reject, block, clear the receiver's hold. */
 export function DecideDialog({
   open,
+  prefix,
   decision,
   lot,
   checklist,
@@ -341,6 +343,8 @@ export function DecideDialog({
   onClose,
 }: {
   open: boolean
+  /** The company's own address, for the door to an open inspection. */
+  prefix: string
   decision: LotDecision
   lot: Lot
   checklist: LotChecklist
@@ -357,6 +361,7 @@ export function DecideDialog({
   onClose: () => void
 }) {
   const t = useT('lab')
+  const locale = useLocale()
   const q = useT('quality')
   const [tried, setTried] = useState(false)
   useEffect(() => {
@@ -373,6 +378,8 @@ export function DecideDialog({
   }
   const danger = decision === 'reject' || decision === 'block'
   const checks = decision === 'release' || decision === 'unblock'
+  // Every open check may be passed by who says why: the press asks it, and the button says so.
+  const passable = checklist.open.length > 0 && checklist.open.every((check) => check.overridable === true)
   let intro: ReactNode = null
   if (decision === 'reject') intro = <Banner tone="warning" title={t('decide.reject.final')}>{t('decide.reject.next')}</Banner>
   if (decision === 'block') intro = <Banner tone="warning" title={t('decide.block.what')}>{t('decide.block.next')}</Banner>
@@ -395,7 +402,7 @@ export function DecideDialog({
             {q('common.cancel')}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={confirm} heldReason={busy ? t('decide.saving') : tried || held ? blocker : null}>
-            {t(`decide.${decision}.confirm`, { code: lot.code })}
+            {t(checks && passable ? `decide.${decision}.anyway` : `decide.${decision}.confirm`, { code: lot.code })}
           </Button>
         </>
       }
@@ -413,8 +420,8 @@ export function DecideDialog({
         {intro}
         {checks && (
           <>
-            <p className="fw-q-hint">{checklist.ready ? t('release.ready') : t('release.open', { count: checklist.open.length })}</p>
-            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: check.words, fix: check.fix }))} />
+            <p className="fw-q-hint">{checklist.ready ? t('release.ready') : t(passable ? 'release.openPassable' : 'release.open', { count: checklist.open.length })}</p>
+            <CheckList label={t('release.checksLabel')} checks={checklist.checks.map((check) => ({ id: check.code, state: check.state, name: t(`check.${check.code}`), text: checkSaid(check, locale).text, fix: fixOf(check, prefix, t, locale) }))} />
           </>
         )}
         {held && <Banner tone="warning" title={held} />}

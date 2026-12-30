@@ -67,8 +67,8 @@ export interface FeedActions extends CardActions {
   onOlder?: () => void
   /** "Try again" after the thread could not be read. */
   onReload?: () => void
-  /** B-TH-229: the newest message that was on screen for a second (the container marks the thread read up to it, T1-F04). */
-  onSeen?: (messageId: string) => void
+  /** B-TH-229: the newest message that was on screen for a second (the container marks the thread read up to it, T1-F04), and all that stood there with it. */
+  onSeen?: (messageId: string, onScreen: readonly string[]) => void
   /** B-TH-255: "Show all" on the pill of what the View hides (the Head's View back to All). */
   onShowAll?: () => void
 }

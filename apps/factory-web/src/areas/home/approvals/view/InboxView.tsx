@@ -15,7 +15,7 @@ import { listFilter, rowChoices, valuesIn } from '../../../../list-frame/filters
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import { listKeys } from '../../../../list-frame/model'
 import { WithMessages } from '../../../../record-panels/i18n'
-import { money, percent } from '../../../sales/quotes/model'
+import { askedWord, money, percent } from '../../../sales/quotes/model'
 import { phraseText } from '../../today/words'
 import type { ApprovalsViewModel } from '../model'
 import { DEPTH_NS, type InboxActions, type InboxViewModel } from '../model'
@@ -82,8 +82,8 @@ function Inbox_({ model, actions, mailSwitch, thread }: { model: InboxViewModel;
     if (row.task) return requestWords(row.task, locale, t)
     if (row.quote) {
       const quote = row.quote
-      if (quote.reasons.includes('MARGIN_FLOOR') && quote.marginPct !== undefined && quote.marginFloorPct !== undefined) return w1('sentence.margin', { number: quote.number, customer: quote.partyName, pct: percent(quote.marginPct, locale), floor: percent(quote.marginFloorPct, locale) })
-      return w1('sentence.reasons', { number: quote.number, customer: quote.partyName, reasons: quote.reasons.map((reason) => sales(`reason.${reason}`)).join(' · ') })
+      if (quote.reasons.some((reason) => askedWord(quote, reason) === 'reason.MARGIN_FLOOR') && quote.marginPct !== undefined && quote.marginFloorPct !== undefined) return w1('sentence.margin', { number: quote.number, customer: quote.partyName, pct: percent(quote.marginPct, locale), floor: percent(quote.marginFloorPct, locale) })
+      return w1('sentence.reasons', { number: quote.number, customer: quote.partyName, reasons: quote.reasons.map((reason) => sales(askedWord(quote, reason))).join(' · ') })
     }
     // F-PR-08: "Urgent – asked: SO-2026-0042 · Brand Alpha", a batch "Cancel · 6 orders · Brand Alpha".
     if (row.request) {

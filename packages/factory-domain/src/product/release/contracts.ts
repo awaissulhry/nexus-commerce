@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, output } from '../../core/contracts'
+import { bothWords, businessDate, id, input, output } from '../../core/contracts'
 import { BOM_CHECK_COLUMNS, BOM_CHECK_SEVERITIES } from '../bom-structure/check'
 import { MASTER_STATUSES } from '../sizes/rules'
 import { REVISION_STATUSES } from '../styles/revisions'
@@ -73,6 +73,7 @@ export const gateFindingView = output({
   code: z.enum(GATE_FINDING_CODES),
   severity: z.enum(BOM_CHECK_SEVERITIES),
   message: z.string(),
+  words: bothWords().optional(),
   /** Where "Show me" lands: a BOM line and its column, a size, a colourway, a routing step, a record or a style field. */
   cell: output({
     lineId: id().nullable(),
@@ -94,6 +95,7 @@ export const gateItemView = output({
   /** Where its "Fix" goes. */
   fix: z.enum(GATE_FIXES),
   message: z.string(),
+  words: bothWords().optional(),
   findings: z.array(gateFindingView),
 })
 
@@ -142,7 +144,7 @@ export const summaryRowView = output({
   blockers: z.number().int(),
   warnings: z.number().int(),
   /** The first item still open ("3 things before release" with the first one linked). */
-  first: output({ code: z.enum(GATE_ITEMS), state: z.enum(GATE_STATES), message: z.string(), fix: z.enum(GATE_FIXES) }).nullable(),
+  first: output({ code: z.enum(GATE_ITEMS), state: z.enum(GATE_STATES), message: z.string(), words: bothWords().optional(), fix: z.enum(GATE_FIXES) }).nullable(),
   /** Items still open (BLOCKED or WARNING). */
   open: z.number().int(),
   /**

@@ -102,6 +102,9 @@ model Inspection {
   /// The inspector's signed statement that they made none of the garments: required where the floor records do not
   /// name every maker (the site records the station, MES-278; PLAN §2.8).
   notMakerStatement Boolean          @default(false)
+  /// Signed by a person who worked on these garments too: they do not protect, and nobody else in the company could judge them (Company.aloneYesAt).
+  /// Set at the signature, checked by the guard then; it stays true when a second person comes later.
+  saidAlone         Boolean          @default(false)
   /// W2a (wave 6/7; design quality.inspections "Assign inspector"): the inspector it is assigned to before it is decided,
   /// an office user or a worker of the site, at most one; neither: not assigned. The office assigns (the floor never
   /// changes it); a decided inspection keeps it.
@@ -299,6 +302,8 @@ model QualityRelease {
   /// Why this release needed a second person (Owner answer Q1 (a)): written by the database from the inspection and the
   /// company's rules (QualitySettings), never by the API; empty: the inspector released alone.
   secondPersonReasons ReleaseSecondPersonReason[] @default([])
+  /// Released by who made them or who signed the result: they do not protect, and nobody else in the company could release them.
+  saidAlone           Boolean                      @default(false)
   note            String?
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   createdById     String?  @db.Uuid

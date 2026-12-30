@@ -15,6 +15,8 @@
     "ppeClass": "The product names no safety class.",
     "notifiedBodyNumber": "A product of category III needs the number of its notified body on the label.",
     "colours": "The colours are not made of the same fibres, so one label cannot name them for all. Write it yourself: each part with its colour.",
+    "heightMm": "The words have no room even on a label 150 mm high: make it by hand in Compliance › Labels & marking.",
+    "widthMm": "The label is too narrow for its bar code: make it by hand, wider, in Compliance › Labels & marking.",
     "other": "Something on the label is not complete.",
     "started": "A label of this product is started already: finish it.",
     "forbidden": "Your role does not make a label for this product.",

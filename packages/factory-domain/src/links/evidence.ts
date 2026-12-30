@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '../core/errors'
+import { inWords, ForbiddenError, ValidationError, type BothWords, type Issue } from '../core/errors'
 import { actionRule, EVIDENCE_ACTIONS, type EvidenceAction, type LinkAction, type LinkPurpose } from './purposes'
 
 /**
@@ -35,12 +35,15 @@ export function normalizeTypedName(value: string): string {
 }
 
 /** What is wrong with a (normalized) typed name, or null. */
-export function typedNameProblem(name: string): string | null {
-  if (name.length < TYPED_NAME_MIN || name.length > TYPED_NAME_MAX) return `Type your full name (${TYPED_NAME_MIN} to ${TYPED_NAME_MAX} characters).`
-  if (CONTROL.test(name)) return 'The name holds a character that cannot be typed.'
-  if (!LETTER.test(name)) return 'Type your full name in letters.'
+export function nameWhyNot(name: string): BothWords | null {
+  if (name.length < TYPED_NAME_MIN || name.length > TYPED_NAME_MAX) return { en: `Type your full name (${TYPED_NAME_MIN} to ${TYPED_NAME_MAX} characters).`, it: `Scrivete il vostro nome e cognome (da ${TYPED_NAME_MIN} a ${TYPED_NAME_MAX} caratteri).` }
+  if (CONTROL.test(name)) return { en: 'The name holds a character that cannot be typed.', it: 'Nel nome c’è un segno che non va bene: riscrivetelo.' }
+  if (!LETTER.test(name)) return { en: 'Type your full name in letters.', it: 'Scrivete il vostro nome e cognome con le lettere.' }
   return null
 }
+
+/** The same in English, for the record. */
+export const typedNameProblem = (name: string): string | null => nameWhyNot(name)?.en ?? null
 
 /** An address as compared: trimmed and lower case (the office's sign-in names follow the same rule). */
 export const normalizeLinkEmail = (value: string): string => value.trim().toLowerCase()
@@ -72,7 +75,7 @@ export interface EvidenceDraft {
  */
 export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { readonly email: string | null }, input: EvidenceInput = {}): EvidenceDraft {
   const rule = actionRule(purpose, action)
-  if (!rule) throw new ForbiddenError('This link cannot do that.')
+  if (!rule) throw new ForbiddenError('This link cannot do that.', 'Con questo link non si può fare.')
   const issues: Issue[] = []
 
   let typedName: string | null = null
@@ -80,10 +83,10 @@ export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { re
   if (rule.typedName === 'none') {
     typedName = null
   } else if (typed === '') {
-    if (rule.typedName === 'required') issues.push({ path: 'typedName', message: 'Type your full name to confirm.' })
+    if (rule.typedName === 'required') issues.push({ path: 'typedName', ...inWords('Type your full name to confirm.', 'Per confermare scrivete il vostro nome e cognome.') })
   } else {
-    const problem = typedNameProblem(typed)
-    if (problem) issues.push({ path: 'typedName', message: problem })
+    const problem = nameWhyNot(typed)
+    if (problem) issues.push({ path: 'typedName', ...inWords(problem.en, problem.it) })
     else typedName = typed
   }
 
@@ -93,13 +96,13 @@ export function evidenceFor(purpose: LinkPurpose, action: LinkAction, link: { re
       emailCheck = 'NOT_KNOWN'
     } else {
       const given = typeof input.email === 'string' ? normalizeLinkEmail(input.email) : ''
-      if (given === '') issues.push({ path: 'email', message: 'Type the email address this link was sent to.' })
-      else if (given !== normalizeLinkEmail(link.email)) issues.push({ path: 'email', message: 'This is not the address this link was sent to.' })
+      if (given === '') issues.push({ path: 'email', ...inWords('Type the email address this link was sent to.', 'Scrivete l’indirizzo e-mail a cui è arrivato questo link.') })
+      else if (given !== normalizeLinkEmail(link.email)) issues.push({ path: 'email', ...inWords('This is not the address this link was sent to.', 'Questo non è l’indirizzo a cui è arrivato il link.') })
       else emailCheck = 'MATCHED'
     }
   }
 
-  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues)
+  if (issues.length > 0) throw new ValidationError('The answer is not complete.', issues, 'La risposta non è completa.')
   return { action: EVIDENCE_ACTIONS[action], counts: rule.counts, typedName, emailCheck }
 }
 

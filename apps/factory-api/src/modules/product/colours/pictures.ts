@@ -36,6 +36,6 @@ export async function libraryPictureBytes(request: FastifyRequest, fileId: strin
         return null
       })
     : null
-  if (!found || found.status !== 'AVAILABLE' || !isPictureType(found.contentType)) throw new NotFoundError('Picture not found.')
+  if (!found || found.status !== 'AVAILABLE' || !isPictureType(found.contentType)) throw new NotFoundError('Picture not found.', 'L’immagine non si trova.')
   return storedPictureBytes(request, { companyId: found.companyId, file: found })
 }

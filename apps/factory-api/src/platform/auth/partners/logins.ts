@@ -7,12 +7,15 @@ import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { languageOfCountry } from '@nexus/factory-domain/parties/new-customer'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import { mayWrite } from '../../../modules/parties/store'
 import { actorOf } from '../../../core/context'
 import { portalRulesState, type PortalRulesState } from '../portal/rules-state'
 import { officeSessionOf } from '../sessions/authenticator'
 import { stepUpUntil } from '../office/account'
 import { suppressedAmong } from '../../email-out/outbound'
 import type { OfficeAuth } from '../sessions/office-auth'
+import { buysFrom, somebodyGetsOrders } from './gets-orders'
 import { mayChange, officeContextOf } from './office'
 import { heldByOf, PARTY_SELECT, partyView, PERSON_SELECT, withAccess, type PartnerPerson } from './store'
 
@@ -74,14 +77,14 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
       select: PARTY_SELECT,
     })
     const parties = rows.map(partyView).filter((party) => can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id }))
-    if (query.partyId && parties.length === 0) throw new NotFoundError('Organisation not found.')
+    if (query.partyId && parties.length === 0) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
     const reach = new Set(parties.map((party) => party.id))
     const persons = await withAccess(client, people.filter((row) => row.partyId !== null && reach.has(row.partyId)) as Parameters<typeof withAccess>[1], now)
     const facts = await factsOf(client, persons, now)
     const held = await heldByOf(client, persons)
     const ids = [...reach]
     const settings = await client.portalSettings.findMany({ where: { partyId: { in: ids } }, select: { partyId: true, portalOn: true, version: true } })
-    const contacts = await client.partyContact.findMany({ where: { partyId: { in: ids }, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { partyId: true, name: true, email: true, phone: true, language: true } })
+    const contacts = await client.partyContact.findMany({ where: { partyId: { in: ids }, status: 'ACTIVE' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { partyId: true, name: true, email: true, roles: true, receives: true, phone: true, language: true } })
 
     // Whose portal an organisation signs in to: its own company's, else the one on the screen, else the only one there is.
     const active = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true, legalName: true, tradeName: true }, orderBy: { code: 'asc' } })
@@ -161,6 +164,7 @@ export async function logins(auth: OfficeAuth, request: FastifyRequest, query: {
           may,
           rulesMissingAt: may.invite ? (rulesMissing.find((entry) => entry.company.id === (party.companyId ?? here))?.company.id ?? null) : null,
           contact: contact ? { name: contact.name, email: contact.email!, phone: caresFor ? contact.phone : null, language: contact.language === null ? languageOfCountry(party.country) : contact.language === 'it' ? ('it' as const) : ('en' as const) } : null,
+          nobodyGetsOrders: buysFrom(party.kinds) && mayWrite(actor, PARTIES_MANAGE, { id: party.id, companyId: party.companyId }) && !somebodyGetsOrders(theirs),
           people: list,
         }
       })

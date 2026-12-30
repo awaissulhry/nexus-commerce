@@ -418,7 +418,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
 
   it('a code answers its style, whatever customer that is of: a person kept to some customers starts no such import', async () => {
     const refused = await start('oneCustomer', csv(['Any;Column', 'x;y']))
-    expect([refused.statusCode, refused.json().error.issues]).toEqual([403, [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]])
+    expect([refused.statusCode, refused.json().error.issues]).toMatchObject([403, [{ path: 'importerKey', message: EVERY_PARTY_WORDS.en }]])
   })
 
   it('refuses in words: past development, a SKU on another cell, a size no scale holds, a tenant-wide job by a one-company person', async () => {
@@ -426,7 +426,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     const late = await upload('product', csv([...EXPORT, 'DEMO-TOUR-ROS-56;DEMO-TOUR;x;Rosso;56;;;']), { companyId: companyA })
     expect(late).toMatchObject({ createCount: 0, unchangedCount: 5, errorCount: 1 })
     expect((await rowsOf('product', late.id)).find((row) => row.action === 'ERROR')!.errors).toEqual([
-      { column: 'style', message: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.' },
+      { column: 'style', message: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.', words: { en: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.', it: 'Il modello DEMO-TOUR non è più in sviluppo: aggiungi i colori e le taglie nuovi nella sua pagina.' } },
     ])
 
     const other = await upload(

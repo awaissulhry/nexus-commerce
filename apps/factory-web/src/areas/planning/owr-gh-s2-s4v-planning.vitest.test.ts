@@ -121,7 +121,7 @@ describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
     const need = minWidths(source('./leather/view/NeedSection.tsx'), "{ colId: 'order'", 'actionsColumn<NeedRow>(')
     expect(need.order).toBe(196)
     expect(need.area).toBe(192)
-    const protectors = minWidths(source('./leather/view/ProtectorsSection.tsx'), "{ colId: 'order'", "cellRenderer: SubstituteCell }")
+    const protectors = minWidths(source('./leather/view/ProtectorsSection.tsx'), "{ colId: 'order'", "cellRenderer: LotsCell }")
     expect(protectors.order).toBe(196)
     expect(protectors.need).toBe(132)
     expect(protectors.certificate).toBe(246)

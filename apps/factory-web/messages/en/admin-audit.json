@@ -13,12 +13,14 @@
       "roles": "Role changes",
       "access": "Sign-ins and access",
       "deletes": "Deletes and cancels",
+      "alone": "Said yes alone",
       "settings": "Settings changes"
     },
     "tileHint": {
       "roles": "roles and floor roles given or ended",
       "access": "sign-ins, codes, passwords, badges",
       "deletes": "removed, cancelled, voided, revoked, closed",
+      "alone": "one person, while nobody else could",
       "settings": "companies, numbering, mail, devices, connections"
     },
     "tilesWindow": "The tiles count the last 30 days. Choose one to see its entries.",
@@ -140,6 +142,8 @@
       "roles_archive": "archived",
       "roles_restore": "restored",
       "other": "changed",
+      "org_aloneYes": "changed whether one person alone may say yes in",
+      "org_aloneLooked": "read what one person said yes to alone in",
       "org_createCompany": "created",
       "org_editCompany": "changed",
       "org_createSite": "added",
@@ -195,6 +199,8 @@
       "workers_setRoles": "changed the floor roles of",
       "workers_issueBadge": "issued a badge for",
       "workers_revokeBadge": "revoked a badge of",
+      "workers_join": "joined the office sign-in and the floor sign-in of",
+      "workers_joinSelf": "said that they are",
       "workers_resetPin": "reset the PIN of",
       "email_createIdentity": "added the sending domain",
       "email_updateIdentity": "changed",

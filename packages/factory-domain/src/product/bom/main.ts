@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 /**
  * owb-pd3 step 3.3 (S4; design plan § 5zc "Main material"; the wave #2076 `BomLine.isMain`, unique per revision) — the main material
  * of a product: the BOM line the customer's leather choice hangs on (the leathers the customer can pick stay the style's MATERIAL
@@ -14,8 +15,8 @@ export const MAIN_REFUSALS = ['MAIN_REQUIRED', 'SAME_MATERIAL'] as const
 export type MainRefusal = (typeof MAIN_REFUSALS)[number]
 
 export const MAIN_REFUSAL_WORDS: Readonly<Record<MainRefusal, string>> = Object.freeze({
-  MAIN_REQUIRED: 'The main material cannot be taken out: mark another line as the main material first.',
-  SAME_MATERIAL: 'This material is in the list already, at the same place: change that line instead.',
+  MAIN_REQUIRED: saidAlways('The main material cannot be taken out: mark another line as the main material first.', 'Il materiale principale non si può togliere: prima fai diventare principale un’altra riga.'),
+  SAME_MATERIAL: saidAlways('This material is in the list already, at the same place: change that line instead.', 'Questo materiale è già nella lista, nello stesso posto: cambia quella riga.'),
 })
 
 const placementKey = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase()

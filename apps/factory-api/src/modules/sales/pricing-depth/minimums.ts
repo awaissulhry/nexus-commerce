@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -56,7 +56,7 @@ async function assertMayChangeRule(caller: CommandCaller, rule: { readonly compa
   const refused = await caller.withClient(async (client): Promise<string | null> => {
     if (priceListId !== null) return !isUuid(priceListId) || !(await seesPriceList(client, actor, priceListId)) ? null : whyNotChange(client, actor, priceListId)
     const brand = styleId !== null && isUuid(styleId) ? (await client.style.findUnique({ where: { id: styleId }, select: { brandPartyId: true } }))?.brandPartyId : null
-    return brand && can(actor, PRICE_LISTS_MANAGE, { ...(rule.companyId === null ? {} : { companyId: rule.companyId }), partyId: brand }) ? null : EVERY_PARTY_WORDS.en
+    return brand && can(actor, PRICE_LISTS_MANAGE, { ...(rule.companyId === null ? {} : { companyId: rule.companyId }), partyId: brand }) ? null : said(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   })
   if (refused) throw new ForbiddenError(refused)
 }

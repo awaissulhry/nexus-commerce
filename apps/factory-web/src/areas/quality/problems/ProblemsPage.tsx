@@ -211,8 +211,13 @@ function Container() {
     setRaiseBusy(true)
     setRaiseProblem(null)
     try {
-      // One plant: it is there. Several, and none chosen: the window asked.
-      const at = siteId ?? raise.siteId ?? (plants ?? (await listSites(api, companyId)))[0]?.id
+      const list = siteId ? [] : (plants ?? (await listSites(api, companyId)))
+      // Several plants, and the window could not ask yet: it asks now. One: it is there.
+      if (!siteId && raise.siteId === null && !raise.code.trim() && list.length > 1) {
+        setPlants(list)
+        return setRaiseBusy(false)
+      }
+      const at = siteId ?? raise.siteId ?? list[0]?.id
       if (!at) return setRaiseProblem('problem.other')
       const { problemId } = await calls.raiseProblem(
         api,

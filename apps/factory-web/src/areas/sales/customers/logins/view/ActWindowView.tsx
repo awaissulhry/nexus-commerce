@@ -15,7 +15,7 @@ import { addDays } from '../../../../admin/users/partners/model'
 import { NS as NEW_BRAND_NS, type RulesMissing } from '../../new-brand/model'
 import { Fact, Missing } from '../../new-brand/view/NewBrandView'
 import { RulesBanner } from '../../new-brand/view/RulesBanner'
-import { capabilitiesOf, comeBack, needsEnd, NS, ownAdmin, quickEnds, rolesFor, type DraftProblems, type LoginWindow, type PersonDraft, type WindowKind } from '../model'
+import { asksOrders, capabilitiesOf, comeBack, needsEnd, NS, ownAdmin, quickEnds, rolesFor, type DraftProblems, type LoginWindow, type PersonDraft, type WindowKind } from '../model'
 import '../../new-brand/new-brand.css'
 import '../logins.css'
 
@@ -124,6 +124,9 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
             </Field>
           </div>
           {needsEnd(draft.roleKey) && endField}
+          {asksOrders(open, draft.roleKey) && (
+            <Checkbox checked={draft.getsOrders === true} onChange={(event) => set({ getsOrders: event.currentTarget.checked })} label={t('invite.orders')} />
+          )}
         </>
       )
       facts = (

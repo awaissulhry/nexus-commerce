@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { questionIn } from '@nexus/factory-domain/approvals-out/own-questions'
 import { isAnswered, KIND_RULES, type ApprovalKind, type ApprovalLocale, type ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTER_OFFER_RECORD } from '@nexus/factory-domain/approvals-out/kinds' // F-PR-16
@@ -27,7 +28,7 @@ export async function recordHeldOf(client: Parameters<typeof openAboutBefore>[0]
 /** The same for the office's own door ("the customer said yes"): what the office does about it, under a code of its own, so that the page says it in the reader's language. */
 export async function officeHeldOf(client: Parameters<typeof openAboutBefore>[0], row: Parameters<typeof refOf>[0]): Promise<{ readonly code: 'DESIGN_CHANGED' | 'HELD'; readonly message: string } | null> {
   const { words, changed } = await recordHeldOf(client, row, 'en')
-  if (changed) return { code: 'DESIGN_CHANGED', message: 'The design was changed since this question. Ask the customer again.' }
+  if (changed) return { code: 'DESIGN_CHANGED', ...inWords('The design was changed since this question. Ask the customer again.', 'Il disegno è cambiato dopo questa domanda. Chiedi di nuovo al cliente.') }
   return words ? { code: 'HELD', message: words } : null
 }
 

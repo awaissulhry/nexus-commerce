@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { labelledOf, labelledReleased, labelsOfBasket } from '@nexus/factory-domain/production/serials/owed'
@@ -91,7 +91,7 @@ export async function readBinding(db: Reader, planVersionId: string): Promise<Bi
 
 /** The binding of an inspection on a plan; one without a plan is W1's (409 in words: its routes are the checklist's). */
 export async function bindingOf(db: Reader, row: Pick<InspectionRow, 'planVersionId'>): Promise<Binding> {
-  if (!row.planVersionId) throw new InvalidStateError("This inspection was opened without a plan: it runs W1's fixed checklist (PATCH …/:inspectionId), not a plan's checks.")
+  if (!row.planVersionId) throw new InvalidStateError("This inspection was opened without a plan: it runs W1's fixed checklist (PATCH …/:inspectionId), not a plan's checks.", 'Questo collaudo è nato senza un piano: usa l’elenco di controllo fisso, non i controlli di un piano.')
   return readBinding(db, row.planVersionId)
 }
 
@@ -243,10 +243,10 @@ export async function workOrderFacts(db: Reader, header: Pick<LabelHeader, 'id' 
 export async function namedPlan(db: Reader, companyId: string, planId: string): Promise<{ plan: PlanCandidate; version: VersionRow }> {
   const at = 'body/planId'
   const plan = isUuid(planId) ? await db.inspectionPlan.findUnique({ where: { id: planId }, select: { id: true, companyId: true, code: true, name: true, stage: true, appliesTo: true } }) : null
-  if (!plan || plan.companyId !== companyId) throw new ValidationError("Not an inspection plan of the work order's company.", [{ path: at, message: "Not an inspection plan of the work order's company." }])
-  if (plan.stage !== 'FINAL') throw new ValidationError(`${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.`, [{ path: at, message: `${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.` }])
+  if (!plan || plan.companyId !== companyId) throw new ValidationError("Not an inspection plan of the work order's company.", [{ path: at, ...inWords("Not an inspection plan of the work order's company.", 'Non è un piano di controllo dell’azienda di questo ordine di lavoro.') }])
+  if (plan.stage !== 'FINAL') throw new ValidationError(`${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.`, [{ path: at, ...inWords(`${plan.code} is a plan of another stage: a final inspection runs a FINAL plan.`, `${plan.code} è un piano per un’altra fase: un collaudo finale usa un piano finale.`) }])
   const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: VERSION_COLUMNS })
-  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`)
+  if (!version) throw new InvalidStateError(`${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, `${plan.code} non ha una versione approvata: prima una seconda persona deve approvarne una.`)
   return { plan: { id: plan.id, code: plan.code, name: plan.name, appliesTo: chipsOf(plan.appliesTo), approved: { id: version.id, number: version.number } }, version }
 }
 

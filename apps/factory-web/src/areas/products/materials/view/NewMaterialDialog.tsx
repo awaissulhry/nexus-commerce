@@ -302,7 +302,7 @@ export function NewMaterialDialog({ model, can, actions }: { model: NewMaterialM
           <Banner tone="warning" title={t('newMaterial.otherProblems', { count: others.length })}>
             <ul className="fw-lib-list">
               {others.map((issue) => (
-                <li key={issue.path}>{issue.message}</li>
+                <li key={issue.path}>{issue.words?.[locale === 'it' ? 'it' : 'en'] ?? issue.message}</li>
               ))}
             </ul>
           </Banner>

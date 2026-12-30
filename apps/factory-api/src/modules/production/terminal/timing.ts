@@ -1,4 +1,4 @@
-import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -279,9 +279,9 @@ async function resolveFor(caller: CommandCaller, context: TimingSender, ref: Bun
     return readBundle(client, ref.bundleId!)
   })
   if (typeof bundle === 'string') throw new ValidationError(unknownBundleRefusal(bundle).message, [{ path: 'body/code', message: bundle }])
-  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(unknownBundleRefusal().message)
+  if (!bundle || bundle.siteId !== context.siteId) throw new NotFoundError(unknownBundleRefusal().message, saidOf(unknownBundleRefusal()).words?.it)
   const workOrder = await caller.withClient((client) => readHeader(client, bundle.workOrderId))
-  if (!workOrder || !mayScan(context.reach, context.right, workOrder)) throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
+  if (!workOrder || !mayScan(context.reach, context.right, workOrder)) throw new NotFoundError(unknownBundleRefusal().message)
   return { bundle, scanned: scanned ?? bundle.code, workOrder }
 }
 
@@ -452,7 +452,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   const working = action === 'START' || action === 'RESUME' || action === 'PARTIAL'
   await scanWorkOrderLock(tx, context.tenantId, work.bundle.workOrderId)
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
-  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
+  if (!locked) throw new NotFoundError(unknownBundleRefusal().message)
   if (working && locked.refusal) {
     refusalOf(
       locked.refusal.code === 'REPLACED'

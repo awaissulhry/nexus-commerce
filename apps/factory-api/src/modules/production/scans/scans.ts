@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -457,13 +457,13 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   const resolved = await resolveBundle(caller, session, input)
   if (!('bundle' in resolved)) {
     const { label, ...refusal } = resolved
-    if (session.mode === 'online') throw label ? new ValidationError(refusal.message, [{ path: 'body/code', message: refusal.message }]) : new NotFoundError(refusal.message)
+    if (session.mode === 'online') throw label ? new ValidationError(refusal.message, [{ path: 'body/code', ...saidOf(refusal) }]) : new NotFoundError(refusal.message, saidOf(refusal).words?.it)
     return refused(refusal)
   }
   const { bundle, scanned } = resolved
   const workOrder = await workOrderOf(caller, session, bundle.workOrderId)
   if (!workOrder) {
-    if (session.mode === 'online') throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
+    if (session.mode === 'online') throw new NotFoundError(unknownBundleRefusal().message)
     return refused(unknownBundleRefusal())
   }
   const ready = await readyOf(caller, session)
@@ -557,7 +557,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   const { tx } = tools
   await scanWorkOrderLock(tx, context.tenantId, work.bundle.workOrderId)
   const locked = await lockBundleForScan(tx, work.bundle.id, work.scanned)
-  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.')
+  if (!locked) throw new NotFoundError(unknownBundleRefusal().message)
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   const { holdPassed } = await refuseIfHeld(tools, locked.bundle.id, locked.bundle.workOrderId)
   // W2a B-W2a-35b hook (plant/checks.ts, Owner answer H1): a station whose machines are all do-not-use takes no report; not final: it passes once one of them may be used again (a technician signed it safe).

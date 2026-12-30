@@ -71,6 +71,8 @@ export const poLineSchema = z.object({
   confirmedQuantity: z.string().nullable(),
   confirmedDate: z.string().nullable(),
   receivedBaseQuantity: z.string(),
+  /** What its receipts are held against (the server says it; an older answer: what was ordered). */
+  expectedBaseQuantity: z.string().optional(),
   plan: z.array(z.object({ requirementId: z.string(), runId: z.string(), runStatus: z.string(), decision: z.string() })),
   /** B-W2a-52: cancelled (nothing more of it is wanted) or closed short (the rest will not come); null while open. */
   ended: z.object({ kind: z.enum(['CANCELLED', 'CLOSED_SHORT']), at: z.string(), byId: z.string().nullable(), reason: z.string().nullable() }).nullable().optional(),

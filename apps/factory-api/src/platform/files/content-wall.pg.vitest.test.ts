@@ -300,7 +300,7 @@ describe('W1 — Brand Beta’s portal never sees, lists, counts or opens an old
     const posted = await browsers.beta.post(`/portal/threads/SalesOrder/${w.b.salesOrderId}/messages`, { body: 'Made-up: about this photo', attachments: [files.oldCopy.id] }, { headers: { 'idempotency-key': `fxl1-post-${newId()}` } })
     seenByB.push({ url: 'POST /portal/threads/…/messages', body: posted.body })
     expect(posted.status, JSON.stringify(posted.body)).toBe(400)
-    expect(posted.body.error.issues).toEqual([{ path: 'body/attachments/0', message: 'File not found.' }])
+    expect(posted.body.error.issues).toEqual([{ path: 'body/attachments/0', message: 'File not found.', words: { en: 'File not found.', it: 'Il file non si trova.' } }])
   })
 })
 
@@ -349,7 +349,7 @@ describe('W4 — the office sees it all, and sends none of it to a customer', { 
   it('a new reply carrying the old copy to Brand Beta is refused in the office’s words; with B’s own photo it goes', async () => {
     const refused = await asOffice('POST', `/threads/SalesOrder/${w.b.salesOrderId}/replies`, { body: 'Made-up: once more', attachments: [files.oldCopy.id] })
     expect(refused.status, JSON.stringify(refused.body)).toBe(400)
-    expect(refused.body.error.issues).toEqual([{ path: 'body/attachments/0', message: CONTENT_WALL_WORDS }])
+    expect(refused.body.error.issues?.map(({ words: _words, ...issue }: { words?: unknown }) => issue)).toEqual([{ path: 'body/attachments/0', message: CONTENT_WALL_WORDS }])
     const sent = await asOffice('POST', `/threads/SalesOrder/${w.b.salesOrderId}/replies`, { body: 'Made-up: your own photo', attachments: [files.betaOwn.id] })
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)
   })

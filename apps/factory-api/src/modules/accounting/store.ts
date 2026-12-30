@@ -39,7 +39,7 @@ export function officeOf(caller: CommandCaller): OfficeContext {
   // B-PR-10 (the brand wall, production plan §2 "a view that mixes brands needs access to every brand"): the books — a month's
   // period, its exports, the integrity checks, the account mapping — add up every customer's invoices, stock and work in
   // progress. A person none of whose grants reaches every customer gets 403 in words that name none of them.
-  if (!context.grants.some((grant) => grant.parties === 'all')) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!context.grants.some((grant) => grant.parties === 'all')) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return context
 }
 

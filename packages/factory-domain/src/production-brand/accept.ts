@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import type { Words } from '../portal/tasks/kinds'
 import type { WorkOrderStatus } from '../production/work-orders/machine'
 import type { OrderRequestKind } from '../sales/change-requests/rules'
@@ -42,7 +43,7 @@ export const CUSTOMER_PAUSE_REASON = Object.freeze({ code: 'CUSTOMER_PAUSE', it:
 
 /** The words a plain hold shows: a customer's pause its own, a production hold its reason's (else its code). */
 export const plainHoldWordsOf = (hold: { readonly kind: string; readonly reasonCode: string }, reasonEn: string | undefined): string =>
-  hold.kind === 'BRAND' ? CUSTOMER_PAUSE_REASON.en : (reasonEn ?? hold.reasonCode)
+  hold.kind === 'BRAND' ? said(CUSTOMER_PAUSE_REASON.en, CUSTOMER_PAUSE_REASON.it) : (reasonEn ?? hold.reasonCode)
 
 /** The work order statuses a hold is placed on (the database's: …_brand_production_guards). */
 export const OPEN_WORK_ORDER_STATUSES: readonly WorkOrderStatus[] = Object.freeze(['DRAFT', 'RELEASED', 'IN_PROGRESS', 'ON_HOLD'])

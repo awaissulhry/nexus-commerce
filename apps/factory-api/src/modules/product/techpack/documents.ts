@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -55,8 +55,8 @@ import { makeFacts, notAllowedFor, shutTechPackCopies, TECH_PACK_KIND, TECH_PACK
 
 /** owr-s4-7s: the make's refusals in the design's words. */
 export const MAKE_WORDS = Object.freeze({
-  ARCHIVED: 'This product is archived. No new PDF is made of it.',
-  NO_RIGHT: 'Only the production manager or the owner makes a PDF.',
+  ARCHIVED: saidAlways('This product is archived. No new PDF is made of it.', 'Questo prodotto è archiviato: non si fa più un PDF nuovo.'),
+  NO_RIGHT: saidAlways('Only the production manager or the owner makes a PDF.', 'Un PDF lo fanno solo il responsabile della produzione o il titolare.'),
 })
 
 const KIND = TECH_PACK_KIND
@@ -130,7 +130,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const { style, revision } = target
   if (style.status === 'ARCHIVED') throw new DomainError('conflict', MAKE_WORDS.ARCHIVED, [{ path: 'refusal/ARCHIVED', message: MAKE_WORDS.ARCHIVED }])
   const companyId = companyOfCopy(context, style, body.companyId, 'body')
-  if (companyId === null) throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', message: `Style ${style.code} is every company's: say which company keeps the copy.` }])
+  if (companyId === null) throw new ValidationError('The company is not valid.', [{ path: 'body/companyId', ...inWords(`Style ${style.code} is every company's: say which company keeps the copy.`, `Il modello ${style.code} è di tutte le società: di’ quale tiene la copia.`) }], 'Questa società non va bene.')
   if (!can(actor, PRODUCT_TECHPACKS_MAKE, { companyId })) throw new ForbiddenError(MAKE_WORDS.NO_RIGHT)
 
   // The sections: asked (each once, the caller's to see), else every one the caller may see.
@@ -138,7 +138,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const allowed = new Set(TECH_PACK_SECTIONS.filter((section) => notAllowed[section] === undefined))
   if (body.sections !== undefined) {
     const problems = sectionProblems(body.sections, allowed, notAllowed)
-    if (problems.length > 0) throw new ValidationError('The sections are not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The sections are not valid.', problems, 'Le parti scelte così non vanno bene.')
   }
   // owr-s4-7s: nothing ticked = the reader's default parts (round 38 TECH_DEF), those the caller may see.
   const sections = body.sections === undefined || body.sections.length === 0 ? defaultSections(body.audience).filter((section) => allowed.has(section)) : orderedSections(body.sections)
@@ -147,7 +147,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
   const partyId = body.partyId ?? (body.audience === 'BRAND' && style.brandPartyId !== null ? style.brandPartyId : undefined)
   const party = await partyOf(caller, partyId, companyId)
   const problem = copyPartyProblem(body.audience, { code: style.code, brandPartyId: style.brandPartyId }, party, partyId !== undefined)
-  if (problem) throw new ValidationError('The copy is not valid.', [problem])
+  if (problem) throw new ValidationError('The copy is not valid.', [problem], 'La copia così non va bene.')
   const partyRef = party ? { code: party.code, name: party.name } : null
 
   // A PDF never carries money: costs are not even read.
@@ -196,7 +196,7 @@ export async function makeTechPackPdf(caller: CommandCaller, styleId: string, re
       const versions = await readVersions(tx, revision.id)
       const meanwhile = versions.find(sameKind)
       if (meanwhile && meanwhile.fingerprint === fingerprint) return { id: meanwhile.id, made: false }
-      if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another tech pack version of revision ${revision.revision} was made meanwhile: make the PDF again.`)
+      if ((versions[0]?.version ?? 0) + 1 !== version) throw new ConflictError(`Another tech pack version of revision ${revision.revision} was made meanwhile: make the PDF again.`, `Nel frattempo è stata fatta un’altra scheda tecnica della versione ${revision.revision}: rifai il PDF.`)
       const stored = await recordGeneratedFile(tools, file, { details: { documentType: KIND, number: printedCode, language: body.language, layout } })
       await tx.generatedDocument.create({
         data: { id, companyId, siteId: null, recordType: RECORD, recordId: revision.id, kind: KIND, version, fingerprint, language: body.language, layout, number: printedCode, fileId: stored.id, createdAt: now, createdById: context.audience === 'office' ? context.actorId : null },
@@ -339,10 +339,10 @@ export async function techPackVersionPdf(caller: CommandCaller, styleId: string,
   const row = isUuid(documentId)
     ? await caller.withClient((client) => client.generatedDocument.findUnique({ where: { id: documentId }, select: { recordType: true, recordId: true, kind: true, fileId: true, layout: true } }))
     : null
-  if (!row || row.recordType !== RECORD || row.recordId !== revision.id || row.kind !== KIND) throw new NotFoundError('Tech pack version not found.')
-  if ((await shutTechPackCopies(caller, revision.id, [row.fileId])).size > 0) throw new ForbiddenError('This copy may name suppliers and workshops. Ask the office for the workshop’s copy.')
+  if (!row || row.recordType !== RECORD || row.recordId !== revision.id || row.kind !== KIND) throw new NotFoundError('Tech pack version not found.', 'Questa versione della scheda tecnica non si trova.')
+  if ((await shutTechPackCopies(caller, revision.id, [row.fileId])).size > 0) throw new ForbiddenError('This copy may name suppliers and workshops. Ask the office for the workshop’s copy.', 'Questa copia può avere nomi di fornitori e terzisti. Chiedi all’ufficio la copia del terzista.')
   const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: row.fileId }, select: { status: true, originalName: true, sizeBytes: true, storeAccountId: true, storageKey: true } }))
-  if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('Tech pack version not found.')
+  if (!file || file.status !== 'AVAILABLE') throw new NotFoundError('Tech pack version not found.', 'Questa versione della scheda tecnica non si trova.')
   // B-W2b-F56: missing from the store 404, the store not answering 503 (the files platform's one reader).
   const pdf = await readStoredFile(processFiles(), caller, file, file.sizeBytes)
   return { pdf, fileName: file.originalName }

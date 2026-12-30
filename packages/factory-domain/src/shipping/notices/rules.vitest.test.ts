@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOTICE_TEMPLATE, noticeHeld, noticeLocaleOf, noticeMail, TAKEN_BACK_TEMPLATE, takenBackMail, toldItLeft, type NoticeFacts } from './rules'
+import { NOTICE_TEMPLATE, noticeHeld, noticeLocaleOf, noticeMail, parcelsInside, TAKEN_BACK_TEMPLATE, takenBackMail, toldItLeft, type NoticeFacts } from './rules'
 
 /** The shipping notice to the customer (B-W2b-398; LOG-061): behind the site's switch, never a TEST tracking number, in the customer's language. */
 
@@ -73,6 +73,17 @@ describe('the mail', () => {
     expect(noticeLocaleOf(null, 'it', 'en')).toBe('it')
     expect(noticeLocaleOf(null, null, 'de')).toBe('en')
     expect(noticeLocaleOf(null, undefined)).toBe('it')
+  })
+})
+
+describe('the notice inside the one mail that says that the goods left', () => {
+  it('lists each parcel with its number and what is in it, and no page of a carrier: the page of the mail follows them all', () => {
+    const parcels = [
+      { seq: 1, trackingNumber: 'FK0001', trackingUrl: 'https://carrier.example/FK0001', contents: [{ style: 'JKT-1 Giubbotto', colour: 'Rosso', sizes: [{ size: '52', quantity: 2 }] }] },
+      { seq: 2, trackingNumber: 'FK0002', trackingUrl: null, contents: [] },
+    ]
+    expect(parcelsInside({ locale: 'it', manualTrackingNumber: null, parcels })).toBe('Collo 1 di 2\nNumero di tracciamento: FK0001\nContenuto:\n- JKT-1 Giubbotto · Rosso: 52 × 2 (2 capi)\n\nCollo 2 di 2\nNumero di tracciamento: FK0002')
+    expect(parcelsInside({ locale: 'en', manualTrackingNumber: 'MAN-1', parcels: [] })).toBe('Tracking number: MAN-1')
   })
 })
 

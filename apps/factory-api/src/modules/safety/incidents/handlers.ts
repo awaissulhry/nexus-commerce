@@ -3,6 +3,7 @@ import { INCIDENT_LIMITS, lockHazardWords } from '@nexus/factory-domain/safety/i
 import { command, type CommandCaller } from '../../../core/command'
 import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
+import { machineListWords } from '../../plant/said'
 import { hurtCallHandlers } from './hurt-calls'
 import { refusedReportHandlers } from './refused-reports'
 import { insertReportInCommand } from './report'
@@ -33,12 +34,13 @@ export async function hazardOnLock(caller: CommandCaller, payload: LockedPayload
     const existing = await db.incident.findFirst({ where: { maintenanceRequestId: request.id }, select: { id: true } })
     if (existing) return null
     const company = await db.company.findUnique({ where: { id: request.companyId }, select: { locale: true } })
-    return { request, locale: company?.locale ?? 'it' }
+    // The office's lock writes its own sentence into the request, in English: the report says it in the company's language, as its other words.
+    return { request, said: request.description === null ? null : await machineListWords(db, request.description), locale: company?.locale ?? 'it' }
   })
   if (!found) return null
-  const { request, locale } = found
+  const { request, said, locale } = found
   const italian = !locale.toLowerCase().startsWith('en')
-  const problem = request.description ?? (request.symptom ? (italian ? request.symptom.labelIt : request.symptom.labelEn) : null)
+  const problem = (said ? (italian ? said.it : said.en) : null) ?? (request.symptom ? (italian ? request.symptom.labelIt : request.symptom.labelEn) : null)
   const words = lockHazardWords(locale, payload.assetNumber, problem)
   const id = newId()
   const { result } = await command(caller, { name: 'safety.hazardOnLock', idempotencyKey: `incident-on-lock:${request.id}`, input: payload, ...(cause.causationId ? { causationId: cause.causationId } : {}) }, async (tools) => {

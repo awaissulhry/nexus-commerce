@@ -3,6 +3,7 @@ import type { PackPaper, PaperTable } from '@nexus/factory-domain/compliance/tec
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 
 /**
  * The evidence pack's PDF on A4 (B-W2b-251; PRD-299), painted from factory-domain compliance/techfiles/paper's words with
@@ -39,13 +40,13 @@ export async function renderPackPdf(paper: PackPaper): Promise<Buffer> {
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, paper)
+  paint(pdf, paper, await letterLogo(paper.company))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, paper: PackPaper): void {
+function paint(pdf: PDFKit.PDFDocument, paper: PackPaper, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -63,7 +64,7 @@ function paint(pdf: PDFKit.PDFDocument, paper: PackPaper): void {
 
   // The company and its lines on the left, the title on the right.
   const companyWidth = Math.round(width * 0.55)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(paper.company.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of paper.company.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const titleLeft = left + companyWidth + 12

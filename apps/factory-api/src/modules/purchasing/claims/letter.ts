@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { addressLine, legalFooter, legalLines, legalName, legalProblems } from '@nexus/factory-domain/documents/legal'
+import { addressLine, legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
 import type { CompanyLegal, DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { identityAt } from '@nexus/factory-domain/parties/tax'
 import { claimLetter, letterFingerprintText, type ClaimLetterInput } from '@nexus/factory-domain/purchasing/claims/letter'
@@ -78,7 +78,7 @@ async function letterInputOf(db: Reader, claim: ClaimRow, company: CompanyLegal,
   return {
     language,
     date: today,
-    company: { name: legalName(company, language), lines: legalLines(company, language), legal: legalFooter(company, language) },
+    company: letterCompany(company, language),
     supplier: { name: party.legalName, address: address ? addressLine(address, language) : null, vatNumber: identity?.vatNumber ?? null },
     number: claim.number,
     kind: claim.kind as ClaimKind,
@@ -123,7 +123,7 @@ async function supplierLanguage(db: Reader, partyId: string): Promise<DocumentLa
   return supplierLanguageOf(first?.language ?? null, party.language)
 }
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The claim letter cannot be made as it stands.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The claim letter cannot be made as it stands.', [...issues], issues.length === 1 ? undefined : { en: 'The claim letter cannot be made as it stands.', it: 'La lettera del reclamo così non si può fare.' })
 
 /** GET /purchasing/claims/:claimId/letter: the PDF as the supplier would get it, with the preview banner. */
 export async function previewLetter(caller: CommandCaller, claimId: string, query: { readonly language?: DocumentLanguage | undefined }): Promise<{ pdf: Buffer; fileName: string }> {

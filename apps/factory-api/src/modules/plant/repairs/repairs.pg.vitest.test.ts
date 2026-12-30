@@ -338,3 +338,13 @@ describe('who is told', () => {
     expect(notices).toEqual([{ userId: reporter.id, messageKey: 'notifications.plant.worksAgain' }])
   })
 })
+
+describe('a symptom that was tapped, nothing typed', () => {
+  it('stands on Today in the language of who reads, with the factory’s own word for it', async () => {
+    const id = (await ok('station', 'POST', '/plant/requests', { machineId: sewMachine, symptomId: plant.symptomIds['THREAD_BREAKS'], down: false }, 201)).request.id as string
+    const [breaks] = await admin(`SELECT "labelIt", "labelEn" FROM "MachineSymptom" WHERE id = $1`, [plant.symptomIds['THREAD_BREAKS']])
+    const row = async () => JSON.stringify(((await ok('techToday', 'GET', '/home/today?limit=200&kind=MACHINE_BROKEN')).items as Json[]).find((item) => item.record.id === id))
+    const italian = await row()
+    expect([italian.includes(breaks!.labelIt), italian.includes(breaks!.labelEn)]).toEqual([true, false])
+  })
+})

@@ -316,7 +316,8 @@
     border: 0;
     padding: 0;
   }
-  .fw-ppe-card:last-child {
+  /* After the last card only the line that says who printed it follows: on the same sheet. */
+  .fw-ppe-card:not(:has(~ .fw-ppe-card)) {
     break-after: auto;
   }
 }

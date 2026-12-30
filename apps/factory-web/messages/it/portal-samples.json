@@ -37,6 +37,7 @@
     "title": "Questa pagina non fa parte del vostro accesso",
     "body": "Chiedete al vostro amministratore se vi serve vedere i campioni e le schede tecniche.",
     "bodyAsk": "Chiedete a {admins} se vi serve vedere i campioni e le schede tecniche.",
+    "askUs": "La vostra azienda non ha questa pagina. Se vi serve, scriveteci nella chat.",
     "home": "Vai alla Home"
   },
   "waiting": {

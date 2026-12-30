@@ -44,12 +44,12 @@ const dayOf = (value: Date | null): string | null => (value === null ? null : va
 /** The supplier and the company whose questionnaire it is, as the office person reads it; else the one 404. */
 async function supplierOf(request: FastifyRequest, partyId: string) {
   const party = isUuid(partyId) ? await request.withClient((client) => client.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true, language: true, companyId: true } })) : null
-  if (!party) throw new NotFoundError('Supplier not found.')
+  if (!party) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   // fix-pr-8 (the brand wall): a party the person is not given is not found — before the company is asked for.
-  if (request.factoryContext && !can(actorOf(request.factoryContext), QUESTIONNAIRE_VIEW, { partyId })) throw new NotFoundError('Supplier not found.')
+  if (request.factoryContext && !can(actorOf(request.factoryContext), QUESTIONNAIRE_VIEW, { partyId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   const { context, companyId } = senderOf(request, party)
   const actor = actorOf(context)
-  if (!can(actor, QUESTIONNAIRE_VIEW, { companyId, partyId })) throw new NotFoundError('Supplier not found.')
+  if (!can(actor, QUESTIONNAIRE_VIEW, { companyId, partyId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   return { party, context, companyId, actor }
 }
 
@@ -159,12 +159,12 @@ export interface ReviewBody {
 /** POST /purchasing/questionnaire-answers/:responseId/review. */
 export async function reviewAnswer(app: FastifyInstance, request: FastifyRequest, responseId: string, body: ReviewBody, idempotencyKey?: string) {
   const row = isUuid(responseId) ? await request.withClient((client) => client.supplierQuestionnaireResponse.findUnique({ where: { id: responseId }, select: ANSWER_COLUMNS })) : null
-  if (!row) throw new NotFoundError('Answer not found.')
+  if (!row) throw new NotFoundError('Answer not found.', 'La risposta non si trova.')
   const { context, party, actor } = await supplierOf(request, row.partyId)
-  if (!can(actor, QUESTIONNAIRE_REVIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Answer not found.')
-  if (row.decision !== null) throw new InvalidStateError(row.decision === 'ACCEPTED' ? 'This answer was accepted already.' : 'Questions on this answer were sent already: the supplier answers again with a new link.')
+  if (!can(actor, QUESTIONNAIRE_REVIEW, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Answer not found.', 'La risposta non si trova.')
+  if (row.decision !== null) throw new InvalidStateError(row.decision === 'ACCEPTED' ? 'This answer was accepted already.' : 'Questions on this answer were sent already: the supplier answers again with a new link.', row.decision === 'ACCEPTED' ? 'Questa risposta è già stata accettata.' : 'Le domande su questa risposta sono già partite: il fornitore risponde di nuovo con un link nuovo.')
   const problems = reviewProblems(body)
-  if (problems.length > 0) throw new ValidationError('The review is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The review is not valid.', problems, 'Il controllo così non va bene.')
   const version = await request.withClient((client) => client.supplierQuestionnaire.findUnique({ where: { id: row.questionnaireId }, select: { revision: true, questions: true } }))
   const questions: Question[] = questionsOf(version?.questions)
   const documents = filesOf(questions, answersMap(row.answers))
@@ -178,7 +178,7 @@ export async function reviewAnswer(app: FastifyInstance, request: FastifyRequest
     async (tools) => {
       const { tx, now } = tools
       const updated = await tx.supplierQuestionnaireResponse.updateMany({ where: { id: responseId, decision: null }, data: { decision: body.decision, reviewedAt: now, reviewedById: context.actorId, reviewNote: note, updatedAt: now } })
-      if (updated.count !== 1) throw new InvalidStateError('This answer was reviewed meanwhile: read it again.')
+      if (updated.count !== 1) throw new InvalidStateError('This answer was reviewed meanwhile: read it again.', 'Questa risposta è stata controllata nel frattempo: rileggila.')
       let tagged = 0
       let messageId: string | null = null
       if (body.decision === 'ACCEPTED') {

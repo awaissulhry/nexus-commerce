@@ -557,7 +557,7 @@ function Checked({
                       String(row.rowNumber),
                       keyText(row.key),
                       'column' in error && error.column ? layout?.columns.find((item) => item.column === error.column)?.header ?? error.column : '—',
-                      error.message ? <Said key="said">{error.message}</Said> : '—',
+                      error.message ? <Said key="said">{('words' in error ? error.words?.[locale] : undefined) ?? error.message}</Said> : '—',
                     ],
                   })),
                 )}
@@ -652,6 +652,7 @@ function Checked({
 
 function PlanFailed({ job }: { job: ImportJob }) {
   const t = useT('admin-import')
+  const locale = useLocale()
   const groups = issueGroups(job)
   const layout = layoutOf(job)
   return (
@@ -673,7 +674,7 @@ function PlanFailed({ job }: { job: ImportJob }) {
             )}
             {groups.other.map((item, index) => (
               <li key={`${item.path}-${index}`} className="fw-adm-imp-p">
-                <Said>{item.message}</Said>
+                <Said>{item.words?.[locale] ?? item.message}</Said>
               </li>
             ))}
           </ul>

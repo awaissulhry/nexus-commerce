@@ -1,3 +1,4 @@
+import { type BothWords, inWords } from '../../core/errors'
 import { STYLE_FIELDS, type StyleField } from '../styles/rules'
 
 /**
@@ -132,6 +133,7 @@ export type LifecycleRefusalCode = (typeof LIFECYCLE_REFUSALS)[number]
 export interface LifecycleRefusal {
   readonly code: LifecycleRefusalCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What a move's check reads. */
@@ -149,18 +151,18 @@ export interface MoveFacts {
 /** Why the style may not move to `to` now, in words, or null. */
 export function moveRefusal(facts: MoveFacts, to: StyleLifecycle): LifecycleRefusal | null {
   const { code, from } = facts
-  if (facts.status === 'ARCHIVED') return { code: 'STYLE_ARCHIVED', message: `Style ${code} is archived: reactivate it before moving it through its lifecycle.` }
-  if (from === to) return { code: 'SAME_STATE', message: `Style ${code} is already ${LIFECYCLE_WORDS[to]}.` }
+  if (facts.status === 'ARCHIVED') return { code: 'STYLE_ARCHIVED', ...inWords(`Style ${code} is archived: reactivate it before moving it through its lifecycle.`, `Il modello ${code} è archiviato: prima riattivalo, poi cambia il suo stato.`) }
+  if (from === to) return { code: 'SAME_STATE', ...inWords(`Style ${code} is already ${LIFECYCLE_WORDS[to]}.`, `Il modello ${code} è già in questo stato.`) }
   if (!LIFECYCLE_MOVES[from].includes(to)) {
     const allowed = LIFECYCLE_MOVES[from].map((state) => LIFECYCLE_WORDS[state]).join(', ')
     const why = to === 'IN_PRODUCTION' ? ' A style goes into production once it is approved.' : from === 'IN_PRODUCTION' ? ' A style in production changes through a new version, not by going back.' : ''
-    return { code: 'MOVE_NOT_ALLOWED', message: `Style ${code} is ${LIFECYCLE_WORDS[from]}: it can be moved to ${allowed}, not ${LIFECYCLE_WORDS[to]}.${why}` }
+    return { code: 'MOVE_NOT_ALLOWED', ...inWords(`Style ${code} is ${LIFECYCLE_WORDS[from]}: it can be moved to ${allowed}, not ${LIFECYCLE_WORDS[to]}.${why}`, `Il modello ${code} non può passare a questo stato da quello di ora: scegli uno di quelli offerti.`) }
   }
   if (to === 'IN_PRODUCTION' && !facts.releasedRevision) {
-    return { code: 'NEEDS_RELEASED_REVISION', message: `Style ${code} has no released version: release its BOM and routing before it goes into production.` }
+    return { code: 'NEEDS_RELEASED_REVISION', ...inWords(`Style ${code} has no released version: release its BOM and routing before it goes into production.`, `Il modello ${code} non ha una versione rilasciata: prima rilascia la distinta e il ciclo, poi va in produzione.`) }
   }
   if (isBackward(from, to) && !facts.reason?.trim()) {
-    return { code: 'REASON_NEEDED', message: `Moving style ${code} back from ${LIFECYCLE_WORDS[from]} to ${LIFECYCLE_WORDS[to]}: say why.` }
+    return { code: 'REASON_NEEDED', ...inWords(`Moving style ${code} back from ${LIFECYCLE_WORDS[from]} to ${LIFECYCLE_WORDS[to]}: say why.`, `Riporti indietro lo stato del modello ${code}: scrivi perché.`) }
   }
   return null
 }
@@ -189,14 +191,14 @@ export function replacementRefusal(facts: ReplacementFacts): LifecycleRefusal | 
   const { code, replacement } = facts
   if (replacement === null) return null
   if (!mayNameReplacement(facts.state)) {
-    return { code: 'REPLACEMENT_NOT_HERE', message: `Style ${code} is ${LIFECYCLE_WORDS[facts.state]}: a replacing style is named once it is being phased out or discontinued.` }
+    return { code: 'REPLACEMENT_NOT_HERE', ...inWords(`Style ${code} is ${LIFECYCLE_WORDS[facts.state]}: a replacing style is named once it is being phased out or discontinued.`, `Il modello che sostituisce ${code} si sceglie solo quando ${code} va in esaurimento o fuori produzione.`) }
   }
-  if (replacement.id === facts.styleId) return { code: 'REPLACEMENT_SELF', message: `Style ${code} cannot replace itself.` }
+  if (replacement.id === facts.styleId) return { code: 'REPLACEMENT_SELF', ...inWords(`Style ${code} cannot replace itself.`, `Il modello ${code} non può sostituire se stesso.`) }
   if (replacement.status === 'ARCHIVED' || replacement.lifecycle === 'DISCONTINUED' || !replacement.fitsCompany) {
     const why = !replacement.fitsCompany ? "belongs to another company than the style's" : replacement.status === 'ARCHIVED' ? 'is archived' : 'is discontinued'
-    return { code: 'REPLACEMENT_UNUSABLE', message: `Style ${replacement.code} ${why}: it cannot replace ${code}.` }
+    return { code: 'REPLACEMENT_UNUSABLE', ...inWords(`Style ${replacement.code} ${why}: it cannot replace ${code}.`, `Il modello ${replacement.code} non può sostituire ${code}: è archiviato, fuori produzione o di un’altra società.`) }
   }
-  if (replacement.chain.includes(facts.styleId)) return { code: 'REPLACEMENT_CIRCLE', message: `Style ${replacement.code} is itself replaced by ${code} (directly or through others): no circle of replacements.` }
+  if (replacement.chain.includes(facts.styleId)) return { code: 'REPLACEMENT_CIRCLE', ...inWords(`Style ${replacement.code} is itself replaced by ${code} (directly or through others): no circle of replacements.`, `Il modello ${replacement.code} è a sua volta sostituito da ${code}: due modelli non si sostituiscono a vicenda.`) }
   return null
 }
 
@@ -233,6 +235,7 @@ export type EditRefusalCode = (typeof EDIT_REFUSALS)[number]
 export interface EditRefusal {
   readonly code: EditRefusalCode
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 /** What the edit rule's check reads about the style. */
@@ -268,25 +271,25 @@ export function editRefusal(rule: EditRule, kind: EditKind, facts: EditFacts): E
     const next = held.status === 'SUBMITTED' ? 'Wait for the decision, or cancel the change order,' : 'Release it, or cancel the change order,'
     return {
       code: 'DRAFT_UNDER_CHANGE_ORDER',
-      message: `${draft} of style ${facts.code} is the change proposed by change order ${held.number}, which is ${held.status === 'SUBMITTED' ? 'waiting for approval' : 'approved'}: it does not change now. ${next} to change it again.`,
+      ...inWords(`${draft} of style ${facts.code} is the change proposed by change order ${held.number}, which is ${held.status === 'SUBMITTED' ? 'waiting for approval' : 'approved'}: it does not change now. ${next} to change it again.`, `Questa versione del modello ${facts.code} è la modifica proposta dall’ordine di modifica ${held.number}, che ${held.status === 'SUBMITTED' ? 'aspetta l’approvazione' : 'è approvato'}: ora non cambia. Per cambiarla rimanda l’ordine in bozza.`),
     }
   }
   if (rule === 'FREE') return null
   if (rule === 'BLOCKED') {
-    return { code: 'EDIT_BLOCKED', message: `Style ${facts.code} is ${state}: nothing of it changes in this state (its edit rule is "blocked"). Move it to another state first.` }
+    return { code: 'EDIT_BLOCKED', ...inWords(`Style ${facts.code} is ${state}: nothing of it changes in this state (its edit rule is "blocked"). Move it to another state first.`, `Il modello ${facts.code} in questo stato non cambia più (la sua regola di modifica è «bloccato»). Prima passalo a un altro stato.`) }
   }
   if (kind === 'DETAILS' || kind === 'DRAFT' || kind === 'RELEASE') return null
   if (kind === 'SPEC') {
     if (facts.draftRevision !== null) return null
     return rule === 'NEW_REVISION'
-      ? { code: 'NEEDS_NEW_REVISION', message: `Style ${facts.code} is ${state}: its spec changes only with a new version. Start a new version first; the change goes out with it.` }
-      : { code: 'NEEDS_CHANGE_ORDER', message: `Style ${facts.code} is ${state}: its spec changes only through a change order approved by someone other than its author, with a new version.` }
+      ? { code: 'NEEDS_NEW_REVISION', ...inWords(`Style ${facts.code} is ${state}: its spec changes only with a new version. Start a new version first; the change goes out with it.`, `Il modello ${facts.code} in questo stato cambia solo con una versione nuova. Inizia prima la versione nuova; la modifica esce con lei.`) }
+      : { code: 'NEEDS_CHANGE_ORDER', ...inWords(`Style ${facts.code} is ${state}: its spec changes only through a change order approved by someone other than its author, with a new version.`, `Il modello ${facts.code} in questo stato cambia solo con un ordine di modifica, approvato da chi non l’ha scritto, e con una versione nuova.`) }
   }
   // NEW_REVISION (B-W2b-226: under CHANGE_ORDER, the change order's own "Start the draft revision" passes its number)
   if (rule === 'NEW_REVISION' || facts.changeOrder) return null
   return {
     code: 'NEEDS_CHANGE_ORDER',
-    message: `Style ${facts.code} is ${state}: ${WHAT[kind]} is started from a change order, approved by someone other than its author. Write one in Products › Changes (New change order) and start its draft version there.`,
+    ...inWords(`Style ${facts.code} is ${state}: ${WHAT[kind]} is started from a change order, approved by someone other than its author. Write one in Products › Changes (New change order) and start its draft version there.`, `Nel modello ${facts.code} in questo stato si comincia da un ordine di modifica, approvato da chi non l’ha scritto. Scrivine uno in Prodotti › Modifiche (Nuovo ordine di modifica) e inizia lì la bozza.`),
   }
 }
 

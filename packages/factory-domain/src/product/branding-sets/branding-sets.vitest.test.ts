@@ -43,7 +43,7 @@ describe('the branding sets (B-W2b-247, PRD-045)', () => {
     expect(normaliseSetCode(' bs-p1-2027 ')).toBe('BS-P1-2027')
     expect(setProblems({ code: 'BS P1', name: '', note: ' ' }).map((issue) => issue.path)).toEqual(['body/code', 'body/name', 'body/note'])
     expect(setProblems({ code: 'BS-P1', name: 'P1 2027', note: null })).toEqual([])
-    expect(idListProblems([ITEM, ITEM], 'body/brandColourIds', 30)).toEqual([{ path: 'body/brandColourIds', message: 'Each is named once.' }])
+    expect(idListProblems([ITEM, ITEM], 'body/brandColourIds', 30)).toEqual([{ path: 'body/brandColourIds', message: 'Each is named once.', words: { en: 'Each is named once.', it: 'Ogni voce una volta sola.' } }])
     expect(unknownFiles(['a', 'c'], ['a', 'b'])).toEqual(['c'])
     expect(isDrawnPicture('image/png')).toBe(true)
     expect(isDrawnPicture('image/svg+xml')).toBe(false)

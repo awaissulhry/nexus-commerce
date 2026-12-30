@@ -18,8 +18,10 @@ export interface AddressRow {
   readonly refused: boolean
   /** Archived (and not refused). */
   readonly archived: boolean
-  /** The address the customer's e-invoices name (the oldest active registered office, else the default invoice address). */
+  /** The address the customer's e-invoices name (the oldest active registered office). */
   readonly einvoice: boolean
+  /** No registered office yet, and invoices would go here: they wait until a person says that this is it. */
+  readonly askRegistered: boolean
   /** A second registered office: the e-invoices use the oldest — its city, to say which. */
   readonly otherRegistered: string | null
   /** What it is used on (the usage read); null: not read, failed, or nothing. */
@@ -29,20 +31,28 @@ export interface AddressRow {
 const byAdded = (a: Address, b: Address): number => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)
 
 /**
- * The address the customer's invoices name: the oldest ACTIVE registered office, else the default invoice address — the invoicing
- * module's own rule (apps/factory-api modules/invoicing/facts.ts partyFacts: active addresses by `createdAt`, the first REGISTERED,
- * else the first default bill-to).
+ * The address the customer's invoices name: the oldest ACTIVE registered office. An Italian invoice names no other, and waits without one
+ * (factory-domain parties/warnings NO_REGISTERED_ADDRESS); a company of ours outside Italy (`abroad`) takes the default invoice address then
+ * (apps/factory-api modules/invoicing/facts.ts partyFacts).
  */
-export function invoiceAddressOf(addresses: readonly Address[]): Address | null {
+export function invoiceAddressOf(addresses: readonly Address[], abroad = false): Address | null {
   const active = addresses.filter((address) => address.status === 'ACTIVE').sort(byAdded)
-  return active.find((address) => address.kinds.includes('REGISTERED')) ?? active.find((address) => address.isDefaultBillTo) ?? null
+  return active.find((address) => address.kinds.includes('REGISTERED')) ?? (abroad ? (active.find((address) => address.isDefaultBillTo) ?? null) : null)
+}
+
+/** Without a registered office: the one address it may well be (the only one, else where invoices go). A person says so with one press. */
+export function maybeRegistered(addresses: readonly Address[]): Address | null {
+  const active = addresses.filter((address) => address.status === 'ACTIVE' && address.approval?.status !== 'WAITING')
+  if (active.some((address) => address.kinds.includes('REGISTERED'))) return null
+  return active.length === 1 ? active[0]! : (active.find((address) => address.isDefaultBillTo) ?? null)
 }
 
 /** The active registered offices (two or more: the e-invoices use the oldest). */
 export const registeredOffices = (addresses: readonly Address[]): Address[] => addresses.filter((address) => address.status === 'ACTIVE' && address.kinds.includes('REGISTERED')).sort(byAdded)
 
-export function addressRows(addresses: readonly Address[], usage: readonly AddressUsage[] | null): AddressRow[] {
-  const invoice = invoiceAddressOf(addresses)
+export function addressRows(addresses: readonly Address[], usage: readonly AddressUsage[] | null, abroad = false): AddressRow[] {
+  const invoice = invoiceAddressOf(addresses, abroad)
+  const maybe = abroad ? null : maybeRegistered(addresses)
   const registered = registeredOffices(addresses)
   const usageOf = new Map((usage ?? []).map((row) => [row.addressId, row]))
   return addresses.map((address) => {
@@ -55,6 +65,7 @@ export function addressRows(addresses: readonly Address[], usage: readonly Addre
       refused,
       archived: address.status === 'ARCHIVED' && !refused,
       einvoice: invoice?.id === address.id,
+      askRegistered: maybe?.id === address.id,
       otherRegistered: registered.length > 1 && address.status === 'ACTIVE' && address.kinds.includes('REGISTERED') && invoice?.id !== address.id ? (invoice?.city ?? null) : null,
       usage: usageOf.get(address.id) ?? null,
     }
@@ -95,7 +106,7 @@ export function addressUsageWords(usage: AddressUsage | null): Said[] {
 
 // ---- the row's ⋯ -------------------------------------------------------------------------------------------------------------
 
-export type AddressAct = 'edit' | 'billTo' | 'shipTo' | 'copy' | 'archive' | 'restore' | 'approve' | 'refuse' | 'link'
+export type AddressAct = 'edit' | 'registered' | 'billTo' | 'shipTo' | 'copy' | 'archive' | 'restore' | 'approve' | 'refuse' | 'link'
 
 export interface AddressItem {
   readonly id: string

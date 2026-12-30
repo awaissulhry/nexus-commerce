@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, saidAlways, inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, scopeWhere, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -79,6 +79,8 @@ import {
   withRefs,
   typeNameOf,
 } from './store'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { saidWhileAlone } from '../../../platform/approvals/alone'
 
 /**
  * Styles (plan A1 §2.4 B; A2 SCR-040 "Styles", SCR-041 "Style › Overview & variants"; features PRD-001, PRD-002,
@@ -210,7 +212,7 @@ export async function listStyles(caller: CommandCaller, query: ListStylesQuery):
 export async function getStyle(caller: CommandCaller, styleId: string, forCustomer?: string): Promise<StyleView> {
   const customer = forCustomer === undefined ? null : await readParty(caller, forCustomer)
   const row = await readStyle(caller, styleId)
-  if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.')
+  if (customer && row.brandPartyId !== null && row.brandPartyId !== customer.id) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return styleViewOf(row, await caller.withClient((client) => readParts(client, row, customer ? coloursFor(customer.id) : undefined)))
 }
 
@@ -222,7 +224,7 @@ export const readScaleSizes = (client: FactoryClient | CommandTx, scaleId: strin
 export async function codeTaken(tx: CommandTx, code: string, except?: string): Promise<boolean> {
   return (await tx.style.findFirst({ where: { code, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })) !== null
 }
-export const codeConflict = (code: string) => new ConflictError(`The style code ${code} is taken.`)
+export const codeConflict = (code: string) => new ConflictError(`The style code ${code} is taken.`, `Il codice ${code} è già di un altro modello.`)
 
 /** The columns a set of style fields writes; nameI18n set to null is left out here (cleared by clearStyleNames). */
 export function columnsOf(fields: Partial<StyleFields>): Prisma.StyleUncheckedUpdateInput {
@@ -235,7 +237,7 @@ export function columnsOf(fields: Partial<StyleFields>): Prisma.StyleUncheckedUp
 }
 
 function openOnly(status: string): void {
-  if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.')
+  if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing it.', 'Questo modello è archiviato: prima riattivalo, poi cambialo.')
 }
 
 export const releasedFacts = async (client: FactoryClient | CommandTx, styleId: string): Promise<StyleFacts> => ({
@@ -252,7 +254,7 @@ function styleInputOf(body: CreateStyleBody & { readonly sizeScaleId: string }):
 /** product.styles.create: a style with its colourways and range (and, when asked, its SKU matrix at once). */
 export async function createStyle(caller: CommandCaller, body: CreateStyleBody, idempotencyKey?: string): Promise<StyleView> {
   const prepared = await prepareStyle(caller, body)
-  const { result } = await command(caller, { name: 'product.styles.create', idempotencyKey, input: body }, (tools) => makeStyleInCommand(tools, body, prepared)).catch((error: unknown) => {
+  const { result } = await command(caller, { name: 'product.styles.create', idempotencyKey, input: body }, (tools) => makeStyleInCommand(tools, body, prepared, { ownCustomer: body.ownCustomer === true })).catch((error: unknown) => {
     if (isUniqueViolation(error)) throw codeConflict(prepared.code)
     throw error
   })
@@ -301,7 +303,7 @@ export async function prepareStyleWith(reads: <T>(read: (client: FactoryClient |
   const typeId = body.productTypeProfileId ?? null
   const typed = typeId === null ? body : fillFromType(body, await reads((client) => typeDefaultsForNewStyle(client, typeId, { productType: body.productType, companyId })))
   const sizeScaleId = typed.sizeScaleId
-  if (sizeScaleId === undefined) throw invalid([{ path: 'body/sizeScaleId', message: 'Pick a size scale (or a product type that gives one).' }])
+  if (sizeScaleId === undefined) throw invalid([{ path: 'body/sizeScaleId', ...inWords('Pick a size scale (or a product type that gives one).', 'Scegli una scala taglie (o un tipo di prodotto che ne ha una).') }])
   const input = styleInputOf({ ...typed, sizeScaleId })
   const colourways = (body.colourways ?? []).map(normaliseColourway)
   // Checked here first against the scale as it is, so a refusal answers before any lock; again on the locked scale.
@@ -320,7 +322,7 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   const { tx, now } = tools
   const { companyId, typeId, sizeScaleId, input, colourways } = prepared
   if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
-    throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+    throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
   }
   const scale = await scaleProblems(tx, sizeScaleId, companyId, true)
   if (scale.length > 0) throw invalid(scale)
@@ -348,7 +350,8 @@ export async function makeStyleInCommand(tools: CommandTools, body: CreateStyleB
   if (colourways.length > 0) {
     await tx.colourway.createMany({ data: colourways.map((colourway) => ({ id: newId(), styleId: id, ...colourway, createdAt: now, updatedAt: now, createdById })) })
   }
-  tools.audit({ recordType: 'Style', recordId: id, companyId, after: { ...style, status: 'DRAFT', productTypeProfileId: typeId, colourways: colourways.map((colourway) => ({ ...colourway })) } })
+  const said = tools.context.audience === 'office' && style.protectionSaid && style.ppeCategory === 'NOT_PPE' ? await saidWhileAlone(tools.tx, { companyId, personId: tools.context.actorId, permission: QUALITY_INSPECTIONS_RECORD }) : {}
+  tools.audit({ recordType: 'Style', recordId: id, companyId, after: { ...said, ...style, status: 'DRAFT', productTypeProfileId: typeId, colourways: colourways.map((colourway) => ({ ...colourway })) } })
   tools.emit({ type: 'style.created', subject: id, companyId, payload: { styleId: id, code: style.code } })
   if (body.generateSkus) {
     const rows = await tx.colourway.findMany({ where: { styleId: id }, select: COLOURWAY_COLUMNS, orderBy: [{ createdAt: 'asc' }, { code: 'asc' }] })
@@ -371,7 +374,7 @@ function sizeAdded(before: StyleFields, after: StyleFields): CheckResult {
   const said = { en: `${added}: new on a product that is in use. Its materials, its pattern and its certificate have to fit too.`, it: `${added}: nuova su un prodotto in uso. Anche i materiali, il cartamodello e il certificato devono andare bene.` }
   return { code: 'SIZE_ADDED', words: said.en, said, overridable: true }
 }
-const SIZES_FROZEN = 'Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.'
+const SIZES_FROZEN = saidAlways('Its version is released: how the product is sized is frozen. Start the next version, or change it anyway with a reason.', 'La versione è rilasciata: le taglie del prodotto non cambiano più. Inizia la versione nuova, o cambiale lo stesso con un motivo.')
 
 /**
  * product.styles.update: the fields sent (versioned, COL-078). Once the style has SKUs its code and scale stay; a new
@@ -431,11 +434,11 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       if (guarded) throw new ConflictError(guarded)
       const variants = await tx.variant.findMany({ where: { styleId }, select: VARIANT_COLUMNS })
       const refusals = styleChangeRefusals(current, next, { variants: variants.length })
-      if (refusals.length > 0) throw new ConflictError(refusals.join(' '))
+      if (refusals.length > 0) throw new ConflictError(saidInOne(refusals))
       if (changed.includes('brandPartyId') && current.brandPartyId !== null) {
         // The style's thread shares its messages with the brand it had (platform/threads): another brand would read them.
         const shared = await tx.thread.findFirst({ where: { recordType: 'Style', recordId: styleId, partyId: current.brandPartyId }, select: { id: true } })
-        if (shared) throw new ConflictError("The style's thread is shared with its brand: its brand stays (another brand's style is a new style).")
+        if (shared) throw new ConflictError("The style's thread is shared with its brand: its brand stays (another brand's style is a new style).", 'La chat del modello è condivisa con il suo marchio: il marchio resta (per un altro marchio fai un modello nuovo).')
       }
       const problems: Issue[] = []
       if (changed.includes('brandPartyId')) {
@@ -452,7 +455,10 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       // A product of one brand is never for every customer: the tick goes with the label (style-texts/private-label).
       await tx.style.update({ where: { id: styleId }, data: { ...columnsOf(after), ...(changed.includes('brandPartyId') && next.brandPartyId !== null ? { forEveryCustomer: false } : {}) }, select: { id: true } })
       if (after.nameI18n === null) await clearStyleNames(tx, styleId)
-      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after }) // owr-s4-eb: the kit adds `overridden`
+      // "It does not protect" lets who is alone check their own work: said so.
+      const no = next.protectionSaid && next.ppeCategory === 'NOT_PPE' && (changed.includes('protectionSaid') || changed.includes('ppeCategory'))
+      const said = no && context.audience === 'office' ? await saidWhileAlone(tx, { companyId: row.companyId, personId: context.actorId, permission: QUALITY_INSPECTIONS_RECORD }) : {}
+      tools.audit({ recordType: 'Style', recordId: styleId, companyId: row.companyId, before, after: { ...after, ...said } }) // owr-s4-eb: the kit adds `overridden`
       if (changed.length > 0) tools.emit({ type: 'style.updated', subject: styleId, companyId: row.companyId, payload: { styleId, code: next.code, fields: [...changed] } })
 
       if (changed.includes('sizes')) {
@@ -464,7 +470,7 @@ export async function updateStyle(caller: CommandCaller, styleId: string, body: 
       return styleViewInTx(tools, styleId)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The style code is taken.')
+    if (isUniqueViolation(error)) throw new ConflictError('The style code is taken.', 'Questo codice è già di un altro modello.')
     throw error
   })
   return result
@@ -503,7 +509,7 @@ export async function setGarmentTracking(caller: CommandCaller, styleId: string,
         for (const work of running) {
           const words = await labelRoomOf(tx, styleId, work.labelTemplateId, { tracking: 'SERIAL', companyId: work.companyId, frozen: 'work' })
           // Which work order it is, is for who may open it.
-          if (words) throw new ConflictError(`${can(actorOf(context), WORKORDERS_VIEW, { companyId: work.companyId, partyId: work.partyId }) ? `Work order ${work.number}` : 'A work order'} runs already with its label. ${words.en}`)
+          if (words) throw new ConflictError(`${can(actorOf(context), WORKORDERS_VIEW, { companyId: work.companyId, partyId: work.partyId }) ? `Work order ${work.number}` : 'A work order'} runs already with its label. ${words.en}`, `${can(actorOf(context), WORKORDERS_VIEW, { companyId: work.companyId, partyId: work.partyId }) ? `L’ordine di lavoro ${work.number}` : 'Un ordine di lavoro'} è già in corso con la sua etichetta. ${words.it}`)
         }
       }
       await tx.style.update({ where: { id: styleId }, data: { garmentTracking: body.tracking }, select: { id: true } })

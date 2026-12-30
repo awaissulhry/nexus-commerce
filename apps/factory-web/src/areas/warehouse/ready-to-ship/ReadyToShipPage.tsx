@@ -15,6 +15,7 @@ import { joinHeld, readProblem, writeProblem } from '../shipments/model'
 import { shipRightsOf } from '../../sales/orders/record/shipments/legs/model'
 // owb-ss-lm1a (look match): each order's own act opens the window "Ship the whole order…"; the order's picture.
 import { ShipWholeOrderWindow } from '../../sales/orders/record/shipments/ShipWholeOrderWindow'
+import { asksWhere } from '../../sales/orders/record/shipments/ways/where'
 import { LegActWindow } from '../../sales/orders/record/shipments/legs/LegActWindow'
 import { ShipmentWindow } from '../shipments/window/ShipmentWindow'
 import { openPdfWhenMade } from '../box-labels/open-pdf'
@@ -172,6 +173,9 @@ function Container({ tab: usual }: { readonly tab?: ShippingTab }): ReactElement
         return
       }
       setAnyway(null)
+      // An order has no delivery address yet: the order's own window asks for it, and offers the others with it.
+      const first = asksWhere(error) ? rows.find((row) => row.salesOrderId === selection.orderIds[0]) : undefined
+      if (first) return setShipping({ orderId: first.salesOrderId, companyId: first.companyId })
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
       if (said.reload) loadOrders()

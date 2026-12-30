@@ -1,5 +1,5 @@
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
-import { ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ForbiddenError, isDomainError, NotFoundError, said, bothOf } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, TICKED_WORDS } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { basketPlace, lastMove } from '@nexus/factory-domain/production/baskets/place'
@@ -13,27 +13,7 @@ import { QUALITY_GARMENTS_RELEASE, QUALITY_INSPECTIONS_RECORD } from '@nexus/fac
 import { notAsked, withNotOnIt } from '@nexus/factory-domain/quality/final/on-garment'
 import { CHECKLIST_ITEMS } from '@nexus/factory-domain/quality/final/rules'
 import { checkAnswers, checkedBasketOf, LABEL_POINTS, labelStillToCome, labelToComeNote, noLabelNote, NOT_ON_IT, pointsTicked, type CheckAnswers, type NotThere, type PointAnswers } from '@nexus/factory-domain/quality/final/tiles'
-import {
-  changedMeanwhileRefusal,
-  garmentsAtCheck,
-  goesWithoutLabel,
-  isPaperWait,
-  labelsMissing,
-  labelMayWait,
-  labelStillToPrint,
-  labelWaitOf,
-  notAtTheCheckRefusal,
-  nothingToCheckRefusal,
-  onItsPageRefusal,
-  pointsOpenRefusal,
-  releasedAlreadyRefusal,
-  releasedBasketRefusal,
-  releaseWaits,
-  statementRefusal,
-  waitPassedBy,
-  type LabelWait,
-  type ReleaseWait,
-} from '@nexus/factory-domain/quality/release/basket'
+import { changedMeanwhileRefusal, garmentsAtCheck, goesWithoutLabel, isPaperWait, labelsMissing, labelMayWait, labelStillToPrint, labelWaitOf, notAtTheCheckRefusal, nothingToCheckRefusal, onItsPageRefusal, pointsOpenRefusal, releasedAlreadyRefusal, releasedBasketRefusal, releaseWaits, statementRefusal, waitPassedBy, type LabelWait, type ReleaseWait, waitInItalian } from '@nexus/factory-domain/quality/release/basket'
 import { QUALITY_INSPECTIONS_OVERRIDE } from '@nexus/factory-domain/shipping/overrides/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { serverClock } from '../../../core/time'
@@ -41,7 +21,7 @@ import { finalReleaseGate, labelPrintGate, type LabelGate } from '../../complian
 import { recordRefusals, type PendingRefusal } from '../../compliance/gates/gate'
 import { inspectorOf, mayOn, signerOf, finalWorkOrder, type FinalHeader, type Inspector } from '../../quality/final/access'
 import { checkWayOf, netReleasedOf, releasedBaskets, standingChecksOf, type StandingCheck } from '../../quality/final/basket-check'
-import { cellGate, documentBlockers, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
+import { cellGate, documentBlockers, madeInItalian, makerCheck, MakerRefusedError, ReleaseRefusedError, type Identity } from '../../quality/final/facts'
 import { decideInCommand, openInCommand } from '../../quality/final/inspections'
 import { preRead, releaseInCommand, type PreRead, type ReleaseMay } from '../../quality/final/releases'
 import { lockRelease, makersOf, readInspection, type Makers } from '../../quality/final/store'
@@ -61,6 +41,7 @@ import type { Paper, PassAndReleaseAnswer, PassAndReleaseBody, PassManyBody } fr
 import { clearsIt, lacksOf, paperLanguagesOf, papersOf } from './check-state'
 import { readBasket } from './read'
 import { NOT_A_BASKET_WORDS, readEdits, readMoves } from './store'
+import { madeAlone, switchWouldHelp } from '../../quality/final/alone'
 
 /**
  * The final check of one basket in ONE press (contract: ./check-once-contract.ts). It looks first, then does — and it does with the same
@@ -182,7 +163,9 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   const pre = await preRead(caller, header, inspection)
   const identity = pre.releaser
   const maker = makerCheck(identity, facts.makers, header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words)
+  // Alone in the company, a garment that does not protect (quality/final/alone): who made it looks at it too, and the records say so.
+  const alone = (maker.made || facts.makers.unnamed) && (await caller.withClient((db: Reader) => madeAlone(db, { identity, workOrderIds: [header.id], permission: QUALITY_INSPECTIONS_RECORD })))
+  if (maker.made && !alone) throw new MakerRefusedError(maker.words, madeInItalian(header.number), await caller.withClient((db: Reader) => switchWouldHelp(db, { identity, workOrderId: header.id, permission: QUALITY_INSPECTIONS_RECORD })))
 
   /** The stage, once it is known whether the garments have their label. */
   let stageOf: (labelToCome: boolean) => Looked['stage']
@@ -201,7 +184,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
     // What this garment has not was never asked: the record says so, whatever a screen from before sends.
     const ticked = withNotOnIt(context.audience === 'floor' ? pointsTicked(at.steps, ticks, context.actorId) : marksOf(body.points ?? []), at.notOnIt)
     const noLabel = header.labelTemplateId === null ? noLabelNote(await systemView(caller).withClient((db: Reader) => whyNoLabel(db, header.id))) : null
-    if (facts.makers.unnamed && body.notMakerStatement !== true) return refuse(statementRefusal(bundle.code))
+    if (facts.makers.unnamed && body.notMakerStatement !== true && !alone) return refuse(statementRefusal(bundle.code))
     if (facts.good < 1) return refuse(nothingToCheckRefusal(bundle.code))
     // Its release was taken back while a part of it is on a shipment: what is still in the house is looked at, and released again.
     garments = facts.good - facts.out
@@ -211,10 +194,12 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
       // the law asks for is still no pass, unless the order went out without a label at all.
       const notThere: NotThere | null = labelToCome ? { codes: LABEL_POINTS, note: noLabel ?? labelToComeNote } : null
       const answered = notThere ? labelStillToCome(ticked) : ticked
-      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt), ...(notThere ? [notThere] : [])])
+      // A fault somebody wrote on a point is kept, also on one that this garment was not asked (two products checked together).
+      const named = new Set((body.faults ?? []).map((fault) => fault.code))
+      const answers = checkAnswers(answered, (body.faults ?? []).filter((fault) => noLabel === null || !notThere?.codes.includes(fault.code)), [...notAsked(at.notOnIt.filter((code) => !named.has(code))), ...(notThere ? [notThere] : [])])
       if (!answers.ok) return refuse(pointsOpenRefusal(bundle.code, answers.message, answers.fix))
       if (answers.faults.length > 0 && !mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header)) {
-        return refuse(pointsOpenRefusal(bundle.code, 'your role does not pass a garment over a point that is not good.', 'Press Not good, or ask who may.'))
+        return refuse(pointsOpenRefusal(bundle.code, said('your role does not pass a garment over a point that is not good.', 'il tuo ruolo non può passare un capo con un punto che non va.'), said('Press Not good, or ask who may.', 'Premi Non va bene, o chiedi a chi può.')))
       }
       const ownSteps = context.audience === 'office' ? lookedAt(at.steps, answered, new Set(answers.faults.map((fault) => fault.code)), new Set(body.steps ?? [])) : []
       // The step's own list holds its Done (the report's rule): said before the signature.
@@ -232,7 +217,7 @@ async function look(caller: CommandCaller, context: Inspector, bundleId: string,
   )
   const compliance = await finalReleaseGate(caller, gatedLabel(header), bundle.workOrderSizeId, { certificateRefusal: gate.certificate.allowed ? null : gate.facts.certificate.words })
   const pending = [...compliance.pending, ...(compliance.refusal?.gateRefusals ?? [])]
-  const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: 'Add what is missing (Rules and papers), then release the basket.' } : null
+  const wait: ReleaseWait | null = compliance.refusal ? { code: 'COMPLIANCE', message: compliance.refusal.message, fix: said('Add what is missing (Rules and papers), then release the basket.', 'Aggiungi quello che manca (Regole e documenti), poi rilascia il cesto.') } : null
   const labelStop = await labelStopOf(caller, header, { cellId: bundle.workOrderSizeId, tracking: gate.facts.tracking, printer: printer.refusal, dpi: dpiOf(printer.printer), forWhom, gate: labels, certificateSaid: !gate.certificate.allowed })
   const stage = stageOf(labelStillToPrint(gate.facts, garments) && !saysItIsOnIt(body.override?.reason))
   // A press that only releases does all of it or nothing: what still stops it is said before the signature.
@@ -442,7 +427,7 @@ async function answerOf(caller: CommandCaller, context: Inspector, passed: Passe
     release: passed.release,
     waits: passed.waits.map((wait) => {
       const who = people.get(wait.code)
-      return { ...wait, paper: isPaperWait(wait.code), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
+      return { ...wait, paper: isPaperWait(wait.code), ...waitInItalian(wait), people: who?.people ?? [], toldAt: who?.toldAt ? toUtcIso(who.toldAt) : null, mine: clearsIt(context, wait.code, header), styleId: header.styleId, papers: [...(wait.papers ?? [])], languages: [...(wait.languages ?? [])], lacks: (wait.lacks ?? []).map(({ paper, languages }) => ({ paper, languages: [...languages] })), pass: wait.pass ?? null, label: wait.label ?? null, labelWhy: labelWhyOf(wait.labelWhy) }
     }),
     labels: { printed: passed.printed.reduce((sum, line) => sum + line.count, 0), problem, pdf },
     replayed,
@@ -491,9 +476,14 @@ export async function passAndRelease(caller: CommandCaller, bundleId: string, bo
 }
 
 /** A refusal of one basket as the list shows it: its code (the first issue's), its words and what to do. */
-function problemOf(error: unknown): { code: string; message: string; fix: string | null } {
-  if (error instanceof ScanRefusedError) return { code: error.refusal.code, message: error.refusal.message, fix: error.refusal.fix }
-  if (isDomainError(error)) return { code: error.issues?.[0]?.path ?? error.code, message: error.message, fix: error.issues?.[1]?.message ?? null }
+function problemOf(error: unknown): { code: string; message: string; messageIt?: string; fix: string | null; fixIt?: string } {
+  const both = (code: string, message: string, fix: string | null, known?: string) => {
+    const messageIt = known ?? bothOf(message)?.it
+    const fixIt = fix === null ? undefined : bothOf(fix)?.it
+    return { code, message, ...(messageIt ? { messageIt } : {}), fix, ...(fixIt ? { fixIt } : {}) }
+  }
+  if (error instanceof ScanRefusedError) return both(error.refusal.code, error.refusal.message, error.refusal.fix)
+  if (isDomainError(error)) return both(error.issues?.[0]?.path ?? error.code, error.message, error.issues?.[1]?.message ?? null, error.words?.it)
   throw error
 }
 

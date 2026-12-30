@@ -23,7 +23,7 @@ import {
   TEST_RESULTS,
 } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { fileView, presignedView } from '../../../platform/files/contract'
 import { LIST_TILES } from './files'
 import { REPORT_SOURCES } from './reports'
@@ -38,7 +38,7 @@ import { EVIDENCE_STATES } from './store'
 const version = () => z.number().int().min(1)
 const person = output({ id: id(), name: z.string() }).nullable()
 const note = () => z.string().trim().min(1).max(NOTE_MAX)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 // ---- technical files ------------------------------------------------------------------------------------------------------
 

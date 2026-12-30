@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue, bothOf, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { reasonProblem } from '@nexus/factory-domain/quality/aql/profiles'
@@ -54,7 +54,7 @@ async function receiptFor(caller: CommandCaller, receiptId: string, permission: 
   const work = receipt ? await receiptWorkOrderAs(caller, context, receipt.workOrderId) : null
   const reaches = (right: Permission): boolean => scope !== null && work !== null && mayOn(context, right, scope) && mayOnWorkOrder(context, right, work)
   if (!receipt || !(reaches(QUALITY_INCOMING_VIEW) || reaches(permission))) throw new NotFoundError("Workshop's receipt not found.")
-  if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.")
+  if (!reaches(permission)) throw new ForbiddenError("This needs a right your role does not hold over the receipt's company and site.", 'Il tuo ruolo non ha questo diritto per l’azienda e lo stabilimento di questo ricevimento.')
   return { receipt, context }
 }
 
@@ -66,13 +66,13 @@ const sampledOf = (subject: WorkshopSubject): SampledOf => ({ label: subject.lab
 async function chosenFor(db: Reader, subject: WorkshopSubject, planId: string | null | undefined): Promise<Chosen | { readonly refusal: string; readonly path: string | null }> {
   if (planId) {
     const plan = isUuid(planId) ? await db.inspectionPlan.findFirst({ where: { id: planId, companyId: subject.companyId, stage: 'INCOMING' }, select: { id: true, code: true, name: true } }) : null
-    if (!plan) return { refusal: "Not an incoming inspection plan of the receipt's company.", path: 'body/planId' }
+    if (!plan) return { refusal: said("Not an incoming inspection plan of the receipt's company.", 'Non è un piano di ispezione in arrivo dell’azienda di questo ricevimento.'), path: 'body/planId' }
     const version = await db.inspectionPlanVersion.findFirst({ where: { planId: plan.id, status: 'APPROVED' }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } })
-    if (!version) return { refusal: `Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, path: 'body/planId' }
+    if (!version) return { refusal: said(`Plan ${plan.code} has no approved version: a second person approves a version before an inspection runs on it.`, `Il piano ${plan.code} non ha una versione approvata: prima una seconda persona deve approvarne una.`), path: 'body/planId' }
     return { plan, version, because: [] }
   }
   const pick = await pickFor(db as Parameters<typeof pickFor>[0], subject.companyId, 'INCOMING', subject.facts)
-  if (!pick || !pick.plan.approved) return { refusal: `No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, path: null }
+  if (!pick || !pick.plan.approved) return { refusal: said(`No approved incoming plan applies to ${subject.label}: name the plan to inspect it on.`, `Nessun piano di arrivo approvato vale per ${subject.label}: scegli il piano da usare.`), path: null }
   const version = (await db.inspectionPlanVersion.findUnique({ where: { id: pick.plan.approved.id }, select: { id: true, number: true, samplingMethod: true, fixedSampleSize: true } }))!
   return { plan: { id: pick.plan.id, code: pick.plan.code, name: pick.plan.name }, version, because: pick.because }
 }
@@ -99,7 +99,7 @@ export async function scanReceipt(caller: CommandCaller, receiptId: string) {
   const opening = await actingAs(caller, context).withClient(async (client) => {
     const db = client as unknown as Reader
     const subject = await workshopSubject(db as Parameters<typeof workshopSubject>[0], receipt.id)
-    if (!subject) return { plan: null, lotSize: null, uom: null, sampleSize: null, words: null, refusal: 'Only material came back on this receipt: there are no pieces to inspect.' }
+    if (!subject) return { plan: null, lotSize: null, uom: null, sampleSize: null, words: null, refusal: said('Only material came back on this receipt: there are no pieces to inspect.', 'Con questo ricevimento è tornato solo materiale: non ci sono pezzi da ispezionare.') }
     const chosen = await chosenFor(db, subject, null)
     if ('refusal' in chosen) return { plan: null, lotSize: subject.lotSize, uom: subject.uom, sampleSize: null, words: null, refusal: chosen.refusal }
     const plan = { planId: chosen.plan.id, code: chosen.plan.code, name: chosen.plan.name, versionId: chosen.version.id, number: chosen.version.number }
@@ -115,20 +115,20 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
   const { receipt, context } = await receiptFor(caller, body.subcontractReceiptId, QUALITY_INCOMING_RECORD)
   if (context.audience === 'floor') await assertFloorReady(caller, receipt.siteId)
   const note = body.note?.trim() || null
-  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', message: `At most ${INCOMING_LIMITS.note} characters.` }], 'The inspection is not valid.')
-  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', message: "Not an incoming inspection plan of the receipt's company." }], 'The plan is not found.')
+  if (note && note.length > INCOMING_LIMITS.note) throw invalid([{ path: 'note', ...inWords(`At most ${INCOMING_LIMITS.note} characters.`, `Al massimo ${INCOMING_LIMITS.note} caratteri.`) }], 'The inspection is not valid.', 'L’ispezione non è valida.')
+  if (body.planId && !isUuid(body.planId)) throw invalid([{ path: 'planId', ...inWords("Not an incoming inspection plan of the receipt's company.", 'Non è un piano di ispezione in arrivo dell’azienda di questo ricevimento.') }], 'The plan is not found.', 'Il piano non si trova.')
   const signer = signerOf(context)
   const { result } = await command(actingAs(caller, context), { name: 'quality.incoming.open', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // One opener of a receipt at a time (a person or a rule): the OPEN count read under the lock is the truth.
     await lockIncomingSubject(tx, receipt.id)
     const open = await tx.incomingInspection.findFirst({ where: { subcontractReceiptId: receipt.id, status: 'OPEN' }, select: { number: true }, orderBy: { id: 'asc' } })
-    if (open) throw new ConflictError(`The goods of this receipt have an open incoming inspection already, ${open.number}: finish or cancel it first.`)
+    if (open) throw new ConflictError(`The goods of this receipt have an open incoming inspection already, ${open.number}: finish or cancel it first.`, `La merce di questo ricevimento ha già un’ispezione in arrivo aperta, ${open.number}: prima finiscila o annullala.`)
     const subject = await workshopSubject(tx, receipt.id)
-    if (!subject) throw new InvalidStateError('Only material came back on this receipt: there are no pieces to inspect.')
+    if (!subject) throw new InvalidStateError('Only material came back on this receipt: there are no pieces to inspect.', 'Con questo ricevimento è tornato solo materiale: non ci sono pezzi da ispezionare.')
     const chosen = await chosenFor(tx, subject, body.planId)
     if ('refusal' in chosen) {
-      if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal)
+      if (chosen.path) throw invalid([{ path: chosen.path, message: chosen.refusal }], chosen.refusal, bothOf(chosen.refusal)?.it ?? chosen.refusal)
       throw new InvalidStateError(chosen.refusal)
     }
     const sampling = await samplingOf(tx, sampledOf(subject), chosen, { lotSize: new Dec(subject.lotSize), uom: 'PCS', countable: true }, body.profileId)
@@ -137,8 +137,8 @@ export async function openReceipt(caller: CommandCaller, body: { readonly subcon
     if (sampling.named) {
       const issue = reasonProblem(body.reason)
       if (issue) problems.push({ ...issue, message: `${sampling.profileCode} is not the profile that applies: say why. ${issue.message}` })
-    } else if (body.reason?.trim()) problems.push({ path: 'reason', message: 'This is the sample the plan gives: no reason is needed.' })
-    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.')
+    } else if (body.reason?.trim()) problems.push({ path: 'reason', ...inWords('This is the sample the plan gives: no reason is needed.', 'È già il campione del piano: non serve un motivo.') })
+    if (problems.length > 0) throw invalid(problems, 'The inspection cannot open.', 'L’ispezione non si può aprire.')
     const id = newId()
     const number = await numberOf(tools, subject.companyId, id)
     const reported = receipt.lines.some((line) => line.scanId !== null)

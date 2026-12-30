@@ -75,7 +75,7 @@ const actorOfCaller = (caller: CommandCaller): Actor => actorOf(contextOf(caller
 export function everyCustomerActor(caller: CommandCaller): Actor {
   const actor = actorOfCaller(caller)
   const wide: Actor = { ...actor, grants: actor.grants.filter((grant) => grant.parties === 'all') }
-  if (holds(actor, EMAIL_DELIVERY_VIEW) && !holds(wide, EMAIL_DELIVERY_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (holds(actor, EMAIL_DELIVERY_VIEW) && !holds(wide, EMAIL_DELIVERY_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return wide
 }
 // ── end fix-pr-7 ───────────────────────────────────────────────────────────────────────────────────────────────────────────

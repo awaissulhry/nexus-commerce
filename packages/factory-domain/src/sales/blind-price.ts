@@ -1,4 +1,4 @@
-import { DomainError } from '../core/errors'
+import { inWords, DomainError } from '../core/errors'
 
 /**
  * B-CP-026 (customer page lane; Owner answer A of 2026-11-19 to cp-2's MA1 open point 2; the money wall, Owner O1): the acts that
@@ -29,5 +29,5 @@ export const BLIND_PRICE_WORDS = Object.freeze({
 
 /** 403 in words: the act changes a price the person cannot see (nothing is changed); `path` names the field it rests on. */
 export function blindPriceHeld(path?: string): DomainError {
-  return new DomainError('forbidden', BLIND_PRICE_WORDS.en, [{ path: `refusal/${BLIND_PRICE}`, message: BLIND_PRICE_WORDS.en }, ...(path ? [{ path, message: BLIND_PRICE_WORDS.en }] : [])])
+  return new DomainError('forbidden', BLIND_PRICE_WORDS.en, [{ path: `refusal/${BLIND_PRICE}`, ...inWords(BLIND_PRICE_WORDS.en, BLIND_PRICE_WORDS.it) }, ...(path ? [{ path, ...inWords(BLIND_PRICE_WORDS.en, BLIND_PRICE_WORDS.it) }] : [])], { en: BLIND_PRICE_WORDS.en, it: BLIND_PRICE_WORDS.it })
 }

@@ -55,5 +55,5 @@ export const CLOSED_MAIL_WORDS = Object.freeze({
 
 /** An act that needs the mail read first: refused in words for who does not read it. */
 export async function assertReadsMail(client: Reader, context: OfficeContext, mail: { readonly id: string; readonly companyId: string | null }): Promise<void> {
-  if ((await closedMails(client, context, [mail])).size > 0) throw new DomainError('forbidden', CLOSED_MAIL_WORDS.en, [{ path: 'refusal/MAIL_OF_ANOTHER', message: CLOSED_MAIL_WORDS.en, words: CLOSED_MAIL_WORDS }])
+  if ((await closedMails(client, context, [mail])).size > 0) throw new DomainError('forbidden', CLOSED_MAIL_WORDS.en, [{ path: 'refusal/MAIL_OF_ANOTHER', message: CLOSED_MAIL_WORDS.en, words: CLOSED_MAIL_WORDS }], { en: CLOSED_MAIL_WORDS.en, it: CLOSED_MAIL_WORDS.it })
 }

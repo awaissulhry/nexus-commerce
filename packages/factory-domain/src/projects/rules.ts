@@ -314,8 +314,8 @@ const DECISION = /(decide|decision|approve|reject|accept|release|cancel|close|sh
 export const isLinkedNews = (action: string, status: { readonly from: string | null; readonly to: string | null } | null): boolean => status !== null || DECISION.test(action)
 
 /**
- * "Very many: one line per record per day" (PROJ.linked-F08): of the entries newest first, the newest of each record and Rome
- * day, with how many moves it folds. Pure.
+ * "Very many: one line per record per day" (PROJ.linked-F08): of the entries newest first, the newest of each record and
+ * day (`dayOf`: the project's company's), with how many moves it folds. Pure.
  */
 export function foldPerRecordDay<T extends { readonly recordType: string; readonly recordId: string; readonly at: Date }>(entries: readonly T[], dayOf: (at: Date) => string): Array<T & { readonly folded: number }> {
   const seen = new Map<string, number>()

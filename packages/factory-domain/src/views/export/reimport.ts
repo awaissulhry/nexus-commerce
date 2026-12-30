@@ -72,6 +72,6 @@ export function reimportHelp(layout: ReimportLayout, locale: 'it' | 'en'): strin
   const yes = locale === 'it' ? 'sì' : 'yes'
   const rows = layout.columns.map((column) => [column.label, column.required ? yes : '', column.takes ?? '', column.aliases.join(', ')])
   const note = layout.leftOut.length === 0 ? [] : [[], [locale === 'it' ? `Colonne escluse dai tuoi permessi: ${layout.leftOut.map((entry) => entry.label).join(', ')}` : `Columns left out by your rights: ${layout.leftOut.map((entry) => entry.label).join(', ')}`]]
-  const back = [[], [locale === 'it' ? 'Reimporta questo file da Amministrazione › Importa: le righe non modificate restano invariate.' : 'Import this file again from Admin › Import: rows nobody changed stay unchanged.']]
+  const back = [[], [locale === 'it' ? 'Reimporta questo file da Sistema › Importa ed esporta: le righe non modificate restano invariate.' : 'Import this file again from Admin › Import: rows nobody changed stay unchanged.']]
   return [head, ...rows, ...note, ...back]
 }

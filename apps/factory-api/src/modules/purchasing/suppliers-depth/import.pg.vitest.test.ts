@@ -162,8 +162,8 @@ describe('suppliers from a sheet: kinds, status, lead time and origin (SCM-289)'
       before: { supplierKinds: null, supplierStatus: null, leadTimeDays: 21 },
       after: { supplierKinds: 'TANNERY; SUBCONTRACTOR', supplierStatus: 'ON_HOLD', supplierStatusReason: 'Ritardi da verificare', leadTimeDays: 14, originCountry: 'IT', hideOriginCountries: 'IT; ES', tannages: 'VEGETABLE' },
     })
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'tannages', message: expect.stringContaining('a tannery’s') }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplierStatusReason', message: expect.stringContaining('Say why the supplier is blocked') }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'tannages', message: expect.stringContaining('a tannery’s'), words: { en: 'The raw hides’ origin and the tannages are a tannery’s: give the supplier the tannery kind, or leave them empty.', it: 'L’origine delle pelli grezze e la concia sono solo di una conceria: da’ al fornitore il tipo «conceria», o lasciale vuote.' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplierStatusReason', message: expect.stringContaining('Say why the supplier is blocked'), words: { en: 'Say why the supplier is blocked: the reason is kept with the status.', it: 'Scrivi perché lo stato del fornitore cambia: il motivo resta scritto.' } }])
 
     expect(await apply('buyer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
     const [s1] = await admin<Json>(`SELECT "supplierKinds"::text[] AS kinds, "supplierStatus"::text AS status, "supplierStatusReason" AS reason, "supplierStatusChangedById" AS "by", "leadTimeDays", "originCountry", "hideOriginCountries", tannages::text[] AS tannages FROM "Party" WHERE id = $1`, [S1])
@@ -180,8 +180,8 @@ describe('suppliers from a sheet: kinds, status, lead time and origin (SCM-289)'
     // A move the lifecycle does not allow, and dropping the supplier role while a status is set.
     const moves = await upload('buyer', 'parties.parties', csv(['Codice;Ruoli;Stato fornitore', 'SEED-S1;;potenziale', 'SD311-IMP;cliente;']), { companyId: companyA })
     const moveRows = await rowsOf('buyer', moves.id)
-    expect(errorsOf(moveRows, 2)).toEqual([{ column: 'supplierStatus', message: expect.stringContaining('on hold is not made a prospect') }])
-    expect(errorsOf(moveRows, 3)).toEqual([{ column: 'roles', message: expect.stringContaining('keeps a supplier, subcontractor or carrier role') }])
+    expect(errorsOf(moveRows, 2)).toEqual([{ column: 'supplierStatus', message: expect.stringContaining('on hold is not made a prospect'), words: { en: 'A supplier that is on hold is not made a prospect: approved, approved with conditions, blocked, inactive only.', it: 'Il fornitore non può passare a questo stato da quello di ora: scegli uno di quelli offerti.' } }])
+    expect(errorsOf(moveRows, 3)).toEqual([{ column: 'roles', message: expect.stringContaining('keeps a supplier, subcontractor or carrier role'), words: { en: 'Accessori Esempio S.r.l. has a supplier status (approved with conditions): it keeps a supplier, subcontractor or carrier role. Set its supplier status to inactive instead.', it: 'Accessori Esempio S.r.l. ha uno stato da fornitore: tiene il ruolo di fornitore, terzista o corriere. Metti invece il suo stato su «non attivo».' } }])
   })
 
   it('refuses the Supplier status column for a person without purchasing.suppliers.status', async () => {
@@ -206,9 +206,9 @@ describe('a supplier’s price list from a sheet (SCM-289)', () => {
     const job = await upload('buyer', 'purchasing.supplierPrices', sheet, { companyId: companyA })
     expect(job).toMatchObject({ status: 'PLANNED', createCount: 2, errorCount: 4 })
     const rows = await rowsOf('buyer', job.id)
-    expect(errorsOf(rows, 4)).toEqual([{ column: 'colour', message: expect.stringContaining('has no colour PNK') }])
-    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplier', message: expect.stringContaining('is not a supplier') }])
-    expect(errorsOf(rows, 6)).toEqual([{ column: 'supplier', message: 'No supplier has the code NOPE.' }])
+    expect(errorsOf(rows, 4)).toEqual([{ column: 'colour', message: expect.stringContaining('has no colour PNK'), words: { en: 'SEED-LEA-100 has no colour PNK (write * for every colour).', it: 'SEED-LEA-100 non ha il colore PNK (scrivi * per tutti i colori).' } }])
+    expect(errorsOf(rows, 5)).toEqual([{ column: 'supplier', message: expect.stringContaining('is not a supplier'), words: { en: 'Seed Racing is not a supplier: give it the supplier role first.', it: 'Seed Racing non è un fornitore: prima dagli il ruolo di fornitore.' } }])
+    expect(errorsOf(rows, 6)).toEqual([{ column: 'supplier', message: 'No supplier has the code NOPE.', words: { en: 'No supplier has the code NOPE.', it: 'Nessun fornitore ha il codice NOPE.' } }])
     expect(errorsOf(rows, 7)[0]).toMatchObject({ column: 'purchaseUom' })
 
     expect(await apply('buyer', job)).toMatchObject({ status: 'APPLIED', appliedCount: 2 })
@@ -231,7 +231,7 @@ describe('a supplier’s price list from a sheet (SCM-289)', () => {
   it('asks whose supplier it is: beyond the customers and suppliers of the person a code is one nobody has, and no name is said', async () => {
     const sheet = csv(['Fornitore;Articolo;Colore;Lead time', 'SEED-S1;SEED-LIN-200;*;9', 'SEED-C1;SEED-LIN-200;*;9', 'NOPE;SEED-LIN-200;*;9'])
     const rows = await rowsOf('oneParty', (await upload('oneParty', 'purchasing.supplierPrices', sheet, { companyId: companyA })).id)
-    expect(rows.map((row) => [row.action, row.before, row.errors])).toEqual(['SEED-S1', 'SEED-C1', 'NOPE'].map((code) => ['ERROR', null, [{ column: 'supplier', message: `No supplier has the code ${code}.` }]]))
+    expect(rows.map((row) => [row.action, row.before, row.errors])).toEqual(['SEED-S1', 'SEED-C1', 'NOPE'].map((code) => ['ERROR', null, [{ column: 'supplier', message: `No supplier has the code ${code}.`, words: { en: `No supplier has the code ${code}.`, it: `Nessun fornitore ha il codice ${code}.` } }]]))
   })
 
   it('refuses a price column without the cost grain, and a list for every company without a role over every company', async () => {

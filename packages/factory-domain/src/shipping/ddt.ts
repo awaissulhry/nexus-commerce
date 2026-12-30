@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import type { BothWords, Issue } from '../core/errors'
 import { fitsDecimal } from '../core/money'
 import { inItaly } from '../documents/legal'
 import { hasPostalCodes } from '../parties/postal-codes'
@@ -357,6 +357,18 @@ export function postalAddressOf(value: unknown): PostalAddress | null {
   return { line1, line2: string(record.line2), postalCode: postalCode ?? '', city, province: string(record.province), country }
 }
 
+const inWords = (path: string, words: BothWords): Issue => ({ path, message: words.en, words })
+
+/** The customer has no address yet: where the document gets it from, once it is there. */
+const buyerWithoutAddress = (law: string): BothWords => ({
+  en: `The customer has no complete address (street, postal code, city, country): the transport document prints it${law}. Add it to the customer.`,
+  it: `Il cliente non ha un indirizzo completo (via, CAP, città, paese): il documento di trasporto lo stampa${law}. Aggiungilo al cliente.`,
+})
+const DELIVERY_NOT_COMPLETE: BothWords = {
+  en: 'The delivery address is not complete (street, postal code, city, country).',
+  it: "L'indirizzo di consegna non è completo (via, CAP, città, paese).",
+}
+
 const sameAddress = (a: PostalAddress, b: PostalAddress): boolean => {
   const key = (address: PostalAddress) => [address.line1, address.line2 ?? '', address.postalCode, address.city, address.country].map((part) => part.trim().toLowerCase().replace(/\s+/g, ' ')).join('|')
   return key(a) === key(b)
@@ -523,9 +535,9 @@ export function draftDdt(facts: DdtFacts, request: DdtRequest, now: Date): { rea
     ? { name: facts.company.legalName, address: postalAddressOf(facts.shipment.shipTo) ?? facts.company.address, vatNumber: facts.company.vatNumber, fiscalCode: facts.company.fiscalCode }
     : { name: string(buyer.legalName) ?? '', address: postalAddressOf(buyer.address), vatNumber: string(buyer.vatNumber), fiscalCode: string(buyer.fiscalCode) }
   if (recipient.name === '') problems.push({ path: 'shipment/recipient', message: `The order's buyer has no name: the DDT names the recipient${byLaw(facts, ' (DPR 472/1996)')}.` })
-  if (recipient.address === null) problems.push({ path: 'shipment/recipient/address', message: `The order's buyer has no complete address (street, postal code, city, country): the DDT prints it${byLaw(facts, ' (DPR 472/1996)')}.` })
+  if (recipient.address === null) problems.push(inWords('shipment/recipient/address', buyerWithoutAddress(byLaw(facts, ' (DPR 472/1996)'))))
   const shipTo = postalAddressOf(deliverTo)
-  if (shipTo === null) problems.push({ path: 'shipment/shipTo', message: 'The delivery address is not complete (street, postal code, city, country).' })
+  if (shipTo === null) problems.push(inWords('shipment/shipTo', DELIVERY_NOT_COMPLETE))
   const destinationName = string((deliverTo as Record<string, unknown> | null)?.name)
   const destination: DdtDestination | null = shipTo && !(recipient.address && sameAddress(shipTo, recipient.address)) ? { ...(destinationName ? { name: destinationName } : {}), ...shipTo } : null
 

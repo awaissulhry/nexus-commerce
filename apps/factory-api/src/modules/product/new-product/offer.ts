@@ -8,6 +8,7 @@ import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { groupToday, zoneToSay } from '../../../core/today'
 import { smallAddresses } from '../images/small-pictures'
 import { systemView } from '../../production/scans/access'
 import { mayWrite } from '../materials/store'
@@ -15,9 +16,10 @@ import { mainPictures } from '../images/main-picture'
 import { contextOf, STYLE_SCOPE } from '../styles/store'
 import { mayReleaseOpen } from './release'
 import { WAITING_DESIGN } from './waiting'
+import { serverClock } from '../../../core/time'
 
 /**
- * GET /product/new-product?designId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
+ * GET /product/new-product?designId=&customerId=&find= — what "A new product" shows, in one read: the products made already (the ones ordered last first,
  * each with what it can give), the drafts that wait to be filled ("designs of customers"), and the app's guess for one of them.
  *
  * product.styles.view, inside the person's own companies and customers (the brand wall: another customer's product is not there, and is never
@@ -30,14 +32,13 @@ const DESIGNS_MAX = 40
 /** Products weighed for the list and the guess. */
 const WEIGHED_MAX = 2000
 
-const dayOf = (date: Date): string => businessDate(date)
-
-export async function newProductOffer(caller: CommandCaller, query: { readonly designId?: string | undefined; readonly find?: string | undefined }) {
+export async function newProductOffer(caller: CommandCaller, query: { readonly designId?: string | undefined; readonly customerId?: string | undefined; readonly find?: string | undefined }) {
   const context = contextOf(caller)
   const actor = actorOf(context)
   const reach = scopeWhere(actor, PRODUCT_STYLES_VIEW, STYLE_SCOPE) as Prisma.StyleWhereInput
   const words = query.find?.trim() ?? ''
   return caller.withClient(async (db) => {
+    const today = await groupToday(db, serverClock.now())
     const columns = { id: true, code: true, name: true, companyId: true, productType: true, productTypeProfileId: true, productTypeProfile: { select: { name: true } }, brandPartyId: true, brandParty: { select: { legalName: true, tradeName: true } }, sizes: true, mtmAllowed: true, ppeCategory: true, createdAt: true } as const satisfies Prisma.StyleSelect
     const active = await db.style.findMany({ where: { AND: [reach, { status: 'ACTIVE' }] }, select: columns, orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }], take: WEIGHED_MAX })
     // When each was ordered last, by anybody and by each customer: the newest order that names it.
@@ -50,13 +51,13 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     for (const row of lines) if (row.at > (ordered.get(row.styleId) ?? new Date(0))) ordered.set(row.styleId, row.at)
 
     // The drafts nobody filled yet (./waiting.ts), oldest first; the one asked for stands among them whatever its place.
-    const waiting = { AND: [reach, WAITING_DESIGN] }
+    const waiting = { AND: [reach, WAITING_DESIGN, ...(query.customerId ? [{ brandPartyId: query.customerId }] : [])] }
     const designColumns = { ...columns, salesOrderLines: { select: { order: { select: { id: true, number: true } } }, orderBy: { id: 'asc' }, take: 1 } } as const satisfies Prisma.StyleSelect
     const oldest = await db.style.findMany({ where: waiting, select: designColumns, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: DESIGNS_MAX })
     const asked = query.designId && !oldest.some((draft) => draft.id === query.designId) ? await db.style.findFirst({ where: { AND: [waiting, { id: query.designId }] }, select: designColumns }) : null
     const designs = asked ? [asked, ...oldest] : oldest
     const design = query.designId ? (designs.find((draft) => draft.id === query.designId) ?? null) : null
-    if (query.designId && !design) throw new NotFoundError('Style not found.')
+    if (query.designId && !design) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
 
     const revisions = new Map((await db.styleRevision.findMany({ where: { styleId: { in: active.map((style) => style.id) }, status: 'RELEASED' }, select: { id: true, styleId: true, labelTemplate: { select: { name: true, styleId: true, status: true } } } })).map((row) => [row.styleId, row]))
     const revisionIds = [...revisions.values()].map((row) => row.id)
@@ -103,7 +104,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     return {
       products: products.map((style) => ({
         ...face(style),
-        ordered: ordered.has(style.id) ? dayOf(ordered.get(style.id)!) : null,
+        ordered: ordered.has(style.id) ? businessDate(ordered.get(style.id)!, zoneToSay(today, style.companyId)) : null,
         sizes: [...style.sizes],
         madeToMeasure: style.mtmAllowed,
         colours: colours.filter((colour) => colour.styleId === style.id).map((colour) => colour.name),
@@ -111,7 +112,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
         certificates: [...new Set(coverage.filter((row) => row.styleId === style.id).map((row) => row.certificate.number))],
         needsCertificate: style.ppeCategory === 'CATEGORY_II' || style.ppeCategory === 'CATEGORY_III',
       })),
-      designs: designs.map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: dayOf(style.createdAt), files: pictures.get(style.id) ?? 0 })),
+      designs: designs.map((style) => ({ ...face(style), order: style.salesOrderLines[0]?.order ?? null, madeOn: businessDate(style.createdAt, zoneToSay(today, style.companyId)), files: pictures.get(style.id) ?? 0 })),
       guess,
       may: { release: mayReleaseOpen(context, null) || active.some((style) => mayReleaseOpen(context, style.companyId)), certificate: active.some((style) => mayWrite(actor, CERTIFICATES_MANAGE, style.companyId)) },
     }

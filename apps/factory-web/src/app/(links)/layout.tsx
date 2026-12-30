@@ -20,7 +20,7 @@ export const metadata: Metadata = {
 export default function LinksLayout({ children }: { children: ReactNode }) {
   return (
     <ReaderProvider reader="outside">
-      <OwnToasts>{children}</OwnToasts>
+      <OwnToasts byLink>{children}</OwnToasts>
       <ProgramLists />
     </ReaderProvider>
   )

@@ -17,7 +17,7 @@ import type { OrderRow, Reader } from './store'
 // a refused re-promise's follow-up.
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { markTaskDoneInCommand } from '../../../platform/tasks/tasks'
 import { askedOf } from '../../planning/promise-keep/brand-answer'
@@ -329,7 +329,7 @@ export async function doneStillToDoTask(caller: CommandCaller, orderId: string, 
     return { task, workOrder }
   })
   if (!found) throw new NotFoundError('Task not found.')
-  if (!mayDoTask(actor, context.actorId, found.task, found.workOrder)) throw new DomainError('forbidden', PRODUCTION_DOES_THIS.en, [{ path: 'refusal/PRODUCTION_DOES_THIS', message: PRODUCTION_DOES_THIS.en }])
+  if (!mayDoTask(actor, context.actorId, found.task, found.workOrder)) throw new DomainError('forbidden', PRODUCTION_DOES_THIS.en, [{ path: 'refusal/PRODUCTION_DOES_THIS', ...inWords(PRODUCTION_DOES_THIS.en, PRODUCTION_DOES_THIS.it) }], { en: PRODUCTION_DOES_THIS.en, it: PRODUCTION_DOES_THIS.it })
   const { result } = await command(caller, { name: 'orders.stillToDoTaskDone', idempotencyKey, input: { orderId, taskId, ...body } }, async (tools) => {
     const done = await markTaskDoneInCommand(tools, context, found.task.id, body.version)
     tools.audit({ action: 'orders.stillToDoTaskDone', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: done.id, workOrderId: found.workOrder.id, status: done.status } })

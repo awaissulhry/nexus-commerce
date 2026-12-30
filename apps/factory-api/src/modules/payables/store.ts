@@ -92,6 +92,7 @@ export const INVOICE_COLUMNS = {
   matchedAt: true,
   approvedAt: true,
   approvedById: true,
+  approvedAlone: true,
   approvalNote: true,
   disputedAt: true,
   disputedById: true,

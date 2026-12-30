@@ -9,7 +9,7 @@ export const STANDARD_LABEL_NS = 'standard-label'
 export const mayMakeLabel = (permissions: readonly string[]): boolean => permissions.includes('compliance.labels.manage')
 
 /** The facts a label may not go without, by the refusal's path (API compliance/labels/standard). */
-const MISSING = ['makerName', 'makerAddress', 'style/ppeStandard', 'style/ppeClass', 'layout/notifiedBodyNumber', 'composition/colours'] as const
+const MISSING = ['makerName', 'makerAddress', 'style/ppeStandard', 'style/ppeClass', 'layout/notifiedBodyNumber', 'composition/colours', 'heightMm', 'widthMm'] as const
 
 /** What the label lacks, as message keys (`problem.<key>`), each once. */
 export function missingKeys(paths: readonly string[]): string[] {

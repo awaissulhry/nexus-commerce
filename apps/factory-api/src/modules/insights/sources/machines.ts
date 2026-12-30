@@ -3,7 +3,9 @@ import type { AttentionCandidate } from '@nexus/factory-domain/insights/attentio
 import { machineBrokenWords } from '@nexus/factory-domain/insights/words'
 import { PLANT_JOBS_WORK } from '@nexus/factory-domain/plant/permissions'
 import { KEEPS_ROLES, officePeopleWhoEach } from '../../../platform/auth/who-may'
+import { contextOf } from '../../plant/access'
 import { listRepairs } from '../../plant/repairs/read'
+import { machineWordsFor } from '../../plant/said'
 import type { Source } from './common'
 
 /**
@@ -19,12 +21,15 @@ export const machinesBroken: Source = async ({ caller, viewer }) => {
   const sorted = repairs.filter((repair) => repair.job !== null && (repair.state === 'REPORTED' || repair.state === 'CALLED') && !repairsAt(viewer.actor, repair))
   const { tenantId } = viewer.actor
   const others = sorted.length === 0 || !tenantId ? {} : await caller.withClient((client) => officePeopleWhoEach(client, tenantId, Object.fromEntries(sorted.map((repair) => [repair.siteId, (person: Actor) => repairsAt(person, repair) && !can(person, KEEPS_ROLES)])), viewer.now))
+  // Tapped and nothing typed: the symptom as this person reads it.
+  const inWords = repairs.some((repair) => repair.words === null && repair.symptom) ? await caller.withClient((client) => machineWordsFor(client, contextOf(caller))) : (words: string) => words
   const candidates: AttentionCandidate[] = repairs.flatMap((repair) => {
     if (repair.state !== 'REPORTED' && repair.state !== 'CALLED') return []
     // A job somebody planned for a day is no call of the floor.
     if (repair.state === 'REPORTED' && repair.requestId === null) return []
     if ((others[repair.siteId]?.length ?? 0) > 0 && sorted.includes(repair)) return []
     const state = repair.state === 'CALLED' ? ('CALLED' as const) : repair.notSafe ? ('NOT_SAFE' as const) : ('REPORTED' as const)
+    const symptom = repair.symptom ? inWords(repair.symptom.labelEn) : null
     const machine = repair.machine?.assetNumber ?? repair.station?.name ?? repair.siteCode
     const stands = repair.standsSince !== null
     return [
@@ -34,7 +39,7 @@ export const machinesBroken: Source = async ({ caller, viewer }) => {
         severity: state === 'NOT_SAFE' || stands || state === 'CALLED' ? ('HIGH' as const) : ('MEDIUM' as const),
         record: repair.callId ? { type: 'HelpCall', id: repair.callId, label: machine } : { type: 'MaintenanceRequest', id: repair.requestId!, label: machine },
         scope: { companyId: repair.companyId, siteId: repair.siteId, partyId: null },
-        ...machineBrokenWords({ state, machine, wrong: repair.words ?? repair.symptom?.labelEn ?? '-' }),
+        ...machineBrokenWords({ state, machine, wrong: repair.words ?? symptom ?? '-' }),
         due: null,
         since: new Date(repair.reportedAt),
         condition: [state, stands ? 'STANDS' : 'RUNS'],

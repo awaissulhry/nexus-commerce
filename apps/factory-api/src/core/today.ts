@@ -52,6 +52,12 @@ export const groupToday = async (db: Pick<FactoryClient | CommandTx, 'company'>,
 export const ownDay = async (db: Pick<FactoryClient | CommandTx, 'company'>, companyId: string | null | undefined, now: Date): Promise<BusinessDate> =>
   dayToSay(await groupToday(db, now), companyId)
 
+/** The same day with the clock it is read on: for the moments of that record too. */
+export async function ownClock(db: Pick<FactoryClient | CommandTx, 'company'>, companyId: string | null | undefined, now: Date): Promise<{ readonly day: BusinessDate; readonly zone: string }> {
+  const today = await groupToday(db, now)
+  return { day: dayToSay(today, companyId), zone: zoneToSay(today, companyId) }
+}
+
 /**
  * The clock the day of `dayToSay` is read on, never another one: its company's; else, where all have the same day, one that shows it (Italy's, if it is
  * among them); else Italy's.
@@ -88,6 +94,13 @@ export function onItsClock<Where extends object>(today: GroupToday, where: (day:
   if (today.clocks.length <= 1) return where(today.clocks[0]?.day ?? today.of(null), today.clocks[0]?.zone ?? BUSINESS_TIME_ZONE)
   const own = today.clocks.map(({ day, zone, ids }) => ({ AND: [{ [today.by]: { in: [...ids] } }, where(day, zone)] }))
   return { OR: [...own, ...(orNone ? [{ AND: [{ [today.by]: null }, where(today.of(null), today.zone(null))] }] : [])] } as unknown as Where
+}
+
+/** The same for a moment of rows that name their company through another one: `of` says how. */
+export function onTheirClock<Where extends object>(today: GroupToday, of: (ids: string[]) => Where, where: (day: BusinessDate, zone: string) => Where, /** How a row says that it is of no company (it may be): on Italy's clock. */ ofNone?: Where): Where {
+  if (today.clocks.length <= 1) return where(today.clocks[0]?.day ?? today.of(null), today.clocks[0]?.zone ?? BUSINESS_TIME_ZONE)
+  const own = today.clocks.map(({ day, zone, ids }) => ({ AND: [of([...ids]), where(day, zone)] }))
+  return { OR: [...own, ...(ofNone ? [{ AND: [ofNone, where(today.of(null), today.zone(null))] }] : [])] } as unknown as Where
 }
 
 /** The same for rows worked out in code: a test that asks for a day, made once for each day there is. */

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Issue } from '../../core/errors'
+import { saidOf, type Issue } from '../../core/errors'
 import { QUANTITY } from '../../core/money'
 import { CELL_META, cell, foldWord, type CellInput, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
@@ -63,14 +63,14 @@ export const colourCell = (() => {
     .custom<CellInput>((value) => value !== null && typeof value === 'object' && 'context' in (value as object))
     .transform((input, ctx) => {
       const raw = typeof input.raw === 'string' ? input.raw.trim() : typeof input.raw === 'number' ? String(input.raw) : null
-      const fail = (message: string) => {
-        ctx.issues.push({ code: 'custom', message, input })
+      const fail = (message: string, it: string) => {
+        ctx.issues.push({ code: 'custom', message, input, params: { it } })
         return z.NEVER
       }
-      if (raw === null || raw === '') return fail('Expected a colour code, or * for every colour.')
+      if (raw === null || raw === '') return fail('Expected a colour code, or * for every colour.', 'Qui va il codice di un colore, o * per tutti i colori.')
       if (EVERY_COLOUR_WORDS.has(foldWord(raw))) return EVERY_COLOUR
-      if (/\s/.test(raw)) return fail('A colour code has no spaces (write * for every colour).')
-      if (raw.length > 40) return fail('At most 40 characters.')
+      if (/\s/.test(raw)) return fail('A colour code has no spaces (write * for every colour).', 'Il codice di un colore non ha spazi (scrivi * per tutti i colori).')
+      if (raw.length > 40) return fail('At most 40 characters.', 'Al massimo 40 caratteri.')
       return raw.toUpperCase()
     }) as unknown as z.ZodType<string, CellInput>
   schema.register(CELL_META, { kind: 'code', describe: 'the colour code of the item, or * for every colour' })
@@ -240,7 +240,7 @@ const rowIssues = (issues: readonly Issue[]): RowIssue[] =>
   issues.map((issue) => {
     const field = issue.path.split('/').at(-1) ?? ''
     const column = Object.hasOwn(COLUMN_OF, field) ? COLUMN_OF[field as keyof typeof COLUMN_OF] : undefined
-    return column ? { column, message: issue.message } : { message: issue.message }
+    return column ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 const QUANTITY_COLUMNS = new Set<string>([...QUANTITY_FIELDS, 'fixedLotQty', 'scrapPct', 'yieldPct']) // B-W2b-GB29 (G220): + the rules' decimals

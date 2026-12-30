@@ -46,7 +46,7 @@ export function TotalsSection({ order, model, actions }: { order: Order; model: 
   const [adding, setAdding] = useState(false)
   const recordHref = `${model.prefix}/sales/orders/${order.id}`
   const settlementPart = model.can.viewInvoices ? model.settlement : null
-  const totals = totalsOf({ order, settlement: settlementPart?.value ?? null, can: model.can, marginNow: model.margin?.part?.value?.estimateMarginPct ?? null, today: model.today })
+  const totals = totalsOf({ order, settlement: settlementPart?.value ?? null, can: model.can, marginNow: model.margin?.part?.value?.estimateMarginPct ?? null, costNow: model.margin?.part?.value?.estimateCost ?? null, today: model.today })
   const title = t('moneyTab.totals.title')
   const f = useFlowWords() // owr-s2-16b
   // owr-s2-16b (look round 2 S2-15; prototype rec.js:656-660 moneyTab "Totals"): on the design face the head holds "How it adds up" (price

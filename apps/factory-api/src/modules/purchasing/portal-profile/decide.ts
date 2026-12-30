@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SUPPLIER_CHANGES_DECIDE } from '@nexus/factory-domain/purchasing/portal-profile/permissions'
@@ -40,7 +40,7 @@ const APPLY = 'supplierProfile.applyChange'
 
 function viewer(caller: CommandCaller) {
   const context = contextOf(caller)
-  if (context.audience !== 'office') throw new NotFoundError('Request not found.')
+  if (context.audience !== 'office') throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return { context, actor: actorOf(context) }
 }
 
@@ -51,7 +51,7 @@ async function personName(client: Pick<FactoryClient, 'user'>, id: string): Prom
 /** GET /purchasing/supplier-changes. */
 export async function listSupplierChanges(caller: CommandCaller, query: { readonly partyId?: string | undefined; readonly state?: 'OPEN' | 'ALL' | undefined }, now: Date) {
   const { actor } = viewer(caller)
-  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('The supplier is not valid.', [{ path: 'querystring/partyId', message: 'A party id.' }])
+  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('The supplier is not valid.', [{ path: 'querystring/partyId', ...inWords('A party id.', 'Serve il codice interno del fornitore.') }], 'Il fornitore non è giusto.')
   return caller.withClient(async (client) => {
     const requests = (await recentRequests(client, new Date(now.getTime() - LOOK_BACK_DAYS * DAY_MS), query.partyId))
       .filter((entry) => can(actor, SUPPLIER_CHANGES_DECIDE, { companyId: entry.companyId, partyId: entry.partyId }))
@@ -70,16 +70,16 @@ export async function listSupplierChanges(caller: CommandCaller, query: { readon
 /** The request as the person may decide it (else not found), still open. */
 async function decidable(caller: CommandCaller, requestId: string): Promise<ChangeRequest> {
   const { actor } = viewer(caller)
-  if (!isUuid(requestId)) throw new NotFoundError('Request not found.')
+  if (!isUuid(requestId)) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   const found = await caller.withClient((client) => requestById(client, requestId))
-  if (!found || !can(actor, SUPPLIER_CHANGES_DECIDE, { companyId: found.companyId, partyId: found.partyId })) throw new NotFoundError('Request not found.')
+  if (!found || !can(actor, SUPPLIER_CHANGES_DECIDE, { companyId: found.companyId, partyId: found.partyId })) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
   return found
 }
 
-function refusalOf(state: ChangeRequest['state']): string {
-  if (state === 'APPROVED') return 'This request was approved already.'
-  if (state === 'REFUSED') return 'This request was refused already.'
-  return 'The supplier withdrew this request.'
+function decidedAlready(state: ChangeRequest['state']): InvalidStateError {
+  if (state === 'APPROVED') return new InvalidStateError('This request was approved already.', 'Questa richiesta è già stata approvata.')
+  if (state === 'REFUSED') return new InvalidStateError('This request was refused already.', 'Questa richiesta è già stata rifiutata.')
+  return new InvalidStateError('The supplier withdrew this request.', 'Il fornitore ha ritirato questa richiesta.')
 }
 
 /**
@@ -90,9 +90,9 @@ async function leaveOpen(tools: CommandTools, found: ChangeRequest, data: Prisma
   const moved = await tools.tx.partyChangeRequest.updateMany({ where: { id: found.requestId, status: 'OPEN', version: found.version }, data: { ...data, decidedAt: tools.now, version: found.version + 1 } })
   if (moved.count === 1) return
   const now = await requestById(tools.tx, found.requestId)
-  if (!now) throw new NotFoundError('Request not found.')
-  if (now.state !== 'OPEN') throw new InvalidStateError(refusalOf(now.state))
-  throw new ConflictError('This request changed since it was read: read it again.')
+  if (!now) throw new NotFoundError('Request not found.', 'La richiesta non si trova.')
+  if (now.state !== 'OPEN') throw decidedAlready(now.state)
+  throw new ConflictError('This request changed since it was read: read it again.', 'Questa richiesta è cambiata nel frattempo: rileggila.')
 }
 
 /** One change written as the parties module writes it (its own audit rows on the row and on the party). */
@@ -103,7 +103,7 @@ async function apply(tools: CommandTools, party: { readonly id: string; readonly
   if (change.target === 'COMPANY') {
     // W2b wave 23: the website, if it is still the one the supplier saw (else the request stops: refuse it, it is sent again).
     const moved = await tx.party.updateMany({ where: { id: party.id, website: change.before.website }, data: { website: change.after.website, version: { increment: 1 } } })
-    if (moved.count !== 1) throw new ConflictError('This request cannot apply as sent: the website changed after the supplier sent this. Refuse it, and the supplier sends it again.')
+    if (moved.count !== 1) throw new ConflictError('This request cannot apply as sent: the website changed after the supplier sent this. Refuse it, and the supplier sends it again.', 'Questa richiesta così non si può applicare: il sito è cambiato dopo che il fornitore l’ha mandata. Rifiutala, e il fornitore la manda di nuovo.')
     tools.audit({ action: APPLY, recordType: 'Party', recordId: party.id, companyId: party.companyId, before: { website: change.before.website }, after: { website: change.after.website, bySupplierRequest: true } })
     return party.id
   }
@@ -148,14 +148,14 @@ async function apply(tools: CommandTools, party: { readonly id: string; readonly
 export async function approveSupplierChange(app: FastifyInstance, caller: CommandCaller, requestId: string, idempotencyKey?: string) {
   const { context } = viewer(caller)
   const found = await decidable(caller, requestId)
-  if (found.state !== 'OPEN') throw new InvalidStateError(refusalOf(found.state))
+  if (found.state !== 'OPEN') throw decidedAlready(found.state)
   await commandOn(app, caller, { name: 'supplierProfile.approveChange', idempotencyKey, input: { requestId } }, async (tools) => {
     const party = await tools.tx.party.findUniqueOrThrow({ where: { id: found.partyId }, select: { id: true, companyId: true, code: true, status: true } })
-    if (party.status === 'ARCHIVED') throw new InvalidStateError('This supplier is archived: restore it before changing its addresses or contacts.')
+    if (party.status === 'ARCHIVED') throw new InvalidStateError('This supplier is archived: restore it before changing its addresses or contacts.', 'Questo fornitore è archiviato: prima ripristinalo, poi cambia i suoi indirizzi o contatti.')
     const byName = await personName(tools.tx, context.actorId)
     await leaveOpen(tools, found, { status: 'APPROVED', decidedById: context.actorId, decidedByName: byName })
     const stale = staleProblems(found.changes, await currentProfileOf(tools.tx, found.partyId))
-    if (stale.length > 0) throw new ConflictError(`This request cannot apply as sent: ${stale.join('; ')}. Refuse it, and the supplier sends it again.`)
+    if (stale.length > 0) throw new ConflictError(`This request cannot apply as sent: ${stale.map((words) => words.en).join('; ')}. Refuse it, and the supplier sends it again.`, `Questa richiesta così non si può applicare. Dopo che il fornitore l’ha mandata, ${stale.map((words) => words.it).join('; ')}. Rifiutala, e il fornitore la manda di nuovo.`)
     const addressIds: string[] = []
     const contactIds: string[] = []
     let website = false
@@ -179,9 +179,9 @@ export async function approveSupplierChange(app: FastifyInstance, caller: Comman
 export async function refuseSupplierChange(app: FastifyInstance, caller: CommandCaller, requestId: string, body: { readonly reason: string }, idempotencyKey?: string) {
   const { context } = viewer(caller)
   const problems = profileRefuseProblems(body.reason)
-  if (problems.length > 0) throw new ValidationError('The refusal is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The refusal is not valid.', problems, 'Il rifiuto così non si può salvare.')
   const found = await decidable(caller, requestId)
-  if (found.state !== 'OPEN') throw new InvalidStateError(refusalOf(found.state))
+  if (found.state !== 'OPEN') throw decidedAlready(found.state)
   const reason = body.reason.trim()
   await commandOn(app, caller, { name: 'supplierProfile.refuseChange', idempotencyKey, input: { requestId, reason } }, async (tools) => {
     const byName = await personName(tools.tx, context.actorId)

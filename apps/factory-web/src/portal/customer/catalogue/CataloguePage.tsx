@@ -8,6 +8,7 @@ import { isApiError } from '../../../lib/api/errors'
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../../shell/frame'
+import { closedHere } from '../../shell/model'
 import { useOffline } from '../orders/hooks'
 import { newOrderHref } from '../neworder/model'
 // owr-s4-6b (P8): the band's "A new design…" opens its own window (owb-pd-lm8 had it open the New order window); it sends through
@@ -187,7 +188,7 @@ function CatalogueContainer() {
       : { title: tp('list.title') },
   )
 
-  if (!allowed) return <NotInAccess admins={(frame.access?.admins ?? []).map((admin) => admin.displayName)} homeHref={frame.prefix} />
+  if (!allowed) return <NotInAccess {...closedHere(frame)} />
   return (
     <CatalogueView
       model={{

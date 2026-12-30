@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { Dec } from '../../tax/decimal'
 import { GARMENT_ZONES } from '../defects/rules'
@@ -32,6 +32,13 @@ import { GARMENT_ZONES } from '../defects/rules'
 
 export const INSPECTION_STATUSES = ['OPEN', 'PASSED', 'FAILED', 'CANCELLED'] as const
 export type InspectionStatus = (typeof INSPECTION_STATUSES)[number]
+
+/** How an inspection stands, inside an Italian sentence: "Questo collaudo è …" (m), "L’ispezione … è …" (f). */
+export const inspectionIs = (status: string, gender: 'f' | 'm' = 'f'): string => {
+  const end = gender === 'f' ? 'a' : 'o'
+  if (status === 'OPEN') return `apert${end}`
+  return status === 'CANCELLED' ? `annullat${end}` : `già firmat${end} (${status === 'PASSED' ? 'superat' : 'non superat'}${end})`
+}
 export const INSPECTION_RESULTS = ['PASS', 'FAIL'] as const
 export type InspectionResult = (typeof INSPECTION_RESULTS)[number]
 export const DEFECT_CLASSES = ['CRITICAL', 'MAJOR', 'MINOR'] as const
@@ -363,11 +370,11 @@ export const INSPECTION_DUE_MAX_DAYS = 366
  * By when an open inspection is due (Inspection.dueAt, W2b schema wave 2; the office sets and moves it while it is OPEN,
  * the floor never does): a time after now and at most a year ahead. Null clears it.
  */
-export function dueProblem(dueAt: Date | null, now: Date): { readonly path: string; readonly message: string } | null {
+export function dueProblem(dueAt: Date | null, now: Date): Issue | null {
   if (dueAt === null) return null
-  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', message: 'A date and time.' }
-  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', message: 'The inspection is due later than now.' }
-  if (dueAt.getTime() > now.getTime() + INSPECTION_DUE_MAX_DAYS * 86_400_000) return { path: 'dueAt', message: 'At most a year ahead.' }
+  if (Number.isNaN(dueAt.getTime())) return { path: 'dueAt', ...inWords('A date and time.', 'Una data e un’ora.') }
+  if (dueAt.getTime() <= now.getTime()) return { path: 'dueAt', ...inWords('The inspection is due later than now.', 'La scadenza deve essere più tardi di adesso.') }
+  if (dueAt.getTime() > now.getTime() + INSPECTION_DUE_MAX_DAYS * 86_400_000) return { path: 'dueAt', ...inWords('At most a year ahead.', 'Al massimo fra un anno.') }
   return null
 }
 

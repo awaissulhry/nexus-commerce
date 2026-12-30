@@ -497,6 +497,8 @@ const milestoneView = output({
   status: z.enum(MILESTONE_STATUSES),
   paidAt: instant().nullable(),
   statusNote: z.string().nullable(),
+  /** WAIVED because the invoice of the goods asks for it: nobody gave it away. */
+  onInvoice: z.boolean(),
   version: z.number().int(),
   // ── B-OM-004 ──
   /** What payments placed on its request so far (null: it has no request). */

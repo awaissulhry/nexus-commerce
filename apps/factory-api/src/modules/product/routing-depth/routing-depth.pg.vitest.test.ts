@@ -164,7 +164,7 @@ describe('a draft routing in depth (PRD-118, PRD-119, PRD-128)', () => {
 
     const next = await revisionVersion(draft1)
     const size = await no('developer', 'PUT', stepUrl(jacket, draft1, step1('SEED-PACK'), 'variants'), { version: next, sizes: ['60'] }, 400)
-    expect(size.issues).toEqual([expect.objectContaining({ path: 'body/sizes/0', message: expect.stringContaining('Size 60 is not in the style') })])
+    expect(size.issues).toMatchObject([expect.objectContaining({ path: 'body/sizes/0', message: expect.stringContaining('Size 60 is not in the style') })])
     const other = await no('developer', 'PUT', stepUrl(jacket, draft1, step1('SEED-PACK'), 'variants'), { version: next, colourwayIds: [newId()] }, 400)
     expect(other.issues[0]).toMatchObject({ path: 'body/colourwayIds/0', message: 'Not a colourway of this style.' })
     const option = await no('developer', 'PUT', stepUrl(jacket, draft1, step1('SEED-PACK'), 'variants'), { version: next, optionValueIds: [newId()] }, 400)

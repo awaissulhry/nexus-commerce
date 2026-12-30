@@ -7,10 +7,11 @@ import type { Locale } from '../i18n/locales'
 import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { enterTakes, filterChoices, isCurrent, matchChoice, takesRow } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
+import { plainNumber, unclearIn } from './numbers'
 import { hiddenCount, isHidden, labelOf, layoutOfPreferences, preferencesOfLayout, shownColumns, START_LAYOUT, type GridLayout } from './labels'
 import { gridMoney, lineTotalOf, priceCheckCounts, priceCheckOf, priceCheckWords, stateFaceOf, LINE_STATES } from './prices'
 import { MONEY_DOTS, maskText } from '../money-privacy/mask'
-import { GridCell, markOf, refusalOf } from './view/cells'
+import { GridCell, markOf, refusalOf, savedSeen, typedSeen } from './view/cells'
 import { ChangesBar } from './view/ChangesBar'
 import { LineCards, rowMenuOf } from './view/LineCards'
 import { ListCellEditor } from './view/ListCellEditor'
@@ -377,13 +378,48 @@ describe('the Status words (O1)', () => {
   })
 })
 
+describe('a number opens with the mark of who types it', () => {
+  const price = { colId: 'p', band: 'price', label: 'Price', edit: { kind: 'number' }, text: () => '1.250,50 €', editText: () => plainNumber('1250.5', 2) } as unknown as LinesGridColumn<{ id: string }>
+  const note = { colId: 'n', band: 'howMany', label: 'Note', edit: { kind: 'text' }, text: () => 'Zip 5.5' } as unknown as LinesGridColumn<{ id: string }>
+  const line = { id: 'l1' }
+
+  it('a price of an Italian opens with a comma and is read back as the same price; words keep their point', () => {
+    expect([savedSeen(price, line, 'it'), savedSeen(price, line, 'en'), savedSeen(note, line, 'it')]).toEqual(['1250,50', '1250.50', 'Zip 5.5'])
+    // Three places are never read two ways: a fourth stands there, in either language.
+    for (const [plain, value] of [['1250.5', 1250.5], ['1.125', 1.125], ['12.345', 12.345], ['1000', 1000], ['-3.5', -3.5]] as const)
+      for (const locale of ['it', 'en'] as const) expect(inputOfEdit(savedSeen({ ...price, editText: () => plainNumber(plain, 2) }, line, locale), price.edit, []), `${plain} ${locale}`).toEqual({ kind: 'number', value })
+  })
+
+  it('what was typed and waits is seen as it was typed: its number with the reader\'s mark, what is no number as it stands', () => {
+    expect(typedSeen({ kind: 'number', value: 1260.75 }, 'it')).toBe('1260,75')
+    expect(typedSeen({ kind: 'number', value: 1260.75 }, 'en')).toBe('1260.75')
+    expect(typedSeen({ kind: 'number', value: Number.NaN, text: '12.a' }, 'it')).toBe('12.a')
+    expect(typedSeen({ kind: 'words', text: 'Zip 5.5' }, 'it')).toBe('Zip 5.5')
+  })
+
+  it('a number that can be read two ways is asked back in the reader\'s own way', () => {
+    const read = { whole: '1240', decimal: '1.240' }
+    expect(unclearIn(words('it'), read, 'it')).toBe('Non è chiaro. Scrivi 1240 oppure 1,24.')
+    expect(unclearIn(words('en'), read, 'en')).toBe('Not clear. Write 1240 or 1.24.')
+    expect(unclearIn(words('it'), read, 'it', true)).toBe('Non è chiaro. Scrivi 1240.')
+  })
+
+  it('only what is seen has the comma: what is compared, and what a colleague wrote meanwhile, stay plain words', () => {
+    const grid = readFileSync(new URL('./view/LinesGrid.tsx', import.meta.url), 'utf8')
+    expect(grid).toContain('return typedCell ? typedSeen(typedCell, locale) : savedSeen(now(), row.line, locale)')
+    expect(grid).toContain("return row?.line && column ? (column.editText ?? column.text)(row.line) : ''")
+    expect(grid).toContain('if (value.kind !== \'unclear\' && writtenMeanwhile(start, cell, now, typed)) {')
+    expect(grid).toContain('heldBack(typedSeen(value, localeRef.current), seenIn(rowOf(key), colId), keep)')
+  })
+})
+
 describe('typing goes on while a row is saved (the last look: letters were lost, the focus left the grid)', () => {
   const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const grid = read('./view/LinesGrid.tsx')
 
   it('a save never makes new column definitions: they hang on what a column IS, and read the newest column when they are asked', () => {
     // Next round 2026-12-18 (E5, Owner D4 = A; pin moved): + `room` — the price band's pin follows the grid's width (pin-fit.ts), never a save.
-    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t, room, passOn])')
+    expect(grid).toContain('}, [shape, hasRowActs, writes, editorWords, cellsOf, t, locale, room, passOn])') // the language changes with no save
     expect(grid).toContain('const now = () => byIdRef.current.get(column.colId) ?? column')
     expect(grid).toContain('cellRendererParams: () => ({ gridColumn: now() })')
   })

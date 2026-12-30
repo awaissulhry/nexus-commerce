@@ -25,11 +25,16 @@ export type GoodsRow = z.infer<typeof goodsRow>
 export type RefusedRow = z.infer<typeof refusedRow>
 export type NotSentRow = z.infer<typeof notSentRow>
 export type SaidRow = z.infer<typeof saidRow>
+/** Money on a deposit that no invoice of its order takes any more. */
+const freeRow = z.object({ depositRequestId: z.string(), companyId: z.string(), party: z.object({ id: z.string(), name: z.string() }), order: z.object({ id: z.string(), number: z.string() }), amount: z.number().optional(), currency: z.string(), mayFree: z.boolean() })
+export type FreeRow = z.infer<typeof freeRow>
 export type LateRow = z.infer<typeof lateRow>
 export type DraftRow = z.infer<typeof draftRow>
 
-export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Paid deposits whose invoice waits, and why. */ deposits: group(depositWaitSchema).default(null), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
+export const workSchema = z.object({ asOf: z.string(), goods: group(goodsRow), /** Paid deposits whose invoice waits, and why. */ deposits: group(depositWaitSchema).default(null), free: group(freeRow).default(null), /** Deposits whose VAT is not the one their order says: a person's word first. */ vat: group(orderVatSchema), refused: group(refusedRow), notSent: group(notSentRow), said: group(saidRow), late: group(lateRow), remindersOn: z.array(z.string()), drafts: group(draftRow) })
 export type Work = z.infer<typeof workSchema>
+/** Takes it off the deposit: it has no place then (payments.record). */
+export const freeDeposit = (api: ApiClient, depositRequestId: string, idempotencyKey: string): Promise<unknown> => api.post(`/payments/deposit-requests/${encodeURIComponent(depositRequestId)}/free`, { body: {}, schema: z.object({ depositRequestId: z.string() }).passthrough(), idempotencyKey })
 export const getWork = (api: ApiClient, companyId: string, signal?: AbortSignal): Promise<Work> => api.get('/invoicing/work', { query: { companyId }, schema: workSchema, signal })
 
 // ── the presses ──────────────────────────────────────────────────────────────────────────────────────────────────────

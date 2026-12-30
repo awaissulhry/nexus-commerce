@@ -238,7 +238,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       issues: [{ path: 'body/crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' }],
     })
     const noLimit = await call('buyer', 'POST', '/product/materials', { ...LEATHER, code: 'PL-CR6-2', colours: [], crViLimitMgKg: null })
-    expect(noLimit.json().error.issues).toEqual([
+    expect(noLimit.json().error.issues).toMatchObject([
       { path: 'body/crViLimitMgKg', message: "A material whose lots need a Cr VI test has its limit: at most 3 mg/kg (REACH Annex XVII entry 47), or a brand's lower one." },
     ])
     const noTest = await call('buyer', 'POST', '/product/materials', { ...LEATHER, code: 'PL-CR6-3', colours: [], requiresCrViTest: false })
@@ -391,12 +391,12 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
       expect(response.statusCode, response.body).toBe(400)
       return response.json().error.issues
     }
-    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: MAKE, or MAKE_OR_BUY.' }])
-    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.' }])
-    expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toEqual([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.' }])
-    expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toEqual([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.' }])
+    expect(await refusal({ code: 'CMP-1', name: 'Carré', kind: 'COMPONENT', baseUom: 'PCS', sourcing: 'BUY' })).toEqual([{ path: 'body/sourcing', message: 'A component is a part we make: choose “Made here” or “Made or bought”.', words: { en: expect.any(String), it: expect.stringContaining('Prodotto internamente') } }])
+    expect(await refusal({ code: 'LB-1', name: 'Label', kind: 'LABEL', baseUom: 'PCS', sourcing: 'MAKE', defaultSupplierId: supplier })).toEqual([{ path: 'body/defaultSupplierId', message: 'A material we only make has no supplier.', words: { en: 'A material we only make has no supplier.', it: 'Un materiale che facciamo solo noi non ha un fornitore.' } }])
+    expect(await refusal({ code: 'LB-2', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: customer })).toEqual([{ path: 'body/defaultSupplierId', message: 'This party is not a supplier.', words: { en: 'This party is not a supplier.', it: 'Questo non è un fornitore: prima dagli il ruolo di fornitore.' } }])
+    expect(await refusal({ code: 'LB-3', name: 'Label', kind: 'LABEL', baseUom: 'PCS', defaultSupplierId: blocked })).toEqual([{ path: 'body/defaultSupplierId', message: 'This supplier is blocked.', words: { en: 'This supplier is blocked.', it: 'Questo fornitore è bloccato.' } }])
     expect(await refusal({ code: 'PR-2', name: 'Elbow protector', kind: 'PROTECTOR', baseUom: 'PCS', tracking: 'NONE' })).toEqual([
-      { path: 'body/tracking', message: 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).' },
+      { path: 'body/tracking', message: 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).', words: { en: 'A PPE component is traced by lot or serial, so the garments that hold one lot can be found (Reg. (EU) 2016/425 art. 8(5)).', it: 'Una parte protettiva si segue per lotto o numero di serie, per ritrovare i capi che la contengono (Reg. (UE) 2016/425 art. 8(5)).' } },
     ])
     const made = await create('buyer', { code: 'CMP-2', name: 'Pre-sewn yoke', kind: 'COMPONENT', baseUom: 'PCS' })
     expect(made).toMatchObject({ sourcing: 'MAKE', warnings: [] })
@@ -504,7 +504,7 @@ describe('materials through the API (PRD-028, PRD-030, PRD-032, GAP-006)', () =>
     expect((await call('otherTenant', 'GET', '/product/materials')).json()).toMatchObject({ materials: [], count: 0 })
     const theirs = await create('otherTenant', { ...LEATHER, defaultSupplierId: null, supplierArticleCode: null, colours: [] })
     expect(theirs.code).toBe('PL-NAP-12')
-    expect((await call('otherTenant', 'POST', `/product/materials/${theirs.id}/colours`, { code: 'X', name: 'x', colourId: blackLibrary })).json().error.issues).toEqual([
+    expect((await call('otherTenant', 'POST', `/product/materials/${theirs.id}/colours`, { code: 'X', name: 'x', colourId: blackLibrary })).json().error.issues).toMatchObject([
       { path: 'body/colourId', message: 'No such library colour.' },
     ])
     void companyB
@@ -577,8 +577,8 @@ describe('the material import (PLT-176, PRD-040)', () => {
     expect(rows[0]!.after).toMatchObject({ code: 'PL-IMP-1', kind: 'LEATHER', baseUom: 'FT2', purchaseFactor: '48.5', crViLimitMgKg: '2.5', standardCost: '3.1' })
     expect(rows[2]).toMatchObject({ before: { grade: 'A', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01' }, after: { grade: 'B', colours: 'BLU=Blu notte|T-33; MAR=Marrone; NER=Nero|T-01; VER=Verde' } })
     expect(rows[3]!.errors).toEqual([
-      { column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).' },
-      { column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.' },
+      { column: 'purchaseFactor', message: 'Say how many ft² one hide holds (its average area).', words: { en: 'Say how many ft² one hide holds (its average area).', it: 'Scrivi quanti ft² ci sono in 1 pelle (la sua superficie media).' } },
+      { column: 'crViLimitMgKg', message: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', words: { en: 'The Cr VI limit is above 0 and at most 3 mg/kg (REACH Annex XVII entry 47), with at most 3 decimals.', it: 'Il limite del cromo VI è maggiore di 0 e al massimo 3 mg/kg (REACH allegato XVII, voce 47), con al massimo 3 decimali.' } },
     ])
     // The review hides the cost column from a person without the grain.
     const forViewer = await rowsOf('viewer', job.id)
@@ -611,13 +611,13 @@ describe('the material import (PLT-176, PRD-040)', () => {
     expect(forCost.after.standardCost).toBe('3.1')
   })
 
-  const COST_REFUSED = { path: 'column/standardCost', message: 'Importing the standard cost needs the right to set standard costs over every company.' }
+  const COST_REFUSED = { path: 'column/standardCost', message: 'Importing the standard cost needs the right to set standard costs over every company.', words: { en: expect.any(String), it: expect.stringMatching(/^Per importare il costo standard ti serve il permesso di scrivere i costi standard/) } }
 
   it('refuses a sheet with the cost column to a person without the cost grain or the cost permission, in the dry run', async () => {
     const job = await upload('maker', csv(SHEET.slice(0, 2)))
     expect(job.status).toBe('FAILED')
     expect(job.issues).toEqual([
-      { path: 'column/standardCost', message: 'The column "Costo standard" holds cost values (the cost money grain), which may not be imported without that grain.' },
+      { path: 'column/standardCost', message: 'The column "Costo standard" holds cost values (the cost money grain), which may not be imported without that grain.', words: { en: expect.any(String), it: expect.stringContaining('contiene importi che non puoi vedere: non puoi importarli. Toglila, o chiedi a chi li vede') } },
       COST_REFUSED,
     ])
     const without = await upload('maker', csv([SHEET[0]!.replace(';Costo standard', ''), 'TR-IMP-1;Zip;accessorio;pz;scatola;100;;;;;;;;;;']))
@@ -632,7 +632,7 @@ describe('the material import (PLT-176, PRD-040)', () => {
     // …and at the start when the mapping names the column.
     const named = await start('pricer', sheet, { mapping: { 'Costo standard': 'standardCost' } })
     expect(named.statusCode).toBe(403)
-    expect(named.json().error.issues).toEqual([COST_REFUSED])
+    expect(named.json().error.issues).toMatchObject([COST_REFUSED])
     // A plan made by a buyer is applied by a buyer only.
     const planned = await upload('buyer', sheet)
     expect(planned).toMatchObject({ status: 'PLANNED', createCount: 1 })
@@ -648,17 +648,17 @@ describe('the material import (PLT-176, PRD-040)', () => {
 
   it('lets a manager of one company import for that company only, never for every company', async () => {
     const sheet = (code: string) => csv([SHEET[0]!.replace(';Costo standard', ''), `${code};Fibbia;minuteria;pz;;;;;;;;;;;`])
-    const COMPANY_REFUSED = { path: 'companyId', message: 'A materials import for every company needs the right to keep materials over every company; import for one company instead.' }
+    const COMPANY_REFUSED = { path: 'companyId', message: 'A materials import for every company needs the right to keep materials over every company; import for one company instead.', words: { en: expect.any(String), it: expect.stringMatching(/^Per importare materiali per tutte le società ti serve il permesso su tutte/) } }
     // Every company: refused at the start.
     const everyCompany = await start('companyOne', sheet('HW-1'))
     expect(everyCompany.statusCode).toBe(403)
-    expect(everyCompany.json().error.issues).toEqual([COMPANY_REFUSED])
+    expect(everyCompany.json().error.issues).toMatchObject([COMPANY_REFUSED])
     // A plan for every company made by a buyer: not applied by them.
     const tenantWide = await upload('buyer', sheet('HW-2'))
     expect(tenantWide.status).toBe('PLANNED')
     const refused = await call('companyOne', 'POST', `/imports/${tenantWide.id}/apply`, { version: tenantWide.version })
     expect(refused.statusCode).toBe(403)
-    expect(refused.json().error.issues).toEqual([COMPANY_REFUSED])
+    expect(refused.json().error.issues).toMatchObject([COMPANY_REFUSED])
     // Their own company: started, planned and applied; the material is that company's.
     const theirs = await upload('companyOne', sheet('HW-3'), { companyId: companyA1 })
     expect(theirs).toMatchObject({ status: 'PLANNED', createCount: 1 })

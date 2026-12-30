@@ -3,7 +3,7 @@ import type { WarningSeverity } from '@nexus/factory-domain/sales/quote-warnings
 import { COMMAND_SETTINGS, type CommandCaller } from '../../../core/command'
 import { quoteDocumentOf } from '../line-checks/documents'
 import { runLineChecks, type LineFinding } from '../line-checks/index'
-import { officeQuote, type QuoteRow } from '../quotes/store'
+import { officeContextOf, officeQuote, type QuoteRow } from '../quotes/store'
 import { readFacts } from '../quotes/views'
 import { overdueWarning } from './overdue'
 import { companyDay } from '../../../core/zones'
@@ -53,7 +53,7 @@ export async function quoteWarnings(caller: CommandCaller, quoteId: string) {
   const quote = await officeQuote(caller, quoteId)
   const now = COMMAND_SETTINGS.clock.now()
   return caller.withClient(async (db) => {
-    const facts = await readFacts(db, quote, now)
+    const facts = await readFacts(db, quote, now, { certificates: true, me: officeContextOf(caller).actorId })
     const document = await quoteDocumentOf(db, quote, facts.version, facts.lines, facts.party, now)
     const findings = await runLineChecks(db, document)
     const styleOfLine = new Map(facts.lines.map((line) => [line.id, line.styleId]))

@@ -1,3 +1,5 @@
+import { workOrderIs } from '../work-orders/status-words'
+import { inWords } from '../../core/errors'
 import type { WorkOrderStatus } from '../work-orders/machine'
 import { limitAt, scrapNeedsApproval, type LimitChange } from '../settings/floor-rules'
 
@@ -131,21 +133,21 @@ export interface DecisionFacts {
 
 /** Why the decision may not be taken, or null. */
 export function decisionRefusal(facts: DecisionFacts): OverLimitRefusal | null {
-  if (facts.decidedAlready) return { code: 'DECIDED_ALREADY', message: `The scrap of bundle ${facts.scan.bundleCode} was ${facts.decidedAlready.toLowerCase()} already.` }
-  if (!isFloorReport(facts.scan)) return { code: 'NOT_A_FLOOR_REPORT', message: 'Only a report from a tablet waits for an approval of its scrap.' }
-  if (!facts.standing) return { code: 'SCAN_VOIDED', message: `The scan of bundle ${facts.scan.bundleCode} was undone or corrected since: its scrap waits for nothing.` }
+  if (facts.decidedAlready) return { code: 'DECIDED_ALREADY', ...inWords(`The scrap of bundle ${facts.scan.bundleCode} was ${facts.decidedAlready.toLowerCase()} already.`, `Lo scarto del cesto ${facts.scan.bundleCode} è già stato ${facts.decidedAlready === 'APPROVED' ? 'approvato' : 'rifiutato'}.`) }
+  if (!isFloorReport(facts.scan)) return { code: 'NOT_A_FLOOR_REPORT', ...inWords('Only a report from a tablet waits for an approval of its scrap.', 'Solo un conteggio fatto da un tablet aspetta l’approvazione del suo scarto.') }
+  if (!facts.standing) return { code: 'SCAN_VOIDED', ...inWords(`The scan of bundle ${facts.scan.bundleCode} was undone or corrected since: its scrap waits for nothing.`, `Intanto la scansione del cesto ${facts.scan.bundleCode} è stata annullata o corretta: il suo scarto non aspetta più niente.`) }
   if (!facts.over) {
     return {
       code: 'NOT_OVER_LIMIT',
-      message: facts.limit === null ? 'This site had no scrap limit when the scan was taken: its scrap needs no approval.' : `${plural(facts.scan.scrapQuantity, 'piece')} is not above the limit of ${facts.limit} in force when the scan was taken: no approval is needed.`,
+      ...inWords(facts.limit === null ? 'This site had no scrap limit when the scan was taken: its scrap needs no approval.' : `${plural(facts.scan.scrapQuantity, 'piece')} is not above the limit of ${facts.limit} in force when the scan was taken: no approval is needed.`, facts.limit === null ? 'Quando è stata fatta la scansione, questo stabilimento non aveva un limite di scarto: non serve un’approvazione.' : `${facts.scan.scrapQuantity} ${facts.scan.scrapQuantity === 1 ? 'pezzo non supera' : 'pezzi non superano'} il limite di ${facts.limit} che c’era quando è stata fatta la scansione: non serve un’approvazione.`),
     }
   }
-  if (OVER_STATUSES.includes(facts.workOrder.status)) return { code: 'WORK_ORDER_CLOSED', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}: its scrap waits for nothing.` }
-  if (facts.selfDecision) return { code: 'SELF_DECISION', message: 'You took this scan: another team leader or the production office decides its scrap (four eyes).' }
+  if (OVER_STATUSES.includes(facts.workOrder.status)) return { code: 'WORK_ORDER_CLOSED', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}: its scrap waits for nothing.`, `L’ordine di lavoro ${facts.workOrder.number} è ${workOrderIs(facts.workOrder.status)}: il suo scarto non aspetta niente.`) }
+  if (facts.selfDecision) return { code: 'SELF_DECISION', ...inWords('You took this scan: another team leader or the production office decides its scrap (four eyes).', 'Questa scansione l’hai fatta tu: sullo scarto decide un altro capo squadra o l’ufficio di produzione.') }
   if (facts.decision === 'REFUSED') {
-    if (!facts.reason) return { code: 'NOTE_NEEDED', message: 'Pick why the scrap is refused.' }
+    if (!facts.reason) return { code: 'NOTE_NEEDED', ...inWords('Pick why the scrap is refused.', 'Scegli perché rifiuti lo scarto.') }
     const tile = SCRAP_REFUSAL_TILES.find((entry) => entry.code === facts.reason)
-    if (tile?.needsDetail && !facts.note) return { code: 'NOTE_NEEDED', message: 'Say in a few words why the scrap is refused.' }
+    if (tile?.needsDetail && !facts.note) return { code: 'NOTE_NEEDED', ...inWords('Say in a few words why the scrap is refused.', 'Scrivi in poche parole perché rifiuti lo scarto.') }
   }
   return null
 }

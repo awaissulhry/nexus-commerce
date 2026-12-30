@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { OperationMinutesView, TimeVersionView } from '@nexus/factory-domain/product/minutes/contracts'
 import { PRODUCT_SMV_APPROVE, PRODUCT_SMV_PROPOSE } from '@nexus/factory-domain/product/minutes/permissions'
 import { inForceOn, isGoverned, pendingOf, settlementOn, stepRunSourceOf, waitingToTakeEffect, type StoredMinutes, type TimeVersionStatus, type VersionFacts } from '@nexus/factory-domain/product/minutes/rules'
@@ -11,6 +11,7 @@ import { decimalText } from '@nexus/factory-domain/product/units/units'
 import { PEOPLE_PIECERATES_VIEW } from '@nexus/factory-domain/people/piecerates/permissions'
 import type { CommandCaller, CommandTools, CommandTx } from '../../../core/command'
 import { actorOf, type RequestContext } from '../../../core/context'
+import { ownDay } from '../../../core/today'
 import { contextOf, mayWrite } from '../materials/store'
 import { STYLE_SCOPE as BRAND_STYLE_SCOPE } from '../styles/store'
 
@@ -80,8 +81,6 @@ const textOrNull = (value: { toString(): string } | null): string | null => (val
 export const dayOf = (value: Date): BusinessDate => value.toISOString().slice(0, 10)
 /** A calendar day as a DATE column takes it. */
 export const dateOf = (day: BusinessDate): Date => new Date(`${day}T00:00:00.000Z`)
-/** Today in the business time zone. */
-export const todayOf = (now: Date): BusinessDate => businessDate(now)
 
 export const storedMinutesOf = (row: { standardMinutes: { toString(): string }; basicMinutes: { toString(): string } | null; personalPct: { toString(): string } | null; fatiguePct: { toString(): string } | null; delayPct: { toString(): string } | null }): StoredMinutes => ({
   standardMinutes: text(row.standardMinutes),
@@ -113,9 +112,9 @@ export function versionOf(row: VersionRow): VersionRecord {
 /** The operation as the caller may see its minutes; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readOperationFor(caller: CommandCaller, operationId: string): Promise<MinutesOperationRow> {
   const context = contextOf(caller)
-  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.')
+  if (!isUuid(operationId)) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   const row = await caller.withClient((client) => client.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.')
+  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, { companyId: row.companyId })) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   return row
 }
 
@@ -288,7 +287,7 @@ export async function operationMinutesInTx(tx: CommandTx, context: RequestContex
 export async function lockOperation(tx: CommandTx, operationId: string): Promise<MinutesOperationRow> {
   await tx.$queryRaw`SELECT "id" FROM "Operation" WHERE "id" = ${operationId}::uuid FOR UPDATE`
   const row = await tx.operation.findUnique({ where: { id: operationId }, select: MINUTES_OPERATION_COLUMNS })
-  if (!row) throw new NotFoundError('Operation not found.')
+  if (!row) throw new NotFoundError('Operation not found.', 'L’operazione non si trova.')
   return row
 }
 
@@ -305,7 +304,7 @@ export interface Settled {
  */
 export async function settleOperation(tools: CommandTools, operation: MinutesOperationRow, by: 'APPROVAL' | 'SCHEDULE'): Promise<Settled> {
   const { tx, now } = tools
-  const today = todayOf(now)
+  const today = await ownDay(tx, operation.companyId, now)
   const versions = await readVersions(tx, operation.id)
   const { inForce, supersede } = settlementOn(versions, today)
   for (const version of supersede) {

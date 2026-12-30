@@ -1,4 +1,4 @@
-import type { Prisma } from '@nexus/factory-db'
+import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { events as emailInEvents } from '@nexus/factory-domain/email-in/events'
 import { sortMail, type InboundAttachment, type InboundStatus, type SortOutcome } from '@nexus/factory-domain/email-in/rules'
 import { withoutQuotedSums, type SaidTwice } from '@nexus/factory-domain/email-in/quoted'
@@ -57,7 +57,7 @@ export function withFiles(attachments: readonly InboundAttachment[], fileIds: re
 const SAID_TWICE = 200
 
 /** What we wrote to this customer that says more in the mail than in the conversation (none where the conversation itself is for who reads prices). */
-async function mailsWithSums(tx: CommandTools['tx'], thread: ThreadRow, mail: Pick<MailRow, 'inReplyTo' | 'referenceIds'>): Promise<SaidTwice[]> {
+export async function mailsWithSums(tx: FactoryClient | CommandTools['tx'], thread: Pick<ThreadRow, 'partyId' | 'recordType'>, mail: { readonly inReplyTo: string | null; readonly referenceIds: readonly string[] }): Promise<SaidTwice[]> {
   if (thread.partyId === null || Object.hasOwn(PORTAL_THREAD_GRAINS, thread.recordType)) return []
   const mails = await tx.emailOutbound.findMany({
     where: { textWithSums: { not: null }, thread: { partyId: thread.partyId } },

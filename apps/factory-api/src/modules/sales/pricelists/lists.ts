@@ -195,7 +195,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
   assertMayChangeList(context, PRICE_LISTS_MANAGE, companyId)
-  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (body.kind === 'BASE' && !keepsEveryList(actorOf(context), companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const currency = body.currency ?? 'EUR'
   const issues = [...listFieldProblems({ code: body.code, name: body.name, currency, note: body.note }), ...validityProblems(body.validFrom ?? null, body.validTo ?? null)]
   if (issues.length > 0) throw invalid(issues)

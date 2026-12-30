@@ -1,7 +1,8 @@
 import { Decimal } from 'decimal.js'
 import { outstandingBase, type EndLineFacts } from '@nexus/factory-domain/purchasing/orders/changes'
 import { dayOf, quantityText, type Reader } from '../store'
-import { cameHidesOf, expectedOf } from '../../inventory/receipts/store'
+import { cameHidesOf, expectedOf, withoutAreaTolerance } from '../../inventory/receipts/store'
+import { receiptTolerancesOf } from '../receiving'
 
 /**
  * What a cancel or a close short of a purchase order (or of some of its lines) reaches (B-W2a-52; SCM-059 "releasing
@@ -21,7 +22,7 @@ export interface LineFacts extends EndLineFacts {
 }
 
 /** The order's lines as the end rules read them: received (posted receipts), at the dock (open receipts), sent before. */
-export async function endLineFactsOf(db: Reader, order: { readonly id: string; readonly revision: number }): Promise<LineFacts[]> {
+export async function endLineFactsOf(db: Reader, order: { readonly id: string; readonly revision: number; readonly companyId: string; readonly partyId: string }): Promise<LineFacts[]> {
   const lines = await db.purchaseOrderLine.findMany({
     where: { purchaseOrderId: order.id },
     orderBy: { seq: 'asc' },
@@ -32,6 +33,8 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
   const posted = ids.length === 0 ? [] : await db.goodsReceiptLine.groupBy({ by: ['purchaseOrderLineId'], where: { purchaseOrderLineId: { in: ids }, receipt: { status: 'POSTED' } }, _sum: { baseQuantity: true } })
   const received = new Map(posted.map((row) => [row.purchaseOrderLineId!, new Decimal(row._sum.baseQuantity?.toString() ?? '0')]))
   const hides = await cameHidesOf(db, lines)
+  // The receipts' own answer: the line's tolerance, the supplier's rule, the company's for leather.
+  const tolerances = await receiptTolerancesOf(db, order, lines.map((line) => withoutAreaTolerance({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)))
   const docked = ids.length === 0 ? [] : await db.goodsReceiptLine.findMany({ where: { purchaseOrderLineId: { in: ids }, receipt: { status: 'OPEN' } }, select: { purchaseOrderLineId: true } })
   const atDock = new Set(docked.map((row) => row.purchaseOrderLineId!))
   const previous = order.revision > 1 ? await db.purchaseOrderRevision.findFirst({ where: { purchaseOrderId: order.id, revision: order.revision - 1 }, select: { after: true } }) : null
@@ -49,7 +52,7 @@ export async function endLineFactsOf(db: Reader, order: { readonly id: string; r
       orderedBase: quantityText(line.baseQuantity),
       expectedBase: quantityText(expectedOf({ ...line, cameHides: hides.get(line.id) ?? null }, received.get(line.id) ?? ZERO)),
       receivedBase: (received.get(line.id) ?? ZERO).toFixed(4),
-      tolerancePct: line.areaTolerancePct?.toString() ?? null,
+      tolerancePct: tolerances.get(line.id)?.underPct ?? null,
       atDock: atDock.has(line.id),
       // Without the previous revision's row (an order sent before revisions were kept), a draft of revision 2+ trusts the line.
       sentBefore: sentIds === null ? order.revision > 1 : sentIds.has(line.id),

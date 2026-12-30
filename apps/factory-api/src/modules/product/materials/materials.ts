@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { colourListProblems, normaliseColour } from '@nexus/factory-domain/product/materials/colours'
@@ -46,8 +46,8 @@ import { unitList, unitShort } from '@nexus/factory-domain/product/units/words'
  * its BOM lines stay convertible, and the standard cost follows a base unit that moves.
  */
 
-const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The material is not valid.', issues)
+const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The material is not valid.', issues, 'Il materiale così non va bene.')
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
@@ -66,7 +66,7 @@ function decodeCursor(value: string | undefined): Cursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Rileggi la lista dall’inizio.') }], 'La lista è cambiata: rileggila dall’inizio.')
 }
 
 /** The list's own wall: the companies the reader reaches. */
@@ -95,7 +95,7 @@ const barWhere = (actor: Actor, term: string | undefined): Prisma.ItemWhereInput
 export async function listMaterials(caller: CommandCaller, query: ListMaterialsFilters): Promise<{ materials: MaterialRow[]; nextCursor: string | null; count: number }> {
   const context = contextOf(caller)
   // Which materials lack a price is itself cost information: only for a holder of the cost grain.
-  if (query.missingCost !== undefined && !seesCost(context)) throw new ForbiddenError('Filtering by the standard cost needs the right to see costs.')
+  if (query.missingCost !== undefined && !seesCost(context)) throw new ForbiddenError('Filtering by the standard cost needs the right to see costs.', 'Per filtrare con il costo standard ti serve il permesso di vedere i costi.')
   const search = query.q?.trim()
   const filters: Prisma.ItemWhereInput[] = [
     materialWall(actorOf(context)),
@@ -145,7 +145,7 @@ export async function getMaterial(caller: CommandCaller, materialId: string): Pr
 async function codeTaken(tx: CommandTx, code: string, except?: string): Promise<boolean> {
   return (await tx.item.findFirst({ where: { code, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })) !== null
 }
-const codeConflict = (code: string) => new ConflictError(`The material code ${code} is taken.`)
+const codeConflict = (code: string) => new ConflictError(`The material code ${code} is taken.`, `Il codice ${code} è già di un altro materiale.`)
 
 /** The material fields of a create body (the company, cost and colours are not fields). */
 function materialInputOf(body: CreateMaterialBody): MaterialInput {
@@ -175,7 +175,7 @@ export async function createMaterial(caller: CommandCaller, body: CreateMaterial
   const { result } = await command(caller, { name: 'product.materials.create', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
-      throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+      throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
     }
     const problems = [
       ...(await supplierProblems(tx, material.defaultSupplierId, companyId)),
@@ -195,7 +195,7 @@ export async function createMaterial(caller: CommandCaller, body: CreateMaterial
 // ---- update ------------------------------------------------------------------------------------------------------------
 
 function activeOnly(status: MaterialStatus): void {
-  if (status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before changing it.')
+  if (status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before changing it.', 'Questo materiale è archiviato: prima riattivalo, poi cambialo.')
 }
 
 /** The units its BOM lines use (any revision): a BOM line keeps its own unit, so the material must still convert it. */
@@ -245,10 +245,10 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
       if (unitsMoved) {
         const used = await bomUnits(tx, materialId)
         if (changed.includes('baseUom') && used.length > 0) {
-          throw new ConflictError(`This material is on BOM lines, so its base unit stays ${unitShort(current.baseUom, 'en')}.`)
+          throw new ConflictError(`This material is on BOM lines, so its base unit stays ${unitShort(current.baseUom, 'en')}.`, `Questo materiale è già in righe di distinta: la sua unità di base resta ${unitShort(current.baseUom, 'it')}.`)
         }
         const lost = unconvertibleUnits(used, next)
-        if (lost.length > 0) throw new ConflictError(`BOM lines use this material in ${unitList(lost, 'en')}, which it would no longer convert.`)
+        if (lost.length > 0) throw new ConflictError(`BOM lines use this material in ${unitList(lost, 'en')}, which it would no longer convert.`, `Alcune righe di distinta usano questo materiale in ${unitList(lost, 'it')}, e non si potrebbe più convertire.`)
       }
       const cost = row.standardCost === null ? null : decimalText(row.standardCost.toString())
       if (changed.includes('baseUom') && cost !== null) {
@@ -258,7 +258,7 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
           throw new ConflictError(
             seesCost(context)
               ? `The standard cost is per ${unitShort(current.baseUom, 'en', '1')}; it cannot follow the base unit to ${unitShort(next.baseUom, 'en')}. Remove or change the standard cost first.`
-              : `The base unit cannot change to ${unitShort(next.baseUom, 'en')} now: ask a person who may see costs to change this material's base unit.`,
+              : `The base unit cannot change to ${unitShort(next.baseUom, 'en')} now: ask a person who may see costs to change this material's base unit.`, seesCost(context) ? `Il costo standard è per ${unitShort(current.baseUom, 'it', '1')}: non può seguire l’unità di base in ${unitShort(next.baseUom, 'it')}. Prima togli o cambia il costo standard.` : `Ora l’unità di base non può diventare ${unitShort(next.baseUom, 'it')}: chiedilo a chi può vedere i costi.`,
           )
         }
         costChange = { before: cost, after: carried }
@@ -279,7 +279,7 @@ export async function updateMaterial(caller: CommandCaller, materialId: string, 
       return viewInTx(tx, context, materialId)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The material code is taken.')
+    if (isUniqueViolation(error)) throw new ConflictError('The material code is taken.', 'Questo codice è già di un altro materiale.')
     throw error
   })
   return result
@@ -346,7 +346,7 @@ export async function setStandardCost(caller: CommandCaller, materialId: string,
   const seen = await readMaterial(caller, materialId)
   assertMayWrite(context, PRODUCT_MATERIALS_COST, seen.companyId)
   activeOnly(seen.status)
-  if (body.standardCost === undefined) throw invalid([{ path: 'body/standardCost', message: 'Send the standard cost per base unit, or null to remove it.' }])
+  if (body.standardCost === undefined) throw invalid([{ path: 'body/standardCost', ...inWords('Send the standard cost per base unit, or null to remove it.', 'Scrivi il costo standard per unità di base, oppure lascialo vuoto per toglierlo.') }])
   const standardCost = body.standardCost === null ? null : decimalText(body.standardCost)
   const currency = body.currency ?? seen.currency
   const problems = standardCostProblems(standardCost, currency)

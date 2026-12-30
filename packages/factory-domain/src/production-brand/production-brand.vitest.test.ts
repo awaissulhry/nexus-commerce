@@ -148,7 +148,7 @@ describe('B-PR-13 health: computed, and a raise that never lowers it', () => {
     expect(raiseProblems({ computed: 'LATE', reasonCode: 'CAPACITY' })[0]?.message).toMatch(/already late/)
     expect(raiseProblems({ computed: 'AT_RISK', reasonCode: 'CAPACITY' })[0]?.message).toMatch(/already at risk/)
     expect(raiseProblems({ computed: null, reasonCode: 'CAPACITY' })[0]?.message).toMatch(/Nothing is left/)
-    expect(raiseProblems({ computed: 'ON_TRACK', reasonCode: 'EARLIER' })).toEqual([{ path: 'body/reasonCode', message: expect.stringMatching(/Expected one of/) }])
+    expect(raiseProblems({ computed: 'ON_TRACK', reasonCode: 'EARLIER' })).toMatchObject([{ path: 'body/reasonCode', message: expect.stringMatching(/Expected one of/) }])
     expect(raiseProblems({ computed: 'ON_TRACK', reasonCode: 'QUALITY', note: 'x'.repeat(201) })[0]?.path).toBe('body/note')
     expect(raiseProblems({ computed: 'ON_TRACK', reasonCode: 'QUALITY', note: 'two\nlines' })[0]?.path).toBe('body/note')
     // The curated list is the promise's own, but for "ready earlier than planned".
@@ -205,10 +205,10 @@ describe('B-PR-13 production asks open to a customer', () => {
 
   it('the limits card lists only the four production asks, each once, in words', () => {
     expect(askKindsProblems(['HOLD', 'RESUME'])).toEqual([])
-    expect(askKindsProblems(['HOLD', 'HOLD'])).toEqual([{ path: 'body/productionAskKinds', message: 'An ask is listed twice.' }])
+    expect(askKindsProblems(['HOLD', 'HOLD'])).toMatchObject([{ path: 'body/productionAskKinds', message: 'An ask is listed twice.' }])
     expect(askKindsProblems(['RUSH'])[0]?.message).toMatch(/urgency switch/)
     expect(askKindsProblems(['CANCEL'])[0]?.message).toMatch(/cut-offs/)
-    expect(askKindsProblems(['SHIP'])).toEqual([{ path: 'body/productionAskKinds/0', message: 'Expected one of HOLD, RESUME, SPLIT_SHIPMENT, SAMPLE_ROUND, DESIGN.' }])
+    expect(askKindsProblems(['SHIP'])).toMatchObject([{ path: 'body/productionAskKinds/0', message: 'Expected one of HOLD, RESUME, SPLIT_SHIPMENT, SAMPLE_ROUND, DESIGN.' }])
   })
 
   // B-SA-005b: the switch opens the design change too, as the database does (…_order_apply_design_asks_guards); it stays no
@@ -217,7 +217,7 @@ describe('B-PR-13 production asks open to a customer', () => {
     expect(LIMITS_ASK_KINDS).toEqual([...PRODUCTION_ASK_KINDS, 'DESIGN'])
     expect(askKindsProblems(['DESIGN'])).toEqual([])
     expect(askKindsProblems([...LIMITS_ASK_KINDS])).toEqual([])
-    expect(askKindsProblems(['DESIGN', 'DESIGN'])).toEqual([{ path: 'body/productionAskKinds', message: 'An ask is listed twice.' }])
+    expect(askKindsProblems(['DESIGN', 'DESIGN'])).toMatchObject([{ path: 'body/productionAskKinds', message: 'An ask is listed twice.' }])
     expect(PRODUCTION_REQUEST_KINDS as readonly string[]).not.toContain('DESIGN')
     expect(openAskKinds({ productionUrgencyOn: false, productionAskKinds: ['DESIGN', 'HOLD'] })).toEqual(['HOLD'])
   })
@@ -422,7 +422,7 @@ describe('B-PR-41 customer urgency: the list and the quota', () => {
   it('the quota is a whole number from 0 to 20, 3 by default', () => {
     expect(URGENT_MAX).toEqual({ min: 0, max: 20, byDefault: 3 })
     for (const ok of [0, 3, 20]) expect(urgentMaxProblems(ok)).toEqual([])
-    for (const no of [-1, 21, 2.5, '3', null]) expect(urgentMaxProblems(no)).toEqual([{ path: 'body/productionUrgentMax', message: 'The urgent quota is a whole number from 0 to 20.' }])
+    for (const no of [-1, 21, 2.5, '3', null]) expect(urgentMaxProblems(no)).toMatchObject([{ path: 'body/productionUrgentMax', message: 'The urgent quota is a whole number from 0 to 20.' }])
   })
 })
 
@@ -470,11 +470,11 @@ describe("B-PR-41 the customer's Urgent list: move to top, the whole list", () =
 
   it('the new order names every urgent order once; a Regular one says "Mark urgent first"; an unknown id is only "not found"', () => {
     expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u3', 'u1'] })).toEqual([])
-    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u3', 'u1', 'r1'] })).toEqual([{ path: 'body/orderIds/3', message: 'Mark urgent first' }])
-    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u3', 'u1', 'so-of-someone'] })).toEqual([{ path: 'body/orderIds/3', message: 'Order not found.' }])
-    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u2', 'u1', 'u3'] })).toEqual([{ path: 'body/orderIds/1', message: 'This order is named twice.' }])
-    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u1'] })).toEqual([{ path: 'body/orderIds', message: 'Name every urgent order, in the order you want them.' }])
-    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: false, orderIds: ['u1', 'u2', 'u3'] })).toEqual([{ path: 'body/orderIds', message: URGENCY_NOT_OPEN_WORDS.en }])
+    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u3', 'u1', 'r1'] })).toMatchObject([{ path: 'body/orderIds/3', message: 'Mark urgent first' }])
+    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u3', 'u1', 'so-of-someone'] })).toMatchObject([{ path: 'body/orderIds/3', message: 'Order not found.' }])
+    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u2', 'u1', 'u3'] })).toMatchObject([{ path: 'body/orderIds/1', message: 'This order is named twice.' }])
+    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: true, orderIds: ['u2', 'u1'] })).toMatchObject([{ path: 'body/orderIds', message: 'Name every urgent order, in the order you want them.' }])
+    expect(urgentOrderProblems(rows, { partyId: A, urgencyOn: false, orderIds: ['u1', 'u2', 'u3'] })).toMatchObject([{ path: 'body/orderIds', message: URGENCY_NOT_OPEN_WORDS.en }])
   })
 })
 
@@ -540,7 +540,7 @@ describe('B-PR-41 the production supervisor', () => {
     expect(supervisorRefusals(person(office(grant(['workorders.view', 'sales.measurements.view'])), { status: 'SUSPENDED' }), scope)).toEqual(['NOT_ACTIVE'])
     expect(supervisorRefusals(person({ audience: 'partner', tenantId: 'tenant-1', partyId: A, grants: [grant(['workorders.view', 'sales.measurements.view'])] }, { audience: 'PARTNER' }), scope)).toEqual(['NOT_OFFICE'])
     expect(supervisorRefusals(person(office(grant(['workorders.view', 'sales.measurements.view'], 'all', ['company-2']))), scope)).toEqual(['NO_REACH', 'NO_MEASUREMENTS'])
-    expect(supervisorProblems(person(office(grant(['workorders.view']))), scope)).toEqual([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en }])
+    expect(supervisorProblems(person(office(grant(['workorders.view']))), scope)).toMatchObject([{ path: 'body/supervisorId', message: SUPERVISOR_REFUSAL_WORDS.NO_MEASUREMENTS.en }])
   })
 
   it('wall (PW-14 pure): a person whose grant does not reach the customer is not eligible, even holding every permission for another one', () => {
@@ -688,9 +688,9 @@ describe('B-PR-22a the Urgent list put back and the portal command words', () =>
 describe("B-PR-22b the factory's set-back reason and the board's chip", () => {
   it('a reason is one line of 1 to 500 characters (the customer reads it while locked)', () => {
     expect(lockReasonProblems('Made-up: the deposit is not paid yet.')).toEqual([])
-    expect(lockReasonProblems('')).toEqual([{ path: 'body/reason', message: 'Give the reason the customer reads.' }])
+    expect(lockReasonProblems('')).toMatchObject([{ path: 'body/reason', message: 'Give the reason the customer reads.' }])
     expect(lockReasonProblems(undefined)).toHaveLength(1)
-    expect(lockReasonProblems('one\ntwo')).toEqual([{ path: 'body/reason', message: 'The reason is one line.' }])
+    expect(lockReasonProblems('one\ntwo')).toMatchObject([{ path: 'body/reason', message: 'The reason is one line.' }])
     expect(lockReasonProblems('x'.repeat(URGENCY_LOCK_REASON_MAX))).toEqual([])
     expect(lockReasonProblems('x'.repeat(URGENCY_LOCK_REASON_MAX + 1))).toHaveLength(1)
     expect(URGENCY_OFFICE_BATCH_MAX).toBe(100)

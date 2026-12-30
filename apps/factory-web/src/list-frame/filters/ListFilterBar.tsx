@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Banner, EmptyState } from '@nexus/ui/components'
-import { useCardList } from '@nexus/ui/grid/card-list/index'
+import { useListAsCards } from '#table-or-cards'
 import { FilterBar, type FilterBarLabels, type FilterDimension } from '@nexus/ui/patterns'
 import { Button } from '@nexus/ui/primitives'
 import { withAsk, type Ask, type ChoiceAsk, type ChoiceField, type DayAsk, type DayWord, type RangeAsk } from '@nexus/factory-domain/views/filters/spec'
@@ -120,7 +120,7 @@ function Bar({ filter, host }: { filter: ListFilter; host: ListFilterHost }) {
   const t = useT('list-filters')
   const ds = useDsLabels()
   const locale = useLocale()
-  const phone = useCardList()
+  const phone = useListAsCards()
   const { spec } = filter
   const [term, setTerm] = useTerm(filter)
   const read = readFilter({ spec, term }, host.can)

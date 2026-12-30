@@ -49,9 +49,9 @@ describe('the reason: a CLAIM code leads the text', () => {
   })
 
   it('refuses an unknown or retired code, and a code that needs words without them', () => {
-    expect(reasonProblems(null, 'NOPE', null)).toEqual([{ path: 'body/reasonCode', message: 'NOPE is not a reason of the claim list.' }])
+    expect(reasonProblems(null, 'NOPE', null)).toEqual([{ path: 'body/reasonCode', message: 'NOPE is not a reason of the claim list.', words: { en: 'NOPE is not a reason of the claim list.', it: 'NOPE non è un motivo dell’elenco.' } }])
     expect(reasonProblems({ active: false, needsDetail: false }, 'OLD', null)[0]!.path).toBe('body/reasonCode')
-    expect(reasonProblems({ active: true, needsDetail: true }, 'OTHER', '  ')).toEqual([{ path: 'body/reasonNote', message: 'This reason needs a few words: say what is wrong.' }])
+    expect(reasonProblems({ active: true, needsDetail: true }, 'OTHER', '  ')).toEqual([{ path: 'body/reasonNote', message: 'This reason needs a few words: say what is wrong.', words: { en: 'This reason needs a few words: say what is wrong.', it: 'Questo motivo ha bisogno di due parole: scrivi che cosa non va.' } }])
     expect(reasonProblems({ active: true, needsDetail: true }, 'OTHER', 'stains')).toEqual([])
   })
 

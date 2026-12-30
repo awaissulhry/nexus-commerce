@@ -436,14 +436,14 @@ function RoundsSection({ model, actions }: { model: SamplesViewModel; actions?: 
 }
 
 /** A role the page does not open (fails closed: it is not in the navigation; a typed address says so). */
-export function SamplesClosedView({ model }: { model: { homeHref: string; admins: readonly string[] } }) {
+export function SamplesClosedView({ model }: { model: { homeHref: string; admins: readonly string[]; us?: boolean } }) {
   const { t } = useSamplesWords()
   return (
     <div className="fw-psmp">
       <EmptyState
         icon={<Lock size={24} aria-hidden />}
         title={t('noAccess.title')}
-        description={model.admins.length > 0 ? t('noAccess.bodyAsk', { admins: model.admins.join(', ') }) : t('noAccess.body')}
+        description={model.us ? t('noAccess.askUs') : model.admins.length > 0 ? t('noAccess.bodyAsk', { admins: model.admins.join(', ') }) : t('noAccess.body')}
         action={
           <Button asChild>
             <a href={model.homeHref}>{t('noAccess.home')}</a>

@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PURCHASING_SUBCONTRACT_RECEIVE } from '@nexus/factory-domain/purchasing/subcontracting/permissions'
@@ -51,7 +51,7 @@ import { bundlesOutOf } from '../subcontract-depth/bundles'
  * count in no supplier invoice's match until it is decided; the answer's `inspection` names it.
  */
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The receipt is not valid as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The receipt is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il ricevimento così non va bene.')
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 export interface ReceiveInput {
@@ -81,7 +81,7 @@ export async function receiveBack(caller: CommandCaller, orderId: string, input:
  * tablet and its worker in the receipt's audit row (inside the one record).
  */
 export async function receiveBackAs(caller: CommandCaller, orderId: string, input: ReceiveInput, idempotencyKey?: string, floor?: { readonly deviceId: string; readonly operatorId: string }): Promise<ReceiveAnswer> {
-  if (input.lines.length === 0 && input.returns.length === 0) throw refuse([{ path: 'body/lines', message: 'Report the pieces back or the material returned.' }])
+  if (input.lines.length === 0 && input.returns.length === 0) throw refuse([{ path: 'body/lines', ...inWords('Report the pieces back or the material returned.', 'Scrivi i pezzi tornati o il materiale reso.') }])
   const { result } = await command(
     caller,
     { name: 'purchasing.subcontract.receive', idempotencyKey, input: { orderId, ...input }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: input.version } },
@@ -92,10 +92,10 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
       const { operations, facts } = await actFacts(tools.tx, order)
       const piecesBack = input.lines.length > 0
       const problems = receiveProblems(facts, piecesBack)
-      if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+      if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
       const receivedAt = input.receivedAt ? parseInstant(input.receivedAt)! : tools.now
-      if (receivedAt.getTime() > tools.now.getTime() + 10 * 60_000) throw refuse([{ path: 'body/receivedAt', message: 'The goods came back now or before, not later.' }])
-      if (order.issuedAt && receivedAt.getTime() < order.issuedAt.getTime()) throw refuse([{ path: 'body/receivedAt', message: 'The goods came back after the order was issued.' }])
+      if (receivedAt.getTime() > tools.now.getTime() + 10 * 60_000) throw refuse([{ path: 'body/receivedAt', ...inWords('The goods came back now or before, not later.', 'La merce è tornata adesso o prima, non dopo.') }])
+      if (order.issuedAt && receivedAt.getTime() < order.issuedAt.getTime()) throw refuse([{ path: 'body/receivedAt', ...inWords('The goods came back after the order was issued.', 'La merce è tornata dopo la partenza dell’ordine.') }])
 
       // What earlier receipts brought back per bundle and operation (a bundle never comes back more than its garments).
       const earlier = new Map<string, number>()
@@ -110,14 +110,14 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
       for (const [index, line] of input.lines.entries()) {
         const at = `body/lines/${index}`
         const operation = operations.find((row) => row.id === line.operationId)
-        if (!operation) throw refuse([{ path: `${at}/operationId`, message: 'Not an operation of this order.' }])
-        if (line.good + line.defective + line.scrapped < 1) throw refuse([{ path: `${at}/good`, message: 'Report at least one piece back (good, defective or scrapped).' }])
+        if (!operation) throw refuse([{ path: `${at}/operationId`, ...inWords('Not an operation of this order.', 'Questa operazione non è di questo ordine.') }])
+        if (line.good + line.defective + line.scrapped < 1) throw refuse([{ path: `${at}/good`, ...inWords('Report at least one piece back (good, defective or scrapped).', 'Scrivi almeno un pezzo tornato (buono, difettoso o scartato).') }])
         let bundle: { id: string; code: string; quantity: number } | null = null
         if (line.bundleId !== undefined) {
           const row = isUuid(line.bundleId) ? await tools.tx.bundle.findUnique({ where: { id: line.bundleId }, select: { id: true, code: true, workOrderId: true, workOrderSizeId: true, quantity: true } }) : null
-          if (!row || row.workOrderId !== order.workOrderId) throw refuse([{ path: `${at}/bundleId`, message: 'Not a bundle of the order’s work order.' }])
+          if (!row || row.workOrderId !== order.workOrderId) throw refuse([{ path: `${at}/bundleId`, ...inWords('Not a bundle of the order’s work order.', 'Questo fascio non è dell’ordine di lavoro di questo ordine.') }])
           const cells = sizesOf(operation.sizes)
-          if (cells.length > 0 && !cells.some((size) => size.workOrderSizeId === row.workOrderSizeId)) throw refuse([{ path: `${at}/bundleId`, message: `Bundle ${row.code} is of a size line ${operation.seq} does not send out.` }])
+          if (cells.length > 0 && !cells.some((size) => size.workOrderSizeId === row.workOrderSizeId)) throw refuse([{ path: `${at}/bundleId`, ...inWords(`Bundle ${row.code} is of a size line ${operation.seq} does not send out.`, `Il fascio ${row.code} è di una taglia che la riga ${operation.seq} non manda fuori.`) }])
           const key = `${row.id}|${operation.id}`
           const total = (earlier.get(key) ?? 0) + line.good + line.defective + line.scrapped
           // B-W2b-331 (SCM-145): once the order's bundles are on record, one it sent; at most the garments it carried out.
@@ -140,7 +140,7 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
         const back = perOperation.get(operation.id)
         if (!back) continue
         const problems = backProblems(operation, back)
-        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: `body/lines/${input.lines.findIndex((line) => line.operationId === operation.id)}/${problem.path}`, message: `Line ${operation.seq}: ${problem.message}` })))
+        if (problems.length > 0) throw refuse(problems.map((problem) => ({ path: `body/lines/${input.lines.findIndex((line) => line.operationId === operation.id)}/${problem.path}`, ...inWords(`Line ${operation.seq}: ${problem.message}`, `Riga ${operation.seq}: ${problem.words?.it ?? problem.message}`) })))
         operation.piecesBackGood += back.good
         operation.piecesBackDefective += back.defective
         operation.piecesScrapped += back.scrapped
@@ -157,9 +157,9 @@ export async function receiveBackAs(caller: CommandCaller, orderId: string, inpu
         const at = `body/returns/${index}`
         const goods = await kitGoods(tools.tx, order, line, at)
         const to = await readLocationRow(tools.tx, line.toLocationId)
-        if (!to || to.siteId !== order.siteId) throw refuse([{ path: `${at}/toLocationId`, message: 'Not a location of the order’s site.' }])
-        if (to.status !== 'ACTIVE') throw refuse([{ path: `${at}/toLocationId`, message: `Location ${to.code} is archived.` }])
-        if (to.kind === 'SUBCONTRACTOR') throw refuse([{ path: `${at}/toLocationId`, message: `Location ${to.code} is a workshop's: material comes back into one of our places.` }])
+        if (!to || to.siteId !== order.siteId) throw refuse([{ path: `${at}/toLocationId`, ...inWords('Not a location of the order’s site.', 'Questa ubicazione non è della sede dell’ordine.') }])
+        if (to.status !== 'ACTIVE') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is archived.`, `L’ubicazione ${to.code} è archiviata.`) }])
+        if (to.kind === 'SUBCONTRACTOR') throw refuse([{ path: `${at}/toLocationId`, ...inWords(`Location ${to.code} is a workshop's: material comes back into one of our places.`, `L’ubicazione ${to.code} è di un terzista: il materiale torna in una nostra.`) }])
         returns.push({ goods, to })
       }
       const drafts: MoveDraft[] = returns.map(({ goods, to }) => ({

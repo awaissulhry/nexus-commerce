@@ -1,3 +1,4 @@
+import type { Delivery } from './goods/typed'
 import { createElement } from 'react'
 import { defineDesignScreen } from '../../../lib/design/design-screen'
 import { asSeenBy, canAs, CONCERIA, COUNTS, inShell, INV_0350, INV_0398, INV_0412, INV_DE77, INV_LAB14, NOW, PREFIX, ROWS, SDI, TODAY, type Role } from './demo/fixtures'
@@ -71,6 +72,22 @@ const FILLED = {
   fileName: 'DE-2026-81.pdf',
 }
 
+const NO_DELIVERIES = { deliveries: [], prices: true } as const
+/** Made up: what came from this supplier and has no invoice yet. */
+export const DELIVERIES: readonly Delivery[] = [
+  {
+    receipt: { id: 'gr-7', number: 'SEED-GR-0007' }, cameOn: '2026-10-28', order: null, currency: 'EUR', waitsForPrice: true,
+    lines: [
+      { id: 'grl-1', orderLineId: null, priceLineId: 'grl-1', thing: { code: 'SEED-LEA-1', name: 'Nappa, made up', kind: 'LEATHER', colour: 'Black' }, quantity: '420.0000', uom: 'FT2', unitPrice: null },
+      { id: 'grl-2', orderLineId: null, priceLineId: 'grl-2', thing: { code: 'SEED-ZIP-1', name: 'Zip, made up', kind: 'TRIM', colour: null }, quantity: '50.0000', uom: 'PCS', unitPrice: null },
+    ],
+  },
+  {
+    receipt: { id: 'gr-5', number: 'SEED-GR-0005' }, cameOn: '2026-10-12', order: { id: 'po-3', number: 'SEED-PO-0003' }, currency: 'EUR', waitsForPrice: false,
+    lines: [{ id: 'grl-3', orderLineId: 'pol-3', priceLineId: null, thing: { code: 'SEED-LIN-1', name: 'Lining, made up', kind: 'FABRIC', colour: 'Grey' }, quantity: '40.0000', uom: 'M', unitPrice: '2.505000' }],
+  },
+]
+
 export const designScreen = defineDesignScreen<Case>({
   screen: 'SCR-153',
   title: 'Supplier invoices: from SDI or typed, matched to PO and receipt, approved, paid',
@@ -127,25 +144,30 @@ export const designScreen = defineDesignScreen<Case>({
     {
       id: 'foreign',
       label: 'Add foreign invoice — the dialog, empty (the suppliers listed)',
-      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: EMPTY_FOREIGN, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false } }),
+      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: EMPTY_FOREIGN, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false, ...NO_DELIVERIES } }),
     },
     {
       id: 'foreign-filled',
       label: 'Add foreign invoice — filled: a German supplier, VAT 0 N2.1, its PDF chosen',
-      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: FILLED, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false } }),
+      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: FILLED, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false, ...NO_DELIVERIES } }),
     },
     {
       id: 'foreign-italian',
       label: 'Add foreign invoice — an Italian supplier: held, it comes through SDI',
       model: base('finance', {
         address: { ...ADDRESS, adding: true },
-        foreign: { draft: { ...FILLED, partyId: CONCERIA_OPTION.id, country: 'IT' }, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false },
+        foreign: { draft: { ...FILLED, partyId: CONCERIA_OPTION.id, country: 'IT' }, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false, ...NO_DELIVERIES },
       }),
     },
     {
       id: 'foreign-refused',
       label: 'Add foreign invoice — refused by the API: already registered',
-      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: FILLED, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: [{ key: 'refusal.DUPLICATE' }], busy: false } }),
+      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: FILLED, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: [{ key: 'refusal.DUPLICATE' }], busy: false, ...NO_DELIVERIES } }),
+    },
+    {
+      id: 'foreign-goods',
+      label: 'Add foreign invoice — for goods that are here: one delivery ticked, its price goes on them; another one with its order',
+      model: base('finance', { address: { ...ADDRESS, adding: true }, foreign: { draft: { ...FILLED, goods: { on: ['gr-7'], amounts: { 'grl-1': '1764,00', 'grl-2': '96,50' } } }, suppliers: [CONCERIA_OPTION, LEDER_OPTION], problems: null, busy: false, deliveries: DELIVERIES, prices: true } }),
     },
     { id: 'updates', label: 'Live · 2 supplier-invoice events since the read', model: base('finance', { updates: 2 }) },
     { id: 'keys', label: 'Keys in the footer info icon', model: base('finance', { keysOpen: true, focusRow: 0 }) },

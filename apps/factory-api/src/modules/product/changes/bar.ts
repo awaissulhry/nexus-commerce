@@ -1,12 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
-import { businessDate, BUSINESS_TIME_ZONE } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCT_CHANGES_VIEW } from '@nexus/factory-domain/product/changes/permissions'
 import { CHANGE_FILTERS, orderStatusesOf, RELEASED_FILTERS, requestStatusesOf } from '@nexus/factory-domain/views/filters/lists/products'
 import type { Ask, DayAsk } from '@nexus/factory-domain/views/filters/spec'
-import { serverClock } from '../../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { orderWall, requestWall } from './store'
+import { type GroupToday, onItsClock, onTheirClock } from '../../../core/today'
 
 /**
  * N33 — the filter bar of Changes & versions. The page shows change requests, change orders and the SMV changes waiting as one
@@ -15,7 +15,6 @@ import { orderWall, requestWall } from './store'
  */
 
 export const NO_ROW = { id: { in: [] as string[] } }
-const today = () => businessDate(serverClock.now())
 
 /** What the term asks; `state: false`: without its status (what a tile counts: the tile says the status itself). */
 export function changeAsks(actor: Actor, term: string | undefined, state = true): ReadonlyMap<string, Ask> {
@@ -35,41 +34,48 @@ interface CreatedOn {
   readonly createdAt?: { gte?: Date; lte?: Date; lt?: Date }
   readonly id?: { in: string[] }
 }
-const raised = (ask: DayAsk) => dayWhere<CreatedOn>(ask, { today: today(), column: (value) => (value ? { createdAt: value } : NO_ROW), zone: BUSINESS_TIME_ZONE })
+const raised = (ask: DayAsk, today: BusinessDate, zone: string) => dayWhere<CreatedOn>(ask, { today, column: (value) => (value ? { createdAt: value } : NO_ROW), zone })
 
-export const requestBar = (asks: ReadonlyMap<string, Ask>): Prisma.ChangeRequestWhereInput =>
+export const requestBar = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.ChangeRequestWhereInput =>
   filterWhere<typeof CHANGE_FILTERS, Prisma.ChangeRequestWhereInput>(CHANGE_FILTERS, asks, {
     kind: ({ values }) => (values.includes('request') ? {} : NO_ROW),
     status: ({ values }) => ({ status: { in: requestStatusesOf(values) } }),
     product: ({ values }) => ({ styleId: { in: [...values] } }),
-    raised,
+    raised: (ask) => onItsClock<Prisma.ChangeRequestWhereInput>(today, (day, zone) => raised(ask, day, zone)),
     customer: ({ values }) => ({ OR: [{ partyId: { in: [...values] } }, { style: { is: { brandPartyId: { in: [...values] } } } }] }),
   })
 
-export const orderBar = (asks: ReadonlyMap<string, Ask>): Prisma.ChangeOrderWhereInput =>
+export const orderBar = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.ChangeOrderWhereInput =>
   filterWhere<typeof CHANGE_FILTERS, Prisma.ChangeOrderWhereInput>(CHANGE_FILTERS, asks, {
     kind: ({ values }) => (values.includes('order') ? {} : NO_ROW),
     status: ({ values }) => ({ status: { in: orderStatusesOf(values) } }),
     product: ({ values }) => ({ styleId: { in: [...values] } }),
-    raised,
+    raised: (ask) => onItsClock<Prisma.ChangeOrderWhereInput>(today, (day, zone) => raised(ask, day, zone)),
     customer: ({ values }) => ({ style: { is: { brandPartyId: { in: [...values] } } } }),
   })
 
 /** An SMV change waits for approval, and is of an operation: no product and no customer is its. */
-export const smvBar = (asks: ReadonlyMap<string, Ask>): Prisma.OperationTimeVersionWhereInput =>
+export const smvBar = (asks: ReadonlyMap<string, Ask>, today: GroupToday): Prisma.OperationTimeVersionWhereInput =>
   filterWhere<typeof CHANGE_FILTERS, Prisma.OperationTimeVersionWhereInput>(CHANGE_FILTERS, asks, {
     kind: ({ values }) => (values.includes('smv') ? {} : NO_ROW),
     status: ({ values }) => (values.includes('WAITING') ? {} : NO_ROW),
     product: () => NO_ROW,
-    raised,
+    raised: (ask) =>
+      onTheirClock<Prisma.OperationTimeVersionWhereInput>(today, (ids) => ({ operation: { companyId: { in: ids } } }), (day, zone) => raised(ask, day, zone), { operation: { companyId: null } }),
     customer: () => NO_ROW,
   })
 
-export const releasedBar = (actor: Actor, term: string | undefined): Prisma.StyleRevisionWhereInput =>
+export const releasedBar = (actor: Actor, term: string | undefined, today: GroupToday): Prisma.StyleRevisionWhereInput =>
   filterWhere<typeof RELEASED_FILTERS, Prisma.StyleRevisionWhereInput>(RELEASED_FILTERS, asksOf(actor, RELEASED_FILTERS, term), {
     product: ({ values }) => ({ styleId: { in: [...values] } }),
     customer: ({ values }) => ({ style: { brandPartyId: { in: [...values] } } }),
-    released: (ask) => dayWhere<Prisma.StyleRevisionWhereInput>(ask, { today: today(), column: (value) => (value ? { releasedAt: value } : NO_ROW), zone: BUSINESS_TIME_ZONE }),
+    released: (ask) =>
+      onTheirClock<Prisma.StyleRevisionWhereInput>(
+        today,
+        (ids) => ({ style: { companyId: { in: ids } } }),
+        (day, zone) => dayWhere<Prisma.StyleRevisionWhereInput>(ask, { today: day, column: (value) => (value ? { releasedAt: value } : NO_ROW), zone }),
+        { style: { companyId: null } },
+      ),
   })
 
 // ---- whose rows the choices are --------------------------------------------------------------------------------------------

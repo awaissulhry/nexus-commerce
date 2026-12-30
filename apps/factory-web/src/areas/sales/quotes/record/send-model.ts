@@ -3,6 +3,7 @@ import type { Translate } from '../../../../lib/i18n/messages'
 import type { SendCheckItem } from '../../../_shared/document-send/model'
 import type { SendCheck } from '../api'
 import { pricedSendHeld, type Grains, type QuoteTab } from '../model' // F-CP-146: the priced PDF and the price grain
+import type { MissingAt } from './missing/model'
 // B-W2b-368 (XF1:04): the MTM_* line checks in words of their unit, fixed in the rider profile.
 import { isMtmCode, mtmFixItem, type FixUnit } from '../../../_shared/document-send/fix-tab/mtm/model'
 
@@ -68,6 +69,25 @@ export const PASSING_CHECKS: ReadonlyArray<{ id: string; codes: readonly string[
   { id: 'letterhead', codes: ['COMPANY_LEGAL'] },
 ]
 
+/** The ways on that are no tab of the quote: what the customer does not have yet is added here (`add`), the company's own data on its page. */
+export interface SendWays {
+  /** Opens the window that adds it; null: it is chosen on the quote (they have one), or the person may not write the customer's record. */
+  readonly add: (at: MissingAt) => (() => void) | null
+  readonly companyHref: string | null
+  readonly customerHref: string | null
+}
+const ADDED: Readonly<Record<string, MissingAt>> = { NO_BILL_TO: 'bill', NO_SHIP_TO: 'ship', NO_CONTACT_EMAIL: 'contact' }
+
+function fixOf(code: string, t: Translate, tabHref: (tab: QuoteTab) => string, ways: SendWays | undefined): SendCheckItem['fix'] {
+  const at = ADDED[code]
+  const add = at ? ways?.add(at) : null
+  if (at && add) return { label: t(at === 'contact' ? 'missing.email' : 'missing.address'), onFix: add }
+  if (code === 'COMPANY_LEGAL' && ways?.companyHref) return { label: t('check.fix'), href: ways.companyHref }
+  if (code === 'SDI_IDENTITY' && ways?.customerHref) return { label: t('check.fix'), href: ways.customerHref }
+  const tab = FIX_TAB[code]
+  return tab ? { label: t('check.fix'), href: tabHref(tab) } : null
+}
+
 /** B-W2b-368: what the MTM fix reads — the quote's units (null: not read), its catalogue's words, the office prefix, the right to see measurements. */
 export interface MtmFix {
   readonly units: readonly FixUnit[] | null
@@ -78,21 +98,24 @@ export interface MtmFix {
 
 // F-CP-146 (money wall D1-c): + the person's grains — without the price grain the first check blocks: the quote's PDF shows prices,
 // it is sent by someone who sees prices (the shared dialog then holds Send with these words).
-export function sendItems(check: Pick<SendCheck, 'checks'>, t: Translate, tabHref: (tab: QuoteTab) => string, mtm?: MtmFix, grains?: Pick<Grains, 'price'>): SendCheckItem[] {
+export function sendItems(check: Pick<SendCheck, 'checks'>, t: Translate, tabHref: (tab: QuoteTab) => string, mtm?: MtmFix, grains?: Pick<Grains, 'price'>, ways?: SendWays): SendCheckItem[] {
   const priced = pricedSendHeld(grains)
   const wall: SendCheckItem[] = priced ? [{ id: 'priced-pdf', state: 'blocks', label: t(priced.key), fix: null }] : []
   const failing: SendCheckItem[] = check.checks.map((item, index) => {
     if (mtm && isMtmCode(item.code)) return mtmFixItem(item, index, mtm.units, mtm.t, mtm.prefix, mtm.mayOpen) // B-W2b-368
-    const tab = FIX_TAB[item.code]
     return {
       id: `${item.code}-${index}`,
       // owr-s4-ov4a (BLOCKS A21, A41): a stop this person passes with a reason does not hold Send — the send asks why (409 → the window).
       state: item.severity === 'BLOCKS' && item.overridable !== true ? 'blocks' : 'warning',
       label: t(`check.${item.code}`, { size: item.size ?? '', ...(item.code.endsWith('_ACCOUNT') ? { account: accountSaid(item.message) } : {}) }),
-      fix: tab ? { label: t('check.fix'), href: tabHref(tab) } : null,
+      fix: fixOf(item.code, t, tabHref, ways),
     }
   })
   const codes = new Set(check.checks.map((item) => item.code))
   const passing: SendCheckItem[] = PASSING_CHECKS.filter((entry) => !entry.codes.some((code) => codes.has(code))).map((entry) => ({ id: `pass-${entry.id}`, state: 'passes', label: t(`check.pass.${entry.id}`) }))
   return [...wall, ...failing, ...passing]
 }
+
+/** Why the PDF cannot be made yet: what the quote lacks, else what the company's own letterhead lacks. */
+export const pdfNeedsKey = (paths: readonly string[]): 'docs.problem.needs' | 'docs.problem.company' =>
+  paths.length > 0 && paths.every((path) => path.startsWith('company')) ? 'docs.problem.company' : 'docs.problem.needs'

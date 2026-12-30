@@ -166,7 +166,7 @@ export async function revisionsOf(client: Client, styleId: string): Promise<Sour
 
 export function chosenRevision(revisions: readonly SourceRevision[], fromRevisionId: string | undefined): SourceRevision | null {
   const revision = sourceRevisionOf(revisions, fromRevisionId)
-  if (fromRevisionId !== undefined && revision === null) throw new NotFoundError('Version not found.')
+  if (fromRevisionId !== undefined && revision === null) throw new NotFoundError('Version not found.', 'La versione non si trova.')
   return revision
 }
 
@@ -200,7 +200,7 @@ export async function duplicateStyle(caller: CommandCaller, styleId: string, bod
   const parts = [...new Set(body.parts)] as CopyablePart[]
   for (const part of parts) {
     const permission = PART_PERMISSION[part]
-    if (permission !== undefined && !mayWrite(actor, permission, seen.companyId)) throw new ForbiddenError(`Copying ${PART_NAME[part]} needs the right to edit ${PART_NAME[part]}${seen.companyId === null ? ' over every company' : ''}.`)
+    if (permission !== undefined && !mayWrite(actor, permission, seen.companyId)) throw new ForbiddenError(`Copying ${PART_NAME[part]} needs the right to edit ${PART_NAME[part]}${seen.companyId === null ? ' over every company' : ''}.`, `Per copiare questa parte ti serve il permesso di cambiarla${seen.companyId === null ? ' per tutte le società' : ''}.`)
   }
   const companyId = seen.companyId
 
@@ -232,13 +232,15 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
     readonly kind?: { readonly id: string; readonly name: string; readonly productType: ProductType } | undefined
     /** false: the source's colours stay behind, and with them the materials of one colour only. */
     readonly colours?: boolean
+    /** For the customer whose order or quote asks for it: any customer then, also a plain one. */
+    readonly ownCustomer?: boolean
   } = {}) {
   const actor = actorOf(context)
   const parts = [...new Set(body.parts)] as CopyablePart[]
   const { tx, now } = tools
   await lockStyle(tx, styleId)
   const source = await findStyleRow(tx, styleId)
-  if (!source) throw new NotFoundError('Style not found.')
+  if (!source) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const revision = chosenRevision(await revisionsOf(tx, styleId), body.fromRevisionId)
   const companyId = source.companyId
   const offers = await partOffers(tx, actor, source, revision, options.asDraft ?? false)
@@ -246,7 +248,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
     const offer = offers.find((entry) => entry.part === part)
     return offer && !offer.available ? [{ path: `body/parts/${index}`, message: offer.reason ?? `${PART_NAME[part]} cannot be copied.` }] : []
   })
-  if (refused.length > 0) throw new DomainError('invalid_state', `${refused.length} part(s) cannot be copied from ${source.code}.`, refused)
+  if (refused.length > 0) throw new DomainError('invalid_state', `${refused.length} part(s) cannot be copied from ${source.code}.`, refused, { en: `${refused.length} part(s) cannot be copied from ${source.code}.`, it: `${refused.length} parti non si possono copiare da ${source.code}.` })
   if (await codeTaken(tx, body.code)) throw codeConflict(body.code)
 
   const scale = await scaleProblems(tx, source.sizeScaleId, companyId, true)
@@ -269,7 +271,7 @@ export async function duplicateInCommand(tools: CommandTools, context: ReturnTyp
   const sameCustomer = style.brandPartyId !== null && style.brandPartyId === source.brandPartyId
   // The source is one customer's own, and the copy is not for that customer.
   const fromOther = source.brandPartyId !== null && !sameCustomer
-  const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
+  const problems: Issue[] = [...(reach.length > 0 ? reach : await brandProblems(tx, style.brandPartyId, companyId, { ownCustomer: sameCustomer || options.ownCustomer === true })), ...(await templateProblems(tx, style.measurementTemplateId, style, companyId))]
   if (problems.length > 0) throw invalid(problems)
 
   // B-W2b-221 (PRD-008): the copy keeps its source's product type while that type is active (an archived one is not newly given).

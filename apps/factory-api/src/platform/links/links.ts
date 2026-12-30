@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -112,7 +112,7 @@ export function linkViewOf(row: ServedLinkRow, now: Date): LinkView {
 
 export const loadLink = async (client: CommandTx | FactoryClient, id: string): Promise<ServedLinkRow> => {
   const row = await client.oneOffLink.findUnique({ where: { id }, select: SELECT })
-  if (!row || !served(row)) throw new NotFoundError('Link not found.')
+  if (!row || !served(row)) throw new NotFoundError('Link not found.', 'Il link non si trova.')
   return row
 }
 
@@ -135,11 +135,11 @@ export async function createLink(request: FastifyRequest, body: CreateLinkInput,
   const rule = PURPOSE_RULES[body.purpose]
   if (!rule.recordTypes.includes(body.recordType)) {
     throw new ValidationError('This purpose does not open that kind of record.', [
-      { path: 'recordType', message: `A ${body.purpose} link opens a ${rule.recordTypes.join(' or ')}.` },
-    ])
+      { path: 'recordType', ...inWords(`A ${body.purpose} link opens a ${rule.recordTypes.join(' or ')}.`, 'Questo tipo di link non apre questa pagina.') },
+    ], 'Questo tipo di link non apre questa pagina.')
   }
   const source = linkRecordSource(body.recordType)
-  if (!source) throw new InvalidStateError(`Links to a ${body.recordType} cannot be made yet: its module does not offer them.`)
+  if (!source) throw new InvalidStateError(`Links to a ${body.recordType} cannot be made yet: its module does not offer them.`, 'Per questa pagina i link non si possono ancora fare.')
   const email = body.email === undefined ? undefined : body.email === null ? null : emailOrThrow(body.email)
 
   const linkId = newId()
@@ -148,7 +148,7 @@ export async function createLink(request: FastifyRequest, body: CreateLinkInput,
 
   const { result, replayed } = await linkCommand(request, { name: 'links.create', idempotencyKey, input: body }, async ({ tx, now, audit }) => {
     const record = await source.read(tx, body.recordId)
-    if (!record) throw new NotFoundError(`${body.recordType} not found.`)
+    if (!record) throw new NotFoundError(`${body.recordType} not found.`, 'Non si trova.')
     if (!can(actorOf(context), LINKS_MANAGE, { companyId: record.companyId, partyId: record.partyId })) throw new ForbiddenError()
     // B-W2b-163: pay figures never go by link (Owner, 11-02), whatever the purpose.
     await assertNoPayByLink(tx, { recordType: body.recordType, recordId: body.recordId })
@@ -221,16 +221,16 @@ export async function revokeLink(
 ): Promise<LinkView> {
   const context = requireContext(request) as OfficeContext
   const found = await request.withClient((client) => client.oneOffLink.findUnique({ where: { id: linkId }, select: { companyId: true, partyId: true, revokedAt: true } }))
-  if (!found) throw new NotFoundError('Link not found.')
+  if (!found) throw new NotFoundError('Link not found.', 'Il link non si trova.')
   if (!can(actorOf(context), LINKS_MANAGE, { companyId: found.companyId, partyId: found.partyId })) throw new ForbiddenError()
-  if (found.revokedAt !== null) throw new InvalidStateError('This link is already revoked.')
+  if (found.revokedAt !== null) throw new InvalidStateError('This link is already revoked.', 'Questo link è già stato fermato.')
 
   const { result } = await linkCommand(
     request,
     { name: 'links.revoke', idempotencyKey, input: { linkId, reason: body.reason ?? null }, record: { type: 'OneOffLink', id: linkId, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } },
     async ({ tx, now, audit }) => {
       const { count } = await tx.oneOffLink.updateMany({ where: { id: linkId, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId } })
-      if (count !== 1) throw new InvalidStateError('This link is already revoked.')
+      if (count !== 1) throw new InvalidStateError('This link is already revoked.', 'Questo link è già stato fermato.')
       audit({ recordType: 'OneOffLink', recordId: linkId, companyId: found.companyId, after: { revokedAt: toUtcIso(now) }, ...(body.reason ? { reason: body.reason } : {}) })
       return linkViewOf(await loadLink(tx, linkId), now)
     },

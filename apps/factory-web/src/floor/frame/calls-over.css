@@ -232,6 +232,48 @@
   box-shadow: var(--nds-focus-ring);
   color: var(--nds-text);
 }
+/* A window that asks for a PIN on a tablet: the keys stand beside what they sign, so that all four rows are there without scrolling (one under the
+   other they are higher than a tablet that lies down). What it says stands in the first column; the rest of the height goes under it. */
+@media (min-width: 700px) and (max-height: 1100px) {
+  .fw-floor-dialog-body:has(> .nds-floor-pin):not(.fw-scans-override-sign, .fw-cut-anyway-sign) {
+    display: grid;
+    grid-template: repeat(11, auto) 1fr / minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: var(--nds-space-24);
+    row-gap: 0;
+    align-items: start;
+  }
+  .fw-floor-dialog-body:has(> .nds-floor-pin):not(.fw-scans-override-sign, .fw-cut-anyway-sign) > :not(.nds-floor-pin) {
+    grid-column: 1;
+    margin-block-end: var(--nds-density-gap);
+  }
+  .fw-floor-dialog-body:not(.fw-scans-override-sign, .fw-cut-anyway-sign) > .nds-floor-pin {
+    grid-area: 1 / 2 / -1 / 3;
+  }
+  .fw-floor-dialog .nds-floor-pin {
+    gap: var(--nds-space-12);
+  }
+  .fw-floor-dialog .nds-floor-pin-dots {
+    padding: 0;
+  }
+  .fw-floor-dialog .nds-floor-pin-keys {
+    gap: var(--nds-space-16);
+  }
+  /* The frame of the keys never touches the dots or the line about a wrong PIN over it (as on the sign-in page). */
+  html[data-density='floor'] .fw-floor-dialog .nds-floor-pin-keys:focus-visible {
+    outline-offset: var(--nds-space-4);
+  }
+  /* "Large words" draws the window a fifth larger: 60 is 72 on the glass. */
+  [data-floor-large] .fw-floor-dialog .nds-floor-pin-keys {
+    grid-auto-rows: calc(var(--nds-density-target-min) * 1.25);
+    gap: var(--nds-space-12);
+  }
+  [data-floor-large] .fw-floor-dialog .nds-floor-pin-key {
+    height: 100%;
+    min-height: 0;
+    aspect-ratio: auto;
+    line-height: 1;
+  }
+}
 /* A window that asks for a PIN on a low phone: its keys are lower, so that all four rows stand under the line of the calls (as on the sign-in page). */
 @media (max-height: 660px) {
   .fw-floor-dialog .nds-floor-pin {
@@ -243,6 +285,9 @@
   .fw-floor-dialog .nds-floor-pin-keys {
     grid-template-rows: repeat(4, calc(var(--nds-density-target-min) * 1.2));
     row-gap: var(--nds-space-8);
+  }
+  html[data-density='floor'] .fw-floor-dialog .nds-floor-pin-keys:focus-visible {
+    outline-offset: var(--nds-space-4);
   }
   .fw-floor-dialog .nds-floor-pin-key {
     height: 100%;

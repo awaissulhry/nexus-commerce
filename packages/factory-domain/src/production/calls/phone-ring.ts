@@ -268,7 +268,7 @@ const WORDS: Readonly<Record<ReaderLocale, Words>> = Object.freeze({
   },
   it: {
     hurt: 'Qualcuno si è fatto male',
-    kinds: { MACHINE: 'Una macchina ha bisogno di te', MATERIAL: 'Manca del materiale', QUALITY: 'Una domanda sulla qualità', SUPERVISOR: 'Serve un caposquadra', MAINTENANCE: 'Serve una riparazione', OTHER: 'Qualcuno ha bisogno di aiuto' },
+    kinds: { MACHINE: 'Una macchina ha bisogno di te', MATERIAL: 'Manca del materiale', QUALITY: 'Una domanda sulla qualità', SUPERVISOR: 'Serve un capo squadra', MAINTENANCE: 'Serve una riparazione', OTHER: 'Qualcuno ha bisogno di aiuto' },
     question: 'Una domanda ti aspetta',
     nobodyCame: 'Non è ancora venuto nessuno',
     nobodyThere: 'Non c’è ancora nessuno',

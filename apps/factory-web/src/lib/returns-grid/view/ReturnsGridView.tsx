@@ -10,7 +10,6 @@ import {
   GridSearchSlot,
   GridSheet,
   GridToolbar,
-  LoadedRowsSelectionHeader,
   SHEET_GRID_OPTIONS,
   gridGeometry,
   groupToneClasses,
@@ -22,6 +21,7 @@ import {
   type GridReadyEvent,
   type IRowNode,
 } from '@nexus/ui/grid'
+import { LoadedRowsSelectionHeader } from '../../i18n/grid-parts'
 import { FitGrid } from '../../grid-fit/FitGrid'
 import { ListKeysInfo } from '../../../list-frame/ListKeysInfo'
 import type { ListKey } from '../../../list-frame/model'
@@ -34,6 +34,7 @@ import type { Locale } from '../../i18n/locales'
 import type { Translate } from '../../i18n/messages'
 import { Note } from '../../note/Note'
 import { useRoomWidth } from '../../order-cells/use-room-width'
+import { useCardsUntilTable } from '#table-or-cards'
 import { flashRows } from '../../typed-cell/flash-rows'
 import { useRowLeaves } from '../../typed-cell/use-row-leaves'
 import { begunCells } from '../../typed-cell/model'
@@ -69,7 +70,7 @@ import { useReturnsWords } from '../words'
 import { AmountsWindow, WordsWindow, whyHeld } from './AmountsWindow'
 import { PhotosWindow } from './PhotosWindow'
 import { EditRowWindow, ReturnsCards, reasonOptionsOf } from './ReturnsCards'
-import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, cellSays, draftOf, draftWords, reasonSays, editKindOf, headWords, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
+import { CaseCell, NOTE_MAX, ValueCell, actColumnOf, caseNameOf, cellSaysOf, cellTipOf, columnChangesOf, columnChoicesOf, cellSays, draftSeen, draftWords, reasonSays, editKindOf, headWords, lineWords, mayType, preferencesOf, takeWords, typedOf, wishWordsOf, type OpenPhotos, type CellContext, type RowHands, type Typed } from './ReturnsGridCells'
 import '../returns-grid.css'
 
 /**
@@ -215,10 +216,13 @@ function Sheet(props: ReturnsGridViewProps) {
   const { door, read, tab, q } = props
   const { t, locale } = useReturnsWords()
   const { toast } = useToast()
-  const { ref, value: room } = useRoomWidth(door === 'portal' ? portalRoomOf : roomOf, 'wide')
+  const { ref, value: measured } = useRoomWidth(door === 'portal' ? portalRoomOf : roomOf, 'wide')
+  const room: Room = useCardsUntilTable(measured === 'cards') ? 'cards' : measured
   const propsRef = useRef(props)
   propsRef.current = props
   const apiRef = useRef<GridApi<SheetRow> | null>(null)
+  // The table comes a moment after its page (lib/table): what was asked of it meanwhile is done when it is here.
+  const [gridHere, setGridHere] = useState(false)
   /** What a person typed and the sheet or the server refused, by cell: the editor opens on it again until it is saved or Esc lets it go (a
    *  refusal often reads the sheet again, so a new read never throws it away). */
   const typedRef = useRef(new Map<string, string>())
@@ -236,6 +240,8 @@ function Sheet(props: ReturnsGridViewProps) {
   const seesPrices = read?.seesPrices ?? false
   const hidden = props.hidden ?? NO_COLUMNS
   const rows = useMemo(() => rowsOf(cases, shut), [cases, shut])
+  // Who types nothing here (a customer's Finance) is not told that the sheet saves by itself.
+  const types = useMemo(() => cases.some((item) => item.lines.some((line) => line.may.change === null || line.may.amount === null)), [cases])
   const picked = useMemo(() => {
     const keys = new Set(ticked)
     return cases.filter((item) => keys.has(item.key))
@@ -512,7 +518,7 @@ function Sheet(props: ReturnsGridViewProps) {
       if (kind === null) return ''
       const typed = typedRef.current.get(`${row.key}|${id}`)
       if (typed !== undefined) return typed
-      return draftOf(kind, row.line, door)
+      return draftSeen(kind, row.line, door, locale)
     }
     const bands = bandsOf(door, seesPrices).map(
       (band): ColGroupDef<SheetRow> => ({
@@ -584,7 +590,7 @@ function Sheet(props: ReturnsGridViewProps) {
     api.forEachNode((node) => {
       if (node.data?.kind === 'P' && Boolean(node.isSelected()) !== keys.has(node.data.key)) node.setSelected(keys.has(node.data.key))
     })
-  }, [wanted])
+  }, [wanted, gridHere])
 
   // ---- a row another person changed flashes once (reduced motion: no flash, prices-sheet.css) --------------------------------------------
   const flashRef = useRef<ReadonlySet<string>>(new Set())
@@ -601,6 +607,7 @@ function Sheet(props: ReturnsGridViewProps) {
   const rowHeight = useCallback((params: { node: { rowPinned?: string | null } }) => (params.node.rowPinned ? TOTALS_PX : ROW_PX), [])
   const onGridReady = useCallback((event: GridReadyEvent<SheetRow>) => {
     apiRef.current = event.api
+    setGridHere(true)
   }, [])
 
   // ---- the parts around the sheet ----------------------------------------------------------------------------------------------------------
@@ -690,7 +697,7 @@ function Sheet(props: ReturnsGridViewProps) {
             count={counts}
             right={
               <>
-                <SaveWords save={save} t={t} />
+                {door === 'office' || types ? <SaveWords save={save} t={t} /> : null}
                 {props.onCustomise ? (
                   <Button size="sm" onClick={() => setWin({ kind: 'customise' })}>
                     {t('toolbar.customise')}

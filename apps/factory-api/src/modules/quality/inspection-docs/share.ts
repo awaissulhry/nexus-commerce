@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { QUALITY_INSPECTIONS_VIEW } from '@nexus/factory-domain/quality/final/permissions'
@@ -22,7 +22,7 @@ import { namesOf } from '../amendments/records'
 import { mayOn as inspectionMay } from '../final/access'
 import { inspectionFor } from '../final/inspections'
 import type { Reader } from '../final/store'
-import { certificateFacts, certificateRecordOf, CERTIFICATE_KIND } from './certificate'
+import { certificateFacts, certificateRecordOf, CERTIFICATE_KIND, liveDdtOf } from './certificate'
 import { REPORT_KIND, reportRecordOf, sharedProductionProblem, signedInspection, workOrderPartiesOf } from './report'
 import { readVersions, versionView, type DocumentKind, type DocumentRecord } from './versions'
 
@@ -61,6 +61,8 @@ class NothingToShare extends Error {}
 /** A step the record's state does not take now: 409 with `held/<CODE>` and the words. */
 const held = (code: string, message: string) => new DomainError('invalid_state', message, [{ path: `held/${code}`, message }])
 
+const COPY_WORDS = { REPORT: { it: 'rapporto di ispezione', en: 'inspection report' }, CERTIFICATE: { it: 'certificato di conformità', en: 'certificate of conformity' } } as const
+
 interface ShareRequest {
   readonly files: FilesRuntime
   readonly email: EmailRuntime
@@ -68,6 +70,8 @@ interface ShareRequest {
   readonly record: DocumentRecord
   readonly kind: DocumentKind
   readonly shipment: ShipmentHeader
+  /** The number the customer knows the paper by: the inspection's, the delivery note's; null: none. */
+  readonly known: string | null
   readonly body: ShareBody
   readonly idempotencyKey: string | undefined
   readonly event: (tools: CommandTools, shared: { readonly fileId: string; readonly version: number; readonly withdrawn: number }) => void
@@ -87,17 +91,21 @@ async function copiesOf(db: Reader, shipmentIds: readonly string[], versions: re
   return copies.map((copy) => ({ ...copy, documentVersion: versionOfSha.get(copy.sha256)!, live: copy.visibility.includes('LINK') }))
 }
 
+const NOT_NOW_IT = 'A questa spedizione ora non si aggiungono documenti: è annullata, o non c’è più.'
+
 async function shareVersion(input: ShareRequest) {
   const { files, email, request, record, kind, shipment, body } = input
   const context = officeContextOf(request)
   const problem = attachStateProblem(shipment.status as never)
-  if (problem) throw new InvalidStateError(problem)
-  if (body.send && !shipmentMay(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError("Mailing the shipment's documents link needs the right to work on shipments over the shipment.")
+  if (problem) throw new InvalidStateError(problem, NOT_NOW_IT)
+  if (body.send && !shipmentMay(context, SHIPPING_MANAGE, shipment)) throw new ForbiddenError("Mailing the shipment's documents link needs the right to work on shipments over the shipment.", 'Per mandare il link dei documenti della spedizione serve il permesso di lavorare alla spedizione.')
   const versions = await request.withClient((db) => readVersions(db, record, kind))
   const chosen = body.version === undefined ? versions[0] : versions.find((version) => version.version === body.version)
   if (!chosen) throw body.version === undefined ? held('NO_VERSION', 'No version is kept yet: keep one first, then share it.') : held('NO_SUCH_VERSION', `Version ${body.version} is not kept.`)
   const before = await request.withClient((db) => copiesOf(db, [shipment.id], versions))
-  const copyName = `${chosen.number ?? record.number} ${kind === REPORT_KIND ? 'inspection report' : 'certificate of conformity'} v${chosen.version} (${chosen.language}).pdf`.replace(/[\\/]/g, '-')
+  // The customer reads this name: the paper in its own language and a number they know, never the office's of the shipment or the work order.
+  const kindWords = COPY_WORDS[kind === REPORT_KIND ? 'REPORT' : 'CERTIFICATE'][chosen.language === 'it' ? 'it' : 'en']
+  const copyName = `${[input.known, kindWords].filter(Boolean).join(' ')} v${chosen.version} (${chosen.language}).pdf`.replace(/[\\/]/g, '-')
   const prepared = before.some((copy) => copy.live && copy.documentVersion === chosen.version)
     ? null
     : await prepareFileCopy(files, request, chosen.fileId, { companyId: shipment.companyId, recordType: 'Shipment', recordId: shipment.id, kind: 'DOCUMENT', originalName: copyName, visibility: ['PARTNER', 'LINK'], partyId: shipment.partyId })
@@ -110,7 +118,7 @@ async function shareVersion(input: ShareRequest) {
         await lockShipmentDocuments(tx, tenantOf(tools.context), shipment.id)
         const current = await readShipment(tx, shipment.id)
         const stateProblem = current ? attachStateProblem(current.status as never) : 'The shipment is gone.'
-        if (stateProblem) throw new InvalidStateError(stateProblem)
+        if (stateProblem) throw new InvalidStateError(stateProblem, NOT_NOW_IT)
         const copies = await copiesOf(tx, [shipment.id], versions)
         const live = copies.find((copy) => copy.live && copy.documentVersion === chosen.version)
         let fileId = live?.id ?? null
@@ -119,7 +127,7 @@ async function shareVersion(input: ShareRequest) {
           fileId = (await recordGeneratedFile(tools, prepared, { action: 'quality.shareDocument', details: { documentType: kind, number: record.number, version: chosen.version, shipmentId: shipment.id, sourceFileId: chosen.fileId } })).id
           copied = true
         }
-        if (!fileId) throw new InvalidStateError('The copy for the link was not prepared: share it again.')
+        if (!fileId) throw new InvalidStateError('The copy for the link was not prepared: share it again.', 'La copia per il link non è pronta: condividila di nuovo.')
         const older = copies.filter((copy) => copy.live && copy.documentVersion !== chosen.version)
         for (const copy of older) {
           await tx.storedFile.update({ where: { id: copy.id }, data: { visibility: ['OFFICE'], partyId: null, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -164,6 +172,7 @@ export async function shareReport(files: FilesRuntime, email: EmailRuntime, requ
     record,
     kind: REPORT_KIND,
     shipment,
+    known: inspection.number,
     body,
     idempotencyKey,
     event: (tools, shared) => tools.emit({ type: 'inspection_report.shared', subject: inspection.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { inspectionId: inspection.id, number: record.number, shipmentId: shipment.id, ...shared } }),
@@ -177,6 +186,7 @@ export async function shareCertificate(files: FilesRuntime, email: EmailRuntime,
   const facts = await request.withClient((db) => certificateFacts(db, shipment))
   const blocking = facts.problems.filter((message) => !message.startsWith('The shipment is'))
   if (blocking.length > 0) throw held('NOT_CERTIFIABLE', blocking[0]!)
+  const ddt = await request.withClient((db) => liveDdtOf(db, shipment.id))
   const record = certificateRecordOf(shipment)
   return shareVersion({
     files,
@@ -185,6 +195,7 @@ export async function shareCertificate(files: FilesRuntime, email: EmailRuntime,
     record,
     kind: CERTIFICATE_KIND,
     shipment,
+    known: ddt?.number ?? null,
     body: { ...body, shipmentId },
     idempotencyKey,
     event: (tools, shared) => tools.emit({ type: 'conformity_certificate.shared', subject: shipment.id, companyId: shipment.companyId, siteId: shipment.siteId, payload: { number: record.number, shipmentId: shipment.id, ...shared } }),
@@ -218,7 +229,7 @@ export async function reportsOf(caller: CommandCaller, inspectionId: string) {
     const parties = new Map((shipments.length === 0 ? [] : await db.party.findMany({ where: { id: { in: shipments.map((shipment) => shipment.partyId) } }, select: { id: true, legalName: true } })).map((party) => [party.id, party.legalName]))
     const numbers = new Map(shipments.map((shipment) => [shipment.id, shipment.number]))
     const copies = await copiesOf(db, shipments.map((shipment) => shipment.id), versions)
-    const holds: Issue[] = [...(signed ? [] : [{ path: 'held/NOT_SIGNED', message: `This inspection is ${inspection.status}: a report is made of a signed result.` }]), ...legal]
+    const holds: Issue[] = [...(signed ? [] : [{ path: 'held/NOT_SIGNED', ...inWords(`This inspection is ${inspection.status}: a report is made of a signed result.`, 'Il rapporto si fa solo su un’ispezione firmata.') }]), ...legal]
     // B-TH-032 (WALL-G07): a shipment whose customer is not the work order's only one cannot take the report as is.
     const made = await workOrderPartiesOf(db, inspection.workOrderId)
     const problemOf = (shipment: { readonly status: string; readonly partyId: string }) => attachStateProblem(shipment.status as never) ?? sharedProductionProblem(made, shipment.partyId, header.number)

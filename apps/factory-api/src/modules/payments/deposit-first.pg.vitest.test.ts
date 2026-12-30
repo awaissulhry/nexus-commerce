@@ -393,6 +393,9 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     await later(11, () => worker(paid))
     expect(await depositInvoices(own)).toEqual([])
     expect(await state(own)).toEqual({ status: 'WAIVED', held: 0 })
+    // The order says where it is: in the invoice of the goods. Nobody gave it away.
+    const { order } = await as('GET', `/sales/orders/${serialSalesOrderId}`)
+    expect(order.chain.depositRequests.find((row: Json) => row.id === own)).toMatchObject({ status: 'WAIVED', onInvoice: true })
     expect((await openItem(invoice.id)).openAmount).toBe(open - 10111)
     // One that never has an invoice of its own: at the issue of the goods' invoice, while the company's switch is on.
     const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND "companyId" = $2 RETURNING id`, [A.tenant, A.companyA])
@@ -649,6 +652,87 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
       // The invoice is paid by other money: now it is more than the order asks.
       await as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount: 122_000, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: 'TRN-FIRST-0046', notTheSame: true, allocations: [{ invoiceId: invoice, amount: 122_000 }] }, 201)
       expect(await mail(invoice)).toMatchObject({ open: 0, kept: 30_000, stays: 'OVER' })
+    })
+
+    describe('money on a deposit that no invoice takes any more is freed by a person (deposit-free)', () => {
+      const waiting = async (requestId: string) => (await as('GET', `/invoicing/work?companyId=${A.companyA}`)).free.rows.filter((row: Json) => row.depositRequestId === requestId)
+      const free = (requestId: string, status = 200) => as('POST', `/payments/deposit-requests/${requestId}/free`, {}, status)
+      const stop = async (requestId: string) => (await free(requestId, 409)).error.issues[0].path
+      const unplaced = async (paymentId: string) => (await as('GET', `/payments/${paymentId}`)).payment.unallocated
+      let reference = 60
+      const payInvoice = (invoiceId: string, amount: number) => as('POST', '/payments', { companyId: A.companyA, partyId: A.brand, amount, currency: 'EUR', receivedOn: YESTERDAY(), externalRef: `TRN-FIRST-00${reference++}`, notTheSame: true, allocations: [{ invoiceId, amount }] }, 201)
+      /** An order of 1,220.00 whose goods are invoiced and paid by other money, and what lies on its deposit beside it. */
+      const paidTwice = async (document: 'NONE' | 'TD02', amount: number) => {
+        const line = newId()
+        const order = await orderOf([{ id: line, quantity: 10, net: 100_000 }])
+        const request = await advance(order, amount, document)
+        const invoice = await billed(order, [{ of: line, quantity: 10, net: 100_000 }])
+        await payInvoice(invoice, 122_000)
+        const payment = await pay(request, amount, `TRN-FIRST-00${reference++}`, YESTERDAY())
+        return { order, request, invoice, payment }
+      }
+
+      it('one without an invoice of its own: said on the page, freed once, and nobody asks for it again', async () => {
+        const { order, request, payment } = await paidTwice('NONE', 30_000)
+        expect(await waiting(request)).toEqual([expect.objectContaining({ amount: 30_000, mayFree: true })])
+        // Two people at once: one frees it, the other one reads why not.
+        const answers = await Promise.all([1, 2].map(() => finance.send('POST', `/payments/deposit-requests/${request}/free`, {})))
+        expect(answers.map((answer) => answer.status).sort()).toEqual([200, 409])
+        expect(await state(request)).toEqual({ status: 'WAIVED', held: 0 })
+        expect(await unplaced(payment)).toBe(30_000)
+        expect(await waiting(request)).toEqual([])
+        expect(await askedFor(order)).toEqual([])
+        expect(await stop(request)).toBe('free/NOT_OPEN')
+        // It is money like any other: on a deposit of another order it gets that deposit's own invoice.
+        const other = await advance(await orderOf([{ id: newId(), quantity: 10, net: 100_000 }]), 30_000)
+        await as('POST', `/payments/${payment}/allocations`, { allocations: [{ depositRequestId: other, amount: 30_000 }] })
+        const [placed] = await admin(`SELECT id, payload, source FROM "OutboxEvent" WHERE type = 'payment.allocated' AND payload->>'targetId' = $1`, [other])
+        await allocatedDepositInvoiceHandler().handle({ eventId: placed!.id, type: 'payment.allocated', payload: placed!.payload, source: placed!.source } as never, { caller: callerFor(h.database, systemContext(A.tenant, newId())), attempt: 1 } as never)
+        expect((await depositInvoices(other)).map((row) => row.grossTotal)).toEqual([30_000])
+      })
+
+      it('one with an invoice of its own keeps what that invoice says; only the rest is free', async () => {
+        const { request, payment } = await paidTwice('TD02', 50_000)
+        // Its own invoice says 300.00 of the 500.00.
+        const [like] = await admin(`SELECT id FROM "Invoice" WHERE "docType" = 'TD02' AND status <> 'DRAFT' AND "tenantId" = $1 LIMIT 1`, [A.tenant])
+        const own = newId()
+        await copy('Invoice', like!.id, { id: own, depositRequestId: request, status: 'DRAFT', number: null, year: null, issueDate: null, issuedAt: null, grossTotal: 30_000 })
+        expect(await stop(request)).toBe('free/DRAFT')
+        await force(`UPDATE "Invoice" SET status = 'ISSUED', number = $2, "issueDate" = '2026-11-13', "issuedAt" = now() WHERE id = $1`, [own, `T-FREE-${++seq}`])
+        // A credit note on it, its money left where it was: no more is free for that.
+        await copy('Invoice', own, { id: newId(), docType: 'TD04', creditOfId: own, depositRequestId: null, number: `T-FREE-${++seq}`, grossTotal: 10_000 })
+        expect(await waiting(request)).toEqual([expect.objectContaining({ amount: 20_000 })])
+        expect(await free(request)).toMatchObject({ amount: 20_000, payments: [{ paymentId: payment, amount: 20_000 }] })
+        expect(await state(request)).toEqual({ status: 'WAIVED', held: 30_000 })
+        expect(await unplaced(payment)).toBe(20_000)
+        expect((await depositInvoices(request)).map((row) => row.grossTotal)).toEqual([30_000])
+        // What stays is no new money: nobody is told that it was paid again.
+        expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'payment.allocated' AND payload->>'paymentId' = $1`, [payment])).toEqual([{ n: 1 }])
+      })
+
+      it('while something may still take it, it stays, with why, and nothing is written', async () => {
+        const line = newId()
+        const order = await orderOf([{ id: line, quantity: 10, net: 100_000 }])
+        const request = await advance(order, 30_000, 'NONE')
+        await pay(request, 30_000, `TRN-FIRST-00${reference++}`, YESTERDAY())
+        expect(await stop(request)).toBe('free/GOODS_LEFT')
+        const invoice = await billed(order, [{ of: line, quantity: 10, net: 100_000 }])
+        expect(await stop(request)).toBe('free/PLACE_FIRST')
+        expect(await waiting(request)).toEqual([])
+        await payInvoice(invoice, 122_000)
+        await force(`UPDATE "Invoice" SET status = 'REJECTED' WHERE id = $1`, [invoice])
+        expect(await stop(request)).toBe('free/REFUSED')
+        expect(await state(request)).toEqual({ status: 'PAID', held: 30_000 })
+      })
+
+      it('the whole payment can still be taken back after it was freed', async () => {
+        const { order, request, payment } = await paidTwice('NONE', 30_000)
+        await free(request)
+        await as('POST', `/payments/${payment}/take-back`, { reason: 'Made-up: it was not theirs' })
+        expect((await admin(`SELECT status::text AS status FROM "Payment" WHERE id = $1`, [payment]))[0]).toEqual({ status: 'VOIDED' })
+        expect(await state(request)).toEqual({ status: 'WAIVED', held: 0 })
+        expect(await askedFor(order)).toEqual([])
+      })
     })
 
     it('"pay before shipping" holds until the goods are gone, or until the invoice is paid', async () => {

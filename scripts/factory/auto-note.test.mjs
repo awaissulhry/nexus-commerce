@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+/**
+ * infra/factory/server/auto.sh leaves a note for the app at each look. The script itself runs here (`look`, what its timer runs), with a Docker, a GitHub and
+ * an update.sh that only pretend: `how` says what the update does.
+ */
+const home = mkdtempSync(join(tmpdir(), 'auto-note-'))
+after(() => rmSync(home, { recursive: true }))
+const at = (...parts) => join(home, ...parts)
+for (const folder of ['bin', 'volume', 'auto', 'new', 'repo']) mkdirSync(at(folder))
+const OLD = `0123456789${'a'.repeat(30)}`
+const NEW = `fedcba9876${'b'.repeat(30)}`
+const settings = at('settings.env')
+const runs = (commit) => writeFileSync(settings, `FACTORY_REGISTRY=ghcr.io/made-up\nFACTORY_IMAGE_TAG=sha-${commit.slice(0, 10)}\n`)
+const program = (name, text) => (writeFileSync(at('bin', name), `#!/bin/bash\n${text}\n`), chmodSync(at('bin', name), 0o755))
+copyFileSync(fileURLToPath(new URL('../../infra/factory/server/auto.sh', import.meta.url)), at('auto', 'auto.sh'))
+writeFileSync(at('LIVE'), `commit ${NEW}\nwhen now\n${['api', 'migrate', 'web'].map((name) => `factory-${name} sha256:${'0'.repeat(64)}`).join('\n')}\n`)
+program('systemctl', 'echo inactive')
+program('docker', `case "$1 $2" in
+  "ps "*) echo container ;;
+  "inspect -f") case "$3" in *Created*) echo 2026-11-12T20:14:05.123456789Z ;; *Running*Health*) if [ -e "${at('sick')}" ]; then echo "true unhealthy"; else echo "true healthy"; fi ;; *Running*) echo true ;; esac ;;
+  "run "*) for last; do :; done; exec bash -c "\${last//\\/files/${at('volume')}}" ;;
+esac`)
+program('curl', `[ ! -e "${at('no-github')}" ] || exit 22
+out=/dev/stdout; while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift ;; https://*) url=$1 ;; esac; shift; done
+case "$url" in
+  */git/ref/heads/main) echo '{"object":{"sha":"${'c'.repeat(40)}"}}' ;;
+  */LIVE) cat "${at('LIVE')}" ;;
+  */compare/cccc*) echo '{"status":"behind"}' ;;
+  */compare/*) echo '{"status":"ahead"}' ;;
+  */commits/*) echo '{"sha":"${OLD}"}' ;;
+  */update.sh) cp "${at('update.sh')}" "$out" ;;
+  */${NEW}/*/auto.sh|*/${NEW}/*/backup.sh|*/${NEW}/*/restore-test.sh) [ -e "${at('new')}/$(basename "$url")" ] || exit 22; cp "${at('new')}/$(basename "$url")" "$out" ;;
+  */check.sh) echo 'echo checked' >"$out" ;;
+esac`)
+writeFileSync(at('update.sh'), `# FACTORY_UPDATE_IMAGES
+put() { sed -i.old "s/^FACTORY_IMAGE_TAG=.*/FACTORY_IMAGE_TAG=$1/" "${settings}"; }
+folder="${home}/update-20261113-000000-${NEW.slice(0, 10)}"
+if [ "$1" = back ]; then put sha-${OLD.slice(0, 10)}; exit 0; fi
+case "$(cat "${at('how')}")" in
+  disk) echo 'update: STOP: Docker has only 8 GB free. It needs 9 GB for the new images and the rehearsal' >&2; exit 2 ;;
+  stop) echo 'update: STOP: the images cannot be downloaded' >&2; exit 2 ;;
+  shut) mkdir -p "$folder"; put "$1"; exit 2 ;;
+  half) mkdir -p "$folder"; : >"$folder/open"; put "$1"; exit 2 ;;
+  *) put "$1" ;;
+esac
+`)
+
+function look(how) {
+  writeFileSync(at('how'), how)
+  const run = spawnSync('bash', ['-c', `bash "${at('auto', 'auto.sh')}" look >>"${at('auto', 'auto.log')}" 2>&1`], { env: { ...process.env, FACTORY_SETTINGS: settings, PATH: `${at('bin')}:${process.env.PATH}` } })
+  return { ...JSON.parse(readFileSync(at('volume', 'auto', 'last.json'), 'utf8')), status: run.status }
+}
+function start() {
+  runs(OLD)
+  for (const name of ['trouble', 'full', 'failed', 'tried', 'silent', 'said']) rmSync(at('auto', name), { force: true })
+  rmSync(at(`update-20261113-000000-${NEW.slice(0, 10)}`), { recursive: true, force: true })
+  writeFileSync(at('auto', 'state'), 'on since made-up\n')
+}
+const old = (path, hours) => utimesSync(path, new Date(Date.now() - hours * 3_600_000), new Date(Date.now() - hours * 3_600_000))
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/
+const wrong = (note) => note.trouble && [note.trouble.code, note.trouble.build, note.trouble.free, note.trouble.need]
+
+test('a build that goes in: which one runs, since when, and nothing is wrong; no path and no address in the note', () => {
+  start()
+  const note = look('well')
+  assert.match(note.lookedAt, TIME)
+  assert.deepEqual({ ...note, lookedAt: '' }, { version: 1, lookedAt: '', on: true, build: `sha-${NEW.slice(0, 10)}`, runsSince: '2026-11-12T20:14:05Z', trouble: null, status: 0 })
+  assert.doesNotMatch(JSON.stringify(note), /\/|ghcr|made-up/)
+})
+
+test('a disk that is too full: said with its numbers, asked again after an hour, however often; and over when it went in', () => {
+  start()
+  const first = look('disk')
+  assert.deepEqual(wrong(first), ['DISK', `sha-${NEW.slice(0, 10)}`, 8, 9])
+  assert.equal(first.build, `sha-${OLD.slice(0, 10)}`)
+  // Within the hour nothing is tried, and it stays said.
+  assert.deepEqual(wrong(look('well')), wrong(first))
+  for (let hour = 0; hour < 4; hour++) {
+    old(at('auto', 'full'), 2)
+    assert.equal(look('disk').trouble.since, first.trouble.since)
+  }
+  old(at('auto', 'full'), 2)
+  assert.deepEqual([look('well').trouble, look('well').build], [null, `sha-${NEW.slice(0, 10)}`])
+})
+
+test('a build that cannot be loaded is said after the third try, not before', () => {
+  start()
+  assert.deepEqual([look('stop').trouble, look('stop').trouble], [null, null])
+  assert.deepEqual(wrong(look('stop')), ['STOPPED', `sha-${NEW.slice(0, 10)}`, null, null])
+})
+
+test('a build whose pages do not open: the one before it is back', () => {
+  start()
+  const note = look('shut')
+  assert.deepEqual([wrong(note)[0], note.build], ['BACK', `sha-${OLD.slice(0, 10)}`])
+  assert.equal(wrong(look('well'))[0], 'BACK') // it is not tried again, and stays said
+})
+
+test('a build that is open but not whole: help is asked for until every program is well', () => {
+  start()
+  writeFileSync(at('sick'), '')
+  assert.equal(wrong(look('half'))[0], 'HELP')
+  assert.equal(wrong(look('well'))[0], 'HELP')
+  rmSync(at('sick'))
+  assert.equal(look('well').trouble, null)
+})
+
+test('a build that was given up is still said when help came', () => {
+  start()
+  writeFileSync(at('auto', 'failed'), `sha-${NEW.slice(0, 10)}\n`)
+  writeFileSync(at('auto', 'trouble'), `HELP sha-${OLD.slice(0, 10)} 2026-11-13T00:00:00Z null null\n`)
+  assert.equal(wrong(look('well'))[0], 'STOPPED')
+})
+
+test('no answer from GitHub: said after a day, over with the first answer', () => {
+  start()
+  writeFileSync(at('no-github'), '')
+  assert.equal(look('well').trouble, null)
+  old(at('auto', 'silent'), 25)
+  assert.equal(wrong(look('well'))[0], 'SILENT')
+  rmSync(at('no-github'))
+  assert.equal(look('well').trouble, null)
+})
+
+test('an update that was cut, until its lock is gone', () => {
+  start()
+  runs(NEW)
+  mkdirSync(at('.update.lock'))
+  old(at('.update.lock'), 1)
+  assert.equal(wrong(look('well'))[0], 'CUT')
+  // The lock is gone, but a program stands still: not over.
+  rmSync(at('.update.lock'), { recursive: true })
+  writeFileSync(at('sick'), '')
+  assert.equal(wrong(look('well'))[0], 'HELP')
+  rmSync(at('sick'))
+  assert.equal(look('well').trouble, null)
+})
+
+const read = (...parts) => readFileSync(at(...parts), 'utf8')
+const REAL = readFileSync(fileURLToPath(new URL('../../infra/factory/server/auto.sh', import.meta.url)), 'utf8')
+const COPY = '#!/bin/bash\n# FACTORY_BACKUP_REPOSITORY\n'
+
+test('after a build went in well its own helpers take their places, the ones before stay beside', () => {
+  start()
+  writeFileSync(at('repo', 'backup.sh'), `${COPY}# old\n`)
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# new\n`)
+  writeFileSync(at('new', 'auto.sh'), `${REAL}# new\n`)
+  look('stop') // it did not go in: nothing is renewed
+  assert.deepEqual([read('repo', 'backup.sh'), read('auto', 'auto.sh')], [`${COPY}# old\n`, REAL])
+  assert.equal(look('well').status, 0)
+  assert.deepEqual([read('repo', 'backup.sh'), read('repo', 'backup.sh.before')], [`${COPY}# new\n`, `${COPY}# old\n`])
+  assert.deepEqual([read('auto', 'auto.sh'), read('auto', 'auto.sh.before')], [`${REAL}# new\n`, REAL])
+  assert.match(read('auto', 'helpers'), /^fedcba9876, since \d{4}-/)
+  assert.equal(look('well').trouble, null) // the new one looks from now on
+})
+
+test('a renewal that was cut before the move leaves the old one; one that may not be written stops nothing', () => {
+  start()
+  writeFileSync(at('auto', 'auto.sh.new'), REAL.slice(0, 500))
+  assert.equal(look('well').status, 0)
+  start()
+  mkdirSync(at('repo', 'backup.sh.new')) // its place is taken: as a folder that this user may not write in
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# newer\n`)
+  const note = look('well')
+  rmSync(at('repo', 'backup.sh.new'), { recursive: true, force: true })
+  assert.deepEqual([note.status, note.build, note.trouble, read('repo', 'backup.sh')], [0, `sha-${NEW.slice(0, 10)}`, null, `${COPY}# new\n`])
+})
+
+test('what stood there before the first renewal is kept for good: a person can have changed it', () => {
+  start()
+  writeFileSync(at('new', 'backup.sh'), `${COPY}# newest\n`)
+  look('well')
+  assert.deepEqual([read('repo', 'backup.sh'), read('repo', 'backup.sh.before'), read('repo', 'backup.sh.first')], [`${COPY}# newest\n`, `${COPY}# new\n`, `${COPY}# old\n`])
+})
+
+test('a helper that is cut, is something else or does not work here is not taken', () => {
+  const [auto, backup] = [read('auto', 'auto.sh'), read('repo', 'backup.sh')]
+  for (const [name, text] of [['auto.sh', `${REAL.slice(0, 9000)}\nif`], ['auto.sh', REAL.replace('status() {', 'status() { return 1\n')], ['backup.sh', '404: Not Found\n'], ['backup.sh', '']]) {
+    start()
+    writeFileSync(at('new', 'auto.sh'), auto)
+    writeFileSync(at('new', 'backup.sh'), backup)
+    writeFileSync(at('new', name), text)
+    assert.equal(look('well').status, 0)
+    assert.deepEqual([read('auto', 'auto.sh') === auto, read('repo', 'backup.sh') === backup], [true, true], `${name}: ${text.slice(0, 20)}`)
+  }
+})

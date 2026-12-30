@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { W1_SCAN_REASONS } from '../../production/scans/reasons'
@@ -33,6 +33,8 @@ export interface Words {
   readonly it: string
   readonly en: string
 }
+/** "1 pezzo", "3 pezzi". */
+const pezziOf = (count: number): string => `${count} ${count === 1 ? 'pezzo' : 'pezzi'}`
 const w = (it: string, en: string): Words => Object.freeze({ it, en })
 
 const OUT: readonly SubcontractOrderStatus[] = ['ISSUED', 'AT_WORKSHOP', 'PARTLY_RECEIVED']
@@ -207,14 +209,14 @@ export function acceptProblems(job: { readonly orderDate: BusinessDate; readonly
   const date = input.proposedDate ?? null
   const reason = trimmed(input.reason)
   if (date !== null) {
-    if (date < job.orderDate || date < today) problems.push({ path: 'proposedDate', message: 'Propose a day from today on.' })
-    else if (date === job.expectedBackDate) problems.push({ path: 'proposedDate', message: 'That is the day we asked for: accept as asked.' })
-    if (reason === null) problems.push({ path: 'reason', message: 'Say why you need another day.' })
+    if (date < job.orderDate || date < today) problems.push({ path: 'proposedDate', ...inWords('Propose a day from today on.', 'Proponete un giorno da oggi in poi.') })
+    else if (date === job.expectedBackDate) problems.push({ path: 'proposedDate', ...inWords('That is the day we asked for: accept as asked.', 'È il giorno che abbiamo chiesto noi: accettate come richiesto.') })
+    if (reason === null) problems.push({ path: 'reason', ...inWords('Say why you need another day.', 'Scrivete perché vi serve un altro giorno.') })
   } else if (reason !== null) {
-    problems.push({ path: 'proposedDate', message: 'Give the day you propose, or accept as asked without a reason.' })
+    problems.push({ path: 'proposedDate', ...inWords('Give the day you propose, or accept as asked without a reason.', 'Scrivete il giorno che proponete, oppure accettate come richiesto senza un motivo.') })
   }
-  if (tooLong(reason, MAX_TEXT)) problems.push({ path: 'reason', message: `At most ${MAX_TEXT} characters.` })
-  if (tooLong(trimmed(input.name), MAX_NAME)) problems.push({ path: 'name', message: `At most ${MAX_NAME} characters.` })
+  if (tooLong(reason, MAX_TEXT)) problems.push({ path: 'reason', ...inWords(`At most ${MAX_TEXT} characters.`, `Al massimo ${MAX_TEXT} caratteri.`) })
+  if (tooLong(trimmed(input.name), MAX_NAME)) problems.push({ path: 'name', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) })
   return problems
 }
 
@@ -229,10 +231,10 @@ export interface DeclineInput {
 export function declineProblems(input: DeclineInput): Issue[] {
   const problems: Issue[] = []
   const note = trimmed(input.note)
-  if (!(DECLINE_REASONS as readonly string[]).includes(input.reason)) problems.push({ path: 'reason', message: 'Pick a reason.' })
-  if (input.reason === 'OTHER' && note === null) problems.push({ path: 'note', message: 'Say why in a few words.' })
-  if (tooLong(note, MAX_TEXT - 60)) problems.push({ path: 'note', message: `At most ${MAX_TEXT - 60} characters.` })
-  if (tooLong(trimmed(input.name), MAX_NAME)) problems.push({ path: 'name', message: `At most ${MAX_NAME} characters.` })
+  if (!(DECLINE_REASONS as readonly string[]).includes(input.reason)) problems.push({ path: 'reason', ...inWords('Pick a reason.', 'Scegliete un motivo.') })
+  if (input.reason === 'OTHER' && note === null) problems.push({ path: 'note', ...inWords('Say why in a few words.', 'Scrivete perché, in poche parole.') })
+  if (tooLong(note, MAX_TEXT - 60)) problems.push({ path: 'note', ...inWords(`At most ${MAX_TEXT - 60} characters.`, `Al massimo ${MAX_TEXT - 60} caratteri.`) })
+  if (tooLong(trimmed(input.name), MAX_NAME)) problems.push({ path: 'name', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) })
   return problems
 }
 
@@ -248,9 +250,9 @@ export type DateDecision = (typeof DATE_DECISIONS)[number]
 
 /** Why the office cannot answer the workshop's proposed date now (null: it may). */
 export function dateDecisionProblem(job: { readonly status: SubcontractOrderStatus; readonly proposedDate: BusinessDate | null; readonly decided: boolean }): string | null {
-  if (job.proposedDate === null) return 'The workshop proposed no other date.'
-  if (job.decided) return 'The proposed date was answered already.'
-  if (job.status === 'DRAFT' || job.status === 'CLOSED' || job.status === 'CANCELLED') return `The order is ${job.status.toLowerCase()}: its dates no longer change.`
+  if (job.proposedDate === null) return said('The workshop proposed no other date.', 'Il laboratorio non ha proposto un’altra data.')
+  if (job.decided) return said('The proposed date was answered already.', 'La data proposta ha già una risposta.')
+  if (job.status === 'DRAFT' || job.status === 'CLOSED' || job.status === 'CANCELLED') return said(`The order is ${job.status.toLowerCase()}: its dates no longer change.`, 'Le date di questo ordine non si cambiano più.')
   return null
 }
 
@@ -291,13 +293,13 @@ const isQuantity = (value: string): boolean => fitsDecimal(value, QUANTITY.preci
 export function kitCheckPlan(lines: readonly KitLineFacts[], input: KitCheckInput): KitPlan {
   const open = lines.filter((line) => line.status === 'SENT' && !line.checked)
   if (input.all === true) {
-    if ((input.lines ?? []).length > 0) return { lines: [], problems: [{ path: 'lines', message: 'Either all as listed, or line by line.' }] }
-    if (open.length === 0) return { lines: [], problems: [{ path: 'all', message: 'No kit line waits for your check.' }] }
+    if ((input.lines ?? []).length > 0) return { lines: [], problems: [{ path: 'lines', ...inWords('Either all as listed, or line by line.', 'O tutto come nell’elenco, o riga per riga.') }] }
+    if (open.length === 0) return { lines: [], problems: [{ path: 'all', ...inWords('No kit line waits for your check.', 'Nessuna riga del kit aspetta il vostro controllo.') }] }
     return { lines: open.map((line) => ({ kitLineId: line.id, seq: line.seq, quantity: decimalOf(line.quantity).toFixed(4), note: null, short: false })), problems: [] }
   }
   const given = input.lines ?? []
-  if (given.length === 0) return { lines: [], problems: [{ path: 'lines', message: 'Check at least one kit line, or confirm all as listed.' }] }
-  if (given.length > MAX_ENTRIES) return { lines: [], problems: [{ path: 'lines', message: `At most ${MAX_ENTRIES} lines at a time.` }] }
+  if (given.length === 0) return { lines: [], problems: [{ path: 'lines', ...inWords('Check at least one kit line, or confirm all as listed.', 'Controllate almeno una riga del kit, oppure confermate tutto come nell’elenco.') }] }
+  if (given.length > MAX_ENTRIES) return { lines: [], problems: [{ path: 'lines', ...inWords(`At most ${MAX_ENTRIES} lines at a time.`, `Al massimo ${MAX_ENTRIES} righe alla volta.`) }] }
   const problems: Issue[] = []
   const checks: KitCheck[] = []
   const seen = new Set<string>()
@@ -305,29 +307,29 @@ export function kitCheckPlan(lines: readonly KitLineFacts[], input: KitCheckInpu
     const at = `lines/${index}`
     const line = lines.find((row) => row.id === entry.kitLineId)
     if (!line || line.status !== 'SENT') {
-      problems.push({ path: `${at}/kitLineId`, message: line ? 'This line has not left us yet.' : 'Not a line of this kit.' })
+      problems.push({ path: `${at}/kitLineId`, ...inWords(line ? 'This line has not left us yet.' : 'Not a line of this kit.', line ? 'Questa riga non è ancora partita da noi.' : 'Non è una riga di questo kit.') })
       continue
     }
     if (line.checked) {
-      problems.push({ path: `${at}/kitLineId`, message: 'You confirmed this line already.' })
+      problems.push({ path: `${at}/kitLineId`, ...inWords('You confirmed this line already.', 'Avete già confermato questa riga.') })
       continue
     }
     if (seen.has(line.id)) {
-      problems.push({ path: `${at}/kitLineId`, message: 'This line is listed twice.' })
+      problems.push({ path: `${at}/kitLineId`, ...inWords('This line is listed twice.', 'Questa riga c’è due volte.') })
       continue
     }
     seen.add(line.id)
     if (!isQuantity(entry.quantity)) {
-      problems.push({ path: `${at}/quantity`, message: 'Count what came: 0 or more, up to 4 decimals.' })
+      problems.push({ path: `${at}/quantity`, ...inWords('Count what came: 0 or more, up to 4 decimals.', 'Contate che cosa è arrivato: 0 o più, con al massimo 4 decimali.') })
       continue
     }
     const counted = decimalOf(entry.quantity)
     const sent = decimalOf(line.quantity)
     const note = trimmed(entry.note)
-    if (counted.greaterThan(sent)) problems.push({ path: `${at}/quantity`, message: `We sent ${sent.toString()}: count again, or write to us in the messages.` })
+    if (counted.greaterThan(sent)) problems.push({ path: `${at}/quantity`, ...inWords(`We sent ${sent.toString()}: count again, or write to us in the messages.`, `Abbiamo mandato ${sent.toString()}: contate di nuovo, oppure scriveteci nei messaggi.`) })
     const short = counted.lessThan(sent)
-    if (short && note === null) problems.push({ path: `${at}/note`, message: 'Say what is missing or damaged.' })
-    if (tooLong(note, MAX_TEXT)) problems.push({ path: `${at}/note`, message: `At most ${MAX_TEXT} characters.` })
+    if (short && note === null) problems.push({ path: `${at}/note`, ...inWords('Say what is missing or damaged.', 'Scrivete che cosa manca o è danneggiato.') })
+    if (tooLong(note, MAX_TEXT)) problems.push({ path: `${at}/note`, ...inWords(`At most ${MAX_TEXT} characters.`, `Al massimo ${MAX_TEXT} caratteri.`) })
     checks.push({ kitLineId: line.id, seq: line.seq, quantity: counted.toFixed(4), note, short })
   }
   return { lines: problems.length > 0 ? [] : checks, problems }
@@ -392,22 +394,22 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
   const finishBy = input.finishBy ?? null
   const note = trimmed(input.note)
   const name = trimmed(input.name)
-  if (input.entries.length === 0) problems.push({ path: 'entries', message: 'Report at least one finished piece.' })
-  if (input.entries.length > MAX_ENTRIES) problems.push({ path: 'entries', message: `At most ${MAX_ENTRIES} rows at a time.` })
-  if (finishBy !== null && finishBy < job.orderDate) problems.push({ path: 'finishBy', message: 'The finish day is after the job was ordered.' })
-  if (tooLong(note, MAX_TEXT)) problems.push({ path: 'note', message: `At most ${MAX_TEXT} characters.` })
-  if (tooLong(name, MAX_NAME)) problems.push({ path: 'name', message: `At most ${MAX_NAME} characters.` })
+  if (input.entries.length === 0) problems.push({ path: 'entries', ...inWords('Report at least one finished piece.', 'Scrivete almeno un pezzo finito.') })
+  if (input.entries.length > MAX_ENTRIES) problems.push({ path: 'entries', ...inWords(`At most ${MAX_ENTRIES} rows at a time.`, `Al massimo ${MAX_ENTRIES} righe alla volta.`) })
+  if (finishBy !== null && finishBy < job.orderDate) problems.push({ path: 'finishBy', ...inWords('The finish day is after the job was ordered.', 'Il giorno in cui finite viene dopo l’ordine della lavorazione.') })
+  if (tooLong(note, MAX_TEXT)) problems.push({ path: 'note', ...inWords(`At most ${MAX_TEXT} characters.`, `Al massimo ${MAX_TEXT} caratteri.`) })
+  if (tooLong(name, MAX_NAME)) problems.push({ path: 'name', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) })
   const rows: ProgressRow[] = []
   const running: ReportedSoFar[] = [...job.reported]
   for (const [index, entry] of input.entries.entries()) {
     const at = `entries/${index}`
     const operation = job.operations.find((row) => row.id === entry.operationId)
     if (!operation) {
-      problems.push({ path: `${at}/operationId`, message: 'Not an operation of this job.' })
+      problems.push({ path: `${at}/operationId`, ...inWords('Not an operation of this job.', 'Non è un’operazione di questa lavorazione.') })
       continue
     }
     if (!Number.isInteger(entry.finished) || entry.finished < 1 || entry.finished > MAX_PIECES) {
-      problems.push({ path: `${at}/finished`, message: 'Expected whole finished pieces, at least 1.' })
+      problems.push({ path: `${at}/finished`, ...inWords('Expected whole finished pieces, at least 1.', 'Servono pezzi finiti interi, almeno 1.') })
       continue
     }
     let cellId = entry.workOrderSizeId ?? null
@@ -415,29 +417,29 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
     if (bundleId !== null) {
       const bundle = job.bundles.find((row) => row.id === bundleId)
       if (!bundle) {
-        problems.push({ path: `${at}/bundleId`, message: 'Not a bundle we sent you for this job.' })
+        problems.push({ path: `${at}/bundleId`, ...inWords('Not a bundle we sent you for this job.', 'Non è un pacco che vi abbiamo mandato per questa lavorazione.') })
         continue
       }
       if (cellId !== null && bundle.workOrderSizeId !== null && cellId !== bundle.workOrderSizeId) {
-        problems.push({ path: `${at}/workOrderSizeId`, message: `Bundle ${bundle.code} is of another size.` })
+        problems.push({ path: `${at}/workOrderSizeId`, ...inWords(`Bundle ${bundle.code} is of another size.`, `Il pacco ${bundle.code} è di un’altra taglia.`) })
         continue
       }
       cellId = cellId ?? bundle.workOrderSizeId
       const soFar = sumBy(running, (row) => row.subcontractOperationId === operation.id && row.bundleId === bundle.id, (row) => row.finishedQuantity)
       if (soFar + entry.finished > bundle.quantity) {
-        problems.push({ path: `${at}/finished`, message: `Bundle ${bundle.code} holds ${bundle.quantity}; ${soFar} reported already.` })
+        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${soFar} reported already.`, `Il pacco ${bundle.code} ha ${pezziOf(bundle.quantity)}; ne avete già scritti ${soFar}.`) })
         continue
       }
     }
     if (cellId !== null && operation.sizes.length > 0) {
       const cell = operation.sizes.find((size) => size.workOrderSizeId === cellId)
       if (!cell) {
-        problems.push({ path: `${at}/workOrderSizeId`, message: 'This size is not part of the operation.' })
+        problems.push({ path: `${at}/workOrderSizeId`, ...inWords('This size is not part of the operation.', 'Questa taglia non fa parte dell’operazione.') })
         continue
       }
       const soFar = sumBy(running, (row) => row.subcontractOperationId === operation.id && row.workOrderSizeId === cellId, (row) => row.finishedQuantity)
       if (soFar + entry.finished > cell.pieces) {
-        problems.push({ path: `${at}/finished`, message: `This size has ${cell.pieces} piece(s); ${soFar} reported already.` })
+        problems.push({ path: `${at}/finished`, ...inWords(`This size has ${cell.pieces} piece(s); ${soFar} reported already.`, `Questa taglia ha ${pezziOf(cell.pieces)}; ne avete già scritti ${soFar}.`) })
         continue
       }
     } else if (cellId !== null && operation.sizes.length === 0 && bundleId === null) {
@@ -446,7 +448,7 @@ export function progressPlan(job: { readonly orderDate: BusinessDate; readonly o
     }
     const total = sumBy(running, (row) => row.subcontractOperationId === operation.id, (row) => row.finishedQuantity)
     if (total + entry.finished > operation.pieces) {
-      problems.push({ path: `${at}/finished`, message: `Operation ${operation.seq} has ${operation.pieces} piece(s); ${total} reported already.` })
+      problems.push({ path: `${at}/finished`, ...inWords(`Operation ${operation.seq} has ${operation.pieces} piece(s); ${total} reported already.`, `L’operazione ${operation.seq} ha ${pezziOf(operation.pieces)}; ne avete già scritti ${total}.`) })
       continue
     }
     const row: ProgressRow = { subcontractOperationId: operation.id, workOrderSizeId: cellId, bundleId, finishedQuantity: entry.finished }
@@ -532,28 +534,28 @@ export function returnPlan(
   const problems: Issue[] = []
   const quantities: ReturnQuantity[] = []
   const used = new Map<string, number>()
-  if (input.quantities.length === 0) problems.push({ path: 'quantities', message: 'Say what comes back.' })
-  if (input.quantities.length > MAX_ENTRIES) problems.push({ path: 'quantities', message: `At most ${MAX_ENTRIES} rows at a time.` })
+  if (input.quantities.length === 0) problems.push({ path: 'quantities', ...inWords('Say what comes back.', 'Scrivete che cosa torna.') })
+  if (input.quantities.length > MAX_ENTRIES) problems.push({ path: 'quantities', ...inWords(`At most ${MAX_ENTRIES} rows at a time.`, `Al massimo ${MAX_ENTRIES} righe alla volta.`) })
   const codes = new Set(SCRAP_REASONS.map((reason) => reason.code))
   for (const [index, entry] of input.quantities.entries()) {
     const at = `quantities/${index}`
     const operation = job.operations.find((row) => row.id === entry.operationId)
     if (!operation) {
-      problems.push({ path: `${at}/operationId`, message: 'Not an operation of this job.' })
+      problems.push({ path: `${at}/operationId`, ...inWords('Not an operation of this job.', 'Non è un’operazione di questa lavorazione.') })
       continue
     }
     const scrapped = entry.scrapped ?? 0
     if (![entry.finished, scrapped].every((value) => Number.isInteger(value) && value >= 0 && value <= MAX_PIECES)) {
-      problems.push({ path: `${at}/finished`, message: 'Expected whole pieces, 0 or more.' })
+      problems.push({ path: `${at}/finished`, ...inWords('Expected whole pieces, 0 or more.', 'Servono pezzi interi, 0 o più.') })
       continue
     }
     if (entry.finished + scrapped < 1) {
-      problems.push({ path: `${at}/finished`, message: 'Each row sends back at least one piece.' })
+      problems.push({ path: `${at}/finished`, ...inWords('Each row sends back at least one piece.', 'Ogni riga rimanda almeno un pezzo.') })
       continue
     }
     const reasonCode = trimmed(entry.reasonCode)
     if (scrapped > 0 && (reasonCode === null || !codes.has(reasonCode))) {
-      problems.push({ path: `${at}/reasonCode`, message: 'Say why the pieces were scrapped.' })
+      problems.push({ path: `${at}/reasonCode`, ...inWords('Say why the pieces were scrapped.', 'Scrivete perché i pezzi sono da scartare.') })
       continue
     }
     let cellId = entry.workOrderSizeId ?? null
@@ -561,26 +563,26 @@ export function returnPlan(
     if (bundleId !== null) {
       const bundle = job.bundles.find((row) => row.id === bundleId)
       if (!bundle) {
-        problems.push({ path: `${at}/bundleId`, message: 'Not a bundle we sent you for this job.' })
+        problems.push({ path: `${at}/bundleId`, ...inWords('Not a bundle we sent you for this job.', 'Non è un pacco che vi abbiamo mandato per questa lavorazione.') })
         continue
       }
       cellId = bundle.workOrderSizeId ?? cellId
       const before = sumBy(job.announced, (row) => row.subcontractOperationId === operation.id && row.bundleId === bundle.id, (row) => row.finished + row.scrapped)
       const now = (used.get(`${operation.id}|${bundle.id}`) ?? 0) + entry.finished + scrapped
       if (before + now > bundle.quantity) {
-        problems.push({ path: `${at}/finished`, message: `Bundle ${bundle.code} holds ${bundle.quantity}; ${before} announced already.` })
+        problems.push({ path: `${at}/finished`, ...inWords(`Bundle ${bundle.code} holds ${bundle.quantity}; ${before} announced already.`, `Il pacco ${bundle.code} ha ${pezziOf(bundle.quantity)}; ne avete già annunciati ${before}.`) })
         continue
       }
       used.set(`${operation.id}|${bundle.id}`, now)
     }
     if (cellId !== null && operation.sizes.length > 0 && !operation.sizes.some((size) => size.workOrderSizeId === cellId)) {
-      problems.push({ path: `${at}/workOrderSizeId`, message: 'This size is not part of the operation.' })
+      problems.push({ path: `${at}/workOrderSizeId`, ...inWords('This size is not part of the operation.', 'Questa taglia non fa parte dell’operazione.') })
       continue
     }
     const total = (used.get(operation.id) ?? 0) + entry.finished + scrapped
     const left = announceableOf(operation)
     if (total > left) {
-      problems.push({ path: `${at}/finished`, message: left === 0 ? `Nothing of operation ${operation.seq} is left to announce.` : `Operation ${operation.seq}: ${left} piece(s) are with you and not announced yet.` })
+      problems.push({ path: `${at}/finished`, ...inWords(left === 0 ? `Nothing of operation ${operation.seq} is left to announce.` : `Operation ${operation.seq}: ${left} piece(s) are with you and not announced yet.`, left === 0 ? `Dell’operazione ${operation.seq} non resta niente da annunciare.` : `Operazione ${operation.seq}: ${left === 1 ? '1 pezzo è da voi e non ancora annunciato' : `${left} pezzi sono da voi e non ancora annunciati`}.`) })
       continue
     }
     used.set(operation.id, total)
@@ -591,34 +593,34 @@ export function returnPlan(
     const at = `materialBack/${index}`
     const line = job.kitLines.find((row) => row.id === entry.kitLineId)
     if (!line || line.status !== 'SENT') {
-      problems.push({ path: `${at}/kitLineId`, message: 'Not a kit line we sent you.' })
+      problems.push({ path: `${at}/kitLineId`, ...inWords('Not a kit line we sent you.', 'Non è una riga del kit che vi abbiamo mandato.') })
       continue
     }
     if (materialBack.some((row) => row.kitLineId === line.id)) {
-      problems.push({ path: `${at}/kitLineId`, message: 'This kit line is listed twice.' })
+      problems.push({ path: `${at}/kitLineId`, ...inWords('This kit line is listed twice.', 'Questa riga del kit c’è due volte.') })
       continue
     }
     if (!isQuantity(entry.quantity) || decimalOf(entry.quantity).isZero()) {
-      problems.push({ path: `${at}/quantity`, message: 'Expected a quantity above 0, up to 4 decimals.' })
+      problems.push({ path: `${at}/quantity`, ...inWords('Expected a quantity above 0, up to 4 decimals.', 'Serve una quantità sopra lo zero, con al massimo 4 decimali.') })
       continue
     }
     if (decimalOf(entry.quantity).greaterThan(decimalOf(line.quantity))) {
-      problems.push({ path: `${at}/quantity`, message: `We sent ${decimalOf(line.quantity).toString()} of it.` })
+      problems.push({ path: `${at}/quantity`, ...inWords(`We sent ${decimalOf(line.quantity).toString()} of it.`, `Ne abbiamo mandati ${decimalOf(line.quantity).toString()}.`) })
       continue
     }
     materialBack.push({ kitLineId: line.id, quantity: decimalOf(entry.quantity).toFixed(4) })
   }
-  if (!Number.isInteger(input.parcels) || input.parcels < 1 || input.parcels > MAX_PARCELS) problems.push({ path: 'parcels', message: `From 1 to ${MAX_PARCELS} parcels.` })
-  if (input.expectedDate < today) problems.push({ path: 'expectedDate', message: 'The goods arrive today or later.' })
+  if (!Number.isInteger(input.parcels) || input.parcels < 1 || input.parcels > MAX_PARCELS) problems.push({ path: 'parcels', ...inWords(`From 1 to ${MAX_PARCELS} parcels.`, `Da 1 a ${MAX_PARCELS} colli.`) })
+  if (input.expectedDate < today) problems.push({ path: 'expectedDate', ...inWords('The goods arrive today or later.', 'La merce arriva oggi o dopo.') })
   const number = trimmed(input.ddt?.number)
   const ddtDate = input.ddt?.date ?? null
-  if (input.ddt && number === null) problems.push({ path: 'ddt/number', message: 'Give your DDT number, or leave the DDT out.' })
-  if (tooLong(number, MAX_DDT_NUMBER)) problems.push({ path: 'ddt/number', message: `At most ${MAX_DDT_NUMBER} characters.` })
-  if (ddtDate !== null && ddtDate > input.expectedDate) problems.push({ path: 'ddt/date', message: 'The DDT is dated on or before the day the goods arrive.' })
+  if (input.ddt && number === null) problems.push({ path: 'ddt/number', ...inWords('Give your DDT number, or leave the DDT out.', 'Scrivete il numero del vostro DDT, oppure lasciate vuoto il DDT.') })
+  if (tooLong(number, MAX_DDT_NUMBER)) problems.push({ path: 'ddt/number', ...inWords(`At most ${MAX_DDT_NUMBER} characters.`, `Al massimo ${MAX_DDT_NUMBER} caratteri.`) })
+  if (ddtDate !== null && ddtDate > input.expectedDate) problems.push({ path: 'ddt/date', ...inWords('The DDT is dated on or before the day the goods arrive.', 'La data del DDT è il giorno in cui arriva la merce, o prima.') })
   const note = trimmed(input.note)
   const name = trimmed(input.name)
-  if (tooLong(note, MAX_TEXT)) problems.push({ path: 'note', message: `At most ${MAX_TEXT} characters.` })
-  if (tooLong(name, MAX_NAME)) problems.push({ path: 'name', message: `At most ${MAX_NAME} characters.` })
+  if (tooLong(note, MAX_TEXT)) problems.push({ path: 'note', ...inWords(`At most ${MAX_TEXT} characters.`, `Al massimo ${MAX_TEXT} caratteri.`) })
+  if (tooLong(name, MAX_NAME)) problems.push({ path: 'name', ...inWords(`At most ${MAX_NAME} characters.`, `Al massimo ${MAX_NAME} caratteri.`) })
   const pieces = quantities.reduce((sum, row) => sum + row.finished + row.scrapped, 0)
   return {
     quantities: problems.length > 0 ? [] : quantities,
@@ -705,7 +707,7 @@ export function kitCheckedWords(lines: readonly KitCheck[], locale: Locale): str
 }
 
 export const progressWords = (finished: number, locale: Locale): string =>
-  locale === 'it' ? `Inviato: ${finished} pezzi finiti. Il nostro ordine di lavoro li vede subito.` : `Sent: ${finished} finished piece(s). Our work order sees them at once.`
+  locale === 'it' ? finished === 1 ? 'Inviato: 1 pezzo finito. Il nostro ordine di lavoro lo vede subito.' : `Inviato: ${finished} pezzi finiti. Il nostro ordine di lavoro li vede subito.` : `Sent: ${finished} finished piece(s). Our work order sees them at once.`
 
 export const returnWords = (pieces: number, day: BusinessDate, locale: Locale): string =>
-  locale === 'it' ? `Aspettiamo ${pieces} pezzi il ${shortDay(day, 'it')}.` : `We expect ${pieces} piece(s) on ${shortDay(day, 'en')}.`
+  locale === 'it' ? `Aspettiamo ${pezziOf(pieces)} il ${shortDay(day, 'it')}.` : `We expect ${pieces} piece(s) on ${shortDay(day, 'en')}.`

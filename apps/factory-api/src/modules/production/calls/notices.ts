@@ -15,6 +15,7 @@ import { isAnyFloorAskCode } from '@nexus/factory-domain/production/baskets/sign
 import type { Draft, FanOutRule, RuleContext } from '../../../platform/notifications/fan-out'
 import { basketNameOfCode } from '../baskets/name'
 import { firstAiderUsersOf, heardNow } from './heard'
+import { bellsOfIt } from './bells'
 import { kindForUsers, placeForUsers } from './place-words'
 import { placeLocalesOf, respondersOf } from './store'
 import { reachesWorkOrder } from '../work-orders/scope' // B-PR-04a
@@ -99,7 +100,7 @@ async function toldOf(tx: RuleContext['tx'], call: Prisma.HelpCallGetPayload<{ s
     const { place, locale } = placeOf(userId)
     return tell(place, locale, callerOf(userId).place).label
   }
-  const kindOf = await kindForUsers(tx, call.type.code, localeOf(call.station.companyId), userIds)
+  const kindOf = await kindForUsers(tx, call.type.code, call.station.companyId, userIds)
   return { told, labelFor, aboutFor: (userId) => [kindOf(userId), line, caller].filter((part): part is string => Boolean(part)) }
 }
 
@@ -185,13 +186,6 @@ async function tellCall(context: RuleContext, callId: string, only?: ReadonlySet
     })
   }
   return drafts
-}
-
-/** Who was told of it, and has none of these notices open any more. */
-export async function toldAndDone(context: RuleContext, where: Prisma.NotificationWhereInput): Promise<ReadonlySet<string>> {
-  const rows = await context.tx.notification.findMany({ where, select: { userId: true, doneAt: true } })
-  const open = new Set(rows.filter((row) => row.doneAt === null).map((row) => row.userId))
-  return new Set(rows.map((row) => row.userId).filter((userId) => !open.has(userId)))
 }
 
 const ofCall = (callId: string) => ({ recordType: 'HelpCall', recordId: callId, messageKey: { startsWith: 'notifications.calls.' } }) as const satisfies Prisma.NotificationWhereInput
@@ -298,7 +292,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
     events: ['help_call.changed'],
     async drafts(context: RuleContext, raw: unknown): Promise<Draft[]> {
       const { callId, change } = changedSchema.parse(raw) as { callId: string; change: string }
-      return change === 'REOPENED' ? tellCall(context, callId, await toldAndDone(context, ofCall(callId))) : []
+      return change === 'REOPENED' ? tellCall(context, callId, (await bellsOfIt(context, ofCall(callId))).over) : []
     },
   },
   // The place of a call became known after it was told as "not known" (or by its basket), or its person went to another one: whoever read the
@@ -371,7 +365,7 @@ export const CALL_RULES: readonly FanOutRule[] = Object.freeze([
       const hears = await officeEarsOf(context, scope, hurt)
       const drafts: Draft[] = []
       const people = [...new Set([...(await context.people()), ...responders])]
-      const kindOf = await kindForUsers(context.tx, type?.code ?? row.code, (await placeLocalesOf(context.tx, [row.companyId]))(row.companyId), people)
+      const kindOf = await kindForUsers(context.tx, type?.code ?? row.code, row.companyId, people)
       const titleFor = (userId: string) => [kindOf(userId), station?.code, hurt ? null : worker?.displayName].filter(Boolean).join(' · ').slice(0, TITLE_MAX)
       for (const userId of people) {
         const reader = await context.reader(userId)

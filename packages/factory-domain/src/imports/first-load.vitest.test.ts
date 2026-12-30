@@ -9,7 +9,7 @@ describe('the guided first load (PLT-185)', () => {
     expect(judge({ ...clean, loaded: 114, refused: 6 }).differences.map((issue) => issue.path)).toEqual(['difference/refused'])
     expect(judge({ ...clean, loaded: 118, skipped: 1 }).differences.map((issue) => issue.path)).toEqual(['difference/skipped', 'difference/missing'])
     expect(judge({ ...clean, quantities: [{ unit: 'M2', sheet: '12.5000', loaded: '12.50' }] }).matches).toBe(true)
-    expect(judge({ ...clean, quantities: [{ unit: 'M2', sheet: '12.5', loaded: '10' }] }).differences[0]).toEqual({ path: 'difference/quantity/M2', message: 'M2: 12.5 in the sheet, 10 loaded.' })
+    expect(judge({ ...clean, quantities: [{ unit: 'M2', sheet: '12.5', loaded: '10' }] }).differences[0]).toEqual({ path: 'difference/quantity/M2', message: 'M2: 12.5 in the sheet, 10 loaded.', words: { en: 'M2: 12.5 in the sheet, 10 loaded.', it: 'M2: 12.5 nel foglio, 10 caricati.' } })
     const value = { sheet: 8421000, loaded: 8421002, atStandard: 0, rowsAtStandard: 0, tolerance: 3, currency: 'EUR' }
     expect(judge({ ...clean, value }).matches).toBe(true)
     expect(judge({ ...clean, value: { ...value, loaded: 8420000 } }).differences[0]!.message).toBe('Stock value: 84210.00 EUR in the sheet, 84200.00 EUR loaded.')

@@ -443,6 +443,22 @@ describe('a quote for the brand customer: 2 colours × 3 sizes (SAL-143, SAL-203
         ['INFO', "Line 20 (SEED-JKT-01 Red) is costed from the product's standard cost: an estimate until its cost sheet is complete."],
       ])
       expect(quote.approval.rules[0]).toMatchObject({ reason: 'MARGIN_FLOOR', known: true })
+      // Who sets the costs knows this product better than the rough figure of its kind: written over it, and taken away it counts again.
+      useCostingInputs(NO_COSTING_INPUTS)
+      try {
+        const seen = () => quote.lines.map((line: Json) => [line.costRough, line.costByHand, line.costComplete])
+        const rough = (await get('boss', quote.id)).current.costAmount
+        expect(seen()).toEqual([[true, false, true], [true, false, true]])
+        const write = async (unitCost: string | null) => (quote = (await ok('costs', 'PUT', `${quoteUrl(quote.id)}/costs/${jacket}`, { version: quote.version, unitCost })).quote)
+        await write('200')
+        expect(seen()).toEqual([[false, true, true], [false, true, true]])
+        expect(quote.lines.map((line: Json) => line.unitCost)).toEqual(['200', '200'])
+        await write(null)
+        expect(seen()).toEqual([[true, false, true], [true, false, true]])
+        expect((await get('boss', quote.id)).current.costAmount).toBe(rough)
+      } finally {
+        useCostingInputs(undefined)
+      }
     } finally {
       await admin('UPDATE "Style" SET "productTypeProfileId" = $1 WHERE id = $2', [style!.profileId, jacket])
       await act('boss', '/recompute')

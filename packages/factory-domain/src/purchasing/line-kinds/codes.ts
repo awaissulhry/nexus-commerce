@@ -12,6 +12,8 @@
  *   PPE_CERTIFICATE_ENDS_EARLY a warning: the certificate ends before the line's need date (the goods may come after it)
  *   VARIANT_NOT_USABLE         the variant a line buys was archived, or is of another colour than the line (SCM-186)
  */
+import type { BothWords } from '../../core/errors'
+
 export const LINE_KIND_SEND_CHECK_CODES = ['ROLLS_NOT_THE_QUANTITY', 'PPE_NO_CERTIFICATE', 'PPE_CERTIFICATE_NOT_VALID', 'PPE_CERTIFICATE_ENDS_EARLY', 'VARIANT_NOT_USABLE'] as const
 export type LineKindSendCheckCode = (typeof LINE_KIND_SEND_CHECK_CODES)[number]
 
@@ -21,4 +23,5 @@ export interface LineKindCheck {
   readonly severity: 'BLOCKS' | 'WARNING'
   readonly path: string
   readonly message: string
+  readonly words?: BothWords | undefined
 }

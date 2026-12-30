@@ -20,7 +20,7 @@ export async function refreshCompanyValue(tools: Pick<CommandTools, 'tx'>, order
   try {
     value = companyValueOf(netAmount, row.currency, row.rateAtOrder.toString(), company.currency)
   } catch {
-    throw new ConflictError(`At the rate at order the order is worth more in ${company.currency} than one order can hold: check the rate.`)
+    throw new ConflictError(`At the rate at order the order is worth more in ${company.currency} than one order can hold: check the rate.`, `Con questo cambio l’ordine vale troppo in ${company.currency} per un ordine solo: controlla il cambio.`)
   }
   if (value !== row.companyNetAmount) await tools.tx.purchaseOrder.update({ where: { id: orderId }, data: { companyNetAmount: value }, select: { id: true } })
   return value

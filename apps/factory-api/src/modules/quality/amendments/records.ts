@@ -87,8 +87,8 @@ export const maySee = (context: OfficeContext, record: Pick<AmendedRecordRow, 't
 /** The record as the caller may reach it: seen (else 404) and, when asked, the permission over it (else 403). */
 export async function recordFor(caller: CommandCaller, context: OfficeContext, type: AmendedRecord, id: string, permission?: Permission): Promise<AmendedRecordRow> {
   const record = await caller.withClient((client) => readRecord(client, type, id))
-  if (!record || !maySee(context, record)) throw new NotFoundError(`${type === 'Inspection' ? 'Inspection' : type === 'IncomingInspection' ? 'Incoming inspection' : 'In-process check'} not found.`)
-  if (permission && !maySee(context, record, permission)) throw new ForbiddenError("This needs a right your role does not hold over the record's company and site.")
+  if (!record || !maySee(context, record)) throw new NotFoundError(`${type === 'Inspection' ? 'Inspection' : type === 'IncomingInspection' ? 'Incoming inspection' : 'In-process check'} not found.`, `${type === 'Inspection' ? 'Ispezione non trovata' : type === 'IncomingInspection' ? 'Controllo in entrata non trovato' : 'Controllo in linea non trovato'}.`)
+  if (permission && !maySee(context, record, permission)) throw new ForbiddenError("This needs a right your role does not hold over the record's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo documento.')
   return record
 }
 

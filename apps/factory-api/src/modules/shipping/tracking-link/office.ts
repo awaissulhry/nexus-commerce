@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { linkState } from '@nexus/factory-domain/links/purposes'
 import { SHIPPING_MANAGE, SHIPPING_VIEW } from '@nexus/factory-domain/shipping/permissions'
@@ -109,12 +109,12 @@ export async function makeFromOffice(request: FastifyRequest, shipmentId: string
       const contacts = await request.withClient((client) => client.partyContact.findMany({ where: { id: { in: [...body.contactIds!] }, partyId: shipment.partyId }, select: { id: true, name: true, email: true, status: true, language: true } }))
       const issues = body.contactIds.flatMap((contactId, index) => {
         const contact = contacts.find((entry) => entry.id === contactId)
-        if (!contact) return [{ path: `body/contactIds/${index}`, message: "Not a contact of the shipment's customer." }]
-        if (contact.status !== 'ACTIVE') return [{ path: `body/contactIds/${index}`, message: `${contact.name} is not an active contact.` }]
-        if (!contact.email) return [{ path: `body/contactIds/${index}`, message: `${contact.name} has no e-mail address.` }]
+        if (!contact) return [{ path: `body/contactIds/${index}`, ...inWords("Not a contact of the shipment's customer.", 'Non è un contatto del cliente di questa spedizione.') }]
+        if (contact.status !== 'ACTIVE') return [{ path: `body/contactIds/${index}`, ...inWords(`${contact.name} is not an active contact.`, `${contact.name} non è un contatto attivo.`) }]
+        if (!contact.email) return [{ path: `body/contactIds/${index}`, ...inWords(`${contact.name} has no e-mail address.`, `${contact.name} non ha un indirizzo e-mail.`) }]
         return []
       })
-      if (issues.length > 0) throw new ValidationError('The link cannot go to these contacts.', issues)
+      if (issues.length > 0) throw new ValidationError('The link cannot go to these contacts.', issues, 'Il link non può andare a questi contatti.')
       const seen = new Set<string>()
       to = contacts.flatMap((contact) => {
         const email = contact.email!.trim().toLowerCase()
@@ -125,7 +125,7 @@ export async function makeFromOffice(request: FastifyRequest, shipmentId: string
     } else {
       to = recipients.map(({ email, contactId, language }) => ({ email, contactId, language }))
       if (to.length === 0) {
-        throw new InvalidStateError('Nobody of the customer can receive the link: give the customer an active orders contact with an e-mail address, or pick an address, or take a link to pass on.')
+        throw new InvalidStateError('Nobody of the customer can receive the link: give the customer an active orders contact with an e-mail address, or pick an address, or take a link to pass on.', 'Nessuno del cliente può ricevere il link: aggiungi un contatto attivo per gli ordini con un’e-mail, oppure scegli un indirizzo, oppure prendi il link e mandalo tu.')
       }
     }
   }
@@ -145,7 +145,7 @@ export async function makeFromOffice(request: FastifyRequest, shipmentId: string
     idempotencyKey,
   })
   if (made.links.length === 0 && made.skipped.length > 0) {
-    throw new InvalidStateError("Every address bounced or complained (it is suppressed): correct it, then send the link.")
+    throw new InvalidStateError("Every address bounced or complained (it is suppressed): correct it, then send the link.", 'Le e-mail non arrivano a nessuno di questi indirizzi: correggili, poi manda il link.')
   }
   return { links: [...made.links], skipped: [...made.skipped], url: made.url, tracking: await trackingLinksView(request, shipment, auth.clock.now()) }
 }
@@ -157,7 +157,7 @@ export async function revokeFromOffice(request: FastifyRequest, shipmentId: stri
   const shipment = await officeShipment(request, shipmentId, SHIPPING_MANAGE)
   await command(request, { name: 'shipping.revokeTrackingLink', idempotencyKey, input: { shipmentId, linkId } }, async ({ tx, now, audit }) => {
     const link = await tx.oneOffLink.findFirst({ where: { id: linkId, recordType: 'Shipment', recordId: shipment.id, purpose: 'SHIPMENT_TRACK' }, select: { id: true, revokedAt: true } })
-    if (!link) throw new ValidationError('Not a tracking link of this shipment.', [{ path: 'params/linkId', message: 'Not a tracking link of this shipment.' }])
+    if (!link) throw new ValidationError('Not a tracking link of this shipment.', [{ path: 'params/linkId', ...inWords('Not a tracking link of this shipment.', 'Non è un link di tracking di questa spedizione.') }])
     if (link.revokedAt !== null) return { linkId, revoked: false }
     await tx.oneOffLink.updateMany({ where: { id: link.id, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId } })
     audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: link.id, companyId: shipment.companyId, siteId: shipment.siteId, after: { revokedAt: toUtcIso(now) }, reason: 'Withdrawn on the shipment.' })

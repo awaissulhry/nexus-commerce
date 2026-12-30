@@ -54,7 +54,7 @@ import { receiptPlaceOf } from '../../purchasing/po-depth/hooks'
 import { receiptHoldsOf, receiptKindsOf } from '../../purchasing/line-kinds/hooks'
 import { passChecks } from '../../../platform/overrides/overrides'
 // owr-ov-fweb (BLOCKS F39): the quarantine place still blocked from an earlier receipt, passed with the same reason.
-import { MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
+import { COUNTED_SINCE, MORE_CAME } from '@nexus/factory-domain/inventory/receipts/released'
 import { LOCATION_BLOCKED } from '@nexus/factory-domain/inventory/issue/overrides'
 import { blockHolds } from '@nexus/factory-domain/inventory/locations-depth/blocks'
 import { oneCheckPerCode } from '@nexus/factory-domain/purchasing/requests/draft-overrides'
@@ -196,6 +196,9 @@ interface PlannedLine {
   readonly substitute: boolean
 }
 
+/** How many hides of it came. */
+const hidesOf = (line: Pick<PlannedLine, 'lots'>): number => line.lots.reduce((sum, lot) => sum + lot.hides.length, 0)
+
 export interface RecordResult {
   readonly receipt: Awaited<ReturnType<typeof receiptDetail>>
   readonly notes: ReceiptNote[]
@@ -219,6 +222,8 @@ export interface RecordedReceipt {
 }
 
 export interface RecordOptions {
+  /** The company's leather tolerance in percent, for a session that may not read the settings (a tablet's). */
+  readonly leather?: string | undefined
   /** The floor: the order's version as the screen read it (a newer one is a 409: the buyer or another receipt changed it). */
   readonly expectedVersion?: number
   /** The floor: where lots that start in quarantine go (the site's quality-hold place), instead of the dock. */
@@ -228,7 +233,7 @@ export interface RecordOptions {
   readonly unplanned?: { readonly receiptId: string; readonly number: string; name(tools: CommandTools, order: OrderForReceipt): Promise<void> } | undefined
   // B-W2b-377 (SCM-061): a receipt that waited OPEN for the yes of its lines beyond their tolerance is posted as it was sent:
   // its row and lines exist (their ids kept: the requests name them), every line now passes its tolerance.
-  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date } | undefined
+  readonly held?: { readonly receiptId: string; readonly number: string; /** When it was recorded: more of a line posted since then is not what the yes was for. */ readonly recordedAt: Date; /** A person was told that the place was counted since, looked, and posts it. */ readonly lookedAfterCount?: boolean } | undefined
   /**
    * "It came…" (modules/inventory/deliveries): where each order line's goods go instead of the one dock, by the order line's id. `hold`: the
    * place of the part that is not good — a lot that starts with a hold reason, or `badQuantity` (in the line's unit) of an untracked line,
@@ -311,7 +316,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   const { lines: orderLines, received } = await readOrderLines(tx, order.id)
   // The office values its moves at the order's price in the command; the floor never reads a price (its column grants
   // hide it): the worker values its moves after their event, at the same price (ledger/valuation.ts).
-  const prices = floor ? new Map<string, never>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } })).map((row) => [row.id, row]))
+  const prices = floor ? new Map<string, never>() : new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, uom: true, unitPrice: true, quantity: true, baseQuantity: true, noInvoice: true, worthPerBase: true } })).map((row) => [row.id, row]))
   // owr-ov-fmig (F20): the articles and colours a line names when they are not the order line's (office only).
   const named = floor ? [] : body.lines.flatMap((line) => (line.itemId !== undefined && isUuid(line.itemId) ? [line.itemId] : []))
   const items = await readItems(tx, [...orderLines.map((line) => line.itemId), ...named])
@@ -342,14 +347,32 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
   // 4. What came against what each order line expects: beyond its tolerance over, the receiver says why.
   const notes: ReceiptNote[] = []
   const refusals: Issue[] = []
+  // Goods that waited for their yes stood on a shelf: a count of the site since then may have taken them in, wherever they stood. What matters is
+  // when people looked at the shelves, not the day the count is for: a year-end count taken in January is for 31 December. So: every count that was
+  // not handed in yet when the goods were recorded. (Goods kept by lot it cannot take in: nobody knows their lot.) A person who was told so and
+  // looked says whether they are in stock.
+  if (options.held && !options.held.lookedAfterCount) {
+    const loose = planned.filter((line) => line.item.tracking === 'NONE')
+    const counts =
+      loose.length === 0
+        ? []
+        : await tx.stockCount.findMany({
+            where: { siteId: order.siteId, status: { not: 'CANCELLED' }, lotId: null, startedAt: { not: null }, OR: [{ submittedAt: null }, { submittedAt: { gt: options.held.recordedAt } }] },
+            select: { number: true, itemId: true, itemKind: true },
+          })
+    for (const line of loose) {
+      const count = counts.find((row) => (row.itemId === null || row.itemId === line.item.id) && (row.itemKind === null || row.itemKind === line.item.kind))
+      if (count) refusals.push({ path: `lines/${line.seq}/${COUNTED_SINCE}`, message: `${line.label}: the stock was counted since these goods came (count ${count.number}); the count may have taken them in already.` })
+    }
+  }
   // B-W2b-377: the lines beyond a tolerance that needs a yes (by the line's index: the receiver's reason).
   const heldLines = new Map<number, string>()
   const earlier = await readEarlierLots(tx, planned.map((line) => line.orderLine.id))
   // B-W2b-296 (SCM-061): each line's tolerance over and under (its own, else the delivery tolerance, else none).
-  const tolerances = await receiptTolerancesOf(tx, order, orderLines)
+  const tolerances = await receiptTolerancesOf(tx, order, orderLines, options.leather)
   for (const line of planned) {
     const cameBefore = received.get(line.orderLine.id) ?? ZERO
-    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: line.lots.reduce((sum, lot) => sum + lot.hides.length, 0) })
+    const expected = expectedOf(line.orderLine, cameBefore, { area: line.baseQuantity, hides: hidesOf(line) })
     const tolerance = tolerances.get(line.orderLine.id)
     const difference = lineDifference({ expected, receivedBefore: cameBefore, receiving: line.baseQuantity, ...differenceTolerance(tolerance, line.orderLine.areaTolerancePct) })
     const words = differenceWords(line.label, difference, line.item.baseUom)
@@ -495,7 +518,7 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     const lineId = lineIds.get(line.index)!
     // "Price as agreed" (0) is no price: such goods are counted and wait for their value (purchasing/price-after), they are never worth 0.
     const priced = prices.get(line.orderLine.id)
-    const unitCost = priced ? worthPerBaseOf(priced, order.currency, line.item.currency) : null
+    const unitCost = priced ? worthPerBaseOf(priced, order.currency, line.item.currency, { hideCount: hidesOf(line), baseQuantity: line.baseQuantity }) : null
     const move = (fields: Pick<MoveDraft, 'lotId' | 'hideId' | 'quantity' | 'uom' | 'baseQuantity'>, to: { readonly id: string } = location): MoveDraft => ({
       siteId: order.siteId,
       reason: 'RECEIPT',

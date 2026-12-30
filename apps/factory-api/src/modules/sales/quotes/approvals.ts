@@ -13,6 +13,7 @@ import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { day, decimal, grainsOf, mayOn, officeContextOf } from './store'
 import { companyDay } from '../../../core/zones'
+import { askedCostOf, costHeldFor } from './asked-cost'
 
 /**
  * The quote approvals queue (B-W1-21 part 2; A2 SCR-030 Home › Approvals, W1: quote approvals only; SAL-184): every
@@ -42,12 +43,13 @@ export interface ApprovalsQuery {
   readonly quoteId?: string | undefined
 }
 
-export type DecideHeld = 'OWN_REQUEST' | 'NO_RIGHT' | 'NEEDS_MARGIN' | 'NOT_WAITING'
+export type DecideHeld = 'OWN_REQUEST' | 'OWN_COST' | 'NO_RIGHT' | 'NEEDS_MARGIN' | 'NOT_WAITING'
 
 const COLUMNS = {
   id: true,
   versionId: true,
   reasons: true,
+  details: true,
   requestNote: true,
   status: true,
   decidedAt: true,
@@ -83,12 +85,15 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
   const decidedSince = new Date(now.getTime() - 7 * DAY_MS)
   const mineSince = new Date(now.getTime() - 30 * DAY_MS)
 
+  /** The waiting requests this person does not decide, for they wrote what it costs. */
+  const myCost = new Set<string>()
   const held = (row: Row): DecideHeld | null => {
     if (row.status !== 'PENDING') return 'NOT_WAITING'
     if (row.createdById !== null && row.createdById === me) return 'OWN_REQUEST'
     const quote = row.quoteVersion.quote
     if (!mayOn(context, QUOTES_APPROVE, { companyId: quote.companyId, partyId: quote.partyId })) return 'NO_RIGHT'
     if (row.reasons.includes('MARGIN_FLOOR') && !grains.has('margin')) return 'NEEDS_MARGIN'
+    if (myCost.has(row.id)) return 'OWN_COST'
     return null
   }
 
@@ -100,6 +105,13 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
       read({ createdById: me, OR: [{ status: 'PENDING' }, { createdAt: { gte: mineSince } }] }, [{ createdAt: 'desc' }, { id: 'desc' }]),
       read({ status: { in: ['APPROVED', 'REJECTED'] }, decidedAt: { gte: decidedSince }, OR: [{ decidedById: me }, { createdById: me }] }, [{ decidedAt: 'desc' }, { id: 'desc' }]),
     ])
+    const lookAt = async (found: readonly Row[]): Promise<void> => {
+      for (const row of found) {
+        if (row.status !== 'PENDING' || !askedCostOf(row.details)?.some((line) => line.by === me)) continue
+        if ((await costHeldFor(client, row, row.quoteVersion.quote, now)).includes(me)) myCost.add(row.id)
+      }
+    }
+    await lookAt(pending)
     const waiting = pending.filter((row) => held(row) === null)
     const minePending = mine.filter((row) => row.status === 'PENDING')
     let rows: Row[]
@@ -108,6 +120,7 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
     else if (query.view === 'decided') rows = decided
     else rows = await read({}, [{ createdAt: 'desc' }, { id: 'desc' }])
     rows = rows.slice(0, CAP)
+    await lookAt(rows)
 
     const people = [...new Set(rows.flatMap((row) => [row.createdById, row.decidedById]).filter((id): id is string => id !== null))]
     const names = new Map((people.length > 0 ? await client.user.findMany({ where: { id: { in: people } }, select: { id: true, displayName: true } }) : []).map((user) => [user.id, user.displayName]))
@@ -133,6 +146,8 @@ export async function listQuoteApprovals(caller: CommandCaller, query: Approvals
           current: quote.currentRevision === version.revision,
           status: row.status as ApprovalStatus,
           reasons: row.reasons as ApprovalReason[],
+          /** The margin is good, and rests on a cost the person who asks wrote by hand (no figure). */
+          ownCost: askedCostOf(row.details) !== null,
           requestNote: row.requestNote,
           askedBy: person(row.createdById),
           askedAt: toUtcIso(row.createdAt),

@@ -127,7 +127,7 @@ describe('B-CP-020 prices typed in words: warn, never block', { timeout: SLOW_TE
       const held = await call('POST', `/threads/SalesOrder/${order}/notes`, { body })
       expect(held.statusCode, held.body).toBe(409)
       const answer = held.json() as Json
-      expect(refusalOf(answer)).toEqual({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.note.en })
+      expect(refusalOf(answer)).toMatchObject({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.note.en })
       expect(answer.error.message).toBe(PRICES_IN_WORDS_WORDS.note.en)
       // The money wall: the words that looked like a price are never echoed back.
       expect(held.body).not.toMatch(/12,50|12\.50|prezzo 40|€/)
@@ -150,7 +150,7 @@ describe('B-CP-020 prices typed in words: warn, never block', { timeout: SLOW_TE
     const body = 'Made-up: your price stays € 99,00 a jacket'
     const held = await call('POST', `/threads/SalesOrder/${order}/replies`, { body })
     expect(held.statusCode, held.body).toBe(409)
-    expect(refusalOf(held.json() as Json)).toEqual({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.reply.en })
+    expect(refusalOf(held.json() as Json)).toEqual({ path: 'refusal/NAMES_A_PRICE', message: PRICES_IN_WORDS_WORDS.reply.en, words: { en: 'This reply names a price. Our people who do not see prices read this thread too. Send it anyway?', it: 'Questa risposta indica un prezzo. La leggono anche nostri colleghi che non vedono i prezzi. Inviarla comunque?' } })
     expect(held.body).not.toMatch(/99,00|€/)
     expect(await messageCount('SalesOrder', order)).toBe(before)
     const sent = await ok(`/threads/SalesOrder/${order}/replies`, { body, pricesInWordsOk: true })

@@ -103,7 +103,7 @@ describe('proposals and decisions (PRD-113)', () => {
   it('a proposal gives its SMV, starts today or later and not before an approved version, and says why', () => {
     expect(planProposal(input, today, [])).toEqual({ ok: true, proposal: { basicMinutes: '12', personalPct: '5', fatiguePct: '4', delayPct: '3', standardMinutes: '13.44', source: 'TIME_STUDY', effectiveFrom: '2026-11-09', reason: 'New table.' } })
     const past = planProposal({ ...input, effectiveFrom: '2026-11-08' }, today, [])
-    expect(past.ok ? null : past.issues).toEqual([{ path: 'effectiveFrom', message: 'A new SMV applies from today (2026-11-09) or a later day.' }])
+    expect(past.ok ? null : past.issues).toEqual([{ path: 'effectiveFrom', message: 'A new SMV applies from today (2026-11-09) or a later day.', words: { en: expect.any(String), it: 'I minuti nuovi valgono da oggi o da un giorno dopo.' } }])
     const early = planProposal(input, today, [version(1, 'APPROVED', '2026-11-16')])
     expect(early.ok ? null : early.issues[0]!.message).toBe('Version 1 is approved from 2026-11-16: a new version applies from that day or later.')
     const blank = planProposal({ ...input, reason: '  ', source: 'GUESS' as never, effectiveFrom: '9 Nov' }, today, [])
@@ -119,7 +119,7 @@ describe('proposals and decisions (PRD-113)', () => {
     const later = version(3, 'APPROVED', '2026-12-01')
     expect(decisionRefusal(waiting, 'bruno', 'APPROVE', [later, waiting])?.code).toBe('OUT_OF_ORDER')
     expect(decisionRefusal(waiting, 'bruno', 'REJECT', [later, waiting])).toBeNull()
-    expect(rejectionProblems(' ')).toEqual([{ path: 'note', message: 'Say why the proposal is rejected.' }])
+    expect(rejectionProblems(' ')).toEqual([{ path: 'note', message: 'Say why the proposal is rejected.', words: { en: 'Say why the proposal is rejected.', it: 'Scrivi perché la proposta è rifiutata.' } }])
     expect(rejectionProblems('Too low.')).toEqual([])
   })
 

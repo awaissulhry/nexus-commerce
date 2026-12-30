@@ -110,6 +110,7 @@ export interface NewSiteDraft {
   code: string
   timezone: string
   line1: string
+  line2: string
   postalCode: string
   city: string
   province: string
@@ -128,7 +129,7 @@ export function fieldToType(company: { readonly address: { readonly line1?: stri
 }
 
 /** The address of the site is also the company's: asked only while the company has none, in its own country. */
-export const asksCompanyToo = (draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>, company: SiteCompany | undefined): boolean =>
+export const asksCompanyToo = (draft: AddressDraft, company: SiteCompany | undefined): boolean =>
   company !== undefined && company.address === null && companyCountry(company) === draft.country && siteAddress(draft) !== null
 
 /** Field → message key of what is wrong (empty: ready). */
@@ -141,21 +142,48 @@ export function newSiteProblems(draft: NewSiteDraft, taken: readonly string[], c
   if (!ORG_CODE.test(code)) out.code = 'form.code'
   else if (taken.map((item) => item.toUpperCase()).includes(code)) out.code = 'form.codeTaken'
   if (draft.timezone === '') out.timezone = 'form.required'
-  const anyAddress = [draft.line1, draft.postalCode, draft.city].some((part) => part.trim() !== '') || (company !== undefined && companyCountry(company) !== draft.country)
-  if (anyAddress) {
-    if (draft.line1.trim() === '') out.line1 = 'form.required'
-    if (draft.postalCode.trim() === '') out.postalCode = 'form.required'
-    if (draft.city.trim() === '') out.city = 'form.required'
-  }
+  const anyAddress = !noAddress(draft) || (company !== undefined && companyCountry(company) !== draft.country)
+  return anyAddress ? { ...out, ...addressProblems(draft) } : out
+}
+
+/** An address as a window holds it, in its fields. */
+export type AddressDraft = Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'> & { readonly line2?: string }
+
+const noAddress = (draft: AddressDraft): boolean => [draft.line1, draft.line2 ?? '', draft.postalCode, draft.city].every((part) => part.trim() === '')
+
+/** What an address still lacks: street and town, and in Italy the postal code (some countries have none). */
+export function addressProblems(draft: AddressDraft): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (draft.line1.trim() === '') out.line1 = 'form.required'
+  if (draft.country === 'IT' && draft.postalCode.trim() === '') out.postalCode = 'form.required'
+  if (draft.city.trim() === '') out.city = 'form.required'
   return out
 }
 
-export function siteAddress(draft: Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province' | 'country'>): Address | null {
-  if ([draft.line1, draft.postalCode, draft.city].every((part) => part.trim() === '')) return null
-  return { line1: draft.line1.trim(), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.country === 'IT' ? draft.province.trim() || null : null, country: draft.country }
+export function siteAddress(draft: AddressDraft): Address | null {
+  if (noAddress(draft)) return null
+  const line2 = (draft.line2 ?? '').trim()
+  return { line1: draft.line1.trim(), ...(line2 === '' ? {} : { line2 }), postalCode: draft.postalCode.trim(), city: draft.city.trim(), province: draft.country === 'IT' ? draft.province.trim() || null : null, country: draft.country }
 }
 
-type SiteCompany = Pick<Company, 'id' | 'address' | 'country' | 'timezone'>
+/** The same fields for another country: an address nobody typed (`filled`) is not there, so it goes. */
+export const siteAtCountry = (draft: AddressDraft, country: string, filled: boolean): AddressDraft => ({ ...draft, ...(filled && country !== draft.country ? NO_ADDRESS : {}), country })
+
+/** The fields of an address that is written already. */
+export const addressDraft = (address: Address): AddressDraft & { readonly line2: string } => ({ line1: address.line1, line2: address.line2 ?? '', postalCode: address.postalCode, city: address.city, province: address.province ?? '', country: address.country })
+
+type SiteCompany = Pick<Company, 'id' | 'address' | 'country' | 'timezone'> & { readonly sites?: readonly Pick<Site, 'status'>[] }
+
+const NO_ADDRESS = { line1: '', line2: '', postalCode: '', city: '', province: '' }
+/**
+ * The address a new site starts with: the first place of a company is where the company is, so it stands in the window, to look at and to
+ * change. The second place is somewhere else: nobody guesses where.
+ */
+export function addressToStart(company: SiteCompany | undefined): (AddressDraft & { readonly line2: string }) | null {
+  if (!company?.address || (company.sites ?? []).some((site) => site.status === 'ACTIVE')) return null
+  return addressDraft(company.address)
+}
+
 /** The clock of a site in this country: the one it has, else its company's, while it is one of the country's; else the country's only one; '': somebody picks. */
 function clockIn(country: string, now: string, company: SiteCompany | undefined): string {
   const zones = zonesOfCountry(country)
@@ -165,7 +193,7 @@ function clockIn(country: string, now: string, company: SiteCompany | undefined)
 
 /** A blank site of this company: in its country, with the clock of that country. */
 export const blankSite = (company: SiteCompany | undefined): NewSiteDraft =>
-  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', line1: '', postalCode: '', city: '', province: '', country: '', companyToo: true }, company)
+  siteAtCompany({ companyId: '', name: '', kind: 'PLANT', code: '', timezone: '', ...NO_ADDRESS, country: '', companyToo: true }, company)
 
 /** A short code no site has yet (S1, S2, …): it stands in the window, so that nobody has to think of one; it may be typed over. */
 export function readySiteCode(taken: readonly string[]): string {
@@ -175,10 +203,10 @@ export function readySiteCode(taken: readonly string[]): string {
   return `S${next}`
 }
 
-type SitePlace = Pick<NewSiteDraft, 'line1' | 'postalCode' | 'city' | 'province'>
-const NO_PLACE: SitePlace = { line1: '', postalCode: '', city: '', province: '' }
+type SitePlace = Pick<NewSiteDraft, 'line1' | 'line2' | 'postalCode' | 'city' | 'province'>
+const NO_PLACE: SitePlace = NO_ADDRESS
 const placeOf = (company: SiteCompany | undefined): SitePlace =>
-  company?.address ? { line1: company.address.line1, postalCode: company.address.postalCode, city: company.address.city, province: company.address.province ?? '' } : NO_PLACE
+  company?.address ? { line1: company.address.line1, line2: company.address.line2 ?? '', postalCode: company.address.postalCode, city: company.address.city, province: company.address.province ?? '' } : NO_PLACE
 const samePlace = (one: SitePlace, other: SitePlace): boolean => (Object.keys(NO_PLACE) as (keyof SitePlace)[]).every((part) => one[part].trim() === other[part].trim())
 
 /** The window says the company's own address: nobody typed another one. */
@@ -213,9 +241,12 @@ export function siteCountryDoubt(site: Pick<Site, 'address'>, company: string): 
   return country === 'IT' && company !== 'IT' ? { site: country, company } : null
 }
 /** What one press writes: the same address in the company's country, and that country's clock when the site's is not one of its. */
-export function siteMovedTo(site: Pick<Site, 'address' | 'timezone'>, country: string): { address: Address; timezone?: string } {
-  const timezone = clockIn(country, site.timezone, undefined)
-  return { address: { ...site.address!, country }, ...(timezone !== '' && timezone !== site.timezone ? { timezone } : {}) }
+export const siteMovedTo = (site: Pick<Site, 'address' | 'timezone'>, country: string): { address: Address; timezone?: string } => siteWithAddress(site, { ...site.address!, country })
+
+/** What a new address of a site writes: it, and the clock of its country when the site's is not one of its. */
+export function siteWithAddress(site: Pick<Site, 'timezone'>, address: Address): { address: Address; timezone?: string } {
+  const timezone = clockIn(address.country, site.timezone, undefined)
+  return { address, ...(timezone !== '' && timezone !== site.timezone ? { timezone } : {}) }
 }
 
 /** An address on one line ("Via Esempio 1, 00000 Demoville MI"). */

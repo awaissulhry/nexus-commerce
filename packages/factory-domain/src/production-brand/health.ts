@@ -1,5 +1,5 @@
 import { plusDays } from '../calendars/dates'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { worstRisk, type RiskState } from '../planning/promise-keep/risk'
 import type { PromiseReasonCode } from '../sales/portal-orders/promise'
@@ -63,12 +63,12 @@ export const raiseUntil = (setOn: BusinessDate): BusinessDate => plusDays(setOn,
 /** What a raise as asked would break (the order's computed health now; paths under `at`). */
 export function raiseProblems(input: { readonly computed: BrandHealth | null; readonly reasonCode: string; readonly note?: string | null | undefined }, at = 'body'): Issue[] {
   const issues: Issue[] = []
-  if (input.computed === null) issues.push({ path: `${at}/reasonCode`, message: 'Nothing is left to make on this order: there is no health to raise.' })
-  else if (input.computed === 'LATE') issues.push({ path: `${at}/reasonCode`, message: 'The order is already late: raising it to At risk would change nothing.' })
-  else if (input.computed === 'AT_RISK') issues.push({ path: `${at}/reasonCode`, message: 'The order is already at risk.' })
-  if (!(HEALTH_REASON_CODES as readonly string[]).includes(input.reasonCode)) issues.push({ path: `${at}/reasonCode`, message: `Expected one of ${HEALTH_REASON_CODES.join(', ')}.` })
+  if (input.computed === null) issues.push({ path: `${at}/reasonCode`, ...inWords('Nothing is left to make on this order: there is no health to raise.', 'Di questo ordine non resta niente da fare: non c’è niente da segnare a rischio.') })
+  else if (input.computed === 'LATE') issues.push({ path: `${at}/reasonCode`, ...inWords('The order is already late: raising it to At risk would change nothing.', 'L’ordine è già in ritardo: segnarlo «a rischio» non cambia niente.') })
+  else if (input.computed === 'AT_RISK') issues.push({ path: `${at}/reasonCode`, ...inWords('The order is already at risk.', 'L’ordine è già a rischio.') })
+  if (!(HEALTH_REASON_CODES as readonly string[]).includes(input.reasonCode)) issues.push({ path: `${at}/reasonCode`, ...inWords(`Expected one of ${HEALTH_REASON_CODES.join(', ')}.`, 'Scegli uno dei motivi dell’elenco.') })
   const note = input.note?.trim() ?? ''
-  if (note !== '' && (note.length > HEALTH_NOTE_MAX || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, message: `The note is one line of at most ${HEALTH_NOTE_MAX} characters.` })
+  if (note !== '' && (note.length > HEALTH_NOTE_MAX || !ONE_LINE.test(note))) issues.push({ path: `${at}/note`, ...inWords(`The note is one line of at most ${HEALTH_NOTE_MAX} characters.`, `La nota è una sola riga, con al massimo ${HEALTH_NOTE_MAX} caratteri.`) })
   return issues
 }
 

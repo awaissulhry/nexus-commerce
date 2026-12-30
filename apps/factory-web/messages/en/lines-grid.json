@@ -184,6 +184,7 @@
     "keptHere": "Kept on this order. The customer’s next order starts with these columns. The customer sees your names."
   },
   "price": {
+    "withVat": "without VAT, the customer pays {price}",
     "same": "✓ same",
     "differs": "≠ {diff}",
     "noBrand": "— no brand price",

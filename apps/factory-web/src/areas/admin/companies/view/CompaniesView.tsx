@@ -11,7 +11,6 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { ListFrame } from '../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../list-frame/model'
 import { SITE_KINDS, type CompanyWithSites, type SiteKind } from '../../shared/api'
-import { CountrySelect } from '../../../parties/_shared/view/dialogs'
 import { adminHref, shownOf } from '../../shared/model'
 import { FrameState, ListKeysHelp, ListSearch, NoticeBanner, PageHead } from '../../shared/view/parts'
 import {
@@ -31,6 +30,7 @@ import {
   type OrgDialog,
   type TreeRow,
 } from '../model'
+import { AddressFields } from './AddressFields'
 import { TimeZoneSelect } from './TimeZoneSelect'
 import { orgColumns, treeRowId } from './columns'
 
@@ -315,25 +315,14 @@ export function NewSiteModal({
             <TimeZoneSelect value={draft.timezone} country={draft.country} onChange={(timezone) => setDraft({ ...draft, timezone })} />
           </Field>
         </div>
-        <Field label={t('org.field.line1')} hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : standsAtCompany(draft, companyOf(draft.companyId)) ? t('org.field.line1Same') : undefined} error={shown('line1')}>
-          <Input value={draft.line1} onChange={(event) => setDraft({ ...draft, line1: event.target.value })} />
-        </Field>
-        <div className="fw-adm-form">
-          <Field label={t('org.field.postalCode')} error={shown('postalCode')}>
-            <Input value={draft.postalCode} onChange={(event) => setDraft({ ...draft, postalCode: event.target.value })} />
-          </Field>
-          <Field label={t('org.field.city')} error={shown('city')}>
-            <Input value={draft.city} onChange={(event) => setDraft({ ...draft, city: event.target.value })} />
-          </Field>
-          {draft.country === 'IT' && (
-            <Field label={t('org.field.province')}>
-              <Input value={draft.province} maxLength={10} onChange={(event) => setDraft({ ...draft, province: event.target.value.toUpperCase() })} />
-            </Field>
-          )}
-          <Field label={t('org.field.country')}>
-            <CountrySelect value={draft.country} onChange={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))} />
-          </Field>
-        </div>
+        <AddressFields
+          draft={draft}
+          second={!!companyOf(draft.companyId)?.address?.line2}
+          hint={companyOf(draft.companyId)?.address === null ? t('org.field.line1Why') : standsAtCompany(draft, companyOf(draft.companyId)) ? t('org.field.line1Same') : t('org.field.line1For')}
+          problem={shown}
+          onChange={(change) => setDraft({ ...draft, ...change })}
+          onCountry={(country) => setDraft(siteInCountry(draft, country, companyOf(draft.companyId)))}
+        />
         {mayCompany && asksCompanyToo(draft, companyOf(draft.companyId)) && (
           <Checkbox checked={draft.companyToo} onChange={(event) => setDraft({ ...draft, companyToo: event.target.checked })} label={t('org.companyToo', { name: companyOf(draft.companyId)!.legalName })} />
         )}

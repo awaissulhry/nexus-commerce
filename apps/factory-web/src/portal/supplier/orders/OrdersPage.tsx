@@ -13,7 +13,7 @@ import { NS as CLAIMS_NS } from '../claims/model'
 import { useClaimsTab } from '../claims/use-tab'
 import { listBandOf } from './band'
 import { confirmOrder, fetchOrder, fetchOrders, isOrderChip, type OrderChip, type OrderRow, type OrdersRead } from './api'
-import { confirmAllBody, listQuery, MAX_REF, NS, ordersCsv, recordHref } from './model'
+import { confirmAllBody, listQuery, MAX_REF, NS, ordersCsv, problemOf, recordHref, windowAfter } from './model'
 import { mayApprove, NotInAccessHere, saveText, useOffline } from './parts'
 import { OrdersListView } from './view/OrdersListView'
 import type { ConfirmAllModel } from './view/Dialogs'
@@ -150,13 +150,18 @@ function OrdersContainer() {
         problem = isApiError(error) ? error.kind : 'internal'
       }
     }
-    setBusy(false)
     if (picked.length === 1 && refused === 1) {
-      setDialog((current) => (current ? { ...current, busy: false, heldReason: null, problem: problem === 'conflict' ? 'changed' : problem === 'forbidden' ? 'forbidden' : 'internal' } : current))
+      const said = problemOf(problem)
+      // Too late: the order is read again before the window asks once more.
+      const now = said === 'changed' ? await fetchOrder(api, picked[0]!.id).catch(() => null) : null
+      if (now) versionRead.current = now.order.version
+      const after = windowAfter(said, now && { canAnswer: now.answer.canAnswer, state: now.order.state })
+      setDialog((current) => (current ? { ...current, busy: false, heldReason: null, ...after, orders: now ? [{ ...current.orders[0]!, documentNumber: now.order.documentNumber, lines: now.lines }] : current.orders } : current))
     } else {
       setDialog((current) => (current ? { ...current, busy: false, heldReason: null, result: { confirmed, refused } } : current))
       if (picked.length === 1) setDialog(null)
     }
+    setBusy(false)
     setSelected([])
     frame.refreshTasks()
     void load()

@@ -14,12 +14,13 @@ import { PrintButton, ReadinessPill, ReserveLeather } from '../../daily/view/Dai
 import { LeatherPanel } from '../leather/view/LeatherPanel'
 // B-W2b-320 (wo-materials "Substitute… (W2b)"): the warehouse's Use a substitute.
 import { WorkOrderSubstitute } from '../../materials/substitute/WorkOrderSubstitute'
+import { GiveAllAnswer, GiveAllButton } from '../../../../warehouse/stock-now/give-all/view/GiveAll'
 
 /**
  * Materials (design wo-leather, wo-materials; MES-005, SCM-215): what the work order plans per material and colour
  * (waste included, in the base unit), what the ledger issued to it net of returns, and the balance; with the pick list
  * (inventory.issue) — usable stock at the site, stock there that may not be issued and why (Cr VI pending, quality
- * hold …), and what the work order holds per lot and hide. Issuing is the floor's (by scan). No cost (W2a, money.cost).
+ * hold …), and what the work order holds per lot and hide. The floor gives by scan; here one press gives all that needs no choice. No cost.
  * B-W2b-130: the Leather panel first (each leather's shade lots and the one shade lot rule, SCM-206).
  */
 export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrder; model: WorkOrderRecordModel; actions?: WorkOrderRecordActions }) {
@@ -32,6 +33,7 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
   const daily = model.daily ?? null
   const readiness = readinessView(workOrder, model.check.value, daily?.readiness?.value ?? null)
   const wordOf = (itemId: string, itemColourId: string | null) => readiness?.materials.find((entry) => entry.itemId === itemId && (entry.itemColourId ?? null) === itemColourId) ?? null
+  const needs = Boolean(model.pick?.value?.workOrder.issuable && model.pick.value.lines.some((line) => !line.covered))
   return (
     <div className="fw-pr-stack">
       {model.leather && <LeatherPanel model={{ prefix: model.prefix, read: model.leather }} onRetry={() => actions?.onRetryPart?.('leather')} />}
@@ -43,8 +45,10 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
             {model.substitute && <WorkOrderSubstitute model={model.substitute} prefix={model.prefix} actions={actions?.substitute} />}
             {/* F-PR-06: the same Reserve leather… as on Cutting & bundles' hides. */}
             {daily && <ReserveLeather workOrder={workOrder} daily={daily} actions={actions?.daily} />}
+            {model.giveAll && <GiveAllButton model={model.giveAll} needs={needs} actions={actions?.giveAll} />}
           </span>
         </div>
+        {model.giveAll && <GiveAllAnswer model={model.giveAll} siteId={workOrder.siteId} prefix={model.prefix} actions={actions?.giveAll} />}
         {materials.length === 0 ? (
           <p className="fw-pr-hint">{t('materials.none')}</p>
         ) : (
@@ -65,7 +69,8 @@ export function MaterialsTab({ workOrder, model, actions }: { workOrder: WorkOrd
                   material.colourCode ?? '—',
                   `${q(material.planned)} ${unitShort(material.baseUom, locale)}`,
                   `${q(material.issued)} ${unitShort(material.baseUom, locale)}`,
-                  `${q(material.balance)} ${unitShort(material.baseUom, locale)}`,
+                  // A whole hide may be more than the plan: nothing is left to give then.
+                  `${q(material.balance.startsWith('-') ? '0' : material.balance)} ${unitShort(material.baseUom, locale)}`,
                   (() => {
                     const word = wordOf(material.itemId, material.itemColourId ?? null)
                     return word ? <ReadinessPill key="r" word={word.word} date={word.date} /> : <span key="r">{tw(readiness ? 'readiness.notPlannedShort' : 'readiness.unknown')}</span>

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type RowIssue, type RowValues } from '../../imports/importer'
 import type { TemplateExample } from '../../imports/templates'
@@ -48,7 +49,7 @@ export const orderImporter = defineImporter({
   batchSize: ORDER_IMPORT_LIMITS.rows,
   validateRow: (values: RowValues): RowIssue[] => {
     const issues: RowIssue[] = []
-    if (values.urgentReason !== undefined && values.priority !== 'URGENT') issues.push({ column: 'urgentReason', message: 'A reason goes with URGENT only.' })
+    if (values.urgentReason !== undefined && values.priority !== 'URGENT') issues.push({ column: 'urgentReason', ...inWords('A reason goes with URGENT only.', 'Un motivo si scrive solo con URGENT.') })
     return issues
   },
   // Only new orders: a row is never an update (the adapter's load finds none; an order imported before is refused by its check).
@@ -105,7 +106,7 @@ export function groupOrders(rows: readonly ImportRow[]): { readonly orders: read
     for (const column of HEADER_COLUMNS) {
       const given = indexes.flatMap((index) => (text(rows[index]!.values[column]) === null ? [] : [{ index, value: rows[index]!.values[column]! }]))
       const distinct = [...new Set(given.map((entry) => String(entry.value)))]
-      if (distinct.length > 1) for (const entry of given) issues[entry.index]!.push({ column, message: `The rows of order ${reference} give different values here (${distinct.join(', ')}): one order has one.` })
+      if (distinct.length > 1) for (const entry of given) issues[entry.index]!.push({ column, ...inWords(`The rows of order ${reference} give different values here (${distinct.join(', ')}): one order has one.`, `Le righe dell’ordine ${reference} hanno valori diversi qui (${distinct.join(', ')}): un ordine ne ha uno.`) })
       else if (given.length > 0) header[column] = given[0]!.value
     }
     const lines = new Map<string, { style: string; colour: string; prices: Set<string>; notes: Set<string>; sizes: { size: string; quantity: number; rowNumber: number }[]; indexes: number[] }>()
@@ -124,10 +125,10 @@ export function groupOrders(rows: readonly ImportRow[]): { readonly orders: read
       lines.set(key, line)
     }
     for (const line of lines.values()) {
-      if (line.prices.size > 1) for (const index of line.indexes) issues[index]!.push({ column: 'unitPrice', message: `${line.style} ${line.colour} has more than one price in order ${reference}: one price per style and colour (a size's own price is the price list's).` })
-      if (line.notes.size > 1) for (const index of line.indexes) issues[index]!.push({ column: 'note', message: `${line.style} ${line.colour} has more than one note in order ${reference}.` })
+      if (line.prices.size > 1) for (const index of line.indexes) issues[index]!.push({ column: 'unitPrice', ...inWords(`${line.style} ${line.colour} has more than one price in order ${reference}: one price per style and colour (a size's own price is the price list's).`, `${line.style} ${line.colour} ha più di un prezzo nell’ordine ${reference}: un prezzo per modello e colore (il prezzo di una taglia sta nel listino).`) })
+      if (line.notes.size > 1) for (const index of line.indexes) issues[index]!.push({ column: 'note', ...inWords(`${line.style} ${line.colour} has more than one note in order ${reference}.`, `${line.style} ${line.colour} ha più di una nota nell’ordine ${reference}.`) })
     }
-    if (header.priority === 'URGENT' && text(header.urgentReason ?? undefined) === null) for (const index of indexes) issues[index]!.push({ column: 'urgentReason', message: `Order ${reference} is URGENT: say why on one of its rows.` })
+    if (header.priority === 'URGENT' && text(header.urgentReason ?? undefined) === null) for (const index of indexes) issues[index]!.push({ column: 'urgentReason', ...inWords(`Order ${reference} is URGENT: say why on one of its rows.`, `L’ordine ${reference} è URGENT: scrivi perché in una delle sue righe.`) })
     orders.push({
       reference,
       rowNumbers: indexes.map((index) => rows[index]!.rowNumber),
@@ -135,6 +136,6 @@ export function groupOrders(rows: readonly ImportRow[]): { readonly orders: read
       lines: [...lines.values()].map((line) => ({ style: line.style, colour: line.colour, unitPrice: line.prices.size === 1 ? [...line.prices][0]! : null, note: line.notes.size === 1 ? [...line.notes][0]! : null, sizes: line.sizes })),
     })
   }
-  if (orders.length > ORDER_IMPORT_LIMITS.orders) issues.forEach((list) => list.push({ column: 'order', message: `One sheet makes at most ${ORDER_IMPORT_LIMITS.orders} orders: split it.` }))
+  if (orders.length > ORDER_IMPORT_LIMITS.orders) issues.forEach((list) => list.push({ column: 'order', ...inWords(`One sheet makes at most ${ORDER_IMPORT_LIMITS.orders} orders: split it.`, `Un foglio fa al massimo ${ORDER_IMPORT_LIMITS.orders} ordini: dividilo.`) }))
   return { orders, issues }
 }

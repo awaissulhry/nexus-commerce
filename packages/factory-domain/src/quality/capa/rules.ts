@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { businessDayStart, type BusinessDate } from '../../core/time'
 import { formatDate } from '../../documents/format'
 import type { DocumentLanguage } from '../../documents/model'
@@ -135,13 +135,13 @@ const tooLong = (value: string | null | undefined, max: number): boolean => valu
 /** D1, the team: each person once, a role in words each, at most CAPA_LIMITS.team. */
 export function teamProblems(team: readonly TeamMember[], path = 'team'): Issue[] {
   const problems: Issue[] = []
-  if (team.length > CAPA_LIMITS.team) problems.push({ path, message: `At most ${CAPA_LIMITS.team} people in the team.` })
+  if (team.length > CAPA_LIMITS.team) problems.push({ path, ...inWords(`At most ${CAPA_LIMITS.team} people in the team.`, `Al massimo ${CAPA_LIMITS.team} persone nella squadra.`) })
   const seen = new Set<string>()
   for (const [index, member] of team.entries()) {
-    if (seen.has(member.userId)) problems.push({ path: `${path}/${index}/userId`, message: 'Each person once in the team.' })
+    if (seen.has(member.userId)) problems.push({ path: `${path}/${index}/userId`, ...inWords('Each person once in the team.', 'Ogni persona una volta sola nella squadra.') })
     seen.add(member.userId)
-    if (member.role.trim() === '') problems.push({ path: `${path}/${index}/role`, message: "Say the person's role in the team (lead, quality, production …)." })
-    else if (member.role.trim().length > CAPA_LIMITS.teamRole) problems.push({ path: `${path}/${index}/role`, message: `A role in at most ${CAPA_LIMITS.teamRole} characters.` })
+    if (member.role.trim() === '') problems.push({ path: `${path}/${index}/role`, ...inWords("Say the person's role in the team (lead, quality, production …).", 'Scrivi il ruolo della persona nella squadra (guida, qualità, produzione …).') })
+    else if (member.role.trim().length > CAPA_LIMITS.teamRole) problems.push({ path: `${path}/${index}/role`, ...inWords(`A role in at most ${CAPA_LIMITS.teamRole} characters.`, `Un ruolo di al massimo ${CAPA_LIMITS.teamRole} caratteri.`) })
   }
   return problems
 }
@@ -158,13 +158,13 @@ export interface CapaDraft {
 /** What a CAPA says, checked: a title, a due day (not before today when it is opened), the problem's words not blank when given. */
 export function capaDraftProblems(draft: CapaDraft, opening: boolean, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (opening ? !draft.title?.trim() : draft.title !== undefined && draft.title.trim() === '') problems.push({ path: 'title', message: 'Say in a few words what the CAPA is about.' })
-  else if (tooLong(draft.title, CAPA_LIMITS.title)) problems.push({ path: 'title', message: `A title in at most ${CAPA_LIMITS.title} characters.` })
-  if (opening && !draft.dueOn) problems.push({ path: 'dueOn', message: 'When it is due.' })
-  else if (opening && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', message: 'A new CAPA is due today or later.' })
+  if (opening ? !draft.title?.trim() : draft.title !== undefined && draft.title.trim() === '') problems.push({ path: 'title', ...inWords('Say in a few words what the CAPA is about.', 'Scrivi in poche parole di che cosa tratta la CAPA.') })
+  else if (tooLong(draft.title, CAPA_LIMITS.title)) problems.push({ path: 'title', ...inWords(`A title in at most ${CAPA_LIMITS.title} characters.`, `Un titolo di al massimo ${CAPA_LIMITS.title} caratteri.`) })
+  if (opening && !draft.dueOn) problems.push({ path: 'dueOn', ...inWords('When it is due.', 'Quando scade.') })
+  else if (opening && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', ...inWords('A new CAPA is due today or later.', 'Una CAPA nuova scade oggi o più avanti.') })
   for (const field of ['problemWhat', 'problemWhere', 'problemWhen', 'problemHowMany'] as const) {
-    if (blank(draft[field])) problems.push({ path: field, message: 'Leave it empty, or say it in words.' })
-    else if (tooLong(draft[field], CAPA_LIMITS.problem)) problems.push({ path: field, message: `At most ${CAPA_LIMITS.problem} characters.` })
+    if (blank(draft[field])) problems.push({ path: field, ...inWords('Leave it empty, or say it in words.', 'Lascialo vuoto, o scrivilo a parole.') })
+    else if (tooLong(draft[field], CAPA_LIMITS.problem)) problems.push({ path: field, ...inWords(`At most ${CAPA_LIMITS.problem} characters.`, `Al massimo ${CAPA_LIMITS.problem} caratteri.`) })
   }
   return problems
 }
@@ -177,10 +177,10 @@ export interface ActionDraft {
 /** What an action says, checked: what to do, by when (today or later when it is added). */
 export function actionDraftProblems(draft: ActionDraft, adding: boolean, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (adding ? !draft.description?.trim() : draft.description !== undefined && draft.description.trim() === '') problems.push({ path: 'description', message: 'Say what to do.' })
-  else if (tooLong(draft.description, CAPA_LIMITS.description)) problems.push({ path: 'description', message: `At most ${CAPA_LIMITS.description} characters.` })
-  if (adding && !draft.dueOn) problems.push({ path: 'dueOn', message: 'By when it is due.' })
-  else if (adding && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', message: 'A new action is due today or later.' })
+  if (adding ? !draft.description?.trim() : draft.description !== undefined && draft.description.trim() === '') problems.push({ path: 'description', ...inWords('Say what to do.', 'Scrivi che cosa fare.') })
+  else if (tooLong(draft.description, CAPA_LIMITS.description)) problems.push({ path: 'description', ...inWords(`At most ${CAPA_LIMITS.description} characters.`, `Al massimo ${CAPA_LIMITS.description} caratteri.`) })
+  if (adding && !draft.dueOn) problems.push({ path: 'dueOn', ...inWords('By when it is due.', 'Entro quando.') })
+  else if (adding && draft.dueOn && draft.dueOn < today) problems.push({ path: 'dueOn', ...inWords('A new action is due today or later.', 'Un’azione nuova scade oggi o più avanti.') })
   return problems
 }
 

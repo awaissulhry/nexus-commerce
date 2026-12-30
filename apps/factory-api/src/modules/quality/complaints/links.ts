@@ -1,3 +1,4 @@
+import { reachesNcr, reachesRecord } from '../wall'
 import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -43,13 +44,13 @@ export interface LinkBody {
 const factOf = (type: Exclude<ComplaintLinkType, 'Nonconformance'>) => LINK_FIELDS[type]
 
 function mayChange(context: OfficeContext, row: ComplaintRow): void {
-  if (row.status !== 'NEW' && !mayOn(context, QUALITY_COMPLAINTS_MANAGE, row)) throw new ForbiddenError('Once triaged, a complaint is changed by quality.')
+  if (row.status !== 'NEW' && !mayOn(context, QUALITY_COMPLAINTS_MANAGE, row)) throw new ForbiddenError('Once triaged, a complaint is changed by quality.', 'Dopo lo smistamento il reclamo lo cambia la qualità.')
 }
 
 /** The NCR to link or unlink, as the caller sees it (another company's: not found). */
 async function ncrFor(caller: CommandCaller, context: OfficeContext, complaint: ComplaintRow, ncrId: string) {
   const ncr = isUuid(ncrId) ? await caller.withClient((db) => db.nonconformance.findUnique({ where: { id: ncrId }, select: { id: true, number: true, companyId: true, siteId: true, stage: true, sourceType: true, sourceId: true } })) : null
-  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId) throw new NotFoundError("NCR not found among the complaint's company's NCRs.")
+  if (!ncr || !can(actorOf(context), QUALITY_NCR_VIEW, { companyId: ncr.companyId, siteId: ncr.siteId }) || ncr.companyId !== complaint.companyId || !(await caller.withClient((db) => reachesNcr(db, actorOf(context), QUALITY_NCR_VIEW, ncr.id, ncr)))) throw new NotFoundError("NCR not found among the complaint's company's NCRs.")
   return ncr
 }
 
@@ -61,22 +62,22 @@ export async function linkToComplaint(caller: CommandCaller, complaintId: string
     const field = factOf(body.recordType)
     if (field === 'serial') {
       const garment = isUuid(body.recordId) ? await caller.withClient((db) => db.garmentSerial.findUnique({ where: { id: body.recordId }, select: { serial: true } })) : null
-      if (!garment) throw new NotFoundError('Garment not found.')
-      if (complaint.serial && complaint.serial !== garment.serial) throw new ConflictError(`The complaint names garment ${complaint.serial} already: unlink it first.`)
+      if (!garment || !(await caller.withClient((db) => reachesRecord(db, actorOf(context), QUALITY_COMPLAINTS_LOG, { companyId: complaint.companyId }, { type: 'GarmentSerial', id: body.recordId })))) throw new NotFoundError('Garment not found.')
+      if (complaint.serial && complaint.serial !== garment.serial) throw new ConflictError(`The complaint names garment ${complaint.serial} already: unlink it first.`, `Il reclamo indica già il capo ${complaint.serial}: prima scollegalo.`)
       return changeComplaint(caller, complaintId, { version: body.version, serial: garment.serial }, idempotencyKey)
     }
     const current = complaint[field]
-    if (current && current !== body.recordId) throw new ConflictError('The complaint is linked to another one of these already: unlink it first.')
+    if (current && current !== body.recordId) throw new ConflictError('The complaint is linked to another one of these already: unlink it first.', 'Il reclamo è già collegato a un altro di questi: prima scollegalo.')
     return changeComplaint(caller, complaintId, { version: body.version, [field]: body.recordId }, idempotencyKey)
   }
   const ncr = await ncrFor(caller, context, complaint, body.recordId)
-  if (!can(actorOf(context), QUALITY_NCR_RAISE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Linking ${ncr.number} needs the right to raise NCRs at its site.`)
+  if (!can(actorOf(context), QUALITY_NCR_RAISE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Linking ${ncr.number} needs the right to raise NCRs at its site.`, `Per collegare ${ncr.number} serve il permesso di aprire NC nel suo stabilimento.`)
   const { result } = await command(caller, { name: 'complaints.linkNcr', idempotencyKey, input: { complaintId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockComplaint(tools, complaint.id, body.version)
     const locked = await lockNcrRow(tools, ncr.id)
-    if (await tx.ncrLink.findFirst({ where: { ncrId: ncr.id, recordType: COMPLAINT_RECORD, recordId: row.id }, select: { id: true } })) throw new ConflictError(`${ncr.number} names this complaint already.`)
-    if ((await tx.ncrLink.count({ where: { ncrId: ncr.id } })) >= NCR_LIMITS.links) throw new ConflictError(`An NCR links at most ${NCR_LIMITS.links} records.`)
+    if (await tx.ncrLink.findFirst({ where: { ncrId: ncr.id, recordType: COMPLAINT_RECORD, recordId: row.id }, select: { id: true } })) throw new ConflictError(`${ncr.number} names this complaint already.`, `${ncr.number} indica già questo reclamo.`)
+    if ((await tx.ncrLink.count({ where: { ncrId: ncr.id } })) >= NCR_LIMITS.links) throw new ConflictError(`An NCR links at most ${NCR_LIMITS.links} records.`, `Una NC ha al massimo ${NCR_LIMITS.links} collegamenti.`)
     const linkId = newId()
     await tx.ncrLink.create({ data: { id: linkId, siteId: locked.siteId, ncrId: ncr.id, recordType: COMPLAINT_RECORD, recordId: row.id, note: null, createdAt: now, createdById: context.actorId }, select: { id: true } })
     const after = await touchComplaint(tools, row)
@@ -103,14 +104,14 @@ export async function unlinkFromComplaint(caller: CommandCaller, complaintId: st
     return changeComplaint(caller, complaintId, { version: query.version, [field]: null }, idempotencyKey)
   }
   const ncr = await ncrFor(caller, context, complaint, target.recordId)
-  if (!can(actorOf(context), QUALITY_NCR_MANAGE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Unlinking ${ncr.number} needs the right to follow up NCRs at its site.`)
-  if (ncr.sourceType === COMPLAINT_RECORD && ncr.sourceId === complaint.id) throw new ConflictError(`${ncr.number} was raised from this complaint: it stays linked.`)
+  if (!can(actorOf(context), QUALITY_NCR_MANAGE, { companyId: ncr.companyId, siteId: ncr.siteId })) throw new ForbiddenError(`Unlinking ${ncr.number} needs the right to follow up NCRs at its site.`, `Per scollegare ${ncr.number} serve il permesso di seguire le NC del suo stabilimento.`)
+  if (ncr.sourceType === COMPLAINT_RECORD && ncr.sourceId === complaint.id) throw new ConflictError(`${ncr.number} was raised from this complaint: it stays linked.`, `${ncr.number} è nata da questo reclamo: resta collegata.`)
   const { result } = await command(caller, { name: 'complaints.unlinkNcr', idempotencyKey, input: { complaintId, ...target, ...query } }, async (tools) => {
     const { tx } = tools
     const row = await lockComplaint(tools, complaint.id, query.version)
     const locked = await lockNcrRow(tools, ncr.id)
     const link = await tx.ncrLink.findFirst({ where: { ncrId: ncr.id, recordType: COMPLAINT_RECORD, recordId: row.id }, select: { id: true, ncrId: true, recordType: true, recordId: true } })
-    if (!link) throw new NotFoundError(`${ncr.number} does not name this complaint.`)
+    if (!link) throw new NotFoundError(`${ncr.number} does not name this complaint.`, `${ncr.number} non indica questo reclamo.`)
     await tx.ncrLink.delete({ where: { id: link.id }, select: { id: true } })
     const after = await touchComplaint(tools, row)
     tools.audit({ action: 'complaints.unlinkNcr', recordType: COMPLAINT_RECORD, recordId: row.id, companyId: row.companyId, before: { ncr: { id: ncr.id, number: ncr.number }, version: row.version }, after: { version: after.version } })

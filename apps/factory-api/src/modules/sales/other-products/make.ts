@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { saidProtection } from '@nexus/factory-domain/product/portal-designs/rules'
-import { ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { normaliseScale, normaliseSize } from '@nexus/factory-domain/product/sizes/rules'
@@ -101,16 +101,33 @@ export const mayMakeProducts = (caller: CommandCaller, companyId: string): boole
 export const makesOther = (targets: readonly Pick<WantedTarget, 'newProductKey' | 'newColour'>[]): boolean => targets.some((target) => target.newProductKey !== undefined || target.newColour !== undefined)
 
 /** The customer's own products that may be ordered (made for it, not archived), for "Did you mean …?" and for equal words. */
-export async function ownProductsOf(db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OwnProduct[]> {
+export const ownProductsOf = (db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OwnProduct[]> => productsFor(db, customer.companyId, customer.partyId)
+
+/** What "Did you mean …?" looks through: the customer's own products, then those the factory sells to everybody (never another customer's). */
+export interface OfferedProducts {
+  readonly own: readonly OwnProduct[]
+  readonly everybody: readonly OwnProduct[]
+}
+export const NO_PRODUCTS: OfferedProducts = Object.freeze({ own: [], everybody: [] })
+export async function offeredProductsOf(db: Reader, customer: Pick<MadeFor, 'companyId' | 'partyId'>): Promise<OfferedProducts> {
+  return { own: await ownProductsOf(db, customer), everybody: await productsFor(db, customer.companyId, null) }
+}
+
+async function productsFor(db: Reader, companyId: string, brandPartyId: string | null): Promise<OwnProduct[]> {
   const rows = await db.style.findMany({
-    where: { brandPartyId: customer.partyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId: customer.companyId }] },
+    where: { brandPartyId, status: { not: 'ARCHIVED' }, OR: [{ companyId: null }, { companyId }] },
     select: { id: true, code: true, name: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     take: 5000,
   })
   return rows.map((row) => ({ styleId: row.id, code: row.code, name: row.name }))
 }
-export const didYouMean = (words: string | null, own: readonly OwnProduct[]): CloseProduct[] => (words === null || words.trim() === '' ? [] : closeProducts(words, own))
+/** The same words first, the customer's own before one of everybody's; then the close ones in the same order. */
+export function didYouMean(words: string | null, products: OfferedProducts): CloseProduct[] {
+  if (words === null || words.trim() === '') return []
+  const found = [...closeProducts(words, products.own), ...closeProducts(words, products.everybody)]
+  return [...found.filter((product) => product.same), ...found.filter((product) => !product.same)].slice(0, 3)
+}
 
 /** The products and colours of these lines, none of them another customer's (the brand wall; 400 in words that name no customer). */
 export async function assertBrandWall(db: Reader, partyId: string, lines: readonly { readonly at: string; readonly styleId: string | null; readonly colourwayId: string | null }[]): Promise<void> {
@@ -145,9 +162,9 @@ export async function makeOtherProductsInCommand(tools: CommandTools, customer: 
   for (const [index, target] of wanted.entries()) {
     if (target.newProductKey === undefined) continue
     const ask = newProducts.find((entry) => entry.key === target.newProductKey)
-    if (!ask) throw refusal([{ path: `${target.at}/newProductKey`, message: OTHER_PRODUCT_WORDS.KEY_UNKNOWN.en }])
+    if (!ask) throw refusal([{ path: `${target.at}/newProductKey`, ...inWords(OTHER_PRODUCT_WORDS.KEY_UNKNOWN.en, OTHER_PRODUCT_WORDS.KEY_UNKNOWN.it) }])
     const at = `body/newProducts/${newProducts.indexOf(ask)}`
-    if ((ask.kind === undefined) === (ask.productTypeId === undefined) || productWordsKey(ask.name) === '') throw refusal([{ path: ask.name.trim() === '' ? `${at}/name` : `${at}/kind`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
+    if ((ask.kind === undefined) === (ask.productTypeId === undefined) || productWordsKey(ask.name) === '') throw refusal([{ path: ask.name.trim() === '' ? `${at}/name` : `${at}/kind`, ...inWords(OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en, OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.it) }])
     const group = groups.get(newProductKey(ask))
     if (group) group.lines.push(index)
     else groups.set(newProductKey(ask), { ask, at, lines: [index] })
@@ -182,7 +199,7 @@ export async function makeOtherProductsInCommand(tools: CommandTools, customer: 
 /** 403 in words for a person who may not make it (they pick an existing product instead). */
 function assertMayMake(tools: CommandTools, customer: MadeFor): void {
   const { context } = tools
-  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId: customer.companyId })) throw new ForbiddenError(OTHER_PRODUCT_WORDS.NO_RIGHT.en)
+  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId: customer.companyId })) throw new ForbiddenError(OTHER_PRODUCT_WORDS.NO_RIGHT.en, OTHER_PRODUCT_WORDS.NO_RIGHT.it)
 }
 
 /** A code nobody has: drawn until it is free. */
@@ -191,7 +208,7 @@ export async function freeCode(draw: () => string, taken: (code: string) => Prom
     const code = draw()
     if (!(await taken(code))) return code
   }
-  throw new ConflictError(OTHER_PRODUCT_WORDS.NO_FREE_CODE.en)
+  throw new ConflictError(OTHER_PRODUCT_WORDS.NO_FREE_CODE.en, OTHER_PRODUCT_WORDS.NO_FREE_CODE.it)
 }
 
 async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProductInput, at: string, lines: readonly WantedTarget[]) {
@@ -206,7 +223,7 @@ async function makeProduct(tools: CommandTools, customer: MadeFor, ask: NewProdu
     select: { id: true, name: true, productType: true, defaultPpeCategory: true, defaultSizeScaleId: true },
     orderBy: { code: 'asc' },
   })
-  if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, message: OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en }])
+  if (!fixed && !type) throw refusal([{ path: `${at}/productTypeId`, ...inWords(OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.en, OTHER_PRODUCT_WORDS.KIND_NOT_FOUND.it) }])
   const facts = fixed ?? factsOfFactoryType(type!)
   const said = saidProtection(ask.name, fixed, type)
   const scale = await scaleFor(tools, customer, type?.defaultSizeScaleId ?? null, ask.kind === 'goods' || (facts.productType === 'OTHER' && facts.ppeCategory === 'NOT_PPE'))

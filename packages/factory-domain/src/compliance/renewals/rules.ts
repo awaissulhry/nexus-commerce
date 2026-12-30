@@ -1,3 +1,4 @@
+import { inWords, type BothWords } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { addDays, daysBetween, daysToExpiry, type CertificateStatus } from '../certificates/rules'
 
@@ -82,6 +83,7 @@ export const stageDay = (validTo: BusinessDate, daysBefore: number): BusinessDat
 export interface RenewalRefusal {
   readonly code: RenewalRefusalCode
   readonly message: string
+  readonly words?: BothWords
 }
 
 export const RENEWAL_REFUSALS = [
@@ -113,17 +115,17 @@ export interface RenewalCertificate {
 
 /** Start renewal: a registered certificate still counting, not renewed yet, with no renewal task still open. */
 export function startRefusal(certificate: RenewalCertificate, openTask: boolean): RenewalRefusal | null {
-  if (certificate.successorId !== null) return { code: 'ALREADY_RENEWED', message: `Certificate ${certificate.number} is already renewed: its successor is linked.` }
-  if (!isRenewable(certificate.status)) return { code: 'NOT_RENEWABLE', message: `Certificate ${certificate.number} is ${certificate.status}: a renewal starts from a valid or suspended certificate (a draft is registered first; a withdrawn or expired one is replaced by a new certificate).` }
-  if (openTask) return { code: 'ALREADY_STARTED', message: `The renewal of certificate ${certificate.number} is already started: its task is still open.` }
+  if (certificate.successorId !== null) return { code: 'ALREADY_RENEWED', ...inWords(`Certificate ${certificate.number} is already renewed: its successor is linked.`, `Il certificato ${certificate.number} è già rinnovato.`) }
+  if (!isRenewable(certificate.status)) return { code: 'NOT_RENEWABLE', ...inWords(`Certificate ${certificate.number} is ${certificate.status}: a renewal starts from a valid or suspended certificate (a draft is registered first; a withdrawn or expired one is replaced by a new certificate).`, `Il certificato ${certificate.number} non è valido né sospeso: un rinnovo parte solo da lì. Per uno ritirato o scaduto serve un certificato nuovo.`) }
+  if (openTask) return { code: 'ALREADY_STARTED', ...inWords(`The renewal of certificate ${certificate.number} is already started: its task is still open.`, `Il rinnovo del certificato ${certificate.number} è già iniziato: il suo compito è ancora aperto.`) }
   return null
 }
 
 /** The application to the notified body: on a certificate a renewal is started for, on a day that has come. */
 export function appliedRefusal(certificate: RenewalCertificate, appliedOn: BusinessDate, today: BusinessDate): RenewalRefusal | null {
-  if (certificate.successorId !== null) return { code: 'ALREADY_RENEWED', message: `Certificate ${certificate.number} is already renewed: its successor is linked.` }
-  if (!isRenewable(certificate.status) && certificate.status !== 'EXPIRED') return { code: 'NOT_RENEWABLE', message: `Certificate ${certificate.number} is ${certificate.status}: no renewal is asked for it.` }
-  if (daysBetween(today, appliedOn) > 0) return { code: 'APPLIED_IN_FUTURE', message: `The application day ${appliedOn} is after today (${today}): record it once it is sent.` }
+  if (certificate.successorId !== null) return { code: 'ALREADY_RENEWED', ...inWords(`Certificate ${certificate.number} is already renewed: its successor is linked.`, `Il certificato ${certificate.number} è già rinnovato.`) }
+  if (!isRenewable(certificate.status) && certificate.status !== 'EXPIRED') return { code: 'NOT_RENEWABLE', ...inWords(`Certificate ${certificate.number} is ${certificate.status}: no renewal is asked for it.`, `Il certificato ${certificate.number} non è in vigore: non si chiede un rinnovo.`) }
+  if (daysBetween(today, appliedOn) > 0) return { code: 'APPLIED_IN_FUTURE', ...inWords(`The application day ${appliedOn} is after today (${today}): record it once it is sent.`, `Il giorno della domanda, ${appliedOn}, è dopo oggi (${today}): registrala quando è partita.`) }
   return null
 }
 
@@ -133,13 +135,13 @@ export function appliedRefusal(certificate: RenewalCertificate, appliedOn: Busin
  * the same holder (company and brand), valid from a later day, and renewing no other certificate.
  */
 export function successorRefusal(old: RenewalCertificate, successor: RenewalCertificate, successorRenews: string | null): RenewalRefusal | null {
-  if (old.successorId !== null) return { code: 'ALREADY_RENEWED', message: `Certificate ${old.number} is already renewed: its successor is linked and never changes.` }
-  if (!(LINKABLE_STATUSES as readonly string[]).includes(old.status)) return { code: 'NOT_LINKABLE', message: `Certificate ${old.number} is ${old.status}: only a registered certificate (valid, suspended or expired) is renewed.` }
-  if (successor.id === old.id) return { code: 'SUCCESSOR_SELF', message: 'A certificate does not renew itself: pick the new certificate.' }
-  if (successor.companyId !== old.companyId || successor.holderPartyId !== old.holderPartyId) return { code: 'SUCCESSOR_HOLDER', message: `Certificate ${successor.number} is held by another company or brand than ${old.number}: a renewal keeps the holder.` }
-  if (daysBetween(old.validFrom, successor.validFrom) <= 0) return { code: 'SUCCESSOR_NOT_LATER', message: `Certificate ${successor.number} is valid from ${successor.validFrom}, not after ${old.validFrom}: a renewal starts on a later day.` }
-  if (successor.status !== 'VALID') return { code: 'SUCCESSOR_NOT_REGISTERED', message: `Certificate ${successor.number} is ${successor.status}: register the new certificate first (a draft may still change).` }
-  if (successorRenews !== null && successorRenews !== old.id) return { code: 'SUCCESSOR_TAKEN', message: `Certificate ${successor.number} already renews another certificate.` }
+  if (old.successorId !== null) return { code: 'ALREADY_RENEWED', ...inWords(`Certificate ${old.number} is already renewed: its successor is linked and never changes.`, `Il certificato ${old.number} è già rinnovato: il suo successore non cambia.`) }
+  if (!(LINKABLE_STATUSES as readonly string[]).includes(old.status)) return { code: 'NOT_LINKABLE', ...inWords(`Certificate ${old.number} is ${old.status}: only a registered certificate (valid, suspended or expired) is renewed.`, `Il certificato ${old.number} non è registrato: si rinnova solo un certificato registrato (valido, sospeso o scaduto).`) }
+  if (successor.id === old.id) return { code: 'SUCCESSOR_SELF', ...inWords('A certificate does not renew itself: pick the new certificate.', 'Un certificato non rinnova se stesso: scegli quello nuovo.') }
+  if (successor.companyId !== old.companyId || successor.holderPartyId !== old.holderPartyId) return { code: 'SUCCESSOR_HOLDER', ...inWords(`Certificate ${successor.number} is held by another company or brand than ${old.number}: a renewal keeps the holder.`, `Il certificato ${successor.number} ha un titolare diverso da ${old.number}: con un rinnovo il titolare resta lo stesso.`) }
+  if (daysBetween(old.validFrom, successor.validFrom) <= 0) return { code: 'SUCCESSOR_NOT_LATER', ...inWords(`Certificate ${successor.number} is valid from ${successor.validFrom}, not after ${old.validFrom}: a renewal starts on a later day.`, `Il certificato ${successor.number} vale dal ${successor.validFrom}, non dopo il ${old.validFrom}: un rinnovo inizia più tardi.`) }
+  if (successor.status !== 'VALID') return { code: 'SUCCESSOR_NOT_REGISTERED', ...inWords(`Certificate ${successor.number} is ${successor.status}: register the new certificate first (a draft may still change).`, `Il certificato ${successor.number} non è registrato: prima registra quello nuovo.`) }
+  if (successorRenews !== null && successorRenews !== old.id) return { code: 'SUCCESSOR_TAKEN', ...inWords(`Certificate ${successor.number} already renews another certificate.`, `Il certificato ${successor.number} rinnova già un altro certificato.`) }
   return null
 }
 
@@ -206,7 +208,7 @@ export const isOpenRenewal = (status: string): boolean => (OPEN_RENEWAL_STATUSES
 
 /** The application is recorded once per renewal (the …_followups_quality_money_w2b_guards trigger holds the same). */
 export function alreadyAppliedRefusal(certificate: Pick<RenewalCertificate, 'number'>, appliedOn: string | null): RenewalRefusal | null {
-  return appliedOn ? { code: 'ALREADY_APPLIED', message: `The application of the renewal of certificate ${certificate.number} is recorded already (sent on ${appliedOn}): it is recorded once.` } : null
+  return appliedOn ? { code: 'ALREADY_APPLIED', ...inWords(`The application of the renewal of certificate ${certificate.number} is recorded already (sent on ${appliedOn}): it is recorded once.`, `La domanda di rinnovo del certificato ${certificate.number} è già registrata (mandata il ${appliedOn}).`) } : null
 }
 
 /** Why an open renewal is cancelled when a new one starts after its task was closed. */

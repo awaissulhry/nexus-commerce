@@ -6,7 +6,7 @@ import { accessEndsSoon, allowedRoleKeysProblems, offeredTemplates, PARTNER_PEOP
 import { portalIdleExpiryAt } from '@nexus/factory-domain/auth/portal/session'
 import { mintPortalToken, portalTokenHash } from '@nexus/factory-domain/auth/portal/token'
 import { partnerTemplateOf, PARTNER_ROLE_TEMPLATES } from '@nexus/factory-domain/auth/roles/templates'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -14,6 +14,8 @@ import { askKindsProblems, LIMITS_ASK_KINDS, openAskKinds, PRODUCTION_ASK_KINDS,
 import { CUSTOMER_PRODUCTION_ROLE, PARTNERS_PRODUCTION_MANAGE } from '@nexus/factory-domain/production-brand/permissions'
 import { URGENT_MAX } from '@nexus/factory-domain/production-brand/urgency'
 import { dormantMarksWords, overQuotaWords, PRODUCTION_ROLE_NOT_OFFERED_WORDS } from '@nexus/factory-domain/production-brand/words'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
+import { assertMayWrite } from '../../../modules/parties/store'
 import { StaleVersionError } from '../../../core/command'
 import { actorOf, requireContext, type OfficeContext } from '../../../core/context'
 import { requireFreshStepUp, requireStepUp } from '../office/account'
@@ -28,6 +30,7 @@ import { emailOrThrow } from '../users/email'
 import type { ChangeBody, InviteBody, ProductionBody, SettingsBody, StatusBody } from './contract'
 import { partnerMailerOf } from './mail'
 import { HAND_LINK_PATH, handLinkToken, writeHandLink } from './hand-link' // glitch hunt C1
+import { getsOrdersInCommand } from './gets-orders'
 import { portalOnInCommand, settingsEventFields } from './portal-switch'
 import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult, type StatusChange } from './people'
 // B-CP-011 (follow-up 15): Portal access says before the click who gives a role only the Owner gives — the commands' own rules.
@@ -63,9 +66,9 @@ export function mayChange(actor: Actor, party: PartnerParty, permission: Permiss
 export async function reachParty(request: FastifyRequest, partyId: string, permission: Permission = PARTNERS_VIEW): Promise<PartnerParty> {
   const actor = actorOf(officeContextOf(request))
   const party = await request.withClient((client) => partyById(client, partyId))
-  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Organisation not found.')
+  if (!party || !can(actor, PARTNERS_VIEW, { companyId: party.companyId, partyId: party.id })) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
   if (permission !== PARTNERS_VIEW && !mayChange(actor, party, permission)) {
-    throw new ForbiddenError(party.companyId === null ? 'An organisation of every company is changed only by a role over every company.' : undefined)
+    throw party.companyId === null ? new ForbiddenError('An organisation of every company is changed only by a role over every company.', 'Un’azienda di tutte le società la cambia solo chi lavora per tutte.') : new ForbiddenError()
   }
   return party
 }
@@ -77,13 +80,13 @@ export async function portalCompanyOf(client: FactoryClient, context: OfficeCont
   if (party.companyId !== null) {
     if (named !== undefined && named !== party.companyId) throw new ValidationError(PARTNER_WORDS.wrongCompany, [{ path: 'companyId', message: PARTNER_WORDS.wrongCompany }])
     const row = await client.company.findUnique({ where: { id: party.companyId }, select })
-    if (!row) throw new NotFoundError('Company not found.')
+    if (!row) throw new NotFoundError('Company not found.', 'La società non si trova.')
     return view(row)
   }
   const wanted = named ?? context.companyId
   if (wanted !== undefined) {
     const row = await client.company.findUnique({ where: { id: wanted }, select })
-    if (!row || row.status !== 'ACTIVE') throw new ValidationError('Choose an active company.', [{ path: 'companyId', message: 'Choose an active company.' }])
+    if (!row || row.status !== 'ACTIVE') throw new ValidationError('Choose an active company.', [{ path: 'companyId', ...inWords('Choose an active company.', 'Scegli una società attiva.') }])
     return view(row)
   }
   const rows = await client.company.findMany({ where: { status: 'ACTIVE' }, select, take: 2 })
@@ -212,9 +215,9 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
     const issues = allowedRoleKeysProblems(body.allowedRoleKeys)
     body.allowedRoleKeys.forEach((key, index) => {
       const kind = partnerTemplateOf(key)?.kind
-      if (kind && !party.kinds.includes(kind)) issues.push({ path: `allowedRoleKeys/${index}`, message: `${key} is a role of a portal this organisation does not have.` })
+      if (kind && !party.kinds.includes(kind)) issues.push({ path: `allowedRoleKeys/${index}`, ...inWords(`${key} is a role of a portal this organisation does not have.`, `${key} è un ruolo di un portale che questa azienda non ha.`) })
     })
-    if (issues.length > 0) throw new ValidationError('The roles are not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The roles are not valid.', issues, 'I ruoli non sono giusti.')
   }
   const now = auth.clock.now()
   const { result } = await auth.command(context, { name: 'partners.changeSettings', idempotencyKey, input: { partyId, ...body } }, async ({ tx, audit, emit }) => {
@@ -230,7 +233,7 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
       mtmDraftsOn: body.mtmDraftsOn ?? before.mtmDraftsOn,
     }
     const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => JSON.stringify(next[field]) !== JSON.stringify(before[field]))
-    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the settings already.')
+    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the settings already.', 'Non cambia niente: le impostazioni sono già così.')
     if (before.exists) {
       await tx.portalSettings.update({ where: { id: party.id }, data: { ...next, version: { increment: 1 } }, select: { id: true } })
     } else {
@@ -261,7 +264,7 @@ export async function changeSettings(auth: OfficeAuth, request: FastifyRequest, 
 const PRODUCTION_PARTNER = Object.freeze({ productionLevel: 'PROGRESS' as const, productionUrgencyOn: true, productionUrgentMax: URGENT_MAX.byDefault, productionAskKinds: [...PRODUCTION_ASK_KINDS] })
 
 /** Production limits are a customer's (or a brand's): its production, its orders. */
-const PRODUCTION_ONLY_CUSTOMERS = 'Production limits are set only for a customer or a brand.'
+const PRODUCTION_ONLY_CUSTOMERS = saidAlways('Production limits are set only for a customer or a brand.', 'I limiti della produzione valgono solo per un cliente o una marca.')
 
 /** The asks in the limits card's order, each once (B-SA-005b: the design change DESIGN too, last). */
 const inCardOrder = (kinds: readonly string[]): LimitsAskKind[] => LIMITS_ASK_KINDS.filter((kind) => kinds.includes(kind))
@@ -338,14 +341,14 @@ export async function changeProduction(auth: OfficeAuth, request: FastifyRequest
     productionApproverId: body.productionApproverId,
     overrideFourEyes: body.overrideFourEyes,
   }
-  if (Object.values(asked).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one limit, or the preset.' }])
+  if (Object.values(asked).every((value) => value === undefined)) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one limit, or the preset.', 'Manda almeno un limite, oppure il modello pronto.') }], 'Non c’è niente da cambiare.')
   const now = auth.clock.now()
   if (asked.productionApproverId) {
     const approverId = asked.productionApproverId
     const approver = await request.withClient((client) => personOf(client, party.id, approverId, now))
     // Neutral: a person of another organisation reads as no person of this one.
     if (!approver || approver.status !== 'ACTIVE') {
-      const message = "The approver is an active person of this customer's portal."
+      const message = said("The approver is an active person of this customer's portal.", 'Chi approva è una persona attiva del portale di questo cliente.')
       throw new ValidationError(message, [{ path: 'body/productionApproverId', message }])
     }
   }
@@ -364,7 +367,7 @@ export async function changeProduction(auth: OfficeAuth, request: FastifyRequest
     }
     const was = { ...next, productionLevel: before.productionLevel, productionUrgencyOn: before.productionUrgencyOn, productionUrgentMax: before.productionUrgentMax, productionAskKinds: inCardOrder(before.productionAskKinds), productionApproverId: before.productionApproverId, overrideFourEyes: before.overrideFourEyes }
     const fields = (Object.keys(next) as (keyof typeof next)[]).filter((field) => JSON.stringify(next[field]) !== JSON.stringify(was[field]))
-    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the limits already.')
+    if (fields.length === 0) throw new InvalidStateError('Nothing changes: these are the limits already.', 'Non cambia niente: i limiti sono già così.')
     if (before.exists) {
       await tx.portalSettings.update({ where: { id: party.id }, data: { ...next, version: { increment: 1 } }, select: { id: true } })
     } else {
@@ -485,13 +488,18 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
     accessUntil: body.accessUntil ? new Date(body.accessUntil) : null,
   }
   const mayManage = mayChange(actorOf(context), party, 'partners.manage')
+  // Our orders to this person: only somebody we buy from, by who may write its contacts.
+  const getsOrders = body.getsOrders === true && (kind === 'SUPPLIER' || kind === 'SUBCONTRACTOR')
+  if (getsOrders) assertMayWrite(context, PARTIES_MANAGE, { id: party.id, companyId: party.companyId })
   const held: HeldToken = { token: null }
   const outcome = await auth.command(
     context,
-    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true, ...(body.replace === true ? { replace: true } : {}) } },
+    { name: 'partners.invite', idempotencyKey, input: { partyId, email, displayName: body.displayName, locale: body.locale ?? 'it', companyId: company.id, ...choice, ...(getsOrders ? { getsOrders } : {}), accessUntil: body.accessUntil ?? null, reopen: body.openPortal === true, ...(body.replace === true ? { replace: true } : {}) } },
     async (tools) => {
       await portalOnInCommand(tools, party, { actorId: context.actorId, mayManage, reopen: body.openPortal === true, why: 'an invitation' })
-      return inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token), replaces: body.replace === true }, { actorId: context.actorId, byPartner: false })
+      const invited = await inviteInCommand(tools, { partyId: party.id, companyId: company.id, email, displayName: body.displayName, locale: body.locale ?? 'it', choice, onToken: (token) => (held.token = token), replaces: body.replace === true }, { actorId: context.actorId, byPartner: false })
+      if (getsOrders) await getsOrdersInCommand(tools, party, { name: body.displayName, email, language: body.locale ?? 'it' })
+      return invited
     },
   )
   return answerInvitation(auth, request, { tenantId: context.tenantId, actorId: context.actorId, company, outcome, held, roleKey: choice.roleKey })
@@ -500,7 +508,7 @@ export async function invitePerson(auth: OfficeAuth, request: FastifyRequest, pa
 /** The party's person, or a 404. */
 export async function reachPerson(auth: OfficeAuth, request: FastifyRequest, party: PartnerParty, userId: string): Promise<PartnerPerson> {
   const person = await request.withClient((client) => personOf(client, party.id, userId, auth.clock.now()))
-  if (!person) throw new NotFoundError('Person not found.')
+  if (!person) throw new NotFoundError('Person not found.', 'La persona non si trova.')
   return person
 }
 
@@ -515,7 +523,7 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
   requireFreshStepUp(auth, request)
   const person = await reachPerson(auth, request, party, userId)
   const stopped = person.status === 'DEACTIVATED' && person.lastSignInAt === null
-  if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.')
+  if ((person.status !== 'INVITED' && !stopped) || person.kind === null) throw new InvalidStateError('Only a person who never came in is sent the invitation again.', 'L’invito si manda di nuovo solo a una persona che non è mai entrata.')
   const latest = await request.withClient((client) =>
     client.invitation.findFirst({ where: { userId, audience: 'PARTNER' }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { partnerRoleKeys: true, accessUntil: true } }),
   )
@@ -539,10 +547,10 @@ export async function resendInvitation(auth: OfficeAuth, request: FastifyRequest
 
 /** Glitch hunt C1: why a portal person gets no sign-in link by hand. */
 export const HAND_LINK_WORDS = {
-  mailWorks: 'Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.',
-  held: 'This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.',
-  customers: 'A customer’s person gets the invitation again before their first visit, and later a link for a new password: never a link that opens their account as it is.',
-  notNow: 'This person cannot sign in now (paused, ended or not invited): no sign-in link.',
+  mailWorks: saidAlways('Mail works here: they ask for a code on the portal sign-in page, and it comes by e-mail.', 'Qui le e-mail partono: la persona chiede un codice nella pagina di accesso del portale, e le arriva per e-mail.'),
+  held: saidAlways('This person was asked for at an address somebody else holds: they cannot sign in. When the address is free, send the invitation again.', 'L’indirizzo di questa persona è di qualcun altro: così non può entrare. Quando l’indirizzo è libero, manda di nuovo l’invito.'),
+  customers: saidAlways('A customer’s person gets the invitation again before their first visit, and later a link for a new password: never a link that opens their account as it is.', 'La persona di un cliente riceve di nuovo l’invito prima della prima visita, e dopo un link per una nuova password: mai un link che apre il suo accesso così com’è.'),
+  notNow: saidAlways('This person cannot sign in now (paused, ended or not invited): no sign-in link.', 'Questa persona adesso non può entrare: niente link di accesso.'),
 } as const
 
 /**

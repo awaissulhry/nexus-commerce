@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * Released data is locked (B-W2b-220; feature PRD-167 "a released version is read-only; editing starts a new draft
  * version"), pure: the parts of a style revision, and the words every write path of a part says when the revision is not a
@@ -42,9 +43,9 @@ export const isLocked = (revision: Pick<LockFacts, 'status'>): boolean => revisi
 export function lockedRefusal(revision: LockFacts, part: RevisionPart = 'StyleRevision'): string | null {
   if (!isLocked(revision)) return null
   const what = part === 'StyleRevision' ? 'it' : `its ${REVISION_PARTS[part]}`
-  if (revision.status === 'RELEASED') return `Version ${revision.revision} is released and locked: ${what} cannot change. Start a new version (a copy of it, as a draft) to change it.`
-  if (revision.status === 'OBSOLETE') return `Version ${revision.revision} is obsolete and kept as it was: ${what} cannot change. Start a new version from the released one to change the spec.`
-  return `Version ${revision.revision} is ${revision.status.toLowerCase()}: ${what} cannot change.`
+  if (revision.status === 'RELEASED') return said(`Version ${revision.revision} is released and locked: ${what} cannot change. Start a new version (a copy of it, as a draft) to change it.`, `La versione ${revision.revision} è rilasciata: questa parte non cambia più. Per cambiarla inizia una versione nuova (una copia, in bozza).`)
+  if (revision.status === 'OBSOLETE') return said(`Version ${revision.revision} is obsolete and kept as it was: ${what} cannot change. Start a new version from the released one to change the spec.`, `La versione ${revision.revision} è superata e resta com’era. Per cambiare il prodotto inizia una versione nuova da quella rilasciata.`)
+  return said(`Version ${revision.revision} is ${revision.status.toLowerCase()}: ${what} cannot change.`, `La versione ${revision.revision} non è una bozza: questa parte non cambia.`)
 }
 
 /** The issue path a lock refusal carries (`refusal/REVISION_LOCKED`), so a screen can say it in its own words. */

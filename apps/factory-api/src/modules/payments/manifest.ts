@@ -37,6 +37,8 @@ export const manifest = defineManifest({
   'POST /payments/release-overpayment': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   // B-W2b-21 (Z8:01; deposit-carry.ts): a PAID deposit that issues no deposit invoice (NONE) carried onto its order's invoice.
   'POST /payments/deposit-requests/:depositRequestId/carry': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
+  // Money on a deposit that no invoice takes any more is freed (./deposit-free.ts).
+  'POST /payments/deposit-requests/:depositRequestId/free': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   // B-W2b-GB02 (G088): what a carry would do now, written nowhere.
   'GET /payments/deposit-requests/:depositRequestId/carry': { audiences: ['office'], permission: 'payments.view', scope: 'record' },
   // B-W2b-185 (./online; FIN-118, FIN-123): paying online by card or SEPA through the payment provider. The office sends the

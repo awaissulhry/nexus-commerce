@@ -26,6 +26,10 @@ export interface ConfirmAllModel {
   busy: boolean
   heldReason: string | null
   problem: AnswerProblem | null
+  /** The order changed while the window was open: these are its lines now (model.ts windowAfter). */
+  again?: boolean
+  /** The order takes no answer any more: why (a key), and nothing to press but Close. */
+  over?: string | null
   /** Several orders: how many went through and how many were refused. */
   result?: { confirmed: number; refused: number } | null
 }
@@ -42,11 +46,12 @@ export function ConfirmAllDialog({ model, actions }: { model: ConfirmAllModel; a
   const one = model.orders.length === 1 ? model.orders[0]! : null
   const open = one?.lines?.filter((line) => !line.ended && !line.locked) ?? []
   const count = one ? (one.lines ? open.length : one.lineCount) : model.orders.length
-  const title = one ? t('confirmAll.title', { number: one.documentNumber }) : t('confirmAll.titleMany', { count: model.orders.length })
+  const over = model.over ?? null
+  const title = one && over ? one.documentNumber : one ? t('confirmAll.title', { number: one.documentNumber }) : t('confirmAll.titleMany', { count: model.orders.length })
   const unread = unreadHeld(model.orders)
   const held = model.heldReason ?? (unread ? t(unread) : null)
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !held && !model.result) {
+    if (event.key === 'Enter' && !(event.target instanceof HTMLTextAreaElement) && !held && !over && !model.result) {
       event.preventDefault()
       actions?.onConfirm?.()
     }
@@ -59,7 +64,7 @@ export function ConfirmAllDialog({ model, actions }: { model: ConfirmAllModel; a
       onClose={() => actions?.onClose?.()}
       title={title}
       footer={
-        model.result ? (
+        model.result || over ? (
           <Button variant="primary" onClick={() => actions?.onClose?.()}>
             {t('confirmAll.close')}
           </Button>
@@ -74,10 +79,13 @@ export function ConfirmAllDialog({ model, actions }: { model: ConfirmAllModel; a
       }
     >
       <div className="fw-pso-dialog" onKeyDown={onKey}>
-        {model.result ? (
+        {over ? (
+          <Banner tone="info" title={t(over)} />
+        ) : model.result ? (
           <Banner tone={model.result.refused > 0 ? 'warning' : 'success'} title={t('confirmAll.result', { confirmed: model.result.confirmed, refused: model.result.refused })} />
         ) : (
           <>
+            {model.again ? <Banner tone="warning" title={t('confirmAll.again')} /> : null}
             <p className="fw-pso-hint">{one ? t('confirmAll.body') : t('confirmAll.bodyMany')}</p>
             {one ? (
               model.loading || !one.lines ? (

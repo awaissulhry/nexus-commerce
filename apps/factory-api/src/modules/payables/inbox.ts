@@ -1,3 +1,4 @@
+import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { Prisma } from '@nexus/factory-db'
 import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -11,6 +12,7 @@ import { actorOf } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { asksOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import { officeOf, peopleNames, type Reader } from './store'
+import { readWords } from './from-file/beside'
 
 /**
  * The SDI inbox (B-W2b-21, Z8:06; factory-db SdiInboxItem of B-W2b-02; B-W2a-62's gap "an undeliverable item stays at the
@@ -34,7 +36,7 @@ const everyPartyOf = (actor: Actor): Actor => ({ ...actor, grants: actor.grants.
 
 /** 403 in the every-party words unless the actor reaches every party (at the company, when one is named). */
 export function assertEveryPartyInbox(actor: Actor, companyId?: string): void {
-  if (!reachesEveryParty(actor, PAYABLES_VIEW, companyId ? { companyId } : {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actor, PAYABLES_VIEW, companyId ? { companyId } : {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
 const COLUMNS = {
@@ -63,6 +65,7 @@ const COLUMNS = {
 type ItemRow = Prisma.SdiInboxItemGetPayload<{ select: typeof COLUMNS }>
 
 function itemView(row: ItemRow, people: ReadonlyMap<string, string>) {
+  const { problem: problemText, beside } = readWords(row.problemText)
   return {
     id: row.id,
     company: { id: row.companyId, code: row.company.code, name: row.company.legalName },
@@ -71,7 +74,8 @@ function itemView(row: ItemRow, people: ReadonlyMap<string, string>) {
     fileName: row.fileName,
     receivedAt: toUtcIso(row.receivedAt),
     problem: row.problem,
-    problemText: row.problemText,
+    problemText,
+    beside: beside && row.status === 'OPEN' ? { why: beside.why, invoiceId: beside.invoiceId, number: beside.number, hereAmount: asMoney('cost', beside.here), hereCurrency: beside.hereCurrency, nowAmount: asMoney('cost', beside.now), nowCurrency: beside.nowCurrency } : null,
     attempts: row.attempts,
     firstSeenAt: toUtcIso(row.firstSeenAt),
     lastTriedAt: toUtcIso(row.lastTriedAt),

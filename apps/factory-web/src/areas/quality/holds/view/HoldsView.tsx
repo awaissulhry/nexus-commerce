@@ -116,15 +116,15 @@ const NOBODY = '__nobody__'
  * and writes; the place dialog is the page's container; Decide in NCR opens B-W2a-68's New NCR.
  */
 // B-TH-270 (PL6): `thread` the open hold's thread docked in its review window (the page's OfficeRecordThread, or a design case's).
-export function HoldsView({ model, actions, stepUp, thread }: { model: HoldsListModel; actions?: HoldsListActions; stepUp?: StepUpState; thread?: ReactNode }) {
+export function HoldsView({ model, actions, stepUp, thread, alone }: { model: HoldsListModel; actions?: HoldsListActions; stepUp?: StepUpState; thread?: ReactNode; /** Beside one's own hold that nobody else could release (lib/alone/Alone). */ alone?: ReactNode }) {
   return (
     <HoldsMessages>
-      <Holds model={model} actions={actions} stepUp={stepUp} thread={thread} />
+      <Holds model={model} actions={actions} stepUp={stepUp} thread={thread} alone={alone} />
     </HoldsMessages>
   )
 }
 
-function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; actions?: HoldsListActions; stepUp?: StepUpState; thread?: ReactNode }) {
+function Holds({ model, actions, stepUp, thread, alone }: { model: HoldsListModel; actions?: HoldsListActions; stepUp?: StepUpState; thread?: ReactNode; alone?: ReactNode }) {
   const t = useT('holds')
   const q = useT('quality')
   const lists = useT('lists')
@@ -602,6 +602,7 @@ function Holds({ model, actions, stepUp, thread }: { model: HoldsListModel; acti
           tab={openHold.tab}
           model={model}
           thread={thread}
+          alone={alone}
           nav={ids.includes(openHold.id) ? ids : null}
           actions={actions}
         />

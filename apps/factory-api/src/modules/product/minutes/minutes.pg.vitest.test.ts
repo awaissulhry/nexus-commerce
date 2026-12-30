@@ -337,7 +337,7 @@ describe('piece rates read the approved SMV of their first day (PRD-113; smv-sou
   it('fill an empty SMV with it, refuse another typed one, and a copy for a later day takes that day\'s SMV', async () => {
     const table = await ok('hr', 'POST', '/people/piece-rates/tables', { siteId: siteA1, code: 'SMV-T', name: 'SMV test' }, 201)
     const typedWrong = await no('hr', 'POST', `/people/piece-rates/tables/${table.table.id}/versions`, { changeReason: 'NEW', effectiveFrom: today, rates: [{ operationId: SEW, basis: 'SMV_RATE', standardMinutes: '96.5', ratePerMinute: '0.12' }] }, 400)
-    expect(typedWrong.issues).toEqual([
+    expect(typedWrong.issues).toMatchObject([
       { path: 'rates/0/standardMinutes', message: `The operation's approved SMV on ${today} is 95.2 (version 1): leave the SMV empty to take it, or propose an SMV change in Products › Operations.` },
     ])
     const made = await ok('hr', 'POST', `/people/piece-rates/tables/${table.table.id}/versions`, { changeReason: 'NEW', effectiveFrom: today, rates: [{ operationId: SEW, basis: 'SMV_RATE', ratePerMinute: '0.12' }, { operationId: CUT, basis: 'SMV_RATE', ratePerMinute: '0.1' }] }, 201)

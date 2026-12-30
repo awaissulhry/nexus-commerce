@@ -161,7 +161,8 @@
     "go": "Make the login",
     "sees": "They see only {brand}.",
     "mail": "They get the link by e-mail now. You get it too.",
-    "byHand": "They get nothing before you send the link."
+    "byHand": "They get nothing before you send the link.",
+    "orders": "Our orders go to this address too. Nobody there gets them yet."
   },
   "already": {
     "title": "{name} was invited already",

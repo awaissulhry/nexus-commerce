@@ -198,6 +198,7 @@ const partnerMessage = z.object({
   // Session 5 (N23 N24): what a post of the factory floor is; a paper of theirs that waits for the office (its name never comes here).
   floorKind: z.enum(['UPDATE', 'QUESTION']).optional().catch(undefined),
   fileWaits: z.literal(true).optional().catch(undefined),
+  byHand: z.literal(true).optional().catch(undefined),
   // Somebody of the factory opened the chat since (the company, never who).
   seen: z.literal(true).optional().catch(undefined),
   oks: oksSchema.optional().catch(undefined), // "OK" and "Later" with one tap: colleagues by name, the factory's people only counted

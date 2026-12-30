@@ -27,14 +27,14 @@ export function bankAccess(caller: CommandCaller, companyId: string, permission:
   if (!can(actorOf(context), permission, { companyId })) throw new ForbiddenError()
   // fix-pr-8 (the brand wall): the company's bank — its statements, lines and matches — is every customer's money: a view that
   // mixes customers, refused to a person limited to some in words that name none.
-  if (!reachesEveryParty(actorOf(context), permission, { companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(context), permission, { companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return context
 }
 
 /** N33: the filter bar's choices: the same door for a person who names no company (every party, somewhere), and the companies whose bank they see whole. */
 export function bankDoor(caller: CommandCaller): OfficeContext {
   const context = officeContextOf(caller)
-  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_VIEW, {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_VIEW, {})) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   return context
 }
 export const bankWall = (actor: Actor): Prisma.BankLineWhereInput & Prisma.BankAccountWhereInput =>

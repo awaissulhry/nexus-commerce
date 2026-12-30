@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { lotBasketsOf } from '@nexus/factory-domain/quality/final/lots'
 import { atQuality, freeBaskets } from '../final/waits-inspection'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { parseScanId, tenantTag, type ScanType } from '@nexus/factory-domain/numbering/scan-id'
 import {
@@ -336,7 +336,7 @@ async function inLineAnswer(caller: CommandCaller, viewer: Viewer, found: Found)
   if (!may(viewer, PERMISSIONS.inprocess.record, found)) return none({ it: 'Puoi vedere questo, non aprirne il controllo.', en: 'You may look at this, not open its check.' })
   const options: StartOption[] = []
   if (found.bundleId) {
-    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo fascio a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
+    options.push({ target: 'IN_LINE', kind: 'FIRST_PIECE', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Primo capo di questo cesto a un’operazione (scegli l’operazione).', en: "This bundle's first piece at an operation (pick the operation)." }, open: { check: 'FIRST_PIECE', workOrderId, bundleId: found.bundleId } })
   }
   options.push({ target: 'IN_LINE', kind: 'CUTTING', plan: null, lotSize: null, uom: null, sampleSize: null, words: { it: 'Controllo del taglio di questo ordine.', en: "This work order's cutting inspection." }, open: { check: 'CUTTING', workOrderId, bundleId: found.bundleId ?? null } })
   return { opens: [], starts: options, nothing: null }
@@ -464,7 +464,7 @@ export class ScanRefusedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(code: string, words: Words, choices: readonly Issue[] = []) {
     super(words.en)
-    this.issues = [{ path: `refusal/${code}`, message: words.en }, ...choices]
+    this.issues = [{ path: `refusal/${code}`, ...inWords(words.en, words.it) }, ...choices]
   }
 }
 
@@ -484,8 +484,8 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     return { outcome: 'OPEN' as const, started: false as const, open, model: await modelOf(caller, open), words: resolved.words }
   }
   if (resolved.outcome !== 'START') {
-    if (resolved.refusal === 'UNKNOWN_CODE') throw new NotFoundError(resolved.words.en)
-    const choices = resolved.choices.map((choice, index) => ({ path: `choices/${index}/${choice.kind ?? choice.target}`, message: choice.words.en }))
+    if (resolved.refusal === 'UNKNOWN_CODE') throw new NotFoundError(resolved.words.en, resolved.words.it)
+    const choices = resolved.choices.map((choice, index) => ({ path: `choices/${index}/${choice.kind ?? choice.target}`, message: choice.words.en, words: { en: choice.words.en, it: choice.words.it } }))
     throw new ScanRefusedError(resolved.refusal ?? 'NOTHING_TO_INSPECT', resolved.words, choices)
   }
   const start = resolved.start!
@@ -496,7 +496,7 @@ export async function startFromScan(caller: CommandCaller, body: StartBody, idem
     const row = answer.inspection
     ref = { recordType: 'IncomingInspection', id: row.id, kind: 'INCOMING', number: row.number, taken: 'MINE', version: row.version, path: `/quality/incoming/${row.id}` }
   } else if ('check' in open) {
-    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', message: 'Required for a first piece.' }])
+    if (open.check === 'FIRST_PIECE' && !body.workOrderOperationId) throw new ValidationError('A first piece is checked at an operation: pick the operation.', [{ path: 'body/workOrderOperationId', ...inWords('Required for a first piece.', 'Serve per un primo capo.') }], 'Il primo capo si controlla su un’operazione: scegli l’operazione.')
     const answer = await openCheck(caller, { kind: open.check, workOrderId: open.workOrderId, ...(open.bundleId ? { bundleId: open.bundleId } : {}), ...(body.workOrderOperationId ? { workOrderOperationId: body.workOrderOperationId } : {}) }, idempotencyKey)
     ref = { recordType: 'InProcessCheck', id: answer.check.id, kind: answer.check.kind as QueueKind, number: null, taken: 'MINE', version: answer.check.version, path: CHECK_PATH(answer.check.id) }
   } else {

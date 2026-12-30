@@ -17,6 +17,8 @@ import { shipmentHref } from './view/hrefs'
 import { pictureReader } from '../../../../../lib/record-picture/api'
 import { customerNameOf } from '../../../../../lib/order-cells/customer-name' // F1 (owr-f1-a): the customer's SHORT name (ONE rule)
 import { defaultSiteOf, joinableIds, piecesOf, SHIP_WAYS, shipBodyOf, titleOf, togetherRowsOf, wayHeld, waysOf, type ShipWay, type WarehouseChoice, type WaysChoice } from './ways/model'
+import { useWhere } from './ways/use-where'
+import { asksWhere } from './ways/where'
 import { PackWindow } from '../../../../warehouse/pack-window/PackWindow'
 import { ShipWaysView, type ShipWaysViewModel } from './ways/view/ShipWaysView'
 
@@ -48,7 +50,7 @@ export interface ShipWholeOrderWindowProps {
 export function ShipWholeOrderWindow(props: ShipWholeOrderWindowProps): ReactElement | null {
   if (!props.open) return null
   return (
-    <WithMessages namespaces={['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders', 'ds-words']}>
+    <WithMessages namespaces={['ship-ways', 'shipments', 'warehouse-shipments-depth', 'orders', 'ds-words', 'parties']}>
       <Container {...props} />
     </WithMessages>
   )
@@ -77,7 +79,10 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
   const [packing, setPacking] = useState<{ readonly shipmentId: string; readonly name: string } | null>(null)
   // owr-gh-s2-ship-anyway (glitch hunt F6): a stop the person may pass (409 override/*, e.g. overs SHIP_OVER_ORDERED) opens "Do it
   // anyway…" for the way pressed; its press makes the same shipment with the reason.
-  const [anyway, setAnyway] = useState<{ readonly way: ShipWay; readonly warnings: readonly OverrideWarning[]; readonly pieces: number } | null>(null)
+  const [anyway, setAnyway] = useState<{ readonly way: ShipWay; readonly warnings: readonly OverrideWarning[]; readonly pieces: number; readonly shipToAddressId?: string } | null>(null)
+  // The order has no delivery address yet: where it goes is asked here, for the way that was pressed; the address typed is the customer's.
+  const pressed = useRef<{ readonly way: ShipWay; readonly override: OverrideInput | null } | null>(null)
+  const where = useWhere((addressId) => (pressed.current ? void make(pressed.current.way, pressed.current.override ?? undefined, addressId) : undefined))
   // One key per choice: a lost answer sent again is answered from its receipt; a new choice is a new shipment.
   const key = useRef<{ body: string; key: string } | null>(null)
 
@@ -115,12 +120,12 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
   const held = Object.fromEntries(SHIP_WAYS.map((way) => [way, heldOf(way)])) as Record<ShipWay, ReturnType<typeof heldOf>>
   const pictures = useMemo(() => pictureReader(api), [api])
 
-  const make = async (way: ShipWay, override?: OverrideInput) => {
+  const make = async (way: ShipWay, override?: OverrideInput, shipToAddressId?: string) => {
     if (!order || heldOf(way) || busy) return
     const now: WaysChoice = { way, ticked: joinableIds(rows), siteId: choice.siteId }
     setChoice(now)
     // With a reason it is a new request (the body names the override): a new Idempotency-Key.
-    const body = { ...shipBodyOf({ order, others, choice: now }), ...(override ? { override } : {}) }
+    const body = { ...shipBodyOf({ order, others, choice: now }), ...(override ? { override } : {}), ...(shipToAddressId ? { shipToAddressId } : {}) }
     const text = JSON.stringify(body)
     if (key.current?.body !== text) key.current = { body: text, key: newIdempotencyKey() }
     setBusy(true)
@@ -134,10 +139,14 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
     } catch (error) {
       const warnings = overrideWarningsOf(error)
       if (warnings) {
-        setAnyway({ way, warnings, pieces: piecesSent(body.lines) })
+        setAnyway({ way, warnings, pieces: piecesSent(body.lines), ...(shipToAddressId ? { shipToAddressId } : {}) })
         return
       }
       setAnyway(null)
+      if (asksWhere(error) && !shipToAddressId) {
+        pressed.current = { way, override: override ?? null }
+        return where.ask(order.partyId)
+      }
       const said = writeProblem(error)
       setProblem({ key: said.key, detail: said.detail ?? null })
     } finally {
@@ -160,6 +169,7 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
     writeProblem: problem,
     made,
     pictures,
+    where: where.model,
   }
   if (packing) return <PackWindow target={{ kind: 'shipment', ...packing }} onClose={onClose} {...(onMade ? { onDone: onMade } : {})} />
   return (
@@ -175,13 +185,15 @@ function Container({ open, onClose, companyId, orderId, onMade }: ShipWholeOrder
             setProblem(null)
           },
           onMake: (way) => void make(way),
+          ...where.actions,
         }}
       />
+      {where.window}
       <DoItAnywayWindow
         open={anyway !== null}
         onClose={() => setAnyway(null)}
         warnings={anyway?.warnings ?? []}
-        act={{ words: s('new.create', { count: anyway?.pieces ?? 0 }), run: (override) => (anyway ? void make(anyway.way, override) : undefined), busy }}
+        act={{ words: s('new.create', { count: anyway?.pieces ?? 0 }), run: (override) => (anyway ? void make(anyway.way, override, anyway.shipToAddressId) : undefined), busy }}
       />
     </>
   )

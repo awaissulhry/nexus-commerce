@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CurrencyCode } from '@nexus/factory-domain/core/money'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
@@ -48,6 +48,11 @@ type Said = Omit<TypedPrice, 'lineId'>
 
 /** Kept beside an order written afterwards: no invoice comes for this line, and why. */
 const NO_INVOICE_ACTION = 'purchasing.noInvoice'
+/** The office's note on an order that is written after its goods came, in the language of the company. */
+const AFTERWARDS = {
+  en: (receipt: string) => `Written afterwards for the goods of receipt ${receipt}.`,
+  it: (receipt: string) => `Scritto dopo, per la merce del ricevimento ${receipt}.`,
+}
 /** A line that waits for its price, and one nothing is paid for: it gets a price when an invoice comes after all. */
 const STILL_OPEN = { unitPrice: 0, cancelledAt: null } satisfies Prisma.PurchaseOrderLineWhereInput
 
@@ -56,14 +61,14 @@ function pricesOf(body: PriceAfterBody, lineIds: readonly string[], may: readonl
   const issues: Issue[] = []
   const prices = new Map<string, Said>()
   body.lines.forEach((line, index) => {
-    if ((!lineIds.includes(line.id) && !may.includes(line.id)) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, message: 'Not a thing of these goods, or twice.' })
-    else if (line.noInvoice !== undefined && line.unitPrice !== undefined) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price, or why nothing is paid: one of the two.' })
-    else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, message: 'It is said already that nothing is paid for it: it takes a price, or stays.' })
-    else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, message: 'New goods name the claim they answer.' })
-    else if (line.noInvoice === undefined && !priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, message: 'A price above 0.' })
+    if ((!lineIds.includes(line.id) && !may.includes(line.id)) || prices.has(line.id)) issues.push({ path: `body/lines/${index}/id`, ...inWords('Not a thing of these goods, or twice.', 'Una di queste cose non è di questa merce, o c’è due volte.') })
+    else if (line.noInvoice !== undefined && line.unitPrice !== undefined) issues.push({ path: `body/lines/${index}/unitPrice`, ...inWords('A price, or why nothing is paid: one of the two.', 'Un prezzo, o perché non si paga niente: uno dei due.') })
+    else if (line.noInvoice !== undefined && may.includes(line.id)) issues.push({ path: `body/lines/${index}/noInvoice`, ...inWords('It is said already that nothing is paid for it: it takes a price, or stays.', 'È già scritto che non si paga niente: scrivi un prezzo, o lascialo così.') })
+    else if ((line.noInvoice === 'REPLACEMENT') !== (line.claimId !== undefined)) issues.push({ path: `body/lines/${index}/claimId`, ...inWords('New goods name the claim they answer.', 'Se è merce nuova, scegli il reclamo a cui risponde.') })
+    else if (line.noInvoice === undefined && !priceIsKnown(line.unitPrice)) issues.push({ path: `body/lines/${index}/unitPrice`, ...inWords('A price above 0.', 'Un prezzo sopra 0.') })
     prices.set(line.id, line.noInvoice === undefined ? { unitPrice: line.unitPrice ?? '' } : { unitPrice: '0', noInvoice: line.noInvoice, claimId: line.claimId ?? null })
   })
-  if (issues.length === 0 && lineIds.some((id) => !prices.has(id))) issues.push({ path: 'body/lines', message: 'Every thing needs its price.' })
+  if (issues.length === 0 && lineIds.some((id) => !prices.has(id))) issues.push({ path: 'body/lines', ...inWords('Every thing needs its price.', 'Ogni cosa ha bisogno del suo prezzo.') })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return prices
 }
@@ -78,9 +83,9 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
     const { tx } = tools
     await tx.$queryRaw`SELECT id FROM "GoodsReceipt" WHERE id = ${receiptId}::uuid FOR UPDATE`
     const receipt = await tx.goodsReceipt.findUniqueOrThrow({ where: { id: receiptId }, select: { id: true, number: true, version: true, status: true, kind: true, companyId: true, siteId: true, supplierId: true, purchaseOrderId: true, lines: { orderBy: { seq: 'asc' } } } })
-    if (receipt.status !== 'POSTED' || receipt.kind === 'CUSTOMER_SUPPLIED') throw new InvalidStateError(`Receipt ${receipt.number} takes no price.`)
-    if (receipt.purchaseOrderId) throw new ConflictError(`The price of receipt ${receipt.number} was written meanwhile: read it again.`)
-    if (receipt.version !== body.version) throw new ConflictError(`Receipt ${receipt.number} changed meanwhile: read it again.`)
+    if (receipt.status !== 'POSTED' || receipt.kind === 'CUSTOMER_SUPPLIED') throw new InvalidStateError(`Receipt ${receipt.number} takes no price.`, `Il ricevimento ${receipt.number} non prende un prezzo.`)
+    if (receipt.purchaseOrderId) throw new ConflictError(`The price of receipt ${receipt.number} was written meanwhile: read it again.`, `Il prezzo del ricevimento ${receipt.number} è stato scritto nel frattempo: rileggilo.`)
+    if (receipt.version !== body.version) throw new ConflictError(`Receipt ${receipt.number} changed meanwhile: read it again.`, `Il ricevimento ${receipt.number} è cambiato nel frattempo: rileggilo.`)
     const prices = pricesOf(body, receipt.lines.map((line) => line.id))
     const items = new Map((await tx.item.findMany({ where: { id: { in: receipt.lines.map((line) => line.itemId) } }, select: ITEM_COLUMNS })).map((item) => [item.id, item]))
     const today = await companyDay(tx, receipt.companyId, tools.now)
@@ -89,6 +94,7 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
     // On hold or blocked: the goods are here and are owed all the same; who may pass a supplier's standing passes it with that reason.
     const standing = standingCheckOf(context, place, party, await companyZone(tx, receipt.companyId))
     if (standing) await passChecks(tools, [standing], { codes: [standing.code], reason: GOODS_ARE_HERE_REASON })
+    const language = (await tx.company.findUnique({ where: { id: receipt.companyId }, select: { locale: true } }))?.locale === 'en' ? 'en' : 'it'
     const { orders, made } = await draftLines(
       tools,
       context,
@@ -98,13 +104,13 @@ async function writeOrder(caller: CommandCaller, receiptId: string, body: PriceA
       }),
       [{ supplierId: receipt.supplierId, siteId: receipt.siteId, purchaseOrderId: null }],
       'purchasing.orderNow',
-      { source: 'OFFICE', ...(standing ? { standingPassed: new Set([receipt.supplierId]) } : {}), header: { requestedDate: today, internalNote: `Written afterwards for the goods of receipt ${receipt.number}.` } },
+      { source: 'OFFICE', ...(standing ? { standingPassed: new Set([receipt.supplierId]) } : {}), header: { requestedDate: today, internalNote: AFTERWARDS[language](receipt.number) } },
     )
     const order = orders[0]!
     const lines = new Map((await tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id }, select: { id: true, baseQuantity: true } })).map((line) => [line.id, line.baseQuantity]))
     for (const line of receipt.lines) {
       const own = made.find((entry) => entry.key === line.id)!
-      if (!lines.get(own.purchaseOrderLineId)!.equals(line.baseQuantity)) throw new ConflictError(`Line ${line.seq} of receipt ${receipt.number} cannot be written on an order as it came: tell the office.`)
+      if (!lines.get(own.purchaseOrderLineId)!.equals(line.baseQuantity)) throw new ConflictError(`Line ${line.seq} of receipt ${receipt.number} cannot be written on an order as it came: tell the office.`, `La riga ${line.seq} del ricevimento ${receipt.number} non si può scrivere in un ordine così com’è arrivata: dillo all’ufficio.`)
     }
     await tieGoods(tools, receipt, order, made.map((entry) => ({ receiptLineId: entry.key, orderLineId: entry.purchaseOrderLineId })))
     for (const line of receipt.lines) {
@@ -130,16 +136,16 @@ const worthOf = async (tools: CommandTools, scope: { readonly companyId: string;
 async function writePrices(caller: CommandCaller, orderId: string, body: PriceAfterBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const seen = await caller.withClient((db) => readOrder(db, orderId))
-  if (!seen) throw new NotFoundError('Purchase order not found.')
+  if (!seen) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   assertPrices(context, seen, 'Purchase order')
   const { result } = await command(caller, { name: 'purchasing.priceAfter', idempotencyKey, input: { ...body, purchaseOrderId: orderId } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${orderId}::uuid FOR UPDATE`
     const order = (await readOrder(tools.tx, orderId))!
-    if (order.version !== body.version) throw new ConflictError(`Order ${order.number} changed meanwhile: read it again.`)
+    if (order.version !== body.version) throw new ConflictError(`Order ${order.number} changed meanwhile: read it again.`, `L’ordine ${order.number} è cambiato nel frattempo: rileggilo.`)
     const open = await tools.tx.purchaseOrderLine.findMany({ where: { purchaseOrderId: order.id, ...STILL_OPEN }, select: OPEN_LINE })
-    if (open.length === 0 || ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(order.status)) throw new InvalidStateError(`Order ${order.number} waits for no price.`)
+    if (open.length === 0 || ['DRAFT', 'PENDING_APPROVAL', 'CANCELLED'].includes(order.status)) throw new InvalidStateError(`Order ${order.number} waits for no price.`, `L’ordine ${order.number} non aspetta un prezzo.`)
     // One press at a time: a second one would ask a second yes for the same goods.
-    if (await openPress(tools.tx, order.id)) throw new ConflictError(`The prices of order ${order.number} are typed already: read it again.`)
+    if (await openPress(tools.tx, order.id)) throw new ConflictError(`The prices of order ${order.number} are typed already: read it again.`, `I prezzi dell’ordine ${order.number} sono già scritti: rileggilo.`)
     const of = (answered: boolean) => open.filter((line) => (line.noInvoice !== null) === answered).map((line) => line.id)
     const prices = pricesOf(body, of(false), of(true))
     const pressId = newId()
@@ -151,7 +157,7 @@ async function writePrices(caller: CommandCaller, orderId: string, body: PriceAf
     // The rule that would have asked a second person for an order of this value asks now that the value is known; it is said before the Undo is over.
     const asks = await wouldAsk(tools.tx, order.id, context.actorId, tools.now, [...prices].map(([lineId, said]) => ({ lineId, unitPrice: said.unitPrice })))
     if (asks?.namesYou) {
-      const words = 'A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.'
+      const words = said('A rule wants a second person to say yes to an order of this value, and it names only you: ask somebody else to write the price, or change the rule.', 'Una regola vuole il sì di una seconda persona per un ordine di questo valore, e dice solo il tuo nome: fai scrivere il prezzo a un altro, o cambia la regola.')
       throw new DomainError('conflict', words, [{ path: 'refusal/NO_APPROVER', message: words }])
     }
     tools.audit({ action: PRICE_GOING_ACTION, recordType: 'PurchaseOrder', recordId: order.id, companyId: order.companyId, siteId: order.siteId, after: { pressId, typed: [...prices].map(([lineId, said]) => ({ lineId, unitPrice: markMoney('cost', said.unitPrice), ...(said.noInvoice ? { noInvoice: said.noInvoice, claimId: said.claimId ?? undefined } : {}) })) } })
@@ -172,12 +178,12 @@ export async function priceBack(caller: CommandCaller, body: { readonly purchase
   const { purchaseOrderId, pressId } = body
   const context = officeContextOf(caller)
   const seen = await caller.withClient((db) => readOrder(db, purchaseOrderId))
-  if (!seen) throw new NotFoundError('Purchase order not found.')
+  if (!seen) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
   assertPrices(context, seen, 'Purchase order')
   const { result } = await command(caller, { name: 'purchasing.priceBack', idempotencyKey, input: body }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "PurchaseOrder" WHERE id = ${purchaseOrderId}::uuid FOR UPDATE`
     if ((await settledPress(tools.tx, purchaseOrderId, pressId)) === 'WRITTEN') {
-      const words = `The prices of order ${seen.number} are written: what the invoice asks more or less is booked as its difference.`
+      const words = said(`The prices of order ${seen.number} are written: what the invoice asks more or less is booked as its difference.`, `I prezzi dell’ordine ${seen.number} sono scritti: se la fattura chiede di più o di meno, la differenza si segna da sola.`)
       throw new DomainError('conflict', words, [{ path: 'refusal/PRICE_WRITTEN', message: words }])
     }
     // A request that waits with this press is taken back with it, and says so itself (./press.ts pricesRefused).

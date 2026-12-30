@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { inWords, saidOf } from '../core/errors'
 import { INT_MAX, INT_MIN } from '../core/money'
 import { isBusinessDate } from '../core/time'
 import { Dec, type Decimal } from '../tax/decimal'
@@ -34,6 +35,13 @@ export type RawCell = string | number | boolean | Date | null | undefined
 
 /** A parsed cell: plain JSON. Decimals and dates are strings. */
 export type CellValue = string | number | boolean
+
+/** The sentence of a cell that does not fit, in both languages where the column says it in both. */
+export function cellWords(issue: { readonly message: string; readonly params?: unknown } | undefined): ReturnType<typeof saidOf> {
+  if (!issue) return inWords('Not a valid value.', 'Questo valore non va bene.')
+  const { it } = (issue.params ?? {}) as { readonly it?: unknown }
+  return typeof it === 'string' ? inWords(issue.message, it) : saidOf(issue)
+}
 
 export const NUMBER_FORMATS = ['it', 'en'] as const
 export type NumberFormat = (typeof NUMBER_FORMATS)[number]
@@ -72,8 +80,9 @@ export interface CellInput {
 
 type Ctx = z.core.$RefinementCtx<unknown>
 
-const fail = (ctx: Ctx, input: unknown, message: string): never => {
-  ctx.issues.push({ code: 'custom', message, input })
+/** A cell that does not fit, in both languages (`cellWords` reads the Italian out of what zod answers). */
+const fail = (ctx: Ctx, input: unknown, message: string, it: string): never => {
+  ctx.issues.push({ code: 'custom', message, input, params: { it } })
   return z.NEVER as never
 }
 
@@ -222,9 +231,9 @@ export const cell = {
     const min = options.min ?? 1
     return builder({ kind: 'text', describe: `text, up to ${max} characters` }, ({ raw }, ctx) => {
       const text = textOf(raw)
-      if (text === null) return fail(ctx, raw, 'Expected text.')
-      if (text.length > max) return fail(ctx, raw, `At most ${max} characters.`)
-      if (text.length < min) return fail(ctx, raw, `At least ${min} characters.`)
+      if (text === null) return fail(ctx, raw, 'Expected text.', 'Qui va un testo.')
+      if (text.length > max) return fail(ctx, raw, `At most ${max} characters.`, `Al massimo ${max} caratteri.`)
+      if (text.length < min) return fail(ctx, raw, `At least ${min} characters.`, `Almeno ${min} caratteri.`)
       return text
     })
   },
@@ -233,9 +242,9 @@ export const cell = {
     const max = options.max ?? 64
     return builder({ kind: 'code', describe: `a code without spaces, up to ${max} characters` }, ({ raw }, ctx) => {
       const text = textOf(raw)
-      if (text === null || text === '') return fail(ctx, raw, 'Expected a code.')
-      if (/\s/.test(text)) return fail(ctx, raw, 'A code has no spaces.')
-      if (text.length > max) return fail(ctx, raw, `At most ${max} characters.`)
+      if (text === null || text === '') return fail(ctx, raw, 'Expected a code.', 'Qui va un codice.')
+      if (/\s/.test(text)) return fail(ctx, raw, 'A code has no spaces.', 'Un codice non ha spazi.')
+      if (text.length > max) return fail(ctx, raw, `At most ${max} characters.`, `Al massimo ${max} caratteri.`)
       return options.upper ? text.toUpperCase() : text
     })
   },
@@ -245,9 +254,9 @@ export const cell = {
     const max = Math.min(options.max ?? INT_MAX, INT_MAX)
     return builder({ kind: 'integer', describe: `a whole number from ${min} to ${max}` }, ({ raw, context }, ctx) => {
       const value = decimalOf(raw, context.numberFormat)
-      if (value === null) return fail(ctx, raw, `Expected a whole number like ${context.numberFormat === 'it' ? '1.234' : '1,234'} or 1234.`)
-      if (!value.isInteger()) return fail(ctx, raw, 'Expected a whole number, without decimals.')
-      if (value.lessThan(min) || value.greaterThan(max)) return fail(ctx, raw, `Expected a whole number from ${min} to ${max}.`)
+      if (value === null) return fail(ctx, raw, `Expected a whole number like ${context.numberFormat === 'it' ? '1.234' : '1,234'} or 1234.`, `Qui va un numero intero, come ${context.numberFormat === 'it' ? '1.234' : '1,234'} o 1234.`)
+      if (!value.isInteger()) return fail(ctx, raw, 'Expected a whole number, without decimals.', 'Qui va un numero intero, senza decimali.')
+      if (value.lessThan(min) || value.greaterThan(max)) return fail(ctx, raw, `Expected a whole number from ${min} to ${max}.`, `Qui va un numero intero da ${min} a ${max}.`)
       return Number.parseInt(value.toFixed(0), 10)
     })
   },
@@ -258,10 +267,10 @@ export const cell = {
     const min = options.min === undefined ? null : new Dec(options.min)
     return builder({ kind: 'decimal', describe: `a number with up to ${scale} decimals` }, ({ raw, context }, ctx) => {
       const value = decimalOf(raw, context.numberFormat)
-      if (value === null) return fail(ctx, raw, `Expected a number ${numberHint(context.numberFormat)}.`)
-      if (value.decimalPlaces() > scale) return fail(ctx, raw, `At most ${scale} decimals.`)
-      if (value.abs().greaterThanOrEqualTo(new Dec(10).pow(precision - scale))) return fail(ctx, raw, `At most ${precision - scale} digits before the decimals.`)
-      if (min !== null && value.lessThan(min)) return fail(ctx, raw, `At least ${plainDecimal(min)}.`)
+      if (value === null) return fail(ctx, raw, `Expected a number ${numberHint(context.numberFormat)}.`, `Qui va un numero ${numberHint(context.numberFormat).replace(/\blike\b/, 'come').replace(/\bor\b/, 'o')}.`)
+      if (value.decimalPlaces() > scale) return fail(ctx, raw, `At most ${scale} decimals.`, `Al massimo ${scale} decimali.`)
+      if (value.abs().greaterThanOrEqualTo(new Dec(10).pow(precision - scale))) return fail(ctx, raw, `At most ${precision - scale} digits before the decimals.`, `Al massimo ${precision - scale} cifre prima dei decimali.`)
+      if (min !== null && value.lessThan(min)) return fail(ctx, raw, `At least ${plainDecimal(min)}.`, `Almeno ${plainDecimal(min)}.`)
       return plainDecimal(value)
     })
   },
@@ -270,12 +279,12 @@ export const cell = {
     const places = options.places ?? 2
     return builder({ kind: 'minorUnits', describe: `an amount with up to ${places} decimals` }, ({ raw, context }, ctx) => {
       const value = decimalOf(raw, context.numberFormat)
-      if (value === null) return fail(ctx, raw, `Expected an amount ${numberHint(context.numberFormat)}.`)
-      if (value.decimalPlaces() > places) return fail(ctx, raw, `At most ${places} decimals.`)
+      if (value === null) return fail(ctx, raw, `Expected an amount ${numberHint(context.numberFormat)}.`, `Qui va un importo ${numberHint(context.numberFormat).replace(/\blike\b/, 'come').replace(/\bor\b/, 'o')}.`)
+      if (value.decimalPlaces() > places) return fail(ctx, raw, `At most ${places} decimals.`, `Al massimo ${places} decimali.`)
       const minor = value.times(new Dec(10).pow(places))
-      if (minor.lessThan(INT_MIN) || minor.greaterThan(INT_MAX)) return fail(ctx, raw, 'The amount is too large.')
+      if (minor.lessThan(INT_MIN) || minor.greaterThan(INT_MAX)) return fail(ctx, raw, 'The amount is too large.', 'L’importo è troppo grande.')
       const result = Number.parseInt(minor.toFixed(0), 10)
-      if (options.min !== undefined && result < options.min) return fail(ctx, raw, 'The amount is too small.')
+      if (options.min !== undefined && result < options.min) return fail(ctx, raw, 'The amount is too small.', 'L’importo è troppo piccolo.')
       return result
     })
   },
@@ -283,7 +292,7 @@ export const cell = {
   date() {
     return builder({ kind: 'date', describe: 'a date like 31/12/2026 or 2026-12-31' }, ({ raw }, ctx) => {
       const value = readDate(raw)
-      return value ?? fail(ctx, raw, 'Expected a date like 31/12/2026 or 2026-12-31.')
+      return value ?? fail(ctx, raw, 'Expected a date like 31/12/2026 or 2026-12-31.', 'Qui va una data, come 31/12/2026 o 2026-12-31.')
     })
   },
 
@@ -294,7 +303,7 @@ export const cell = {
       const word = text === null ? '' : foldWord(text)
       if (TRUE_WORDS.has(word)) return true
       if (FALSE_WORDS.has(word)) return false
-      return fail(ctx, raw, 'Expected sì or no (yes or no).')
+      return fail(ctx, raw, 'Expected sì or no (yes or no).', 'Qui va sì o no.')
     })
   },
 
@@ -306,14 +315,14 @@ export const cell = {
     return builder<V>({ kind: 'oneOf', describe: `one of ${shown}`, values }, ({ raw }, ctx) => {
       const text = textOf(raw)
       const found = text === null ? undefined : lookup.get(foldWord(text))
-      return found ?? fail(ctx, raw, `Expected one of ${shown}.`)
+      return found ?? fail(ctx, raw, `Expected one of ${shown}.`, `Qui va uno di questi: ${shown}.`)
     })
   },
 
   email() {
     return builder({ kind: 'email', describe: 'an email address' }, ({ raw }, ctx) => {
       const text = textOf(raw)
-      if (text === null || !EMAIL.test(text) || text.length > 254) return fail(ctx, raw, 'Expected an email address.')
+      if (text === null || !EMAIL.test(text) || text.length > 254) return fail(ctx, raw, 'Expected an email address.', 'Qui va un indirizzo e-mail.')
       return text.toLowerCase()
     })
   },

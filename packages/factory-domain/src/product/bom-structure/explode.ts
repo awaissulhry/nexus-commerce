@@ -1,3 +1,4 @@
+import { said, type BothWords } from '../../core/errors'
 import type { Decimal } from 'decimal.js'
 import type { BomLineFields } from '../bom/rules'
 import { colourIn, lineNeed } from '../bom/requirements'
@@ -85,6 +86,7 @@ export interface ExplodeProblem {
   readonly revisionId: string
   readonly lineId: string
   readonly message: string
+  readonly words?: BothWords | undefined
 }
 
 export interface Explosion<Quantity> {
@@ -118,13 +120,13 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
       const name = `${revision.code} line ${line.seq} (${input.codeOf(line.itemId)})`
       const units = input.unitsOf(line.itemId)
       if (!units) {
-        problem('NOT_READ', `${name}: its material was not read.`)
+        problem('NOT_READ', said(`${name}: its material was not read.`, `${name.replace(' line ', ' riga ')}: il suo materiale non si legge.`))
         continue
       }
       const need = lineNeed(line, size, units)
       if (need === null) {
-        if (line.sizeDependent && !line.sizes.some((row) => row.size === size)) problem('QUANTITY', `${name}: no quantity for size ${sizeShown(size)}.`)
-        else problem('UNIT', `${name}: ${input.codeOf(line.itemId)} does not convert ${unitShort(line.uom, 'en')} to its base unit.`)
+        if (line.sizeDependent && !line.sizes.some((row) => row.size === size)) problem('QUANTITY', said(`${name}: no quantity for size ${sizeShown(size)}.`, `${name.replace(' line ', ' riga ')}: manca la quantità per la taglia ${sizeShown(size)}.`))
+        else problem('UNIT', said(`${name}: ${input.codeOf(line.itemId)} does not convert ${unitShort(line.uom, 'en')} to its base unit.`, `${name.replace(' line ', ' riga ')}: ${input.codeOf(line.itemId)} non si converte da ${unitShort(line.uom, 'it')} alla sua unità di base.`))
         continue
       }
       if (need.base.isZero()) continue
@@ -146,7 +148,7 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
       }
       const target = input.revisions.get(line.subAssemblyRevisionId)
       if (!target) {
-        problem('NOT_READ', `${name}: its sub-assembly version was not read.`)
+        problem('NOT_READ', said(`${name}: its sub-assembly version was not read.`, `${name.replace(' line ', ' riga ')}: la versione del suo sottoassieme non si legge.`))
         continue
       }
       const subSize = subAssemblySize(size, target)
@@ -165,16 +167,16 @@ export function explodeExact(input: ExplodeInput, at: { readonly size: string; r
         batches,
       })
       const part = `${target.code} version ${target.revision}`
-      if (subSize === null) problem('SIZE', `${name}: ${part} has no size ${sizeShown(size)}.`)
-      if (subColourway === null) problem('COLOURWAY', `${name}: ${part} has no colourway for ${colourway.code}.`)
-      if (batches === null) problem('UNIT', `${name}: ${unitShort(line.uom, 'en')} does not convert to what ${part} makes (${withUnit(target.outputQuantity, target.outputUom, 'en')}).`)
+      if (subSize === null) problem('SIZE', said(`${name}: ${part} has no size ${sizeShown(size)}.`, `${name.replace(' line ', ' riga ')}: ${part} non ha la taglia ${sizeShown(size)}.`))
+      if (subColourway === null) problem('COLOURWAY', said(`${name}: ${part} has no colourway for ${colourway.code}.`, `${name.replace(' line ', ' riga ')}: ${part} non ha il colore ${colourway.code}.`))
+      if (batches === null) problem('UNIT', said(`${name}: ${unitShort(line.uom, 'en')} does not convert to what ${part} makes (${withUnit(target.outputQuantity, target.outputUom, 'en')}).`, `${name.replace(' line ', ' riga ')}: ${unitShort(line.uom, 'it')} non si converte in ciò che fa ${part} (${withUnit(target.outputQuantity, target.outputUom, 'it')}).`))
       if (subSize === null || subColourway === null || batches === null) continue
       if (target.revisionId === input.top.revisionId || via.some((step) => step.revisionId === target.revisionId)) {
-        problem('CIRCLE', `${name}: ${part} is inside itself (a circle).`)
+        problem('CIRCLE', said(`${name}: ${part} is inside itself (a circle).`, `${name.replace(' line ', ' riga ')}: ${part} è dentro se stesso.`))
         continue
       }
       if (level + 1 > MAX_BOM_LEVELS) {
-        problem('TOO_DEEP', `${name}: more than ${MAX_BOM_LEVELS} levels.`)
+        problem('TOO_DEEP', said(`${name}: more than ${MAX_BOM_LEVELS} levels.`, `${name.replace(' line ', ' riga ')}: più di ${MAX_BOM_LEVELS} livelli.`))
         continue
       }
       walk(target, subSize, subColourway, batches, [...via, { revisionId: revision.revisionId, lineId: line.id, seq: line.seq, size, colourwayId: colourway.id }], level + 1)

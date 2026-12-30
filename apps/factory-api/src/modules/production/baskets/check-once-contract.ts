@@ -74,6 +74,9 @@ export const waitOut = output({
   code: z.enum([...RELEASE_CHECKS, 'COMPLIANCE']),
   message: z.string(),
   fix: z.string(),
+  /** Both in Italian, where they are known. */
+  messageIt: z.string().optional(),
+  fixIt: z.string().optional(),
   /** A paper is missing; else a second person, a label or a lot. */
   paper: z.boolean(),
   people: z.array(clearerOut),
@@ -128,7 +131,7 @@ export const passManyContract = defineContract({
           bundleId: id(),
           answer: passAndReleaseAnswer.nullable(),
           /** Why this basket was not passed, in words; the others were not held up by it. */
-          problem: output({ code: z.string(), message: z.string(), fix: z.string().nullable() }).nullable(),
+          problem: output({ code: z.string(), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() }).nullable(),
         }),
       ),
     }),

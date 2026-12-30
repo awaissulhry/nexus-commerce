@@ -1,6 +1,6 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { dayOf as calendarDayOf } from '@nexus/factory-domain/calendars/working-time'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { HANDOVER_LIMITS, HANDOVER_LOOK, handoverProblems, newSince, shiftLabelAt, type HandoverTopic } from '@nexus/factory-domain/production/dispatch/handover'
@@ -139,7 +139,7 @@ async function ownerOf(caller: CommandCaller, context: DispatchContext, lineId: 
     if (line.status !== 'ACTIVE') refuse(DISPATCH_REFUSALS.LINE_INACTIVE)
     return { lineId: line.id, teamId: null, companyId: line.companyId, site }
   }
-  if (context.audience !== 'floor') throw new ValidationError('Name the line of the note.', [{ path: 'body/lineId', message: 'Name the line.' }])
+  if (context.audience !== 'floor') throw new ValidationError('Name the line of the note.', [{ path: 'body/lineId', ...inWords('Name the line.', 'Indica la linea.') }], 'Indica la linea della nota.')
   const floor = context
   // Read in the tenant's system view: the floor role reads no team.
   const found = await systemView(caller).withClient(async (db: Reader) => ({ team: await leaderTeam(db, floor, serverClock.now()), site: await siteRowOf(db, floor.siteId) }))
@@ -162,7 +162,7 @@ export async function writeHandover(caller: CommandCaller, body: HandoverBody, i
   const at = (body.at ? parseInstant(body.at) : null) ?? serverClock.now()
   const written = await shiftToWrite(caller, context, { lineId: owner.lineId, site, at })
   const day = body.date ?? written.day
-  if (day > businessDate(serverClock.now(), site.timezone)) throw new ValidationError('A note is written in its shift, not ahead of it.', [{ path: 'body/date', message: 'Pick today or an earlier day.' }])
+  if (day > businessDate(serverClock.now(), site.timezone)) throw new ValidationError('A note is written in its shift, not ahead of it.', [{ path: 'body/date', ...inWords('Pick today or an earlier day.', 'Scegli oggi o un giorno passato.') }], 'Una nota si scrive nel suo turno, non prima.')
   // Another day named without its shift: the shift that day has at this time.
   const shiftLabel = body.shiftLabel?.trim() || (day === written.day ? written.shiftLabel : await readerOf(caller, context).withClient((db: Reader) => shiftLabelOf(db, owner.lineId ? { scope: 'LINE', id: owner.lineId } : { scope: 'SITE', id: site.id }, day, at)))
   const text = body.text?.trim() || null

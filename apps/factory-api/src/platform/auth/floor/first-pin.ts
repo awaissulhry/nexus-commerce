@@ -93,7 +93,7 @@ export async function letChoosePin(auth: OfficeAuth, request: FastifyRequest, wo
   const before = await request.withClient((client) =>
     client.worker.findUnique({ where: { id: workerId }, select: { companyId: true, siteId: true, userId: true, status: true, pinHash: true, badges: { where: { status: 'ACTIVE' }, take: 1, select: { id: true, issuedAt: true } } } }),
   )
-  if (!before) throw new NotFoundError('Worker not found.', 'Persona non trovata.')
+  if (!before) throw new NotFoundError('Worker not found.')
   assertReaches(context, 'workers.credentials', before)
   if (before.userId !== null && before.userId === context.actorId) throw new ForbiddenError('This worker is you: ask another administrator to manage your badge or PIN.', 'Questa persona sei tu: chiedi a un altro amministratore di gestire il tuo badge o PIN.')
   if (before.status !== 'ACTIVE') throw new InvalidStateError('This sign-in is switched off: open it again first.', 'Questo accesso è spento: prima riaprilo.')

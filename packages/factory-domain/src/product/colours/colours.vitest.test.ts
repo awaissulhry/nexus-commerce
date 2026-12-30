@@ -29,7 +29,7 @@ describe('the colour library (B-W2b-247, PRD-041)', () => {
     expect(ok).toEqual({ code: 'NX-BLK', name: 'Nero', names: { it: 'Nero', en: 'Black' }, system: 'RAL', reference: 'RAL 9005', family: 'black', hex: '#111111' })
     expect(colourProblems(ok)).toEqual([])
     expect(colourProblems(normaliseColour({ code: 'NX-1', name: 'X', reference: '123' })).map((issue) => issue.path)).toEqual(['body/reference'])
-    expect(colourProblems(normaliseColour({ code: 'NX-1', name: 'X', system: 'PANTONE' }))).toEqual([{ path: 'body/reference', message: 'A PANTONE colour needs its PANTONE reference (for example 19-4052 TCX).' }])
+    expect(colourProblems(normaliseColour({ code: 'NX-1', name: 'X', system: 'PANTONE' }))).toEqual([{ path: 'body/reference', message: 'A PANTONE colour needs its PANTONE reference (for example 19-4052 TCX).', words: { en: 'A PANTONE colour needs its PANTONE reference (for example 19-4052 TCX).', it: 'Un colore PANTONE ha bisogno del suo riferimento PANTONE (per esempio 19-4052 TCX).' } }])
     expect(colourProblems(normaliseColour({ code: 'NX-1', name: 'X', system: 'OWN' }))).toEqual([])
     expect(colourProblems(normaliseColour({ code: 'nx 1', name: '', hex: 'zz', family: 'x'.repeat(41) })).map((issue) => issue.path)).toEqual(['body/code', 'body/name', 'body/hex', 'body/family'])
     expect(colourProblems(normaliseColour({ code: 'NX-1', name: 'X', names: { en: 'a\tb' } }), '').map((issue) => issue.path)).toEqual(['names/en'])

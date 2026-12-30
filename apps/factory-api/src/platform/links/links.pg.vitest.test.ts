@@ -3,6 +3,7 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { amountMinor, defineContract, id, input, output, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { EMAIL_CHECKS } from '@nexus/factory-domain/links/evidence'
 import { LINK_ACTIONS } from '@nexus/factory-domain/links/purposes'
@@ -456,8 +457,9 @@ describe('a link that opens nothing', () => {
       revoked: revoked.token,
       'used up': usedUp.token,
     }
-    const shape = (got: Answer) => ({ status: got.status, code: got.body?.error?.code, message: got.body?.error?.message, keys: Object.keys(got.body?.error ?? {}).sort() })
-    const expected = { status: 404, code: 'not_found', message: LINK_UNAVAILABLE, keys: ['code', 'message', 'requestId'] }
+    const shape = (got: Answer) => ({ status: got.status, code: got.body?.error?.code, message: got.body?.error?.message, words: got.body?.error?.words, keys: Object.keys(got.body?.error ?? {}).sort() })
+    const expected = { status: 404, code: 'not_found', message: LINK_UNAVAILABLE, words: bothOf(LINK_UNAVAILABLE), keys: ['code', 'message', 'requestId', 'words'] }
+    expect(expected.words?.it).toMatch(/^Questo link non vale/)
     for (const [label, value] of Object.entries(cases)) {
       expect(shape(await open(value)), label).toEqual(expected)
       expect(shape(await viaLink(value, 'GET', '/test-links/record')), label).toEqual(expected)

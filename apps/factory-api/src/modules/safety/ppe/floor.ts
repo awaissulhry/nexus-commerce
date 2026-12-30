@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
-import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { lineEventId, lineProblems, PPE_REFUSALS, RECEIPT_STATEMENT, signedReceiptText, statementLanguageOf, type IssueLineDraft } from '@nexus/factory-domain/safety/ppe/rules'
@@ -67,7 +67,7 @@ interface Credentials {
 }
 
 const oneOf = (body: Credentials): void => {
-  if ((body.badgeCode === undefined) === (body.workerId === undefined)) throw new ValidationError('Scan the badge of the person who receives, or pick their name.', [{ path: 'badgeCode', message: 'Send a badge code or a worker id, not both.' }])
+  if ((body.badgeCode === undefined) === (body.workerId === undefined)) throw new ValidationError('Scan the badge of the person who receives, or pick their name.', [{ path: 'badgeCode', ...inWords('Send a badge code or a worker id, not both.', 'Il badge o il nome, non tutti e due.') }], 'Scansiona il badge di chi riceve, o scegli il suo nome.')
 }
 
 /** POST /safety/floor/ppe/person: who the badge (or the name) is, and their kit against what they hold here. */
@@ -120,14 +120,14 @@ async function receiverOf(tx: CommandTx, context: FloorContext, workerId: string
 export async function floorReceive(auth: OfficeAuth, request: FastifyRequest, body: Credentials & { readonly pin: string; readonly lines: readonly IssueLineDraft[] }, idempotencyKey: string | undefined) {
   const context = floorContextOf(request)
   oneOf(body)
-  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Il tablet non ha mandato la chiave di questa azione. Riprova; se succede ancora, chiama l’ufficio.')
   const session = floorSessionOf(request)
   const place = await requireDevice(auth, request)
   if (place.device.id !== session.device.id) throw new UnauthenticatedError()
   refuseByMode(place, null)
   // The person's own badge (or name) and PIN, by the floor sign-in's own rules: a wrong PIN counts towards their lockout.
   const proved = await provedWorker(auth, request, place, { badgeCode: body.badgeCode, workerId: body.workerId, pin: body.pin }, session.workerId)
-  if (!proved.pinVerified) throw new ValidationError('The person signs with their PIN.', [{ path: 'pin', message: 'Required.' }])
+  if (!proved.pinVerified) throw new ValidationError('The person signs with their PIN.', [{ path: 'pin', message: 'Required.' }], 'La persona firma con il suo PIN.')
   const receiver = proved.candidate.worker
   refuseByMode(place, receiver.id)
   const lines = body.lines.map((line) => ({ ...line, size: line.size?.trim() || null }))

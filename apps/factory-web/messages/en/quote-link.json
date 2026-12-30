@@ -23,7 +23,8 @@
   },
   "depositKind": {
     "ACCONTO": "acconto (an advance on the price)",
-    "CAPARRA": "caparra confirmatoria"
+    "CAPARRA": "caparra confirmatoria",
+    "CAPARRA_PENITENZIALE": "caparra penitenziale"
   },
   "lines": {
     "title": "What is in it",

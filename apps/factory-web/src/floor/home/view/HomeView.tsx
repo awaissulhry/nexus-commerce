@@ -1,7 +1,7 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRightLeft, BookOpenCheck, /* B-W2b-310 */ ClipboardCheck, CircleAlert, ClipboardList, Clock, CloudOff, Factory, GraduationCap, Hash, Layers, LayoutGrid, LifeBuoy, ListTodo, Package, PackageOpen, PackageSearch, Pause, Play, Ruler, ScanLine, Scissors, ScrollText, ShieldCheck, Shirt, Siren, Tag, TrafficCone, Undo2, UserRound, UserRoundCheck, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, BookOpenCheck, /* B-W2b-310 */ ClipboardCheck, CircleAlert, ClipboardList, Clock, CloudOff, Factory, GraduationCap, Hash, Layers, LayoutGrid, LifeBuoy, ListTodo, Package, PackageOpen, PackageSearch, Pause, Play, Ruler, ScanLine, Scissors, ScrollText, ShieldCheck, Shirt, Siren, Tag, TrafficCone, Undo2, UserRound, UserRoundCheck, UserRoundX, Users, Wrench } from 'lucide-react'
 import type { ScanIdKind } from '@nexus/factory-domain/numbering/kinds'
 import { FloorButton, FloorTile, FloorTileGrid, ScanInput, type CameraScanner } from '@nexus/ui/floor'
 import { FloorCard } from '@nexus/ui/floor/FloorCard/index'
@@ -32,6 +32,8 @@ export interface HomeViewModel {
   /** B-W2b-73: the tiles on the next page (0: this is the last, More goes back); null: one page, no More tile. */
   more?: number | null
   notice: { due: boolean; blocksScans: boolean }
+  /** The office has not said yet what this person does here: that is all the page says. */
+  noJob?: boolean
   /** Right after a badge switched the person: who left, who is on. */
   switched?: { from: string; to: string } | null
   /** A badge scanned here did not open this tablet (the person on it stays). */
@@ -199,7 +201,9 @@ export function HomeView({ model, onAction, onFrame, camera }: HomeViewProps) {
           </section>
         ) : null}
         {model.boxes ? <BoxesWait boxes={model.boxes.read} rtl={model.boxes.rtl} now={model.boxes.now} onOpen={(shipmentId) => send({ type: 'openBox', shipmentId })} onAll={() => send({ type: 'boxes' })} /> : null}
-        {model.tiles.length === 0 ? (
+        {model.noJob ? (
+          <FloorState tone="warning" icon={<UserRoundX />} title={t('home.noJob.title')} text={t('home.noJob.body')} />
+        ) : model.tiles.length === 0 ? (
           <FloorState tone="info" icon={<ShieldCheck />} title={t('home.empty.title')} text={t('home.empty.body')} />
         ) : (
           <FloorTileGrid label={t('home.tiles')}>

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { isCurrencyCode } from '../core/money'
 
 /**
@@ -30,9 +30,9 @@ export interface MessageAmount {
 /** What is wrong with a typed amount on a note (empty: it may be written). `forFloor`: the note is ticked "For the floor". */
 export function amountProblems(amount: MessageAmount, facts: { readonly forFloor: boolean }, at = 'body/amount'): Issue[] {
   const problems: Issue[] = []
-  if (!Number.isInteger(amount.value) || amount.value < 0 || amount.value > MESSAGE_AMOUNT_MAX) problems.push({ path: `${at}/value`, message: `An amount is a whole number of cents from 0 to ${MESSAGE_AMOUNT_MAX}.` })
-  if (!isCurrencyCode(amount.currency)) problems.push({ path: `${at}/currency`, message: 'Name the currency in ISO 4217 (three capital letters, e.g. EUR).' })
-  if (facts.forFloor) problems.push({ path: at, message: AMOUNT_WORDS.FLOOR.en })
+  if (!Number.isInteger(amount.value) || amount.value < 0 || amount.value > MESSAGE_AMOUNT_MAX) problems.push({ path: `${at}/value`, ...inWords(`An amount is a whole number of cents from 0 to ${MESSAGE_AMOUNT_MAX}.`, `Un importo va da 0 a ${MESSAGE_AMOUNT_MAX} centesimi.`) })
+  if (!isCurrencyCode(amount.currency)) problems.push({ path: `${at}/currency`, ...inWords('Name the currency in ISO 4217 (three capital letters, e.g. EUR).', 'Serve la valuta, per esempio EUR.') })
+  if (facts.forFloor) problems.push({ path: at, ...inWords(AMOUNT_WORDS.FLOOR.en, AMOUNT_WORDS.FLOOR.it) })
   return problems
 }
 

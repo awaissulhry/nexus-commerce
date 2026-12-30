@@ -2,7 +2,7 @@ import { printGarmentLabels } from '../../../lib/garment-labels-pdf'
 import type { ZodType } from 'zod'
 import type { ApiClient, HttpMethod } from '../../../lib/api/client'
 import { newIdempotencyKey } from '../../../lib/api/client'
-import { isApiError, issuePath, type ApiError } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid, type ApiError } from '../../../lib/api/errors'
 import { overrideWarningsOf, type OverrideWarning } from '../../../lib/window-shell/override'
 
 /**
@@ -61,8 +61,8 @@ export function refusalsOf(error: ApiError): TaskRefusal[] {
     const code = match[1]!
     const next = issues[index + 1]
     const fixPath = next ? issuePath(next) : ''
-    const fix = fixPath === 'fix' || fixPath === `checks/${code}/fix` ? (next?.message ?? null) : null
-    found.push({ code, message: issue.message ?? '', ...(issue.words ? { messageIt: issue.words.it } : {}), fix })
+    const fix = fixPath === 'fix' || fixPath === `checks/${code}/fix` ? (next ? issueSaid(next) : null) : null
+    found.push({ code, message: issueSaid(issue), ...(issue.words ? { messageIt: issue.words.it } : {}), fix })
   })
   return found
 }
@@ -84,7 +84,7 @@ export function taskProblemOf(error: unknown): TaskProblem {
     case 'step_up':
       return { kind: 'stepUp' }
     case 'forbidden':
-      return { kind: 'forbidden', path, message: first?.message ?? null }
+      return { kind: 'forbidden', path, message: first ? issueSaid(first) || null : null }
     case 'not_found':
       return { kind: 'notFound' }
     case 'conflict': {
@@ -93,10 +93,12 @@ export function taskProblemOf(error: unknown): TaskProblem {
       const warnings = overrideWarningsOf(error)
       const passable = warnings ? { warnings } : {}
       if (refusal) return { kind: 'refused', ...refusal, ...(others.length > 0 ? { others } : {}), ...passable }
-      return { kind: 'conflict', message: first?.message ?? null, ...passable }
+      // Who made the garments never checks them; `alone`: nobody else in the company could, and the office may switch it on for them.
+      if (path === 'maker') return { kind: 'refused', code: error.issues.some((issue) => issuePath(issue) === 'alone') ? 'MADE_IT_ALONE' : 'MADE_IT', message: first ? issueSaid(first) : '', fix: null, ...passable }
+      return { kind: 'conflict', message: first ? issueSaid(first) || null : null, ...passable }
     }
     case 'invalid':
-      return { kind: 'invalid', path, message: first?.message ?? null }
+      return { kind: 'invalid', path, message: first ? issueSaid(first) || null : null }
     case 'rate_limited':
       return { kind: 'rateLimited' }
     default:

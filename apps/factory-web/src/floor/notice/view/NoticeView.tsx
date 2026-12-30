@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowLeft, ArrowRight, BookOpenCheck, CircleAlert, CircleCheck, House, Languages, RotateCcw, ScrollText } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpenCheck, CircleAlert, CircleCheck, House, Languages, RotateCcw, ScrollText, UserRoundX } from 'lucide-react'
 import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { FloorActionBar, FloorButton, type FloorActions } from '@nexus/ui/floor'
 import { ReadAloudButton } from '@nexus/ui/floor/ReadAloud/index'
@@ -41,6 +41,8 @@ export type NoticeState =
   /** A newer version came in force while reading: it opens. */
   | { kind: 'newer' }
   | { kind: 'unavailable' }
+  /** The office has not said yet what this person does here. */
+  | { kind: 'noJob' }
 
 export interface NoticeViewModel {
   frame: FrameModel
@@ -78,6 +80,10 @@ export function NoticeView({ model, onAction, onFrame }: NoticeViewProps) {
     case 'unavailable':
       body = <FloorState tone="warning" icon={<CircleAlert />} title={t('notice.unavailable.title')} text={t('notice.unavailable.body')} />
       actions = [{ label: t('notice.reload'), icon: <RotateCcw />, onPress: () => send({ type: 'reload' }) }]
+      break
+    case 'noJob':
+      body = <FloorState tone="warning" icon={<UserRoundX />} title={t('home.noJob.title')} text={t('home.noJob.body')} />
+      actions = [{ label: t('notice.home'), icon: <House />, onPress: () => send({ type: 'home' }) }]
       break
     case 'newer':
       body = <FloorState tone="warning" icon={<CircleAlert />} title={t('notice.newer.title')} text={t('notice.newer.body')} />

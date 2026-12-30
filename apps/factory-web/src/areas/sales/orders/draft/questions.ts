@@ -39,6 +39,8 @@ export interface PriceSaid {
   readonly unread: boolean
   readonly deposit: number | null
   readonly currency: string
+  /** A private customer: the prices of the order stand with their VAT. */
+  readonly withVat?: true
 }
 export function priceSaidOf(look: ConfirmLook | null): PriceSaid | null {
   const prices = look?.prices
@@ -52,7 +54,7 @@ export function priceSaidOf(look: ConfirmLook | null): PriceSaid | null {
     if (!same) rows.push({ seqs: [line.seq], from, price })
     else if (!same.seqs.includes(line.seq)) same.seqs.push(line.seq)
   }
-  return rows.length === 0 ? null : { rows, unread: prices.lines.some((line) => !line.seen), deposit: prices.depositAmount ?? null, currency: prices.currency }
+  return rows.length === 0 ? null : { rows, unread: prices.lines.some((line) => !line.seen), deposit: prices.depositAmount ?? null, currency: prices.currency, ...(look.vatOnTop ? { withVat: true as const } : {}) }
 }
 
 /** The lines that go elsewhere than the order, one entry a place. */
@@ -114,6 +116,12 @@ export function answersBody(look: ConfirmLook | null, sizes: readonly SizeAsked[
     ...(typedNumber ? { customerRef: number } : {}),
   }
 }
+
+/** The same for an offer: the sizes picked, and what was passed (a stop that only an order has is not met there). No order number and no "price later". */
+export const offerAnswers = ({ sizePicks, override }: ReturnType<typeof answersBody>): { sizePicks?: SizePick[]; override?: OverrideInput } => ({
+  ...(sizePicks ? { sizePicks } : {}),
+  ...(override ? { override } : {}),
+})
 
 /** Stops that came only with the press (somebody changed something meanwhile): asked in the same window, beside the others. */
 export const withLate = (look: ConfirmLook | null, late: readonly Question[]): ConfirmLook | null =>

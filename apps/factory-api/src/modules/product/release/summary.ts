@@ -4,10 +4,11 @@ import { GATE_ITEMS, releaseGate, type GateItem } from '@nexus/factory-domain/pr
 import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
+import { dayToSay, groupToday } from '../../../core/today'
 import { contextOf, REVISION_COLUMNS, STYLE_COLUMNS } from '../bom/store'
 import { loadGate, readScopeRow, type Reader } from './facts'
-import { todayNow } from './gate'
 import { styleScope } from '../styles/store' // B-PR-10
+import { serverClock } from '../../../core/time'
 
 /**
  * owr-s4-20c (look round 4 SP-3 c; design prod.js:84 one warning row per thing for every reader of Before release): the draft's blockers —
@@ -33,8 +34,8 @@ export function thingsOf(items: readonly GateItem[]): NonNullable<SummaryView['s
  */
 export async function releaseSummary(caller: CommandCaller, query: SummaryQuery): Promise<SummaryView> {
   const actor = actorOf(contextOf(caller))
-  const today = todayNow()
   return caller.withClient(async (client) => {
+    const today = await groupToday(client, serverClock.now())
     const styles = (await client.style.findMany({ where: { id: { in: [...query.styleIds] } }, select: STYLE_COLUMNS })).filter((style) => can(actor, PRODUCT_STYLES_VIEW, styleScope(style))) // B-PR-10: its brand too
     const byId = new Map(styles.map((style) => [style.id, style]))
     const rows: SummaryView['styles'] = []
@@ -45,7 +46,7 @@ export async function releaseSummary(caller: CommandCaller, query: SummaryQuery)
       const draft = revisions.find((revision) => revision.status === 'DRAFT')
       const released = revisions.find((revision) => revision.status === 'RELEASED')
       if (draft) {
-        const gate = releaseGate((await loadGate(client, style, draft, { today, actor: null })).facts)
+        const gate = releaseGate((await loadGate(client, style, draft, { today: dayToSay(today, style.companyId), actor: null })).facts)
         const open = gate.items.filter((item) => item.state === 'BLOCKED' || item.state === 'WARNING')
         const first = open.find((item) => item.state === 'BLOCKED') ?? open[0]
         rows.push({
@@ -76,7 +77,7 @@ export async function releaseSummary(caller: CommandCaller, query: SummaryQuery)
         rows.push({ styleId, code: style.code, revision: null, checked: false, completenessPct: null, blockers: 0, warnings: 0, first: null, open: 0 })
       }
     }
-    return { date: today, styles: rows }
+    return { date: dayToSay(today), styles: rows }
   })
 }
 
@@ -90,12 +91,12 @@ export async function releaseSummary(caller: CommandCaller, query: SummaryQuery)
 export async function releasableStyles(client: Reader, styleIds: readonly string[]): Promise<Set<string>> {
   const ready = new Set<string>()
   if (styleIds.length === 0) return ready
-  const today = todayNow()
+  const today = await groupToday(client, serverClock.now())
   const styles = await client.style.findMany({ where: { id: { in: [...styleIds] } }, select: STYLE_COLUMNS })
   for (const style of styles) {
     const draft = await client.styleRevision.findFirst({ where: { styleId: style.id, status: 'DRAFT' }, select: REVISION_COLUMNS, orderBy: { revision: 'desc' } })
     if (!draft) continue
-    const gate = releaseGate((await loadGate(client, style, draft, { today, actor: null })).facts)
+    const gate = releaseGate((await loadGate(client, style, draft, { today: dayToSay(today, style.companyId), actor: null })).facts)
     if (gate.blockers.length === 0) ready.add(style.id)
   }
   return ready

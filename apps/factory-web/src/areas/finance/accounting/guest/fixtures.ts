@@ -3,7 +3,7 @@ import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import { rulesOf } from '../../../sales/customers/new-brand/fixtures'
 import { inShell, type Role } from '../demo/fixtures'
 import type { Accountants, Firm } from './api'
-import { accountantRows, blankInvite, mayGive, type InviteDraft } from './model'
+import { accountantRows, blankInvite, mayGive, OTHER_FIRM, type InviteDraft } from './model'
 import { AccountantAccessView, type AccountantAccessModel } from './view/AccountantAccessView'
 
 /**
@@ -114,7 +114,8 @@ export const designScreen = defineDesignScreen<Case>({
     { id: 'step-up', label: 'The authenticator code', model: asOwner({ invite: invite(FILLED), stepUp: { open: true, busy: false, problem: null } }), note: 'Giving, changing or ending access opens or closes the books to an outside firm: a fresh code first.' },
     { id: 'done', label: 'Access given', model: asOwner({ notice: { key: 'office.done.invitedOn', params: { name: 'Giorgio Esempio', email: 'giorgio@studio-esempio.example' }, tone: 'success' } }) },
     { id: 'empty', label: 'Nobody has access yet', model: base({}, answerOf({ firms: [{ ...STUDIO, portalOn: false, people: [] }], downloads: [] })) },
-    { id: 'no-firm', label: 'No adviser firm yet', model: base({}, answerOf({ firms: [], downloads: [] })), note: 'Give access waits: add the firm with the Consultant role first.' },
+    { id: 'no-firm', label: 'No adviser firm yet', model: base({}, answerOf({ firms: [], downloads: [] })), note: 'Give access asks for its name: the access makes the firm.' },
+    { id: 'invite-new-firm', label: 'Pop-up: a firm nobody wrote down yet', model: asOwner({ invite: invite({ ...FILLED, partyId: OTHER_FIRM, firmName: 'Studio Prova' }) }, answerOf({ firms: [], downloads: [], may: OWNER_MAY })) },
     { id: 'read-only', label: 'Read only · sees, changes nothing', model: base({}, answerOf({ may: { manage: false, give: false } }), 'reader'), note: 'Give access, Change and End are held with who may.' },
     { id: 'loading', label: 'Loading', model: base({ state: 'loading', rows: null, downloads: null }) },
     { id: 'error', label: 'Could not be read', model: base({ state: 'error', rows: null, downloads: null }) },

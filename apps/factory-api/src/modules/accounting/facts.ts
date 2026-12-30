@@ -1,3 +1,4 @@
+import { madeByOf, selfInvoiceNeeds } from '../invoicing/self-invoices/needs'
 import { formatNumber, parseNumber } from '@nexus/factory-domain/numbering/format'
 import type { Prisma } from '@nexus/factory-db'
 import {
@@ -13,6 +14,7 @@ import {
   numbersWholeCheck,
   rejectedCheck,
   supplierInvoicesLookedAtCheck,
+  selfInvoicesMadeCheck,
   shipmentsInvoicedCheck,
   stockValuedCheck,
   totalsCheck,
@@ -41,7 +43,7 @@ import type { AccountingPackage } from '@nexus/factory-domain/accounting/package
 import type { Period } from '@nexus/factory-domain/accounting/periods'
 import { apartFromTotal, yearEndDocuments, type MoneyBackLot, type ValuationRowFacts, type YearEndCountFacts } from '@nexus/factory-domain/accounting/year-end'
 import { costRegisterDocument } from '@nexus/factory-domain/accounting/journals/cost-of-sales'
-import { purchasesRegisterDocument, salesRegisterDocument } from '@nexus/factory-domain/accounting/vat-registers/registers'
+import { purchasesRegisterDocument, salesRegisterDocument, registersOf, type OwnDocument } from '@nexus/factory-domain/accounting/vat-registers/registers'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { notInvoiced } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import { endOfDay, stockAsOf } from '../costing/valuation/as-of'
@@ -81,6 +83,10 @@ export interface PeriodFacts {
   readonly missingNumbers: readonly { readonly number: string; readonly nextInvoiceId: string }[]
   /** Supplier invoices nobody said yes or no to (with the purchases journal only). */
   readonly waiting: readonly { readonly id: string; readonly number: string }[]
+  /** Our own documents (TD16 to TD19) of the bills received in the month, issued: for the VAT registers. */
+  readonly own: readonly OwnDocument[]
+  /** Bills of the month from abroad whose Italian document is not made, or not at the tax office; none while the accountant makes them. */
+  readonly selfInvoicesMissing: readonly { readonly supplierInvoiceId: string; readonly number: string }[]
   readonly openDdts: readonly { readonly ddtId: string; readonly number: string }[]
   readonly payments: readonly PaymentFacts[]
   readonly refunds: readonly RefundFacts[]
@@ -121,7 +127,10 @@ async function vatMonthsOf(db: Reader, timeZone: string, invoices: readonly { re
   if (bare.length > 0) {
     const lines = await db.invoiceLine.findMany({ where: { invoiceId: { in: bare }, kind: 'GOODS', salesOrderLineId: { not: null } }, select: { invoiceId: true, salesOrderLineId: true } })
     const left = await db.shipmentLine.findMany({ where: { salesOrderLineId: { in: [...new Set(lines.map((line) => line.salesOrderLineId!))] }, shipment: { shippedAt: { not: null }, ddts: { none: {} } } }, select: { salesOrderLineId: true, shipment: { select: { shippedAt: true } } } })
+    // An order line that another issued invoice bills too: which of its goods this one means is not known.
+    const shared = new Set((await db.invoiceLine.findMany({ where: { salesOrderLineId: { in: [...new Set(lines.map((line) => line.salesOrderLineId!))] }, kind: 'GOODS', invoice: { status: { notIn: ['DRAFT', 'REJECTED'] }, docType: { in: ['TD01', 'TD24'] } } }, select: { invoiceId: true, salesOrderLineId: true }, distinct: ['invoiceId', 'salesOrderLineId'] })).map((line) => line.salesOrderLineId!).filter((line, index, all) => all.indexOf(line) !== index))
     for (const id of bare) {
+      if (lines.some((line) => line.invoiceId === id && shared.has(line.salesOrderLineId!))) continue
       const mine = new Set(lines.filter((line) => line.invoiceId === id).map((line) => line.salesOrderLineId))
       const issued = dayOf(invoices.find((invoice) => invoice.id === id)!.issueDate!)
       const days = left.filter((row) => mine.has(row.salesOrderLineId)).map((row) => businessDate(row.shipment.shippedAt!, timeZone))
@@ -264,6 +273,9 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
   const waiting = wanted.has('PURCHASES_JOURNAL')
     ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED' }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
     : []
+  const own = wanted.has('VAT_REGISTERS') || wanted.has('PURCHASES_JOURNAL') ? await readOwnDocuments(db, company, period) : []
+  const asksSelf = (wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS')) && (await madeByOf(db, [company.id])).get(company.id) !== 'ACCOUNTANT'
+  const selfInvoicesMissing = asksSelf ? await selfInvoiceNeeds(db, { companyId: company.id, receivedOn: inPeriod(period) }) : []
   const intrastat = wanted.has('INTRASTAT') ? await readIntrastat(db, issued) : null
   const yearEnd = wanted.has('YEAR_END_STOCK') ? await readYearEnd(db, company, period) : null
   const bridge = await readBridgeFacts(db, company, period, packages, {
@@ -271,7 +283,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     supplierInvoiceIds: (purchases ?? []).map((invoice) => invoice.id),
     partyCodes: [...payments.map((row) => row.customerCode), ...refunds.map((row) => row.customerCode), ...(purchases ?? []).map((row) => row.supplierCode)],
   }, options)
-  return { period, sales, totals, rejected, unsent, missingNumbers: holes, waiting, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
+  return { period, sales, totals, rejected, unsent, missingNumbers: holes, waiting, own, selfInvoicesMissing, openDdts, payments, refunds, purchases, intrastat, yearEnd, bridge }
 }
 
 /** The numbers missing in each series of our invoices, credit notes and deposit invoices: read off the papers themselves, not off the counter. */
@@ -292,6 +304,23 @@ async function missingNumbersOf(db: Reader, companyId: string, period: Period): 
   }
   return holes
 }
+
+/** TD16 to TD19 of the bills received in the month: the VAT is of that month, also when the document is issued in the next one. */
+async function readOwnDocuments(db: Reader, company: CompanyRow, period: Period): Promise<OwnDocument[]> {
+  const rows = await db.selfInvoice.findMany({
+    where: { companyId: company.id, status: 'ISSUED', supplierInvoice: { receivedOn: inPeriod(period), status: { not: 'VOIDED' } }, invoice: { status: { notIn: ['DRAFT', 'REJECTED'] } } },
+    select: { supplierInvoiceId: true, invoice: { select: { id: true, number: true, version: true, docType: true, issueDate: true, currency: true, netTotal: true, vatTotal: true, grossTotal: true, stampDutyAmount: true, vatSummary: true, billTo: true, buyer: { select: { code: true } } } } },
+    orderBy: [{ supplierInvoice: { receivedOn: 'asc' } }, { id: 'asc' }],
+  })
+  return rows.flatMap(({ supplierInvoiceId, invoice }) =>
+    invoice
+      ? [{ supplierInvoiceId, document: { id: invoice.id, number: invoice.number ?? '', version: invoice.version, docType: invoice.docType, issueDate: dayOf(invoice.issueDate!), currency: invoice.currency, netTotal: invoice.netTotal, vatTotal: invoice.vatTotal, grossTotal: invoice.grossTotal, stampDutyAmount: invoice.stampDutyAmount, summary: vatEntriesOf(invoice.vatSummary), buyerCode: invoice.buyer.code, buyer: buyerOfBillTo(invoice.billTo), creditOfNumber: null, vatMonths: [period.month] } }]
+      : [],
+  )
+}
+
+/** The month as the two VAT registers hold it. */
+export const registersOfMonth = (facts: Pick<PeriodFacts, 'sales' | 'purchases' | 'own'>) => registersOf(facts.sales, facts.purchases ?? [], facts.own)
 
 async function readPurchases(db: Reader, company: CompanyRow, period: Period): Promise<SupplierInvoiceFacts[]> {
   const rows = await db.supplierInvoice.findMany({
@@ -495,7 +524,10 @@ export function documentsOf(facts: PeriodFacts, company: CompanyRow, packages: r
   // B-W2b-408: the cost of goods sold and variances register (a DOCUMENTS package: its entries are posted).
   if (wanted.has('COST_OF_SALES')) journals.set('COST_OF_SALES', (facts.bridge.costFigures ?? []).map(costRegisterDocument))
   const documents: ExportDocument[] = [...journals.values()].flatMap((rows) => rows.map((row) => row.document))
-  if (wanted.has('VAT_REGISTERS')) documents.push(...facts.sales.map((invoice) => salesRegisterDocument(invoice).document), ...(facts.purchases ?? []).map((invoice) => purchasesRegisterDocument(invoice).document))
+  if (wanted.has('VAT_REGISTERS')) {
+    const month = registersOfMonth(facts)
+    documents.push(...month.sales.map((invoice) => salesRegisterDocument(invoice).document), ...month.purchases.map((invoice) => purchasesRegisterDocument(invoice).document))
+  }
   if (wanted.has('INTRASTAT') && facts.intrastat) documents.push(...intrastatDocuments(facts.intrastat, new Map(facts.sales.map((invoice) => [invoice.id, invoice.version]))))
   if (wanted.has('YEAR_END_STOCK') && facts.yearEnd) documents.push(...yearEndDocuments({ companyId: company.id, yearEndDay: facts.yearEnd.day, counts: facts.yearEnd.counts, valuation: facts.yearEnd.valuation }))
   return { documents, journals, entries: entryDocumentsOf(journalEntriesOf(facts, packages), facts) }
@@ -510,6 +542,7 @@ export function checksOf(facts: PeriodFacts, packages: readonly AccountingPackag
     INVOICES_AT_TAX_OFFICE: () => atTaxOfficeCheck(facts.unsent),
     INVOICE_NUMBERS_WHOLE: () => numbersWholeCheck(facts.missingNumbers),
     SUPPLIER_INVOICES_LOOKED_AT: () => supplierInvoicesLookedAtCheck(facts.waiting),
+    SELF_INVOICES_MADE: () => selfInvoicesMadeCheck(facts.selfInvoicesMissing),
     PAYMENTS_PLACED: () => paymentsPlacedCheck(facts.payments),
     PLACEMENTS_WITHIN_PAYMENTS: () => placementsCheck(facts.payments),
     TOTALS_EQUAL_ROWS: () => totalsCheck(facts.totals),

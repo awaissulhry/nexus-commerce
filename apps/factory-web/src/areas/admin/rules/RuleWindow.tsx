@@ -39,7 +39,14 @@ const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
  * asks for the code, warns and refuses as on its page. It waits until the address names the tab and the site the card needs (the pages
  * read them there), and no `rule`: that word is the pages' own. Something typed and not saved is said once before the window closes.
  */
-export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; siteId: string | null; currency: string | null; onClose: () => void }) {
+export function RuleWindow({ row, siteId, currency, leaving = false, onClose }: {
+  row: RuleRow
+  siteId: string | null
+  currency: string | null
+  /** Another rule was asked for over this window (the search): it closes, and says first what is not saved. */
+  leaving?: boolean
+  onClose: () => void
+}) {
   const session = useOfficeSession()
   const params = useSearchParams()
   const { page: name, card, tab } = cardOf(row.id)
@@ -51,17 +58,24 @@ export function RuleWindow({ row, siteId, currency, onClose }: { row: RuleRow; s
   }, [here])
   const body = useRef<HTMLDivElement>(null)
   const [warned, setWarned] = useState(false)
-  // The bar with "Save" stands in the card while something is changed and not saved.
-  const unsaved = () => !!body.current?.querySelector('.nds-actionbar')
+  // The bar with "Save" stands in the card while something is changed and not saved; a card with a Save button of its own says it itself.
+  const unsaved = () => !!body.current?.querySelector('.nds-actionbar, [data-unsaved]')
   const close = () => {
     if (!warned && unsaved()) setWarned(true)
     else onClose()
   }
+  const leave = useRef(onClose)
+  leave.current = onClose
+  useEffect(() => {
+    if (!leaving) return
+    if (unsaved()) setWarned(true)
+    else leave.current()
+  }, [leaving])
   // Saved or taken back: nothing is left to warn of.
   useEffect(() => {
     if (!warned || !body.current) return
     const watch = new MutationObserver(() => !unsaved() && setWarned(false))
-    watch.observe(body.current, { childList: true, subtree: true })
+    watch.observe(body.current, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-unsaved'] })
     return () => watch.disconnect()
   }, [warned])
   const Page = PAGES[name]

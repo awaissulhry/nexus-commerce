@@ -1,3 +1,4 @@
+import { saidOf, inWords } from '@nexus/factory-domain/core/errors'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import type { RowIssue } from '@nexus/factory-domain/imports/importer'
 import { customerPlaceProblems } from '@nexus/factory-domain/inventory/locations-depth/kinds'
@@ -34,8 +35,8 @@ export async function checkCustomers(client: CommandTx, rows: readonly CheckRow[
     // A site the job's company does not have: the write says so (its batch stops), as for every row.
     if (!site) return []
     const party = parties.get(code) ?? null
-    if (!party) return [{ column: 'workshop', message: `No party ${code}: name a customer or brand by its party code.` }]
-    return customerPlaceProblems(party.id, party, site.companyId).map((problem) => ({ column: 'workshop', message: problem.message }))
+    if (!party) return [{ column: 'workshop', ...inWords(`No party ${code}: name a customer or brand by its party code.`, `Nessuno ha il codice ${code}: scrivi il codice di un cliente o di un marchio.`) }]
+    return customerPlaceProblems(party.id, party, site.companyId).map((problem) => ({ column: 'workshop', ...saidOf(problem) }))
   })
 }
 

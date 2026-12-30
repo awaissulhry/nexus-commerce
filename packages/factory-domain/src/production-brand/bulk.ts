@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, inWords, type Issue } from '../core/errors'
 import type { Words } from '../portal/tasks/kinds'
 import { URGENCY_BATCH_MAX, type AskReason } from './urgency'
 
@@ -57,24 +57,24 @@ const filled = (text: string | null | undefined): boolean => typeof text === 'st
 export function bulkAskProblems(body: BulkAskBody, cancelReasons: ReadonlyMap<string, OfferedReason>): Issue[] {
   const issues: Issue[] = []
   const code = filled(body.reasonCode) ? body.reasonCode!.trim() : null
-  if (typeof body.reason === 'string' && body.reason.trim().length > BULK_REASON_MAX) issues.push({ path: 'body/reason', message: `At most ${BULK_REASON_MAX} characters.` })
+  if (typeof body.reason === 'string' && body.reason.trim().length > BULK_REASON_MAX) issues.push({ path: 'body/reason', ...inWords(`At most ${BULK_REASON_MAX} characters.`, `Al massimo ${BULK_REASON_MAX} caratteri.`) })
   switch (body.kind) {
     case 'HOLD':
       // No pause reason list is offered yet (B-PR-25): their words say why.
-      if (code !== null) issues.push({ path: 'body/reasonCode', message: 'Pick one of the reasons offered.' })
-      if (!filled(body.reason)) issues.push({ path: 'body/reason', message: 'Say why you want to pause, in a few words.' })
+      if (code !== null) issues.push({ path: 'body/reasonCode', ...inWords('Pick one of the reasons offered.', 'Scegliete uno dei motivi offerti.') })
+      if (!filled(body.reason)) issues.push({ path: 'body/reason', ...inWords('Say why you want to pause, in a few words.', 'Scrivete perché volete una pausa, in poche parole.') })
       break
     case 'RESUME':
-      if (code !== null) issues.push({ path: 'body/reasonCode', message: 'This ask takes no reason code: say it in your words.' })
+      if (code !== null) issues.push({ path: 'body/reasonCode', ...inWords('This ask takes no reason code: say it in your words.', 'Qui non c’è un elenco di motivi: scrivetelo con parole vostre.') })
       break
     case 'CANCEL': {
       if (code === null) {
-        issues.push({ path: 'body/reasonCode', message: 'Pick a reason.' })
+        issues.push({ path: 'body/reasonCode', ...inWords('Pick a reason.', 'Scegliete un motivo.') })
         break
       }
       const reason = cancelReasons.get(code)
-      if (!reason) issues.push({ path: 'body/reasonCode', message: 'Pick one of the reasons offered.' })
-      else if (reason.needsNote && !filled(body.reason)) issues.push({ path: 'body/reason', message: 'Say why in a few words.' })
+      if (!reason) issues.push({ path: 'body/reasonCode', ...inWords('Pick one of the reasons offered.', 'Scegliete uno dei motivi offerti.') })
+      else if (reason.needsNote && !filled(body.reason)) issues.push({ path: 'body/reason', ...inWords('Say why in a few words.', 'Scrivete perché, in poche parole.') })
       break
     }
   }
@@ -111,12 +111,6 @@ export const NONE_ASKED_WORDS: Words = Object.freeze({ it: 'Non è stato chiesto
 /** A refusal of one order that carries no words of its own (never names another customer). */
 export const NOT_ASKED_WORDS: Words = Object.freeze({ it: 'Non è stato possibile chiederlo per questo ordine.', en: 'This could not be asked for this order.' })
 
-/** The words of a refusal that came back in one language only (a rule's message): the same text in both. */
-export const wordsOfMessage = (message: string): Words => {
-  const text = message.trim()
-  return text === '' ? NOT_ASKED_WORDS : { it: text, en: text }
-}
-
 /** Undo of a batch: what happens to each of its requests (withdrawn now, or left as it is and why). */
 export const WITHDRAW_OUTCOMES = ['WITHDRAWN', 'ANSWERED', 'ALREADY', 'COUNTERED'] as const
 export type WithdrawOutcome = (typeof WITHDRAW_OUTCOMES)[number]
@@ -151,7 +145,7 @@ export const BATCH_NOT_FOUND_WORDS: Words = Object.freeze({ it: 'Richieste non t
 // ---- the office's words (a batch answered as one group) ------------------------------------------------------------------
 
 /** A batch the reader does not reach (another customer's, or none): "not found", never that it exists. */
-export const OFFICE_BATCH_NOT_FOUND = 'Customer requests not found.'
+export const OFFICE_BATCH_NOT_FOUND = saidAlways('Customer requests not found.', 'Le richieste del cliente non si trovano.')
 
 /** What a batch answer did to one request (the office's words). */
 export const BATCH_ANSWER_WORDS: Readonly<Record<'ACCEPTED' | 'REFUSED', Words>> = Object.freeze({
@@ -160,4 +154,4 @@ export const BATCH_ANSWER_WORDS: Readonly<Record<'ACCEPTED' | 'REFUSED', Words>>
 })
 
 /** "Accept and rush the floor" names only a batch of "Urgent – asked". */
-export const BATCH_RUSH_FLOOR_ONLY = 'Rush the floor is only for a batch of "Urgent – asked".'
+export const BATCH_RUSH_FLOOR_ONLY = saidAlways('Rush the floor is only for a batch of "Urgent – asked".', 'La corsia veloce in produzione vale solo per un gruppo di «Urgente – chiesto».')

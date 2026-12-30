@@ -709,7 +709,7 @@
       "proposed": "{supplier} proposed changes: you accept or refuse them.",
       "seeAnswer": "See their answer",
       "readOnly": "Read-only: your role sees the order and changes nothing.",
-      "frozen": "The order was sent: its lines no longer change here.",
+      "frozen": "The order is no draft any more: its lines no longer change here.",
       "dockLabel": "The purchase order’s thread",
       "previewPdf": "Preview PDF",
       "previewPdfHint": "A sample marked as such, as the order stands now, in a new tab. It prints prices; the confirm link shows none."
@@ -763,7 +763,7 @@
       "CONTACT_NOT_ORDERS": "The contact does not receive orders (give them the Orders role, or pick another).",
       "NO_CONTACT_EMAIL": "The contact has no email address.",
       "COMPANY_LEGAL": "Our company’s letterhead is not complete (Admin › Companies & sites).",
-      "NO_DELIVERY_ADDRESS": "The delivery site has no address (Admin › Companies & sites).",
+      "NO_DELIVERY_ADDRESS": "The delivery site has no address: write it on its page (Admin › Companies & sites).",
       "NO_LINES": "The order has no line yet.",
       "LINE_NOT_PRICED": "A line has no price.",
       "NEED_DATE_PAST": "A line’s need date is in the past.",

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec, parseDecimal } from '../../tax/decimal'
 
 /**
@@ -57,12 +57,12 @@ export interface UnplannedLineInput {
 /** What is wrong with one line the floor typed (paths relative to the line), against its material's tracking. */
 export function unplannedLineProblems(line: UnplannedLineInput, item: { readonly code: string; readonly tracking: 'NONE' | 'LOT' | 'HIDE' }): Issue[] {
   const problems: Issue[] = []
-  if (quantityOf(line.quantity) === null) problems.push({ path: 'quantity', message: `${item.code}: a quantity above 0, at most 4 decimals.` })
+  if (quantityOf(line.quantity) === null) problems.push({ path: 'quantity', ...inWords(`${item.code}: a quantity above 0, at most 4 decimals.`, `${item.code}: una quantità maggiore di 0, al massimo con 4 decimali.`) })
   if (line.hideCount !== undefined && line.hideCount !== null) {
-    if (item.tracking !== 'HIDE') problems.push({ path: 'hideCount', message: `${item.code} is not leather: it has no hides to count.` })
-    else if (!Number.isInteger(line.hideCount) || line.hideCount < 1 || line.hideCount > UNPLANNED_LIMITS.hides) problems.push({ path: 'hideCount', message: `1 to ${UNPLANNED_LIMITS.hides} hides.` })
+    if (item.tracking !== 'HIDE') problems.push({ path: 'hideCount', ...inWords(`${item.code} is not leather: it has no hides to count.`, `${item.code} non è pelle: non ha pelli da contare.`) })
+    else if (!Number.isInteger(line.hideCount) || line.hideCount < 1 || line.hideCount > UNPLANNED_LIMITS.hides) problems.push({ path: 'hideCount', ...inWords(`1 to ${UNPLANNED_LIMITS.hides} hides.`, `Da 1 a ${UNPLANNED_LIMITS.hides} pelli.`) })
   }
-  if ((line.note ?? '').trim().length > UNPLANNED_LIMITS.text) problems.push({ path: 'note', message: `At most ${UNPLANNED_LIMITS.text} characters.` })
+  if ((line.note ?? '').trim().length > UNPLANNED_LIMITS.text) problems.push({ path: 'note', ...inWords(`At most ${UNPLANNED_LIMITS.text} characters.`, `Al massimo ${UNPLANNED_LIMITS.text} caratteri.`) })
   return problems
 }
 
@@ -118,18 +118,18 @@ export function namingProblems(waiting: readonly WaitingLine[], orderLines: read
   named.forEach((entry, index) => {
     const at = `lines/${index}`
     const line = waiting.find((row) => row.id === entry.receiptLineId)
-    if (!line) return void problems.push({ path: `${at}/receiptLineId`, message: 'Not a line of this receipt.' })
-    if (seenReceipt.has(line.id)) return void problems.push({ path: `${at}/receiptLineId`, message: `${line.label} is named twice: name one order line for it.` })
+    if (!line) return void problems.push({ path: `${at}/receiptLineId`, ...inWords('Not a line of this receipt.', 'Non è una riga di questo ricevimento.') })
+    if (seenReceipt.has(line.id)) return void problems.push({ path: `${at}/receiptLineId`, ...inWords(`${line.label} is named twice: name one order line for it.`, `${line.label} è indicato due volte: scegli una sola riga dell’ordine.`) })
     seenReceipt.add(line.id)
     const orderLine = orderLines.find((row) => row.id === entry.purchaseOrderLineId)
-    if (!orderLine) return void problems.push({ path: `${at}/purchaseOrderLineId`, message: `${line.label}: not a line of this purchase order.` })
-    if (orderLine.itemId !== line.itemId || orderLine.itemColourId !== line.itemColourId) return void problems.push({ path: `${at}/purchaseOrderLineId`, message: `${line.label}: order line ${orderLine.seq} is of another material or colour.` })
-    if (orderLine.ended) return void problems.push({ path: `${at}/purchaseOrderLineId`, message: `${line.label}: order line ${orderLine.seq} was cancelled or closed short and takes no goods.` })
-    if (seenOrder.has(orderLine.id)) return void problems.push({ path: `${at}/purchaseOrderLineId`, message: `Order line ${orderLine.seq} takes one line of the receipt: put the goods of one material on one line.` })
+    if (!orderLine) return void problems.push({ path: `${at}/purchaseOrderLineId`, ...inWords(`${line.label}: not a line of this purchase order.`, `${line.label}: non è una riga di questo ordine di acquisto.`) })
+    if (orderLine.itemId !== line.itemId || orderLine.itemColourId !== line.itemColourId) return void problems.push({ path: `${at}/purchaseOrderLineId`, ...inWords(`${line.label}: order line ${orderLine.seq} is of another material or colour.`, `${line.label}: la riga ${orderLine.seq} dell’ordine è di un altro materiale o colore.`) })
+    if (orderLine.ended) return void problems.push({ path: `${at}/purchaseOrderLineId`, ...inWords(`${line.label}: order line ${orderLine.seq} was cancelled or closed short and takes no goods.`, `${line.label}: la riga ${orderLine.seq} dell’ordine è annullata o chiusa e non prende merce.`) })
+    if (seenOrder.has(orderLine.id)) return void problems.push({ path: `${at}/purchaseOrderLineId`, ...inWords(`Order line ${orderLine.seq} takes one line of the receipt: put the goods of one material on one line.`, `La riga ${orderLine.seq} dell’ordine prende una sola riga del ricevimento: metti la merce dello stesso materiale su una riga.`) })
     seenOrder.add(orderLine.id)
   })
   const missing = waiting.filter((line) => !seenReceipt.has(line.id))
-  if (missing.length > 0) problems.push({ path: 'lines', message: `Name an order line for ${missing.map((line) => line.label).join(', ')}: every line of the goods goes to the order.` })
+  if (missing.length > 0) problems.push({ path: 'lines', ...inWords(`Name an order line for ${missing.map((line) => line.label).join(', ')}: every line of the goods goes to the order.`, `Scegli una riga dell’ordine per ${missing.map((line) => line.label).join(', ')}: ogni riga della merce va sull’ordine.`) })
   return problems
 }
 

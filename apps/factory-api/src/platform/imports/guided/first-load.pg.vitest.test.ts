@@ -146,7 +146,7 @@ describe('the guided first load (PLT-185)', () => {
     const early = await done('materials')
     expect(early.statusCode).toBe(409)
     expect(early.json().error.issues[0]).toMatchObject({ path: 'step/waiting/customers' })
-    expect((await done('customers')).json().error.issues).toMatchObject([{ path: 'step/noImport', message: expect.stringMatching(/Import the sheet/) }])
+    expect((await done('customers')).json().error.issues).toEqual([{ path: 'step/noImport', message: expect.stringMatching(/Import the sheet/), words: { en: 'Import the sheet of this step first (Download template, then Import a sheet).', it: 'Prima importa il foglio di questo passo (scarica il modello, poi importa un foglio).' } }])
     expect((await done('customers', {}, 'reader')).statusCode).toBe(403)
   })
 

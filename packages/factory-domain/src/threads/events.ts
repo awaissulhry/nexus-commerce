@@ -1,3 +1,4 @@
+import { SYSTEM_SAYS } from './system-says'
 import { z } from 'zod'
 import { defineEvent, /* B-SA-002 */ livePartyId } from '../events/define'
 import { MESSAGE_AUDIENCES, MESSAGE_DIRECTIONS } from './rules'
@@ -78,6 +79,8 @@ export const events = [
       authorId: z.uuid().nullable(),
       // B-TH-045: as thread.message_posted's batchId ("mentioned you on 12 orders" is one bell item).
       batchId: z.uuid().optional(),
+      // A note of the system: what its notice says (./system-says.ts).
+      says: z.strictObject({ key: z.enum(SYSTEM_SAYS), supplier: z.string().max(300) }).optional(),
     }),
   }),
   // B-W2a-20 (COL-011): someone followed, unfollowed or muted a record, or was added as its follower. The record's side

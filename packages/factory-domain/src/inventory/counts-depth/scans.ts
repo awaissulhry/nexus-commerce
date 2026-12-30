@@ -1,3 +1,4 @@
+import { inWords, said } from '../../core/errors'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { COUNT_RULES, differs, recountSuggested, type CountRules, type LineFacts } from '../counts/rules'
 import { quantityText } from '../ledger/moves'
@@ -128,14 +129,14 @@ const samePerson = (a: Person, b: Person): boolean => (a.userId !== null && a.us
 export function recountByAnotherProblem(input: { readonly switchOn: boolean; readonly seq: number; readonly scanner: Person; readonly counters: readonly Person[] }): { readonly code: 'OWN_RECOUNT'; readonly message: string } | null {
   if (!input.switchOn) return null
   if (!input.counters.some((counter) => samePerson(counter, input.scanner))) return null
-  return { code: 'OWN_RECOUNT', message: `You counted line ${input.seq}: its recount is another person's (separation of duties).` }
+  return { code: 'OWN_RECOUNT', ...inWords(`You counted line ${input.seq}: its recount is another person's (separation of duties).`, `Hai contato tu la riga ${input.seq}: la riconta un’altra persona.`) }
 }
 
 /** The quantity a scan adds, in words when it cannot (a unit's own size above 0, at most a hide's measured area). */
 export function scanQuantityProblem(quantity: Decimal | null, hideArea: DecimalInput | null): string | null {
-  if (quantity === null) return 'Type how much this unit holds on the number pad (it has no label that says it).'
-  if (!quantity.greaterThan(0)) return 'A scanned unit holds something: above 0.'
-  if (quantity.decimalPlaces() > 4) return 'At most 4 decimals.'
-  if (hideArea !== null && quantity.greaterThan(hideArea)) return `A hide is counted by its area: at most ${quantityText(hideArea)}, the area it measured.`
+  if (quantity === null) return said('Type how much this unit holds on the number pad (it has no label that says it).', 'Scrivi con i tasti quanto contiene (nessuna etichetta lo dice).')
+  if (!quantity.greaterThan(0)) return said('A scanned unit holds something: above 0.', 'Quello che scansioni contiene qualcosa: più di 0.')
+  if (quantity.decimalPlaces() > 4) return said('At most 4 decimals.', 'Al massimo 4 decimali.')
+  if (hideArea !== null && quantity.greaterThan(hideArea)) return said(`A hide is counted by its area: at most ${quantityText(hideArea)}, the area it measured.`, `Una pelle si conta con la sua area: al massimo ${quantityText(hideArea)}, l’area misurata.`)
   return null
 }

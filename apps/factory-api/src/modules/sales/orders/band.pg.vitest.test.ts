@@ -84,7 +84,7 @@ describe('BA-3 the walls', () => {
     // owr-s2-1 O16 (pin moved from 404): the designer of the request's scope reads only that it exists — its issue, no field of it.
     const withSales = await band('designer', w.ids.rq3)
     expect(withSales.statusCode, withSales.body.slice(0, 200)).toBe(403)
-    expect(withSales.json().error.issues).toEqual([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
+    expect(withSales.json().error.issues).toMatchObject([{ path: 'order/notOnIt', message: 'This order is with sales.' }])
     expect(withSales.body).not.toContain('SEED-RQ')
     expect((await band('nobody')).statusCode).toBe(403)
   })

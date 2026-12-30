@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CreateValueBody, GroupView, StatusBody, UpdateValueBody } from '@nexus/factory-domain/product/options/contracts'
 import { freeTextRuleProblems, type FreeTextRule } from '@nexus/factory-domain/product/options/rules'
@@ -24,7 +24,7 @@ const words = (value: Record<string, string> | null | undefined): Record<string,
 
 async function openGroup(tools: CommandTools, groupId: string): Promise<LockedGroup> {
   const group = await lockGroupShared(tools.tx, groupId)
-  if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing its options.`)
+  if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing its options.`, `Il gruppo di opzioni ${group.code} è archiviato: prima ripristinalo, poi cambia le sue opzioni.`)
   return group
 }
 
@@ -32,14 +32,14 @@ async function openGroup(tools: CommandTools, groupId: string): Promise<LockedGr
 async function freeTextIssues(tx: CommandTx, group: LockedGroup, rule: FreeTextRule, patternChanged: boolean): Promise<Issue[]> {
   const issues = prefixed(freeTextRuleProblems(rule, group.kind))
   if (issues.length === 0 && patternChanged && rule.freeTextPattern !== null && !(await postgresReadsPattern(tx, rule.freeTextPattern))) {
-    issues.push({ path: 'body/freeTextPattern', message: 'The database does not read this pattern as a regular expression: write it with plain characters, ranges and ^ $.' })
+    issues.push({ path: 'body/freeTextPattern', ...inWords('The database does not read this pattern as a regular expression: write it with plain characters, ranges and ^ $.', 'Questa forma del testo non si legge: scrivila con lettere normali, intervalli e ^ $.') })
   }
   return issues
 }
 
 async function codeTaken(tx: CommandTx, groupId: string, code: string, except: string | null): Promise<Issue[]> {
   const other = await tx.optionValue.findFirst({ where: { groupId, code, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })
-  return other ? [{ path: 'body/code', message: `The group has an option ${code} already.` }] : []
+  return other ? [{ path: 'body/code', ...inWords(`The group has an option ${code} already.`, `Il gruppo ha già l’opzione ${code}.`) }] : []
 }
 
 /** POST /product/option-groups/:groupId/values */
@@ -66,7 +66,7 @@ export async function addValue(caller: CommandCaller, groupId: string, body: Cre
         tools.emit({ type: 'option_group.changed', subject: groupId, companyId: group.companyId, payload: { optionGroupId: groupId, code: group.code, change: 'VALUES', valueIds: [id] } })
         return groupViewInTx(tx, groupId, tools.context)
       }),
-    `The group has an option ${body.code} already.`,
+    said(`The group has an option ${body.code} already.`, `Il gruppo ha già l’opzione ${body.code}.`),
   )
   return result
 }
@@ -86,7 +86,7 @@ export async function updateValue(caller: CommandCaller, groupId: string, valueI
       const group = await openGroup(tools, groupId)
       const row = await valueIn(tx, groupId, valueId)
       await bumpValue(tx, groupId, valueId, body.version, now)
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option ${row.code} is archived: restore it before changing it.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Option ${row.code} is archived: restore it before changing it.`, `L’opzione ${row.code} è archiviata: prima ripristinala, poi cambiala.`)
       const before = { code: row.code, name: row.name, nameI18n: namesOf(row.nameI18n), seq: row.seq, freeText: row.freeText, freeTextMaxLength: row.freeTextMaxLength, freeTextPattern: row.freeTextPattern }
       const next: Record<Field, unknown> = { ...before }
       for (const field of FIELDS) if (body[field] !== undefined) next[field] = field === 'nameI18n' ? words(body.nameI18n) : body[field]
@@ -130,13 +130,13 @@ export async function moveValue(caller: CommandCaller, groupId: string, valueId:
       const group = await openGroup(tools, groupId)
       const row = await valueIn(tx, groupId, valueId)
       await bumpValue(tx, groupId, valueId, body.version, now)
-      if (row.status === to) throw new InvalidStateError(`Option ${row.code} is already ${to.toLowerCase()}.`)
+      if (row.status === to) throw new InvalidStateError(`Option ${row.code} is already ${to.toLowerCase()}.`, `L’opzione ${row.code} è già ${to === 'ARCHIVED' ? 'archiviata' : 'attiva'}.`)
       if (to === 'ARCHIVED') {
         // An active rule that requires it could never be met again: the person changes the rule first.
         const requiring = await tx.optionRule.findMany({ where: { otherValueId: valueId, kind: 'REQUIRES', status: 'ACTIVE' }, select: { groupId: true } })
         if (requiring.length > 0) {
           const codes = (await tx.optionGroup.findMany({ where: { id: { in: [...new Set(requiring.map((rule) => rule.groupId))] } }, select: { code: true } })).map((entry) => entry.code).sort()
-          throw new InvalidStateError(`Option ${row.code} is required by ${requiring.length} active rule(s) of group(s) ${codes.join(', ')}: change or archive those rules first.`)
+          throw new InvalidStateError(`Option ${row.code} is required by ${requiring.length} active rule(s) of group(s) ${codes.join(', ')}: change or archive those rules first.`, `L’opzione ${row.code} serve a ${requiring.length} regole attive dei gruppi ${codes.join(', ')}: prima cambia o archivia quelle regole.`)
         }
       }
       await tx.optionValue.update({ where: { id: valueId }, data: { status: to }, select: { id: true } })

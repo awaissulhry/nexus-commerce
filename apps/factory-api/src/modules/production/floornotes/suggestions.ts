@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { callFileKindOf, SIGNAL_REFUSALS, SUGGESTION_LIMITS, suggestionProblem, type SuggestionKind } from '@nexus/factory-domain/production/baskets/signals'
@@ -40,7 +40,7 @@ import type { SuggestionBody } from './contract'
 /** The site's company: the files' and the row's. */
 async function siteCompany(caller: CommandCaller, context: FloorContext): Promise<string> {
   const site = await caller.withClient((db) => siteOf(db, context.siteId))
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   return site.companyId
 }
 
@@ -55,8 +55,8 @@ export interface VoiceBody {
 /** POST /floor/suggestions/files: a voice note for a suggestion, then the presigned PUT. */
 export async function announceSuggestionVoice(request: FastifyRequest, body: VoiceBody, idempotencyKey?: string) {
   const context = floorOf(request)
-  if (callFileKindOf(body.contentType) !== 'AUDIO') throw new ValidationError('Tell the office takes a voice note.', [{ path: 'body/contentType', message: 'Send a sound (audio/…).' }])
-  if (body.durationSeconds > SUGGESTION_LIMITS.voiceSeconds) throw new ValidationError(`A voice note runs at most ${SUGGESTION_LIMITS.voiceSeconds} seconds.`, [{ path: 'body/durationSeconds', message: `At most ${SUGGESTION_LIMITS.voiceSeconds} seconds.` }])
+  if (callFileKindOf(body.contentType) !== 'AUDIO') throw new ValidationError('Tell the office takes a voice note.', [{ path: 'body/contentType', ...inWords('Send a sound (audio/…).', 'Manda un suono (audio/…).') }], '«Di’ all’ufficio» prende un messaggio vocale.')
+  if (body.durationSeconds > SUGGESTION_LIMITS.voiceSeconds) throw new ValidationError(`A voice note runs at most ${SUGGESTION_LIMITS.voiceSeconds} seconds.`, [{ path: 'body/durationSeconds', ...inWords(`At most ${SUGGESTION_LIMITS.voiceSeconds} seconds.`, `Al massimo ${SUGGESTION_LIMITS.voiceSeconds} secondi.`) }], `Un messaggio vocale dura al massimo ${SUGGESTION_LIMITS.voiceSeconds} secondi.`)
   const companyId = await siteCompany(request, context)
   return requestUpload(
     processFiles(),
@@ -83,7 +83,7 @@ export async function tellOffice(caller: CommandCaller, body: SuggestionBody, ke
   const voiceFileId = body.voiceFileId ?? null
   const problem = suggestionProblem({ words })
   if (problem) refuse({ ...SIGNAL_REFUSALS.SUGGESTION_WORDS, message: problem })
-  if (!body.withName && options.queued) refuse({ code: 'ANON_ONLINE', message: 'A message without your name goes only when the network is there.', fix: 'Send it again when the network is back.' })
+  if (!body.withName && options.queued) refuse({ code: 'ANON_ONLINE', ...inWords('A message without your name goes only when the network is there.', 'Un messaggio senza il tuo nome parte solo quando c’è la rete.'), fix: 'Send it again when the network is back.' })
   const companyId = await siteCompany(caller, context)
   // The voice note: a confirmed AUDIO file of a suggestion of this company, shared with this site's floor; its record id is the
   // suggestion's id.

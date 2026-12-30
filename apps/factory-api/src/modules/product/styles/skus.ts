@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { assertTransition } from '@nexus/factory-domain/state/machine'
@@ -48,12 +48,12 @@ export interface AppliedPlan {
 }
 
 const skuConflict = (skus: readonly string[]) =>
-  new ConflictError(`SKU ${skus.slice(0, 5).join(', ')}${skus.length > 5 ? ' …' : ''} exists already in the tenant: change the style or colourway code before making it.`)
+  new ConflictError(`SKU ${skus.slice(0, 5).join(', ')}${skus.length > 5 ? ' …' : ''} exists already in the tenant: change the style or colourway code before making it.`, `Lo SKU ${skus.slice(0, 5).join(', ')}${skus.length > 5 ? ' …' : ''} c’è già: prima cambia il codice del modello o del colore.`)
 
 /** The SKUs of the plan that may not be made: too long or odd (a 400), or taken in the tenant (a 409). */
 async function checkNewSkus(client: FactoryClient | CommandTx, plan: MatrixPlan): Promise<void> {
   const problems = plan.create.map((entry) => skuProblem(entry.sku)).filter((problem): problem is string => problem !== null)
-  if (problems.length > 0) throw new ValidationError('The SKUs cannot be made.', problems.slice(0, 20).map((message) => ({ path: 'sku', message })))
+  if (problems.length > 0) throw new ValidationError('The SKUs cannot be made.', problems.slice(0, 20).map((message) => ({ path: 'sku', message })), 'Gli SKU non si possono fare.')
   if (plan.create.length === 0) return
   const taken = await client.variant.findMany({ where: { sku: { in: plan.create.map((entry) => entry.sku) } }, select: { sku: true } })
   const clashes = skuClashes(plan, new Set(taken.map((row) => row.sku)))
@@ -147,7 +147,7 @@ async function makeFirstSkus(tools: CommandTools, style: MatrixStyle, scope: { r
 }
 
 function openStyle(status: string): void {
-  if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its SKUs.')
+  if (status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its SKUs.', 'Questo modello è archiviato: prima riattivalo, poi cambia i suoi SKU.')
 }
 
 /**
@@ -190,7 +190,7 @@ export async function generateSkus(caller: CommandCaller, styleId: string, body:
     const codes = new Map(colourways.map((colourway) => [colourway.id, colourway.code]))
     return { dryRun: false, skus: describe(applied.created, codes), style: await styleViewInTx(tools, styleId) }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Another SKU was made at the same time: load the style and generate again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Another SKU was made at the same time: load the style and generate again.', 'Un altro SKU è stato fatto nello stesso momento: rileggi il modello e riprova.')
     throw error
   })
   return result
@@ -205,14 +205,14 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
   openStyle(seen.status)
-  if (!isUuid(skuId)) throw new NotFoundError('SKU not found.')
+  if (!isUuid(skuId)) throw new NotFoundError('SKU not found.', 'Lo SKU non si trova.')
   const before = await caller.withClient((client) => client.variant.findUnique({ where: { id: skuId }, select: VARIANT_COLUMNS }))
-  if (!before || before.styleId !== styleId) throw new NotFoundError('SKU not found.')
+  if (!before || before.styleId !== styleId) throw new NotFoundError('SKU not found.', 'Lo SKU non si trova.')
   let gtin: string | null | undefined
   if (body.gtin === null) gtin = null
   else if (body.gtin !== undefined) {
     const parsed = parseGtin(body.gtin)
-    if (!parsed.ok) throw new ValidationError('The SKU is not valid.', [{ path: 'body/gtin', message: parsed.message }])
+    if (!parsed.ok) throw new ValidationError('The SKU is not valid.', [{ path: 'body/gtin', ...saidOf(parsed) }], 'Lo SKU così non va bene.')
     gtin = parsed.gtin
   }
   if (gtin === undefined && body.status === undefined) return styleViewOf(seen, await caller.withClient((client) => readParts(client, seen)))
@@ -230,13 +230,13 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
         const style = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { sizes: true } })
         const colourways = await tx.colourway.findMany({ where: { styleId }, select: { id: true, code: true, status: true } })
         if (!isOffered(offerOf(style.sizes, colourways), current)) {
-          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${sizeShown(current.size)} is not in the range. Change the style first.`)
+          throw new InvalidStateError(`SKU ${current.sku} is not offered: its colourway is archived or size ${sizeShown(current.size)} is not in the range. Change the style first.`, `Lo SKU ${current.sku} non è offerto: il suo colore è archiviato, o la taglia ${sizeShown(current.size)} non è tra quelle del modello. Prima cambia il modello.`)
         }
       }
     }
     if (gtin !== undefined && gtin !== null && gtin !== current.gtin) {
       const holder = await tx.variant.findFirst({ where: { gtin, id: { not: skuId } }, select: { sku: true } })
-      if (holder) throw new ConflictError(`GTIN ${gtin} is on SKU ${holder.sku} already.`)
+      if (holder) throw new ConflictError(`GTIN ${gtin} is on SKU ${holder.sku} already.`, `Il GTIN ${gtin} è già dello SKU ${holder.sku}.`)
     }
     // B-W2b-227: a barcode is the style's DETAILS (its edit rule), and a shipped SKU's GTIN stays — in words before the database.
     if (gtin !== undefined && gtin !== current.gtin) await requireEditRule(tx, styleId, 'DETAILS')
@@ -252,7 +252,7 @@ export async function updateSku(caller: CommandCaller, styleId: string, skuId: s
     emitSkus(tools, style, { created: [], archived: move === 'ARCHIVED' ? 1 : 0, restored: move === 'ACTIVE' ? 1 : 0 }, gtin !== undefined ? 1 : 0)
     return styleViewInTx(tools, styleId)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('This GTIN is on another SKU already.')
+    if (isUniqueViolation(error)) throw new ConflictError('This GTIN is on another SKU already.', 'Questo GTIN è già di un altro SKU.')
     throw error
   })
   return result

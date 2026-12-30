@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -57,8 +57,8 @@ import { holdNotAcceptedHides } from './hold'
  * system caller (the floor has no grant on the subcontract tables), naming the signed-in worker as before.
  */
 
-const invalid = (problems: readonly Issue[], words: string) =>
-  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })))
+const invalid = (problems: readonly Issue[], words: string, it: string) =>
+  new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body/') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? problems[0]!.words?.it : it)
 
 /** The e-signature: SHA-256 of what was signed, by whom, when. */
 const signatureOf = (what: unknown): string => createHash('sha256').update(JSON.stringify(what)).digest('hex')
@@ -106,16 +106,16 @@ const linesOf = (receipt: ReceiptRow): ReceiptLineFact[] =>
 function problemsOf(body: DecideBody, row: IncomingRow, subject: Subject, facts: Facts, concession = false): { problems: Issue[]; rejected: ReadonlySet<string> } {
   const problems = decisionProblems(body, facts.decision, { concession })
   const rollsOpen = facts.rolls.filter((roll) => roll.decision === null).map((roll) => roll.rollRef)
-  if (rollsOpen.length > 0) problems.push({ path: 'rolls', message: `Decide every roll first: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'has' : 'have'} no decision.` })
+  if (rollsOpen.length > 0) problems.push({ path: 'rolls', ...inWords(`Decide every roll first: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi ogni rotolo: ${rollsOpen.join(', ')} ${rollsOpen.length === 1 ? 'è' : 'sono'} senza decisione.`) })
   const componentsOpen = facts.components.filter((component) => component.decision === null).map((component) => String(component.seq))
-  if (componentsOpen.length > 0) problems.push({ path: 'components', message: `Decide every component check first: line ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'has' : 'have'} no decision.` })
+  if (componentsOpen.length > 0) problems.push({ path: 'components', ...inWords(`Decide every component check first: line ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'has' : 'have'} no decision.`, `Prima decidi ogni controllo dei componenti: ${componentsOpen.length === 1 ? 'la riga' : 'le righe'} ${componentsOpen.join(', ')} ${componentsOpen.length === 1 ? 'è' : 'sono'} senza decisione.`) })
   if (subject.lot && isRollLot(row.uom)) problems.push(...rollDecisionProblems(body, { lotSize: row.lotSize.toString(), uom: row.uom, sampleSize: row.sampleSize, rolls: facts.rolls.map((roll) => ({ lengthM: roll.lengthM.toFixed(2), decision: (roll.decision as 'ACCEPTED' | 'REJECTED' | 'TO_SORT' | null) ?? null })) }))
   let rejected: ReadonlySet<string> = new Set()
   if (subject.receipt) {
     const split = receiptDecision(body, linesOf(subject.receipt))
     problems.push(...split.problems)
     rejected = split.rejected
-  } else if (body.rejectedLines !== undefined) problems.push({ path: 'rejectedLines', message: 'Only goods back from a workshop are decided by their receipt lines.' })
+  } else if (body.rejectedLines !== undefined) problems.push({ path: 'rejectedLines', ...inWords('Only goods back from a workshop are decided by their receipt lines.', 'Solo la merce tornata da un laboratorio si decide riga per riga.') })
   return { problems, rejected }
 }
 
@@ -217,7 +217,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
   const first = await caller.withClient((db) => decisionFactsOf(db, seen, subject))
   const asked = problemsOf(body, seen, subject, first, concession)
   // Anything else wrong: 400 in words as before, every problem listed (the whole-lot ones too).
-  if (asked.problems.length > 0) throw invalid(concession ? problemsOf(body, seen, subject, first).problems : asked.problems, 'The decision cannot be signed.')
+  if (asked.problems.length > 0) throw invalid(concession ? problemsOf(body, seen, subject, first).problems : asked.problems, 'The decision cannot be signed.', 'La decisione non si può firmare.')
   // Only the concession left: 409 `override/<CODE>` before the code is asked, unless the override names every one.
   const warned = overrideOutcome(concession ? concessionOf(body, first) : [], body.override)
   if (warned.refused.length > 0) throw new OverrideNeededError(warned.refused)
@@ -228,7 +228,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
     const row = await lockIncoming(tx, seen.id, body.version)
     const facts = await decisionFactsOf(tx, row, subject)
     const again = problemsOf(body, row, subject, facts, concession)
-    if (again.problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${again.problems.map((problem) => problem.message).join(' ')}`)
+    if (again.problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${again.problems.map((problem) => problem.message).join(' ')}`, `L’ispezione è cambiata mentre firmavi: ${again.problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
     // owr-ov-f (BLOCKS F25): the concession passed (or refused, 409) before anything is written; the trigger reads the same override.
     const conceded = concession ? await passChecks(tools, concessionOf(body, facts), body.override) : []
     const overrideReason = inspectorReason(body, facts.decision, conceded.length > 0 ? body.override : null)
@@ -276,7 +276,7 @@ export async function decideIncoming(caller: CommandCaller, inspectionId: string
       },
       select: { computedResult: true },
     })
-    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.')
+    if (decided.computedResult !== facts.facts.computed.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato è diverso da quello delle regole: ricarica l’ispezione.')
     const next = nextStepOf(quantities, row.lotSize.toString())
     // B-W2b-111 hook (purchasing/subcontracting inspection.ts): goods back from a workshop released bundle by bundle.
     const released = receipt && row.subcontractReceiptId ? await releaseReceiptInCommand(tools, { id: row.id, number: row.number, subcontractReceiptId: row.subcontractReceiptId }, again.rejected) : null
@@ -324,7 +324,7 @@ export async function cancelIncoming(caller: CommandCaller, inspectionId: string
   assertOwn(context, seen)
   assertOpen(seen)
   const problem = cancelReasonProblem(body.reason)
-  if (problem) throw invalid([problem], 'Say why the inspection is cancelled.')
+  if (problem) throw invalid([problem], 'Say why the inspection is cancelled.', 'Scrivi perché annulli l’ispezione.')
   const reason = body.reason.trim()
   const { result } = await command(actingAs(caller, context, subject), { name: 'quality.incoming.cancel', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const row = await lockIncoming(tools.tx, seen.id, body.version)

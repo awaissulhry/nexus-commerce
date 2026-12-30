@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_LABELS } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { basketsOfLook, type OnBasket } from '@nexus/factory-domain/production/serials/looks'
@@ -23,7 +23,7 @@ import { reachesWorkOrder } from '../work-orders/scope'
 import { scanWorkOrderLock } from '../scans/store'
 import { asTenantSystem, dpiOf, forWhomOf, pressPrinter } from './facts'
 import { CELL_JOBS, countedFrom, FAILED_JOB, labelTallies, recordLabelLog, releaseEvents } from './label-log'
-import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine } from './labels'
+import { gatedLabel, namedBy, pdfOf, printInCommand, printLines, reprintCellLabels, reprintSerial, type PrintedLine, once } from './labels'
 import { batchLooks, lookedBackId, lookedBy, saidOf, serialLooks, toLookAt, type LookSubject, type SaidLook, type SerialLook } from './looks'
 import { labelStopOf, labelWhyOf } from './stop'
 import { emptiedOf, GONE, onShipment, partsOf, type Left, type OnShipment } from './parts'
@@ -286,7 +286,7 @@ const LATELY_MS = 24 * 3_600_000
 export async function readLabelsOwed(caller: CommandCaller, on: OwedOn & { readonly companyId?: string | undefined }, now: Date) {
   const context = inspectorOf(caller)
   const subjects = [on.orderId, on.workOrderId, on.shipmentId, on.bundleId].filter(Boolean)
-  if (subjects.length > 1) throw new ValidationError('Ask about one thing.', [{ path: 'querystring', message: 'One of orderId, workOrderId, shipmentId, bundleId.' }])
+  if (subjects.length > 1) throw new ValidationError('Ask about one thing.', [{ path: 'querystring', ...inWords('One of orderId, workOrderId, shipmentId, bundleId.', 'Uno solo fra ordine, ordine di lavoro, spedizione e cesto.') }], 'Chiedi di una cosa sola.')
   const { lines } = await asTenantSystem(caller).withClient((db: Reader) => labelsOwedOn(db, on, on.companyId ?? null))
   const lately = ({ at }: { readonly at: string | Date }) => new Date(at).getTime() > now.getTime() - LATELY_MS
   // "On and good" is said for a day, with its way back; then the label is simply there.
@@ -366,20 +366,23 @@ export async function printOwed(caller: CommandCaller, body: { readonly workOrde
   })
   let printed = 0
   let problem = false
+  let saysOnce = false
   const pdf: string[] = []
   if (printer.printer && result.printed.length > 0) {
     const jobs = await printLines(caller, header, printer.printer, result.printed)
     printed += jobs.filter((line) => line.problem === null).reduce((sum, line) => sum + line.count, 0)
     problem = jobs.some((line) => line.problem !== null)
+    saysOnce = jobs.some((line) => line.saysOnce === true)
     pdf.push(...pdfOf(printer.printer, jobs))
   }
   for (const id of result.serials) {
     const { reprinted, pdf: file } = await reprintSerial(caller, id, { reason: PRINTER_DID_NOT, ...(printer.printer?.id ? { printerId: printer.printer.id } : {}) }, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
     if (reprinted.serials.every((serial) => serial.problem === null)) printed += 1
     else problem = true
+    saysOnce ||= reprinted.saysOnce === true
     pdf.push(...file)
   }
-  return { printed, problem, waits: result.waits, pdf }
+  return { printed, problem, ...once(saysOnce), waits: result.waits, pdf }
 }
 
 async function lockCells(tools: CommandTools, header: LabelHeader, cellIds: readonly string[]): Promise<void> {
@@ -449,7 +452,7 @@ export async function sayElsewhere(caller: CommandCaller, body: { readonly workO
   })
   return result
 }
-const nothingOwed = (count: number): ConflictError => new ConflictError(count === 0 ? 'Every garment of this size has its label.' : `${count} garment(s) of this size have no label: say it of ${count} at most.`)
+const nothingOwed = (count: number): ConflictError => new ConflictError(count === 0 ? 'Every garment of this size has its label.' : `${count} garment(s) of this size have no label: say it of ${count} at most.`, count === 0 ? 'Tutti i capi di questa taglia hanno la loro etichetta.' : `${count} capi di questa taglia non hanno l’etichetta: puoi segnarne al massimo ${count}.`)
 
 /** The undo of "from elsewhere": the garments are owed their label again. Nothing is asked: it only makes the rule hold again. */
 export async function takeBackElsewhere(caller: CommandCaller, noteId: string, idempotencyKey?: string) {
@@ -556,7 +559,7 @@ export async function sayLookedAt(caller: CommandCaller, body: { readonly workOr
   return result
 }
 
-const notAsShown = (now: number, shown: number): ConflictError => new ConflictError(now === 0 ? 'No label of these garments is to be looked at now.' : `${now} garment(s) are to be looked at now, not ${shown}: look at the list again.`)
+const notAsShown = (now: number, shown: number): ConflictError => new ConflictError(now === 0 ? 'No label of these garments is to be looked at now.' : `${now} garment(s) are to be looked at now, not ${shown}: look at the list again.`, now === 0 ? 'Adesso non c’è nessuna etichetta di questi capi da guardare.' : `I capi da guardare adesso sono ${now}, non ${shown}: riguarda l’elenco.`)
 
 /** Of a style with a number for every garment: the ones that are asked about, read through the tenant's view (the floor's login sees no shipment). null: a style without. */
 async function numbersOf(caller: CommandCaller, header: LabelHeader, on: { readonly workOrderSizeId: string; readonly bundleId?: string | undefined; readonly shipmentId?: string | undefined }): Promise<Prisma.GarmentSerialWhereInput | null> {
@@ -582,23 +585,25 @@ export async function printNotGood(caller: CommandCaller, body: { readonly workO
   const line = lines.find((one) => one.workOrderSizeId === body.workOrderSizeId)
   const named = [...new Set(body.serialIds ?? [])]
   if (!line || body.quantity > line.toLook || named.some((id) => !line.looks.some((look) => look.id === id))) throw notAsShown(line?.toLook ?? 0, body.quantity)
-  if (line.tracking === 'SERIAL' && named.length !== body.quantity) throw new ValidationError('Say which garment.', [{ path: 'body/serialIds', message: 'Name the garments whose label is not good.' }])
+  if (line.tracking === 'SERIAL' && named.length !== body.quantity) throw new ValidationError('Say which garment.', [{ path: 'body/serialIds', ...inWords('Name the garments whose label is not good.', 'Indica i capi con l’etichetta che non va bene.') }], 'Indica quale capo.')
   const printer = await pressPrinter(caller, header, body.printerId)
   const stop = await labelStopOf(caller, header, { cellId: body.workOrderSizeId, tracking: line.tracking, printer: printer.refusal, dpi: dpiOf(printer.printer), certificateSaid: false })
   if (stop || !printer.printer) return { printed: 0, problem: !stop, waits: stop ? [{ workOrderSizeId: body.workOrderSizeId, label: stop.wait, labelWhy: labelWhyOf(stop.refusal.why) }] : [], pdf: [] }
   const to = { reason: body.reason, ...(printer.printer.id ? { printerId: printer.printer.id } : {}) }
   if (line.tracking === 'BATCH') {
     const { reprinted, pdf } = await reprintCellLabels(caller, header.id, { workOrderSizeId: body.workOrderSizeId, count: body.quantity, ...to }, idempotencyKey, { checked: true, bundleId })
-    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, waits: [], pdf }
+    return { printed: reprinted.problem === null ? reprinted.count : 0, problem: reprinted.problem !== null, ...once(reprinted.saysOnce === true), waits: [], pdf }
   }
   let printed = 0
+  let saysOnce = false
   const pdf: string[] = []
   for (const id of named) {
     const again = await reprintSerial(caller, id, to, idempotencyKey ? `${idempotencyKey}.${id}` : undefined, { checked: true })
     if (again.reprinted.serials.every((serial) => serial.problem === null)) printed += 1
+    saysOnce ||= again.reprinted.saysOnce === true
     pdf.push(...again.pdf)
   }
-  return { printed, problem: printed < named.length, waits: [], pdf }
+  return { printed, problem: printed < named.length, ...once(saysOnce), waits: [], pdf }
 }
 
 /** The undo of it, for what was said at that moment. */

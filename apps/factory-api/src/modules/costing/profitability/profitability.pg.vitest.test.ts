@@ -1,3 +1,5 @@
+import { floorFindingsWith } from '../margins/floor'
+import { floorFiguresOf } from '../margins/margins'
 import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { FastifyInstance } from 'fastify'
@@ -239,6 +241,66 @@ describe('orders below the margin floor (FIN-050; KA3:01 the Sales settings floo
     expect(keysOf(answer)).not.toContain('floor')
     expect(keysOf(answer)).not.toContain('belowFloor')
     expect(await ok('production', `/costing/margins/orders/${await orderOf('SEED-SO-0001')}`)).not.toHaveProperty('floor')
+  })
+
+  it('an order that kept no cost counts at what its product costs today, and says so; "as sold" stays without a cost', async () => {
+    const orderId = await orderOf('SEED-SO-0001')
+    const read = (session = 'finance') => ok(session, `/costing/margins/orders/${orderId}`)
+    const before = await read()
+    expect(before).toMatchObject({ fromProduct: false, quotedCost: 360600 })
+    const kept = await admin<{ id: string; costAmount: number; unitCost: string }>(`SELECT id, "costAmount", "unitCost"::text AS "unitCost" FROM "SalesOrderLine" WHERE "orderId" = $1`, [orderId])
+    const lines = (sql: string, values: unknown[]) => admin(`WITH off AS (SELECT set_config('session_replication_role', 'replica', true)) UPDATE "SalesOrderLine" SET ${sql} FROM off WHERE "SalesOrderLine".id = $1`, values)
+    for (const line of kept) await lines(`"costAmount" = NULL, "unitCost" = NULL`, [line.id])
+    try {
+      const now = await read()
+      expect(now).toMatchObject({ fromProduct: true, quotedCost: null, quotedMarginPct: null, marginChange: null })
+      expect(now.estimateCost).toBeGreaterThan(0)
+      expect(now.estimateMargin).toBe(now.value - now.estimateCost)
+      expect(now.words).toContain('at what their product costs today')
+      // A step that goes to a workshop outside: the cost sheet wants our own minute price for it, the product's page takes the workshop's price.
+      const raw = (sql: string, values: unknown[] = []) => admin(`WITH off AS (SELECT set_config('session_replication_role', 'replica', true)) ${sql}`, values)
+      const [step] = await admin<{ id: string; kind: string }>(`SELECT o.id, o."workCentreKind"::text AS kind FROM "RoutingOperation" o JOIN "StyleRevision" r ON r.id = o."revisionId" JOIN "SalesOrderLine" l ON l."styleId" = r."styleId" WHERE l."orderId" = $1 LIMIT 1`, [orderId])
+      const [free] = await admin<{ kind: string }>(`SELECT "workCentreKind"::text AS kind FROM "LabourRate" WHERE "workCentreKind"::text NOT IN (SELECT "workCentreKind"::text FROM "RoutingOperation") LIMIT 1`)
+      const [shop] = await admin<{ id: string }>(`SELECT id FROM "Party" WHERE 'SUBCONTRACTOR' = ANY(roles) LIMIT 1`)
+      await raw(`UPDATE "RoutingOperation" SET "workCentreKind" = $2::"WorkCentreKind", "supplierId" = $3, "pricePerPiece" = 7.5 FROM off WHERE "RoutingOperation".id = $1`, [step!.id, free!.kind, shop!.id])
+      const price = (currency: string) => raw(`UPDATE "LabourRate" SET currency = $2 FROM off WHERE "workCentreKind"::text = $1`, [free!.kind, currency])
+      await price('USD')
+      try {
+        const outside = await read()
+        expect(outside).toMatchObject({ fromProduct: true, quotedCost: null })
+        expect(outside.estimateCost).toBeGreaterThan(0)
+        expect(outside.estimateCost).not.toBe(now.estimateCost)
+      } finally {
+        await raw(`UPDATE "RoutingOperation" SET "workCentreKind" = $2::"WorkCentreKind", "supplierId" = NULL, "pricePerPiece" = NULL FROM off WHERE "RoutingOperation".id = $1`, [step!.id, step!.kind])
+        await price('EUR')
+      }
+      // Who sees no price and no cost hears neither.
+      expect(Object.keys(await read('sales'))).not.toEqual(expect.arrayContaining(['estimateCost']))
+      // The list says it too. An order that is over stays without a cost: its profit does not move with the prices of today.
+      const inList = async () => (await ok('finance', `/costing/margins?ids=${orderId}`)).rows[0]
+      const status = (value: string) => raw(`UPDATE "SalesOrder" SET status = $2::"SalesOrderStatus" FROM off WHERE "SalesOrder".id = $1`, [orderId, value])
+      const warned = () => system().withClient((client) => floorFindingsWith(floorFiguresOf)(client as never, { companyId: null, threshold: {} } as never, new Date(), [orderId]))
+      const [{ was }] = (await admin<{ was: string }>(`SELECT status::text AS was FROM "SalesOrder" WHERE id = $1`, [orderId])) as [{ was: string }]
+      const floors = (await admin<{ kept: Record<string, string> | null }>(`SELECT "marginFloorByRole" AS kept FROM "SalesSettings" WHERE "tenantId" = $1`, [tenant]))[0]!.kept
+      await setFloors({ owner: '95' })
+      try {
+        expect(await inList()).toMatchObject({ fromProduct: true, estimateCost: now.estimateCost })
+        expect(await warned()).toMatchObject([{ recordId: orderId, facts: { basis: 'ESTIMATE', costOfToday: true } }])
+        // Goods that left: nobody can act any more.
+        for (const gone of ['SHIPPED', 'DELIVERED']) {
+          await status(gone)
+          expect(await warned()).toEqual([])
+        }
+        await status('CLOSED')
+        expect(await inList()).toMatchObject({ fromProduct: false, estimateCost: null })
+      } finally {
+        await status(was)
+        await setFloors(floors)
+      }
+    } finally {
+      for (const line of kept) await lines(`"costAmount" = $2, "unitCost" = $3::numeric`, [line.id, line.costAmount, line.unitCost])
+    }
+    expect(await read()).toEqual(before)
   })
 
   it('raises the low-margin alert for finance (no figure in it), hides it without the margin grain, and clears it when the floor comes back', async () => {

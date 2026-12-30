@@ -20,7 +20,7 @@ import { NS as NEW_BRAND_NS, type LinkToGive, type RulesMissing } from '../new-b
 import { useAskToPublish } from '../new-brand/use-ask-to-publish'
 import { proveCode } from '../new-brand/prove-code'
 import { readLogins, type Login, type LoginBrand, type Logins } from './api'
-import { actsAtOnce, changesNothing, draftFor, draftProblems, invites, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
+import { asksOrders, actsAtOnce, changesNothing, draftFor, draftProblems, invites, kindOfRole, linkToGive, needsCode, NS, type LoginWindow, type PersonDraft } from './model'
 import { ActWindowView } from './view/ActWindowView'
 
 /**
@@ -130,7 +130,7 @@ export function useLogins(partyId: string | null): LoginsState {
       const made = await invitePartner(
         api,
         partyKey,
-        { email: typed.email.trim(), displayName: typed.name.trim(), locale: typed.language, roleKey: typed.roleKey, capabilities: [...typed.capabilities], ...(kind ? { kind } : {}), ...(already ? { replace: true } : {}), ...(typed.until ? { accessUntil: endOfDay(typed.until) } : {}), ...(!brand.portalOn && brand.people.length > 0 ? { openPortal: true } : {}) },
+        { email: typed.email.trim(), displayName: typed.name.trim(), locale: typed.language, roleKey: typed.roleKey, capabilities: [...typed.capabilities], ...(kind ? { kind } : {}), ...(already ? { replace: true } : {}), ...(asksOrders(open, typed.roleKey) && typed.getsOrders ? { getsOrders: true } : {}), ...(typed.until ? { accessUntil: endOfDay(typed.until) } : {}), ...(!brand.portalOn && brand.people.length > 0 ? { openPortal: true } : {}) },
         (key.current ??= newIdempotencyKey()),
       )
       const phone = brand.contact?.email.toLowerCase() === typed.email.trim().toLowerCase() ? brand.contact.phone : null

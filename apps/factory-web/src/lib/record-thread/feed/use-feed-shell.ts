@@ -46,8 +46,8 @@ export interface FeedShellModel<M extends FeedShellMessage = FeedShellMessage> {
 export interface FeedShellActions {
   /** The next older page (the top of the list as the person scrolls up), and its Retry. */
   readonly onOlder?: (() => void) | undefined
-  /** B-TH-229: the newest message that was on screen for a second (the host marks the thread read up to it). Absent: nothing is reported. */
-  readonly onSeen?: ((messageId: string) => void) | undefined
+  /** B-TH-229: the newest message that was on screen for a second (the host marks the thread read up to it), and all that stood there with it. Absent: nothing is reported. */
+  readonly onSeen?: ((messageId: string, onScreen: readonly string[]) => void) | undefined
   /** R on a focused message. */
   readonly onReply?: ((messageId: string) => void) | undefined
 }
@@ -165,7 +165,7 @@ export function useFeedShell<M extends FeedShellMessage>(model: FeedShellModel<M
       if (document.visibilityState !== 'visible') return
       let best = -1
       for (const id of visible) best = Math.max(best, ids.indexOf(id))
-      if (best >= 0) onSeen(ids[best])
+      if (best >= 0) onSeen(ids[best]!, [...visible])
     }
     const later = () => {
       if (timer) clearTimeout(timer)

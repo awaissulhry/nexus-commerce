@@ -352,6 +352,11 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
         className="fw-pb-board"
         aria-labelledby="fw-pb-schedule"
         tabIndex={-1}
+        onFocus={(event) => {
+          // By keyboard to a day at the edge, half behind it: the browser takes a part that shows a little for seen. The whole of it comes into sight.
+          const part = event.target
+          if (part !== event.currentTarget && part.matches(':focus-visible') && part.closest('.nds-pb-scroll')) part.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        }}
         onContextMenu={(event) => {
           // B-W2b-337 (design "Right-click / ⋯ on a bar"): the bar's detail, with Pin, Move to a subcontractor, Send back to the tray.
           const element = (event.target as HTMLElement | null)?.closest?.('[data-pb-card]') as HTMLElement | null

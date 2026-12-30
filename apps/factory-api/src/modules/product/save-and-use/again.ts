@@ -27,7 +27,7 @@ export async function useAgain(caller: CommandCaller, target: { readonly styleId
     const { tx } = tools
     await lockStyleRow(tx, styleId)
     const old = await tx.styleRevision.findUniqueOrThrow({ where: { id: revisionId }, select: { status: true, revision: true } })
-    if (old.status !== 'OBSOLETE') throw new ConflictError(old.status === 'RELEASED' ? `Version ${old.revision} is the one in use.` : `Version ${old.revision} was never in use: put it into use.`)
+    if (old.status !== 'OBSOLETE') throw new ConflictError(old.status === 'RELEASED' ? `Version ${old.revision} is the one in use.` : `Version ${old.revision} was never in use: put it into use.`, old.status === 'RELEASED' ? `La versione ${old.revision} è quella in uso.` : `La versione ${old.revision} non è mai stata in uso: mettila in uso.`)
     const started = await tx.styleRevision.findFirst({ where: { styleId, status: 'DRAFT' }, select: { revision: true } })
     if (started) throw versionStarted(started.revision)
     const was = await tx.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
@@ -37,7 +37,7 @@ export async function useAgain(caller: CommandCaller, target: { readonly styleId
     const used = await putIntoUse(tools, styleId, id, overrideFor(context, style.companyId, body.override))
     return { version: await tx.styleRevision.findUniqueOrThrow({ where: { id }, select: { id: true, revision: true, version: true } }), used: true, made: true, was, ...ordersFor(context, used.orders), certificates: used.certificates.map((number) => ({ number })) }
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.')
+    if (isUniqueViolation(error)) throw new ConflictError('Somebody changed this product at the same time: load it again.', 'Qualcuno ha cambiato questo prodotto nello stesso momento: rileggilo.')
     throw error
   })
   return { ...result, asked: null, askFailed: false, check: await askForTheCheck(caller, styleId, result.certificates.length > 0 ? (body.checkAsk ?? null) : undefined, result.version.revision, idempotencyKey) }

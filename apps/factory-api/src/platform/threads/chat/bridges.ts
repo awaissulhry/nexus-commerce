@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -58,7 +58,7 @@ import { chatRefusal, OFFICE_DOOR } from './refusals'
 
 type Reader = FactoryClient | CommandTx
 
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 const TEAM_LEADER_ROLE = 'team_leader'
 
 function officeOf(caller: CommandCaller): OfficeContext {
@@ -85,7 +85,7 @@ export interface FloorPickView {
 /** The company of a chat with the floor: the brand's own, else (a brand of every company) the page's; none: refused in words. */
 function bridgeCompanyOf(party: { readonly companyId: string | null }, context: OfficeContext): string {
   const companyId = party.companyId ?? context.companyId ?? null
-  if (!companyId) throw new ValidationError('Open the chat with the floor from a company: its floor people work at that company.', [{ path: 'header/x-factory-company', message: 'Pick the company whose floor talks with this customer.' }])
+  if (!companyId) throw new ValidationError('Open the chat with the floor from a company: its floor people work at that company.', [{ path: 'header/x-factory-company', ...inWords('Pick the company whose floor talks with this customer.', 'Scegli la società il cui reparto parla con questo cliente.') }], 'La chat con il reparto si apre da una società: le persone del reparto lavorano lì.')
   return companyId
 }
 
@@ -178,15 +178,15 @@ function checkedFloorPeople(asked: readonly FloorPersonInput[], picks: readonly 
   const out: CheckedPerson[] = []
   asked.forEach((person, index) => {
     const pick = byId.get(person.workerId)
-    if (!pick) return void problems.push({ path: `${at}/${index}/workerId`, message: 'Pick a floor person of this company from the list.' })
-    if (seen.has(person.workerId)) return void problems.push({ path: `${at}/${index}/workerId`, message: 'This person is asked twice.' })
+    if (!pick) return void problems.push({ path: `${at}/${index}/workerId`, ...inWords('Pick a floor person of this company from the list.', 'Scegli dall’elenco una persona del reparto di questa società.') })
+    if (seen.has(person.workerId)) return void problems.push({ path: `${at}/${index}/workerId`, ...inWords('This person is asked twice.', 'Questa persona c’è due volte.') })
     seen.add(person.workerId)
     const shownName = cleanShownName(person.shownName ?? pick.suggestedName)
     const problem = shownNameProblem(shownName)
     if (problem) return void problems.push({ path: `${at}/${index}/shownName`, message: problem })
     out.push({ workerId: pick.workerId, siteId: pick.site.id, shownName })
   })
-  if (problems.length > 0) throw new ValidationError('The floor people are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The floor people are not valid.', problems, 'Le persone del reparto non sono giuste.')
   return out
 }
 
@@ -252,13 +252,13 @@ export async function openBridge(caller: CommandCaller, body: BridgeInput, idemp
     assertMayOpen(actor, companyId, party.id)
     const orderId = body.salesOrderId ?? null
     if (orderId !== null && (!isUuid(orderId) || !(await client.salesOrder.findFirst({ where: { id: orderId, partyId: party.id, companyId }, select: { id: true } })))) {
-      throw new ValidationError('The order is not valid.', [{ path: 'body/salesOrderId', message: "Pick an order of this customer and of this company, or none." }])
+      throw new ValidationError('The order is not valid.', [{ path: 'body/salesOrderId', ...inWords("Pick an order of this customer and of this company, or none.", 'Scegli un ordine di questo cliente e di questa società, oppure nessuno.') }], 'L’ordine non è giusto.')
     }
     return { party, companyId, orderId, picks: new Set(await pickListIds(client, party.id, 'OFFICE')), floor: await floorPicksOf(client, companyId, now, context.actorId) }
   })
   const people = startingPeople(context.actorId, body.people, read.picks, OFFICE_DOOR)
   const floorPeople = checkedFloorPeople(body.floorPeople, read.floor, 'body/floorPeople')
-  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one floor person.' }])
+  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', ...inWords('Pick at least one floor person.', 'Scegli almeno una persona del reparto.') }], 'Le persone del reparto non sono giuste.')
   const tone = body.tone ?? 'blue'
   const icon = body.icon ?? 'users'
   const { result } = await command(caller, { name: 'threads.chatBridge.open', idempotencyKey, input: { ...body } }, async (tools) => {
@@ -314,7 +314,7 @@ export async function addFloorPeople(caller: CommandCaller, groupId: string, bod
     return { ...found, floor: await floorPicksOf(client, found.companyId, new Date(), context.actorId) }
   })
   const floorPeople = checkedFloorPeople(body.floorPeople, read.floor, 'body/floorPeople')
-  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', message: 'Pick at least one floor person.' }])
+  if (floorPeople.length === 0) throw new ValidationError('The floor people are not valid.', [{ path: 'body/floorPeople', ...inWords('Pick at least one floor person.', 'Scegli almeno una persona del reparto.') }], 'Le persone del reparto non sono giuste.')
   await command(caller, { name: 'threads.chatBridge.addFloorPeople', idempotencyKey, input: { groupId: read.group.id, floorPeople: body.floorPeople } }, async (tools) => {
     const group = await tools.tx.chatGroup.findUnique({ where: { id: read.group.id }, select: { deletedAt: true } })
     if (!group || group.deletedAt !== null) throw chatRefusal('GROUP_DELETED', OFFICE_DOOR)

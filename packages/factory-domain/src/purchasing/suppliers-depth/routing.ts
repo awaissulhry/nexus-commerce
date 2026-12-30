@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { ContactRole } from '../../parties/contacts'
 
 /**
@@ -43,9 +43,9 @@ export const isContactReceives = (value: unknown): value is ContactReceives => (
 export const normaliseReceives = (receives: readonly string[]): ContactReceives[] => CONTACT_RECEIVES.filter((kind) => receives.includes(kind))
 
 export function receivesProblems(receives: readonly string[], contact: { readonly email: string | null; readonly status: string }): Issue[] {
-  if (receives.some((kind) => !isContactReceives(kind))) return [{ path: 'receives', message: `Expected kinds from ${CONTACT_RECEIVES.join(', ')}.` }]
-  if (receives.length > 0 && !contact.email) return [{ path: 'receives', message: 'Give the contact an e-mail first: what they receive goes by e-mail.' }]
-  if (receives.length > 0 && contact.status !== 'ACTIVE') return [{ path: 'receives', message: 'The contact is archived: restore them first.' }]
+  if (receives.some((kind) => !isContactReceives(kind))) return [{ path: 'receives', ...inWords(`Expected kinds from ${CONTACT_RECEIVES.join(', ')}.`, 'Scegli tra le cose dell’elenco.') }]
+  if (receives.length > 0 && !contact.email) return [{ path: 'receives', ...inWords('Give the contact an e-mail first: what they receive goes by e-mail.', 'Prima dai una e-mail al contatto: ciò che riceve va per e-mail.') }]
+  if (receives.length > 0 && contact.status !== 'ACTIVE') return [{ path: 'receives', ...inWords('The contact is archived: restore them first.', 'Il contatto è archiviato: prima ripristinalo.') }]
   return []
 }
 

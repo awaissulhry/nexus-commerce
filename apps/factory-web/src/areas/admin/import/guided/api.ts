@@ -13,7 +13,7 @@ export type FirstLoadStep = (typeof FIRST_LOAD_STEPS)[number]
 export const STEP_STATES = ['done', 'ready', 'mismatch', 'running', 'todo', 'waiting', 'held'] as const
 export type StepState = (typeof STEP_STATES)[number]
 
-const issue = z.object({ path: z.string(), message: z.string() })
+const issue = z.object({ path: z.string(), message: z.string(), words: z.object({ en: z.string(), it: z.string() }).optional() })
 
 /** platform/imports/guided/contract.ts reconciliationView. `value` (minor units) only with the cost grain. */
 export const reconciliationSchema = z.object({

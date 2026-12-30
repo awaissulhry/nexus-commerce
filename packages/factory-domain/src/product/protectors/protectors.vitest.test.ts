@@ -73,7 +73,7 @@ describe('refused on write', () => {
     const second = placement('s2', 4, 'SHOULDER', P330, 'EN 1621-1:2012', '1', ['52', '54'])
     expect(overlaps([SHOULDER, ELBOW, second], RANGE)).toEqual([{ a: SHOULDER, b: second, sizes: ['52'] }])
     expect(overlapProblems([SHOULDER, ELBOW, second], 's2', RANGE)).toEqual([
-      { path: 'sizes', message: 'The shoulder pocket already takes placement 1 for size 52: one protector per pocket and size. Give the sizes to one placement or the other.' },
+      { path: 'sizes', message: 'The shoulder pocket already takes placement 1 for size 52: one protector per pocket and size. Give the sizes to one placement or the other.', words: { en: 'The shoulder pocket already takes placement 1 for size 52: one protector per pocket and size. Give the sizes to one placement or the other.', it: 'Questa tasca prende già la protezione del posto 1 per le stesse taglie: una protezione per tasca e taglia. Da’ le taglie all’uno o all’altro.' } },
     ])
     expect(overlapProblems([SHOULDER, ELBOW, { ...second, sizes: ['54'] }], 's2', RANGE)).toEqual([])
     // Every size (none named) meets every other placement of the pocket.

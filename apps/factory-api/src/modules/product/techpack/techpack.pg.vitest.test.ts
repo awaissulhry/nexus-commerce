@@ -317,7 +317,7 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
 
   it('names a private-label Customer copy\'s brand by itself; refuses another brand, a tenant-wide copy without its company, a maker without the right (words) and an archived product', async () => {
     const other = await no('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', language: 'en', partyId: otherCustomer, companyId: companyA }, 400)
-    expect(other.issues).toEqual([{ path: 'body/partyId', message: expect.stringMatching(/another brand's private-label style/) }])
+    expect(other.issues).toMatchObject([{ path: 'body/partyId', message: expect.stringMatching(/another brand's private-label style/) }])
     // owr-s4-7s: the design has no party pick — the Customer copy of a private label is for its brand (language en by default).
     const own = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', companyId: companyA }, 201)
     expect(own.pdf).toMatchObject({ label: '1.2', version: { version: 3, audience: 'BRAND', language: 'en' } })
@@ -325,7 +325,7 @@ describe('the tech pack PDF (PRD-131, PRD-133) and its QR (PRD-138)', () => {
     expect(ownAudit.after).toMatchObject({ partyId: brand })
     expect(ownAudit.after.sections).not.toContain('CONSTRUCTION')
     const tenantWide = await no('manager', 'POST', `${base()}/pdf`, { audience: 'INTERNAL' }, 400)
-    expect(tenantWide.issues).toEqual([{ path: 'body/companyId', message: expect.stringMatching(/every company's/) }])
+    expect(tenantWide.issues).toMatchObject([{ path: 'body/companyId', message: expect.stringMatching(/every company's/) }])
     const viewer = await no('viewer', 'POST', `${base()}/pdf`, { audience: 'INTERNAL', companyId: companyA }, 403)
     expect(viewer.message).toBe('Only the production manager or the owner makes a PDF.')
     const brandCopy = await ok('manager', 'POST', `${base()}/pdf`, { audience: 'BRAND', language: 'en', partyId: brand, companyId: companyA, sections: ['COVER', 'BOM', 'SIZE_SPEC'] }, 201)

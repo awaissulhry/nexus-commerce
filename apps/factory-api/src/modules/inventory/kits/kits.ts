@@ -117,7 +117,7 @@ async function writeKit(caller: CommandCaller, workOrderId: string, name: `inven
     const header = (await headerOf(tx, seen.id))!
     const picks = await picksOf(tx, header.id, uncounted)
     const current = await tx.workOrderKit.findUnique({ where: { id: header.id }, select: { id: true, version: true, completedAt: true, stagingLocationId: true } })
-    if ((current?.version ?? 0) !== spec.version) throw new ConflictError('The kit changed since you read it: read it again.')
+    if ((current?.version ?? 0) !== spec.version) throw new ConflictError('The kit changed since you read it: read it again.', 'Il kit è cambiato da quando lo hai letto: rileggilo.')
     const checked = Boolean(current?.completedAt)
     const state = kitActions({ workOrderStatus: header.status, lines: picks.all, short: picks.short, checked })[spec.action]
     if (!state.allowed) throw new KitHeldError(kitHeldWords(state.held!, { number: header.number, status: header.status, ...(state.count === undefined ? {} : { count: state.count }) }), state.held!)
@@ -129,7 +129,7 @@ async function writeKit(caller: CommandCaller, workOrderId: string, name: `inven
     const data = spec.data(tools)
     if (current) {
       const changed = await tx.workOrderKit.updateMany({ where: { id: current.id, version: current.version }, data: { ...data, version: { increment: 1 }, updatedAt: tools.now } })
-      if (changed.count !== 1) throw new ConflictError('The kit changed while it was saved: read it again.')
+      if (changed.count !== 1) throw new ConflictError('The kit changed while it was saved: read it again.', 'Il kit è cambiato mentre lo salvavi: rileggilo.')
     } else {
       await tx.workOrderKit.create({ data: { id: header.id, siteId: header.siteId, workOrderId: header.id, ...data, createdAt: tools.now, updatedAt: tools.now, createdById: context.actorId }, select: { id: true } })
     }

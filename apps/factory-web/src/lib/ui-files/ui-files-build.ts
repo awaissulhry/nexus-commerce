@@ -11,6 +11,9 @@ export const LISTS = ['primitives', 'components', 'patterns', 'grid', 'floor'] a
 export const INSIDE = { primitives: ['../primitives', '../../primitives'], components: ['../components', '../../components'] } as const
 /** The address of one file of the design system, for the build alone (next.config.ts, `resolveAlias`). */
 export const UI_FILE = '@nexus/ui-file'
+/** … and of what this app has in its place (lib/table): two small values beside the table, and the editor that a column names. */
+export const OWN_FILE = '@nexus/ui-own'
+const BESIDE_THE_TABLE = ['numericColumn', 'rowToneClass'] as const
 
 const withoutComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/[^\n]*/g, '$1')
 const OWN = /^export (?:declare |abstract |async )*(?:const|let|function\*?|class|enum|interface|type) (\w+)/gm
@@ -44,15 +47,25 @@ export function filesOfList(list: string): ReadonlyMap<string, string> {
   return read(list)
 }
 
+const OWN_VALUES = [`^(?:${BESIDE_THE_TABLE.join('|')})$`, `${OWN_FILE}/values`]
+const LATER_EDITOR = { '^SelectPanelEditor$': `${OWN_FILE}/select-panel-editor` }
+/** What the files of the design system take from the table's own file, and the editor they name in a column: only a table that is drawn needs the program. */
+const BESIDE = {
+  '../NexusGrid': { transform: Object.fromEntries([OWN_VALUES, ['^.*$', `${UI_FILE}/grid/NexusGrid`]]), skipDefaultConversion: true as const },
+  '../editors/SelectPanelEditor': { transform: LATER_EDITOR, skipDefaultConversion: true as const },
+  './SelectPanelEditor': { transform: LATER_EDITOR, skipDefaultConversion: true as const },
+}
+
 /** What next.config.ts hands to Next. `ui`: the source folder of the design system. */
 export function uiFiles(ui: string): Record<string, { transform: Record<string, string>; skipDefaultConversion: true }> {
-  return Object.fromEntries(
+  const lists = Object.fromEntries(
     LISTS.flatMap((list) => {
       const byFile = new Map<string, string[]>()
-      for (const [name, file] of filesOfList(join(ui, list, 'index.ts'))) byFile.set(file, [...(byFile.get(file) ?? []), name])
-      const transform = Object.fromEntries([...byFile].map(([file, names]) => [`^(?:${names.join('|')})$`, `${UI_FILE}/${relative(ui, file).replace(/\.tsx?$/, '')}`]))
+      for (const [name, file] of filesOfList(join(ui, list, 'index.ts'))) if (!(BESIDE_THE_TABLE as readonly string[]).includes(name)) byFile.set(file, [...(byFile.get(file) ?? []), name])
+      const transform = Object.fromEntries([...(list === 'grid' ? [OWN_VALUES] : []), ...[...byFile].map(([file, names]) => [`^(?:${names.join('|')})$`, `${UI_FILE}/${relative(ui, file).replace(/\.tsx?$/, '')}`])])
       const inside = list === 'primitives' || list === 'components' ? INSIDE[list] : []
       return [`@nexus/ui/${list}`, ...inside].map((name) => [name, { transform, skipDefaultConversion: true as const }])
     }),
   )
+  return { ...lists, ...BESIDE }
 }

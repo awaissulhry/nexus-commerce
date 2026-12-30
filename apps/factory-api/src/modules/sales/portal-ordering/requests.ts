@@ -14,7 +14,7 @@ import { remakesOf } from '../portal-orders/remakes' // owr-s2-2 P4: the past or
 import { graphicsHelpWaiting } from '../orders/graphics-help'
 import { designerHelpsOf } from '../orders/designer-helps' // owr-s1-p2 (FINISH PORTAL H9): "The designer helps" on a Draft / Sent order
 import { shareLevelOf } from '../portal-orders/store' // owr-s1-p4 (owr-portal-fb's ask): the customer's share level, the order read's own rule
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidAlways } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s2-ov1a
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s2-ov1a
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -86,7 +86,7 @@ import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
 import { portalUploadWords } from '@nexus/factory-domain/threads/partner/uploads'
 import { outsideUploadsWords, outsideUploadsWordsIn } from '../../../platform/files/multipart/outside'
 // B-CP-075: every kind of line, the people of a by-person line, the parts sent later, who saved it last, a 409 that names them.
-import { StaleVersionError } from '../../../core/command'
+import { answeredBefore, StaleVersionError } from '../../../core/command'
 import { isBlankPerson, PEOPLE_LIMITS, PEOPLE_WORDS, personRow, personShapeProblems, type PersonInput } from '@nexus/factory-domain/sales/portal-ordering/people'
 import { customLineProblems, draftStaleWords, MTM_CLOSED_WORDS, type CustomLineInput, type CustomLineKind } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { markEdited, PERSON_COLUMNS, readPeople, type PersonRow } from './store'
@@ -639,7 +639,11 @@ async function discardChecks(writer: DraftWriter, row: Pick<RequestRow, 'created
 }
 
 /** The refusal of a discard by a colleague who neither orders nor started the draft (the page names who may). */
-export const DISCARD_HELD = 'Only the colleague who started this draft, or one who may send orders, discards it.'
+const DISCARD_HELD = { en: 'Only the colleague who started this draft, or one who may send orders, discards it.', it: 'Questa bozza la elimina chi l’ha iniziata, o chi può mandare gli ordini.' }
+export const mayNotDiscard = (door: DraftWriter['door']): ForbiddenError => {
+  const words = door === 'office' ? OFFICE_DRAFT_WORDS.DISCARD_HELD : DISCARD_HELD
+  return new ForbiddenError(words.en, words.it)
+}
 // ---- end B-CP-070
 
 /** B-CP-072: why files cannot go up onto this request now, in the person's words (null: they can) — said before one is dropped. */
@@ -649,7 +653,7 @@ async function uploadsClosed(writer: DraftWriter, row: Pick<RequestRow, 'status'
   if (gate !== null) return gate
   const scope = { companyId: row.companyId, partyId: row.partyId }
   // od-s s.2: the office uploads onto a customer's draft with files.upload over it (Owner yes 1a), in its own words.
-  if (writer.door === 'office') return row.status !== 'DRAFT' ? OFFICE_DRAFT_WORDS.FILES_CLOSED.en : can(writer.actor, FILES_UPLOAD, scope) ? null : OFFICE_DRAFT_WORDS.NO_UPLOAD.en
+  if (writer.door === 'office') return row.status !== 'DRAFT' ? said(OFFICE_DRAFT_WORDS.FILES_CLOSED.en, OFFICE_DRAFT_WORDS.FILES_CLOSED.it) : can(writer.actor, FILES_UPLOAD, scope) ? null : said(OFFICE_DRAFT_WORDS.NO_UPLOAD.en, OFFICE_DRAFT_WORDS.NO_UPLOAD.it)
   if (row.status !== 'DRAFT') return portalUploadWords('REQUEST_CLOSED', writer.locale)
   if (writer.preview) return 'A preview of the portal sends no file.'
   return can(writer.actor, PORTAL_UPLOAD, scope) ? null : portalUploadWords('NO_UPLOAD', writer.locale)
@@ -857,7 +861,7 @@ export async function createDraft(writer: DraftWriter, body: HeaderBody & { read
   if (writer.door === 'portal') {
     const drafts = await draftsKept(writer)
     if (drafts >= ORDERING_LIMITS.drafts) {
-      const words = `You keep ${drafts} drafts already: send or discard one first.`
+      const words = said(`You keep ${drafts} drafts already: send or discard one first.`, `Avete già ${drafts} bozze: prima mandatene o eliminatene una.`)
       throw new DomainError('conflict', words, [{ path: 'refusal/DRAFTS_FULL', message: words }]) // its own code: not "changed elsewhere"
     }
   }
@@ -946,11 +950,11 @@ export async function editableRequest(writer: DraftWriter, requestId: string): P
  */
 export async function onEdit<Result>(writer: DraftWriter, names: { readonly draft: `${string}.${string}`; readonly sent: `${string}.${string}` }, row: RequestRow, version: number, input: unknown, idempotencyKey: string | undefined, work: (tools: CommandTools) => Promise<Result>) {
   if (row.status !== 'SENT') return onDraft(writer, names.draft, row, version, input, idempotencyKey, work)
-  if (writer.door !== 'office') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en) // editableRequest let only the office through
+  if (writer.door !== 'office') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en, OFFICE_DRAFT_WORDS.SENT.it) // editableRequest let only the office through
   try {
     return await commandOn(writer.app, writer.request, { name: names.sent, idempotencyKey, input, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: version } }, async (tools) => {
       const current = await readRequest(tools.tx, row.id)
-      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
+      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en, OFFICE_DRAFT_WORDS.NOT_SENT.it)
       const result = await work(tools)
       draftChanged(tools, row)
       return result
@@ -1029,7 +1033,7 @@ export async function changeHeader(writer: DraftWriter, requestId: string, body:
  */
 async function changeSentHeader(writer: DraftWriter, row: RequestRow, version: number, header: HeaderBody, idempotencyKey?: string) {
   const others = (Object.keys(header) as (keyof HeaderBody)[]).filter((key) => header[key] !== undefined && key !== 'subject' && key !== 'requestedDate')
-  if (others.length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_HEADER.en, others.map((key) => ({ path: `body/${key}`, message: OFFICE_DRAFT_WORDS.SENT_HEADER.en })))
+  if (others.length > 0) throw new ValidationError(OFFICE_DRAFT_WORDS.SENT_HEADER.en, others.map((key) => ({ path: `body/${key}`, ...inWords(OFFICE_DRAFT_WORDS.SENT_HEADER.en, OFFICE_DRAFT_WORDS.SENT_HEADER.it) })), OFFICE_DRAFT_WORDS.SENT_HEADER.it)
   const asked: HeaderBody = { ...(header.subject !== undefined ? { subject: header.subject } : {}), ...(header.requestedDate !== undefined ? { requestedDate: header.requestedDate } : {}) }
   const issues = await headerIssues(writer, asked, await draftDay(writer))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
@@ -1166,7 +1170,7 @@ export async function addLines(writer: DraftWriter, requestId: string, body: { r
 
 async function ownLine(tx: Reader, row: RequestRow, lineId: string): Promise<LineRow> {
   const line = isUuid(lineId) ? (await readLines(tx, [row.id])).find((entry) => entry.id === lineId) : undefined
-  if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+  if (!line) throw new NotFoundError('Line not found.')
   return line
 }
 
@@ -1261,7 +1265,7 @@ export async function changeLine(
 }
 
 /** owr-s2-2 P13: the words when a line gets another product without its colour. */
-export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a colour belongs to one product.'
+export const NEW_PRODUCT_NEEDS_COLOUR = saidAlways('Pick the colour of the new product: a colour belongs to one product.', 'Scegliete il colore del nuovo prodotto: un colore è di un prodotto solo.')
 
 /**
  * od-s s.4 (addendum R3): a catalogue row whose Sizing cell turns to custom size — in ONE update it becomes made to measure (by
@@ -1270,7 +1274,7 @@ export const NEW_PRODUCT_NEEDS_COLOUR = 'Pick the colour of the new product: a c
  */
 async function catalogueToCustomSize(writer: DraftWriter, row: RequestRow, line: CatalogueLineRow, body: { readonly version: number; readonly note?: string | null | undefined; readonly choices?: readonly DraftChoice[] | null | undefined } & OwnPriced, idempotencyKey?: string) {
   const mtm = await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))
-  if (!mtm.open) throw mtmClosed(writer)
+  if (!mtm.open) throw mtmClosed()
   // owb-of-wf5: on a SENT request too (the office); the price it was shown stays there (never a price on a sent line).
   const sent = row.status === 'SENT'
   await onEdit(writer, { draft: 'portalOrdering.changeLine', sent: SENT_LINE_CHANGED_ACTION }, row, body.version, { requestId: row.id, lineId: line.id, ...body }, idempotencyKey, async (tools) => {
@@ -1300,7 +1304,7 @@ export async function removeLine(writer: DraftWriter, requestId: string, lineId:
   const row = await editableRequest(writer, requestId)
   await onEdit(writer, { draft: 'portalOrdering.removeLine', sent: SENT_LINE_REMOVED_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = await ownLine(tools.tx, row, lineId) // a live line (one already taken out is not found)
-    if (row.status === 'SENT' && (await tools.tx.portalOrderRequestLine.count({ where: { requestId: row.id, removedAt: null } })) < 2) throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT_LAST_LINE.en)
+    if (row.status === 'SENT' && (await tools.tx.portalOrderRequestLine.count({ where: { requestId: row.id, removedAt: null } })) < 2) throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT_LAST_LINE.en, OFFICE_DRAFT_WORDS.SENT_LAST_LINE.it)
     await tools.tx.portalOrderRequestLine.update({ where: { id: lineId }, data: { removedAt: tools.now, removedById: writer.userId, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId, seq: line.seq, kind: line.kind, styleId: line.styleId, colourwayId: line.colourwayId, sizes: sizesOf(line) }, after: { lineId, seq: line.seq, takenOut: true } })
     return null
@@ -1409,9 +1413,9 @@ export async function putBackLine(writer: DraftWriter, requestId: string, lineId
   const sentWords = row.status === 'SENT' ? { line: (await removedLinesOf(writer, row)).find((line) => line.id === lineId)?.words ?? null, afterSend: true } : {} // s2-sent-lines: the history says which line
   await onEdit(writer, { draft: 'portalOrdering.putBackLine', sent: SENT_LINE_PUT_BACK_ACTION }, row, version, { requestId, lineId, version }, idempotencyKey, async (tools) => {
     const line = isUuid(lineId) ? await tools.tx.portalOrderRequestLine.findFirst({ where: { id: lineId, requestId: row.id }, select: { id: true, seq: true, removedAt: true } }) : null
-    if (!line) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!line) throw new NotFoundError('Line not found.')
     if (line.removedAt === null) throw new InvalidStateError(LINE_MOVE_WORDS.NOT_TAKEN_OUT[writer.locale])
-    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.', 'La riga non si trova.')
+    if (!mayComeBack(row, line)) throw new NotFoundError('Line not found.')
     await assertRoomForLine(tools.tx, row, writer.locale)
     await tools.tx.portalOrderRequestLine.update({ where: { id: line.id }, data: { removedAt: null, removedById: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, before: { lineId: line.id, seq: line.seq, takenOut: true }, after: { lineId: line.id, seq: line.seq, putBack: true, ...sentWords } })
@@ -1462,7 +1466,7 @@ export async function discardDraft(writer: DraftWriter, requestId: string, versi
   // owb- po2.1 (G1 (e)): a draft taken back keeps its number: withdrawn, never discarded (the database refuses the delete too).
   if (row.number !== null) return withdrawNumberedDraft(writer, row, version, idempotencyKey, override)
   // B-CP-070; od-s s.2: who may (the right). owr-s2-ov1a: the office's delete of the customer's own draft is a warning (below).
-  if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(writer.door === 'office' ? OFFICE_DRAFT_WORDS.DISCARD_HELD.en : DISCARD_HELD)
+  if (!(await mayOn(writer, row)).discard) throw mayNotDiscard(writer.door)
   const checks = await discardChecks(writer, row)
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.discardDraft', idempotencyKey, input: { requestId, version } }, async (tools) => {
     await passChecks(tools, checks, override) // owr-s2-ov1a: without a reason 409 override/CUSTOMER_DRAFT; with one the audit carries it
@@ -1484,7 +1488,7 @@ export async function discardDraft(writer: DraftWriter, requestId: string, versi
  * the one who started it; the office: a draft an office person started). Audited as the withdraw, `portal_order_request.withdrawn`.
  */
 async function withdrawNumberedDraft(writer: DraftWriter, row: RequestRow, version: number, idempotencyKey?: string, override: OverrideInput | null = null): Promise<{ discarded: true; withdrawn: boolean }> {
-  if (!(await mayOn(writer, row)).discard) throw new ForbiddenError(writer.door === 'office' ? OFFICE_DRAFT_WORDS.DISCARD_HELD.en : DISCARD_HELD)
+  if (!(await mayOn(writer, row)).discard) throw mayNotDiscard(writer.door)
   const checks = await discardChecks(writer, row) // owr-s2-ov1a
   await commandOn(writer.app, writer.request, { name: 'portalOrdering.withdraw', idempotencyKey, input: { requestId: row.id, version, draft: true } }, async (tools) => {
     await passChecks(tools, checks, override) // owr-s2-ov1a
@@ -1534,10 +1538,17 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   const writer = portalWriter(app, request) // od-s s.2: the draft's reads through the portal's writer
   const { session } = reader
-  const row = await ownDraft(writer, requestId)
-  if (row.version !== version) throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
   const p = portalOf(app)
-  await p.auth.command(p.auth.contextFor(request, session.tenantId, session.userId), { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
+  const sender = p.auth.contextFor(request, session.tenantId, session.userId)
+  const row = await ownRequest(writer, requestId)
+  // This very press again, after its answer was lost: it is sent already, and the command gives the first answer again. "No longer a draft" would be its own act.
+  // Asked after the read: when the first press ends in between, its receipt is seen.
+  const answered = () => p.auth.inTenant(session.tenantId, session.userId, (client) => answeredBefore({ factoryContext: sender, withClient: (work) => work(client) }, 'portalOrdering.send', idempotencyKey))
+  if ((row.status !== 'DRAFT' || row.version !== version) && !(await answered())) {
+    draftOnly(writer, row)
+    throw await staleDraftError(writer, row.id) // B-CP-075: names who changed it
+  }
+  await p.auth.command(sender, { name: 'portalOrdering.send', idempotencyKey, input: { requestId, version, sessionId: session.id } }, async (tools) => {
     const { tx, now } = tools
     const current = await lockRequest(tx, requestId, version)
     if (current.partyId !== session.partyId || current.companyId !== session.company.id) throw new NotFoundError('Order request not found.', 'La richiesta d’ordine non si trova.')
@@ -1547,7 +1558,7 @@ export async function sendRequest(app: FastifyInstance, request: FastifyRequest,
     const lines = await readLines(tx, [current.id])
     const people = await readPeople(tx, [current.id]) // B-CP-075
     const problems = (await sendProblems(tx, current, lines, day, reader.seesPrices, people)).filter((entry) => holdsSend(entry.code)) // od-s s.4
-    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length === 1 ? '1 problem holds' : `${problems.length} problems hold`} the send: fix ${problems.length === 1 ? 'it' : 'them'} first.`, problems.map((entry) => ({ path: entry.lineId ? `lines/${entry.lineId}` : 'request', message: entry.words.en })))
+    if (problems.length > 0) throw new DomainError('invalid_state', `${problems.length === 1 ? '1 problem holds' : `${problems.length} problems hold`} the send: fix ${problems.length === 1 ? 'it' : 'them'} first.`, problems.map((entry) => ({ path: entry.lineId ? `lines/${entry.lineId}` : 'request', ...inWords(entry.words.en, entry.words.it) })))
     // owb- po1.2 (G1 (d)): a draft taken back keeps the number of its first Send — sent again under the same number, never a new one.
     const number = current.number ?? (await allocateNumber(tools, { companyId: current.companyId, kind: 'PORTAL_REQUEST' }, { type: 'PortalOrderRequest', id: current.id })).formatted
     await tx.portalOrderRequest.update({ where: { id: current.id }, data: { status: 'SENT', number, sentAt: now, sentById: session.userId, version: current.version + 1 }, select: { id: true } })
@@ -1654,9 +1665,8 @@ async function customFactsOf(writer: DraftWriter, row: RequestRow, styleIds: rea
 }
 
 /** Made to measure switched off for the customer: a made-to-measure line or its people are not written (409 in its words). */
-function mtmClosed(writer: DraftWriter): DomainError {
-  const words = MTM_CLOSED_WORDS[writer.locale]
-  return new DomainError('invalid_state', words, [{ path: 'refusal/MTM_CLOSED', message: words }])
+function mtmClosed(): DomainError {
+  return new DomainError('invalid_state', MTM_CLOSED_WORDS.en, [{ path: 'refusal/MTM_CLOSED', message: MTM_CLOSED_WORDS.en, words: MTM_CLOSED_WORDS }], MTM_CLOSED_WORDS)
 }
 
 /**
@@ -1685,7 +1695,7 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
   const line: CustomLineInput & OwnPriced = { ...body.line, kind: rowKindOf(body.line.kind, body.line.sizing) } // od-s s.4
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
-  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await onDraft(writer, 'portalOrdering.addCustomLine', row, body.version, { requestId, line }, idempotencyKey, async (tools) => {
@@ -1715,18 +1725,18 @@ export async function addCustomLine(writer: DraftWriter, requestId: string, body
  * "Lines added" by "The factory", never a name.
  */
 export async function addSentLine(writer: DraftWriter, row: RequestRow, body: Parameters<typeof addCustomLine>[2], idempotencyKey?: string) {
-  if (writer.door !== 'office' || row.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en)
+  if (writer.door !== 'office' || row.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.SENT.en, OFFICE_DRAFT_WORDS.SENT.it)
   const { brandUnitPrice: _own, ...asked } = body.line // the route refused it already (the customer types her own price)
   const line: CustomLineInput = { ...asked, kind: rowKindOf(asked.kind, asked.sizing) }
   checkChoices(line.choices, 'body/line/choices')
   const { catalogue, mtm } = await customFactsOf(writer, row, [line.styleId])
-  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   const issues = checkCustomLine(line, catalogue, mtm, undefined, writer.door) // PR-25: the office may name our open range too
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   try {
     await commandOn(writer.app, writer.request, { name: SENT_LINE_ADDED_ACTION, idempotencyKey, input: { requestId: row.id, line }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
       const current = await readRequest(tools.tx, row.id)
-      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en)
+      if (current?.status !== 'SENT') throw new InvalidStateError(OFFICE_DRAFT_WORDS.NOT_SENT.en, OFFICE_DRAFT_WORDS.NOT_SENT.it)
       const existing = await readLines(tools.tx, [row.id])
       if (existing.length >= ORDERING_LIMITS.lines) throw new ValidationError(`At most ${ORDERING_LIMITS.lines} lines per request.`, [{ path: 'body/line', ...inWords(`At most ${ORDERING_LIMITS.lines} lines per request.`, `Al massimo ${ORDERING_LIMITS.lines} righe per richiesta.`) }])
       const seq = await nextLineSeq(tools.tx, row.id)
@@ -1773,7 +1783,7 @@ export async function changeCustomLine(writer: DraftWriter, requestId: string, l
     note: keep(body.note, line.note),
   }
   const { catalogue, mtm } = await customFactsOf(writer, row, [next.styleId])
-  if (next.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed(writer)
+  if (next.kind === 'MADE_TO_MEASURE' && !mtm.open) throw mtmClosed()
   // The shape always; against today's catalogue and garment types only what this change asks (a style that stopped being sold, or a
   // garment type no longer offered, stays a problem of the line to fix, never a refusal of an unrelated change).
   const styleAsked = body.styleId !== undefined || body.colourwayId !== undefined
@@ -1831,7 +1841,7 @@ async function rosterLine(writer: DraftWriter, row: RequestRow, lineId: string):
     const words = PEOPLE_WORDS.NOT_BY_PERSON[writer.locale]
     throw new DomainError('invalid_state', words, [{ path: 'refusal/NOT_BY_PERSON', message: words }])
   }
-  if (line.kind === 'MADE_TO_MEASURE' && !(await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))).open) throw mtmClosed(writer)
+  if (line.kind === 'MADE_TO_MEASURE' && !(await writer.inTenant((db) => madeToMeasureOf(db, row.companyId, row.partyId))).open) throw mtmClosed()
   return line
 }
 
@@ -1844,7 +1854,7 @@ async function checkPerson(writer: DraftWriter, row: RequestRow, person: PersonI
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const fileId = personRow(person).measurementFileId
   if (fileId !== null) {
-    if (writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(OFFICE_DRAFT_WORDS.SHEET_HELD.en)
+    if (writer.door === 'office' && !can(writer.actor, SALES_MEASUREMENTS_VIEW, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(OFFICE_DRAFT_WORDS.SHEET_HELD.en, OFFICE_DRAFT_WORDS.SHEET_HELD.it)
     const lineIds = (await writer.scoped((client) => readLines(client, [row.id]))).map((line) => line.id)
     if (!(await writer.scoped((client) => isDraftSheet(client, row, lineIds, fileId)))) throw new NotFoundError('File not found.', 'Il file non si trova.') // W-CP-3
   }

@@ -71,7 +71,7 @@ const asOffice = (session: string, url: string) => app.inject({ method: 'GET', u
 function missed(response: { statusCode: number; json(): Json }): void {
   expect(response.statusCode).toBe(404)
   const { error } = response.json()
-  expect({ code: error.code, message: error.message, issues: error.issues }).toEqual({ code: 'not_found', message: NOT_FOUND_WORDS, issues: undefined })
+  expect({ code: error.code, message: error.message, issues: error.issues }).toMatchObject({ code: 'not_found', message: NOT_FOUND_WORDS, issues: undefined })
 }
 
 const BODY = {

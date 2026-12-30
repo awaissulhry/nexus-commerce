@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { CERTIFICATES_MANAGE } from '@nexus/factory-domain/compliance/certificates/permissions'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { partsToCopy, type NewProductPart } from '@nexus/factory-domain/product/new-product/rules'
 import type { ProductType } from '@nexus/factory-domain/product/styles/rules'
 import { copyNoteWords, leftOutNote } from '@nexus/factory-domain/product/styles/copy'
@@ -33,6 +33,7 @@ export interface LikeBody {
   readonly fromStyleId: string
   readonly name: string
   readonly brandPartyId: string | null
+  readonly ownCustomer?: true | undefined
   /** The factory's own kind; absent: the source's. */
   readonly kindId?: string | undefined
   readonly parts: readonly NewProductPart[]
@@ -42,7 +43,7 @@ export interface LikeBody {
 }
 
 export function assertMayCover(context: ReturnType<typeof contextOf>, companyId: string | null): void {
-  if (!mayWrite(actorOf(context), CERTIFICATES_MANAGE, companyId)) throw new ForbiddenError('Only the Owner and Quality say that a certificate covers a product: ask them.')
+  if (!mayWrite(actorOf(context), CERTIFICATES_MANAGE, companyId)) throw new ForbiddenError('Only the Owner and Quality say that a certificate covers a product: ask them.', 'Che un certificato copre un prodotto lo dicono solo il titolare e la Qualità: chiedi a loro.')
 }
 
 export async function makeLike(caller: CommandCaller, body: LikeBody, idempotencyKey?: string) {
@@ -53,13 +54,13 @@ export async function makeLike(caller: CommandCaller, body: LikeBody, idempotenc
   const wanted = partsToCopy(body.parts)
   const { result } = await command(caller, { name: 'product.makeLike', idempotencyKey, input: body }, async (tools) => {
     const kind = body.kindId === undefined ? undefined : await tools.tx.productTypeProfile.findFirst({ where: { id: body.kindId, status: 'ACTIVE' }, select: { id: true, name: true, productType: true } })
-    if (kind === null) throw new ValidationError('The kind is not valid.', [{ path: 'body/kindId', message: 'No such kind of product.' }])
+    if (kind === null) throw new ValidationError('The kind is not valid.', [{ path: 'body/kindId', ...inWords('No such kind of product.', 'Questo tipo di prodotto non c’è.') }], 'Questo tipo così non va bene.')
     // A part the source does not have is no error: it stays empty.
     const from = await findStyleRow(tools.tx, source.id)
     const offers = from ? await partOffers(tools.tx, actorOf(context), from, chosenRevision(await revisionsOf(tools.tx, source.id), undefined), true) : []
     const parts = wanted.filter((part) => offers.find((offer) => offer.part === part)?.available === true)
     const code = await freeCode(() => productCode(body.name, randomInt(10 ** PRODUCT_CODE_DIGITS)), (drawn) => codeTaken(tools.tx, drawn))
-    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, name: kind.name, productType: kind.productType as ProductType } } : {}) })
+    const made = await duplicateInCommand(tools, context, source.id, { code, name: body.name, brandPartyId: body.brandPartyId, parts, generateSkus: true }, { asDraft: true, ...(body.ownCustomer ? { ownCustomer: true } : {}), colours: body.parts.includes('COLOURS'), ...(kind ? { kind: { id: kind.id, name: kind.name, productType: kind.productType as ProductType } } : {}) })
     // No part that needs one was ticked: it still gets its first draft, so it can go into use.
     const revisionId = made.revision?.id ?? (await createRevisionInCommand(tools, made.style.id, { changeNote: otherCustomers(source, body.brandPartyId) ? 'Made like another product.' : `Made like ${source.code}.` })).id
     const use = mayReleaseOpen(context, source.companyId) ? await releaseOpenInCommand(tools, made.style.id, revisionId) : { released: false, stops: [] }

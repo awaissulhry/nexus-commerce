@@ -1,3 +1,4 @@
+import { type BothWords, inWords } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { fieldsFromRow, importRecordValues, pointsOfMeasureImporter } from '@nexus/factory-domain/product/measures/importer'
@@ -40,21 +41,21 @@ export const pointsOfMeasureImportAdapter = Object.freeze({
 
   authorize(actor, job) {
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
-      return [{ path: 'companyId', message: 'A points of measure import for every company needs the right to keep styles over every company; import for one company instead.' }]
+      return [{ path: 'companyId', ...inWords('A points of measure import for every company needs the right to keep styles over every company; import for one company instead.', 'Per importare punti di misura per tutte le società ti serve il permesso su tutte: importa per una società sola.') }]
     }
     return []
   },
 
   async check(client, rows) {
-    const out: { column?: string; message: string }[][] = []
+    const out: { column?: string; message: string; words?: BothWords | undefined }[][] = []
     for (const row of rows) {
-      const issues: { column?: string; message: string }[] = []
+      const issues: { column?: string; message: string; words?: BothWords | undefined }[] = []
       const named = row.values.bodyPoint
       if (typeof named === 'string') {
         const body = await bodyPointByCode(client, named)
-        if (!body) issues.push({ column: 'bodyPoint', message: `No point of measure ${named}.` })
-        else if (body.kind !== 'BODY') issues.push({ column: 'bodyPoint', message: `${body.code} is a garment point: name a body point.` })
-        else if (body.status !== 'ACTIVE') issues.push({ column: 'bodyPoint', message: `${body.code} is archived.` })
+        if (!body) issues.push({ column: 'bodyPoint', ...inWords(`No point of measure ${named}.`, `Il punto di misura ${named} non c’è.`) })
+        else if (body.kind !== 'BODY') issues.push({ column: 'bodyPoint', ...inWords(`${body.code} is a garment point: name a body point.`, `${body.code} è un punto del capo: scrivi un punto del corpo.`) })
+        else if (body.status !== 'ACTIVE') issues.push({ column: 'bodyPoint', ...inWords(`${body.code} is archived.`, `${body.code} è archiviato.`) })
       }
       out.push(issues)
     }

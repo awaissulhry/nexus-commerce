@@ -68,7 +68,7 @@ describe('the figures in words and charts', () => {
   it('quantities per unit, never across; a share; nothing is "—"', () => {
     expect(quantitiesText([{ uom: 'M', quantity: '130.0000' }, { uom: 'PCS', quantity: '12.0000' }], (uom) => uom.toLowerCase(), 'en')).toBe('130 m · 12 pcs')
     expect(quantitiesText([], (uom) => uom, 'en')).toBe('—')
-    expect(shareText('41.7', 'it')).toBe('41,7 %')
+    expect(shareText('41.7', 'it')).toBe('41,7\u00a0%')
     expect(shareText(null, 'en')).toBe('—')
   })
 

@@ -75,6 +75,8 @@ export const taskDetailSchema = taskRowSchema.extend({
   history: z.array(historyLineSchema),
   reject: decision,
   withdraw: decision,
+  /** Their own ask, and they are alone: the yes is theirs (MAY), or would be with the company's switch (SWITCH). */
+  alone: z.enum(['MAY', 'SWITCH']).nullable().optional(),
 })
 export type TaskDetail = z.infer<typeof taskDetailSchema>
 

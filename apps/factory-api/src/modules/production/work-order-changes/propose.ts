@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { CHANGE_WORDS, extraOf as extraOfPlanned, planChanges, type ChangeCell, type ChangeRefusal, type ExtraOutcome, type ExtraPieces, type PlannedChange, type WorkCell, type Words } from '@nexus/factory-domain/order-apply/rules'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
@@ -326,7 +326,7 @@ export function raisesOf(before: ReadonlyMap<string, ReadonlyMap<string, number>
  */
 async function outcomeActsOrRefuse(db: Reader, input: Pick<GapInput, 'amendmentId' | 'extraOutcome'>, changes: readonly PlannedChange[]): Promise<void> {
   const need = input.extraOutcome === 'CHARGE' && input.amendmentId === null ? 'NO_INVOICE' : input.extraOutcome === 'SCRAP' && scrapFactOf(changes, await planWorkOrdersOf(db, changes)) === 'OTHER' ? 'OTHER_PIECES' : null
-  if (need) throw new ValidationError(OUTCOME_NEED_WORDS[need].en, [{ path: 'body/extraOutcome', message: OUTCOME_NEED_WORDS[need].en }])
+  if (need) throw new ValidationError(OUTCOME_NEED_WORDS[need].en, [{ path: 'body/extraOutcome', ...inWords(OUTCOME_NEED_WORDS[need].en, OUTCOME_NEED_WORDS[need].it) }], OUTCOME_NEED_WORDS[need].it)
 }
 
 export interface GapInput {

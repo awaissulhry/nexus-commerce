@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { DOCUMENT_LANGUAGES, type DocumentLanguage } from '../../documents/model'
 import { partyMaySee } from '../style-texts/private-label'
 
@@ -121,8 +121,8 @@ export function orderedSections(asked: readonly TechPackSection[] | undefined): 
 export function sectionProblems(asked: readonly TechPackSection[], allowed: ReadonlySet<TechPackSection>, why: Readonly<Partial<Record<TechPackSection, string>>>, at = 'body/sections'): Issue[] {
   const issues: Issue[] = []
   asked.forEach((section, index) => {
-    if (asked.indexOf(section) !== index) issues.push({ path: `${at}/${index}`, message: `${SECTION_WORDS[section]} is asked twice.` })
-    else if (!allowed.has(section)) issues.push({ path: `${at}/${index}`, message: why[section] ?? `You cannot see the ${SECTION_WORDS[section].toLowerCase()} section.` })
+    if (asked.indexOf(section) !== index) issues.push({ path: `${at}/${index}`, ...inWords(`${SECTION_WORDS[section]} is asked twice.`, 'La stessa parte è scelta due volte.') })
+    else if (!allowed.has(section)) issues.push({ path: `${at}/${index}`, message: why[section] ?? said(`You cannot see the ${SECTION_WORDS[section].toLowerCase()} section.`, 'Non puoi vedere questa parte.') })
   })
   return issues
 }
@@ -163,18 +163,18 @@ export const PARTY_ROLES_OF: Readonly<Record<Exclude<TechPackAudience, 'INTERNAL
  * - a private-label style's brand copy is for that brand only, and must name it (B-W2b-227: only that brand may see its pack).
  */
 export function copyPartyProblem(audience: TechPackAudience, style: { readonly code: string; readonly brandPartyId: string | null }, party: CopyParty | null, named: boolean): Issue | null {
-  if (audience === 'INTERNAL') return named ? { path: 'body/partyId', message: 'An internal copy is for nobody outside: leave the party out.' } : null
-  if (named && party === null) return { path: 'body/partyId', message: 'No such party.' }
+  if (audience === 'INTERNAL') return named ? { path: 'body/partyId', ...inWords('An internal copy is for nobody outside: leave the party out.', 'Una copia interna non è per qualcuno di fuori: togli il destinatario.') } : null
+  if (named && party === null) return { path: 'body/partyId', ...inWords('No such party.', 'Questo cliente o fornitore non c’è.') }
   if (party !== null) {
     const roles = PARTY_ROLES_OF[audience]
     if (!party.roles.some((role) => roles.includes(role))) {
-      return { path: 'body/partyId', message: audience === 'BRAND' ? `${party.code} is not a customer or a brand: a brand copy goes to a customer or a brand.` : `${party.code} is not a workshop or a supplier: a subcontractor copy goes to a workshop.` }
+      return { path: 'body/partyId', ...inWords(audience === 'BRAND' ? `${party.code} is not a customer or a brand: a brand copy goes to a customer or a brand.` : `${party.code} is not a workshop or a supplier: a subcontractor copy goes to a workshop.`, audience === 'BRAND' ? `${party.code} non è un cliente né un marchio: la copia per il marchio va a uno di loro.` : `${party.code} non è un terzista né un fornitore: la copia per il terzista va a uno di loro.`) }
     }
-    if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return { path: 'body/partyId', message: `${party.code} is ${party.status === 'BLOCKED' ? 'blocked' : 'archived'}: no copy goes to it.` }
+    if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return { path: 'body/partyId', ...inWords(`${party.code} is ${party.status === 'BLOCKED' ? 'blocked' : 'archived'}: no copy goes to it.`, `${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : 'archiviato'}: non riceve copie.`) }
   }
   if (audience === 'BRAND' && style.brandPartyId !== null) {
-    if (party === null) return { path: 'body/partyId', message: `Style ${style.code} is a brand's private-label style: say the brand the copy is for (only that brand may see its tech pack).` }
-    if (!partyMaySee(style, party.id)) return { path: 'body/partyId', message: `Style ${style.code} is another brand's private-label style: only that brand may see its tech pack.` }
+    if (party === null) return { path: 'body/partyId', ...inWords(`Style ${style.code} is a brand's private-label style: say the brand the copy is for (only that brand may see its tech pack).`, `Il modello ${style.code} è a marchio privato: di’ per quale marchio è la copia (solo quel marchio vede la sua scheda tecnica).`) }
+    if (!partyMaySee(style, party.id)) return { path: 'body/partyId', ...inWords(`Style ${style.code} is another brand's private-label style: only that brand may see its tech pack.`, `Il modello ${style.code} è di un altro marchio: solo quel marchio vede la sua scheda tecnica.`) }
   }
   return null
 }

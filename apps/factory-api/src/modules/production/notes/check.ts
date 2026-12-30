@@ -1,5 +1,5 @@
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { NOTE_WORDS, uniqueRecords, type NoteRecordType } from '@nexus/factory-domain/production-brand/notes'
@@ -170,9 +170,9 @@ export async function planNotes(db: Reader, context: OfficeContext, draft: NoteD
   const bodyText = cleanBody(draft.body)
   const mentions = uniqueIds(draft.mentions)
   const problems: Issue[] = noteProblems({ bodyText, mentions, attachments: [] })
-  if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The note is not valid.', problems, 'La nota non è valida.')
   const people = mentions.length === 0 ? [] : await db.user.findMany({ where: { id: { in: mentions }, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
-  const persons = mentions.flatMap((userId, index) => (people.some((person) => person.id === userId) ? [] : [{ path: `body/mentions/${index}`, message: NOTE_WORDS.NOT_A_PERSON.en }]))
+  const persons = mentions.flatMap((userId, index) => (people.some((person) => person.id === userId) ? [] : [{ path: `body/mentions/${index}`, ...inWords(NOTE_WORDS.NOT_A_PERSON.en, NOTE_WORDS.NOT_A_PERSON.it) }]))
   if (persons.length > 0) throw new ValidationError(persons[0]!.message, persons)
   const records = uniqueRecords(draft.records)
   const { seen: found, unknown } = await seenRecordsOf(db, context, actor, records)

@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -62,7 +62,7 @@ export function senderOf(request: FastifyRequest, party: { readonly companyId: s
   const context = request.factoryContext
   if (!context || context.audience !== 'office') throw new ForbiddenError()
   const companyId = party.companyId ?? context.companyId
-  if (!companyId) throw new ValidationError('Choose the company first.', [{ path: 'headers/x-factory-company', message: 'The company that asks.' }])
+  if (!companyId) throw new ValidationError('Choose the company first.', [{ path: 'headers/x-factory-company', ...inWords('The company that asks.', 'La società che chiede.') }], 'Prima scegli la società.')
   return { context, companyId }
 }
 
@@ -83,16 +83,16 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
         return { party, contact }
       })
     : null
-  if (!facts) throw new NotFoundError('Supplier not found.')
+  if (!facts) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   // fix-pr-8 (the brand wall): a party the person is not given is not found — before the company is asked for.
-  if (request.factoryContext && !can(actorOf(request.factoryContext), QUESTIONNAIRE_SEND, { partyId })) throw new NotFoundError('Supplier not found.')
+  if (request.factoryContext && !can(actorOf(request.factoryContext), QUESTIONNAIRE_SEND, { partyId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   const { context, companyId } = senderOf(request, facts.party)
-  if (!can(actorOf(context), QUESTIONNAIRE_SEND, { companyId, partyId })) throw new NotFoundError('Supplier not found.')
-  if (facts.party.status === 'ARCHIVED') throw new InvalidStateError('This supplier is archived: reactivate it first.')
-  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this supplier with an e-mail.', [{ path: 'body/contactId', message: 'Not a contact of this supplier with an e-mail.' }])
+  if (!can(actorOf(context), QUESTIONNAIRE_SEND, { companyId, partyId })) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
+  if (facts.party.status === 'ARCHIVED') throw new InvalidStateError('This supplier is archived: reactivate it first.', 'Questo fornitore è archiviato: prima riattivalo.')
+  if (body.contactId && !facts.contact?.email) throw new ValidationError('Not a contact of this supplier with an e-mail.', [{ path: 'body/contactId', ...inWords('Not a contact of this supplier with an e-mail.', 'Questo non è un contatto di questo fornitore con una e-mail.') }])
   const typed = body.email === undefined || body.email === '' ? null : emailOrThrow(body.email, 'body/email')
   const to = facts.contact?.email?.trim().toLowerCase() ?? typed
-  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', message: 'An address to send the link to.' }])
+  if (body.send && !to) throw new ValidationError('Give the address the link goes to, or take the link to pass it on yourself.', [{ path: 'body/email', ...inWords('An address to send the link to.', 'Un indirizzo a cui mandare il link.') }], 'Scrivi a quale indirizzo va il link, o prendi il link e dallo tu.')
   const locale = body.language ?? localeOf(facts.contact?.language ?? facts.party.language)
   const note = body.note?.trim() || null
   const { company, user, version } = await request.withClient(async (client) => ({
@@ -100,7 +100,7 @@ export async function sendQuestionnaireLink(request: FastifyRequest, partyId: st
     user: await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true, email: true } }),
     version: await currentVersion(client, companyId),
   }))
-  if (!version) throw new InvalidStateError('The company has no published questionnaire yet: publish one first.')
+  if (!version) throw new InvalidStateError('The company has no published questionnaire yet: publish one first.', 'La società non ha ancora un questionario pubblicato: prima pubblicane uno.')
   const companyName = company?.tradeName ?? company?.legalName ?? ''
   const sender = user ? { name: user.displayName, email: user.email } : null
   const linkId = newId()

@@ -16,7 +16,8 @@
     "title": "Only people who may see prices open this page.",
     "body": {
       "office": "A price fills itself from the prices agreed for the year. You can type another price for one line; the sheet marks it “by hand”.",
-      "portal": "A factory price comes from the prices you agreed for the year. You type your own prices; the factory prices are read only."
+      "portal": "A factory price comes from the prices you agreed for the year. You type your own prices; the factory prices are read only.",
+      "reads": "A factory price comes from the prices you agreed for the year. Here you only read."
     },
     "agreed": "Agreed prices {year}"
   },
@@ -244,7 +245,8 @@
     "offlineAt": "Offline · last change {time}",
     "lock": {
       "office": "A draft can be deleted. After Confirm the customer’s changes wait for your yes.",
-      "portal": "A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory."
+      "portal": "A draft can be deleted. A sent order cannot: after Confirm a change is an ask to the factory.",
+      "reads": "You read the prices here. A colleague who may order types your own price and asks the factory."
     }
   },
   "keys": {

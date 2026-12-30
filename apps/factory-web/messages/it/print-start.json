@@ -4,8 +4,8 @@
     "save": "Salva",
     "notForYou": "Lo può dire solo chi stampa questo ordine o il designer che ci lavora.",
     "none": "In questo ordine non c’è nessuna pagina da scegliere.",
-    "filled": "Già scelto dove c’è una pagina sola. Guardate, poi salvate.",
-    "pick": "Premete la pagina di ogni prodotto. Da allora si stampa con il prodotto.",
+    "filled": "Già scelto dove c’è una pagina sola. Guarda, poi salva.",
+    "pick": "Premi la pagina di ogni prodotto. Da allora si stampa con il prodotto.",
     "own": "{name}: ha già un suo disegno.",
     "page": "Pagina {number}",
     "noPage": "Nessuna pagina",
@@ -14,7 +14,7 @@
     "without_one": "{names} non ha una pagina: parte senza averla sulla carta.",
     "without_other": "{count} prodotti non hanno una pagina: {names}. Partono senza averla sulla carta.",
     "open": "Scegli le pagine…",
-    "chosen": "{chosen} di {of} scelti: premete una pagina per ogni prodotto, o “Nessuna pagina”.",
+    "chosen": "{chosen} di {of} scelti: premi una pagina per ogni prodotto, o “Nessuna pagina”.",
     "says": "La pagina dice “{name}”",
     "also": "Anche per: {names}",
     "keep": "Tenere questa pagina",
@@ -35,7 +35,7 @@
     "keepOwn": "Ce l’ha adesso: il suo file, di prima dell’ultimo cambiamento.",
     "keepDesign": "Tenere questo disegno",
     "shutWhy": "Da qui non si stampa neanche tutto: chiede una password, è protetto contro la stampa o è danneggiato. Chiedetene uno senza protezione e mettetelo di nuovo.",
-    "which": "Ha un disegno suo. Premete la pagina che si stampa.",
+    "which": "Ha un disegno suo. Premi la pagina che si stampa.",
     "ownWhich": "{name}: nessuno ha detto quale pagina del suo disegno si stampa, e adesso qui non se ne può scegliere nessuna.",
     "nothing": "{name}: qui non c’è una pagina da scegliere.",
     "lockedOwn": "Chiedetene uno senza protezione, e mettetelo di nuovo sul prodotto.",
@@ -43,7 +43,7 @@
     "older": "Più vecchio: il loro sì è del {when}",
     "olderOwn": "Di prima del loro ultimo sì",
     "olderSay": "Un disegno più nuovo ha il sì del cliente. Per {names} va bene la pagina più vecchia.",
-    "olderHeld": "Spuntate che la pagina più vecchia va bene, o scegliete quella nuova."
+    "olderHeld": "Spunta che la pagina più vecchia va bene, o scegli quella nuova."
   },
   "start": {
     "title": "Stampa e avvia il lavoro",
@@ -262,10 +262,10 @@
       "without": "Senza pagina: {names}.",
       "open": "Apri il file",
       "shut": {
-        "PASSWORD": "Non è stato stampato niente: {name} chiede una password. Salvatelo senza password e mettetelo di nuovo. Oppure apritelo, stampatelo da lì e spuntate “Inizia lo stesso”.",
-        "NO_PRINT": "Non è stato stampato niente: {name} è protetto contro la stampa. Chiedetene uno senza protezione e mettetelo. Oppure stampatelo in un altro modo e spuntate “Inizia lo stesso”.",
-        "DAMAGED": "Non è stato stampato niente: {name} non si apre. Chiedete un file nuovo.",
-        "UNREAD": "Non è stato stampato niente: questa pagina non è riuscita ad aprire {name}. Ricaricate la pagina, poi premete di nuovo."
+        "PASSWORD": "Non è stato stampato niente: {name} chiede una password. Salvalo senza password e mettilo di nuovo. Oppure aprilo, stampalo da lì e spunta “Inizia lo stesso”.",
+        "NO_PRINT": "Non è stato stampato niente: {name} è protetto contro la stampa. Chiedine uno senza protezione e mettilo. Oppure stampalo in un altro modo e spunta “Inizia lo stesso”.",
+        "DAMAGED": "Non è stato stampato niente: {name} non si apre. Chiedi un file nuovo.",
+        "UNREAD": "Non è stato stampato niente: questa pagina non è riuscita ad aprire {name}. Ricarica la pagina, poi premi di nuovo."
       }
     },
     "goodToKnow": "Buono a sapersi",
@@ -460,5 +460,5 @@
     "CONE": "coni",
     "BOX": "scatole"
   },
-  "refused": "Non è andato a buon fine. La finestra è stata riletta: guardate, poi premete di nuovo."
+  "refused": "Non è andato a buon fine. La finestra è stata riletta: guarda, poi premi di nuovo."
 }

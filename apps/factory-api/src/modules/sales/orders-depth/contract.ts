@@ -77,6 +77,8 @@ const confirmationState = output({
   number: z.string(),
   status: z.string(),
   orderVersion: z.number().int(),
+  /** The company's letterhead is not complete: no confirmation can be made (Admin, Companies). */
+  letterheadMissing: z.boolean(),
   sentAt: instant().nullable(),
   sentVersion: z.number().int().nullable(),
   /** The newest version still shows the order as it is (null: none yet, or the order may not have one). */

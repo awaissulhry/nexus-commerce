@@ -437,20 +437,20 @@ describe('the customer’s DDT is dated on or before the arrival’s day in Rome
   it('at 00:30 in Rome (23:30 UTC) takes a DDT of that Rome day, on arrival and in the header; the next day is refused', async () => {
     const repair = await awaiting('Collar seam open.')
     pin(AFTER_MIDNIGHT_IN_ROME)
-    expect((await refused('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-1', inboundDdtDate: '2026-11-14' }, 400)).issues).toEqual(DATED_AFTER)
+    expect((await refused('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-1', inboundDdtDate: '2026-11-14' }, 400)).issues).toMatchObject(DATED_AFTER)
     const received = await ok('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-1', inboundDdtDate: '2026-11-13' })
     expect(received.repair).toMatchObject({ stage: 'RECEIVED', receivedAt: '2026-11-12T23:30:00.000Z', inboundDdt: { number: 'P1-DDT-F34-1', date: '2026-11-13' } })
     // The header checks against the stored arrival, whatever the clock says when it is changed.
     vi.useRealTimers()
     const edited = await ok('sales', 'PATCH', `/sales/repairs/${repair.id}`, { version: received.repair.version, inboundDdtNumber: 'P1-DDT-F34-2', inboundDdtDate: '2026-11-13' })
     expect(edited.repair.inboundDdt).toEqual({ number: 'P1-DDT-F34-2', date: '2026-11-13' })
-    expect((await refused('sales', 'PATCH', `/sales/repairs/${repair.id}`, { version: edited.repair.version, inboundDdtDate: '2026-11-14' }, 400)).issues).toEqual(DATED_AFTER)
+    expect((await refused('sales', 'PATCH', `/sales/repairs/${repair.id}`, { version: edited.repair.version, inboundDdtDate: '2026-11-14' }, 400)).issues).toMatchObject(DATED_AFTER)
   })
 
   it('at 12:00 in Rome takes a DDT of the same day and refuses the next one', async () => {
     const repair = await awaiting('Zip pull broken.')
     pin(NOON_IN_ROME)
-    expect((await refused('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-3', inboundDdtDate: '2026-11-14' }, 400)).issues).toEqual(DATED_AFTER)
+    expect((await refused('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-3', inboundDdtDate: '2026-11-14' }, 400)).issues).toMatchObject(DATED_AFTER)
     const received = await ok('warehouse', 'POST', `/sales/repairs/${repair.id}/receive`, { version: repair.version, inboundDdtNumber: 'P1-DDT-F34-3', inboundDdtDate: '2026-11-13' })
     expect(received.repair).toMatchObject({ stage: 'RECEIVED', receivedAt: '2026-11-13T11:00:00.000Z', inboundDdt: { number: 'P1-DDT-F34-3', date: '2026-11-13' } })
   })

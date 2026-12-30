@@ -15,7 +15,7 @@ export async function labelPdf(caller: CommandCaller, input: { label: LabelInput
   const context = contextOf(caller)
   if (context.audience === 'platform') throw new ForbiddenError()
   const problems = stockProblems({ widthMm: input.widthMm, heightMm: input.heightMm, dpi: 203 }, 'body')
-  if (problems.length > 0) throw new ValidationError('The label stock is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The label stock is not valid.', problems, 'Il formato dell’etichetta non è valido.')
   const label = composeLabel(input.label, { tenantTag: tenantTag(context.tenantId) })
   return { pdf: await renderLabelPdf(label, { widthMm: input.widthMm, heightMm: input.heightMm }, input.copies), fileName: `${label.scanId}.pdf` }
 }

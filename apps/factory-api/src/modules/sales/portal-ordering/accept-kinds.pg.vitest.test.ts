@@ -24,6 +24,7 @@ import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, t
 import { processFiles } from '../../../platform/files/service'
 import { madeForOf } from '../../shipping/packages/made-for'
 import { carryArtwork } from './accept-artwork'
+import { lookAtConfirm } from '../confirm/look'
 import { acceptRequest, confirmRequest, officeRequestView } from './office'
 import { madeUpPng } from '../../../testing/pictures'
 import { officeRestrictRequest } from './restrict' // owr-s2-fl4: full list row 10
@@ -291,9 +292,10 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     ])
     const sizes = await admin<{ size: string; quantity: number }>('SELECT size, quantity FROM "QuoteLineSize" WHERE "lineId" = $1 ORDER BY size', [quoteLines[3]!.id])
     expect(sizes).toEqual([{ size: '50', quantity: 1 }, { size: '52', quantity: 2 }])
-    // A mapped line names where it came from: the request, the line, the customer's words, how many people — never their names.
-    expect(quoteLines[1]!.note).toContain(`Request ${request.number}, line 2 (described): Made-up team jackets with our logo on the back`)
-    expect(quoteLines[3]!.note).toContain('People: 3 on the request (their names stay there)')
+    // The offer is the customer's paper: their own words, how many people (never their names), and nothing of our request's number.
+    expect(quoteLines[1]!.note).toContain('Made-up team jackets with our logo on the back')
+    expect(quoteLines[3]!.note).toMatch(/Per 3 persone|For 3 people/)
+    expect(JSON.stringify(quoteLines)).not.toContain(request.number)
     expect(JSON.stringify(quoteLines)).not.toMatch(/Rider (Uno|Due|Tre)/)
     // The accept's audit keeps the map (ids and places only).
     const [audit] = await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND action = 'portalOrdering.accept'`, [request.id])
@@ -321,6 +323,13 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
     const again = await carryArtwork(() => processFiles(), office(), { id: request.id, companyId: companyA, partyId: partyA, number: request.number }, G.quoted)
     expect(again).toEqual({ carried: [], notCarried: [] })
     expect((await admin('SELECT id FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[])', [[request.logos.draft, request.logos.line]])).length).toBe(3)
+    // The same Confirm pressed again while the first one still copies: both looked before either had written.
+    await admin(`BEGIN; SET LOCAL session_replication_role = replica; UPDATE "StoredFile" SET status = 'DELETED' WHERE "sourceFileId" IN ('${request.logos.draft}', '${request.logos.line}'); COMMIT`)
+    const carry = () => carryArtwork(() => processFiles(), office(), { id: request.id, companyId: companyA, partyId: partyA, number: request.number }, G.quoted)
+    const both = await Promise.all([carry(), carry(), carry()])
+    expect(both.map((one) => one.carried.length).sort()).toEqual([0, 0, 3])
+    const live = await admin<{ target: string }>(`SELECT "sourceFileId" || ' ' || "recordId" AS target FROM "StoredFile" WHERE "sourceFileId" = ANY($1::uuid[]) AND status <> 'DELETED'`, [[request.logos.draft, request.logos.line]])
+    expect([live.length, new Set(live.map((row) => row.target)).size]).toEqual([3, 3])
   })
 
   it('accepted as an ORDER by a Sales worker through the app, without a price key: lines by the map, the pieces said, no price in the answer (M-CP-1)', async () => {
@@ -348,7 +357,8 @@ describe('B-CP-077: accept a described or made-to-measure request by its line ma
       { requestLineId: request.catalogue, requestSeq: 1, into: [{ lineId: orderLines[0]!.id, seq: 10 }] },
       { requestLineId: request.described, requestSeq: 2, into: [{ lineId: orderLines[1]!.id, seq: 20 }] },
     ])
-    expect(orderLines[1]!.note).toContain(`Request ${request.number}, line 2 (described)`)
+    // The floor reads it: the customer's own words, not our number of the request.
+    expect(orderLines[1]!.note).toMatch(/^Made-up team jackets/)
     // The logos: the line's onto the order line made from it, the draft's onto the order — s2-lines-tabs: the SAME files, no copy.
     const logos = await admin<{ id: string; recordType: string; recordId: string; category: string }>(`SELECT id, "recordType", "recordId", category::text AS category FROM "StoredFile" WHERE id = ANY($1::uuid[]) ORDER BY "recordType"`, [[request.logos.draft, request.logos.line]])
     expect(logos).toEqual([
@@ -396,16 +406,16 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     // The order says the name the customer gave it, beside the request's number.
     expect((await getOrder(office(), confirmed.made.salesOrderId!)).order.chain.portalOrder).toMatchObject({ id, number, subject: 'Made-up team jackets' })
     // The customer's note: labelled as theirs in the order's internal note (the office-only note), on no order line.
-    const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(order request ${number})%`])
-    expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Customer's note (order request ${number}): ${note}` }])
+    const orders = await admin<{ id: string; internalNote: string | null }>(`SELECT id, "internalNote" FROM "SalesOrder" WHERE "internalNote" LIKE $1`, [`%(richiesta d'ordine ${number})%`])
+    expect(orders).toEqual([{ id: confirmed.made.salesOrderId, internalNote: `Nota del cliente (richiesta d'ordine ${number}): ${note}` }])
     const orderLines = await admin<{ colourway: string; pieces: number; note: string | null }>(
       `SELECT c.code AS colourway, l.quantity::int AS pieces, l.note FROM "SalesOrderLine" l JOIN "Colourway" c ON c.id = l."colourwayId" WHERE l."orderId" = $1 ORDER BY l.seq`,
       [confirmed.made.salesOrderId],
     )
     expect(orderLines.map((line) => [line.colourway, line.pieces])).toEqual([['BLK', 4]])
     // The row's open choice travels to the order line's note as words (the real option is picked later on the order).
-    expect(orderLines[0]!.note).toContain(`Request ${number}, line 1 (described): Made-up team jackets in leather`)
-    expect(orderLines[0]!.note).toContain('Leather: Cowhide or Kangaroo — not decided yet')
+    expect(orderLines[0]!.note).toMatch(/^Made-up team jackets in leather/)
+    expect(orderLines[0]!.note).toContain('Leather: Cowhide o Kangaroo — non ancora deciso')
     expect(JSON.stringify(orderLines)).not.toContain(note)
     // The send's own audit row (by the office) and its event, beside the accept's.
     const sentAudit = await admin<{ action: string; actorId: string; after: Json }>(`SELECT action, "actorId", after FROM "AuditLog" WHERE "recordType" = 'PortalOrderRequest' AND "recordId" = $1 AND after->>'status' = 'SENT'`, [id])
@@ -472,12 +482,35 @@ describe('od-ts: the office confirms a customer’s draft — send and accept in
     expect(await admin(`SELECT "promiseDate"::text AS day FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ day: promised }])
     expect(confirmed.request).toMatchObject({ status: 'ACCEPTED', quote: { id: confirmed.made.quoteId }, salesOrder: null })
     const [quote] = await admin<{ internalNote: string | null }>('SELECT "internalNote" FROM "Quote" WHERE id = $1', [confirmed.made.quoteId])
-    expect(quote).toEqual({ internalNote: `Customer's note (order request ${number}): ${note} · Wanted by ${wanted}` })
+    expect(quote).toEqual({ internalNote: `Nota del cliente (richiesta d'ordine ${number}): ${note} · Lo vuole entro il ${wanted.split('-').reverse().join('/')}` })
     const quoteLines = await admin<{ colourway: string; pieces: number }>(
       `SELECT c.code AS colourway, l.quantity::int AS pieces FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "Colourway" c ON c.id = l."colourwayId" WHERE v."quoteId" = $1 ORDER BY l.seq`,
       [confirmed.made.quoteId],
     )
     expect(quoteLines).toEqual([{ colourway: 'BLK', pieces: 2 }])
+  })
+
+  it('a customer without an address: the offer is made all the same, and asks for it on its own page before it is sent', async () => {
+    const party = seedUuid(NS, 'party:P1')
+    const before = await admin<{ id: string }>(`SELECT id FROM "PartyAddress" WHERE "partyId" = $1 AND "isDefaultShipTo"`, [party])
+    await admin(`UPDATE "PartyAddress" SET "isDefaultShipTo" = false WHERE "partyId" = $1`, [party])
+    try {
+      const made = await ok('aBuyer', 'POST', '/portal/order-requests', { subject: 'Made-up: an offer first' }, 201)
+      expect(made.request.shipToAddressId).toBeNull()
+      const row = await ok('aBuyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: {} })
+      const map = [{ lineId: row.request.customLines[0].id, into: [{ styleId: G.style, colourwayId: G.black, sizes: grid([['50', 2]]) }] }]
+      await admin(`UPDATE "PortalOrderRequestLine" SET "handUnitPrice" = 450 WHERE id = $1`, [map[0]!.lineId])
+      const look = await lookAtConfirm(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
+      expect(look).toMatchObject({ held: null, heldIt: null })
+      const confirmed = await confirmRequest(office(), made.request.id, { version: row.request.version, as: 'QUOTE', map })
+      expect(confirmed.made).toMatchObject({ as: 'QUOTE', quoteId: expect.any(String) })
+      expect(await admin(`SELECT "shipToAddressId" FROM "QuoteVersion" WHERE "quoteId" = $1`, [confirmed.made.quoteId])).toEqual([{ shipToAddressId: null }])
+      // The price typed on the draft is the price of the offer's line.
+      const priceOf = async (quoteId: string) => (await admin<{ price: string }>(`SELECT l."unitPrice"::text AS price FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" WHERE v."quoteId" = $1`, [quoteId])).map((line) => Number(line.price))
+      expect(await priceOf(confirmed.made.quoteId!)).toEqual([450])
+    } finally {
+      for (const address of before) await admin(`UPDATE "PartyAddress" SET "isDefaultShipTo" = true WHERE id = $1`, [address.id])
+    }
   })
 
   it('Confirm with no row is held in words (409); a decided request is refused (409)', async () => {

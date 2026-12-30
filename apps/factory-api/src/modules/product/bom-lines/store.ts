@@ -1,13 +1,14 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { AlternateView, BomDepthView } from '@nexus/factory-domain/product/bom-lines/contracts'
 import { alternateUse, certificateCheckRequired, kitPlan, type AlternateLine, type AlternateMaterial, type AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import type { MaterialApproval } from '@nexus/factory-domain/product/bom-structure/rules'
 import { decimalText, type Uom } from '@nexus/factory-domain/product/units/units'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
+import { ownDay } from '../../../core/today'
 import { findRevision, STYLE_COLUMNS, type BomStyleRow, type LockedDraft, type RevisionRow } from '../bom/store'
 import { readSteps, type StepRecord } from '../routing/read'
 
@@ -57,7 +58,7 @@ export async function readDepthLines(db: Reader, revisionId: string): Promise<De
 /** A line of this revision (another revision's, or none, is not found). */
 export async function lineFor(db: Reader, revisionId: string, lineId: string): Promise<DepthLine> {
   const row = isUuid(lineId) ? await db.bomLine.findFirst({ where: { id: lineId, revisionId }, select: DEPTH_LINE_COLUMNS }) : null
-  if (!row) throw new NotFoundError('BOM line not found.')
+  if (!row) throw new NotFoundError('BOM line not found.', 'La riga di distinta non si trova.')
   return lineOf(row)
 }
 
@@ -199,7 +200,7 @@ export async function loadDepth(db: Reader, style: BomStyleRow, revision: Revisi
   const steps = await readSteps(db, revision.id)
   const facts = await db.styleRevision.findUniqueOrThrow({ where: { id: revision.id }, select: { outputQuantity: true, outputUom: true } })
   const ppe = (await db.style.findUniqueOrThrow({ where: { id: style.id }, select: { ppeCategory: true } })).ppeCategory !== 'NOT_PPE'
-  const today = businessDate(serverClock.now())
+  const today = await ownDay(db, style.companyId, serverClock.now())
   const certificates = new Map<string, { id: string; number: string; standard: string; validTo: string } | null>()
   for (const itemId of [...new Set(alternates.map((alternate) => alternate.itemId))].sort()) {
     if (items.get(itemId)?.isPpeComponent) certificates.set(itemId, await coveringCertificate(db, itemId, style.companyId, today))
@@ -331,8 +332,8 @@ export function recordChange(tools: CommandTools, draft: LockedDraft, lineIds: r
   })
 }
 
-export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
+export const invalid = (issues: readonly Issue[], what = 'BOM line'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
 
 /**
  * A database refusal never reaches a person as a 500: B-W2b-211's guards ("product: …", check_violation; a frozen part,
@@ -347,9 +348,9 @@ export async function guarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === '23001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the BOM again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the BOM again.`, 'Nel frattempo la riga è cambiata: rileggi la distinta.')
     }
-    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Another change to this line was saved at the same time: load the BOM again.')
+    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Another change to this line was saved at the same time: load the BOM again.', 'Un’altra modifica a questa riga è stata salvata nello stesso momento: rileggi la distinta.')
     throw error
   }
 }

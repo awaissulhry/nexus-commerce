@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_RECEIVE, INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -40,6 +40,11 @@ const NOTICE_HELD = {
   RECEIVED: 'This delivery was received already.',
   CANCELLED: 'The supplier cancelled this delivery.',
 } as const
+const NOTICE_HELD_IT: Readonly<Record<keyof typeof NOTICE_HELD, string>> = {
+  DRAFT: 'il fornitore non lo ha ancora inviato.',
+  RECEIVED: 'questa consegna è già stata ricevuta.',
+  CANCELLED: 'il fornitore ha annullato questa consegna.',
+}
 
 /** GET /inventory/receiving/inbound */
 export async function inbound(caller: CommandCaller, query: InboundQuery, now: Date) {
@@ -116,9 +121,9 @@ export async function setDockNote(caller: CommandCaller, noticeId: string, body:
   const actor = actorOf(context)
   const notice = isUuid(noticeId) ? await caller.withClient((client) => readNotice(client, noticeId)) : null
   if (!notice || notice.status === 'DRAFT' || !(can(actor, INVENTORY_STOCK_VIEW, siteOf(notice)) || can(actor, INVENTORY_RECEIVE, siteOf(notice)))) throw new NotFoundError('Ship notice not found.')
-  if (!can(actor, INVENTORY_RECEIVE, siteOf(notice))) throw new ForbiddenError('The dock note is written by who receives goods at this site.')
+  if (!can(actor, INVENTORY_RECEIVE, siteOf(notice))) throw new ForbiddenError('The dock note is written by who receives goods at this site.', 'La nota di arrivo la scrive chi riceve la merce in questo stabilimento.')
   const note = blankText(body.dockNote)
-  if (note && note.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/dockNote', message: 'Too long.' }])
+  if (note && note.length > SHIP_NOTICE_LIMITS.note) throw new ValidationError(`At most ${SHIP_NOTICE_LIMITS.note} characters.`, [{ path: 'body/dockNote', ...inWords('Too long.', 'Troppo lungo.') }], `Al massimo ${SHIP_NOTICE_LIMITS.note} caratteri.`)
   const { result } = await command(caller, { name: 'inventory.shipNoticeDockNote', idempotencyKey, input: { noticeId, ...body }, record: { type: 'ShipNotice', id: notice.id, expectedVersion: body.version } }, async (tools) => {
     const before = await tools.tx.shipNotice.findUnique({ where: { id: notice.id }, select: { internalNote: true, version: true, number: true, status: true } })
     await tools.tx.shipNotice.update({ where: { id: notice.id }, data: { internalNote: note }, select: { id: true } })
@@ -133,11 +138,11 @@ export async function setDockNote(caller: CommandCaller, noticeId: string, body:
 
 /** The notice a receipt names, checked inside the receipt's command: SENT, of the receipt's own order (office and system only). */
 export async function noticeForReceipt(tools: Pick<CommandTools, 'tx' | 'context'>, noticeId: string, order: { readonly id: string; readonly number: string }): Promise<{ readonly id: string }> {
-  if (tools.context.audience === 'floor') throw new ForbiddenError('A goods-in tablet does not receive from a ship notice yet: receive the order’s lines.')
+  if (tools.context.audience === 'floor') throw new ForbiddenError('A goods-in tablet does not receive from a ship notice yet: receive the order’s lines.', 'Il tablet degli arrivi non riceve ancora da un avviso di spedizione: ricevi le righe dell’ordine.')
   const notice = isUuid(noticeId) ? await tools.tx.shipNotice.findUnique({ where: { id: noticeId }, select: { id: true, status: true, number: true, purchaseOrderId: true } }) : null
   if (!notice || notice.status === 'DRAFT') throw new NotFoundError('Ship notice not found.')
-  if (notice.purchaseOrderId !== order.id) throw new ValidationError(`Ship notice ${notice.number} announces goods of another order, not ${order.number}.`, [{ path: 'body/shipNoticeId', message: 'Another order’s notice.' }])
-  if (notice.status !== 'SENT') throw new InvalidStateError(`Ship notice ${notice.number}: ${NOTICE_HELD[notice.status]}`)
+  if (notice.purchaseOrderId !== order.id) throw new ValidationError(`Ship notice ${notice.number} announces goods of another order, not ${order.number}.`, [{ path: 'body/shipNoticeId', ...inWords('Another order’s notice.', 'È l’avviso di un altro ordine.') }], `L’avviso di spedizione ${notice.number} annuncia la merce di un altro ordine, non di ${order.number}.`)
+  if (notice.status !== 'SENT') throw new InvalidStateError(`Ship notice ${notice.number}: ${NOTICE_HELD[notice.status]}`, `Avviso di spedizione ${notice.number}: ${NOTICE_HELD_IT[notice.status]}`)
   return { id: notice.id }
 }
 

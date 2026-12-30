@@ -14,7 +14,7 @@ import {
   REQUEST_STATUSES,
 } from '@nexus/factory-domain/compliance/recall/rules'
 import { HOLD_STATUSES, HOLD_SUBJECT_TYPES } from '@nexus/factory-domain/quality/holds/rules'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 
 /**
  * Recall, withdrawal and authority's contracts (B-W2b-260; PRD-387, PRD-388, PRD-390; RG1:01, RG1:02). Instants are UTC ISO
@@ -215,7 +215,7 @@ export const recallDetail = recallRow.extend({
   trace: output({
     counts: output({ workOrders: z.number().int(), concerned: z.number().int(), released: z.number().int(), packed: z.number().int(), shipped: z.number().int(), returned: z.number().int(), customers: z.number().int() }),
     customers: z.array(output({ partyId: id(), code: z.string(), name: z.string(), garments: z.number().int(), shipmentNumbers: z.array(z.string()) })),
-    problems: z.array(output({ path: z.string(), code: z.string(), message: z.string() })),
+    problems: z.array(output({ path: z.string(), code: z.string(), message: z.string(), words: bothWords().optional() })),
   }),
   /** The holds placed for it (quality/holds, sourceType RecallAction). */
   holds: z.array(output({ id: id(), number: z.string().nullable(), status: z.enum(HOLD_STATUSES), subjectType: z.enum(HOLD_SUBJECT_TYPES), subjects: z.number().int(), siteId: id() })),

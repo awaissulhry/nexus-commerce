@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { cleanNote } from '../../parties/rules'
 import { ITEM_KINDS, type ItemKind } from '../../product/materials/rules'
@@ -46,12 +46,12 @@ const once = <T>(list: readonly T[]): boolean => new Set(list).size === list.len
 /** The scope as it is written (enum order, each once), or its problems; a workshop scope needs the SUBCONTRACTOR role, a material one SUPPLIER. */
 export function planScope(scope: Scope, roles: readonly string[]): { readonly ok: true; readonly scope: Scope } | { readonly ok: false; readonly issues: Issue[] } {
   const issues: Issue[] = []
-  if (scope.workCentreKinds.some((kind) => !(WORK_CENTRE_KINDS as readonly string[]).includes(kind)) || !once(scope.workCentreKinds)) issues.push({ path: 'body/workCentreKinds', message: 'Kinds of work, each once.' })
-  if (scope.materialKinds.some((kind) => !(ITEM_KINDS as readonly string[]).includes(kind)) || !once(scope.materialKinds)) issues.push({ path: 'body/materialKinds', message: 'Kinds of material, each once.' })
-  if (scope.operationIds.some((id) => !UUID.test(id)) || !once(scope.operationIds) || scope.operationIds.length > QUALIFICATION_LIMITS.operations) issues.push({ path: 'body/operationIds', message: `Operations of the library, each once, at most ${QUALIFICATION_LIMITS.operations}.` })
-  if (scope.workCentreKinds.length + scope.operationIds.length + scope.materialKinds.length === 0) issues.push({ path: 'body/workCentreKinds', message: 'Say what it is qualified for: kinds of work, operations or kinds of material.' })
-  if ((scope.workCentreKinds.length > 0 || scope.operationIds.length > 0) && !roles.includes('SUBCONTRACTOR')) issues.push({ path: 'body/workCentreKinds', message: 'Work and operations qualify a workshop: the party needs the subcontractor role.' })
-  if (scope.materialKinds.length > 0 && !roles.includes('SUPPLIER')) issues.push({ path: 'body/materialKinds', message: 'Kinds of material qualify a supplier: the party needs the supplier role.' })
+  if (scope.workCentreKinds.some((kind) => !(WORK_CENTRE_KINDS as readonly string[]).includes(kind)) || !once(scope.workCentreKinds)) issues.push({ path: 'body/workCentreKinds', ...inWords('Kinds of work, each once.', 'Tipi di lavoro, ognuno una volta.') })
+  if (scope.materialKinds.some((kind) => !(ITEM_KINDS as readonly string[]).includes(kind)) || !once(scope.materialKinds)) issues.push({ path: 'body/materialKinds', ...inWords('Kinds of material, each once.', 'Tipi di materiale, ognuno una volta.') })
+  if (scope.operationIds.some((id) => !UUID.test(id)) || !once(scope.operationIds) || scope.operationIds.length > QUALIFICATION_LIMITS.operations) issues.push({ path: 'body/operationIds', ...inWords(`Operations of the library, each once, at most ${QUALIFICATION_LIMITS.operations}.`, `Operazioni della libreria, ognuna una volta, al massimo ${QUALIFICATION_LIMITS.operations}.`) })
+  if (scope.workCentreKinds.length + scope.operationIds.length + scope.materialKinds.length === 0) issues.push({ path: 'body/workCentreKinds', ...inWords('Say what it is qualified for: kinds of work, operations or kinds of material.', 'Di’ per che cosa è qualificato: tipi di lavoro, operazioni o tipi di materiale.') })
+  if ((scope.workCentreKinds.length > 0 || scope.operationIds.length > 0) && !roles.includes('SUBCONTRACTOR')) issues.push({ path: 'body/workCentreKinds', ...inWords('Work and operations qualify a workshop: the party needs the subcontractor role.', 'Lavoro e operazioni qualificano un terzista: prima dagli quel ruolo.') })
+  if (scope.materialKinds.length > 0 && !roles.includes('SUPPLIER')) issues.push({ path: 'body/materialKinds', ...inWords('Kinds of material qualify a supplier: the party needs the supplier role.', 'I tipi di materiale qualificano un fornitore: prima dagli il ruolo di fornitore.') })
   if (issues.length > 0) return { ok: false, issues }
   return {
     ok: true,
@@ -65,15 +65,15 @@ export function planScope(scope: Scope, roles: readonly string[]): { readonly ok
 
 /** The evidence as written (each once, at most 50), or its problem. */
 export function evidenceProblem(evidence: readonly Evidence[]): Issue | null {
-  if (evidence.length > QUALIFICATION_LIMITS.evidence) return { path: 'body/evidence', message: `At most ${QUALIFICATION_LIMITS.evidence} pieces of evidence.` }
+  if (evidence.length > QUALIFICATION_LIMITS.evidence) return { path: 'body/evidence', ...inWords(`At most ${QUALIFICATION_LIMITS.evidence} pieces of evidence.`, `Al massimo ${QUALIFICATION_LIMITS.evidence} prove.`) }
   const keys = evidence.map((entry) => `${entry.recordType}:${entry.recordId.toLowerCase()}`)
-  if (!once(keys)) return { path: 'body/evidence', message: 'Name each piece of evidence once.' }
-  if (evidence.some((entry) => !(EVIDENCE_TYPES as readonly string[]).includes(entry.recordType) || !UUID.test(entry.recordId))) return { path: 'body/evidence', message: 'Evidence is an accepted questionnaire, an accepted document or a file of the supplier.' }
+  if (!once(keys)) return { path: 'body/evidence', ...inWords('Name each piece of evidence once.', 'Ogni prova una volta sola.') }
+  if (evidence.some((entry) => !(EVIDENCE_TYPES as readonly string[]).includes(entry.recordType) || !UUID.test(entry.recordId))) return { path: 'body/evidence', ...inWords('Evidence is an accepted questionnaire, an accepted document or a file of the supplier.', 'Una prova è un questionario accettato, un documento accettato o un file del fornitore.') }
   return null
 }
 
 export function daysProblem(validFrom: BusinessDate | null, validUntil: BusinessDate | null): Issue | null {
-  if (validFrom !== null && validUntil !== null && validUntil < validFrom) return { path: 'body/validUntil', message: 'It cannot end before it starts.' }
+  if (validFrom !== null && validUntil !== null && validUntil < validFrom) return { path: 'body/validUntil', ...inWords('It cannot end before it starts.', 'Non può finire prima di cominciare.') }
   return null
 }
 
@@ -86,21 +86,21 @@ export const wordsOf = (value: string | null | undefined): string | null => clea
 /** A reason of 1 to 2000 characters (suspend, withdraw), or its problem. */
 export function reasonOf(value: string | null | undefined, what: string): { readonly reason: string } | { readonly issue: Issue } {
   const reason = wordsOf(value)
-  if (reason === null || reason.length > QUALIFICATION_LIMITS.words) return { issue: { path: 'body/reason', message: `${what}, in 1 to ${QUALIFICATION_LIMITS.words} characters.` } }
+  if (reason === null || reason.length > QUALIFICATION_LIMITS.words) return { issue: { path: 'body/reason', ...inWords(`${what}, in 1 to ${QUALIFICATION_LIMITS.words} characters.`, `Scrivi le parole, da 1 a ${QUALIFICATION_LIMITS.words} caratteri.`) } }
   return { reason }
 }
 
 /** What stands against a decision now: PENDING only; APPROVED and CONDITIONAL need the first day and evidence; CONDITIONAL its conditions, REFUSED why. */
 export function decisionProblems(input: { readonly status: QualificationStatus; readonly decision: Decision; readonly validFrom: BusinessDate | null; readonly evidence: readonly Evidence[]; readonly conditions: string | null; readonly refuseReason: string | null }): Issue[] {
-  if (input.status !== 'PENDING') return [{ path: 'status', message: `It was decided already (${input.status.toLowerCase()}): a new scope is a new qualification.` }]
+  if (input.status !== 'PENDING') return [{ path: 'status', ...inWords(`It was decided already (${input.status.toLowerCase()}): a new scope is a new qualification.`, 'È già stata decisa: per altre cose fai una qualifica nuova.') }]
   const issues: Issue[] = []
   if (input.decision !== 'REFUSED') {
-    if (input.validFrom === null) issues.push({ path: 'body/validFrom', message: 'The first day it holds.' })
-    if (input.evidence.length === 0) issues.push({ path: 'body/evidence', message: 'What it rests on: the accepted questionnaire, an accepted document or a visit report.' })
+    if (input.validFrom === null) issues.push({ path: 'body/validFrom', ...inWords('The first day it holds.', 'Il primo giorno in cui vale.') })
+    if (input.evidence.length === 0) issues.push({ path: 'body/evidence', ...inWords('What it rests on: the accepted questionnaire, an accepted document or a visit report.', 'Su che cosa si basa: il questionario accettato, un documento accettato o il rapporto di una visita.') })
   }
   const tooLong = (words: string | null) => words !== null && words.length > QUALIFICATION_LIMITS.words
-  if (input.decision === 'CONDITIONAL' && (input.conditions === null || tooLong(input.conditions))) issues.push({ path: 'body/conditions', message: `The conditions, in 1 to ${QUALIFICATION_LIMITS.words} characters.` })
-  if (input.decision === 'REFUSED' && (input.refuseReason === null || tooLong(input.refuseReason))) issues.push({ path: 'body/refuseReason', message: `Why not, in 1 to ${QUALIFICATION_LIMITS.words} characters.` })
+  if (input.decision === 'CONDITIONAL' && (input.conditions === null || tooLong(input.conditions))) issues.push({ path: 'body/conditions', ...inWords(`The conditions, in 1 to ${QUALIFICATION_LIMITS.words} characters.`, `Le condizioni, da 1 a ${QUALIFICATION_LIMITS.words} caratteri.`) })
+  if (input.decision === 'REFUSED' && (input.refuseReason === null || tooLong(input.refuseReason))) issues.push({ path: 'body/refuseReason', ...inWords(`Why not, in 1 to ${QUALIFICATION_LIMITS.words} characters.`, `Scrivi perché no, da 1 a ${QUALIFICATION_LIMITS.words} caratteri.`) })
   return issues
 }
 
@@ -112,10 +112,10 @@ export const MOVES = Object.freeze({
 })
 
 export const MOVE_REFUSALS = Object.freeze({
-  suspend: 'Only an approved qualification is suspended.',
-  lift: 'Only a suspended qualification is lifted.',
-  withdraw: 'A refused or withdrawn qualification is final.',
-  change: 'Scope, days and evidence change only while it is pending: a new scope is a new qualification.',
+  suspend: saidAlways('Only an approved qualification is suspended.', 'Si sospende solo una qualifica approvata.'),
+  lift: saidAlways('Only a suspended qualification is lifted.', 'Si riattiva solo una qualifica sospesa.'),
+  withdraw: saidAlways('A refused or withdrawn qualification is final.', 'Una qualifica rifiutata o ritirata non cambia più.'),
+  change: saidAlways('Scope, days and evidence change only while it is pending: a new scope is a new qualification.', 'Per che cosa, da quando e con quali prove cambiano solo finché aspetta: per altre cose fai una qualifica nuova.'),
 })
 
 /** What a planner or a buyer asks: a kind of work, an operation of the library, a kind of material. */

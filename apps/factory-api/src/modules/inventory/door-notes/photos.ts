@@ -19,20 +19,20 @@ export const NOTE_PHOTO = (noteId: string) => ({ recordType: 'DoorNote', recordI
 
 async function noteFor(request: FastifyRequest, noteId: string) {
   const { person, note } = await ownNoteOf(request, noteId)
-  if (person.audience === 'office' && !can(actorOf(person), FILES_UPLOAD, { companyId: note.companyId, siteId: note.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  if (person.audience === 'office' && !can(actorOf(person), FILES_UPLOAD, { companyId: note.companyId, siteId: note.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il diritto di caricare file per questa azienda.')
   return { note, floor: person.audience === 'floor' ? person : null, uploader: person.audience === 'floor' ? siteUploader(request, person.tenantId, note) : request }
 }
 
 export async function announceNotePhoto(request: FastifyRequest, noteId: string, body: PhotoUpload, idempotencyKey?: string) {
   const { note, floor, uploader } = await noteFor(request, noteId)
   // Taken in already is no hindrance: the photo may come after the press. A note that was closed or taken back takes none.
-  if (note.status === 'SENT_BACK' || note.status === 'TAKEN_BACK') throw new InvalidStateError('This note is closed: it takes no photo.')
+  if (note.status === 'SENT_BACK' || note.status === 'TAKEN_BACK') throw new InvalidStateError('This note is closed: it takes no photo.', 'Questa nota è chiusa: non prende altre foto.')
   return requestUpload(
     processFiles(),
     uploader,
     { companyId: note.companyId, recordType: 'DoorNote', recordId: note.id, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, category: 'DDT_PHOTO', ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: note.siteId } : {}) },
     idempotencyKey,
-    { viaModule: true, room: { at: note.id, where: NOTE_PHOTO(note.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`) } },
+    { viaModule: true, room: { at: note.id, where: NOTE_PHOTO(note.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`, `Una nota ha al massimo ${DISCREPANCY_LIMITS.photos} foto.`) } },
   )
 }
 

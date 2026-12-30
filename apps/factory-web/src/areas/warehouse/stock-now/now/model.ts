@@ -8,7 +8,7 @@ import type { BuyWay } from '../../../purchasing/buying/order/use-buy-material'
 import type { Phrase } from '../deliveries/model'
 import { numberOf, typed, unread } from '../deliveries/model'
 import { asDecimal, compareDecimals, subtractDecimals, sumDecimals } from '../deliveries/numbers'
-import type { Act, CountBody, CountRow, CountScope, CountWindow, Cover, GiveBody, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
+import type { Act, CountBody, CountRow, CountScope, CountWindow, Cover, GiveBody, Hold, ItemRef, LyingPart, MoveBody, NowRow, OrderNeed, StockItem, StockPlace } from './api'
 import type { Say } from './say'
 import { NOBODY_ASKS, pickedPieces, whichBody, whichHeld, type Waits, type WhichPicks } from './which'
 
@@ -128,6 +128,25 @@ export function sourcesOf(lying: readonly LyingPart[]): Source[] {
 export const awayOf = (lying: readonly LyingPart[]): string[] => [...new Set(lying.filter((part) => part.place.away).map((part) => part.place.name))]
 /** The reasons it is on hold, each once, for the panel's note. */
 export const holdsOf = (lying: readonly LyingPart[]) => [...new Map(lying.flatMap((part) => (part.hold ? [[`${part.hold.why}|${part.hold.note ?? ''}`, { ...part.hold, place: part.place.code, lot: part.lot }] as const] : []))).values()]
+
+/** Where what stops a lot is answered, for this person; null: they may open nothing of it. */
+export interface HoldDoor {
+  readonly key: 'result' | 'release' | 'open' | 'openAll'
+  readonly href: string
+}
+/** The list of lots that waits for the same thing. */
+const HOLD_LISTS: Readonly<Record<Hold['why'], string>> = { TEST_FAILED: 'failed', TEST_WAITS: 'waiting', REJECTED: 'rejected', HOLD: 'all', NOT_GOOD: 'onHold', CHECK: 'quarantine' }
+/** `lots`: how many of them lie there; none: a thing kept without lots has no page of its own. */
+export function holdDoorOf(why: Hold['why'], lot: { readonly id: string } | null, lots: number, prefix: string, permissions: readonly string[]): HoldDoor | null {
+  if (!permissions.includes('quality.lots.view') || lots === 0) return null
+  const tests = `${prefix}/compliance/tests`
+  // Several lots: the list of what waits, one line each.
+  if (!lot) return { key: 'openAll', href: `${tests}?view=${HOLD_LISTS[why]}` }
+  const page = `${tests}/${encodeURIComponent(lot.id)}`
+  if (why === 'TEST_WAITS' && permissions.includes('quality.lots.test')) return { key: 'result', href: `${page}?act=result` }
+  if (why === 'CHECK' && permissions.includes('quality.lots.release')) return { key: 'release', href: `${page}?act=release` }
+  return { key: 'open', href: page }
+}
 
 const zero = (value: string | null): boolean => value === null || compareDecimals(value, '0') <= 0
 const smaller = (a: string, b: string): string => (compareDecimals(a, b) <= 0 ? a : b)

@@ -1,5 +1,5 @@
 import { fillRandom } from '../core/random'
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { defineMachine } from '../state/machine'
 
 /**
@@ -99,10 +99,10 @@ export interface NoteDraft {
 /** The problems of a note before it is written (empty when it may be posted). */
 export function noteProblems(draft: NoteDraft, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (draft.bodyText.length === 0 && draft.attachments.length === 0) problems.push({ path: `${at}/body`, message: 'Write something, or attach a file.' })
-  if (draft.bodyText.length > MAX_BODY_LENGTH) problems.push({ path: `${at}/body`, message: `A message holds at most ${MAX_BODY_LENGTH} characters.` })
-  if (draft.mentions.length > MAX_MENTIONS) problems.push({ path: `${at}/mentions`, message: `A note mentions at most ${MAX_MENTIONS} people.` })
-  if (draft.attachments.length > MAX_ATTACHMENTS) problems.push({ path: `${at}/attachments`, message: `A message attaches at most ${MAX_ATTACHMENTS} files.` })
+  if (draft.bodyText.length === 0 && draft.attachments.length === 0) problems.push({ path: `${at}/body`, ...inWords('Write something, or attach a file.', 'Scrivete qualcosa, oppure allegate un file.') })
+  if (draft.bodyText.length > MAX_BODY_LENGTH) problems.push({ path: `${at}/body`, ...inWords(`A message holds at most ${MAX_BODY_LENGTH} characters.`, `Un messaggio ha al massimo ${MAX_BODY_LENGTH} caratteri.`) })
+  if (draft.mentions.length > MAX_MENTIONS) problems.push({ path: `${at}/mentions`, ...inWords(`A note mentions at most ${MAX_MENTIONS} people.`, `In una nota si possono nominare al massimo ${MAX_MENTIONS} persone.`) })
+  if (draft.attachments.length > MAX_ATTACHMENTS) problems.push({ path: `${at}/attachments`, ...inWords(`A message attaches at most ${MAX_ATTACHMENTS} files.`, `In un messaggio stanno al massimo ${MAX_ATTACHMENTS} file.`) })
   return problems
 }
 

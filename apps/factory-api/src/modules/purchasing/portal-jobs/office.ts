@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { dateDecisionProblem, type AcceptInput, type DateDecision, type DeclineInput, type KitCheckInput, type ProgressInput, type ReturnInput } from '@nexus/factory-domain/purchasing/portal-jobs/jobs'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -78,10 +78,10 @@ async function answerOf(request: FastifyRequest, rows: JobRows, facts: JobContex
 
 /** Why the job cannot go to the workshop by link now (null: it may): issued and not answered. */
 export function jobLinkProblem(order: { readonly status: string; readonly acceptedAt: Date | null; readonly declinedAt: Date | null }): string | null {
-  if (order.status === 'DRAFT') return 'Send the order to the workshop first.'
-  if (order.acceptedAt) return 'The workshop accepted this job already.'
-  if (order.declinedAt) return 'The workshop declined this job.'
-  if (order.status !== 'ISSUED' && order.status !== 'AT_WORKSHOP') return `The order is ${order.status.toLowerCase().replace('_', ' ')}: there is nothing to accept any more.`
+  if (order.status === 'DRAFT') return said('Send the order to the workshop first.', 'Prima manda l’ordine al laboratorio.')
+  if (order.acceptedAt) return said('The workshop accepted this job already.', 'Il laboratorio ha già accettato questa lavorazione.')
+  if (order.declinedAt) return said('The workshop declined this job.', 'Il laboratorio ha rifiutato questa lavorazione.')
+  if (order.status !== 'ISSUED' && order.status !== 'AT_WORKSHOP') return said(`The order is ${order.status.toLowerCase().replace('_', ' ')}: there is nothing to accept any more.`, 'Qui non c’è più niente da accettare.')
   return null
 }
 
@@ -120,7 +120,7 @@ export const announceForWorkshop = (request: FastifyRequest, orderId: string, bo
 /** POST …/workshop/date: the office's answer to the date the workshop proposed. */
 export const decideDate = (request: FastifyRequest, orderId: string, body: { readonly version: number; readonly decision: DateDecision }) =>
   officeAct(request, orderId, PURCHASING_SUBCONTRACT_MANAGE, { name: 'purchasing.subcontract.jobDate', version: body.version, input: body }, (tools, rows, _facts, who) => {
-    if (!who.personId) throw new ForbiddenError('Only an office person answers a proposed date.')
+    if (!who.personId) throw new ForbiddenError('Only an office person answers a proposed date.', 'A una data proposta risponde solo una persona dell’ufficio.')
     return decideDateInCommand(tools, rows, body.decision, who.personId)
   })
 

@@ -18,7 +18,7 @@ describe('in your hands', () => {
   it('moves from the only place, or the one named when it lies in several', () => {
     expect(fromRefusal(lot, [], null)).toMatchObject({ code: 'NOTHING_HERE' })
     expect(fromRefusal(lot, [place('a1')], null)).toBeNull()
-    expect(fromRefusal(lot, [place('a1'), place('a2')], null)).toEqual({ code: 'NAME_THE_PLACE', message: 'Lot L-1 lies in 2 places (A1, A2): say which one it is moved from.' })
+    expect(fromRefusal(lot, [place('a1'), place('a2')], null)).toMatchObject({ code: 'NAME_THE_PLACE', message: 'Lot L-1 lies in 2 places (A1, A2): say which one it is moved from.' })
     expect(fromRefusal(lot, [place('a1'), place('a2')], 'a2')).toBeNull()
     expect(fromRefusal(lot, [place('a1')], 'a3')).toMatchObject({ code: 'NOTHING_HERE' })
   })
@@ -26,14 +26,14 @@ describe('in your hands', () => {
 
 describe('the place', () => {
   it('refuses the place it is in and an archived place', () => {
-    expect(toRefusal(lot, place('a1'), place('a1'))).toEqual({ code: 'SAME_PLACE', message: 'Lot L-1 is in A1 already.' })
+    expect(toRefusal(lot, place('a1'), place('a1'))).toMatchObject({ code: 'SAME_PLACE', message: 'Lot L-1 is in A1 already.' })
     expect(toRefusal(lot, place('a1'), place('a2', 'BIN', 'ARCHIVED'))).toMatchObject({ code: 'ARCHIVED' })
     expect(toRefusal(lot, place('a1'), place('a2'))).toBeNull()
   })
 
   it('lets stock not released go only into a quarantine place', () => {
     const held = { ...lot, onHold: true }
-    expect(toRefusal(held, place('a1'), place('a2'))).toEqual({ code: 'QUARANTINE_ONLY', message: 'Lot L-1 is on a quality hold: it moves only into a quarantine place until quality releases it.' })
+    expect(toRefusal(held, place('a1'), place('a2'))).toMatchObject({ code: 'QUARANTINE_ONLY', message: 'Lot L-1 is on a quality hold: it moves only into a quarantine place until quality releases it.' })
     expect(toRefusal(held, place('a1'), place('q1', 'QUARANTINE'))).toBeNull()
     expect(toRefusal({ ...lot, lotStatus: 'QUARANTINE' }, place('dock', 'RECEIVING'), place('a2'))?.message).toContain('is in quarantine')
   })
@@ -45,7 +45,7 @@ describe('how much', () => {
     expect(quantityToMove(hide, '53.2', '10')).toMatchObject({ refusal: { code: 'WHOLE_ONLY' } })
     expect(String((quantityToMove(lot, '30', '12.5') as { quantity: unknown }).quantity)).toBe('12.5')
     expect(String((quantityToMove(lot, '30', null) as { quantity: unknown }).quantity)).toBe('30')
-    expect(quantityToMove(lot, '30', '31')).toEqual({ refusal: { code: 'TOO_MUCH', message: 'Only 30 of Lot L-1 lies there.' } })
+    expect(quantityToMove(lot, '30', '31')).toMatchObject({ refusal: { code: 'TOO_MUCH', message: 'Only 30 of Lot L-1 lies there.' } })
   })
 })
 

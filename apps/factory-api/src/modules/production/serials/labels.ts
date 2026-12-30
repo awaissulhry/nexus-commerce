@@ -1,6 +1,6 @@
 import type { RenderedLabel } from '@nexus/factory-domain/compliance/labels/render'
 import { garmentLabelZpl, onPrinter } from '@nexus/factory-domain/compliance/labels/zpl'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { basketsOfLook } from '@nexus/factory-domain/production/serials/looks'
@@ -150,7 +150,7 @@ async function queueLabel(caller: CommandCaller, printer: LabelTarget, label: Re
         scanId: job.scanId,
         zplFor: (stock) => {
           if (!size || !stockHolds({ labelWidthMm: stock.widthMm, labelHeightMm: stock.heightMm }, size)) {
-            throw new ValidationError(`This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; the garment label is ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`, [{ path: 'body/printerId', message: 'Pick a printer whose label stock holds the garment label.' }])
+            throw new ValidationError(`This printer holds ${stock.widthMm} × ${stock.heightMm} mm labels; the garment label is ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`, [{ path: 'body/printerId', ...inWords('Pick a printer whose label stock holds the garment label.', 'Scegli una stampante con etichette adatte a quella del capo.') }], `Questa stampante ha etichette di ${stock.widthMm} × ${stock.heightMm} mm; l’etichetta del capo è di ${label.fit?.widthMm ?? '?'} × ${label.fit?.heightMm ?? '?'} mm.`)
           }
           return garmentLabelZpl(label, stock.dpi, job.copies)
         },
@@ -203,6 +203,9 @@ export async function printLines(caller: CommandCaller, header: LabelHeader, pri
   return answers
 }
 
+/** Said only when it is so: the label is too short for all its languages. */
+export const once = (saysOnce: boolean): { readonly saysOnce?: boolean } => (saysOnce ? { saysOnce } : {})
+
 async function queueLines(caller: CommandCaller, header: LabelHeader, printer: LabelTarget, lines: readonly PrintedLine[]) {
   const cells = new Map((await caller.withClient((client) => readCells(client, header.id))).map((cell) => [cell.id, cell]))
   const forWhom = await forWhomOf(caller, header, [...cells.values()])
@@ -219,10 +222,11 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
       const label = await caller.withClient((client) => renderCell(client, header, cell, batchIdentification(header), date, forWhom))
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'WorkOrderSize', recordId: cell.id, copies: line.count, scanId: line.batchNumber, jobId: jobOfEntry(line.entryId) }, `garment-labels:${line.entryId}`)
-      answers.push({ ...line, serials: [], ...queued })
+      answers.push({ ...line, serials: [], ...queued, ...once(Boolean(label.saysOnce)) })
       continue
     }
     const serials = []
+    let saysOnce = false
     for (const serial of line.serials) {
       const status = statusOf.get(serial.id)
       if (status === undefined || status === 'VOID' || status === 'SHIPPED') {
@@ -233,8 +237,9 @@ async function queueLines(caller: CommandCaller, header: LabelHeader, printer: L
       const refusal = gateRefusal({ cellId: cell.id, colourwayCode: line.colourwayCode, size: line.size }, onPrinter(label, dpiOf(printer)))
       const queued = refusal ? { job: null, problem: refusal.message } : await queueLabel(caller, printer, label, { recordType: 'GarmentSerial', recordId: serial.id, copies: 1, scanId: serial.serial }, `garment-label:${serial.id}:${line.entryId}`)
       serials.push({ ...serial, ...queued })
+      saysOnce ||= Boolean(label.saysOnce)
     }
-    answers.push({ ...line, serials, job: null, problem: serials.every((serial) => serial.problem === null) ? null : 'Some labels were not queued: see each serial.' })
+    answers.push({ ...line, serials, job: null, problem: serials.every((serial) => serial.problem === null) ? null : 'Some labels were not queued: see each serial.', ...once(saysOnce) })
   }
   return answers
 }
@@ -299,7 +304,7 @@ export const gatedLabel = (header: LabelHeader) => ({ id: header.id, number: hea
  */
 async function refuseHeldLabels(tools: CommandTools, workOrderId: string): Promise<void> {
   const held = await holdOnLabels(tools.tx, tools.context, { workOrderId })
-  if (held) refuse({ code: 'WORK_ORDER_NOT_OPEN', message: held, fix: 'Quality lifts the hold in the office (Quality › Holds); then print the labels.', cellId: null })
+  if (held) refuse({ code: 'WORK_ORDER_NOT_OPEN', message: held, fix: said('Quality lifts the hold in the office (Quality › Holds); then print the labels.', 'La qualità toglie il blocco in ufficio (Qualità › Blocchi); poi stampa le etichette.'), cellId: null })
 }
 
 /**

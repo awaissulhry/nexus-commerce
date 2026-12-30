@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, money } from '@nexus/factory-domain/money/marked'
@@ -140,17 +140,17 @@ export async function orderPaymentNotices(caller: CommandCaller, orderId: string
 export async function answerPaymentNotice(caller: CommandCaller, orderId: string, noticeId: string, body: { readonly version: number; readonly state: 'RECORDED' | 'DISMISSED'; readonly words?: string | null | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!mayOn(context, PAYMENTS_RECORD, order)) throw new ForbiddenError(NOTICE_RIGHT_WORDS.en)
+  if (!mayOn(context, PAYMENTS_RECORD, order)) throw new ForbiddenError(NOTICE_RIGHT_WORDS.en, NOTICE_RIGHT_WORDS.it)
   if (!isUuid(noticeId)) throw new NotFoundError(NOTICE_NOT_FOUND)
   const words = body.words?.trim() || null // owr-s3-asks
-  if (words !== null && priceInWords(words) !== null) throw new ValidationError(NOTICE_PRICE_WORDS.en, [{ path: 'body/words', message: NOTICE_PRICE_WORDS.en }])
+  if (words !== null && priceInWords(words) !== null) throw new ValidationError(NOTICE_PRICE_WORDS.en, [{ path: 'body/words', ...inWords(NOTICE_PRICE_WORDS.en, NOTICE_PRICE_WORDS.it) }], NOTICE_PRICE_WORDS.it)
   await command(caller, { name: 'orders.paymentNotice.answer', idempotencyKey, input: { orderId: order.id, noticeId, ...body } }, async (tools) => {
     const rows = await tools.tx.$queryRaw<{ id: string; state: string; version: number }[]>`SELECT id::text AS id, state::text AS state, version FROM "PaymentNotice" WHERE id = ${noticeId}::uuid AND "salesOrderId" = ${order.id}::uuid FOR UPDATE`
     const row = rows[0]
     if (!row) throw new NotFoundError(NOTICE_NOT_FOUND)
     if (row.version !== body.version) throw new StaleVersionError('PaymentNotice', noticeId, row.version, body.version)
-    if (row.state === 'TAKEN_BACK') throw new InvalidStateError(NOTICE_TAKEN_BACK_WORDS.en)
-    if (row.state !== 'OPEN') throw new InvalidStateError(NOTICE_ANSWERED_WORDS.en)
+    if (row.state === 'TAKEN_BACK') throw new InvalidStateError(NOTICE_TAKEN_BACK_WORDS.en, NOTICE_TAKEN_BACK_WORDS.it)
+    if (row.state !== 'OPEN') throw new InvalidStateError(NOTICE_ANSWERED_WORDS.en, NOTICE_ANSWERED_WORDS.it)
     await tools.tx.paymentNotice.update({ where: { id: noticeId }, data: { state: body.state, answeredAt: tools.now, answeredById: context.actorId, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'orders.paymentNotice.answer', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, before: { noticeId, state: 'OPEN' }, after: { noticeId, state: body.state, ...(words ? { words } : {}) } })
     tools.emit({ type: 'payment_notice.answered', subject: order.id, companyId: order.companyId, payload: { noticeId, salesOrderId: order.id, partyId: order.partyId, answer: body.state } }) // owr-s3-asks (N14 item 5): the customer is told

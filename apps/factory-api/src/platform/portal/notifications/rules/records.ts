@@ -2,6 +2,7 @@ import { orderHistory, promiseSaidOf } from '../../../../modules/sales/portal-or
 import { SAMPLE_ROUND_RECORD } from '@nexus/factory-domain/approvals-out/kinds'
 import { partnerRecordWords, partnerRefsOf } from '../../tasks/partner-label'
 import { isPapersOwnMail, newsOfIssued } from '../../../../modules/invoicing/presses/customer-hears'
+import { isOrdersOwnMail } from '../../../../modules/purchasing/portal-orders/own-mail'
 import { pricesToldOf } from '../../../../modules/sales/order-price/told'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
@@ -171,7 +172,10 @@ export const RECORD_RULES: readonly PartnerRule[] = Object.freeze([
       if (event.goodsAreHere) return []
       const order = await context.tx.purchaseOrder.findUnique({ where: { id: event.purchaseOrderId }, select: { id: true, number: true, companyId: true, partyId: true } })
       if (!order) return []
-      return [draft({ partyId: order.partyId, companyId: order.companyId, record: { type: 'PurchaseOrder', id: order.id, label: order.number }, messageKey: 'portal.order.sent', params: { revision: event.revision }, anchor: null })]
+      // Whoever may confirm it has the request ("<Company> asks you: confirm the order", ./tasks): one order, one notice. The others who read orders hear of it.
+      const ask = await context.tx.partnerTask.findFirst({ where: { recordType: 'PurchaseOrder', recordId: order.id, partyId: order.partyId, kind: 'CONFIRM_PO', status: 'OPEN' }, select: { kind: true, companyId: true, partyId: true, sourceKey: true } })
+      const news = draft({ partyId: order.partyId, companyId: order.companyId, record: { type: 'PurchaseOrder', id: order.id, label: order.number }, messageKey: 'portal.order.sent', params: { revision: event.revision }, anchor: null })
+      return [{ ...news, forReader: (reader: PartnerReader) => news.forReader(reader) && (ask === null || !isTaskFor(reader.actor, ask)) }]
     },
   },
   {
@@ -417,6 +421,8 @@ async function messageDrafts(context: PartnerRuleContext, event: { readonly thre
   if (await context.tx.messageErasure.findFirst({ where: { messageId: event.messageId }, select: { id: true } })) return []
   // The mail an invoice or a credit note went out with is the paper itself: its own news tells it (invoiceIssued), never a "new message" beside.
   if (thread.recordType === 'Invoice' && (await isPapersOwnMail(context.tx, thread.recordId, event.messageId))) return []
+  // The mail an order went out with is the order itself: the request to confirm it tells it.
+  if (thread.recordType === 'PurchaseOrder' && (await isOrdersOwnMail(context.tx, thread.recordId, event.messageId))) return []
   // A batch of ours (one answer to several records of the customer) is one bell item.
   return chatDrafts(context, thread, { messageKey: 'portal.message.posted', anchor: `message:${event.messageId}`, batchId: event.batchId ?? null, messageId: event.messageId })
 }

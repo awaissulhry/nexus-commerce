@@ -447,7 +447,7 @@ describe('a lost ticket reprinted with a new code; a bundle voided only before a
     expect(await counts(`SELECT count(*)::int AS n FROM "PrintJob" WHERE "recordType" = 'Bundle' AND "recordId" = $1`, [before.id])).toBe(2)
     // The old ticket at a scanner: refused, with the new code.
     const old = await ok('floor', 'GET', `/production/bundles/scan?code=${before.code}`)
-    expect(old.refusal).toEqual({ code: 'REPLACED', message: `Ticket ${before.code} was replaced by ${reprinted.bundle.code}: use the new ticket.` })
+    expect(old.refusal).toMatchObject({ code: 'REPLACED', message: `Ticket ${before.code} was replaced by ${reprinted.bundle.code}: use the new ticket.` })
     expect(old.bundle.id).toBe(before.id)
     const current = await ok('floor', 'GET', `/production/bundles/scan?code=${reprinted.bundle.code.toLowerCase().replaceAll('-', '')}`)
     expect(current).toMatchObject({ scanned: reprinted.bundle.code, refusal: null, bundle: { id: before.id, scans: 0 }, workOrder: { id: WO.main.id } })

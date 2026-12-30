@@ -16,6 +16,7 @@ import { issueInCommand } from '../issue/issue'
 import { mayPick } from '../issue/picking'
 import { lockWorkOrderIssues, readAtWorkOrder, readItems, type Reader } from '../issue/store'
 import { siteFor, stockContextOf, type StockContext } from '../ledger/access'
+import { insteadOf } from '../substitutions/store'
 import { otherCustomersLotIds } from '../trace/wall'
 import { inRollsOf, lyingAt, oldestFirst, type Lying } from './lying'
 import { withUnit } from '@nexus/factory-domain/product/units/words'
@@ -81,18 +82,18 @@ export async function workOf(db: Reader, siteId: string, ask: Pick<GiveBody, 'or
   return rows
 }
 
-/** What a work order still needs of a material: its list less what it got. */
+/** What a work order still needs of a material: its list less what it got, and less what an approved substitute stands for. */
 export async function stillNeeds(db: Reader, work: Pick<GiveWork, 'id' | 'siteId'>, itemId: string, itemColourId: string | null): Promise<Decimal> {
   const planned = await db.workOrderMaterial.aggregate({ where: { workOrderId: work.id, itemId, itemColourId }, _sum: { baseQuantity: true } })
   const given = (await readAtWorkOrder(db, work.siteId, work.id, { itemId, itemColourId })).reduce<Decimal>((sum, row) => sum.plus(row.quantity), ZERO)
-  return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given)
+  return new Dec(planned._sum.baseQuantity?.toString() ?? '0').minus(given).minus((await insteadOf(db, work.id))({ itemId, itemColourId }))
 }
 
 /**
  * What lies here of a material for this work, on hold or not. Another customer's own lots are for none of it, so they are left out before
  * anything is counted: neither how much of them lies here nor that they are on hold is said.
  */
-async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
+export async function lyingFor(tx: CommandTx, siteId: string, material: { readonly itemId: string; readonly itemColourId: string | null }, work: readonly GiveWork[]): Promise<Lying[]> {
   const all = await lyingAt(tx, siteId, material)
   const others: Set<string>[] = []
   for (const row of work) others.push(await otherCustomersLotIds(tx, row, all.map((entry) => entry.balance.lotId)))
@@ -100,7 +101,7 @@ async function lyingFor(tx: CommandTx, siteId: string, material: { readonly item
 }
 
 /** What of the usable stock a work order may take, the oldest lot first: less what other work holds. */
-async function freeFor(tools: CommandTools, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
+export async function freeFor(tools: Pick<CommandTools, 'tx' | 'context'>, work: GiveWork, baseUom: string, itemId: string, itemColourId: string | null, usable: readonly Lying[]): Promise<GiveStock[]> {
   const { tx } = tools
   const others = await otherCustomersLotIds(tx, work, usable.map((part) => part.balance.lotId))
   const facts = await readKeyFacts(tx, { siteId: work.siteId, itemId, itemColourId }, { withOrders: tools.context.audience !== 'floor' })

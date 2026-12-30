@@ -7,6 +7,7 @@
   "yourTeam": "Your team",
   "factory": "The factory",
   "copied": "Text copied.",
+  "byHand": "From your e-mail, put in by the factory",
   "row": {
     "label": "{who}, {time}",
     "labelEmail": "{who}, by email, {time}"

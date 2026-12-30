@@ -13,7 +13,7 @@ import { fetchJob, fetchJobs, isJobChip, sendJobAct, type JobChip, type JobRow, 
 import { NS as CLAIMS_NS } from '../claims/model'
 import { useClaimsTab } from '../claims/use-tab'
 import { listBandOf } from './band'
-import { ACCEPT_DRAFT, acceptBody, acceptHeld, DECLINE_DRAFT, declineBody, declineHeld, jobHref, jobsCsv, kitDayOf, listQuery, NS, personHeld, writeProblem, type PersonFacts, type Words } from './model'
+import { ACCEPT_DRAFT, acceptBody, acceptHeld, DECLINE_DRAFT, declineBody, declineHeld, jobHref, jobsCsv, kitDayOf, listQuery, NS, overOf, personHeld, writeProblem, type PersonFacts, type Words } from './model'
 import { useJobWords } from './words'
 import { usePortalCapabilities, useToday } from './parts'
 import type { AcceptModel, BulkAcceptModel, DeclineModel } from './view/Dialogs'
@@ -135,6 +135,14 @@ function JobsContainer() {
     frame.refreshTasks()
     void load()
   }
+  /** A press that came too late: the job is read again, so the window shows it as it is now and the next press answers that. */
+  const readAgain = async (row: JobRow, error: unknown) => {
+    if (!isApiError(error) || error.kind !== 'conflict') return null
+    void load()
+    const page = await fetchJob(api, row.id).catch(() => null)
+    if (page && target.current?.id === row.id) target.current = { ...row, version: page.job.version }
+    return page?.job ?? null
+  }
   const sendAccept = async () => {
     const row = target.current
     if (!row || !accept || busy) return
@@ -147,9 +155,9 @@ function JobsContainer() {
       const page = await sendJobAct(api, row.id, accept.job?.version ?? row.version, { act: 'accept', body }, keyFor({ id: row.id, accept: body }))
       answered(body.proposedDate ? { key: 'end.acceptedMoved', params: { number: row.number, date: body.proposedDate } } : kitDayOf(page.job) ? { key: 'end.acceptedKitOf', params: { number: row.number, date: kitDayOf(page.job)! } } : { key: 'end.acceptedOf', params: { number: row.number } })
     } catch (error) {
+      const now = await readAgain(row, error)
       setBusy(false)
-      setAccept((current) => (current ? { ...current, busy: false, problem: writeProblem(error) } : current))
-      if (isApiError(error) && error.kind === 'conflict') void load()
+      setAccept((current) => (current ? { ...current, busy: false, problem: writeProblem(error), job: now ?? current.job } : current))
     }
   }
   const sendDecline = async () => {
@@ -164,9 +172,9 @@ function JobsContainer() {
       await sendJobAct(api, row.id, row.version, { act: 'decline', body }, keyFor({ id: row.id, decline: body }))
       answered({ key: 'end.declinedOf', params: { number: row.number } })
     } catch (error) {
+      const now = await readAgain(row, error)
       setBusy(false)
-      setDecline((current) => (current ? { ...current, busy: false, problem: writeProblem(error) } : current))
-      if (isApiError(error) && error.kind === 'conflict') void load()
+      setDecline((current) => (current ? { ...current, busy: false, problem: writeProblem(error), over: overOf(now) } : current))
     }
   }
 

@@ -43,6 +43,8 @@ const brand = z.object({
   /** The company whose missing portal rules keep an invitation back; null: nothing does. */
   rulesMissingAt: z.string().nullable(),
   contact: z.object({ name: z.string(), email: z.string(), phone: z.string().nullable(), language: z.enum(['it', 'en']) }).nullable(),
+  /** A supplier or a workshop where nobody gets our orders by e-mail yet, and this person may say who does. */
+  nobodyGetsOrders: z.boolean(),
   people: z.array(login),
 })
 export type LoginBrand = z.infer<typeof brand>

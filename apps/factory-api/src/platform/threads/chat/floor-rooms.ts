@@ -1,6 +1,6 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -38,7 +38,7 @@ import { contextOf } from '../threads'
 
 type Reader = FactoryClient | CommandTx
 
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 function officeOf(caller: CommandCaller): OfficeContext {
   const context = contextOf(caller)
@@ -134,14 +134,14 @@ export async function listFloorRooms(caller: CommandCaller, query: { readonly si
   })
 }
 
-const closed = (): DomainError => new DomainError('invalid_state', OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, [{ path: 'refusal/FLOOR_ROOM_CLOSED', message: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en }])
+const closed = (): DomainError => new DomainError('invalid_state', OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, [{ path: 'refusal/FLOOR_ROOM_CLOSED', ...inWords(OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.it) }], { en: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, it: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.it })
 
 /** POST /chat/floor-rooms (see the module's head): { teamId } a team's room, or { siteId } a site's "Floor · everybody". */
 export async function openFloorRoom(caller: CommandCaller, body: { readonly teamId?: string | undefined; readonly siteId?: string | undefined }, idempotencyKey?: string): Promise<{ readonly recordType: 'FloorRoom' | 'TeamRoom'; readonly recordId: string; readonly created: boolean }> {
   const context = officeOf(caller)
   const actor = actorOf(context)
   if ((body.teamId === undefined) === (body.siteId === undefined)) {
-    throw new ValidationError('Name a team or a site.', [{ path: 'body', message: 'Send teamId for a team\'s room, or siteId for "Floor · everybody" of a site — one of them.' }])
+    throw new ValidationError('Name a team or a site.', [{ path: 'body', ...inWords('Send teamId for a team\'s room, or siteId for "Floor · everybody" of a site — one of them.', 'Scegli la stanza di una squadra, oppure «Reparto · tutti» di una sede.') }], 'Serve una squadra o una sede.')
   }
   const found = await caller.withClient(async (client) => {
     if (body.teamId !== undefined) {

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../units/units'
 import { unitShort, withUnit } from '../units/words'
@@ -87,12 +87,12 @@ export interface Picks {
 export function groupPicksProblems(kind: OptionGroupKind, picks: Picks): Issue[] {
   const issues: Issue[] = []
   const { minPicks, maxPicks } = picks
-  if (!Number.isInteger(minPicks) || minPicks < 0 || minPicks > OPTION_LIMITS.picks) issues.push({ path: 'minPicks', message: `At least is 0 to ${OPTION_LIMITS.picks}.` })
-  if (maxPicks !== null && (!Number.isInteger(maxPicks) || maxPicks < 1 || maxPicks > OPTION_LIMITS.picks)) issues.push({ path: 'maxPicks', message: `At most is 1 to ${OPTION_LIMITS.picks}, or none.` })
-  else if (maxPicks !== null && maxPicks < minPicks) issues.push({ path: 'maxPicks', message: `At most (${maxPicks}) is not below at least (${minPicks}).` })
+  if (!Number.isInteger(minPicks) || minPicks < 0 || minPicks > OPTION_LIMITS.picks) issues.push({ path: 'minPicks', ...inWords(`At least is 0 to ${OPTION_LIMITS.picks}.`, `Almeno: da 0 a ${OPTION_LIMITS.picks}.`) })
+  if (maxPicks !== null && (!Number.isInteger(maxPicks) || maxPicks < 1 || maxPicks > OPTION_LIMITS.picks)) issues.push({ path: 'maxPicks', ...inWords(`At most is 1 to ${OPTION_LIMITS.picks}, or none.`, `Al massimo: da 1 a ${OPTION_LIMITS.picks}, oppure vuoto.`) })
+  else if (maxPicks !== null && maxPicks < minPicks) issues.push({ path: 'maxPicks', ...inWords(`At most (${maxPicks}) is not below at least (${minPicks}).`, `«Al massimo» (${maxPicks}) non è sotto «almeno» (${minPicks}).`) })
   if (kind === 'SINGLE') {
-    if (maxPicks !== 1) issues.push({ path: 'maxPicks', message: 'A single-choice group takes 1 value at most: at most is 1.' })
-    if (minPicks > 1) issues.push({ path: 'minPicks', message: 'A single-choice group takes 0 or 1 value at least.' })
+    if (maxPicks !== 1) issues.push({ path: 'maxPicks', ...inWords('A single-choice group takes 1 value at most: at most is 1.', 'Un gruppo con una sola scelta prende al massimo 1 valore.') })
+    if (minPicks > 1) issues.push({ path: 'minPicks', ...inWords('A single-choice group takes 0 or 1 value at least.', 'Un gruppo con una sola scelta chiede almeno 0 o 1 valore.') })
   }
   return issues
 }
@@ -114,12 +114,12 @@ export const effectivePicks = (group: Picks, offer: OfferPicks): Picks => ({ min
  */
 export function offerPicksProblems(kind: OptionGroupKind, group: Picks, offer: OfferPicks): Issue[] {
   const issues: Issue[] = []
-  if (offer.minPicks !== null && (!Number.isInteger(offer.minPicks) || offer.minPicks < 0 || offer.minPicks > OPTION_LIMITS.picks)) issues.push({ path: 'minPicks', message: `At least is 0 to ${OPTION_LIMITS.picks}, or the group's.` })
-  if (offer.maxPicks !== null && (!Number.isInteger(offer.maxPicks) || offer.maxPicks < 1 || offer.maxPicks > OPTION_LIMITS.picks)) issues.push({ path: 'maxPicks', message: `At most is 1 to ${OPTION_LIMITS.picks}, or the group's.` })
-  if (kind === 'SINGLE' && ((offer.maxPicks ?? 1) > 1 || (offer.minPicks ?? 0) > 1)) issues.push({ path: offer.maxPicks !== null && offer.maxPicks > 1 ? 'maxPicks' : 'minPicks', message: 'A single-choice group takes 1 value at most.' })
+  if (offer.minPicks !== null && (!Number.isInteger(offer.minPicks) || offer.minPicks < 0 || offer.minPicks > OPTION_LIMITS.picks)) issues.push({ path: 'minPicks', ...inWords(`At least is 0 to ${OPTION_LIMITS.picks}, or the group's.`, `Almeno: da 0 a ${OPTION_LIMITS.picks}, oppure come nel gruppo.`) })
+  if (offer.maxPicks !== null && (!Number.isInteger(offer.maxPicks) || offer.maxPicks < 1 || offer.maxPicks > OPTION_LIMITS.picks)) issues.push({ path: 'maxPicks', ...inWords(`At most is 1 to ${OPTION_LIMITS.picks}, or the group's.`, `Al massimo: da 1 a ${OPTION_LIMITS.picks}, oppure come nel gruppo.`) })
+  if (kind === 'SINGLE' && ((offer.maxPicks ?? 1) > 1 || (offer.minPicks ?? 0) > 1)) issues.push({ path: offer.maxPicks !== null && offer.maxPicks > 1 ? 'maxPicks' : 'minPicks', ...inWords('A single-choice group takes 1 value at most.', 'Un gruppo con una sola scelta prende al massimo 1 valore.') })
   if (issues.length > 0) return issues
   const { minPicks, maxPicks } = effectivePicks(group, offer)
-  if (maxPicks !== null && maxPicks < minPicks) issues.push({ path: offer.maxPicks !== null ? 'maxPicks' : 'minPicks', message: `The style would ask at least ${minPicks} and at most ${maxPicks} values of the group.` })
+  if (maxPicks !== null && maxPicks < minPicks) issues.push({ path: offer.maxPicks !== null ? 'maxPicks' : 'minPicks', ...inWords(`The style would ask at least ${minPicks} and at most ${maxPicks} values of the group.`, `Il modello chiederebbe almeno ${minPicks} e al massimo ${maxPicks} valori del gruppo: cambia uno dei due.`) })
   return issues
 }
 
@@ -136,13 +136,13 @@ export interface FreeTextRule {
 
 /** Why a pattern cannot be a value's free-text rule (null: it can). PostgreSQL also reads it at the write. */
 export function patternProblem(pattern: string): string | null {
-  if (pattern.length < 1 || pattern.length > OPTION_LIMITS.pattern) return `A pattern is 1 to ${OPTION_LIMITS.pattern} characters.`
-  if (/\[\[?:[a-z]+:\]/.test(pattern)) return 'Write the characters themselves ([A-Za-z]), not a class like [[:alpha:]]: the pattern must mean the same in every check.'
-  if (/\\[pP]\{/.test(pattern)) return 'A pattern takes no \\p{…} class: write the characters themselves.'
+  if (pattern.length < 1 || pattern.length > OPTION_LIMITS.pattern) return said(`A pattern is 1 to ${OPTION_LIMITS.pattern} characters.`, `La forma del testo ha da 1 a ${OPTION_LIMITS.pattern} caratteri.`)
+  if (/\[\[?:[a-z]+:\]/.test(pattern)) return said('Write the characters themselves ([A-Za-z]), not a class like [[:alpha:]]: the pattern must mean the same in every check.', 'Scrivi le lettere come [A-Za-z], non con una parola come [[:alpha:]].')
+  if (/\\[pP]\{/.test(pattern)) return said('A pattern takes no \\p{…} class: write the characters themselves.', 'Qui \\p{…} non si può usare: scrivi le lettere.')
   try {
     new RegExp(pattern, 'u')
   } catch {
-    return 'This is not a regular expression (check the brackets and the backslashes).'
+    return said('This is not a regular expression (check the brackets and the backslashes).', 'Questa forma del testo non si legge: controlla le parentesi.')
   }
   return null
 }
@@ -153,26 +153,26 @@ export function patternProblem(pattern: string): string | null {
  */
 export function freeTextRuleProblems(rule: FreeTextRule, groupKind: OptionGroupKind): Issue[] {
   const issues: Issue[] = []
-  if (groupKind === 'FREE_TEXT' && !rule.freeText) issues.push({ path: 'freeText', message: 'Every value of a free-text group takes a typed text.' })
+  if (groupKind === 'FREE_TEXT' && !rule.freeText) issues.push({ path: 'freeText', ...inWords('Every value of a free-text group takes a typed text.', 'In un gruppo a testo libero ogni valore prende un testo scritto.') })
   if (rule.freeText) {
     if (rule.freeTextMaxLength === null || !Number.isInteger(rule.freeTextMaxLength) || rule.freeTextMaxLength < 1 || rule.freeTextMaxLength > OPTION_LIMITS.freeTextLength) {
-      issues.push({ path: 'freeTextMaxLength', message: `A typed text is 1 to ${OPTION_LIMITS.freeTextLength} characters at most: say how many.` })
+      issues.push({ path: 'freeTextMaxLength', ...inWords(`A typed text is 1 to ${OPTION_LIMITS.freeTextLength} characters at most: say how many.`, `Un testo scritto ha al massimo da 1 a ${OPTION_LIMITS.freeTextLength} caratteri: scrivi quanti.`) })
     }
     if (rule.freeTextPattern !== null) {
       const problem = patternProblem(rule.freeTextPattern)
       if (problem) issues.push({ path: 'freeTextPattern', message: problem })
     }
   } else {
-    if (rule.freeTextMaxLength !== null) issues.push({ path: 'freeTextMaxLength', message: 'A length only for a value that takes a typed text.' })
-    if (rule.freeTextPattern !== null) issues.push({ path: 'freeTextPattern', message: 'A pattern only for a value that takes a typed text.' })
+    if (rule.freeTextMaxLength !== null) issues.push({ path: 'freeTextMaxLength', ...inWords('A length only for a value that takes a typed text.', 'La lunghezza si scrive solo per un valore con un testo scritto.') })
+    if (rule.freeTextPattern !== null) issues.push({ path: 'freeTextPattern', ...inWords('A pattern only for a value that takes a typed text.', 'La forma del testo si scrive solo per un valore con un testo scritto.') })
   }
   return issues
 }
 
 /** A group's kind changed: FREE_TEXT only when every value takes a text; SINGLE only when no style asks more than one. */
 export function kindChangeProblem(to: OptionGroupKind, facts: { readonly valuesWithoutText: number; readonly offersAskingMore: readonly string[] }): string | null {
-  if (to === 'FREE_TEXT' && facts.valuesWithoutText > 0) return `${facts.valuesWithoutText} value(s) of the group take no typed text: give each a text rule first, or keep the kind.`
-  if (to === 'SINGLE' && facts.offersAskingMore.length > 0) return `Style(s) ${facts.offersAskingMore.join(', ')} ask more than one value of the group: change their picks first.`
+  if (to === 'FREE_TEXT' && facts.valuesWithoutText > 0) return said(`${facts.valuesWithoutText} value(s) of the group take no typed text: give each a text rule first, or keep the kind.`, `${facts.valuesWithoutText} valori del gruppo non prendono un testo scritto: prima da’ a ognuno la sua regola, o lascia il tipo com’è.`)
+  if (to === 'SINGLE' && facts.offersAskingMore.length > 0) return said(`Style(s) ${facts.offersAskingMore.join(', ')} ask more than one value of the group: change their picks first.`, `I modelli ${facts.offersAskingMore.join(', ')} chiedono più di un valore del gruppo: prima cambia quanti ne chiedono.`)
   return null
 }
 
@@ -224,11 +224,11 @@ export const ruleDraftOf = (valueId: string | null): RuleDraft => ({ combinator:
 
 /** The subject a RuleBuilder draft names: one row "the option is <value>" (or any option of the group); else the problem. */
 export function subjectOfDraft(draft: RuleDraft): { readonly ok: true; readonly valueId: string | null } | { readonly ok: false; readonly issue: Issue } {
-  if (draft.rows.length !== 1) return { ok: false, issue: { path: 'when/rows', message: 'A rule is about one option of the group, or any option of it: one condition.' } }
+  if (draft.rows.length !== 1) return { ok: false, issue: { path: 'when/rows', ...inWords('A rule is about one option of the group, or any option of it: one condition.', 'Una regola parla di una sola opzione del gruppo, o di una qualsiasi: una condizione.') } }
   const [row] = draft.rows
-  if (row!.field !== RULE_SUBJECT_FIELD) return { ok: false, issue: { path: 'when/rows/0/field', message: `The condition is about the option chosen ("${RULE_SUBJECT_FIELD}").` } }
-  if (row!.operator !== 'eq') return { ok: false, issue: { path: 'when/rows/0/operator', message: 'The condition reads "the option is …": one option (several options are several rules).' } }
-  if (typeof row!.value !== 'string' || row!.value === '') return { ok: false, issue: { path: 'when/rows/0/value', message: 'Pick the option the rule is about, or any option of the group.' } }
+  if (row!.field !== RULE_SUBJECT_FIELD) return { ok: false, issue: { path: 'when/rows/0/field', ...inWords(`The condition is about the option chosen ("${RULE_SUBJECT_FIELD}").`, 'La condizione parla dell’opzione scelta.') } }
+  if (row!.operator !== 'eq') return { ok: false, issue: { path: 'when/rows/0/operator', ...inWords('The condition reads "the option is …": one option (several options are several rules).', 'La condizione dice «l’opzione è …»: una sola opzione (per più opzioni fai più regole).') } }
+  if (typeof row!.value !== 'string' || row!.value === '') return { ok: false, issue: { path: 'when/rows/0/value', ...inWords('Pick the option the rule is about, or any option of the group.', 'Scegli l’opzione di cui parla la regola, o una qualsiasi del gruppo.') } }
   return { ok: true, valueId: row!.value === ANY_OPTION ? null : row!.value }
 }
 
@@ -323,32 +323,32 @@ export function rulesProblems(
     const at = (field: string) => `rules/${index}/${field}`
     const was = rule.id === null ? undefined : before.get(rule.id)
     if (rule.id !== null) {
-      if (ids.has(rule.id)) issues.push({ path: at('id'), message: 'This rule is named twice.' })
-      else if (!was) issues.push({ path: at('id'), message: 'Not a rule of this group (leave the id out for a new rule).' })
+      if (ids.has(rule.id)) issues.push({ path: at('id'), ...inWords('This rule is named twice.', 'Questa regola c’è due volte.') })
+      else if (!was) issues.push({ path: at('id'), ...inWords('Not a rule of this group (leave the id out for a new rule).', 'Questa regola non è di questo gruppo: rileggi le regole.') })
       ids.add(rule.id)
     }
     if (rule.valueId !== null) {
       const subject = valueOf(rule.valueId)
-      if (!subject || subject.groupId !== group.id) issues.push({ path: at('when/rows/0/value'), message: 'Not an option of this group.' })
-      else if (subject.status === 'ARCHIVED' && was?.valueId !== rule.valueId) issues.push({ path: at('when/rows/0/value'), message: `Option ${subject.code} is archived.` })
+      if (!subject || subject.groupId !== group.id) issues.push({ path: at('when/rows/0/value'), ...inWords('Not an option of this group.', 'Questa opzione non è di questo gruppo.') })
+      else if (subject.status === 'ARCHIVED' && was?.valueId !== rule.valueId) issues.push({ path: at('when/rows/0/value'), ...inWords(`Option ${subject.code} is archived.`, `L’opzione ${subject.code} è archiviata.`) })
     }
     const other = valueOf(rule.otherValueId)
-    if (!other) issues.push({ path: at('otherValueId'), message: 'No such option.' })
+    if (!other) issues.push({ path: at('otherValueId'), ...inWords('No such option.', 'Questa opzione non c’è.') })
     else {
-      if (rule.valueId === rule.otherValueId) issues.push({ path: at('otherValueId'), message: 'A rule is about one option and another, not the same.' })
-      else if (rule.valueId === null && other.groupId === group.id) issues.push({ path: at('otherValueId'), message: 'A rule about any option of the group names an option of another group.' })
+      if (rule.valueId === rule.otherValueId) issues.push({ path: at('otherValueId'), ...inWords('A rule is about one option and another, not the same.', 'Una regola parla di due opzioni diverse.') })
+      else if (rule.valueId === null && other.groupId === group.id) issues.push({ path: at('otherValueId'), ...inWords('A rule about any option of the group names an option of another group.', 'Una regola su una qualsiasi opzione del gruppo parla di un’opzione di un altro gruppo.') })
       if (was?.otherValueId !== rule.otherValueId) {
-        if (other.status === 'ARCHIVED') issues.push({ path: at('otherValueId'), message: `Option ${other.code} is archived.` })
-        else if (other.companyId !== null && other.companyId !== group.companyId) issues.push({ path: at('otherValueId'), message: `Option ${other.code} belongs to another company (an option of the group's company or of every company).` })
+        if (other.status === 'ARCHIVED') issues.push({ path: at('otherValueId'), ...inWords(`Option ${other.code} is archived.`, `L’opzione ${other.code} è archiviata.`) })
+        else if (other.companyId !== null && other.companyId !== group.companyId) issues.push({ path: at('otherValueId'), ...inWords(`Option ${other.code} belongs to another company (an option of the group's company or of every company).`, `L’opzione ${other.code} è di un’altra società.`) })
       }
     }
     const key = `${rule.valueId ?? ANY_OPTION}|${rule.kind}|${rule.otherValueId}`
-    if (seen.has(key)) issues.push({ path: at('otherValueId'), message: `The same rule as rule ${seen.get(key)! + 1}.` })
+    if (seen.has(key)) issues.push({ path: at('otherValueId'), ...inWords(`The same rule as rule ${seen.get(key)! + 1}.`, `È la stessa regola della ${seen.get(key)! + 1}.`) })
     else seen.set(key, index)
     const opposite = `${rule.valueId ?? ANY_OPTION}|${rule.kind === 'REQUIRES' ? 'EXCLUDES' : 'REQUIRES'}|${rule.otherValueId}`
-    if (seen.has(opposite) && seen.get(opposite) !== index) issues.push({ path: at('kind'), message: `Rule ${seen.get(opposite)! + 1} says the opposite about the same options.` })
+    if (seen.has(opposite) && seen.get(opposite) !== index) issues.push({ path: at('kind'), ...inWords(`Rule ${seen.get(opposite)! + 1} says the opposite about the same options.`, `La regola ${seen.get(opposite)! + 1} dice il contrario per le stesse opzioni.`) })
   })
-  if (rules.length > OPTION_LIMITS.rules) issues.push({ path: 'rules', message: `At most ${OPTION_LIMITS.rules} rules per group.` })
+  if (rules.length > OPTION_LIMITS.rules) issues.push({ path: 'rules', ...inWords(`At most ${OPTION_LIMITS.rules} rules per group.`, `Al massimo ${OPTION_LIMITS.rules} regole per gruppo.`) })
   return issues
 }
 
@@ -535,63 +535,63 @@ export function effectProblems(effect: EffectInput & { readonly kind: OptionEffe
   const not = (field: keyof EffectInput, why: string) => issues.push({ path: field, message: why })
   const only = (fields: readonly (keyof EffectInput)[]) => {
     const all: (keyof EffectInput)[] = ['itemId', 'itemColourId', 'targetItemId', 'qty', 'uom', 'sizeQuantities', 'section', 'operationId', 'minutes', 'priceDelta', 'currency', 'pricePct']
-    for (const field of all) if (!fields.includes(field) && effect[field] !== null) not(field, `An effect of kind ${k} takes no ${field}.`)
+    for (const field of all) if (!fields.includes(field) && effect[field] !== null) not(field, said(`An effect of kind ${k} takes no ${field}.`, 'Con questo effetto lascialo vuoto.'))
   }
-  if (effect.itemColourId !== null && effect.itemId === null) not('itemColourId', 'A colour only with a material.')
-  if (effect.note !== null && (effect.note.trim() === '' || effect.note.length > OPTION_LIMITS.note)) not('note', `A note is 1 to ${OPTION_LIMITS.note} characters.`)
+  if (effect.itemColourId !== null && effect.itemId === null) not('itemColourId', said('A colour only with a material.', 'Un colore si sceglie solo con un materiale.'))
+  if (effect.note !== null && (effect.note.trim() === '' || effect.note.length > OPTION_LIMITS.note)) not('note', said(`A note is 1 to ${OPTION_LIMITS.note} characters.`, `Una nota ha da 1 a ${OPTION_LIMITS.note} caratteri.`))
   switch (k) {
     case 'BOM_ADD': {
       only(['itemId', 'itemColourId', 'qty', 'uom', 'sizeQuantities', 'section'])
-      if (effect.itemId === null) not('itemId', 'Name the material the option adds.')
-      if (effect.uom === null) not('uom', 'Name the unit of the quantity.')
-      if (effect.qty === null && effect.sizeQuantities === null) not('qty', 'Give the quantity per garment, or per size.')
-      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', 'A quantity above 0, with at most 4 decimals.')
+      if (effect.itemId === null) not('itemId', said('Name the material the option adds.', 'Scegli il materiale che l’opzione aggiunge.'))
+      if (effect.uom === null) not('uom', said('Name the unit of the quantity.', 'Scegli l’unità della quantità.'))
+      if (effect.qty === null && effect.sizeQuantities === null) not('qty', said('Give the quantity per garment, or per size.', 'Scrivi la quantità per capo, o per taglia.'))
+      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', said('A quantity above 0, with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.'))
       if (effect.sizeQuantities !== null) {
         const entries = Object.entries(effect.sizeQuantities)
-        if (entries.length < 1 || entries.length > OPTION_LIMITS.sizes) not('sizeQuantities', `Quantities for 1 to ${OPTION_LIMITS.sizes} sizes.`)
+        if (entries.length < 1 || entries.length > OPTION_LIMITS.sizes) not('sizeQuantities', said(`Quantities for 1 to ${OPTION_LIMITS.sizes} sizes.`, `Le quantità per 1-${OPTION_LIMITS.sizes} taglie.`))
         for (const [size, qty] of entries) {
-          if (!/^\S{1,40}$/.test(size)) issues.push({ path: `sizeQuantities/${size}`, message: 'A size code has no spaces (1 to 40 characters).' })
-          else if (sizes !== null && !sizes.includes(size)) issues.push({ path: `sizeQuantities/${size}`, message: `Size ${sizeShown(size)} is not in the style's range (${sizeShown(sizes.join(', '))}).` })
-          if (!isPositiveDecimal(qty) || !fits(qty, 14, 4)) issues.push({ path: `sizeQuantities/${size}`, message: 'A quantity above 0, with at most 4 decimals.' })
+          if (!/^\S{1,40}$/.test(size)) issues.push({ path: `sizeQuantities/${size}`, ...inWords('A size code has no spaces (1 to 40 characters).', 'Il codice di una taglia non ha spazi (da 1 a 40 caratteri).') })
+          else if (sizes !== null && !sizes.includes(size)) issues.push({ path: `sizeQuantities/${size}`, ...inWords(`Size ${sizeShown(size)} is not in the style's range (${sizeShown(sizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeShown(sizes.join(', '))}).`) })
+          if (!isPositiveDecimal(qty) || !fits(qty, 14, 4)) issues.push({ path: `sizeQuantities/${size}`, ...inWords('A quantity above 0, with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.') })
         }
       }
       break
     }
     case 'BOM_REPLACE':
       only(['itemId', 'itemColourId', 'targetItemId', 'qty', 'uom'])
-      if (effect.itemId === null) not('itemId', 'Name the material the option puts in.')
-      if (effect.targetItemId === null) not('targetItemId', 'Name the material of the style it replaces.')
-      if (effect.itemId !== null && effect.itemId === effect.targetItemId) not('itemId', 'It puts in another material than the one it replaces.')
-      if ((effect.qty === null) !== (effect.uom === null)) not(effect.qty === null ? 'qty' : 'uom', "A new quantity with its unit, or neither (the replaced line's).")
-      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', 'A quantity above 0, with at most 4 decimals.')
+      if (effect.itemId === null) not('itemId', said('Name the material the option puts in.', 'Scegli il materiale che l’opzione mette.'))
+      if (effect.targetItemId === null) not('targetItemId', said('Name the material of the style it replaces.', 'Scegli il materiale del modello che sostituisce.'))
+      if (effect.itemId !== null && effect.itemId === effect.targetItemId) not('itemId', said('It puts in another material than the one it replaces.', 'Il materiale nuovo è diverso da quello che sostituisce.'))
+      if ((effect.qty === null) !== (effect.uom === null)) not(effect.qty === null ? 'qty' : 'uom', said("A new quantity with its unit, or neither (the replaced line's).", 'Una quantità nuova con la sua unità, oppure niente (vale quella della riga di prima).'))
+      if (effect.qty !== null && (!isPositiveDecimal(effect.qty) || !fits(effect.qty, 14, 4))) not('qty', said('A quantity above 0, with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.'))
       break
     case 'BOM_REMOVE':
       only(['targetItemId'])
-      if (effect.targetItemId === null) not('targetItemId', 'Name the material of the style it leaves out.')
+      if (effect.targetItemId === null) not('targetItemId', said('Name the material of the style it leaves out.', 'Scegli il materiale del modello che toglie.'))
       break
     case 'OPERATION_ADD':
       only(['operationId', 'minutes'])
-      if (effect.operationId === null) not('operationId', 'Name the operation the option adds.')
-      if (effect.minutes !== null && (!isPositiveDecimal(effect.minutes) || !fits(effect.minutes, 7, 3))) not('minutes', "Minutes above 0, with at most 3 decimals (or none: the operation's standard minutes).")
+      if (effect.operationId === null) not('operationId', said('Name the operation the option adds.', 'Scegli l’operazione che l’opzione aggiunge.'))
+      if (effect.minutes !== null && (!isPositiveDecimal(effect.minutes) || !fits(effect.minutes, 7, 3))) not('minutes', said("Minutes above 0, with at most 3 decimals (or none: the operation's standard minutes).", 'Minuti sopra 0, con al massimo 3 decimali (o vuoto: quelli dell’operazione).'))
       break
     case 'MINUTES':
       only(['operationId', 'minutes'])
-      if (effect.minutes === null || !isDecimal(effect.minutes) || new Dec(effect.minutes).isZero() || !fits(effect.minutes, 7, 3)) not('minutes', 'Minutes added (above 0) or taken away (below 0), not 0, with at most 3 decimals.')
+      if (effect.minutes === null || !isDecimal(effect.minutes) || new Dec(effect.minutes).isZero() || !fits(effect.minutes, 7, 3)) not('minutes', said('Minutes added (above 0) or taken away (below 0), not 0, with at most 3 decimals.', 'Minuti in più (sopra 0) o in meno (sotto 0), non 0, con al massimo 3 decimali.'))
       break
     case 'PRICE':
       only(['priceDelta', 'currency', 'pricePct'])
-      if ((effect.priceDelta === null) === (effect.pricePct === null)) not('priceDelta', 'An amount in a currency, or a percent of the price: exactly one.')
+      if ((effect.priceDelta === null) === (effect.pricePct === null)) not('priceDelta', said('An amount in a currency, or a percent of the price: exactly one.', 'Un importo con la sua valuta, o una percentuale del prezzo: uno dei due.'))
       if (effect.priceDelta !== null) {
-        if (!isDecimal(effect.priceDelta) || new Dec(effect.priceDelta).isZero() || !fits(effect.priceDelta, 12, 6)) not('priceDelta', 'An amount added (above 0) or taken away (below 0), not 0, with at most 6 decimals.')
-        if (effect.currency === null || !/^[A-Z]{3}$/.test(effect.currency)) not('currency', 'The currency of the amount (ISO 4217: EUR).')
-      } else if (effect.currency !== null) not('currency', 'A currency only with an amount.')
+        if (!isDecimal(effect.priceDelta) || new Dec(effect.priceDelta).isZero() || !fits(effect.priceDelta, 12, 6)) not('priceDelta', said('An amount added (above 0) or taken away (below 0), not 0, with at most 6 decimals.', 'Un importo in più (sopra 0) o in meno (sotto 0), non 0, con al massimo 6 decimali.'))
+        if (effect.currency === null || !/^[A-Z]{3}$/.test(effect.currency)) not('currency', said('The currency of the amount (ISO 4217: EUR).', 'Scegli la valuta dell’importo (EUR).'))
+      } else if (effect.currency !== null) not('currency', said('A currency only with an amount.', 'Una valuta solo con un importo.'))
       if (effect.pricePct !== null && (!isDecimal(effect.pricePct) || new Dec(effect.pricePct).isZero() || new Dec(effect.pricePct).lt(OPTION_LIMITS.pctMin) || new Dec(effect.pricePct).gt(OPTION_LIMITS.pctMax) || !fits(effect.pricePct, 3, 4))) {
-        not('pricePct', `A percent from ${OPTION_LIMITS.pctMin} to ${OPTION_LIMITS.pctMax}, not 0, with at most 4 decimals.`)
+        not('pricePct', said(`A percent from ${OPTION_LIMITS.pctMin} to ${OPTION_LIMITS.pctMax}, not 0, with at most 4 decimals.`, `Una percentuale da ${OPTION_LIMITS.pctMin} a ${OPTION_LIMITS.pctMax}, non 0, con al massimo 4 decimali.`))
       }
       break
     case 'CERTIFICATE':
       only([])
-      if (effect.note === null) not('note', 'Say what the certificate no longer covers.')
+      if (effect.note === null) not('note', said('Say what the certificate no longer covers.', 'Scrivi che cosa il certificato non copre più.'))
       break
   }
   return issues

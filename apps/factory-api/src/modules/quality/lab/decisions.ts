@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { QUALITY_LOTS_REJECT, QUALITY_LOTS_RELEASE } from '@nexus/factory-domain/quality/lab/permissions'
 import { blockProblem, checklistRefusal, clearHoldProblem, codeMatches, reasonProblem, rejectProblem, releaseChecklist, releaseOverrides, type ChecklistMode } from '@nexus/factory-domain/quality/lab/rules'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -31,7 +31,7 @@ import { traceShownTo, workOrdersOf } from './trace'
 const issuesAt = (issues: readonly (Issue | null)[]): Issue[] => issues.filter((issue): issue is Issue => issue !== null).map((issue) => ({ ...issue, path: `body/${issue.path}` }))
 
 function assertCode(lot: LotRow, typed: string): void {
-  if (!codeMatches(typed, lot.code)) throw new ValidationError(`Type the lot's code, ${lot.code}, to confirm.`, [{ path: 'body/confirmCode', message: `Type the lot's code, ${lot.code}, to confirm.` }])
+  if (!codeMatches(typed, lot.code)) throw new ValidationError(`Type the lot's code, ${lot.code}, to confirm.`, [{ path: 'body/confirmCode', ...inWords(`Type the lot's code, ${lot.code}, to confirm.`, `Scrivi il codice del lotto, ${lot.code}, per confermare.`) }])
 }
 
 async function afterDecision(tools: CommandTools, context: OfficeContext, lotId: string) {
@@ -64,7 +64,7 @@ export async function releaseLot(caller: CommandCaller, lotId: string, body: { r
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   assertCode(lot, body.confirmCode)
   const note = body.note?.trim() || null
-  if (note && note.length > 500) throw new ValidationError('The release is not valid.', [{ path: 'body/note', message: 'At most 500 characters.' }])
+  if (note && note.length > 500) throw new ValidationError('The release is not valid.', [{ path: 'body/note', ...inWords('At most 500 characters.', 'Al massimo 500 caratteri.') }], 'Il rilascio non è valido.')
   const { result } = await command(caller, { name: 'quality.lots.release', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const { list, concession } = await checkedRelease(tools, context, current, 'RELEASE', body.override)
@@ -89,7 +89,7 @@ export async function unblockLot(caller: CommandCaller, lotId: string, body: { r
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The release is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The release is not valid.', problems, 'Il rilascio non è valido.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.unblock', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
@@ -115,13 +115,13 @@ export async function rejectLot(caller: CommandCaller, lotId: string, body: { re
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_REJECT)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The rejection is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The rejection is not valid.', problems, 'Lo scarto non è valido.')
   assertCode(lot, body.confirmCode)
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.reject', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const refusal = rejectProblem(factsOf(current))
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, current.qualityStatus === 'REJECTED' ? `Il lotto ${current.code} è già scartato.` : `Il lotto ${current.code} è rilasciato: prima bloccalo, con il motivo, poi scartalo.`)
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityStatus: 'REJECTED', qualityNote: reason, qualityDecidedAt: tools.now, qualityDecidedById: context.actorId }, select: { id: true } })
     tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { qualityStatus: current.qualityStatus, qualityNote: current.qualityNote }, after: { qualityStatus: 'REJECTED', qualityNote: reason } })
     tools.emit({ type: 'lot.rejected', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code, itemId: current.itemId, from: current.qualityStatus as 'QUARANTINE' | 'BLOCKED' } })
@@ -135,12 +135,12 @@ export async function blockLot(caller: CommandCaller, lotId: string, body: { rea
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_REJECT)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The block is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The block is not valid.', problems, 'Il blocco non è valido.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.block', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const refusal = blockProblem(factsOf(current))
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, current.qualityStatus === 'BLOCKED' ? `Il lotto ${current.code} è già bloccato.` : current.qualityStatus === 'REJECTED' ? `Il lotto ${current.code} è scartato, e non cambia più.` : `Il lotto ${current.code} è in quarantena, quindi non si usa già: scartalo, o rilascialo quando i controlli sono a posto.`)
     // Where the lot lies, locked: an issue in flight lands before the trace, a later one is refused by the trigger.
     await lockLotStock(tools.tx, context.tenantId, current)
     const trace = await workOrdersOf(tools.tx, current.id)
@@ -167,13 +167,13 @@ export async function clearHold(caller: CommandCaller, lotId: string, body: { re
   const context = officeOf(caller)
   const lot = await lotFor(caller, lotId, QUALITY_LOTS_RELEASE)
   const problems = issuesAt([reasonProblem(body.reason)])
-  if (problems.length > 0) throw new ValidationError('The hold is not cleared.', problems)
+  if (problems.length > 0) throw new ValidationError('The hold is not cleared.', problems, 'Il blocco non è risolto.')
   const reason = body.reason.trim()
   const { result } = await command(caller, { name: 'quality.lots.clearHold', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: lot.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readLot(tools.tx, lot.id))!
     const facts = factsOf(current)
     const refusal = clearHoldProblem(facts, context.actorId)
-    if (refusal) throw new InvalidStateError(refusal)
+    if (refusal) throw new InvalidStateError(refusal, facts.qualityStatus !== 'QUARANTINE' || facts.holdNote === null ? `Il lotto ${current.code} non ha un fermo messo all’arrivo.` : 'Hai ricevuto e fermato tu questo lotto: lo controlla e lo libera un’altra persona della qualità.')
     await tools.tx.lot.update({ where: { id: current.id }, data: { qualityNote: null }, select: { id: true } })
     tools.audit({ recordType: 'Lot', recordId: current.id, companyId: current.companyId, siteId: current.siteId, reason, before: { hold: facts.holdNote }, after: { hold: null } })
     tools.emit({ type: 'lot.hold_cleared', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { lotId: current.id, code: current.code } })

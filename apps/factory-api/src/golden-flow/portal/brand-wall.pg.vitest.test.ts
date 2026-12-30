@@ -448,7 +448,7 @@ describe('B-TH-002 the brand wall: two brands in one factory, every partner and 
     // customer" (the office reads whose the address is); nothing is made, nothing mailed.
     const mailsBefore = w.h.ses.mails.length
     const wrongShare = await ok(P.owner, 'POST', '/shares', { recordType: 'Quote', recordId: quote.id, email: BRAND_ALPHA.contact.email, permissions: ['VIEW'], send: true, language: 'en' }, 409)
-    expect(wrongShare.error.issues).toEqual([expect.objectContaining({ path: 'refusal/OTHER_PARTY' }), { path: 'body/email', message: `${BRAND_ALPHA.contact.email} belongs to ${BRAND_ALPHA.tradeName}.` }])
+    expect(wrongShare.error.issues).toEqual([expect.objectContaining({ path: 'refusal/OTHER_PARTY' }), expect.objectContaining({ path: 'body/email', message: `${BRAND_ALPHA.contact.email} belongs to ${BRAND_ALPHA.tradeName}.` })])
     const wrongAsk = await ok(P.owner, 'POST', '/approvals-out', { kind: 'ARTWORK', recordType: 'Quote', recordId: quote.id, email: BRAND_ALPHA.contact.email, question: 'Please approve the artwork of BX-200.', fileIds: [G.betaFile], send: true, language: 'en' }, 409)
     expect(wrongAsk.error.issues[0]).toMatchObject({ path: 'refusal/OTHER_PARTY' })
     await settle()

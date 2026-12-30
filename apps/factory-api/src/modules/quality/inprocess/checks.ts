@@ -1,7 +1,8 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { chipsMatch } from '@nexus/factory-domain/quality/plans/rules'
+import { chipsMatch, STAGE_WORDS } from '@nexus/factory-domain/quality/plans/rules'
 import { QUALITY_INPROCESS_OVERRIDE, QUALITY_INPROCESS_RECORD, QUALITY_INPROCESS_VIEW } from '@nexus/factory-domain/quality/inprocess/permissions'
 import { OverrideNeededError, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import {
@@ -11,12 +12,14 @@ import {
   firstPieceMakerRefusal,
   firstPieceSha256,
   isPassing,
+  KIND_WORDS,
   LIMITS,
   ONE_STEP_KINDS,
   placeProblems,
   reasonProblem,
   resultProblems,
   STAGE_OF_KIND,
+  wordsIn,
   type Finding,
   type InProcessKind,
   type ResultInput,
@@ -39,6 +42,7 @@ import { checkViewOf } from './views'
 import { identityOf, madeAny, type Identity } from '../final/facts'
 import { makersOf } from '../final/store'
 import { assertNamedFor } from '../final/named-only'
+import { madeAlone } from '../final/alone'
 
 /**
  * In-process checks (B-W2b-99; QHS-039 first piece, QHS-040 cutting, QHS-041 roving, QHS-042 end of line, MES-127; design
@@ -66,7 +70,7 @@ import { assertNamedFor } from '../final/named-only'
  * kept as the inspector and in the audit row. Elsewhere the check is per operation and names no one.
  */
 
-const invalid = (message: string, problems: readonly Issue[], prefix = 'body') => new ValidationError(message, problems.map((problem) => ({ ...problem, path: `${prefix}/${problem.path}` })))
+const invalid = (message: string, it: string | undefined, problems: readonly Issue[], prefix = 'body') => new ValidationError(message, problems.map((problem) => ({ ...problem, path: `${prefix}/${problem.path}` })), it)
 
 /** The work order states a check runs in (a first piece: only while the run can start). */
 const RUNNING = ['RELEASED', 'IN_PROGRESS', 'ON_HOLD'] as const
@@ -109,35 +113,40 @@ interface Where {
 /** The place a check is about, as the caller may reach it, and its company and site (404 / 403 / 400 in words). */
 async function whereOf(caller: CommandCaller, context: Checker, body: OpenBody): Promise<Where> {
   return caller.withClient(async (db) => {
-    let bundle = body.bundleId ? await readBundle(db, body.bundleId) : null
-    if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', [{ path: 'bundleId', message: 'Not a bundle of this site.' }])
+    // B-PR-06 (the brand wall): a bundle of a work order the caller does not reach is as one that is not there, before anything is said of it.
+    const reached = async (found: Awaited<ReturnType<typeof readBundle>>) => {
+      const order = found ? await readWorkOrder(db, found.workOrderId) : null
+      const reach = order ? await workOrderReachFor(db, order.id) : null
+      return order && (mayOnWork(context, QUALITY_INPROCESS_VIEW, order, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, order, reach)) ? found : null
+    }
+    let bundle = body.bundleId ? await reached(await readBundle(db, body.bundleId)) : null
+    if (body.bundleId && !bundle) throw invalid('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.', [{ path: 'bundleId', ...inWords('Not a bundle of this site.', 'Non è un cesto di questo stabilimento.') }])
     if (!bundle && body.bundleCode) {
-      bundle = await readBundleByCode(db, body.bundleCode.trim().toUpperCase())
-      if (!bundle) throw invalid('Not a bundle ticket of this site.', [{ path: 'bundleCode', message: 'Not a bundle ticket of this site.' }])
+      bundle = await reached(await readBundleByCode(db, body.bundleCode.trim().toUpperCase()))
+      if (!bundle) throw invalid('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.', [{ path: 'bundleCode', ...inWords('Not a bundle ticket of this site.', 'Non è un cartellino di questo stabilimento.') }])
     }
     const workOrderId = body.workOrderId ?? bundle?.workOrderId
-    if (bundle && body.workOrderId && bundle.workOrderId !== body.workOrderId) throw invalid('The bundle is of another work order.', [{ path: 'bundleId', message: 'The bundle is of another work order.' }])
+    if (bundle && body.workOrderId && bundle.workOrderId !== body.workOrderId) throw invalid('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.', [{ path: 'bundleId', ...inWords('The bundle is of another work order.', 'Il cesto è di un altro ordine di lavoro.') }])
     const workOrder = workOrderId ? await readWorkOrder(db, workOrderId) : null
-    if (workOrderId && !workOrder) throw invalid('Work order not found.', [{ path: 'workOrderId', message: 'Work order not found.' }])
+    if (workOrderId && !workOrder) throw invalid('Work order not found.', 'Ordine di lavoro non trovato.', [{ path: 'workOrderId', ...inWords('Work order not found.', 'Ordine di lavoro non trovato.') }])
     let lineId = body.lineId ?? null
     if (!lineId && (body.kind === 'ROVING' || body.kind === 'END_OF_LINE')) lineId = (context.audience === 'floor' ? (await devicePlaceOf(db, context.deviceId)).lineId : null) ?? workOrder?.lineId ?? null
     const line = lineId ? await readLine(db, lineId) : null
-    if (lineId && !line) throw invalid('Line not found.', [{ path: 'lineId', message: 'Line not found.' }])
+    if (lineId && !line) throw invalid('Line not found.', 'Riga o linea non trovata.', [{ path: 'lineId', ...inWords('Line not found.', 'Riga o linea non trovata.') }])
     const place = { lineId: line?.id ?? null, workOrderId: workOrder?.id ?? null, bundleId: bundle?.id ?? null, workOrderOperationId: body.workOrderOperationId ?? null }
     const problems = placeProblems(body.kind, place)
-    if (problems.length > 0) throw invalid('Say what the check is about.', problems)
+    if (problems.length > 0) throw invalid('Say what the check is about.', 'Indica che cosa controlli.', problems)
     const owner = workOrder ?? line!
-    if (workOrder && line && line.siteId !== workOrder.siteId) throw invalid('The line is of another site than the work order.', [{ path: 'lineId', message: 'The line is of another site than the work order.' }])
+    if (workOrder && line && line.siteId !== workOrder.siteId) throw invalid('The line is of another site than the work order.', 'La linea è di uno stabilimento diverso da quello dell’ordine di lavoro.', [{ path: 'lineId', ...inWords('The line is of another site than the work order.', 'La linea è di uno stabilimento diverso da quello dell’ordine di lavoro.') }])
     // B-PR-06 (the brand wall): another customer's work order (or its bundle) is as an unknown one.
     const reach = workOrder ? await workOrderReachFor(db, workOrder.id) : null
     if (workOrder && (mayOn(context, QUALITY_INPROCESS_VIEW, workOrder) || mayOn(context, QUALITY_INPROCESS_RECORD, workOrder)) && !(mayOnWork(context, QUALITY_INPROCESS_VIEW, workOrder, reach) || mayOnWork(context, QUALITY_INPROCESS_RECORD, workOrder, reach))) {
-      if (bundle && !body.workOrderId) throw invalid('Not a bundle of this site.', [{ path: body.bundleId ? 'bundleId' : 'bundleCode', message: 'Not a bundle of this site.' }])
-      throw invalid('Work order not found.', [{ path: 'workOrderId', message: 'Work order not found.' }])
+      throw invalid('Work order not found.', 'Ordine di lavoro non trovato.', [{ path: 'workOrderId', ...inWords('Work order not found.', 'Ordine di lavoro non trovato.') }])
     }
     assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, owner, workOrder ? 'Work order' : 'Line', reach)
     if (place.workOrderOperationId) {
       const operations = await readOperationsOf(db, [workOrder!.id])
-      if (!operations.some((operation) => operation.id === place.workOrderOperationId)) throw invalid('Not an operation of this work order.', [{ path: 'workOrderOperationId', message: 'Not an operation of this work order.' }])
+      if (!operations.some((operation) => operation.id === place.workOrderOperationId)) throw invalid('Not an operation of this work order.', 'Non è un’operazione di questo ordine di lavoro.', [{ path: 'workOrderOperationId', ...inWords('Not an operation of this work order.', 'Non è un’operazione di questo ordine di lavoro.') }])
     }
     return { companyId: owner.companyId, siteId: owner.siteId, workOrder, line, bundle: bundle ? { id: bundle.id, code: bundle.code, quantity: bundle.quantity } : null, workOrderOperationId: place.workOrderOperationId }
   })
@@ -148,18 +157,18 @@ async function defectOf(db: Pick<Reader, 'defectCode'>, defectCodeId: string | n
   const path = 'defectCodeId'
   if (!defectCodeId) return null
   const found = await db.defectCode.findUnique({ where: { id: defectCodeId }, select: { code: true, parentId: true, active: true, severity: true } })
-  if (!found) throw invalid('Not a defect of the library.', [{ path, message: 'Not a defect of the library.' }], prefix)
-  if (found.parentId === null) throw invalid(`${found.code} is a category: pick one of its defects.`, [{ path, message: `${found.code} is a category: pick one of its defects.` }], prefix)
-  if (!found.active) throw invalid(`${found.code} is retired: it is no longer picked.`, [{ path, message: `${found.code} is retired: it is no longer picked.` }], prefix)
+  if (!found) throw invalid('Not a defect of the library.', 'Non è un difetto dell’elenco.', [{ path, ...inWords('Not a defect of the library.', 'Non è un difetto dell’elenco.') }], prefix)
+  if (found.parentId === null) throw invalid(`${found.code} is a category: pick one of its defects.`, `${found.code} è una categoria: scegli uno dei suoi difetti.`, [{ path, ...inWords(`${found.code} is a category: pick one of its defects.`, `${found.code} è una categoria: scegli uno dei suoi difetti.`) }], prefix)
+  if (!found.active) throw invalid(`${found.code} is retired: it is no longer picked.`, `${found.code} è ritirato: non si sceglie più.`, [{ path, ...inWords(`${found.code} is retired: it is no longer picked.`, `${found.code} è ritirato: non si sceglie più.`) }], prefix)
   return { critical: found.severity === 'CRITICAL' }
 }
 
 /** A finding in words, then its defect; a critical defect is never a green or amber roving light (QHS-002). */
 async function assertFinding(db: Pick<Reader, 'defectCode'>, kind: InProcessKind, finding: Finding, prefix: string): Promise<void> {
   const problems = findingProblems(kind, finding)
-  if (problems.length > 0) throw invalid('The finding is not valid.', problems, prefix)
+  if (problems.length > 0) throw invalid('The finding is not valid.', 'L’esito del controllo non è valido.', problems, prefix)
   const defect = await defectOf(db, finding.defectCodeId, prefix)
-  if (defect?.critical && kind === 'ROVING' && finding.outcome !== 'RED') throw invalid('A critical defect is red.', [{ path: 'outcome', message: 'A critical defect (safety or compliance) is red, whatever the count.' }], prefix)
+  if (defect?.critical && kind === 'ROVING' && finding.outcome !== 'RED') throw invalid('A critical defect is red.', 'Un difetto critico è sempre rosso.', [{ path: 'outcome', ...inWords('A critical defect (safety or compliance) is red, whatever the count.', 'Un difetto critico (di sicurezza o di legge) è sempre rosso, anche se è uno solo.') }], prefix)
 }
 
 /** The APPROVED version a check runs on: the one named (of the stage and company), else the plan that applies. */
@@ -168,9 +177,9 @@ async function planVersionFor(db: Reader, body: OpenBody, where: Where): Promise
   if (body.planVersionId === null || (body.planVersionId === undefined && body.decision)) return null
   if (body.planVersionId) {
     const version = await db.inspectionPlanVersion.findUnique({ where: { id: body.planVersionId }, select: { status: true, plan: { select: { companyId: true, stage: true, code: true } } } })
-    if (!version || version.plan.companyId !== where.companyId) throw invalid('Not a plan version of this company.', [{ path: 'planVersionId', message: 'Not a plan version of this company.' }])
-    if (version.status !== 'APPROVED') throw invalid(`This version of ${version.plan.code} is not in force: a check runs on the APPROVED version.`, [{ path: 'planVersionId', message: 'Not the version in force.' }])
-    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, [{ path: 'planVersionId', message: `A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.` }])
+    if (!version || version.plan.companyId !== where.companyId) throw invalid('Not a plan version of this company.', 'Non è una versione del piano di questa azienda.', [{ path: 'planVersionId', ...inWords('Not a plan version of this company.', 'Non è una versione del piano di questa azienda.') }])
+    if (version.status !== 'APPROVED') throw invalid(`This version of ${version.plan.code} is not in force: a check runs on the APPROVED version.`, `Questa versione di ${version.plan.code} non è in vigore: un controllo usa la versione approvata.`, [{ path: 'planVersionId', ...inWords('Not the version in force.', 'Non è la versione in vigore.') }])
+    if (version.plan.stage !== stage) throw invalid(`${version.plan.code} is a plan of another stage.`, `${version.plan.code} è un piano per un’altra fase.`, [{ path: 'planVersionId', ...inWords(`A ${body.kind.toLowerCase().replace(/_/g, ' ')} check runs on a plan of stage ${stage}.`, `Per «${wordsIn(KIND_WORDS[body.kind], 'it')}» serve un piano della fase «${STAGE_WORDS[stage].it}».`) }])
     return body.planVersionId
   }
   const plans = await db.inspectionPlan.findMany({ where: { companyId: where.companyId, stage }, select: { id: true, code: true, appliesTo: true, versions: { where: { status: 'APPROVED' }, select: { id: true } } } })
@@ -253,13 +262,13 @@ const CHECK_SELECT = { id: true } as const
 
 export async function openCheck(caller: CommandCaller, body: OpenBody, idempotencyKey: string | undefined) {
   const context = checkerOf(caller)
-  if (body.decision && !ONE_STEP_KINDS.includes(body.kind)) throw invalid('A first piece is decided after its checklist, signed with the PIN.', [{ path: 'decision', message: 'A first piece is opened first, then decided and signed.' }])
-  if (body.note && body.note.length > LIMITS.note) throw invalid('The note is too long.', [{ path: 'note', message: `At most ${LIMITS.note} characters.` }])
+  if (body.decision && !ONE_STEP_KINDS.includes(body.kind)) throw invalid('A first piece is decided after its checklist, signed with the PIN.', 'Il primo capo si decide dopo il suo elenco di controllo e si firma con il PIN.', [{ path: 'decision', ...inWords('A first piece is opened first, then decided and signed.', 'Prima apri il primo capo, poi decidi e firma.') }])
+  if (body.note && body.note.length > LIMITS.note) throw invalid('The note is too long.', 'La nota è troppo lunga.', [{ path: 'note', ...inWords(`At most ${LIMITS.note} characters.`, `Al massimo ${LIMITS.note} caratteri.`) }])
   const where = await whereOf(caller, context, body)
   await assertNamedFor(caller, context, where.workOrder?.id)
   if (where.workOrder) {
     const allowed: readonly string[] = body.kind === 'FIRST_PIECE' ? STARTABLE : RUNNING
-    if (!allowed.includes(where.workOrder.status)) refuse({ code: 'WORK_ORDER_NOT_RUNNING', message: `Work order ${where.workOrder.number} is ${where.workOrder.status.toLowerCase().replace(/_/g, ' ')}: ${body.kind === 'FIRST_PIECE' ? 'a first piece is asked while it is released or in progress' : 'its work is checked while it is released, in progress or on hold'}.`, fix: 'Check a work order the line is running.' })
+    if (!allowed.includes(where.workOrder.status)) refuse({ code: 'WORK_ORDER_NOT_RUNNING', ...inWords(`Work order ${where.workOrder.number} is ${where.workOrder.status.toLowerCase().replace(/_/g, ' ')}: ${body.kind === 'FIRST_PIECE' ? 'a first piece is asked while it is released or in progress' : 'its work is checked while it is released, in progress or on hold'}.`, `L’ordine di lavoro ${where.workOrder.number} è ${workOrderIs(where.workOrder.status)}: ${body.kind === 'FIRST_PIECE' ? 'il primo capo si chiede quando è rilasciato o in corso' : 'il lavoro si controlla quando è rilasciato, in corso o sospeso'}.`), fix: 'Check a work order the line is running.' })
   }
   if (body.decision) await caller.withClient((db) => assertFinding(db, body.kind, findingOf(body.decision!), 'body/decision'))
   if (context.audience === 'floor') await assertFloorReady(caller, where.siteId)
@@ -275,9 +284,9 @@ export async function openCheck(caller: CommandCaller, body: OpenBody, idempoten
       await lockRun(tx, context.tenantId, where.workOrder!.id)
       const rows = await firstPieceRows(tx, where.workOrder!.id)
       const sameRun = rows.filter((row) => row.status !== 'CANCELLED' && row.workOrderOperationId === where.workOrderOperationId)
-      if (sameRun.some((row) => row.status === 'OPEN')) refuse({ code: 'FIRST_PIECE_OPEN', message: `A first piece of this run of ${where.workOrder!.number} is open already.`, fix: 'Decide or cancel the open first piece first.' })
+      if (sameRun.some((row) => row.status === 'OPEN')) refuse({ code: 'FIRST_PIECE_OPEN', ...inWords(`A first piece of this run of ${where.workOrder!.number} is open already.`, `Un primo capo di questa lavorazione di ${where.workOrder!.number} è già aperto.`), fix: 'Decide or cancel the open first piece first.' })
       if (firstPieceHold(rows, { bundleId: '', workOrderOperationId: where.workOrderOperationId }).approved) {
-        refuse({ code: 'ALREADY_APPROVED', message: `The first piece of this run of ${where.workOrder!.number} is approved already: nothing waits for it.`, fix: 'Record a roving or end-of-line check instead.' })
+        refuse({ code: 'ALREADY_APPROVED', ...inWords(`The first piece of this run of ${where.workOrder!.number} is approved already: nothing waits for it.`, `Il primo capo di questa lavorazione di ${where.workOrder!.number} è già approvato: niente lo aspetta.`), fix: 'Record a roving or end-of-line check instead.' })
       }
     }
     const planVersionId = await planVersionFor(tx, body, where)
@@ -349,20 +358,20 @@ export async function openCheck(caller: CommandCaller, body: OpenBody, idempoten
 export async function lockCheck(tx: CommandTx, checkId: string, expectedVersion: number): Promise<CheckRow> {
   await tx.$queryRaw`SELECT "id" FROM "InProcessCheck" WHERE "id" = ${checkId}::uuid FOR UPDATE`
   const row = await readCheck(tx, checkId)
-  if (!row) refuse({ code: 'NOT_FOUND', message: 'Check not found.', fix: 'Reload the line.' })
+  if (!row) refuse({ code: 'NOT_FOUND', ...inWords('Check not found.', 'Controllo non trovato.'), fix: 'Reload the line.' })
   if (row!.version !== expectedVersion) throw new StaleVersionError('InProcessCheck', row!.id, row!.version, expectedVersion)
   assertOpen(row!)
   return row!
 }
 
 export function assertOpen(row: Pick<CheckRow, 'status'>): void {
-  if (row.status !== 'OPEN') refuse({ code: 'NOT_OPEN', message: `This check is ${row.status.toLowerCase()}: a decided or cancelled check never changes (a correction is an amendment).`, fix: 'Open a new check.' })
+  if (row.status !== 'OPEN') refuse({ code: 'NOT_OPEN', ...inWords(`This check is ${row.status.toLowerCase()}: a decided or cancelled check never changes (a correction is an amendment).`, `Questo controllo è ${row.status === 'CANCELLED' ? 'annullato' : 'già deciso'}: non si cambia più. Per correggerlo serve una rettifica.`), fix: 'Open a new check.' })
 }
 
 /** The check as the caller may act on it with the permission (404 / 403). */
 export async function checkFor(caller: CommandCaller, context: Checker, checkId: string): Promise<CheckRow> {
   const row = await caller.withClient((db) => readCheck(db, checkId))
-  if (!row) throw new NotFoundError('Check not found.')
+  if (!row) throw new NotFoundError('Check not found.', 'Controllo non trovato.')
   // B-PR-06: a check on a work order also needs its customer (another customer's check is not found).
   assertOn(context, QUALITY_INPROCESS_VIEW, QUALITY_INPROCESS_RECORD, row, 'Check', await caller.withClient((db) => workOrderReachFor(db, row.workOrderId)))
   await assertNamedFor(caller, context, row.workOrderId)
@@ -378,10 +387,10 @@ export async function saveResults(caller: CommandCaller, checkId: string, body: 
   const context = checkerOf(caller)
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
-  if (!row.planVersionId) refuse({ code: 'NO_PLAN', message: 'This check runs on no plan: it has no checklist to answer.', fix: 'Record what you found when you decide it.' })
+  if (!row.planVersionId) refuse({ code: 'NO_PLAN', ...inWords('This check runs on no plan: it has no checklist to answer.', 'Questo controllo non ha un piano: non c’è un elenco a cui rispondere.'), fix: 'Record what you found when you decide it.' })
   const checks = await caller.withClient((db) => readChecks(db, [row.planVersionId!]))
   const problems = resultProblems(body.results, checks.map((check) => { const content = contentOfCheck(check); return { code: content.code, type: content.type, nominal: content.nominal, tolerance: content.tolerance, choices: content.choices } }))
-  if (problems.length > 0) throw invalid('The results are not valid.', problems)
+  if (problems.length > 0) throw invalid('The results are not valid.', 'I risultati non sono validi.', problems)
   const signer = signerOf(context)
   const { result } = await command(caller, { name: 'quality.inprocess.results', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -436,7 +445,7 @@ async function planBlockers(db: Reader, row: CheckRow): Promise<{ readonly missi
 function planStops(blockers: Awaited<ReturnType<typeof planBlockers>>, mayConcede: boolean): readonly CheckResult[] {
   if (blockers.missing) refuse({ code: 'PLAN_RESULTS', message: blockers.missing, fix: 'Answer the plan first, or record what failed.' })
   if (!blockers.failed) return []
-  if (!mayConcede) refuse({ code: 'PLAN_RESULTS', message: `Critical check ${blockers.failed.code} (${blockers.failed.label}) failed: the check cannot pass.`, fix: 'Answer the plan first, or record what failed.' })
+  if (!mayConcede) refuse({ code: 'PLAN_RESULTS', ...inWords(`Critical check ${blockers.failed.code} (${blockers.failed.label}) failed: the check cannot pass.`, `Il controllo critico ${blockers.failed.code} (${blockers.failed.label}) non è passato: l’esito non può essere positivo.`), fix: 'Answer the plan first, or record what failed.' })
   return [criticalFailedCheck(blockers.failed)]
 }
 
@@ -447,10 +456,12 @@ async function signerIdentity(caller: CommandCaller, context: Checker): Promise<
   return (context.audience === 'office' ? caller : systemOf(caller)).withClient((client) => identityOf(client, signerOf(context)))
 }
 
-async function assertNotMaker(db: Reader, identity: Identity, row: Pick<CheckRow, 'workOrderId'>): Promise<void> {
-  if (!row.workOrderId || !madeAny(identity, await makersOf(db, row.workOrderId))) return
+/** Refused when they worked on the order. True: they did, and are alone in the company, and it does not protect (quality/final/alone). */
+async function assertNotMaker(db: Reader, identity: Identity, row: Pick<CheckRow, 'workOrderId'>): Promise<boolean> {
+  if (!row.workOrderId || !madeAny(identity, await makersOf(db, row.workOrderId))) return false
+  if (await madeAlone(db, { identity, workOrderIds: [row.workOrderId], permission: QUALITY_INPROCESS_RECORD })) return true
   const order = await readWorkOrder(db, row.workOrderId)
-  refuse(firstPieceMakerRefusal(order?.number ?? 'this work order'))
+  return refuse(firstPieceMakerRefusal(order?.number ?? 'this work order'))
 }
 
 export async function decideCheck(caller: CommandCaller, checkId: string, body: DecideBody, options: { readonly sign: () => void | Promise<void>; readonly idempotencyKey?: string | undefined }) {
@@ -481,7 +492,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
     }
     const current = await lockCheck(tx, row.id, body.version)
     // B-W2b-GF5 (G361): said again inside the command (a scan may have named the signer since).
-    if (identity) await assertNotMaker(tx, identity, current)
+    const alone = identity ? await assertNotMaker(tx, identity, current) : false
     // owr-ov-c5b (C54): the plan read again inside the command; a failed critical point passed with the reason (audit `overridden`).
     if (isPassing(finding.outcome)) await passChecks(tools, planStops(await planBlockers(tx, current), mayConcede), body.override)
     const results = await readResults(tx, current.id)
@@ -516,6 +527,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
         signatureSha256: signature,
         inspectorWorkerId: signer.workerId,
         inspectorUserId: signer.userId,
+        saidAlone: alone,
         ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}),
         version: { increment: 1 },
         updatedAt: now,
@@ -523,7 +535,7 @@ export async function decideCheck(caller: CommandCaller, checkId: string, body: 
       select: CHECK_SELECT,
     })
     const after = (await readCheck(tx, current.id))!
-    tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'OPEN' }, after: { status: 'DECIDED', outcome: finding.outcome, pieces: finding.pieces, defectivePieces: finding.defectivePieces, defects: finding.defects, defectCodeId: finding.defectCodeId ?? null, signatureSha256: signature, signedBy: signer, postedBy: postedBy(context) } })
+    tools.audit({ recordType: 'InProcessCheck', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: 'OPEN' }, after: { status: 'DECIDED', ...(alone ? { alone: true } : {}), outcome: finding.outcome, pieces: finding.pieces, defectivePieces: finding.defectivePieces, defects: finding.defects, defectCodeId: finding.defectCodeId ?? null, signatureSha256: signature, signedBy: signer, postedBy: postedBy(context) } })
     changedEvent(tools, after, 'DECIDED')
     await firstPieceEvent(tools, after)
     return { id: current.id }
@@ -538,7 +550,7 @@ export async function cancelCheck(caller: CommandCaller, checkId: string, body: 
   const row = await checkFor(caller, context, checkId)
   assertOpen(row)
   const problem = reasonProblem(body.reason)
-  if (problem) throw invalid('Say why the check is cancelled.', [problem])
+  if (problem) throw invalid('Say why the check is cancelled.', 'Scrivi perché annulli il controllo.', [problem])
   const { result } = await command(caller, { name: 'quality.inprocess.cancel', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     if (row.kind === 'FIRST_PIECE') {

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CLOSES, closerOf, stacked, standsFor } from './done-at-foot'
+import { CLOSES, closerOf, roomAtEnd, roomIsFree, stacked, standsFor } from './done-at-foot'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
 
@@ -49,6 +49,19 @@ describe('what an act did, said by a page’s own bar, stands at the foot', () =
     const room = { at: 'foot', off: 70, left: 12, right: 12 } as const
     expect(stacked(room, [44, 60, 44])).toEqual([70, 122, 190])
     expect(stacked(room, [])).toEqual([])
+  })
+  it('gives the page room at its end while it stands, and takes it back only where nobody stands in it', () => {
+    const page = (scrollTop: number, scrollHeight: number) => ({ scrollTop, clientHeight: 700, scrollHeight })
+    expect(roomAtEnd(page(0, 1_400), 0, 63.2)).toBe(64)
+    // The room that is there already is no reason for more; a page that does not scroll gets no scroll bar from it.
+    expect([roomAtEnd(page(0, 1_464), 64, 64), roomAtEnd(page(0, 700), 0, 64), roomAtEnd(page(0, 740), 40, 64)]).toEqual([64, 0, 0])
+    expect([roomIsFree(page(700, 1_464), 64), roomIsFree(page(701, 1_464), 64), roomIsFree(page(764, 1_464), 64), roomIsFree(page(0, 1_464), 64)]).toEqual([true, true, false, true])
+    expect(read('./undo.css')).toMatch(/:is\(\.fw-office-page, \.fw-ppage\)\[style\*='--fw-done-room'\]::after \{[^}]*height: var\(--fw-done-room\);/)
+    // Nothing of it on paper; and the bars do not sink while the page's own bar has gone up with the page's end.
+    expect(read('./undo.css')).toMatch(/@media print \{[^@]*::after \{\s*display: none;/)
+    expect(read('./done-at-foot.ts')).toContain('Math.max(measured.off, end.off)')
+    // What they remember is asked by the page's own bars: when a phone's keys go, they come down again (tried in a browser: visualViewport 508, then 844).
+    expect(read('./done-at-foot.ts')).toContain('GAP, spot.off + EDGE)')
   })
   it('keeps its words beside its button on a phone, where a banner\'s button has a row of its own', () => {
     // The two rules that must agree: in one row that never breaks, a button as wide as the row leaves the words the width of one letter.

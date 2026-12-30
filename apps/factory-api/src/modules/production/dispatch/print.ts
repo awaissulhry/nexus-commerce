@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
 import { dispatchPaper, type DispatchPaper, type PaperFacts, type PaperLanguage, type PaperSection } from '@nexus/factory-domain/production/dispatch/paper'
@@ -38,7 +38,7 @@ export interface PrintQuery {
 
 async function paperFacts(caller: CommandCaller, query: PrintQuery): Promise<PaperFacts> {
   const context = contextOf(caller)
-  if ((query.lineId ? 1 : 0) + (query.stationId ? 1 : 0) !== 1) throw new ValidationError('Name one line or one station.', [{ path: 'querystring', message: 'Give exactly one of lineId and stationId.' }])
+  if ((query.lineId ? 1 : 0) + (query.stationId ? 1 : 0) !== 1) throw new ValidationError('Name one line or one station.', [{ path: 'querystring', ...inWords('Give exactly one of lineId and stationId.', 'Una sola delle due: linea o postazione.') }], 'Indica una linea o una postazione.')
   const now = serverClock.now()
   return readerOf(caller, context).withClient(async (db: Reader) => {
     const line = query.lineId ? await lineRowOf(db, query.lineId) : null

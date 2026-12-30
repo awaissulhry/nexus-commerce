@@ -70,7 +70,7 @@ describe('the size check against the graded spec (SZ1:01)', () => {
 
   it('refuses a typed nominal the spec sets otherwise, and types a size the spec has no value for', () => {
     const { problems } = resolveMeasurements([{ checkCode: 'CHEST_W', size: '52', measured: '58', nominal: '57', tolerance: '1' }], context)
-    expect(problems).toEqual([{ path: 'measurements/0/nominal', message: 'The measurement spec of version 3 sets CHEST_W of size 52 at 58 ± 1 cm: nothing else is typed.' }])
+    expect(problems).toMatchObject([{ path: 'measurements/0/nominal', message: 'The measurement spec of version 3 sets CHEST_W of size 52 at 58 ± 1 cm: nothing else is typed.' }])
     const same = resolveMeasurements([{ checkCode: 'CHEST_W', size: '52', measured: '58', nominal: '58', tolerance: '1' }], context)
     expect(same.problems).toEqual([])
     const unknown = resolveMeasurements([{ pointCode: 'SLEEVE_LEN', size: '54', measured: '65' }], context)
@@ -94,7 +94,7 @@ describe('the band kept as the spec writes it (B-W2b-283, FU1:05)', () => {
     expect(problems).toEqual([])
     expect(rows[0]).toMatchObject({ pointCode: 'SLEEVE_LEN', value: { nominal: '64.000', tolerance: '1.500', band: sides, source: 'SPEC' } })
     const twice = resolveMeasurements([{ pointCode: 'SLEEVE_LEN', size: '52', measured: '64' }, { pointCode: 'Sleeve_Len', size: '52', measured: '64.1' }], bandContext)
-    expect(twice.problems).toEqual([{ path: 'measurements/1/pointCode', message: 'Sleeve_Len of size 52, unit 1, is given twice (a point code is one code whatever its letter case).' }])
+    expect(twice.problems).toMatchObject([{ path: 'measurements/1/pointCode', message: 'Sleeve_Len of size 52, unit 1, is given twice (a point code is one code whatever its letter case).' }])
   })
 
   it('passes, words and corrections read nominal − minus … nominal + plus', () => {

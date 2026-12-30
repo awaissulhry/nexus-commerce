@@ -4,6 +4,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { DECIDED_HERE, type HandledList, type HandledView, type PanelRow, type QueueItem, type TodayItem } from './model'
 import type { PanelRecordRow } from './panels'
 import { catalogueOrderHref, INCOMING_PAGE } from './incoming/model' // B-TH-239
+import { openAddress } from '../notifications/model'
 import { quotesGroupDoor } from '../../sales/customers/record/before-order'
 
 /**
@@ -24,8 +25,17 @@ export function queueItem(item: TodayItem, prefix: string, built: ReadonlySet<st
   if (item.kind === 'INVOICE_TO_ISSUE' && item.words.sentence.key === 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER_TAX') return { ...item, href: `${prefix}/sales/customers/${encodeURIComponent(item.record.id)}?tab=terms&new=identity`, reviewHref: null }
   if (item.kind === 'INVOICE_TO_ISSUE' && item.words.sentence.key === 'INVOICE_TO_ISSUE.DEPOSIT.CUSTOMER') return { ...item, href: `${prefix}/sales/customers/${encodeURIComponent(item.record.id)}?tab=terms`, reviewHref: null }
   if (item.kind === 'INVOICE_TO_ISSUE' && item.record.type === 'SalesOrder') return { ...item, href: `${prefix}/sales/orders/${encodeURIComponent(item.record.id)}?tab=money`, reviewHref: null }
+  // A note that names me is read where it stands: the chat opens at that message, as the bell opens it.
+  if (item.kind === 'MENTION') return { ...item, href: `${prefix}${openAddress({ anchor: item.anchor ?? null, record: item.record, companyId: item.companyId }, built)}`, reviewHref: null }
+  // What a supplier answered to our order is read, and decided, on that tab of the order.
+  if (item.kind === 'PO_PROPOSAL') {
+    const href = `${prefix}${recordAddress({ type: item.record.type, id: item.record.id, label: item.record.label, companyId: item.companyId }, built)}?tab=answer`
+    return { ...item, href, reviewHref: hasRecordPage(item.record.type, built) ? href : null }
+  }
   // Several yeses of one customer whose orders wait: the customer's own list of them. One: its quote (below), where the order is made.
   if (item.kind === 'QUOTE_ORDER_WAITS' && item.record.type === 'Party') return { ...item, href: `${prefix}${quotesGroupDoor(recordAddress({ type: 'Party', id: item.record.id }, built), 'ORDER_WAITS')}`, reviewHref: null }
+  // What one person said yes to alone: the list of it in the history; opening it answers this line.
+  if (item.kind === 'SAID_ALONE') return { ...item, href: `${prefix}/admin/audit?view=alone`, reviewHref: null }
   // Who left and can still sign in: their row, with the button that closes it.
   if (item.kind === 'LEFT_SIGN_IN_OPEN') return { ...item, href: `${prefix}/people/employees?who=${encodeURIComponent(item.record.id)}`, reviewHref: null }
   // The report to INAIL is written down on its own tab of the accident, with its window open.

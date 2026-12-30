@@ -42,7 +42,7 @@ export async function showBridgeFile(caller: CommandCaller, groupId: string, fil
   if (answer === 'NOT_READY') throw chatRefusal('BRIDGE_FILE_NOT_READY', OFFICE_DOOR)
   if (answer === 'PRICED') {
     const message = pricedFileProblem({ priced: true, visibility: ['FLOOR'] })!
-    throw new ValidationError('The sharing is not valid.', [{ path: 'body/to', message }])
+    throw new ValidationError('The sharing is not valid.', [{ path: 'body/to', message }], 'Così non si può condividere.')
   }
   if (answer === 'NOT_WAITING') throw chatRefusal('BRIDGE_FILE_NOT_WAITING', OFFICE_DOOR)
   const others = await caller.withClient((client) => contentWalledFor(client, bridge.partyId, [file.id]))
@@ -120,12 +120,12 @@ async function bridgeFileOf(caller: CommandCaller, groupId: string, fileId: stri
   const bridge = await caller.withClient(async (client) => {
     const group = await officeGroupOf(client, actor, groupId)
     const found = await floorBridgeOf(client, group.id)
-    if (!found) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+    if (!found) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
     if (group.deleted) throw chatRefusal('GROUP_DELETED', OFFICE_DOOR)
     return { ...found, groupId: group.id }
   })
   const file = await readOfficeReached(caller, fileId)
-  if (file.recordType !== CHAT_GROUP_RECORD || file.recordId !== bridge.groupId) throw new NotFoundError('File not found.')
+  if (file.recordType !== CHAT_GROUP_RECORD || file.recordId !== bridge.groupId) throw new NotFoundError('File not found.', 'Il file non si trova.')
   if (!mayShowBridgeFile(actor, bridge, file)) throw new ForbiddenError()
   return { bridge, file }
 }

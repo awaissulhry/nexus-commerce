@@ -36,10 +36,8 @@ export type Placed = { readonly companyId: string; readonly siteId: string }
 export const may = (context: OfficeContext, permission: Permission, place: Placed): boolean =>
   (!context.companyId || context.companyId === place.companyId) && can(actorOf(context), permission, place)
 
-const NOT_FOUND_IT: Readonly<Record<string, string>> = Object.freeze({ Incident: 'Segnalazione non trovata.', Report: 'Segnalazione non trovata.', Call: 'Chiamata non trovata.' })
-
 export function assertMay(context: OfficeContext, permission: Permission, place: Placed, what = 'Incident'): void {
-  if (!may(context, permission, place)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
+  if (!may(context, permission, place)) throw new NotFoundError(`${what} not found.`)
 }
 
 export function assertMayWrite(context: OfficeContext, permission: Permission, place: Placed, words: string): void {
@@ -57,7 +55,7 @@ export class IncidentRefusedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: IncidentRefusal) {
     super(refusal.message, saidOf(refusal).words?.it)
-    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(refusal.field ? [{ path: `body/${refusal.field}`, message: refusal.message }] : [])]
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...(refusal.field ? [{ path: `body/${refusal.field}`, ...saidOf(refusal) }] : [])]
   }
 }
 

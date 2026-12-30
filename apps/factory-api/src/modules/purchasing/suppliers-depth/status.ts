@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { cleanReason, NO_NEW_ORDER, STATUS_WORDS, statusChangeProblems, type SupplierStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
 import { PURCHASING_SUPPLIERS_STATUS } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -23,7 +23,7 @@ export interface StatusBody {
   readonly reason?: string | null | undefined
 }
 
-const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
 
 /** Inside a command (the party locked or guarded): the status set, with its audit row and event. Answers whether it moved. */
 export async function setStatusInCommand(tools: CommandTools, row: SupplierRow, to: SupplierStatus, reason: string | null, by: string | null): Promise<{ readonly moved: boolean }> {

@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, saidOf, inWords, type Issue } from '../../core/errors'
 import { cell, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import { UOMS, type Uom } from '../units/units'
@@ -104,7 +104,7 @@ export const materialImporter = defineImporter({
   validateRow(values) {
     if (typeof values.colours !== 'string') return []
     const colours = parseColourList(values.colours)
-    return colours.ok ? [] : [{ column: 'colours', message: colours.message }]
+    return colours.ok ? [] : [{ column: 'colours', ...saidOf(colours) }]
   },
   plan: (values, existing) => planMaterialRow(values, existing),
 })
@@ -151,7 +151,7 @@ function recordOf(existing: ExistingRecord): ImportedMaterial {
 const rowIssues = (issues: readonly Issue[]): RowIssue[] =>
   issues.map((issue) => {
     const field = issue.path.split('/')[0] ?? ''
-    return isColumn(field) ? { column: field, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(field) ? { column: field, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', errors })
 
@@ -175,17 +175,17 @@ export function planMaterialRow(values: RowValues, existing: ExistingRecord | nu
   const costIssues = cost === null ? [] : standardCostProblems(cost, 'EUR')
   if (existing === null) {
     const missing = (['name', 'kind', 'baseUom'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, message: `${materialImporter.columns[name].label} is needed for a new material.` })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${materialImporter.columns[name].label} is needed for a new material.`, 'Per un materiale nuovo questa cella serve.') })))
     const outcome = newMaterial(materialInputOf(values))
     const issues = [...(outcome.ok ? [] : outcome.issues), ...costIssues]
     return issues.length > 0 ? refused(rowIssues(issues)) : { action: 'CREATE', after: values }
   }
 
   const record = recordOf(existing)
-  if (record.foreign) return refused([{ column: 'code', message: "This code is another company's material (or one for every company): import it with that company." }])
-  if (record.status !== 'ACTIVE') return refused([{ message: 'This material is archived: reactivate it on its page before importing changes.' }])
+  if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's material (or one for every company): import it with that company.", 'Questo codice è di un materiale di un’altra società (o di tutte): importalo con quella.') }])
+  if (record.status !== 'ACTIVE') return refused([{ message: said('This material is archived: reactivate it on its page before importing changes.', 'Questo materiale è archiviato: prima riattivalo nella sua pagina, poi importa le modifiche.') }])
   if (values.baseUom !== undefined && values.baseUom !== record.fields.baseUom) {
-    return refused([{ column: 'baseUom', message: "A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import." }])
+    return refused([{ column: 'baseUom', ...inWords("A material's stock unit changes on its page (it checks its BOM lines and its cost), not by an import.", 'L’unità di magazzino di un materiale si cambia nella sua pagina (controlla le distinte e il costo), non con un’importazione.') }])
   }
   const change = changeMaterial(record.fields, patchOf(values))
   if (!change.ok || costIssues.length > 0) return refused(rowIssues([...(change.ok ? [] : change.issues), ...costIssues]))

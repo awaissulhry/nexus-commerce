@@ -292,11 +292,11 @@ describe('upload → dry run → review → apply (PLT-176)', () => {
     // 10.000,00 is the stored 10000: only the trade name changes.
     expect(rows[1]).toMatchObject({ key: '["HQ"]', before: { tradeName: null }, after: { tradeName: 'Sede' } })
     expect(rows[3]!.errors).toEqual([
-      { column: 'legalName', message: 'Legal name is required.' },
-      { column: 'fiscalYearStartMonth', message: 'Expected a whole number from 1 to 12.' },
-      { column: 'shareCapital', message: 'Expected a number like 1.234,56 or 1234,56.' },
+      { column: 'legalName', message: 'Legal name is required.', words: { en: 'Legal name is required.', it: 'Questa cella non può restare vuota.' } },
+      { column: 'fiscalYearStartMonth', message: 'Expected a whole number from 1 to 12.', words: { en: 'Expected a whole number from 1 to 12.', it: 'Qui va un numero intero da 1 a 12.' } },
+      { column: 'shareCapital', message: 'Expected a number like 1.234,56 or 1234,56.', words: { en: 'Expected a number like 1.234,56 or 1234,56.', it: 'Qui va un numero come 1.234,56 o 1234,56.' } },
     ])
-    expect(rows[4]!.errors).toEqual([{ message: 'The same Code as row 2; only the first one is imported.' }])
+    expect(rows[4]!.errors).toEqual([{ message: 'The same Code as row 2; only the first one is imported.', words: { en: 'The same Code as row 2; only the first one is imported.', it: 'È la stessa cosa della riga 2: si importa solo la prima.' } }])
     expect(await eventsOf(job.id)).toEqual(['import.planned'])
 
     // The review hides the money column from a person without its grain.
@@ -304,15 +304,15 @@ describe('upload → dry run → review → apply (PLT-176)', () => {
     expect(forViewer[0]!.after).toEqual({ code: 'NEW-1', legalName: 'Nuova S.r.l.', tradeName: 'Nuova', fiscalYearStartMonth: 4 })
     const errorsFile = await call('viewer', 'GET', `/imports/${job.id}/errors`)
     expect(errorsFile.headers['content-type']).toMatch(/^text\/csv/)
-    expect(errorsFile.body).toContain('5,Ragione sociale,Legal name is required.')
-    expect(errorsFile.body).toContain('5,Capitale sociale,"Expected a number like 1.234,56 or 1234,56."')
+    expect(errorsFile.body).toContain('5,Ragione sociale,Questa cella non può restare vuota.')
+    expect(errorsFile.body).toContain('5,Capitale sociale,"Qui va un numero come 1.234,56 o 1234,56."')
     expect(errorsFile.body).not.toContain('dieci')
 
     // Apply: only with imports.apply, and only with the grain of every money column the sheet maps.
     expect((await call('runner', 'POST', `/imports/${job.id}/apply`, { version: plannedJob.version })).statusCode).toBe(403)
     const noGrain = await call('nocost', 'POST', `/imports/${job.id}/apply`, { version: plannedJob.version })
     expect(noGrain.statusCode).toBe(403)
-    expect(noGrain.json().error.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
+    expect(noGrain.json().error.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.', words: { en: expect.any(String), it: expect.stringContaining('contiene importi che non puoi vedere: non puoi importarli. Toglila, o chiedi a chi li vede') } }])
     const done = await applied(plannedJob)
     expect(done).toMatchObject({ status: 'APPLIED', appliedCount: 2, skippedCount: 0 })
     expect(await eventsOf(job.id)).toEqual(['import.planned', 'import.apply_requested', 'import.applied'])
@@ -379,7 +379,7 @@ describe('what the engine refuses', () => {
   it('a money column the creator\'s grains do not cover: the sheet is refused, and nothing is planned', async () => {
     const job = await planned('nocost', csv(SHEET))
     expect(job).toMatchObject({ status: 'FAILED', error: 'The sheet cannot be imported as it is: see the issues.' })
-    expect(job.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.' }])
+    expect(job.issues).toEqual([{ path: 'column/shareCapital', message: 'The column "Capitale sociale" holds cost values (the cost money grain), which may not be imported without that grain.', words: { en: expect.any(String), it: expect.stringContaining('contiene importi che non puoi vedere: non puoi importarli. Toglila, o chiedi a chi li vede') } }])
     expect(job.layout.headers).toEqual(['Codice', 'Ragione sociale', 'Insegna', 'Mese inizio esercizio', 'Capitale sociale', 'Note'])
     expect(await rowsOf(job.id)).toEqual([])
     expect(await eventsOf(job.id)).toEqual(['import.failed'])

@@ -1153,7 +1153,7 @@ export async function orderProduction(caller: CommandCaller, orderId: string, qu
   const order = await officeOrder(caller, orderId)
   // owb-of1a: orders.view.own alone reaches here only for an order the person is ON (officeOrder: maySeeOrder). owb-of-lm12: then the
   // Overview's parts asked by name are read; anything else needs "Allow production".
-  if (!mayOn(context, ORDERS_VIEW, order) && !mayOn(context, WORKORDERS_VIEW, order) && !ownOrderPartsOnly(query.parts, parts)) throw new ForbiddenError(PRODUCTION_NEEDS_ALLOW.en) // owb-of1a
+  if (!mayOn(context, ORDERS_VIEW, order) && !mayOn(context, WORKORDERS_VIEW, order) && !ownOrderPartsOnly(query.parts, parts)) throw new ForbiddenError(PRODUCTION_NEEDS_ALLOW.en, PRODUCTION_NEEDS_ALLOW.it) // owb-of1a
   return readOrderProduction(caller, context, order, parts, serverClock.now())
 }
 

@@ -4,7 +4,7 @@ import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
-import { legalFooter, legalLines, legalName } from '@nexus/factory-domain/documents/legal'
+import { letterCompany } from '@nexus/factory-domain/documents/legal'
 import { INVENTORY_TRACE_REPORT } from '@nexus/factory-domain/inventory/lots-depth/permissions'
 import {
   composeTraceReport,
@@ -23,6 +23,7 @@ import { command, type CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock, type Clock } from '../../../core/time'
 import { companyLegalOf } from '../../../platform/documents/documents'
+import { letterLogo, paintLetterLogo } from '../../../platform/documents/letter-logo'
 import { PDF_CREATOR } from '../../../platform/documents/pdf'
 // B-W2b-GF2 (G076): embedded fonts, so every European letter prints (the standard fonts printed "?").
 import { FONT, printableText, useFonts } from '../../../platform/documents/fonts'
@@ -202,13 +203,13 @@ export async function renderTraceReport(report: TraceReport, madeAt: Date): Prom
     pdf.on('end', () => resolve())
     pdf.on('error', reject)
   })
-  paint(pdf, report)
+  paint(pdf, report, await letterLogo(report.company))
   pdf.end()
   await ended
   return Buffer.concat(chunks)
 }
 
-function paint(pdf: PDFKit.PDFDocument, report: TraceReport): void {
+function paint(pdf: PDFKit.PDFDocument, report: TraceReport, logo: Buffer | null): void {
   const left = MARGIN.left
   const right = pdf.page.width - MARGIN.right
   const width = right - left
@@ -226,7 +227,7 @@ function paint(pdf: PDFKit.PDFDocument, report: TraceReport): void {
 
   // Our company and its art. 2250 lines; the title on the right.
   const companyWidth = Math.round(width * 0.55)
-  let y: number = MARGIN.top
+  let y: number = paintLetterLogo(pdf, logo, left, MARGIN.top)
   y = text(report.company.name, left, y, { font: BOLD, size: 12, width: companyWidth })
   for (const line of report.company.lines) y = text(line, left, y + 0.5, { size: 7.5, color: MUTED, width: companyWidth })
   const titleLeft = left + companyWidth + 12
@@ -348,7 +349,7 @@ export async function makeTraceReport(caller: CommandCaller, body: TraceReportBo
   const trace = mergeTraces(main, others)
   const company = await companyLegalOf(caller, start.companyId)
   const madeBy = await caller.withClient(async (client) => (await client.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } }))?.displayName ?? '—')
-  const report = composeTraceReport(trace, { ...body, asOf }, { language: body.language, timeZone: clockOf(company), company: { name: legalName(company, body.language), lines: legalLines(company, body.language), legal: legalFooter(company, body.language) }, madeAt, madeBy }, body.format)
+  const report = composeTraceReport(trace, { ...body, asOf }, { language: body.language, timeZone: clockOf(company), company: letterCompany(company, body.language), madeAt, madeBy }, body.format)
   const bytes = body.format === 'PDF' ? await renderTraceReport(report, madeAt) : Buffer.from(traceReportCsv(report), 'utf8')
   const recordType = RECORD_TYPE_OF[start.kind]
   const retainUntil = new Date(madeAt)

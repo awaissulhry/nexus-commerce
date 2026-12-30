@@ -46,7 +46,7 @@
     "open_other": "{count} open",
     "overdue_one": "{count} overdue",
     "overdue_other": "{count} overdue",
-    "noHome": "Tasks show in Home › My tasks, for people who open Home.",
+    "noHome": "Tasks show in Today › My tasks, for people who may open Today.",
     "none": "No open tasks.",
     "nobody": "Nobody’s yet",
     "due": {

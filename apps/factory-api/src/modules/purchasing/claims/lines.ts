@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { baseQuantityOf } from '@nexus/factory-domain/inventory/ledger/units'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -67,7 +67,7 @@ export interface ResolvedLine {
   readonly lotStatus: string | null
 }
 
-const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems)
+const refuse = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The claim is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Il reclamo così non va bene.')
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 /** One line resolved (paths under `at`, e.g. body/lines/0). */
@@ -83,11 +83,11 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
   const discrepancyId = input.discrepancyId ?? null
   if (discrepancyId) {
     const row = isUuid(discrepancyId) ? await db.receiptDiscrepancy.findUnique({ where: { id: discrepancyId }, select: { id: true, seq: true, siteId: true, receiptId: true, receiptLineId: true, supplierId: true, status: true, quantity: true, uom: true } }) : null
-    if (!row) throw refuse([{ path: `${at}/discrepancyId`, message: 'Not a discrepancy of a receipt you can see.' }])
-    if (row.status === 'CLOSED') throw refuse([{ path: `${at}/discrepancyId`, message: `Discrepancy ${row.seq} is closed: nothing is pursued of it any more.` }])
-    if (receiptLineId && row.receiptLineId && receiptLineId !== row.receiptLineId) throw refuse([{ path: `${at}/receiptLineId`, message: 'The discrepancy is about another line of the receipt.' }])
+    if (!row) throw refuse([{ path: `${at}/discrepancyId`, ...inWords('Not a discrepancy of a receipt you can see.', 'Questa differenza non è di un ricevimento che puoi vedere.') }])
+    if (row.status === 'CLOSED') throw refuse([{ path: `${at}/discrepancyId`, ...inWords(`Discrepancy ${row.seq} is closed: nothing is pursued of it any more.`, `La differenza ${row.seq} è chiusa: non si chiede più niente.`) }])
+    if (receiptLineId && row.receiptLineId && receiptLineId !== row.receiptLineId) throw refuse([{ path: `${at}/receiptLineId`, ...inWords('The discrepancy is about another line of the receipt.', 'La differenza è di un’altra riga del ricevimento.') }])
     receiptLineId = receiptLineId ?? row.receiptLineId
-    if (!receiptLineId && !input.itemId && !input.lotId && !input.hideId) throw refuse([{ path: `${at}/discrepancyId`, message: `Discrepancy ${row.seq} is about the delivery as a whole: name the material of this line.` }])
+    if (!receiptLineId && !input.itemId && !input.lotId && !input.hideId) throw refuse([{ path: `${at}/discrepancyId`, ...inWords(`Discrepancy ${row.seq} is about the delivery as a whole: name the material of this line.`, `La differenza ${row.seq} è di tutta la consegna: scegli il materiale di questa riga.`) }])
     partyId = row.supplierId
     siteId = row.siteId
     receiptId = row.receiptId
@@ -103,8 +103,8 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
   let itemColourId = input.itemColourId ?? null
   if (receiptLineId) {
     const line = isUuid(receiptLineId) ? await db.goodsReceiptLine.findUnique({ where: { id: receiptLineId }, select: { id: true, siteId: true, receiptId: true, itemId: true, itemColourId: true, receipt: { select: { supplierId: true } } } }) : null
-    if (!line) throw refuse([{ path: `${at}/receiptLineId`, message: 'Not a line of a receipt you can see.' }])
-    if (itemId && itemId !== line.itemId) throw refuse([{ path: `${at}/itemId`, message: 'The receipt line is of another material.' }])
+    if (!line) throw refuse([{ path: `${at}/receiptLineId`, ...inWords('Not a line of a receipt you can see.', 'Questa riga non è di un ricevimento che puoi vedere.') }])
+    if (itemId && itemId !== line.itemId) throw refuse([{ path: `${at}/itemId`, ...inWords('The receipt line is of another material.', 'La riga del ricevimento è di un altro materiale.') }])
     itemId = line.itemId
     itemColourId = input.itemColourId !== undefined ? itemColourId : line.itemColourId
     siteId = siteId ?? line.siteId
@@ -120,21 +120,21 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
   const hideId = input.hideId ?? null
   if (hideId) {
     const hide = isUuid(hideId) ? await db.hide.findUnique({ where: { id: hideId }, select: { id: true, code: true, lotId: true, itemId: true, siteId: true } }) : null
-    if (!hide) throw refuse([{ path: `${at}/hideId`, message: 'Not a hide you can see.' }])
-    if (lotId && lotId !== hide.lotId) throw refuse([{ path: `${at}/hideId`, message: `Hide ${hide.code} is of another lot.` }])
+    if (!hide) throw refuse([{ path: `${at}/hideId`, ...inWords('Not a hide you can see.', 'Questa pelle non si trova.') }])
+    if (lotId && lotId !== hide.lotId) throw refuse([{ path: `${at}/hideId`, ...inWords(`Hide ${hide.code} is of another lot.`, `La pelle ${hide.code} è di un altro lotto.`) }])
     lotId = hide.lotId
   }
   let lotStatus: string | null = null
   if (lotId) {
     const lot = isUuid(lotId) ? await db.lot.findUnique({ where: { id: lotId }, select: { id: true, code: true, siteId: true, itemId: true, itemColourId: true, supplierId: true, qualityStatus: true, receiptLineId: true } }) : null
-    if (!lot) throw refuse([{ path: `${at}/lotId`, message: 'Not a lot you can see.' }])
-    if (itemId && itemId !== lot.itemId) throw refuse([{ path: `${at}/lotId`, message: `Lot ${lot.code} is of another material.` }])
-    if (siteId && siteId !== lot.siteId) throw refuse([{ path: `${at}/lotId`, message: `Lot ${lot.code} is at another site.` }])
+    if (!lot) throw refuse([{ path: `${at}/lotId`, ...inWords('Not a lot you can see.', 'Questo lotto non si trova.') }])
+    if (itemId && itemId !== lot.itemId) throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} is of another material.`, `Il lotto ${lot.code} è di un altro materiale.`) }])
+    if (siteId && siteId !== lot.siteId) throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} is at another site.`, `Il lotto ${lot.code} è in un’altra sede.`) }])
     itemId = lot.itemId
     itemColourId = lot.itemColourId
     siteId = lot.siteId
     partyId = partyId ?? lot.supplierId
-    if (lot.supplierId && partyId && lot.supplierId !== partyId) throw refuse([{ path: `${at}/lotId`, message: `Lot ${lot.code} came from another supplier.` }])
+    if (lot.supplierId && partyId && lot.supplierId !== partyId) throw refuse([{ path: `${at}/lotId`, ...inWords(`Lot ${lot.code} came from another supplier.`, `Il lotto ${lot.code} è di un altro fornitore.`) }])
     lotStatus = lot.qualityStatus
     if (!receiptLineId && lot.receiptLineId) {
       receiptLineId = lot.receiptLineId
@@ -143,28 +143,28 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
     }
   }
 
-  if (!itemId) throw refuse([{ path: `${at}/itemId`, message: 'Name the material, its lot, a hide, a receipt line or a discrepancy.' }])
+  if (!itemId) throw refuse([{ path: `${at}/itemId`, ...inWords('Name the material, its lot, a hide, a receipt line or a discrepancy.', 'Scegli il materiale, il suo lotto, una pelle, una riga del ricevimento o una differenza.') }])
   const item = isUuid(itemId) ? await db.item.findUnique({ where: { id: itemId }, select: { ...ITEM_COLUMNS, tracking: true } }) : null
-  if (!item) throw refuse([{ path: `${at}/itemId`, message: 'Not a material you can see.' }])
+  if (!item) throw refuse([{ path: `${at}/itemId`, ...inWords('Not a material you can see.', 'Questo materiale non si trova.') }])
   if (itemColourId) {
     const colour = isUuid(itemColourId) ? await db.itemColour.findUnique({ where: { id: itemColourId }, select: { itemId: true } }) : null
-    if (!colour || colour.itemId !== item.id) throw refuse([{ path: `${at}/itemColourId`, message: 'Not a colour of this material.' }])
+    if (!colour || colour.itemId !== item.id) throw refuse([{ path: `${at}/itemColourId`, ...inWords('Not a colour of this material.', 'Questo materiale non ha questo colore.') }])
   }
 
   // How much: given, else the discrepancy's, else what the hide or the lot holds at the site.
   if (quantity === null) {
-    if (!siteId || (!hideId && !lotId)) throw refuse([{ path: `${at}/quantity`, message: 'Say how much the line is about.' }])
+    if (!siteId || (!hideId && !lotId)) throw refuse([{ path: `${at}/quantity`, ...inWords('Say how much the line is about.', 'Scrivi di quanta merce parla la riga.') }])
     const held = await readSiteStock(db, siteId, { itemIds: [item.id], lotId, ...(hideId ? { hideId } : {}) })
     const onHand = held.reduce((sum, balance) => sum.plus(balance.onHand), ZERO)
-    if (!onHand.gt(0)) throw refuse([{ path: `${at}/quantity`, message: `${hideId ? 'The hide' : 'The lot'} holds nothing at the site: say how much the line is about.` }])
+    if (!onHand.gt(0)) throw refuse([{ path: `${at}/quantity`, ...inWords(`${hideId ? 'The hide' : 'The lot'} holds nothing at the site: say how much the line is about.`, `${hideId ? 'La pelle' : 'Il lotto'} non ha più niente in questa sede: scrivi di quanta merce parla la riga.`) }])
     quantity = quantityText(onHand)
     uom = item.baseUom
   }
   const unit = uom ?? item.baseUom
-  if (!(Number(quantity) > 0)) throw refuse([{ path: `${at}/quantity`, message: 'Expected a quantity above 0.' }])
+  if (!(Number(quantity) > 0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Qui va una quantità sopra 0.') }])
   const base = baseQuantityOf({ quantity, uom: unit, baseQuantity: input.baseQuantity ?? null }, unitsOf(item))
-  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? 'Expected a quantity above 0.' }])
-  if (!new Dec(base.baseQuantity).gt(0)) throw refuse([{ path: `${at}/quantity`, message: 'Expected a quantity above 0.' }])
+  if (base.problem || base.baseQuantity === undefined) throw refuse([{ path: `${at}/${base.problem?.path ?? 'quantity'}`, message: base.problem?.message ?? said('Expected a quantity above 0.', 'Serve una quantità sopra lo zero.') }])
+  if (!new Dec(base.baseQuantity).gt(0)) throw refuse([{ path: `${at}/quantity`, ...inWords('Expected a quantity above 0.', 'Serve una quantità sopra lo zero.') }])
 
   // The cost: typed (cost grain), else the lot's.
   let unitCost: string | null = null
@@ -179,7 +179,7 @@ export async function resolveLine(db: Reader, input: LineInput, at: string): Pro
     }
   }
   const reason = blank(input.reason)
-  if (reason && reason.length > CLAIM_LIMITS.reasonNote) throw refuse([{ path: `${at}/reason`, message: `At most ${CLAIM_LIMITS.reasonNote} characters.` }])
+  if (reason && reason.length > CLAIM_LIMITS.reasonNote) throw refuse([{ path: `${at}/reason`, ...inWords(`At most ${CLAIM_LIMITS.reasonNote} characters.`, `Al massimo ${CLAIM_LIMITS.reasonNote} caratteri.`) }])
   return {
     at,
     discrepancyId,
@@ -213,8 +213,8 @@ export function lineValue(line: Pick<ResolvedLine, 'unitCost' | 'costCurrency' |
 export function returnLineProblems(kind: ClaimKind, lines: readonly ResolvedLine[]): Issue[] {
   if (kind !== 'RETURN') return []
   return lines.flatMap((line) => {
-    if (line.item.tracking !== 'NONE' && line.lotId === null) return [{ path: `${line.at}/lotId`, message: `${line.item.code} is tracked by ${line.item.tracking.toLowerCase()}: name the lot that goes back.` }]
-    if (line.item.tracking === 'HIDE' && line.hideId === null) return [{ path: `${line.at}/hideId`, message: `${line.item.code} is tracked by the hide: name the hide that goes back (one line each).` }]
+    if (line.item.tracking !== 'NONE' && line.lotId === null) return [{ path: `${line.at}/lotId`, ...inWords(`${line.item.code} is tracked by ${line.item.tracking.toLowerCase()}: name the lot that goes back.`, `${line.item.code} si segue per ${line.item.tracking === 'HIDE' ? 'pelle' : 'lotto'}: scegli il lotto che torna indietro.`) }]
+    if (line.item.tracking === 'HIDE' && line.hideId === null) return [{ path: `${line.at}/hideId`, ...inWords(`${line.item.code} is tracked by the hide: name the hide that goes back (one line each).`, `${line.item.code} si segue pelle per pelle: scegli la pelle che torna indietro (una riga per ognuna).`) }]
     return []
   })
 }
@@ -226,8 +226,8 @@ export async function linesFromDiscrepancies(db: Reader, discrepancyIds: readonl
   const ids = [...new Set(discrepancyIds)]
   const rows = await db.receiptDiscrepancy.findMany({ where: { id: { in: ids.filter(isUuid) } }, select: { id: true, receiptId: true }, orderBy: { seq: 'asc' } })
   const missing = ids.findIndex((id) => !rows.some((row) => row.id === id))
-  if (missing !== -1) throw refuse([{ path: `${path}/${missing}`, message: 'Not a discrepancy of a receipt you can see.' }])
-  if (new Set(rows.map((row) => row.receiptId)).size > 1) throw refuse([{ path, message: 'The discrepancies are of different receipts: make one claim per receipt.' }])
+  if (missing !== -1) throw refuse([{ path: `${path}/${missing}`, ...inWords('Not a discrepancy of a receipt you can see.', 'Questa differenza non è di un ricevimento che puoi vedere.') }])
+  if (new Set(rows.map((row) => row.receiptId)).size > 1) throw refuse([{ path, ...inWords('The discrepancies are of different receipts: make one claim per receipt.', 'Le differenze sono di ricevimenti diversi: fai un reclamo per ogni ricevimento.') }])
   return rows.map((row) => ({ discrepancyId: row.id }))
 }
 
@@ -237,7 +237,7 @@ export async function linesFromDiscrepancies(db: Reader, discrepancyIds: readonl
  */
 export async function linesFromLot(db: Reader, lotId: string, hideIds: readonly string[] | undefined, path = 'body/from'): Promise<LineInput[]> {
   const lot = isUuid(lotId) ? await db.lot.findUnique({ where: { id: lotId }, select: { id: true, code: true, siteId: true, itemId: true, item: { select: { tracking: true } } } }) : null
-  if (!lot) throw refuse([{ path: `${path}/lotId`, message: 'Not a lot you can see.' }])
+  if (!lot) throw refuse([{ path: `${path}/lotId`, ...inWords('Not a lot you can see.', 'Questo lotto non si trova.') }])
   const held = await readSiteStock(db, lot.siteId, { itemIds: [lot.itemId], lotId: lot.id })
   if (lot.item.tracking === 'HIDE') {
     const byHide = new Map<string, { locationId: string; onHand: string }[]>()
@@ -249,14 +249,14 @@ export async function linesFromLot(db: Reader, lotId: string, hideIds: readonly 
     const lines: LineInput[] = []
     for (const [index, hideId] of wanted.entries()) {
       const places = byHide.get(hideId)
-      if (!places) throw refuse([{ path: `${path}/hideIds/${index}`, message: `Not a hide of lot ${lot.code} in stock at its site.` }])
+      if (!places) throw refuse([{ path: `${path}/hideIds/${index}`, ...inWords(`Not a hide of lot ${lot.code} in stock at its site.`, `Questa pelle del lotto ${lot.code} non è in magazzino in questa sede.`) }])
       for (const place of places) lines.push({ lotId: lot.id, hideId, quantity: place.onHand, fromLocationId: place.locationId })
     }
-    if (lines.length === 0) throw refuse([{ path: `${path}/lotId`, message: `Lot ${lot.code} has no hide in stock at its site.` }])
+    if (lines.length === 0) throw refuse([{ path: `${path}/lotId`, ...inWords(`Lot ${lot.code} has no hide in stock at its site.`, `Il lotto ${lot.code} non ha pelli in magazzino in questa sede.`) }])
     return lines
   }
-  if (hideIds && hideIds.length > 0) throw refuse([{ path: `${path}/hideIds`, message: `Lot ${lot.code} is not tracked by the hide.` }])
+  if (hideIds && hideIds.length > 0) throw refuse([{ path: `${path}/hideIds`, ...inWords(`Lot ${lot.code} is not tracked by the hide.`, `Il lotto ${lot.code} non si segue pelle per pelle.`) }])
   const places = held.filter((balance) => balance.hideId === null)
-  if (places.length === 0) throw refuse([{ path: `${path}/lotId`, message: `Lot ${lot.code} holds nothing at its site.` }])
+  if (places.length === 0) throw refuse([{ path: `${path}/lotId`, ...inWords(`Lot ${lot.code} holds nothing at its site.`, `Il lotto ${lot.code} non ha più niente in questa sede.`) }])
   return places.map((place) => ({ lotId: lot.id, quantity: quantityText(place.onHand), fromLocationId: place.locationId }))
 }

@@ -1300,5 +1300,79 @@
     "over_other": "Cut {n} characters to send it (the limit is {limit}).",
     "length_one": "{n} character",
     "length_other": "{n} characters"
+  },
+  "grid": {
+    "loaded": "Select loaded rows",
+    "reach": {
+      "all": {
+        "name": "Select all rows",
+        "hint": "Space selects or clears all rows"
+      },
+      "filtered": {
+        "name": "Select all shown rows",
+        "hint": "Space selects or clears all shown rows"
+      },
+      "currentPage": {
+        "name": "Select all rows on this page",
+        "hint": "Space selects or clears all rows on this page"
+      }
+    },
+    "text": {
+      "pinColumn": "Pin column",
+      "pinLeft": "Pin left",
+      "pinRight": "Pin right",
+      "noPin": "No pin",
+      "pinRow": "Pin row",
+      "autosizeThisColumn": "Autosize this column",
+      "autosizeAllColumns": "Autosize all columns",
+      "resetColumns": "Reset columns",
+      "columnChooser": "Choose columns",
+      "chooseColumns": "Choose columns",
+      "columnFilter": "Column filter",
+      "expandAll": "Expand all row groups",
+      "collapseAll": "Collapse all row groups",
+      "cut": "Cut",
+      "copy": "Copy",
+      "copyWithHeaders": "Copy with headers",
+      "copyWithGroupHeaders": "Copy with group headers",
+      "paste": "Paste",
+      "export": "Export",
+      "csvExport": "CSV export",
+      "excelExport": "Excel export",
+      "sortAscending": "Sort ascending",
+      "sortDescending": "Sort descending",
+      "sortUnSort": "Clear sort",
+      "noRowsToShow": "Nothing here",
+      "noMatches": "No matches to show",
+      "loadingOoo": "Loading…",
+      "loadingError": "Not loaded",
+      "searchOoo": "Search…",
+      "blanks": "(Blanks)",
+      "ariaRowToggleSelection": "Select row",
+      "ariaRowSelectionDisabled": "Selection unavailable",
+      "ariaRowSelect": "Space selects this row",
+      "ariaRowDeselect": "Space clears this row",
+      "ariaChecked": "checked",
+      "ariaUnchecked": "unchecked",
+      "ariaIndeterminate": "indeterminate",
+      "ariaSortableColumn": "Press Enter to sort",
+      "ariaSortableColumnWithCellSelection": "Press Alt Enter to sort",
+      "ariaMenuColumn": "Press Alt Down to open the column menu",
+      "ariaColumnCellSelection": "Press Enter to select all visible cells of this column",
+      "ariaColumnGroupExpansion": "Press Enter to open or close this group of columns",
+      "ariaLabelColumnMenu": "Column menu",
+      "ariaLabelColumnFilter": "Column filter",
+      "ariaLabelContextMenu": "Context menu",
+      "ariaLabelSubMenu": "Submenu",
+      "ariaLabelDialog": "Dialog",
+      "ariaVisible": "visible",
+      "ariaHidden": "hidden",
+      "ariaToggleVisibility": "Press Space to show or hide",
+      "ariaColumnSelectAll": "Show or hide all columns",
+      "ariaColumnPanelList": "List of columns",
+      "ariaInputEditor": "Field",
+      "ariaSkeletonCellLoading": "The row is being read",
+      "ariaSkeletonCellLoadingFailed": "The row was not read"
+    }
   }
 }

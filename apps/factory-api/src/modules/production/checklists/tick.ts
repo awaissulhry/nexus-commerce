@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
@@ -8,7 +8,7 @@ import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { noPhotoCheck, nothingTickedRefusal, openSteps, photoNeededRefusal, pointsRefusal, stepsClosedRefusal, stepUnknownRefusal, standingTicks, type ChecklistOutcome } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_SCAN_OVERRIDE } from '@nexus/factory-domain/production/guards/permissions'
 import { notOnIt, tilePointsProblem } from '@nexus/factory-domain/quality/final/tiles'
-import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal } from '@nexus/factory-domain/production/scans/rules'
+import { clientIdReusedRefusal, standingKey, standingScans, subjectRefusal, unknownBundleRefusal } from '@nexus/factory-domain/production/scans/rules'
 import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type FloorContext } from '../../../core/context'
 import { passChecks } from '../../../platform/overrides/overrides'
@@ -162,13 +162,13 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const { tx, now } = tools
   await scanWorkOrderLock(tx, context.tenantId, workOrderId)
   const locked = await lockBundleForScan(tx, bundleId, scanned)
-  if (!locked) throw new NotFoundError('Not a bundle ticket of this site.')
+  if (!locked) throw new NotFoundError(unknownBundleRefusal().message)
   await lockBundleScans(tx, context.tenantId, locked.bundle.siteId, locked.bundle.id)
   await refuseIfHeld(tools, locked.bundle.id, workOrderId)
   const workOrder = (await readHeader(tx, workOrderId))!
   const operations = await readOperations(tx, workOrder.id)
   const operation = operations.find((entry) => entry.id === input.workOrderOperationId)
-  if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
+  if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', ...inWords(`This is not an operation of work order ${workOrder.number}.`, `Questa non è una fase dell’ordine di lavoro ${workOrder.number}.`), fix: 'Scan the bundle again and pick one of its operations.', final: true })
   const moves = (await readMoves(tx, [locked.bundle.id])).get(locked.bundle.id) ?? []
   const route = basketRoute(operations, (await readEdits(tx, [locked.bundle.id])).get(locked.bundle.id) ?? [])
   const at = await basketStepsAt(tx, { workOrder, route, operationId: operation!.id, bundleId: locked.bundle.id, moves })

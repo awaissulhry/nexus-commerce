@@ -44,6 +44,8 @@ export interface QcCardModel {
   readonly tiles?: boolean
   /** The points of packing, not of the quality step: their own title. */
   readonly packing?: boolean
+  /** The signature of this check asks the PIN each time (the person also says that they made none of it, or only the release is left). */
+  readonly asksPin?: boolean
   /** This basket is checked on the check's own page (a sampling plan, a check of the whole order): the line says so, and opens it. */
   readonly onItsPage?: { readonly opens: boolean } | null
 }
@@ -111,7 +113,7 @@ export function QcCard({ model, onAction }: { readonly model: QcCardModel; reado
           <bdi>{tb(model.tiles ? 'qc.countOf' : 'qc.count', { done: model.progress.done, total: model.progress.total })}</bdi>
         </span>
       </div>
-      {model.tiles && !model.packing ? <CheckPinLine /> : null}
+      {model.tiles && !model.packing && !model.asksPin ? <CheckPinLine /> : null}
       {/* One press says that every open point was looked at and is good; one that is not good is said on its own tile, as before */}
       {model.tiles && !model.packing && openTiles(model.steps).length > 1 ? (
         <FloorButton size="lg" variant="secondary" block icon={<CircleCheck />} heldReason={held} onClick={() => onAction({ type: 'allGood' })}>

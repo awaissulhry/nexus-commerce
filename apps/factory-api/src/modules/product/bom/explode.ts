@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { ExplosionQuery, ExplosionView } from '@nexus/factory-domain/product/bom-structure/contracts'
 import { explodeExact, materialTotals, roundExplosion, type ExplodeLine, type ExplodeRevision } from '@nexus/factory-domain/product/bom-structure/explode'
 import { MAX_BOM_LEVELS } from '@nexus/factory-domain/product/bom-structure/rules'
@@ -95,14 +95,14 @@ export async function explosionFor(caller: CommandCaller, styleId: string, revis
   const { style, revision } = await readRevisionFor(caller, styleId, revisionId)
   return caller.withClient(async (client) => {
     const read = await readExplosion(client, revision.id)
-    if (!read) throw new ValidationError('The version cannot be read.')
+    if (!read) throw new ValidationError('The version cannot be read.', [], 'La versione non si legge.')
     const { top, materials } = read
     const active = top.colourways.filter((colourway) => colourway.status === 'ACTIVE')
     const colourway = query.colourwayId === undefined ? (active[0] ?? top.colourways[0]) : top.colourways.find((entry) => entry.id === query.colourwayId)
-    if (!colourway) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/colourwayId', message: query.colourwayId === undefined ? 'The style has no colourway yet.' : 'No such colourway of this style.' }])
+    if (!colourway) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/colourwayId', ...inWords(query.colourwayId === undefined ? 'The style has no colourway yet.' : 'No such colourway of this style.', query.colourwayId === undefined ? 'Il modello non ha ancora un colore.' : 'Questo modello non ha questo colore.') }], 'Il calcolo dei materiali così non si può fare.')
     const sizes = query.sizes ?? [...style.sizes]
     const outside = sizes.filter((size) => !style.sizes.includes(size))
-    if (outside.length > 0) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/sizes', message: `Not in the style's range (${sizeShown(style.sizes.join(', ')) || 'none yet'}): ${outside.join(', ')}.` }])
+    if (outside.length > 0) throw new ValidationError('The explosion is not valid.', [{ path: 'querystring/sizes', ...inWords(`Not in the style's range (${sizeShown(style.sizes.join(', ')) || 'none yet'}): ${outside.join(', ')}.`, `Non sono tra le taglie del modello (${sizeShown(style.sizes.join(', ')) || 'ancora nessuna'}): ${outside.join(', ')}.`) }], 'Il calcolo dei materiali così non si può fare.')
     const options = new Set(query.options ?? [])
     const input = {
       top,

@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { daysUntil, dayOf } from '@nexus/factory-domain/files/expiry/rules'
@@ -147,12 +148,12 @@ export async function getVault(caller: CommandCaller, partyId: string) {
     gateSentences,
     nextStep:
       missingRequired > 0
-        ? `${missingRequired} document${missingRequired === 1 ? '' : 's'} we ask for ${missingRequired === 1 ? 'is' : 'are'} missing or expired.`
+        ? said(`${missingRequired} document${missingRequired === 1 ? '' : 's'} we ask for ${missingRequired === 1 ? 'is' : 'are'} missing or expired.`, `${missingRequired === 1 ? 'Un documento che chiediamo manca o è scaduto.' : `${missingRequired} documenti che chiediamo mancano o sono scaduti.`}`)
         : expiring > 0
-          ? `${expiring} document${expiring === 1 ? '' : 's'} expire${expiring === 1 ? 's' : ''} in ${EXPIRING_DAYS} days.`
+          ? said(`${expiring} document${expiring === 1 ? '' : 's'} expire${expiring === 1 ? 's' : ''} in ${EXPIRING_DAYS} days.`, `${expiring === 1 ? 'Un documento scade' : `${expiring} documenti scadono`} tra ${EXPIRING_DAYS} giorni.`)
           : 'Nothing waiting.',
     nextExpiry: documents.filter((doc) => doc.expiresOn !== null && doc.state !== 'EXPIRED').map((doc) => doc.expiresOn!).sort()[0] ?? null,
-    emptyWords: documents.length === 0 ? 'No documents. Materials that need one will be held at PO send.' : null,
+    emptyWords: documents.length === 0 ? said('No documents. Materials that need one will be held at PO send.', 'Nessun documento. Un ordine con materiali che ne chiedono uno non parte.') : null,
     review: {
       uploads: read.uploads.map((upload) => ({
         uploadId: upload.id,

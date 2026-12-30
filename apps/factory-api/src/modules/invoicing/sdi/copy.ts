@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -90,7 +91,8 @@ export async function sendCourtesyCopy(caller: CommandCaller, invoiceId: string,
     const sender = senderId ? await client.user.findUnique({ where: { id: senderId }, select: { id: true, displayName: true, email: true, status: true } }) : null
     return { invoice, send, contacts, language: contacts[0]?.language ?? party?.language ?? 'it', sender: sender?.status === 'ACTIVE' ? sender : null }
   })
-  if (!facts) return 'missing'
+  // Our own document about a supplier's bill (TD16 to TD19): nobody outside gets a copy.
+  if (!facts || isSelfInvoiceDocType(facts.invoice.docType)) return 'missing'
   const { invoice } = facts
   let problem: string | null =
     isTestRef(facts.send?.providerRef)

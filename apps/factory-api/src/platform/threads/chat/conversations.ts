@@ -7,7 +7,7 @@ import { ACCOUNT_RIGHTS, accountKindOf } from '@nexus/factory-domain/threads/cha
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, grantsFor, holds, scopeWhere, type Actor, type Permission, type ScopeColumns, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -64,7 +64,7 @@ import { minePosts } from '../partner/service'
 import { facesOf, shownFactoryAuthors, type FaceBook } from './faces'
 import { feedEventOf, isQuietLineKey, portalQuietArgs, quietActorOf, quietWhomOf, type QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines' // owr-s1-c4b
 import { LINE_QUIET_KEYS, PERSON_QUIET_KEYS, quietLineIdOf, quietLineWordsOf, type QuietLineWords } from '../threads' // owr-s1-c4b
-import { deletionsOf, notHiddenFor } from './deleted' // owr-s1-2 (R18); session 6 (N22): notHiddenFor
+import { deletionsOf, notHiddenFor, noTakenOutMail } from './deleted' // owr-s1-2 (R18); session 6 (N22): notHiddenFor
 import { quietFileOf } from '@nexus/factory-domain/threads/quiet-lines' // session 6 (N22)
 import { quietLinesHeld, readableLinesOn } from '../file-sight' // session 6 (N22)
 import { CUSTOMER_WORDS_LINES, designsSomewhere } from '@nexus/factory-domain/threads/designer/contact' // the designer's wall
@@ -254,7 +254,7 @@ export function decodeChatCursor(value: string | undefined): ChatCursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
 }
 
 const afterByTime = (row: { readonly at: Date; readonly id: string }, cursor: { readonly at: Date; readonly id: string }): boolean => row.at < cursor.at || (row.at.getTime() === cursor.at.getTime() && row.id < cursor.id)
@@ -622,23 +622,26 @@ type LastRow = Prisma.MessageGetPayload<{ select: typeof LAST_COMMON }> & { auth
 /**
  * Session 6 (N22): each chat's last line as its reader reads it, by the id of the chat's newest message. A quiet line about a file the
  * reader may not open gives its place to the newest message of that chat the reader does read; a chat without one has no entry.
+ * For the customer's people a mail of theirs that the office took out of the chat again (./deleted.ts) does the same.
  * The designer's wall: so does a customer's word, where the reader is a designer who does not read them.
  */
 async function withoutHeldLines(client: Reader, reader: ChatRowReader, newest: readonly LastRow[]): Promise<Map<string, LastRow>> {
   const office = reader.door === 'OFFICE'
   const lines = newest.filter((row) => quietFileOf(row) !== null)
+  const theirMails = office ? [] : newest.filter((row) => row.direction === 'INBOUND' && row.channel === 'EMAIL').map((row) => row.id)
+  const takenOut = new Set(theirMails.length === 0 ? [] : [...(await deletionsOf(client, { userId: null }, theirMails)).erased.keys()])
   const held = lines.length === 0 ? new Set<string>() : office ? await quietLinesHeld(client, { actor: reader.actor, office: true }, lines) : await reader.quietHeld(lines)
   const walled = new Set(office ? await heldThreadIds(client, reader.actor, newest.map((row) => row.threadId)) : [])
   const out = new Map<string, LastRow>()
   for (const row of newest) {
     const words = walled.has(row.threadId)
-    if (!held.has(row.id) && (!words || isOfficeWords(row, reader.userId))) {
+    if (!held.has(row.id) && !takenOut.has(row.id) && (!words || isOfficeWords(row, reader.userId))) {
       out.set(row.id, row)
       continue
     }
     const linesWhere = office ? await readableLinesOn(client, { actor: reader.actor, office: true }, row.threadId) : await reader.readableLines(row.threadId)
     const before = (await client.message.findFirst({
-      where: { AND: [{ threadId: row.threadId, ...(office ? {} : { audience: 'PARTNER' as const }) }, notHiddenFor(reader.userId), linesWhere, words ? officeWordsWhere(reader.userId) : {}] },
+      where: { AND: [{ threadId: row.threadId, ...(office ? {} : { audience: 'PARTNER' as const }) }, notHiddenFor(reader.userId), office ? {} : noTakenOutMail, linesWhere, words ? officeWordsWhere(reader.userId) : {}] },
       orderBy: [{ at: 'desc' }, { id: 'desc' }],
       select: office ? LAST_OFFICE : LAST_COMMON,
     })) as LastRow | null
@@ -1099,7 +1102,7 @@ export async function portalConversations(request: FastifyRequest, query: Conver
   const tab: ChatTab = query.tab ?? 'ALL'
   const limit = Math.min(Math.max(query.limit ?? CHAT_PAGE_MAX, 1), CHAT_PAGE_MAX)
   const cursor = decodeChatCursor(query.cursor)
-  if (cursor?.part === 3) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  if (cursor?.part === 3) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica la pagina.') }], 'La lista è cambiata nel frattempo: ricarica la pagina.')
   const partyId = caller.context.partyId
   if (tab === 'FLOOR') return { rows: [], nextCursor: null, unreadChats: 0 } // the office's filter: a customer has no such list
   return request.withClient(async (client) => {

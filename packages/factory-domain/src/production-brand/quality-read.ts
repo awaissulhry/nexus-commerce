@@ -1,3 +1,4 @@
+import { saidAlways } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import type { Words } from '../portal/tasks/kinds'
 import { qualityResultsShown, type ProductionShareLevel } from './levels'
@@ -207,6 +208,6 @@ export function reportVersionOf<V extends { readonly version: number; readonly l
 
 // ---- refusals (404: the section is not drawn, as an unknown one) --------------------------------------------------------------
 
-export const QUALITY_NOT_SHARED = 'Quality is not shared for this account.'
-export const REPORT_NOT_FOUND = 'Inspection report not found.'
-export const NO_REPORT_YET = 'No inspection report has been issued for this check yet.'
+export const QUALITY_NOT_SHARED = saidAlways('Quality is not shared for this account.', 'I controlli di qualità non sono condivisi con questa azienda.')
+export const REPORT_NOT_FOUND = saidAlways('Inspection report not found.', 'Il rapporto del controllo non si trova.')
+export const NO_REPORT_YET = saidAlways('No inspection report has been issued for this check yet.', 'Per questo controllo non c’è ancora un rapporto.')

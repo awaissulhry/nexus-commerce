@@ -167,7 +167,8 @@
     "heldQuantity": "Scrivi un numero intero.",
     "plant": "In quale stabilimento?",
     "plantPick": "Scegli lo stabilimento",
-    "heldPlant": "Scegli lo stabilimento: il problema va alla sua gente."
+    "heldPlant": "Scegli lo stabilimento: il problema va alla sua gente.",
+    "plantOfCode": "Con un codice non serve dirlo: è dove si trova la cosa."
   },
   "said": {
     "WAITS_FOR_YES": "La tua risposta è scritta. Aspetta una seconda persona.",

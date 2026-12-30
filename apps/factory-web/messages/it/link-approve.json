@@ -265,13 +265,13 @@
     },
     "notValid": {
       "title": "Questo link non è per questo account",
-      "body": "Si apre solo per la persona a cui è stato inviato, con il suo accesso. Tutto quello che aspetta voi è in Home › Approvazioni.",
-      "home": "Apri Home › Approvazioni",
+      "body": "Si apre solo per la persona a cui è stato inviato, con il suo accesso. Tutto quello che aspetta voi è in Oggi › Approvazioni.",
+      "home": "Apri Oggi › Approvazioni",
       "switch": "Esci e usa un altro account"
     },
     "missing": {
       "title": "In questo indirizzo non c'è un'approvazione",
-      "body": "Riaprite il link dell'e-mail per intero, oppure accedete e aprite Home › Approvazioni.",
+      "body": "Riaprite il link dell'e-mail per intero, oppure accedete e aprite Oggi › Approvazioni.",
       "go": "Accesso all'ufficio"
     },
     "change": {

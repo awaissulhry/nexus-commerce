@@ -20,10 +20,8 @@ import { shipDocumentsHandler } from '../documents/handler'
 import { annulledNotesOf, readDocuments, sharedFilesOf } from '../documents/read'
 import { readShipment } from '../store'
 import { runCloseDays } from '../manifest/close-days'
-import { customerNoticeHandler } from '../notices/handler'
 import { takenBackNoticeHandler } from '../notices/taken-back'
 import { packagesWorld, type Json, type World } from '../packages/testing/world'
-import { trackingLinkHandler } from '../tracking-link/handler'
 
 /**
  * A wrong shipment taken back on a later day, on a real database (PostgreSQL 17, the runtime login, every guard): the reason, the day's
@@ -129,11 +127,11 @@ describe('what the customer hears', () => {
     const id = await left(1, '52')
     await w.admin(`UPDATE "ShippingSettings" SET "customerNoticeOn" = true WHERE id = $1`, [w.siteId])
     const counts = () => [mails('shipping.customer_notice').length, mails('shipping.tracking_link').length, mails('shipping.taken_back').length]
-    await handle(customerNoticeHandler(), id, 'PACKED', 'SHIPPED')
-    await handle(trackingLinkHandler(), id, 'PACKED', 'SHIPPED')
+    await handle(shipDocumentsHandler({ files: () => files }), id, 'PACKED', 'SHIPPED')
     const [notices, links] = counts() as [number, number, number]
+    // The site's notice is on: the one mail that says that it left is the notice, and nobody gets a second one.
     expect(notices).toBeGreaterThan(0)
-    expect(links).toBeGreaterThan(0)
+    expect(links).toBe(0)
     expect((await door(id)).told).toBe(true)
 
     expect((await back(id)).status).toBe(200)
@@ -145,10 +143,9 @@ describe('what the customer hears', () => {
 
     expect((await post(`/shipping/shipments/${id}/ship`, {})).status).toBe(200)
     await handle(takenBackNoticeHandler(), id, 'SHIPPED', 'PACKED')
-    await handle(customerNoticeHandler(), id, 'PACKED', 'SHIPPED')
-    await handle(trackingLinkHandler(), id, 'PACKED', 'SHIPPED')
-    await handle(trackingLinkHandler(), id, 'PACKED', 'SHIPPED')
-    expect(counts()).toEqual([notices * 2, links * 2, 1])
+    await handle(shipDocumentsHandler({ files: () => files }), id, 'PACKED', 'SHIPPED')
+    await handle(shipDocumentsHandler({ files: () => files }), id, 'PACKED', 'SHIPPED')
+    expect(counts()).toEqual([notices * 2, 0, 1])
   })
 
   it('the quality contact, told only by the papers’ mail, hears it too; the next leaving brings its papers again, and the old note is marked', async () => {
@@ -185,8 +182,7 @@ describe('what the customer hears', () => {
     const id = await left(0, '54')
     const before = w.h.ses.mails.length
     expect((await back(id)).status).toBe(200)
-    await handle(customerNoticeHandler(), id, 'PACKED', 'SHIPPED')
-    await handle(trackingLinkHandler(), id, 'PACKED', 'SHIPPED')
+    await handle(shipDocumentsHandler({ files: () => files }), id, 'PACKED', 'SHIPPED')
     await handle(takenBackNoticeHandler(), id, 'SHIPPED', 'PACKED')
     expect(w.h.ses.mails.length).toBe(before)
   })
