@@ -111,14 +111,14 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     const target = { styleSizes: line().sizes.map((row) => row.size) }
     expect(cellProblems(closed, target, '52', 1, 'c')).toEqual([])
     expect(cellProblems(closed, target, '52', 0, 'c')).toEqual([])
-    expect(cellProblems(closed, target, '52', 2, 'c')).toEqual([{ path: 'c/quantity', message: 'SO-1 line 10 is closed: no more of it is made. Reopen the line first.' }])
+    expect(cellProblems(closed, target, '52', 2, 'c')).toMatchObject([{ path: 'c/quantity', message: 'SO-1 line 10 is closed: no more of it is made. Reopen the line first.' }])
   })
 
   it('takes at most what is open, in the style range and the line\'s grid', () => {
     expect(cellProblems(line(), target, '52', 1, 'c')).toEqual([])
-    expect(cellProblems(line(), target, '52', 2, 'c')).toEqual([{ path: 'c/quantity', message: 'SO-1 line 10 size 52: 4 ordered, 3 already on other work orders, so 1 can still be made; 2 asked.' }])
-    expect(cellProblems(line(), target, '54', 1, 'c')).toEqual([{ path: 'c/size', message: 'SO-1 line 10 orders no size 54.' }])
-    expect(cellProblems(line(), target, '58', 1, 'c')).toEqual([{ path: 'c/size', message: "Size 58 is not in the style's size range." }])
+    expect(cellProblems(line(), target, '52', 2, 'c')).toMatchObject([{ path: 'c/quantity', message: 'SO-1 line 10 size 52: 4 ordered, 3 already on other work orders, so 1 can still be made; 2 asked.' }])
+    expect(cellProblems(line(), target, '54', 1, 'c')).toMatchObject([{ path: 'c/size', message: 'SO-1 line 10 orders no size 54.' }])
+    expect(cellProblems(line(), target, '58', 1, 'c')).toMatchObject([{ path: 'c/size', message: "Size 58 is not in the style's size range." }])
     expect(cellProblems(line(), target, '50', -1, 'c')[0]!.path).toBe('c/quantity')
     expect(cellProblems(line(), target, '50', 0, 'c')).toEqual([])
   })
@@ -127,8 +127,8 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     const print = { ...target, anySize: true }
     const outside = line({ sizes: [{ size: '58', quantity: 2 }], onWorkOrders: {} })
     expect(cellProblems(outside, print, '58', 2, 'c')).toEqual([])
-    expect(cellProblems(outside, target, '58', 2, 'c')).toEqual([{ path: 'c/size', message: "Size 58 is not in the style's size range." }])
-    expect(cellProblems(outside, print, '60', 1, 'c')).toEqual([{ path: 'c/size', message: 'SO-1 line 10 orders no size 60.' }])
+    expect(cellProblems(outside, target, '58', 2, 'c')).toMatchObject([{ path: 'c/size', message: "Size 58 is not in the style's size range." }])
+    expect(cellProblems(outside, print, '60', 1, 'c')).toMatchObject([{ path: 'c/size', message: 'SO-1 line 10 orders no size 60.' }])
     expect(cellProblems(outside, print, '58', 3, 'c')[0]!.path).toBe('c/quantity')
   })
 
@@ -137,7 +137,7 @@ describe('cells from order lines (MES-001, MES-002)', () => {
     expect(clashProblems([{ salesOrderLineId: id(1), colourwayId: id(6), size: '50', quantity: 1 }], held, 'b')).toEqual([])
     expect(clashProblems([{ salesOrderLineId: id(9), colourwayId: id(6), size: '50', quantity: 1 }], held, 'b')).toHaveLength(1)
     expect(clashProblems([{ salesOrderLineId: id(9), colourwayId: id(6), size: '50', quantity: 0 }], held, 'b')).toEqual([])
-    expect(duplicateRequests([{ salesOrderLineId: id(1), size: '50', quantity: 1 }, { salesOrderLineId: id(1), size: '50', quantity: 2 }], 'b')).toEqual([{ path: 'b/1', message: 'Size 50 of this order line is named twice.' }])
+    expect(duplicateRequests([{ salesOrderLineId: id(1), size: '50', quantity: 1 }, { salesOrderLineId: id(1), size: '50', quantity: 2 }], 'b')).toMatchObject([{ path: 'b/1', message: 'Size 50 of this order line is named twice.' }])
   })
 
   it('chooses the revision asked, else the one the lines fix, else the released one', () => {
@@ -305,7 +305,7 @@ describe('the frozen spec builder (MES-005, PRD-192)', () => {
       [id(702), id(403), null, '0.9999', 'FT2', '0.9999', 'FT2'],
     ])
     // RED is not in the leather's colour grid: the BOM lacks the colourway.
-    expect(gaps).toEqual([{ code: 'COLOURWAY_NOT_IN_BOM', cellId: id(702), bomLineId: id(301), message: 'RED 50: the colourway is not in the version\'s BOM (line 10 (LEA) names no colour for it).' }])
+    expect(gaps).toMatchObject([{ code: 'COLOURWAY_NOT_IN_BOM', cellId: id(702), bomLineId: id(301), message: 'RED 50: the colourway is not in the version\'s BOM (line 10 (LEA) names no colour for it).' }])
   })
 
   it('refuses a size the frozen BOM lacks and rounds a third up, never down', () => {
@@ -394,7 +394,7 @@ describe('the release checklist (A1 §2.5, design 02 "Release check")', () => {
       expect(checkPassable(check, { scope: true, revision: true })).toBe(false)
     }
     expect(workCentreCheck('A1', 0, []).state).toBe('BLOCKED')
-    expect(workCentreCheck('A1', 3, [{ kind: 'FINISHING', steps: [{ seq: 30, code: 'PRESS', name: 'Press' }] }]).problems).toEqual([
+    expect(workCentreCheck('A1', 3, [{ kind: 'FINISHING', steps: [{ seq: 30, code: 'PRESS', name: 'Press' }] }]).problems).toMatchObject([
       { path: 'checks/WORK_CENTRES/FINISHING', message: 'No active FINISHING work centre on site A1 for step 30 PRESS (Press).' },
     ])
     expect(bomCheck(released, []).state).toBe('OK')

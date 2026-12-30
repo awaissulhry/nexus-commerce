@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { FLOOR_SESSION } from '../../auth/floor/session'
 import { ONLINE_ONLY_ACTIONS } from '../../floor-sync/kinds'
 import { DEFAULT_QUALIFICATION_MODE } from '../../people/skills/qualification'
@@ -107,16 +107,16 @@ export interface FloorRulesChange {
 /** What is wrong with a change of the rules (paths name the body fields); nothing named at all is a problem too. */
 export function floorRulesChangeProblems(change: FloorRulesChange): Issue[] {
   const problems: Issue[] = []
-  if (FLOOR_RULE_FIELDS.every((field) => change[field] === undefined)) problems.push({ path: 'body', message: 'Name at least one rule to change.' })
+  if (FLOOR_RULE_FIELDS.every((field) => change[field] === undefined)) problems.push({ path: 'body', ...inWords('Name at least one rule to change.', 'Indica almeno una regola da cambiare.') })
   for (const field of ['quantityGuard', 'skippedOperationRule', 'qualificationRule'] as const) {
     const value = change[field]
-    if (value !== undefined && !isFloorRuleMode(value)) problems.push({ path: `body/${field}`, message: 'Expected FREE, WARN or STRICT.' })
+    if (value !== undefined && !isFloorRuleMode(value)) problems.push({ path: `body/${field}`, ...inWords('Expected FREE, WARN or STRICT.', 'Scegli libero, avviso o obbligatorio.') })
   }
   const limit = change.scrapApprovalLimit
   if (limit !== undefined && limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > MAX_SCRAP_APPROVAL_LIMIT)) {
-    problems.push({ path: 'body/scrapApprovalLimit', message: `Expected a whole number of pieces from 1 to ${MAX_SCRAP_APPROVAL_LIMIT} (a bundle holds at most ${MAX_SCRAP_APPROVAL_LIMIT}), or none.` })
+    problems.push({ path: 'body/scrapApprovalLimit', ...inWords(`Expected a whole number of pieces from 1 to ${MAX_SCRAP_APPROVAL_LIMIT} (a bundle holds at most ${MAX_SCRAP_APPROVAL_LIMIT}), or none.`, `Un numero intero di pezzi da 1 a ${MAX_SCRAP_APPROVAL_LIMIT} (un cesto ne ha al massimo ${MAX_SCRAP_APPROVAL_LIMIT}), o nessuno.`) })
   }
-  if (change.basketsAtPrint !== undefined && typeof change.basketsAtPrint !== 'boolean') problems.push({ path: 'body/basketsAtPrint', message: 'Expected true or false.' })
+  if (change.basketsAtPrint !== undefined && typeof change.basketsAtPrint !== 'boolean') problems.push({ path: 'body/basketsAtPrint', ...inWords('Expected true or false.', 'Scegli sì o no.') })
   return problems
 }
 

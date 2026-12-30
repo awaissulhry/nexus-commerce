@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
 import type { CommandCaller } from '../../../../core/command'
@@ -47,7 +47,7 @@ export async function listReadiness(caller: CommandCaller, query: { readonly ids
   const context = officeContextOf(caller)
   const actor = actorOf(context) // B-PT-014
   const ids = [...new Set(query.ids.split(',').map((value) => value.trim()).filter((value) => value !== ''))]
-  if (ids.length > 100 || ids.some((value) => !isUuid(value))) throw new ValidationError('Name at most 100 work orders by their ids.', [{ path: 'querystring/ids', message: 'Comma-separated work order ids, at most 100.' }])
+  if (ids.length > 100 || ids.some((value) => !isUuid(value))) throw new ValidationError('Name at most 100 work orders by their ids.', [{ path: 'querystring/ids', ...inWords('Comma-separated work order ids, at most 100.', 'Gli ordini di lavoro separati da virgole, al massimo 100.') }], 'Indica al massimo 100 ordini di lavoro.')
   return caller.withClient(async (db) => {
     // B-PR-03: with its customer (another customer's work order is left out, as one the caller may not see).
     const rows = (await db.workOrder.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, partyId: true } })).filter((row) => mayOn(context, WORKORDERS_VIEW, row))

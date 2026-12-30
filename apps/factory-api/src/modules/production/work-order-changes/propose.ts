@@ -86,7 +86,7 @@ export async function proposeInCommand(tools: CommandTools, context: OfficeConte
   const workOrderIds = [...new Set(input.changes.flatMap((change) => (change.workOrderId ? [change.workOrderId] : [])))]
   const sites = new Map((workOrderIds.length > 0 ? await tx.workOrder.findMany({ where: { id: { in: workOrderIds } }, select: { id: true, siteId: true } }) : []).map((row) => [row.id, row.siteId]))
   for (const change of input.changes) {
-    if (change.extra.length > 0 && input.extraOutcome === null) throw new ValidationError('Choose what happens to the extra pieces.', [{ path: 'body/extraOutcome', message: 'Choose what happens to the extra pieces already in the works.' }])
+    if (change.extra.length > 0 && input.extraOutcome === null) throw new ValidationError('Choose what happens to the extra pieces.', [{ path: 'body/extraOutcome', ...inWords('Choose what happens to the extra pieces already in the works.', 'Scegli che cosa succede ai pezzi in più che sono già in lavorazione.') }], 'Scegli che cosa succede ai pezzi in più.')
     const siteId = change.workOrderId ? sites.get(change.workOrderId) : null
     if (change.workOrderId && !siteId) throw new NotFoundError('Work order not found.')
     const id = newId()
@@ -151,7 +151,7 @@ async function checkedChange(caller: CommandCaller, context: OfficeContext, body
   return caller.withClient(async (db) => {
     const workOrder = body.workOrderId ? await db.workOrder.findUnique({ where: { id: body.workOrderId }, select: { ...WORK_ORDER_COLUMNS, styleId: true } }) : null
     if (body.workOrderId && (!workOrder || !reachesWorkOrder(actor, WORKORDERS_VIEW, workOrder))) throw new NotFoundError('Work order not found.')
-    if (body.kind === 'LOWER_TO_ORDER' && !workOrder) throw new ValidationError('Name the work order it lowers.', [{ path: 'body/workOrderId', message: 'A change that lowers names its work order.' }])
+    if (body.kind === 'LOWER_TO_ORDER' && !workOrder) throw new ValidationError('Name the work order it lowers.', [{ path: 'body/workOrderId', ...inWords('A change that lowers names its work order.', 'Una modifica che riduce indica il suo ordine di lavoro.') }], 'Indica l’ordine di lavoro da ridurre.')
     if (body.requestId) {
       const request = await db.orderChangeRequest.findUnique({ where: { id: body.requestId }, select: { orderId: true, status: true } })
       if (!request || request.orderId !== order.id) throw new NotFoundError('Change request not found.')
@@ -172,18 +172,18 @@ async function checkedChange(caller: CommandCaller, context: OfficeContext, body
     const problems: Issue[] = []
     body.cells.forEach((cell, index) => {
       const at = `body/cells/${index}`
-      if (body.kind === 'LOWER_TO_ORDER' ? cell.to >= cell.from || cell.workOrderSizeId === null : cell.to <= cell.from) problems.push({ path: at, message: body.kind === 'LOWER_TO_ORDER' ? 'A change that lowers names its cell and goes below what it makes.' : 'A change that makes more goes above what it makes.' })
+      if (body.kind === 'LOWER_TO_ORDER' ? cell.to >= cell.from || cell.workOrderSizeId === null : cell.to <= cell.from) problems.push({ path: at, ...inWords(body.kind === 'LOWER_TO_ORDER' ? 'A change that lowers names its cell and goes below what it makes.' : 'A change that makes more goes above what it makes.', body.kind === 'LOWER_TO_ORDER' ? 'Una modifica che riduce indica la sua cella e scende sotto quello che si fa ora.' : 'Una modifica che aumenta sale sopra quello che si fa ora.') })
       if (cell.workOrderSizeId !== null) {
         const row = held.get(cell.workOrderSizeId)
-        if (!row || row.workOrderId !== workOrder?.id || row.salesOrderLineId !== cell.salesOrderLineId || row.size !== cell.size) problems.push({ path: `${at}/workOrderSizeId`, message: "Not a cell of this work order, of that line and size." })
+        if (!row || row.workOrderId !== workOrder?.id || row.salesOrderLineId !== cell.salesOrderLineId || row.size !== cell.size) problems.push({ path: `${at}/workOrderSizeId`, ...inWords("Not a cell of this work order, of that line and size.", 'Non è una cella di questo ordine di lavoro, di quella riga e di quella taglia.') })
         else if (row.quantity !== cell.from) refuseChange('CHANGED_SINCE', CHANGE_WORDS.changedSince(workOrder!.number))
-      } else if (cell.from !== 0) problems.push({ path: `${at}/from`, message: 'A new cell starts from 0.' })
+      } else if (cell.from !== 0) problems.push({ path: `${at}/from`, ...inWords('A new cell starts from 0.', 'Una nuova cella parte da 0.') })
     })
     const extra = body.extra ?? []
-    if (extra.length > 0 && body.kind !== 'LOWER_TO_ORDER') problems.push({ path: 'body/extra', message: 'Only a change that lowers leaves extra pieces.' })
-    if ((extra.length > 0) !== (body.extraOutcome !== undefined && body.extraOutcome !== null)) problems.push({ path: 'body/extraOutcome', message: 'Extra pieces come with what happens to them, and only then.' })
+    if (extra.length > 0 && body.kind !== 'LOWER_TO_ORDER') problems.push({ path: 'body/extra', ...inWords('Only a change that lowers leaves extra pieces.', 'Solo una modifica che riduce lascia pezzi in più.') })
+    if ((extra.length > 0) !== (body.extraOutcome !== undefined && body.extraOutcome !== null)) problems.push({ path: 'body/extraOutcome', ...inWords('Extra pieces come with what happens to them, and only then.', 'I pezzi in più si indicano insieme a che cosa ne succede, e solo così.') })
     for (const [index, entry] of extra.entries()) {
-      if (!body.cells.some((cell) => cell.workOrderSizeId === entry.workOrderSizeId && cell.salesOrderLineId === entry.salesOrderLineId && cell.size === entry.size)) problems.push({ path: `body/extra/${index}`, message: 'Extra pieces of a cell this change lowers.' })
+      if (!body.cells.some((cell) => cell.workOrderSizeId === entry.workOrderSizeId && cell.salesOrderLineId === entry.salesOrderLineId && cell.size === entry.size)) problems.push({ path: `body/extra/${index}`, ...inWords('Extra pieces of a cell this change lowers.', 'Pezzi in più di una cella che questa modifica riduce.') })
     }
     if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
     const first = lineOf.get(body.cells[0]!.salesOrderLineId)!

@@ -1,5 +1,6 @@
+import { printerIs } from '@nexus/factory-domain/core/italian-states'
 import { createHash } from 'node:crypto'
-import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { LabelStock } from '@nexus/factory-domain/labels/zpl'
 import type { CommandCaller } from '../../../core/command'
@@ -29,14 +30,14 @@ export async function labelTarget(caller: CommandCaller, context: OfficeContext 
   if (chosen === undefined) {
     const rows = await caller.withClient((client) => client.printer.findMany({ where: { siteId: site.siteId, kind: 'LABEL_ZPL', status: 'ACTIVE' }, select: { id: true } }))
     if (rows.length === 0) return { printer: null, problem: 'This site has no active label printer: the label is shown, not printed.' }
-    if (rows.length > 1) throw new ValidationError(`This site has ${rows.length} label printers: choose one.`, [{ path: 'body/printerId', message: 'Name the label printer, or null to show the label without printing it.' }])
+    if (rows.length > 1) throw new ValidationError(`This site has ${rows.length} label printers: choose one.`, [{ path: 'body/printerId', ...inWords('Name the label printer, or null to show the label without printing it.', 'Indica la stampante di etichette, o nessuna per vedere l’etichetta senza stamparla.') }], `Questo stabilimento ha ${rows.length} stampanti di etichette: scegline una.`)
     chosen = rows[0]!.id
   }
   const printer = await readPrinter(caller, chosen)
   if (printer.siteId !== site.siteId || printer.kind !== 'LABEL_ZPL') {
-    throw new ValidationError("Labels print on a label printer of the cut order's site.", [{ path: 'body/printerId', message: 'Pick a label printer of this site, or null to show the label.' }])
+    throw new ValidationError("Labels print on a label printer of the cut order's site.", [{ path: 'body/printerId', ...inWords('Pick a label printer of this site, or null to show the label.', 'Scegli una stampante di etichette di questo stabilimento, o nessuna per vedere l’etichetta.') }], 'Le etichette si stampano su una stampante dello stabilimento dell’ordine di taglio.')
   }
-  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no labels now. Pick another.`)
+  if (printer.status !== 'ACTIVE') throw new InvalidStateError(`Printer ${printer.code} is ${printer.status.toLowerCase()}; it takes no labels now. Pick another.`, `La stampante ${printer.code} è ${printerIs(printer.status)}: ora non prende etichette. Scegline un’altra.`)
   return { printer, problem: null }
 }
 

@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { bothOf, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toMeasureSize } from '@nexus/factory-domain/product/styles/to-measure'
 import type { ReleaseCheck } from '@nexus/factory-domain/production/work-orders/release'
 import { styleRefusal } from '../../sales/fittings/store'
@@ -46,15 +46,15 @@ export function unitOfRequest(lines: ReadonlyMap<string, LineRow>, lineIds: read
   const units = lineIds.map((id, index) => ({ line: lines.get(id)!, index })).filter((entry) => entry.line.kind === 'MADE_TO_MEASURE')
   if (units.length === 0) return null
   const problems: Issue[] = []
-  if (sample) for (const { line, index } of units) problems.push({ path: `body/lines/${index}/salesOrderLineId`, message: `${lineWords(line)} is a made-to-measure unit: a sample work order makes size-grid lines only.` })
+  if (sample) for (const { line, index } of units) problems.push({ path: `body/lines/${index}/salesOrderLineId`, ...inWords(`${lineWords(line)} is a made-to-measure unit: a sample work order makes size-grid lines only.`, `${lineWords(line).replace(' line ', ' riga ')} è un capo su misura: un ordine di lavoro di campioni fa solo righe con le taglie.`) })
   else if (lineIds.length > 1) {
-    for (const { line, index } of units) problems.push({ path: `body/lines/${index}/salesOrderLineId`, message: `${lineWords(line)} is a made-to-measure unit: it is made on its own work order (one garment for one rider). Name it alone.` })
+    for (const { line, index } of units) problems.push({ path: `body/lines/${index}/salesOrderLineId`, ...inWords(`${lineWords(line)} is a made-to-measure unit: it is made on its own work order (one garment for one rider). Name it alone.`, `${lineWords(line).replace(' line ', ' riga ')} è un capo su misura: si fa con il suo ordine di lavoro (un capo per un pilota). Indicalo da solo.`) })
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'A made-to-measure unit is made on its own work order.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'A made-to-measure unit is made on its own work order.', problems, problems.length === 1 ? undefined : 'Un capo su misura si fa con il suo ordine di lavoro.')
   const unit = units[0]!.line
   // owr-ov-bmig (BLOCKS B4): the print makes a unit with no profile all the same (its measures in the order's files): its release
   // check names it, a MEASUREMENTS warning passed with a reason (the cell and release guards read the same code).
-  if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile version.`, [{ path: 'body/lines/0/salesOrderLineId', message: `${lineWords(unit)} names no measurement profile version.` }])
+  if (!unit.measurementProfileId && !noProfile) throw new ValidationError(`${lineWords(unit)} names no measurement profile version.`, [{ path: 'body/lines/0/salesOrderLineId', ...inWords(`${lineWords(unit)} names no measurement profile version.`, `${lineWords(unit).replace(' line ', ' riga ')} non indica una versione del profilo di misura.`) }])
   return unit
 }
 
@@ -76,12 +76,12 @@ export const unitCellProfile = (line: Pick<LineRow, 'kind' | 'measurementProfile
 /** setCells: a unit's draft keeps its one cell; a size run or a sample takes no unit (400 at the cell, 409 for the unit's draft). */
 export function assertUnitCells(workOrder: Pick<Header, 'number' | 'kind'>, lines: ReadonlyMap<string, LineRow>, cells: readonly { readonly salesOrderLineId: string }[]): void {
   if (workOrder.kind === 'MADE_TO_MEASURE') {
-    throw new InvalidStateError(`Work order ${workOrder.number} makes one made-to-measure unit: its cell does not change (another unit is its own work order; cancel this one to make the unit again).`)
+    throw new InvalidStateError(`Work order ${workOrder.number} makes one made-to-measure unit: its cell does not change (another unit is its own work order; cancel this one to make the unit again).`, `L’ordine di lavoro ${workOrder.number} fa un solo capo su misura: la sua cella non cambia (un altro capo ha il suo ordine di lavoro; per rifare questo, annulla l’ordine di lavoro).`)
   }
   const problems: Issue[] = []
   cells.forEach((cell, index) => {
     const line = lines.get(cell.salesOrderLineId)
-    if (line?.kind === 'MADE_TO_MEASURE') problems.push({ path: `body/cells/${index}`, message: `${lineWords(line)} is a made-to-measure unit: it is made on its own work order (New work order with that line alone).` })
+    if (line?.kind === 'MADE_TO_MEASURE') problems.push({ path: `body/cells/${index}`, ...inWords(`${lineWords(line)} is a made-to-measure unit: it is made on its own work order (New work order with that line alone).`, `${lineWords(line).replace(' line ', ' riga ')} è un capo su misura: si fa con il suo ordine di lavoro (Nuovo ordine di lavoro con solo quella riga).`) })
   })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
 }
@@ -128,12 +128,12 @@ export function unitCellsCheck(base: ReleaseCheck, units: readonly UnitCell[] | 
   const problems: Issue[] = []
   for (const unit of units) {
     if (unit.noProfile) {
-      problems.push({ path: `cells/${unit.cellId}/profile`, message: `${unit.label}: the made-to-measure unit names no measurement profile; its measures are not in Nexus (attach them to the order's files).` })
+      problems.push({ path: `cells/${unit.cellId}/profile`, ...inWords(`${unit.label}: the made-to-measure unit names no measurement profile; its measures are not in Nexus (attach them to the order's files).`, `${unit.label}: il capo su misura non indica un profilo di misura; le sue misure non sono in Nexus (allegale ai file dell’ordine).`) })
       continue
     }
-    if (unit.refusal) problems.push({ path: `cells/${unit.cellId}/mtm`, message: `${unit.label} (made to measure for ${unit.riderName}): ${unit.refusal}` })
+    if (unit.refusal) problems.push({ path: `cells/${unit.cellId}/mtm`, ...inWords(`${unit.label} (made to measure for ${unit.riderName}): ${unit.refusal}`, `${unit.label} (su misura per ${unit.riderName}): ${bothOf(unit.refusal)?.it ?? unit.refusal}`) })
     if (unit.review !== 'CONFIRMED') {
-      problems.push({ path: `cells/${unit.cellId}/measures`, message: `${unit.label}: ${unit.riderName}'s ${unit.garmentType} measures (version ${unit.revision}) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure).` })
+      problems.push({ path: `cells/${unit.cellId}/measures`, ...inWords(`${unit.label}: ${unit.riderName}'s ${unit.garmentType} measures (version ${unit.revision}) wait for the factory review; the unit is released once they are confirmed (Sales › Made-to-measure).`, `${unit.label}: le misure di ${unit.riderName} (versione ${unit.revision}) aspettano il controllo della fabbrica; il capo si rilascia quando sono confermate (Vendite › Su misura).`) })
     }
   }
   if (problems.length === 0) {

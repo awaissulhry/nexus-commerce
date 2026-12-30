@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { WorkCentreKind } from '../../product/routing/operations'
 import { stepAfter, stepBefore } from '../../product/routing/parallel'
@@ -402,7 +403,7 @@ export function alreadyReported(bundleCode: string, standing: ScanFact, viewer: 
     return refusal(
       'ALREADY_REPORTED',
       viewer.scanSubject === 'STATION' ? `Bundle ${bundleCode} is reported already at ${at}, from this station.` : `You reported bundle ${bundleCode} already at ${at}.`,
-      'Discard this one. If the counts are wrong, undo the report (right after it) or ask a correction.',
+      said('Discard this one. If the counts are wrong, undo the report (right after it) or ask a correction.', 'Scarta questa. Se i numeri sono sbagliati, annulla la registrazione (subito dopo) o chiedi una correzione.'),
     )
   }
   const who = viewer.scanSubject === 'STATION' || standing.workerId === null ? '' : ', by another person (your team leader can see who)'
@@ -602,7 +603,7 @@ export function reportDecision(facts: ReportFacts): ReportDecision {
   const ticket = scannedBundleRefusal(facts.bundle, facts.scanned)
   if (ticket) {
     return ticket.code === 'REPLACED'
-      ? { ok: false, refusal: refusal('REPLACED', ticket.message, `Discard it and scan the new ticket ${facts.bundle.code}.`) }
+      ? { ok: false, refusal: refusal('REPLACED', ticket.message, said(`Discard it and scan the new ticket ${facts.bundle.code}.`, `Scartala e scansiona il nuovo cartellino ${facts.bundle.code}.`)) }
       : { ok: false, refusal: refusal('VOIDED', ticket.message, 'Discard it: the bundle was voided.') }
   }
   if (!isOpenFor(facts.workOrder.status, facts.holdPassed === true)) return { ok: false, refusal: workOrderNotOpen(facts.workOrder) }
@@ -707,7 +708,7 @@ export function undoRefusal(facts: UndoFacts): ScanRefusal | null {
     if (notTheirs) return notTheirs
   } else {
     if (target.deviceId !== facts.deviceId || !isOwn(target, facts.viewer)) {
-      return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', 'Ask your team leader.')
+      return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? 'This report was taken at another station or on another tablet.' : 'This report is not yours on this tablet.', said('Ask your team leader.', 'Chiedi al capo squadra.'))
     }
     if (facts.latestOnDevice !== target.id) return refusal('NOT_LAST', 'Another scan on this tablet came after it: only the last one is undone.', 'Ask a correction instead.')
     if (undoDelay(target, facts.deviceTime, facts.now) > UNDO_WINDOW_MS) {
@@ -811,7 +812,7 @@ export function correctionAskRefusal(facts: CorrectionAskFacts): ScanRefusal | n
   if (!isOpen(facts.workOrder.status)) return workOrderNotOpen(facts.workOrder)
   if (voidedIds(facts.scans).has(target.id)) return refusal('VOIDED_ALREADY', 'This report was undone or corrected already.', 'Ask a correction of the report that stands now.')
   if (!isOwn(target, facts.viewer) && facts.forOther !== true) {
-    return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? "This report is another station's." : 'This report is not yours.', 'Ask your team leader: the person who took it asks its correction.')
+    return refusal('NOT_YOURS', facts.viewer.scanSubject === 'STATION' ? "This report is another station's." : 'This report is not yours.', said('Ask your team leader: the person who took it asks its correction.', 'Chiedi al capo squadra: la correzione la chiede chi ha fatto la registrazione.'))
   }
   if (facts.pending) return refusal('ASKED_ALREADY', 'A correction of this report waits for a decision already.', "Wait for your team leader's answer.")
   return correctionCountsRefusal(facts, target)

@@ -19,7 +19,7 @@ import { keepProtoOrders } from './proto-keep'
  * names (as seed:proto).
  */
 
-function refuse(message: string): never {
+function endHere(message: string): never {
   console.error(`seed:proto-keep: ${message}`)
   process.exit(1)
 }
@@ -28,14 +28,14 @@ const env = (() => {
   try {
     return loadFactoryEnv()
   } catch (error) {
-    return refuse((error as Error).message)
+    return endHere((error as Error).message)
   }
 })()
-if (env.FACTORY_ENV !== 'local' && env.FACTORY_ENV !== 'test') refuse(`FACTORY_ENV=${env.FACTORY_ENV}: the data pack is for a local test server only.`)
+if (env.FACTORY_ENV !== 'local' && env.FACTORY_ENV !== 'test') endHere(`FACTORY_ENV=${env.FACTORY_ENV}: the data pack is for a local test server only.`)
 try {
   assertTestDatabaseUrl(env.FACTORY_DATABASE_URL, worktreeDatabaseNames(readWorktree(process.cwd())))
 } catch (error) {
-  refuse((error as Error).message)
+  endHere((error as Error).message)
 }
 
 const log: Log = {

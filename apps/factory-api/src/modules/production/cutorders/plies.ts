@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Language } from '@nexus/factory-domain/inventory/rolls/rolls'
 import { PRODUCTION_CUT } from '@nexus/factory-domain/production/cutting/permissions'
@@ -63,10 +63,10 @@ const runPreview = (lines: readonly PlyLine[], run: { readonly firstPly: number;
 /** POST /production/lays/:layId/ply-runs: a run of ply stickers for a counted lay, printed when a label printer is there. */
 export async function makePlyRun(caller: CommandCaller, layId: string, body: MakeRunBody, idempotencyKey?: string) {
   const { context, lay, order } = await layFor(caller, layId)
-  if (order.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', message: `Cut order ${order.number} cuts leather hide by hide: it has no plies to number.` })
+  if (order.kind !== 'FABRIC') refuse({ code: 'NOT_FABRIC', ...inWords(`Cut order ${order.number} cuts leather hide by hide: it has no plies to number.`, `L’ordine di taglio ${order.number} taglia la pelle pelle per pelle: non ha strati da numerare.`) })
   if (body.parts) {
     const problems = partsProblems(body.parts)
-    if (problems.length > 0) invalid(problems, 'The parts are not valid.')
+    if (problems.length > 0) invalid(problems, said('The parts are not valid.', 'Le parti non sono valide.'))
   }
   const language = body.language ?? 'it'
   const header = { cutOrderNumber: order.number, laySeq: lay.seq }
@@ -78,17 +78,17 @@ export async function makePlyRun(caller: CommandCaller, layId: string, body: Mak
     const counted = current.status === 'CHECKED' || current.status === 'CUT' ? current.plyCountLeft : null
     const lines = await plyLinesOf(tx, order, await readLines(tx, [order.id]))
     const parts = body.parts ? body.parts.map((part) => part.trim()) : defaultParts(lines)
-    if (parts.length === 0) refuse({ code: 'NO_PARTS', message: `The pattern lists no pieces of ${order.item.code} for these sizes: name the parts to number.` })
+    if (parts.length === 0) refuse({ code: 'NO_PARTS', ...inWords(`The pattern lists no pieces of ${order.item.code} for these sizes: name the parts to number.`, `Il cartamodello non ha pezzi di ${order.item.code} per queste taglie: indica le parti da numerare.`) })
     const perPly = stickersPerPly(lines, parts)
     const runs = await tx.plyRun.findMany({ where: { layId }, select: PLY_RUN_COLUMNS, orderBy: { seq: 'asc' } })
     const live = runs.filter((run) => run.status !== 'VOID')
     const firstPly = body.firstPly ?? Math.max(0, ...live.map((run) => run.lastPly)) + 1
     const room = perPly > 0 ? Math.max(1, Math.floor(MAX_STICKERS_PER_RUN / perPly)) : 1
     const lastPly = body.lastPly ?? Math.min(counted ?? firstPly, firstPly + room - 1)
-    if (counted !== null && body.firstPly === undefined && firstPly > counted) refuse({ code: 'PLIES_NUMBERED', message: `Every ply of lay ${current.seq} (${counted}) is numbered: void a run to number its plies again.` })
-    if (lastPly < firstPly) invalid([{ path: 'lastPly', message: 'The last ply is at least the first.' }], 'The plies are not valid.')
+    if (counted !== null && body.firstPly === undefined && firstPly > counted) refuse({ code: 'PLIES_NUMBERED', ...inWords(`Every ply of lay ${current.seq} (${counted}) is numbered: void a run to number its plies again.`, `Tutti gli strati del materasso ${current.seq} (${counted}) sono numerati: per numerarli di nuovo annulla prima una serie.`) })
+    if (lastPly < firstPly) invalid([{ path: 'lastPly', ...inWords('The last ply is at least the first.', 'L’ultimo strato non viene prima del primo.') }], said('The plies are not valid.', 'Gli strati non sono validi.'))
     const overlap = live.find((run) => run.firstPly <= lastPly && firstPly <= run.lastPly)
-    if (overlap) refuse({ code: 'PLIES_NUMBERED', message: `Plies ${overlap.firstPly}–${overlap.lastPly} of lay ${current.seq} are numbered by run ${overlap.seq}: void it to number them again.` })
+    if (overlap) refuse({ code: 'PLIES_NUMBERED', ...inWords(`Plies ${overlap.firstPly}–${overlap.lastPly} of lay ${current.seq} are numbered by run ${overlap.seq}: void it to number them again.`, `Gli strati ${overlap.firstPly}–${overlap.lastPly} del materasso ${current.seq} sono già numerati dalla serie ${overlap.seq}: per numerarli di nuovo annullala.`) })
     const refusal = plyRunRefusal({ firstPly, lastPly, perPly }, { seq: current.seq, status: current.status, counted })
     if (refusal) refuse(refusal)
     const id = newId()
@@ -119,7 +119,7 @@ async function printRun(caller: CommandCaller, context: OfficeContext | FloorCon
   const { result } = await command(caller, { name: 'production.printPlyRun', idempotencyKey: idempotencyKey ? jobKey('printed', run.id, idempotencyKey) : undefined, input: { runId, jobId: queued.job.id }, record: { type: 'PlyRun', id: run.id } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.plyRun.findUniqueOrThrow({ where: { id: run.id }, select: PLY_RUN_COLUMNS })
-    if (current.status === 'VOID') refuse({ code: 'RUN_VOID', message: `Run ${current.seq} was voided: print a new run.` })
+    if (current.status === 'VOID') refuse({ code: 'RUN_VOID', ...inWords(`Run ${current.seq} was voided: print a new run.`, `La serie ${current.seq} è stata annullata: stampane una nuova.`) })
     await tx.plyRun.update({ where: { id: run.id }, data: { status: 'PRINTED', printedAt: now, updatedAt: now }, select: { id: true } })
     const after = await tx.plyRun.findUniqueOrThrow({ where: { id: run.id }, select: PLY_RUN_COLUMNS })
     tools.audit({ action: 'production.printPlyRun', recordType: 'PlyRun', recordId: run.id, companyId: order.companyId, siteId: order.siteId, before: { status: current.status }, after: { status: 'PRINTED', jobId: queued.job!.id, labelCount: after.labelCount } })
@@ -144,7 +144,7 @@ async function runFor(caller: CommandCaller, runId: string): Promise<{ context: 
 /** POST /production/ply-runs/:runId/print: the run printed (again). */
 export async function reprintPlyRun(caller: CommandCaller, runId: string, body: { readonly printerId?: string | null | undefined; readonly language?: Language | undefined }, idempotencyKey?: string) {
   const { context, run, lay, order } = await runFor(caller, runId)
-  if (run.status === 'VOID') refuse({ code: 'RUN_VOID', message: `Run ${run.seq} of lay ${lay.seq} was voided: print a new run.` })
+  if (run.status === 'VOID') refuse({ code: 'RUN_VOID', ...inWords(`Run ${run.seq} of lay ${lay.seq} was voided: print a new run.`, `La serie ${run.seq} del materasso ${lay.seq} è stata annullata: stampane una nuova.`) })
   const printed = await printRun(caller, context, order, lay.seq, run.id, body.printerId, body.language ?? 'it', idempotencyKey)
   return { run: printed.run ?? plyRunView(run), job: printed.job, problem: printed.problem }
 }
@@ -153,11 +153,11 @@ export async function reprintPlyRun(caller: CommandCaller, runId: string, body: 
 export async function voidPlyRun(caller: CommandCaller, runId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const { run, lay, order } = await runFor(caller, runId)
   // A VOID run never changes, not even its version (the database's rule): refused in words before the bump.
-  if (run.status === 'VOID') refuse({ code: 'RUN_VOID', message: `Run ${run.seq} of lay ${lay.seq} is voided already.` })
+  if (run.status === 'VOID') refuse({ code: 'RUN_VOID', ...inWords(`Run ${run.seq} of lay ${lay.seq} is voided already.`, `La serie ${run.seq} del materasso ${lay.seq} è già annullata.`) })
   const { result } = await command(caller, { name: 'production.voidPlyRun', idempotencyKey, input: { runId, ...body }, record: { type: 'PlyRun', id: runId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.plyRun.findUniqueOrThrow({ where: { id: runId }, select: PLY_RUN_COLUMNS })
-    if (current.status === 'VOID') refuse({ code: 'RUN_VOID', message: `Run ${current.seq} of lay ${lay.seq} is voided already.` })
+    if (current.status === 'VOID') refuse({ code: 'RUN_VOID', ...inWords(`Run ${current.seq} of lay ${lay.seq} is voided already.`, `La serie ${current.seq} del materasso ${lay.seq} è già annullata.`) })
     const reason = body.reason.trim()
     await tx.plyRun.update({ where: { id: runId }, data: { status: 'VOID', voidedAt: now, voidReason: reason, updatedAt: now }, select: { id: true } })
     const after = await tx.plyRun.findUniqueOrThrow({ where: { id: runId }, select: PLY_RUN_COLUMNS })

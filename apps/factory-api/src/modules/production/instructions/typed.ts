@@ -2,10 +2,10 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { stepsOfInstructions } from '@nexus/factory-domain/production/checklists/rules'
 import { PRODUCTION_INSTRUCTIONS_MANAGE } from '@nexus/factory-domain/production/instructions/permissions'
 import { stepsFromTypedLines, WORDS_LANGUAGE } from '@nexus/factory-domain/production/instructions/rules'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
-import { assertMay, INSTRUCTION, INSTRUCTION_RECORD, inWords, officeOf, VERSION, VERSION_RECORD, type Db } from './store'
+import { assertMay, INSTRUCTION, INSTRUCTION_RECORD, guarded, officeOf, VERSION, VERSION_RECORD, type Db } from './store'
 
 /**
  * The typed step lines brought into work instructions, once (B-W2b-214, follow-up WI1:01 of B-W2b-47): until W2b-4 the office
@@ -74,7 +74,7 @@ const rowOf = (candidate: Candidate, language: string) => ({
 
 function languageOf(language: string | undefined): string {
   const value = language ?? 'it'
-  if (!WORDS_LANGUAGE.test(value)) throw new ValidationError('The language is an ISO 639 code (it, en, ro).', [{ path: 'language', message: 'Expected a language code in lower case.' }])
+  if (!WORDS_LANGUAGE.test(value)) throw new ValidationError('The language is an ISO 639 code (it, en, ro).', [{ path: 'language', ...inWords('Expected a language code in lower case.', 'Serve un codice di lingua in minuscolo.') }], 'La lingua è un codice ISO 639 (it, en, ro).')
   return value
 }
 
@@ -109,7 +109,7 @@ export async function bringTypedSteps(caller: CommandCaller, body: { readonly co
   const context = officeOf(caller)
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, body.companyId, 'You write work instructions only for the companies your role reaches.')
   const language = languageOf(body.language)
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'production.bringTypedSteps', idempotencyKey, input: { ...body, language } }, async (tools) => {
       // One run at a time per company: the second sees what the first made.
       await tools.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.work-instructions-typed', current_setting('factory.tenant_id', true), ${body.companyId}::text), 0))`
