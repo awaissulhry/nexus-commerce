@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ArrowLeft, Check, FileText } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
@@ -32,7 +32,7 @@ const number = (value: string | null): string => (value === null ? '—' : Strin
 const namesOf = (names: readonly string[], locale: string): string => new Intl.ListFormat(locale, { type: 'disjunction' }).format(names.length > 3 ? [...names.slice(0, 3), `+${names.length - 3}`] : names)
 
 /** One supplier invoice beside its order: what was ordered, what came, what they ask; take a difference, say no, or say yes. Fetches nothing. */
-export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, actions }: { readonly prefix: string; readonly can: PayablesCan; readonly row: ToPayRow | null; readonly detail: { readonly value: SupplierInvoice | null; readonly problem: string | null }; readonly problem: readonly { readonly key: string; readonly params?: Record<string, string | number> }[] | null; readonly busy: string | null; readonly me: string | null; readonly actions?: ToPayPanelActions }) {
+export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, alone, actions }: { readonly prefix: string; readonly can: PayablesCan; readonly row: ToPayRow | null; readonly detail: { readonly value: SupplierInvoice | null; readonly problem: string | null }; readonly problem: readonly { readonly key: string; readonly params?: Record<string, string | number> }[] | null; readonly busy: string | null; readonly me: string | null; readonly actions?: ToPayPanelActions; /** Beside a bill one prepared oneself that nobody else could say yes to (lib/alone/Alone). */ readonly alone?: ReactNode }) {
   const t = useT('finance-money')
   const f = useT('finance')
   const p = useT('finance-payables')
@@ -119,6 +119,7 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
             </Link>
           </p>
         )}
+        {open && !saysNo && alone}
         {invoice && open && saysNo && (
           <div className="fw-mtp-no">
             <Field label={t('look.why')}>
@@ -152,7 +153,7 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, action
             !invoice.approval.whose && <span className="fw-fin-hint">{t(invoice.registeredBy?.id === me ? 'look.askMine' : 'look.ask')}</span>
           )}
           {can.approve && wait && !busy && <span className="fw-fin-hint fw-mtp-wait">{wait}</span>}
-          {invoice.approval.whose && (!can.approve || !!first) && <span className="fw-fin-hint fw-mtp-wait">{invoice.approval.whose.length > 0 ? t('look.who', { names: namesOf(invoice.approval.whose, locale) }) : t('look.whoNobody')}</span>}
+          {invoice.approval.whose && !invoice.approval.alone && (!can.approve || !!first) && <span className="fw-fin-hint fw-mtp-wait">{invoice.approval.whose.length > 0 ? t('look.who', { names: namesOf(invoice.approval.whose, locale) }) : t('look.whoNobody')}</span>}
         </footer>
       )}
     </section>
