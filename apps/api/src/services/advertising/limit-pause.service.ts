@@ -26,6 +26,7 @@ import { restoreCampaignBids, openStopHolds } from './ads-bid-suppression.servic
 import { budgetEnforceGate, computeBudgetEnforcement, type EnforcementResult } from './ads-budget-enforce.service.js'
 import { readEnginePosture } from './ads-engine-guard.js'
 import { adsMarketCode } from './ads-markets.service.js'
+import { readEngineSwitch } from '../automation/engine-switch.service.js'
 import { updateCampaignWithSync, type AdsActor } from './ads-mutation.service.js'
 import { adsProfileFor } from './ads-profile-resolver.js'
 import { isRetryableSyncError } from './ads-write-reconcile.service.js'
@@ -64,7 +65,7 @@ async function stateWrites(campaignId: string, since: Date, now: Date): Promise<
   const rows = await prisma.adMutation.findMany({ where: { entityType: 'CAMPAIGN', entityId: campaignId, field: 'status', createdAt: { gte: new Date(since.getTime() - MINUTE) } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 40, select: { intendedValue: true, actor: true, state: true, attempts: true, lastError: true, createdAt: true, settledAt: true } })
   return rows.map((r) => {
     const waits = (r.state === 'PENDING' || r.state === 'IN_FLIGHT') && now.getTime() - r.createdAt.getTime() < LOST_MS
-    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : waits ? 'waits' : 'lost', never: r.attempts <= 1 && (r.state === 'CANCELLED' || r.state === 'SUPERSEDED' || (r.state === 'FAILED' && !isRetryableSyncError(r.lastError))), at: r.createdAt, settledAt: r.settledAt }
+    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : waits ? 'waits' : 'lost', never: r.attempts === 0 || (r.attempts === 1 && (r.state === 'CANCELLED' || (r.state === 'FAILED' && !isRetryableSyncError(r.lastError)))), at: r.createdAt, settledAt: r.settledAt }
   })
 }
 
@@ -121,7 +122,8 @@ const sayAgain = async (c: Camp, was: string): Promise<Camp> => { await prisma.c
 
 // ── the looks ──────────────────────────────────────────────────────────────────
 
-export interface LimitPauseLook { open: number; asked: number; back: number; waiting: number; ended: Partial<Record<EndWhy, number>>; displayBack: number; failed: number }
+/** `elsewhere`: this process may only watch, and the guard works in another one: nothing was changed here. */
+export interface LimitPauseLook { elsewhere?: true; open: number; asked: number; back: number; waiting: number; ended: Partial<Record<EndWhy, number>>; displayBack: number; failed: number }
 /** `limits` null: nobody could read them now, so nothing is decided on them. */
 interface Rule { acts: boolean; stopped: boolean; on: (market: string | null) => boolean; month: string; limits: EnforcementResult | null }
 
@@ -134,16 +136,25 @@ export function overWhy(n: Pick<AdsLimitPause, 'month' | 'capCents'>, r: { acts:
   return r.capCents == null ? 'no_limit' : over && r.capCents > n.capCents ? 'limit_raised' : null
 }
 
+/** Nobody has decided it yet, or nobody has asked for the way back yet. */
+const undecided = (n: AdsLimitPause) => !n.backAt || (n.tries === 0 && n.backWhy !== 'person')
+
 async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, out: LimitPauseLook): Promise<void> {
   const ends = async (why: EndWhy, by: string | null = null) => { if (await end(n, why, now, by)) out.ended[why] = (out.ended[why] ?? 0) + 1 }
   let n = note
   if (!c) return ends('gone')
   if (c.status === 'ARCHIVED') return ends('archived')
-  if (!n.backAt) {
-    const plan = r.limits?.plans.find((p) => p.marketplace === c!.marketplace), capCents = plan?.stopCapCents ?? null
-    if (r.acts && r.on(c.marketplace) && !r.limits) { out.waiting++; return }
-    const why = overWhy(n, { acts: r.acts, on: r.on(c.marketplace), month: r.month, capCents, spentCents: plan?.mtdSpendCents ?? 0 })
-    if (why) {
+  if (undecided(n)) {
+    const plan = r.limits?.plans.find((p) => p.marketplace === c!.marketplace), capCents = plan?.stopCapCents ?? null, unread = r.acts && r.on(c.marketplace) && !r.limits
+    if (unread && !n.backAt) { out.waiting++; return }
+    const why = unread ? n.backWhy : overWhy(n, { acts: r.acts, on: r.on(c.marketplace), month: r.month, capCents, spentCents: plan?.mtdSpendCents ?? 0 })
+    if (why && n.backAt) { /* its way back has begun, and the reason still stands */ }
+    else if (n.backAt) {
+      // It was to come back, "Stop all" held it, and before anybody asked for it the limit holds it again: it stays off.
+      const data = { backAt: null, backWhy: null, backBy: null, ...(n.month !== r.month ? { month: r.month, capCents: capCents! } : {}) }
+      if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, tries: 0, backAt: n.backAt }, data })).count) return
+      n = { ...n, ...data }
+    } else if (why) {
       const data = { backAt: now, backWhy: why, backBy: LIMIT_PAUSE_ACTOR, tries: 0, askedAt: null, lastError: null }
       if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, backAt: null }, data })).count) return
       n = { ...n, ...data }
@@ -154,8 +165,9 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
     }
   }
   const writes = await stateWrites(c.id, n.pausedAt, now), mine = (w: Write) => w.by === LIMIT_PAUSE_ACTOR || (n.backWhy === 'person' && w.by === n.backBy && w.to === 'ENABLED')
-  const ours = writes.find(mine), theirs = writes.find((w) => !mine(w) && w.fate !== 'lost')
-  if (!n.arrivedAt && ours?.fate === 'arrived' && ours.to === 'PAUSED') n = await arrived(n, ours.settledAt ?? now)
+  // Every pause of Nexus counts, not the last write alone: one before it may be at Amazon.
+  const ours = writes.find(mine), pauses = writes.filter((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED'), there = pauses.find((w) => w.fate === 'arrived'), never = pauses.every((w) => w.never), theirs = writes.find((w) => !mine(w) && w.fate !== 'lost')
+  if (!n.arrivedAt && there) n = await arrived(n, there.settledAt ?? now)
   // Somebody else has written its state after Nexus did: theirs is the last word.
   if (theirs && (!ours || theirs.at > ours.at)) {
     if (theirs.fate === 'waits') { out.waiting++; return }
@@ -170,7 +182,7 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
     if (real === ours.to) {
       if (c.status !== real) await sayAgain(c, real)
       // Off, and surely not by Nexus: somebody else paused it.
-      if (real === 'PAUSED' && ours.never) return ends('stays_paused', 'amazon')
+      if (real === 'PAUSED' && never) return ends('stays_paused', 'amazon')
       if (real === 'ENABLED') { out.back++; return ends('back', n.backBy) }
       await arrived(n, now); return
     }
@@ -181,7 +193,7 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
     if (real == null) { out.waiting++; return }
     if (real === 'ARCHIVED') return ends('archived')
     if (real !== 'PAUSED') { if (c.status === 'PAUSED' && ours) await sayAgain(c, 'ENABLED'); return ends('never_paused') }
-    if (ours!.never) { if (c.status !== real) await sayAgain(c, real); return ends('stays_paused', 'amazon') }
+    if (never) { if (c.status !== real) await sayAgain(c, real); return ends('stays_paused', 'amazon') }
     n = await arrived(n, ours!.settledAt ?? now)
   }
   // It reads "on" although Amazon had it off: somebody switched it on there, or Nexus has read an old list. Amazon says which.
@@ -203,6 +215,19 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
 }
 
 /**
+ * Does the guard work? A person who switches it off in Nexus says so for every process. The setting of the server (NEXUS_BUDGET_ENFORCE_APPLY) speaks for the
+ * process that runs the job, and "Run now" of a page runs in another one: where the setting is not on, the last run of the job by its own clock decides. Did
+ * that one only watch, the guard is off. Did it act, then this process only watches, and changes nothing: it pauses nothing, and brings nothing back.
+ */
+async function guardNow(): Promise<'acts' | 'off' | 'elsewhere'> {
+  const own = await readEngineSwitch('budget-enforce')
+  if (own && own.mode !== 'AUTO') return 'off'
+  if ((await budgetEnforceGate()).mode === 'AUTO') return 'acts'
+  const last = await prisma.cronRun.findFirst({ where: { jobName: 'ad-budget-enforce', status: 'SUCCESS', triggeredBy: 'cron' }, orderBy: { startedAt: 'desc' }, select: { outputSummary: true } })
+  return last?.outputSummary?.includes('(dry-run)') ? 'off' : 'elsewhere'
+}
+
+/**
  * One look at everything that Nexus holds off. The guard looks on each of its runs, also when it is switched off or only watches, and the low-bid watch in
  * between, so a way back never waits for the guard. One campaign that fails stops no other.
  */
@@ -211,8 +236,9 @@ export async function lookAtLimitPauses(now: Date = new Date(), known?: Enforcem
   const notes = await prisma.adsLimitPause.findMany({ where: { endedAt: null }, orderBy: [{ pausedAt: 'asc' }, { id: 'asc' }] }), low = await displayLow()
   out.open = notes.length
   if (!notes.length && !low.length) return out
-  const [gate, dial, on] = await Promise.all([budgetEnforceGate(), readEnginePosture(), limitPauseSwitch()]), acts = gate.mode === 'AUTO', month = adsMonthOf(now)
-  const limits = known?.month === month ? known : acts && notes.some((n) => !n.backAt)
+  const [guard, dial, on] = await Promise.all([guardNow(), readEnginePosture(), limitPauseSwitch()]), acts = guard === 'acts', month = adsMonthOf(now)
+  if (guard === 'elsewhere') return { ...out, elsewhere: true }
+  const limits = known?.month === month ? known : acts && notes.some(undecided)
     ? await computeBudgetEnforcement({ month }).catch((error: unknown) => { logger.warn('[limit-pause] the month limits could not be read — the next look reads them again', { error: error instanceof Error ? error.message : String(error) }); return null }) : null
   const rule: Rule = { acts, stopped: dial.posture === 'stopped', on, month, limits }
   const camps = new Map((await prisma.campaign.findMany({ where: { id: { in: notes.map((n) => n.campaignId) } }, select: CAMPAIGN })).map((c) => [c.id, c as Camp]))
@@ -248,6 +274,7 @@ async function displayLow(): Promise<Array<{ id: string; marketplace: string | n
 }
 /** For the line of a job; '' when there was nothing. */
 export function limitPauseLine(l: LimitPauseLook): string {
+  if (l.elsewhere) return `limit pauses: open=${l.open}, nothing changed: the budget guard does not act in this process`
   const ended = Object.entries(l.ended).map(([why, n]) => `${why.replace('_', ' ')} ${n}`).join(', ')
   return l.open || l.displayBack || l.failed ? `limit pauses: open=${l.open} asked=${l.asked} waiting=${l.waiting}${ended ? ` ended=(${ended})` : ''}${l.displayBack ? ` display-bids-back=${l.displayBack}` : ''}${l.failed ? ` failed=${l.failed}` : ''}` : ''
 }
@@ -290,7 +317,8 @@ export async function bringBack(args: { campaignIds?: readonly string[]; market?
   const out: PressResult[] = []
   for (const { n, c } of await openOf(args)) {
     if (!c) { await end(n, 'gone', now); continue }
-    if (n.backWhy !== 'person') await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { backAt: now, backWhy: 'person', backBy: args.actor, tries: 0, askedAt: null, lastError: null } })
+    // For the month of the press: on the 2nd of April it is a wish for April, also for a pause of March.
+    if (n.backWhy !== 'person') await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { backAt: now, backWhy: 'person', backBy: args.actor, month: adsMonthOf(now), tries: 0, askedAt: null, lastError: null } })
     const fresh = await prisma.adsLimitPause.findFirst({ where: { id: n.id, endedAt: null } })
     if (!fresh) continue
     if (c.status === 'ENABLED' && !fresh.arrivedAt) { out.push({ campaignId: c.id, name: c.name, ok: true, why: null }); continue } // the pause is not there yet: the write gate stops it now
@@ -306,7 +334,13 @@ export async function keepOff(args: { campaignIds: readonly string[]; actor: Ads
   for (const { n, c } of await openOf(args)) {
     if (!c) { await end(n, 'gone', now); continue }
     // Without its note the write gate stops the pause itself: it would stay on.
-    if (!n.arrivedAt) { out.push({ campaignId: c.id, name: c.name, ok: false, why: 'Amazon has not switched it off yet: try again in a minute' }); continue }
+    const no = async (why: string) => { out.push({ campaignId: c.id, name: c.name, ok: false, why }) }
+    if (n.backAt) {
+      // On its way back, or back already and no look has seen it: only what is surely off now can stay off.
+      const [last] = await stateWrites(c.id, n.pausedAt, now)
+      if (last?.fate === 'waits' || (last?.fate === 'arrived' && last.to === 'ENABLED') || (await atAmazon(c)) !== 'PAUSED') { await no('It is on its way back already. When it is on, switch it off at Amazon'); continue }
+      if (c.status !== 'PAUSED') await sayAgain(c, 'PAUSED')
+    } else if (!n.arrivedAt && !(await stateWrites(c.id, n.pausedAt, now)).some((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived')) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
     await end(n, 'stays_paused', now, args.actor)
     out.push({ campaignId: c.id, name: c.name, ok: true, why: null })
   }

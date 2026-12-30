@@ -42,9 +42,12 @@ export async function limitPauseSwitch(): Promise<(market: string | null | undef
   return (market) => { const code = adsMarketCode(market); return !!code && !off.has(code) }
 }
 
-/** The campaigns that somebody switched on again in this month: they stay on until it is over. */
+/**
+ * The campaigns that somebody switched on again in this month: they stay on until it is over. Also one that a person left off (`stays_paused`): when it is on
+ * all the same, somebody switched it on after that. (Asked only for campaigns that are on.)
+ */
 export async function keptOnIn(month: string): Promise<Map<string, { by: string | null; at: Date }>> {
-  const rows = await prisma.adsLimitPause.findMany({ where: { month, OR: [{ endedWhy: 'somebody_on' }, { backWhy: 'person' }] }, select: { campaignId: true, endedBy: true, endedAt: true, backWhy: true, backBy: true, backAt: true }, orderBy: { pausedAt: 'asc' } })
+  const rows = await prisma.adsLimitPause.findMany({ where: { month, OR: [{ endedWhy: { in: ['somebody_on', 'stays_paused'] } }, { backWhy: 'person' }] }, select: { campaignId: true, endedBy: true, endedAt: true, backWhy: true, backBy: true, backAt: true }, orderBy: { pausedAt: 'asc' } })
   return new Map(rows.map((r) => [r.campaignId, { by: r.backWhy === 'person' ? r.backBy : r.endedBy, at: r.endedAt ?? r.backAt! }]))
 }
 

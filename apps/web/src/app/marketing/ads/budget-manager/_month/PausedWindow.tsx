@@ -36,6 +36,7 @@ export function PausedWindow({ rows, held, waits, onChanged, onClose }: { rows: 
         <Tag key="s" tone={c.late ? 'danger' : c.coming ? 'info' : c.arrived ? 'warning' : 'neutral'}>{c.late ? 'Still off: Nexus asks on' : c.coming ? 'On its way back' : c.arrived ? 'Paused' : 'Amazon is asked'}</Tag>,
         c.coming && !c.late ? <span className="ads-sub" key="b">Nothing to do</span> : <span className="ads-row tight" key="b"><Button size="sm" heldReason={why} onClick={() => void send('bring-back', [c.id])}>{c.late ? 'Ask again' : 'Bring back'}</Button><Button size="sm" variant="link" heldReason={why ?? (c.arrived ? undefined : 'Amazon has not switched it off yet')} onClick={() => void send('keep-off', [c.id])}>Leave it off</Button></span>,
       ] }))} />}
+      {list.some((c) => c.coming) && <p className="ads-small ads-sub">While one is on its way back, do not switch it off at Amazon: Nexus asks until it is on, and Amazon does not say who changed it. Wait until it is on.</p>}
     </div>
   </Modal>
 }
