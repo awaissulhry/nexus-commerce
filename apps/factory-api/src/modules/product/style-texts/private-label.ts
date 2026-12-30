@@ -134,7 +134,7 @@ export async function setPrivateLabel(caller: CommandCaller, styleId: string, bo
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
   const words = privateLabelRefusal(seen.code, body)
-  if (words) throw new ValidationError('The private label is not valid.', [{ path: 'body/soldUnderOurName', message: words }])
+  if (words) throw new ValidationError('The private label is not valid.', [{ path: 'body/soldUnderOurName', message: words }], 'Il marchio privato così non va bene.')
   const { result } = await command(
     caller,
     { name: 'product.styles.setPrivateLabel', idempotencyKey, input: { styleId, ...body }, record: { type: 'Style', id: styleId, expectedVersion: body.version } },
