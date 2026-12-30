@@ -25,6 +25,7 @@ import { GridCardList, useCardList } from '@nexus/ui/grid/card-list/index'
 import { columnText } from '@nexus/ui/grid/card-list/index'
 import { Button, Skeleton, Spinner } from '@nexus/ui/primitives'
 import { FitGrid } from '../lib/grid-fit/FitGrid'
+import { useStillCells } from '../lib/grid-fit/still-cells'
 import { formatTime } from '../lib/i18n/format'
 import { useDsLabels } from '../lib/i18n/ds-labels'
 import { useLocale, useT } from '../lib/i18n/provider'
@@ -35,6 +36,7 @@ import { ACTIVE_KEYS, ACTIVE_ROW_CLASS, focusReported, isNewTabKey } from './mod
 import { ListToolsBar, type ExportAbout, type ListBuiltInViews, type WithheldColumn } from './tools/ListToolsBar'
 import { useListTools } from './tools/useListTools'
 import { BulkEditButton, BulkEditFlow, ExportSelected } from './w2b/bulk'
+import { useTheirsInGrid, type EditRequest } from './theirs'
 import { useInlineEdit } from './w2b/edit'
 import { usePlainCellKeys } from './w2b/cell-keys' // B-TH-245 (cp-fx13)
 import { BoardMode, CalendarMode, ModeSwitch } from './w2b/modes'
@@ -366,7 +368,9 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   const [customWanted, setCustomWanted] = useState(false)
   const customValues = useCustomValues(custom, toolsTransport, rows, rowId, customWanted && !state)
   const customColumns = useCustomFields(custom, toolsTransport, customValues.values, customValues.reading, rowId, locale, t)
-  const columns = useMemo(() => withCustomColumns(ownColumns, customColumns.columns), [ownColumns, customColumns.columns])
+  // The parts of the page's own cells stay, before anything is put around them: so the cards of a phone and the columns that are typed in keep their buttons too.
+  const stillColumns = useStillCells<T>(ownColumns) as ColDef<T>[]
+  const columns = useMemo(() => withCustomColumns(stillColumns, customColumns.columns), [stillColumns, customColumns.columns])
   // Saved views and export: the layout on screen is applied to the columns the grid draws.
   const listTools = useListTools({ frame: frameRef, listKey, columns, title: title ?? label })
   useEffect(() => setCustomWanted(shownCustomIds(listTools.columns as never).length > 0), [listTools.columns])
@@ -421,7 +425,9 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
   // ── end B-TH-245 ──
   // B-W2b-13: inline edit (the cells save through the list's bulk target), the modes, the bulk edit.
   const inline = useInlineEdit<T>({ edit: editWithCustom ?? undefined, transport: listTools.transport, listKey: listTools.listKey, rowId, api: () => apiRef.current, t, markLabels: ds.cellSaveMark })
-  const gridColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
+  const typedColumns = useMemo(() => inline.columns(listTools.columns), [inline.columns, listTools.columns])
+  // What is typed in a cell never goes over what somebody else wrote there meanwhile without a word (./theirs.tsx).
+  const { columns: gridColumns, asks } = useTheirsInGrid<T>(typedColumns)
   // owr-s2-10c step 1: the column-group header row, only for a list that names its groups (none: the same columns, untouched); keyed on
   // the groups' content, so a page's new array of the same groups keeps the defs.
   const groupsKey = columnGroups && columnGroups.length > 0 ? JSON.stringify(columnGroups) : ''
@@ -901,7 +907,7 @@ function Frame<T>({ label, rows, rowId: ownRowId, columns: ownColumns, count, se
           {...(grouped ? { isFullWidthRow: isGroupLine, fullWidthCellRenderer: GroupCell } : {}) /* B-TH-241 */}
           {...(active ? { rowClassRules, onCellFocused } : {}) /* F-SA-279 */}
           suppressCellFocus={false}
-          {...(inline.active ? { readOnlyEdit: true, onCellEditRequest: inline.onCellEditRequest, cellSelection: true } : {})}
+          {...(inline.active ? { readOnlyEdit: true, onCellEditRequest: (event: EditRequest<T> & Parameters<typeof inline.onCellEditRequest>[0]) => void (asks(event) || inline.onCellEditRequest(event)), cellSelection: true } : {})}
         />
       </div>
     )

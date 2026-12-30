@@ -264,7 +264,7 @@ describe('a credit note drafted from a customer return (FIN-070)', () => {
     expect(view.creditNotes[0]).toMatchObject({ status: 'DRAFT', number: null, creditOfId: FT1(), creditOfNumber: 'FT-2026-00001', netTotal: 25000, grossTotal: 30500, lines: [{ returnLineId: seeded.waitingLineId, seq: 10, quantity: '1.0000', netAmount: 25000 }], refunds: [] })
     S.returnNote = view.creditNotes[0].id
     const draft = await invoice(S.returnNote)
-    expect(draft).toMatchObject({ docType: 'TD04', priceBasis: 'NET', creditOfId: FT1(), causale: expect.stringMatching(/^Nota di credito: Reso merce - RMA .+ - rif\. fattura n\. FT-2026-00001 del 28\/10\/2026 \(art\. 26 DPR 633\/1972\)$/) })
+    expect(draft).toMatchObject({ docType: 'TD04', priceBasis: 'NET', creditOfId: FT1(), causale: expect.stringMatching(/^Nota di credito: Reso merce - reso #\d+ - rif\. fattura n\. FT-2026-00001 del 28\/10\/2026 \(art\. 26 DPR 633\/1972\)$/) })
     expect(draft.lines).toEqual([expect.objectContaining({ kind: 'GOODS', quantity: '1.0000', unitPrice: '250.000000', vatRatePct: '22.00', netAmount: 25000, returnLineId: seeded.waitingLineId, description: expect.stringMatching(/^Reso .+ riga 10: /) })])
     expect((await events('invoice.return_credit_drafted', S.returnNote)).map((row) => row.payload)).toEqual([{ invoiceId: S.returnNote, returnId, creditOfId: FT1(), partyId: A.P1, returnLineIds: [seeded.waitingLineId] }])
   })
@@ -325,7 +325,7 @@ describe('refunds (FIN-127)', () => {
     expect((await refused('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30501 }, 409)).message).toContain('has 305.00 EUR left to refund')
     const back = (await as('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30500 })).refund
     await refused('PATCH', `/payments/refunds/${S.refund.id}`, { version: lower.version, amount: 30000 }, 409)
-    expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: addDays(TODAY(), 1), externalRef: 'CRO-W2A61-0002' }, 400)).issues).toEqual([{ path: 'body/paidOn', message: 'The transfer left the bank on a day that has not come yet: check the value date.' }])
+    expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: addDays(TODAY(), 1), externalRef: 'CRO-W2A61-0002' }, 400)).issues).toMatchObject([{ path: 'body/paidOn', message: 'The transfer left the bank on a day that has not come yet: check the value date.' }])
     expect((await refused('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: TODAY(), externalRef: 'RFDW2A610001' }, 409)).message).toMatch(/^This bank reference is recorded already on the refund paid on /)
     const paid = (await as('POST', `/payments/refunds/${S.refund.id}/paid`, { version: back.version, paidOn: TODAY(), externalRef: 'CRO-W2A61-0002' })).refund
     expect(paid).toMatchObject({ status: 'PAID', paidOn: TODAY(), externalRef: 'CRO-W2A61-0002', amount: 30500 })

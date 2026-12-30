@@ -243,7 +243,7 @@ describe('B-OP-032: one command — made elsewhere, its lines, SHIPPED at the ti
     const words = nexusDdtWords({ number: ids.paper! })
     const issue = await refused('warehouse', `/shipping/shipments/${ids.recorded}/ddt`, {}, 409)
     expect(issue.message).toBe(words)
-    expect(issue.issues).toEqual([{ path: 'refusal/NEXUS_DDT', message: words }])
+    expect(issue.issues).toMatchObject([{ path: 'refusal/NEXUS_DDT', message: words }])
     const preview = await ok('warehouse', `/shipping/shipments/${ids.recorded}/ddt/preview`, {})
     expect(preview.problems).toContainEqual({ path: 'refusal/NEXUS_DDT', message: words })
     expect(await admin(`SELECT 1 FROM "Ddt" WHERE "shipmentId" = $1`, [ids.recorded])).toEqual([])

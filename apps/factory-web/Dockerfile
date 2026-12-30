@@ -76,4 +76,6 @@ COPY --from=build /app /app
 RUN mkdir -p .next/cache && chown node:node .next/cache
 USER node
 EXPOSE 3200
-CMD ["node", "/app/node_modules/next/dist/bin/next", "start", "-p", "3200", "-H", "0.0.0.0"]
+# Longer than the tunnel keeps an idle connection (cloudflared: 90 seconds). Next closes it after 5 by itself, and what somebody presses in that very moment
+# goes into a closed connection: "no connection to the server" out of nowhere.
+CMD ["node", "/app/node_modules/next/dist/bin/next", "start", "-p", "3200", "-H", "0.0.0.0", "--keepAliveTimeout", "95000"]

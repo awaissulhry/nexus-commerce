@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { badEventRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -177,13 +177,13 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
   const backWords = 'Moving a basket back is the team leader’s.'
   // "Not good" is a result of the check, not a move of their own choice: the right to record the check is the right to send back.
   const right = byQuality ? QUALITY_INSPECTIONS_RECORD : input.kind === 'BACK' ? PRODUCTION_BASKETS_ROUTE : PRODUCTION_BASKETS_MOVE
-  if (!holds(actor, right)) throw new ForbiddenError(input.kind === 'BACK' ? backWords : 'Moving a basket by hand needs the right to move baskets.')
-  if (input.kind === 'BACK' && !input.reason) throw new ValidationError('Say why the basket goes back.', [{ path: 'body/reason', message: 'A move back gives its reason: REDO, MISTAKE or OTHER.' }])
+  if (!holds(actor, right)) throw new ForbiddenError(input.kind === 'BACK' ? backWords : 'Moving a basket by hand needs the right to move baskets.', input.kind === 'BACK' ? undefined : 'Per spostare un cesto a mano serve il permesso.')
+  if (input.kind === 'BACK' && !input.reason) throw new ValidationError('Say why the basket goes back.', [{ path: 'body/reason', ...inWords('A move back gives its reason: REDO, MISTAKE or OTHER.', 'Chi manda indietro dice il motivo: REDO, MISTAKE o OTHER.') }], 'Di’ perché il cesto torna indietro.')
   const note = input.note?.trim() || null
-  if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', message: 'OTHER needs a few words.' }])
+  if (input.reason === 'OTHER' && !note) throw new ValidationError('Say in a few words why.', [{ path: 'body/note', ...inWords('OTHER needs a few words.', 'Con OTHER servono poche parole.') }])
   const { rows, workOrders } = await basketsOf(caller, input.bundleIds, right)
   const orders = await ordersOf(caller, rows.map((row) => row.workOrderSizeId))
-  if (input.toDepartmentId !== undefined && input.toOperationId !== null) throw new ValidationError('Name the step or the department, one of the two.', [{ path: 'body/toDepartmentId', message: 'Leave toOperationId null when a department is named.' }])
+  if (input.toDepartmentId !== undefined && input.toOperationId !== null) throw new ValidationError('Name the step or the department, one of the two.', [{ path: 'body/toDepartmentId', ...inWords('Leave toOperationId null when a department is named.', 'Lascia vuoto toOperationId quando indichi un reparto.') }], 'Indica la fase o il reparto, uno dei due.')
   const departmentOf = input.toDepartmentId === undefined ? null : await caller.withClient(async (db: Reader) => {
     const operations = await operationsOfOrders(db, [...workOrders.keys()])
     const looks = await stepDepartmentsOf(db, [...workOrders.keys()], [...operations.values()].flat(), await departmentLooks(db))
@@ -237,7 +237,7 @@ export async function moveBaskets(caller: CommandCaller, input: MoveInput, key?:
       }
       // To a department: forward or back as each basket stands (back only when the act is one back, with its reason and right).
       const kind: MoveKind = aim.forward && input.kind === 'BACK' ? 'FORWARD' : input.kind
-      if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.')
+      if (kind !== input.kind && !holds(actor, PRODUCTION_BASKETS_MOVE)) throw new ForbiddenError('Moving a basket by hand needs the right to move baskets.', 'Per spostare un cesto a mano serve il permesso.')
       const reason = kind === 'BACK' || input.kind !== 'BACK' ? (input.reason ?? null) : null
       const waiting = await newCountWaits(tools.tx, now.own)
       if (waiting && waiting.workOrderOperationId === now.place.operationId) {
@@ -332,7 +332,7 @@ export interface UndoInput {
 export async function undoMoves(caller: CommandCaller, groupId: string, input: UndoInput, key?: string, doneFor?: { readonly enteredById: string | null }): Promise<{ readonly groupId: string; readonly undone: number; readonly stay: number; readonly stayWords: readonly string[]; readonly replayed: boolean }> {
   const context = floorOrOffice(caller)
   const actor = actorOf(context)
-  if (!doneFor && !holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.')
+  if (!doneFor && !holds(actor, PRODUCTION_BASKETS_MOVE) && !holds(actor, PRODUCTION_BASKETS_ROUTE)) throw new ForbiddenError('Undoing a move needs the right to move baskets.', 'Per annullare uno spostamento serve il permesso di spostare i cesti.')
   const group = await caller.withClient((db: Reader) => db.basketMove.findMany({ where: { groupId, kind: { not: 'UNDO' } }, select: { id: true, bundleId: true, clientEventId: true } }))
   const noMove = 'No move of this site to undo.'
   if (group.length === 0) throw new NotFoundError(noMove)
@@ -356,7 +356,7 @@ export async function undoMoves(caller: CommandCaller, groupId: string, input: U
       const move = moves.find((entry) => entry.id === target.id)!
       const decision = undoDecision({ move, moves, byWorkerId: context.audience === 'floor' ? context.actorId : null, byUserId: context.audience === 'office' ? context.actorId : null })
       if (doneFor) {
-        if (!decision.ok) refuse({ code: 'VOIDED_ALREADY', message: 'This Done for was undone already.', fix: 'Open the basket.', final: true })
+        if (!decision.ok) refuse({ code: 'VOIDED_ALREADY', ...inWords('This Done for was undone already.', 'Questo «Fatto per» è già stato annullato.'), fix: 'Open the basket.', final: true })
         const last = moves.at(-1)!.id === move.id && (await readBundleScans(tools.tx, row.id)).every((scan) => scan.serverTime.getTime() <= move.serverTime.getTime())
         const refusal = officeUndoRefusal({ enteredById: doneFor.enteredById, actorId: context.actorId, last }, undoDelay({ deviceTime: null, serverTime: move.serverTime }, null, tools.now))
         if (refusal) refuse(refusal)

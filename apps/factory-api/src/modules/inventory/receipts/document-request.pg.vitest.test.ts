@@ -248,13 +248,13 @@ describe("Request from supplier: the receipt's missing documents through one nar
   })
 
   it('refuses in words: a document not missing, a note too long, a supplier with no e-mail', async () => {
-    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk], documents: ['receipt:DELIVERY_NOTE'] }, 400)).issues).toEqual([{ path: 'body/documents/0', message: 'Not a document this receipt still waits for.' }])
+    expect((await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk], documents: ['receipt:DELIVERY_NOTE'] }, 400)).issues).toMatchObject([{ path: 'body/documents/0', message: 'Not a document this receipt still waits for.' }])
     expect((await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk], note: 'x'.repeat(501) }, 400)).issues).toEqual([expect.objectContaining({ path: 'body/note' })])
     // The supplier's only contact loses its e-mail: nobody to ask.
     await admin(`UPDATE "PartyContact" SET email = NULL WHERE id = $1`, [A.orderDesk])
     try {
       const error = await refused('warehouse', 'POST', url(), { contactIds: [A.orderDesk] }, 409)
-      expect(error.issues).toEqual([{ path: 'contactIds', message: expect.stringContaining('has no active contact with an e-mail') }])
+      expect(error.issues).toMatchObject([{ path: 'contactIds', message: expect.stringContaining('has no active contact with an e-mail') }])
       expect((await ok('warehouse', 'GET', url())).problems).toEqual([{ path: 'contactIds', message: expect.stringContaining('has no active contact with an e-mail') }])
     } finally {
       await admin(`UPDATE "PartyContact" SET email = 'orders.p2@example.com' WHERE id = $1`, [A.orderDesk])
@@ -266,7 +266,7 @@ describe("Request from supplier: the receipt's missing documents through one nar
     const lining = (await ok('warehouse', 'POST', '/inventory/receipts', { purchaseOrderId: order.id, supplierDdtNumber: `DDT-L-${run}`, supplierDdtDate: '2026-10-29', lines: [{ purchaseOrderLineId: order.lines[0], lots: [{ quantity: '100' }] }] }, 201)).receipt
     const nothing = await ok('warehouse', 'GET', `/inventory/receipts/${lining.id}/documents/request`)
     expect(nothing).toMatchObject({ ready: false, wanted: [], problems: [{ path: 'documents', message: expect.stringContaining('Nothing is missing') }] })
-    expect((await refused('warehouse', 'POST', `/inventory/receipts/${lining.id}/documents/request`, { contactIds: [A.orderDesk] }, 409)).issues).toEqual([{ path: 'documents', message: expect.stringContaining('Nothing is missing') }])
+    expect((await refused('warehouse', 'POST', `/inventory/receipts/${lining.id}/documents/request`, { contactIds: [A.orderDesk] }, 409)).issues).toMatchObject([{ path: 'documents', message: expect.stringContaining('Nothing is missing') }])
 
     const reversed = await receiptWaitingForDocuments()
     await ok('warehouse', 'POST', `/inventory/receipts/${reversed.id}/reverse`, { version: reversed.version, reason: 'Booked on the wrong order' }, 201)

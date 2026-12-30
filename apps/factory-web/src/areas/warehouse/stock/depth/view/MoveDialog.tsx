@@ -10,6 +10,7 @@ import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywa
 import { movesWarnings, quantity } from '../../../../_shared/stock/model'
 import type { PlaceView } from '../../../locations/depth/api'
 import { blockHolds, DEPTH_NAMESPACE, moveHeldKey, movesPart, placesById, type MoveActions, type MoveDialogModel } from '../model'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import { counted } from '@nexus/factory-domain/product/units/words'
 
 /**
@@ -23,6 +24,7 @@ import { counted } from '@nexus/factory-domain/product/units/words'
  */
 export function MoveDialog({ model, places, actions }: { model: MoveDialogModel; places: readonly PlaceView[]; actions?: MoveActions }) {
   const t = useT(DEPTH_NAMESPACE)
+  const doubt = useDoubt()
   const s = useT('stock')
   const locale = useLocale()
   const byId = placesById(places)
@@ -122,7 +124,7 @@ export function MoveDialog({ model, places, actions }: { model: MoveDialogModel;
           </Select>
         </Field>
         {part && line && (
-          <Field label={t('wd.move.quantity', { unit })} hint={t('wd.move.quantityHint', { quantity: quantity(line.onHand, locale), unit })}>
+          <Field label={t('wd.move.quantity', { unit })} hint={t('wd.move.quantityHint', { quantity: quantity(line.onHand, locale), unit })} error={doubt(model.draft.quantity)}>
             <Input inputMode="decimal" value={model.draft.quantity} onChange={(event) => set({ quantity: event.target.value })} suffix={unit} />
           </Field>
         )}

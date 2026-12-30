@@ -27,13 +27,12 @@ export async function announceNotePhoto(request: FastifyRequest, noteId: string,
   const { note, floor, uploader } = await noteFor(request, noteId)
   // Taken in already is no hindrance: the photo may come after the press. A note that was closed or taken back takes none.
   if (note.status === 'SENT_BACK' || note.status === 'TAKEN_BACK') throw new InvalidStateError('This note is closed: it takes no photo.')
-  if ((await uploader.withClient((client) => client.storedFile.count({ where: NOTE_PHOTO(note.id) }))) >= DISCREPANCY_LIMITS.photos) throw new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`)
   return requestUpload(
     processFiles(),
     uploader,
     { companyId: note.companyId, recordType: 'DoorNote', recordId: note.id, kind: 'PHOTO', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256, category: 'DDT_PHOTO', ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: note.siteId } : {}) },
     idempotencyKey,
-    { viaModule: true },
+    { viaModule: true, room: { at: note.id, where: NOTE_PHOTO(note.id), most: DISCREPANCY_LIMITS.photos, full: () => new InvalidStateError(`A note holds at most ${DISCREPANCY_LIMITS.photos} photos.`) } },
   )
 }
 

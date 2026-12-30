@@ -29,6 +29,8 @@ export interface ActWindowModel {
   readonly problems: DraftProblems
   /** Why the server said no, in words. */
   readonly refused: string | null
+  /** This address has an open invitation: who it is, what they may do with it, and whether the same link can be sent again from here. */
+  readonly already?: { readonly name: string; readonly role: string | null; readonly again: boolean } | null
   readonly asksCode: boolean
   readonly code: string
   readonly codeProblem: string | null
@@ -44,6 +46,8 @@ export interface ActWindowActions {
   readonly onDraft?: (draft: PersonDraft) => void
   readonly onCode?: (code: string) => void
   readonly onSubmit?: () => void
+  /** The invitation that is open, once more: same person, same role. */
+  readonly onSendAgain?: () => void
   readonly onClose?: () => void
 }
 
@@ -217,11 +221,21 @@ export function ActWindowView({ model, actions }: { readonly model: ActWindowMod
       subtitle={t(`${kind}.sub`, said)}
       closeHeld={model.busy ? t('busy') : null}
       before={held ? <Missing>{held}</Missing> : undefined}
-      act={{ words: t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
+      act={{ words: model.already ? t('already.go') : t(`${kind}.go`, said), onAct: () => actions?.onSubmit?.(), busy: model.busy, held, ...(look.danger ? { danger: true } : {}), icon: <look.icon size={15} aria-hidden /> }}
     >
       <div className="fw-nb">
         {model.rules && <RulesBanner rules={model.rules} onAsk={actions?.onAskRules} />}
         {model.refused && <Banner tone="danger" title={model.refused} />}
+        {model.already && (
+          <Banner tone="warning" title={t('already.title', { name: model.already.name })}>
+            <p>{model.already.role ? t('already.bodyRole', { role: roles(`role.${model.already.role}`) }) : t('already.body')}</p>
+            {model.already.again && (
+              <Button size="sm" variant="secondary" disabled={model.busy} onClick={() => actions?.onSendAgain?.()}>
+                <RefreshCw size={14} aria-hidden /> {t('already.again')}
+              </Button>
+            )}
+          </Banner>
+        )}
         {body}
         {facts && <ul className="fw-nb-facts">{facts}</ul>}
         {model.asksCode && (

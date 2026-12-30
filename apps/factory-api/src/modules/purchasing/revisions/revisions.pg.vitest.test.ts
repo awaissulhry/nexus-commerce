@@ -178,7 +178,7 @@ describe('the send writes revision 1 and the confirm-by deadline (SCM-058, SCM-0
     const order = await draft(LEATHER_AND_PROTECTORS)
     const past = await buyer.send('POST', `${orderUrl(order.id)}/send`, { version: order.version, confirmBy: new Date(Date.now() - HOUR).toISOString() }, { headers: { 'idempotency-key': key() } })
     expect(past.status).toBe(400)
-    expect((past.body as Json).error.issues).toEqual([{ path: 'body/confirmBy', message: 'The supplier is asked to answer by a time still to come.' }])
+    expect((past.body as Json).error.issues).toMatchObject([{ path: 'body/confirmBy', message: 'The supplier is asked to answer by a time still to come.' }])
     const wanted = new Date(Date.now() + 72 * HOUR).toISOString()
     const { order: sent } = await send(order, { confirmBy: wanted })
     expect(sent.confirmBy).toBe(wanted)

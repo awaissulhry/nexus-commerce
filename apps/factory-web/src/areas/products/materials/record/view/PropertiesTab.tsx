@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { Card, Field } from '@nexus/ui/components'
 import { Button, Input, Select, Toggle } from '@nexus/ui/primitives'
 import { TANNAGES } from '@nexus/factory-domain/product/materials/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { editText } from '../../../styles/model'
 import { refusedField } from '../../../library/model'
 import { ReadField, SaveBar } from '../../../library/parts'
@@ -69,7 +69,17 @@ export function PropertiesTab({ material, model, actions }: { material: Material
   const t = useT('library')
   const locale = useLocale()
   const base = propertiesOf(material, locale)
-  const [draft, setDraft] = useState<Properties>(base)
+  const form = useTypedForm<Properties>({
+    read: base,
+    of: material.id,
+    named: (field, says) => [
+      t(field === 'composition' ? 'material.props.composition' : field === 'attributes' ? 'material.props.attributes' : field === 'thicknessMinMm' ? 'material.thicknessMin' : field === 'thicknessMaxMm' ? 'material.thicknessMax' : `material.${field}`),
+      field === 'composition' ? says.composition.map((row) => `${row.percent} % ${row.fibre}`) : field === 'attributes' ? says.attributes.map((row) => `${row.name} = ${row.value}`) : field === 'tannage' && says.tannage ? t(`tannage.${says.tannage}`) : says[field],
+    ],
+    onSave: (typed) => actions?.onSave?.(patchOf(base, typed)),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? base
   const patch = patchOf(base, draft)
   const count = Object.keys(patch).length
   const editable = model.can.materialsManage && material.status === 'ACTIVE'
@@ -204,7 +214,7 @@ export function PropertiesTab({ material, model, actions }: { material: Material
       </Card>
       {kindProperties}
       {grades}
-      {count > 0 && <SaveBar count={count} onDiscard={() => setDraft(base)} onSave={() => void actions?.onSave?.(patch)} held={held} busy={model.busy} saveLabel={t('material.save')} />}
+      {count > 0 && <SaveBar count={count} onDiscard={form.discard} onSave={form.save} held={held} busy={model.busy} saveLabel={t('material.save')} />}
     </div>
   )
 }

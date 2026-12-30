@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { ScanRefusal } from '@nexus/factory-domain/production/scans/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -17,9 +17,9 @@ export class ScanRefusedError extends ConflictError {
   override name = 'ScanRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: ScanRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }
@@ -70,7 +70,7 @@ export function maySite(context: FloorContext | OfficeContext, permission: Permi
 export async function scanWorkOrder(caller: CommandCaller, workOrderId: string, permission: Permission): Promise<ScanHeader> {
   const context = floorOrOffice(caller)
   const workOrder = await caller.withClient((client) => readHeader(client, workOrderId))
-  if (!workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayScan(context, permission, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   return workOrder
 }
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { isApiError, issuePath } from '../../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useT } from '../../../../lib/i18n/provider'
 // owr-ov-f2 (the override kit, BLOCKS F25): a release over the incoming inspection still open asks why in the ONE window.
@@ -45,7 +45,7 @@ const today = (): string => pageDayOf(new Date())
 const ACTS: readonly string[] = ['result', 'document', 'release', 'reject', 'block', 'unblock', 'clearHold']
 
 /** The API's sentences of a refused result or document (`body/<field>`): data lines under our words. */
-const issueLines = (error: unknown): string[] => (isApiError(error) ? error.issues.map((issue) => issue.message ?? '').filter((line) => line !== '') : [])
+const issueLines = (error: unknown): string[] => (isApiError(error) ? error.issues.map(issueSaid).filter((line) => line !== '') : [])
 
 function LotRecordContainer({ lotId }: { lotId: string }) {
   const api = useOfficeApi()

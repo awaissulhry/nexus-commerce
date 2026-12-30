@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { LabelLanguage } from '@nexus/factory-domain/labels/model'
 import { PRODUCTION_REWORK } from '@nexus/factory-domain/production/rework/permissions'
@@ -43,8 +43,8 @@ export class ReworkRefusedError extends ConflictError {
   override name = 'ReworkRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: ReworkRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 const refused = (refusal: ReworkRefusal): never => {

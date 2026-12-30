@@ -1,7 +1,7 @@
 import { linesWordedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { Prisma } from '@nexus/factory-db'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -243,8 +243,8 @@ export async function portalGrid(app: FastifyInstance, request: FastifyRequest, 
 
 /** POST /portal/returns/pictures (see the module's head). */
 export async function portalPictures(app: FastifyInstance, request: FastifyRequest, returnIds: readonly string[]) {
-  if (new Set(returnIds).size !== returnIds.length) throw new ValidationError('Each id once: the same return was asked twice.', [{ path: 'body/returnIds', message: 'Each id once.' }])
-  if (returnIds.length === 0 || returnIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} returns at once.`, [{ path: 'body/returnIds', message: `1 to ${PICTURES_MAX} ids.` }])
+  if (new Set(returnIds).size !== returnIds.length) throw new ValidationError('Each id once: the same return was asked twice.', [{ path: 'body/returnIds', ...inWords('Each id once.', 'Ogni voce una volta sola.') }], 'Lo stesso reso è stato chiesto due volte.')
+  if (returnIds.length === 0 || returnIds.length > PICTURES_MAX) throw new ValidationError(`Ask for 1 to ${PICTURES_MAX} returns at once.`, [{ path: 'body/returnIds', ...inWords(`1 to ${PICTURES_MAX} ids.`, `Da 1 a ${PICTURES_MAX}.`) }], `Si chiedono da 1 a ${PICTURES_MAX} resi alla volta.`)
   const reader = portalReader(app, request)
   const { place } = reader
   const wanted = new Set(returnIds)
@@ -289,13 +289,13 @@ export async function portalOrderReturnPhotos(app: FastifyInstance, request: Fas
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const rma = await heldReturn(reader, returnId)
-  if (!returnTakesPhotos(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', rma.customerSeq)} is decided or closed: write to us in the messages instead.`)
-  if (body.lineId !== null && !isUuid(body.lineId)) throw new NotFoundError('Return line not found.')
+  if (!returnTakesPhotos(rma.status as ReturnStatus)) throw new InvalidStateError(`Return ${customerRefOrDash('RETURN', rma.customerSeq)} is decided or closed: write to us in the messages instead.`, `Il reso ${customerRefOrDash('RETURN', rma.customerSeq)} è già deciso o chiuso: scriveteci nei messaggi.`)
+  if (body.lineId !== null && !isUuid(body.lineId)) throw new NotFoundError('Return line not found.', 'La riga del reso non si trova.')
   const { result } = await asPerson(app, request, reader, { name: 'portalReturns.orderPhotos', idempotencyKey, input: { returnId, ...body, sessionId: reader.session.id } }, async (tools) => {
     let record: PhotoRecord = { type: RETURN_RECORD, id: rma.id, companyId: rma.companyId, siteId: rma.siteId }
     if (body.lineId !== null) {
       const line = await tools.tx.returnLine.findFirst({ where: { id: body.lineId, returnId: rma.id }, select: { id: true } })
-      if (!line) throw new NotFoundError('Return line not found.')
+      if (!line) throw new NotFoundError('Return line not found.', 'La riga del reso non si trova.')
       record = { type: LINE_RECORD, id: line.id, companyId: rma.companyId, siteId: rma.siteId }
     }
     return orderPhotosInCommand(tools, record, body.ids, { visible: await visiblePhotos(tools.tx, reader, record), byPartner: true })
@@ -308,7 +308,7 @@ export async function portalOrderComplaintPhotos(app: FastifyInstance, request: 
   const reader = portalReader(app, request)
   assertMayUpload(reader)
   const complaint = await heldComplaint(reader, complaintId)
-  if (!complaintTakesPhotos(complaint.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', complaint.customerSeq)} is answered: write to us in the messages instead.`)
+  if (!complaintTakesPhotos(complaint.status as ComplaintStatus)) throw new InvalidStateError(`Complaint ${customerRefOrDash('COMPLAINT', complaint.customerSeq)} is answered: write to us in the messages instead.`, `Il reclamo ${customerRefOrDash('COMPLAINT', complaint.customerSeq)} ha già una risposta: scriveteci nei messaggi.`)
   const record: PhotoRecord = { type: COMPLAINT_RECORD, id: complaint.id, companyId: complaint.companyId }
   const { result } = await asPerson(app, request, reader, { name: 'portalComplaints.orderPhotos', idempotencyKey, input: { complaintId, ...body, sessionId: reader.session.id } }, async (tools) =>
     orderPhotosInCommand(tools, record, body.ids, { visible: await visiblePhotos(tools.tx, reader, record), byPartner: true }),

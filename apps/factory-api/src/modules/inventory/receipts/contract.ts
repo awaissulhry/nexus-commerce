@@ -1,3 +1,4 @@
+import { RECEIPT_STOPS } from '@nexus/factory-domain/inventory/receipts/released'
 import { z } from 'zod'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { periodLockOverride } from '@nexus/factory-domain/accounting/contracts'
@@ -194,6 +195,8 @@ export const receiptView = output({
   status: z.enum(GOODS_RECEIPT_STATUSES),
   /** owr-s5-gh-unplanned-read: what the receipt is (the record reads goods without a PO only for UNPLANNED). */
   kind: z.enum(['STANDARD', 'UNPLANNED', 'CUSTOMER_SUPPLIED']),
+  /** Every line has its yes and it could not be posted: what stopped it, in a code and in words; `byItself`: the worker asks again. */
+  stopped: output({ stop: z.enum(RECEIPT_STOPS), words: z.string(), byItself: z.boolean() }).nullable(),
   companyId: id(),
   siteId: id(),
   site: output({ code: z.string(), name: z.string() }),

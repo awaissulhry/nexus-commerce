@@ -28,6 +28,7 @@ import { NoticeLine, useWords } from '../../parts'
 import type { RecordDialog, TransferRecordActions, TransferRecordModel } from '../view-model'
 import { PickerDialog } from './PickerDialog'
 import { Kbd } from '../../../../../lib/keys/keys'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 /** ⌘↵ submits a dialog when it is not held (as every dialog of the Office). */
 function useSubmitKey(held: boolean, onSubmit?: () => void) {
@@ -87,6 +88,7 @@ export function RecordDialogs({ transfer, model, actions }: { transfer: Transfer
  */
 function ShipDialog({ transfer, model, dialog, actions }: { transfer: TransferView; model: TransferRecordModel; dialog: Extract<RecordDialog, { kind: 'ship' }>; actions?: TransferRecordActions }) {
   const { t, say } = useWords()
+  const doubt = useDoubt()
   const draft = dialog.draft
   const held = say(shipHeld(draft, transfer, model.today, model.live === 'offline'))
   const heldText = dialog.busy ? t('common.working') : held
@@ -136,7 +138,7 @@ function ShipDialog({ transfer, model, dialog, actions }: { transfer: TransferVi
           <Field label={t('ship.packages')} required>
             <Input size="sm" inputMode="numeric" value={draft.packages} onChange={(event) => set({ packages: event.target.value })} />
           </Field>
-          <Field label={t('ship.weight')} required>
+          <Field label={t('ship.weight')} required error={doubt(draft.grossWeightKg)}>
             <Input size="sm" inputMode="decimal" value={draft.grossWeightKg} onChange={(event) => set({ grossWeightKg: event.target.value })} />
           </Field>
           <Field label={t('ship.appearance')} hint={t('ship.appearanceHint')}>
@@ -174,6 +176,7 @@ function ShipDialog({ transfer, model, dialog, actions }: { transfer: TransferVi
  */
 function ReceiveDialog({ transfer, model, dialog, actions }: { transfer: TransferView; model: TransferRecordModel; dialog: Extract<RecordDialog, { kind: 'receive' }>; actions?: TransferRecordActions }) {
   const { t, say, locale } = useWords()
+  const doubt = useDoubt()
   const held = say(receiveHeld(dialog.draft, transfer, model.live === 'offline'))
   const heldText = dialog.busy ? t('common.working') : held
   useSubmitKey(!!heldText, actions?.onReceive)
@@ -247,7 +250,7 @@ function ReceiveDialog({ transfer, model, dialog, actions }: { transfer: Transfe
                       </Select>
                     </Field>
                   ) : (
-                    <Field label={t('receive.quantity')} hint={t('receive.quantityHint')}>
+                    <Field label={t('receive.quantity')} hint={t('receive.quantityHint')} error={doubt(entry.quantity)}>
                       <Input size="sm" inputMode="decimal" value={entry.quantity} aria-label={t('receive.quantityOf', { seq: line.seq })} onChange={(event) => setEntry(line.id, { quantity: event.target.value })} />
                     </Field>
                   )}

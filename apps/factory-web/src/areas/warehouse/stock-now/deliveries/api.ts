@@ -82,6 +82,7 @@ const windowLine = z.object({
   open: z.string(),
   cameBefore: z.string(),
   hides: z.number().nullable(),
+  countsHides: z.boolean(),
   overPct: z.string().nullable(),
   underPct: z.string().nullable(),
   waitsTest: z.boolean(),

@@ -159,7 +159,7 @@ export function pressProblem(error: unknown): { readonly field: string | null; r
   const paths = error.issues.map(issuePath)
   const at = (part: string) => paths.some((path) => path.includes(part))
   if (error.kind === 'forbidden') return { field: null, key: 'problem.forbidden' }
-  if (error.message.startsWith('The portal terms of this company are not published yet')) return { field: null, key: 'problem.rules' }
+  if (error.english.startsWith('The portal terms of this company are not published yet')) return { field: null, key: 'problem.rules' }
   if (at('taxIdentity') || at('vatNumber') || at('fiscalCode')) return { field: 'identity.vatNumber', key: 'problem.taxTaken' }
   if (at('person/email') || paths.includes('email')) return { field: 'person.email', key: error.kind === 'conflict' ? 'problem.taken' : 'problem.email' }
   if (at('person/phone')) return { field: 'person.phone', key: 'problem.phone' }
@@ -189,6 +189,8 @@ export interface LinkToGive {
   readonly delivery: Delivery
   /** Right after "New brand" (its title and words), else a new link for somebody who is there. */
   readonly first: boolean
+  /** Their very first link, given from their own page: there was no other link that stops now. */
+  readonly noOther?: boolean
   /** The person used the portal before: the link sets a new password. */
   readonly again?: boolean
   /** With `again`, a supplier's or a workshop's person: the link signs them in, for 15 minutes; it cannot be stopped, it ends by itself. */

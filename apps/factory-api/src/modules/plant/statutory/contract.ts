@@ -112,6 +112,8 @@ export const planOut = output({
   lastRemindedAt: instant().nullable(),
   lastDone: output({ resultId: id(), performedOn: businessDate(), outcome: z.enum(CHECK_OUTCOMES) }).nullable(),
   /** The tone: overdue, due within 30 days, planned later, or ended; `days` until due (negative: overdue). */
+  /** The day it is at its plant: a check is recorded up to it. */
+  today: businessDate(),
   due: output({ state: z.enum(DUE_STATES), days: z.number().int() }),
   status: z.enum(CHECK_PLAN_STATUSES),
   endedAt: instant().nullable(),

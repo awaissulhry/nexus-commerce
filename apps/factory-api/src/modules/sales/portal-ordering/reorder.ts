@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ownDesignPlan, reorderPlan, type ReorderPlan } from '@nexus/factory-domain/sales/portal-ordering/reorder'
@@ -75,7 +75,7 @@ export async function pastOrders(app: FastifyInstance, request: FastifyRequest, 
 export { ownNumberWords } from './requests'
 
 async function orderLinesOf(request: FastifyRequest, reader: PortalReader, orderId: string) {
-  if (!isUuid(orderId)) throw new NotFoundError('Order not found.')
+  if (!isUuid(orderId)) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   const order = await request.withClient((client) =>
     client.salesOrder.findUnique({
       where: { id: orderId },
@@ -91,7 +91,7 @@ async function orderLinesOf(request: FastifyRequest, reader: PortalReader, order
       },
     }),
   )
-  if (!order || order.companyId !== reader.session.company.id || order.status === 'CANCELLED') throw new NotFoundError('Order not found.')
+  if (!order || order.companyId !== reader.session.company.id || order.status === 'CANCELLED') throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   const revisionIds = [...new Set(order.lines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
   const revisions = revisionIds.length === 0 ? new Map<string, number>() : await reader.inTenant(async (db) => new Map((await db.styleRevision.findMany({ where: { id: { in: revisionIds } }, select: { id: true, revision: true } })).map((row) => [row.id, row.revision])))
   // W2b-5 (B-W2b-280): a fee is not reordered: the past order shows its goods lines only.
@@ -165,7 +165,7 @@ export interface ReorderBody {
 export async function remakeInto(app: FastifyInstance, request: FastifyRequest, requestId: string, body: { readonly version: number; readonly yourNumber: number }, idempotencyKey?: string) {
   const reader = portalReader(app, request)
   const order = await request.withClient((client) => client.salesOrder.findFirst({ where: { companyId: reader.session.company.id, customerSeq: body.yourNumber, status: { not: 'CANCELLED' } }, select: { id: true } }))
-  if (!order) throw new NotFoundError('Order not found.')
+  if (!order) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   return reorderInto(app, request, requestId, { version: body.version, orderId: order.id }, idempotencyKey)
 }
 
@@ -173,7 +173,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
   const reader = portalReader(app, request)
   const writer = portalWriter(app, request)
   const row = await ownRequest(writer, requestId)
-  if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+  if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
   const { order, revisions } = await orderLinesOf(request, reader, body.orderId)
   const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(app).now()), styleIds: order.lines.map((line) => line.styleId), locale: reader.locale }))
   const issues: Issue[] = []
@@ -183,12 +183,12 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
   for (const [index, pick] of chosen.entries()) {
     const line = order.lines.find((entry) => entry.id === pick.orderLineId)
     if (!line) {
-      issues.push({ path: `body/lines/${index}/orderLineId`, message: 'Not a line of this order.' })
+      issues.push({ path: `body/lines/${index}/orderLineId`, ...inWords('Not a line of this order.', 'Questa riga non è di questo ordine.') })
       continue
     }
     const colour = pick.colourwayId && pick.colourwayId !== line.colourwayId ? pick.colourwayId : undefined
     if (colour && catalogue.colourways.get(colour)?.styleId !== line.styleId) {
-      issues.push({ path: `body/lines/${index}/colourwayId`, message: 'Not a colour of this style.' })
+      issues.push({ path: `body/lines/${index}/colourwayId`, ...inWords('Not a colour of this style.', 'Questo modello non ha questo colore.') })
       continue
     }
     const plan = planOf(line, revisions, catalogue, reader.seesPrices, colour)
@@ -204,7 +204,7 @@ export async function reorderInto(app: FastifyInstance, request: FastifyRequest,
   const prices = pricesFor(lines, catalogue, reader.seesPrices)
   const { result } = await commandOn(app, request, { name: 'portalOrdering.reorder', idempotencyKey, input: { requestId, ...body }, record: { type: 'PortalOrderRequest', id: row.id, expectedVersion: body.version } }, async (tools) => {
     const current = await readRequest(tools.tx, row.id)
-    if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.')
+    if (current?.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
     const outcome = await addLinesInCommand(tools, row, lines, prices, reader.session.userId, true)
     await markEdited(tools.tx, row.id, reader.session.userId, tools.now) // B-CP-075
     tools.audit({

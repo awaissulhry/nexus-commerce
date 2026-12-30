@@ -1,6 +1,6 @@
 import { countedPrices, linesAsCounted } from '../order-price/counted'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { reachesEveryParty, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions' // B-SA-042
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -252,7 +252,7 @@ export async function officeList(caller: CommandCaller, query: ListQuery, now: D
 export async function officeRequest(db: Reader, context: ReturnType<typeof officeContextOf>, requestId: string): Promise<{ row: OfficeRequestRow; order: OrderRow }> {
   const row = await db.orderChangeRequest.findUnique({ where: { id: requestId }, select: OFFICE_REQUEST_COLUMNS })
   const order = row ? await readOrder(db, row.orderId) : null
-  if (!row || !order || !mayOn(context, ORDERS_VIEW, order)) throw new NotFoundError('Change request not found.')
+  if (!row || !order || !mayOn(context, ORDERS_VIEW, order)) throw new NotFoundError('Change request not found.', 'Questa richiesta di modifica non si trova.')
   return { row, order }
 }
 
@@ -341,7 +341,7 @@ export async function shipToProblem(db: Reader, order: Pick<OrderRow, 'id' | 'pa
   if (!address || address.partyId !== order.partyId || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) {
     return asker === 'OFFICE'
       ? { path: 'body/shipToAddressId', message: OFFICE_SHIP_TO_WORDS.notOurs }
-      : { path: 'request/shipToAddressId/ADDRESS_GONE', message: 'The delivery address asked is no longer in use: refuse the request, or ask the customer for another address.' }
+      : { path: 'request/shipToAddressId/ADDRESS_GONE', ...inWords('The delivery address asked is no longer in use: refuse the request, or ask the customer for another address.', 'L’indirizzo di consegna chiesto non si usa più: rifiuta la richiesta, o chiedi al cliente un altro indirizzo.') }
   }
   // B-OP-015: an address the customer added in the portal waits for our check (a request's Accept approves its own one).
   const waits = asker === 'OFFICE' ? addressUseProblem(address.approvalStatus) : null
@@ -351,7 +351,7 @@ export async function shipToProblem(db: Reader, order: Pick<OrderRow, 'id' | 'pa
   if (busy) {
     return asker === 'OFFICE'
       ? { path: 'body/shipToAddressId/SHIPMENT_PREPARED', message: OFFICE_SHIP_TO_WORDS.prepared(busy.number) }
-      : { path: 'request/shipToAddressId/SHIPMENT_PREPARED', message: `Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.` }
+      : { path: 'request/shipToAddressId/SHIPMENT_PREPARED', ...inWords(`Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.`, `La spedizione ${busy.number} si sta preparando per l’indirizzo dell’ordine: prima cambialo lì, oppure rifiuta la richiesta.`) }
   }
   return null
 }
@@ -359,7 +359,7 @@ export async function shipToProblem(db: Reader, order: Pick<OrderRow, 'id' | 'pa
 /** Why an address typed for the whole order cannot be written now: a shipment is being prepared for the address the order has; null when it can. */
 async function preparedProblem(db: Reader, order: Pick<OrderRow, 'id'>): Promise<Issue | null> {
   const busy = await db.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), status: { in: ['DRAFT', 'PACKED'] } }, select: { number: true }, orderBy: { createdAt: 'asc' } })
-  return busy ? { path: 'request/shipTo/SHIPMENT_PREPARED', message: `Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.` } : null
+  return busy ? { path: 'request/shipTo/SHIPMENT_PREPARED', ...inWords(`Shipment ${busy.number} is being prepared for the order's address: change it there first, or refuse the request.`, `La spedizione ${busy.number} si sta preparando per l’indirizzo dell’ordine: prima cambialo lì, oppure rifiuta la richiesta.`) } : null
 }
 
 /**
@@ -413,16 +413,16 @@ export async function officeRecord(caller: CommandCaller, requestId: string, now
 async function openRequestIn(tools: CommandTools, requestId: string, version: number, answer: 'ACCEPTED' | 'REFUSED'): Promise<OfficeRequestRow> {
   await lockRequest(tools.tx, requestId)
   const row = await tools.tx.orderChangeRequest.findUnique({ where: { id: requestId }, select: OFFICE_REQUEST_COLUMNS })
-  if (!row) throw new NotFoundError('Change request not found.')
+  if (!row) throw new NotFoundError('Change request not found.', 'Questa richiesta di modifica non si trova.')
   // B-PR-23: a production ask is answered in Home › Approvals (B-PR-26, B-PR-27a/b), never through Sales' accept or refuse.
   // B-PR-27b: but ship what is ready (SPLIT_SHIPMENT) is Sales' to accept (orders.manage).
   if (isProductionAccept(row.kind)) {
     const words = ORDER_REQUEST_KIND_WORDS[row.kind as OrderRequestKind]
-    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', message: 'A production ask is answered in Home › Approvals.' }])
+    throw new DomainError('invalid_state', `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, [{ path: 'request/PRODUCTION_ASK', ...inWords('A production ask is answered in Home › Approvals.', 'A una richiesta per la produzione si risponde in Oggi › Approvazioni.') }], { en: `This is a production ask ("${words.en}"): it is answered in Home › Approvals, not here.`, it: `Questa è una richiesta per la produzione («${words.it}»): si risponde in Oggi › Approvazioni, non qui.` })
   }
   // B-PR-26: a countered request is accepted once the customer said yes (carried out with the counter), refused once it lapsed.
   if (row.status === 'COUNTERED') return (await answerableIn(tools, requestId, version, answer)).row
-  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'This request is withdrawn.' : 'This request is already answered.', [{ path: `request/${row.status}`, message: `The request is ${row.status}.` }])
+  if (row.status !== 'OPEN') throw new DomainError('invalid_state', row.status === 'WITHDRAWN' ? 'This request is withdrawn.' : 'This request is already answered.', [{ path: `request/${row.status}`, ...inWords(`The request is ${row.status}.`, 'Questa richiesta non aspetta più una risposta.') }], { en: row.status === 'WITHDRAWN' ? 'This request is withdrawn.' : 'This request is already answered.', it: row.status === 'WITHDRAWN' ? 'Questa richiesta è stata ritirata.' : 'Questa richiesta ha già una risposta.' })
   if (row.version !== version) throw new StaleVersionError('OrderChangeRequest', requestId, row.version, version)
   return row
 }
@@ -551,7 +551,7 @@ export async function acceptPreviewOf(db: Reader, tenantId: string, row: OfficeR
     // s2-lines-tabs: a line's note, material or own address is written beside the amendment, or alone.
     const typedAddress = row.shipToTyped === null ? null : await preparedProblem(db, order)
     if (typedAddress) problems.push(typedAddress)
-    if (!body && !row.shipToAddressId && row.shipToTyped === null && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', message: 'Nothing is left to change: the order already looks like this.' })
+    if (!body && !row.shipToAddressId && row.shipToTyped === null && (await lineFieldsToWrite(db, cells)).length === 0) problems.push({ path: 'request', ...inWords('Nothing is left to change: the order already looks like this.', 'Non resta niente da cambiare: l’ordine è già così.') })
   } else if (row.kind === 'DESIGN') {
     // B-SA-047 (R3): only a style of the customer's own private label takes the change; the order still in work.
     for (const style of await designStylesOf(db, tenantId, order, cells)) {
@@ -794,7 +794,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, bo
         await sayYesTo(details.map((line) => line.shipTo?.addressId ?? null))
         await writeLineDetails(tools, order, details, { reason: handedOn, requestId, quiet: new Set(addedLineIds) })
       }
-      if (!amend && !row.shipToAddressId && row.shipToTyped === null && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.')
+      if (!amend && !row.shipToAddressId && row.shipToTyped === null && fields.length === 0) throw new InvalidStateError('Nothing is left to change: the order already looks like this. Refuse the request with a word to the customer instead.', 'Non resta niente da cambiare: l’ordine è già così. Rifiuta la richiesta e scrivi due parole al cliente.')
     }
     // B-SA-042 (P6', R1): Accept is the commercial decision; the gap it leaves on the order's work orders is proposed in this command
     // (a WorkOrderChange per work order, held for who manages it), and Accept stays held while extra pieces have no outcome.

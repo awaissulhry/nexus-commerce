@@ -174,7 +174,7 @@ describe('the payables settings (Z8:03)', () => {
     const { invoice } = await ok('approver', 'GET', url(accounting.supplierInvoiceId))
     expect(invoice.approval).toMatchObject({ ready: false, problems: [{ code: 'NOT_A_LISTED_APPROVER' }] })
     const refusal = await refused('approver', 'POST', url(accounting.supplierInvoiceId, '/approve'), { version: invoice.version }, 409)
-    expect(refusal.issues).toEqual([{ path: 'refusal/NOT_A_LISTED_APPROVER', message: expect.stringContaining('payables settings list') }])
+    expect(refusal.issues).toMatchObject([{ path: 'refusal/NOT_A_LISTED_APPROVER', message: expect.stringContaining('payables settings list') }])
     const approved = await ok('listed', 'POST', url(accounting.supplierInvoiceId, '/approve'), { version: invoice.version })
     expect(approved.invoice).toMatchObject({ status: 'APPROVED', approval: { approvedBy: { id: LISTED } } })
     const settings = await ok('finance', 'GET', `/payables/settings?companyId=${A.company}`)

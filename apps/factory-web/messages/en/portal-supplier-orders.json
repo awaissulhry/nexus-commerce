@@ -396,7 +396,11 @@
     "hide": "Hide",
     "confirmVerb": "Confirm",
     "confirmed_one": "{number} confirmed: {count} line as asked.",
-    "confirmed_other": "{number} confirmed: {count} lines as asked."
+    "confirmed_other": "{number} confirmed: {count} lines as asked.",
+    "waits": "Waiting for you",
+    "waitsOrders_one": "{count} order waits for your answer",
+    "waitsOrders_other": "{count} orders wait for your answer",
+    "waitsOpen": "Open them and confirm, or propose another date."
   },
   "tiles": {
     "toConfirm": "To confirm",

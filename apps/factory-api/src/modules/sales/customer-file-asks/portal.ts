@@ -59,7 +59,7 @@ async function orderRecord(request: FastifyRequest, reader: PortalReader, orderI
 /** The Draft or Sent order of the party in the portal's company (partner read first: else 404). */
 async function requestRecord(request: FastifyRequest, reader: PortalReader, requestId: string): Promise<AskRecord> {
   const row = isUuid(requestId) ? await request.withClient((client) => client.portalOrderRequest.findFirst({ where: { id: requestId, companyId: reader.session.company.id }, select: { id: true, companyId: true, partyId: true, status: true } })) : null
-  if (!row) throw new NotFoundError('Order not found.')
+  if (!row) throw new NotFoundError('Order not found.', 'L’ordine non si trova.')
   return { recordType: 'PortalOrderRequest', recordId: row.id, companyId: row.companyId, partyId: row.partyId, open: OPEN_REQUESTS.has(row.status), closedWords: REQUEST_CLOSED_WORDS }
 }
 
@@ -128,8 +128,8 @@ interface AskBody {
 
 /** The ask itself: ONE command in the partner scope (the guard checks the order's party and company and the asker). */
 async function ask(app: FastifyInstance, request: FastifyRequest, reader: PortalReader, record: AskRecord, body: AskBody, idempotencyKey: string | undefined): Promise<{ ask: PortalFileAskView }> {
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
-  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not ask for files on this order.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
+  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not ask for files on this order.', 'Il vostro accesso non vi permette di chiedere file per questo ordine: chiedete al vostro amministratore.')
   if (!record.open) throw new InvalidStateError(record.closedWords)
   const now = appClock(app).now()
   const dueOn = body.dueOn ?? null
@@ -160,20 +160,20 @@ async function oneAsk(request: FastifyRequest, reader: PortalReader, record: Pic
 /** POST /portal/file-asks/:askId/withdraw — an OPEN ask of the party's own, at the version read. */
 export async function withdrawAsk(app: FastifyInstance, request: FastifyRequest, askId: string, body: { readonly version: number }, idempotencyKey?: string): Promise<{ ask: PortalFileAskView }> {
   const reader = portalReader(app, request)
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   // The partner read: the party's own asks only (another customer's is as unknown as a wrong id), of the portal's company.
   const row = isUuid(askId) ? await request.withClient((client) => client.customerFileAsk.findFirst({ where: { id: askId }, select: PORTAL_ASK_COLUMNS })) : null
   if (!row || row.companyId !== reader.session.company.id) throw new NotFoundError(ASK_NOT_FOUND)
   const record = { companyId: row.companyId ?? reader.session.company.id, partyId: row.partyId }
-  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not cancel asks on this order.')
+  if (!mayAskOn(reader, record)) throw new ForbiddenError('You may not cancel asks on this order.', 'Il vostro accesso non vi permette di annullare richieste per questo ordine: chiedete al vostro amministratore.')
   const state = stateOf(row)
-  if (state === 'ARRIVED' || state === 'ACCEPTED' || state === 'ASKED_AGAIN') throw new InvalidStateError('The factory sent the file for this ask: it can no longer be cancelled.') // owr-s2-9b: + the customer's answer
-  if (state === 'WITHDRAWN') throw new InvalidStateError('This ask was cancelled already.')
-  if (row.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`)
+  if (state === 'ARRIVED' || state === 'ACCEPTED' || state === 'ASKED_AGAIN') throw new InvalidStateError('The factory sent the file for this ask: it can no longer be cancelled.', 'La fabbrica ha già mandato il file per questa richiesta: non si può più annullare.') // owr-s2-9b: + the customer's answer
+  if (state === 'WITHDRAWN') throw new InvalidStateError('This ask was cancelled already.', 'Questa richiesta è già annullata.')
+  if (row.version !== body.version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: rileggetela.')
   const now = appClock(app).now()
   await commandOn(app, request, { name: 'portal.customerFileAsk.withdraw', idempotencyKey, input: { askId, version: body.version } }, async (tools) => {
     const done = await tools.tx.customerFileAsk.updateMany({ where: { id: row.id, version: body.version, answeredAt: null, withdrawnAt: null }, data: { withdrawnAt: tools.now, version: { increment: 1 }, updatedAt: tools.now } })
-    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
     tools.audit({ action: 'portal.customerFileAsk.withdraw', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'OPEN' }, after: { state: 'WITHDRAWN', withdrawnAt: toUtcIso(tools.now) } })
     tools.audit({ action: FILE_ASK_WITHDRAW_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, what: row.what } })
     // Next round PR-11b (the Owner's answer D3 = A): the office's notice of this ask is settled, the bell goes down by 1 (platform/
@@ -195,13 +195,13 @@ export const ACCEPT_WORDS = Object.freeze({
 
 /** The party's own ARRIVED ask of the portal's company, for a person who may act on it (partner read first: else 404). */
 async function arrivedAsk(request: FastifyRequest, reader: PortalReader, askId: string, version: number, verb: 'accept' | 'ask again for'): Promise<PortalAskRow> {
-  if (reader.session.preview) throw new ForbiddenError('A preview reads only.')
+  if (reader.session.preview) throw new ForbiddenError('A preview reads only.', 'Questa è solo un’anteprima: qui non si cambia niente.')
   const row = isUuid(askId) ? await request.withClient((client) => client.customerFileAsk.findFirst({ where: { id: askId }, select: PORTAL_ASK_COLUMNS })) : null
   if (!row || row.companyId !== reader.session.company.id) throw new NotFoundError(ASK_NOT_FOUND)
-  if (!mayAskOn(reader, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(`You may not ${verb} files on this order.`)
+  if (!mayAskOn(reader, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError(`You may not ${verb} files on this order.`, 'Il vostro accesso non vi permette di farlo con i file di questo ordine: chiedete al vostro amministratore.')
   const state = stateOf(row)
   if (state !== 'ARRIVED') throw new InvalidStateError(ACCEPT_WORDS[state])
-  if (row.version !== version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`)
+  if (row.version !== version) throw new ConflictError(`This ask changed since you read it (now version ${row.version}). Read it again.`, 'Questa richiesta è cambiata nel frattempo: rileggetela.')
   return row
 }
 
@@ -215,7 +215,7 @@ export async function acceptAsk(app: FastifyInstance, request: FastifyRequest, a
       where: { id: row.id, version: body.version, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null },
       data: { acceptedAt: tools.now, acceptedById: reader.session.userId, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
     tools.audit({ action: 'portal.customerFileAsk.accept', recordType: 'CustomerFileAsk', recordId: row.id, companyId: row.companyId, before: { state: 'ARRIVED' }, after: { state: 'ACCEPTED', acceptedAt: toUtcIso(tools.now) } })
     // The ONE log's row on the order: "File accepted" (both doors; the file by id only — the reader's own wall names it).
     tools.audit({ action: FILE_ASK_ACCEPT_ACTION, recordType: row.recordType, recordId: row.recordId, companyId: row.companyId, after: { askId: row.id, what: row.what, fileId: row.answeredFileId } })
@@ -241,7 +241,7 @@ export async function askAgain(app: FastifyInstance, request: FastifyRequest, as
       where: { id: row.id, version: body.version, answeredAt: { not: null }, acceptedAt: null, askedAgainAt: null, withdrawnAt: null },
       data: { askedAgainAt: tools.now, askedAgainWhy: body.why, version: { increment: 1 }, updatedAt: tools.now },
     })
-    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.', 'Questa richiesta è cambiata nel frattempo: va riletta.')
     await tools.tx.customerFileAsk.create({
       data: { id, companyId: row.companyId, partyId: row.partyId, recordType: row.recordType, recordId: row.recordId, what: row.what, dueOn: row.dueOn, askedById: reader.session.userId, rounds: row.rounds + 1, createdAt: tools.now, updatedAt: tools.now },
       select: { id: true },

@@ -86,7 +86,7 @@ describe('Remind me about this (COL-041)', () => {
     // REFUSED: a moment that passed; a time on a reminder that comes back when the record changes.
     const past = await call('anna', 'POST', '/reminders', { record: { type: 'Company', id: company }, kind: 'AT_TIME', remindAt: soon(-60_000) })
     expect(past.status).toBe(400)
-    expect(past.body.error.issues).toEqual([{ path: 'body/remindAt', message: 'Choose a moment after now.' }])
+    expect(past.body.error.issues).toMatchObject([{ path: 'body/remindAt', message: 'Choose a moment after now.' }])
     expect((await call('anna', 'POST', '/reminders', { record: { type: 'Company', id: company }, kind: 'ON_CHANGE', remindAt: soon(60_000) })).status).toBe(400)
     // REFUSED: a record whose conversation the person may not read is "not found".
     expect((await call('viewer', 'POST', '/reminders', { record: { type: 'Company', id: company }, kind: 'ON_CHANGE' })).status).toBe(404)
@@ -121,7 +121,7 @@ describe('Remind me about this (COL-041)', () => {
     expect((await call('anna', 'POST', `/reminders/${set.reminder.id}/undo`, { version: 2 })).status).toBe(409)
     const putOff = await call('anna', 'POST', `/reminders/${set.reminder.id}/put-off`, { version: 3, kind: 'ON_CHANGE' })
     expect(putOff.status).toBe(409)
-    expect(putOff.body.error.issues).toEqual([{ path: 'reminder/DONE', message: 'This reminder is done: undo it first.' }])
+    expect(putOff.body.error.issues).toMatchObject([{ path: 'reminder/DONE', message: 'This reminder is done: undo it first.' }])
     const undone = await ok('anna', 'POST', `/reminders/${set.reminder.id}/undo`, { version: 3 })
     expect(undone.reminder).toMatchObject({ state: 'CAME_BACK', doneAt: null })
     // Put off: it waits again from now, its came-back cleared.

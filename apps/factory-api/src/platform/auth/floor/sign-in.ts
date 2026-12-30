@@ -5,7 +5,7 @@ import { speechLang } from '@nexus/factory-domain/auth/floor/literacy'
 import { signInRefusal } from '@nexus/factory-domain/auth/floor/modes'
 import { hashPin, isPinLocked, pinLockUntil, pinProblems, verifyPin } from '@nexus/factory-domain/auth/floor/pin'
 import { idleEndAt, sessionEndsAt, sessionState } from '@nexus/factory-domain/auth/floor/session'
-import { ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
@@ -64,7 +64,7 @@ import { admitted } from '../token-gate'
  * a badge code and a PIN never reach a command's input, result, audit row or log.
  */
 
-const wrongCredentials = () => new UnauthenticatedError('The badge or PIN is wrong, or this worker is locked for a few minutes after too many wrong PINs.')
+const wrongCredentials = () => new UnauthenticatedError('The badge or PIN is wrong, or this worker is locked for a few minutes after too many wrong PINs.', 'Il badge o il PIN è sbagliato, o questa persona è bloccata per qualche minuto dopo troppi PIN sbagliati.')
 
 const WORKER_SELECT = {
   id: true,
@@ -123,7 +123,7 @@ export interface Proved {
  */
 export async function provedWorker(auth: OfficeAuth, request: FastifyRequest, place: DeviceRequest, body: FloorCredentials, actorId: string): Promise<Proved> {
   if ((body.badgeCode === undefined) === (body.workerId === undefined)) {
-    throw new ValidationError('Scan a badge or pick your name, then enter your PIN.', [{ path: 'badgeCode', message: 'Send a badge code or a worker id, not both.' }])
+    throw new ValidationError('Scan a badge or pick your name, then enter your PIN.', [{ path: 'badgeCode', ...inWords('Send a badge code or a worker id, not both.', 'Manda il codice di un badge o l’id di una persona, non tutti e due.') }], 'Scansiona un badge o scegli il tuo nome, poi scrivi il tuo PIN.')
   }
   const now = auth.clock.now()
   if (body.pin === undefined) {
@@ -197,7 +197,7 @@ async function startSession(
 
     const locked = await tx.$queryRaw<{ currentSessionId: string | null }[]>`
       SELECT "currentSessionId"::text AS "currentSessionId" FROM "Device" WHERE "id" = ${device.id}::uuid AND "status" = 'ACTIVE' FOR UPDATE`
-    if (locked.length !== 1) throw new UnauthenticatedError('This device was revoked.')
+    if (locked.length !== 1) throw new UnauthenticatedError('This device was revoked.', 'Questo dispositivo è stato disattivato.')
     // B-W2b-52 (PLT-059): a tablet with an open crew: the person becomes its active member (or joins it); nobody's session ends.
     const settled = await settleCrew(tx, device.id, now)
     if (settled.crew) {
@@ -260,7 +260,7 @@ async function settleCurrent(
   if (state === 'live') {
     if (current.workerId === workerId) reason = 'REPLACED'
     else if (mode === 'switch') reason = 'SWITCHED'
-    else throw new ConflictError('Another operator is signed in on this device: use "switch operator", or ask them to sign out.')
+    else throw new ConflictError('Another operator is signed in on this device: use "switch operator", or ask them to sign out.', 'Su questo dispositivo è entrata un’altra persona: usa «Cambia persona», o chiedile di uscire.')
   } else if (state === 'ended') {
     return
   } else {
@@ -404,8 +404,8 @@ export async function changePin(auth: OfficeAuth, request: FastifyRequest, body:
     throw wrongCredentials()
   }
   const problems = pinProblems(body.newPin, { employeeCode: worker.employeeCode })
-  if (problems.length > 0) throw new ValidationError('Choose another PIN.', problems.map((issue) => ({ ...issue, path: 'newPin' })))
-  if (body.newPin === body.currentPin) throw new ValidationError('Choose a PIN different from the current one.', [{ path: 'newPin', message: 'The same as the current PIN.' }])
+  if (problems.length > 0) throw new ValidationError('Choose another PIN.', problems.map((issue) => ({ ...issue, path: 'newPin' })), 'Scegli un altro PIN.')
+  if (body.newPin === body.currentPin) throw new ValidationError('Choose a PIN different from the current one.', [{ path: 'newPin', ...inWords('The same as the current PIN.', 'È uguale al PIN di adesso.') }], 'Scegli un PIN diverso da quello di adesso.')
   const pinHash = await hashPin(body.newPin, auth.pins)
   const oldHash = worker.pinHash
   await floorCommand(auth, floorContext(request, session.device, session.workerId), { name: 'floor.changePin', input: null }, async ({ tx, now: at, audit }) => {
@@ -413,7 +413,7 @@ export async function changePin(auth: OfficeAuth, request: FastifyRequest, body:
       where: { id: session.workerId, pinHash: oldHash },
       data: { pinHash, pinMustChange: false, pinChangedAt: at, failedPinAttempts: 0, pinLockedUntil: null },
     })
-    if (count !== 1) throw new ConflictError('The PIN changed meanwhile. Sign in again.')
+    if (count !== 1) throw new ConflictError('The PIN changed meanwhile. Sign in again.', 'Il PIN nel frattempo è cambiato. Accedi di nuovo.')
     audit({ recordType: 'Worker', recordId: session.workerId, after: { pinChanged: true, pinMustChange: false } })
     return null
   })
@@ -424,12 +424,12 @@ export async function changePin(auth: OfficeAuth, request: FastifyRequest, body:
 export async function floorStepUp(auth: OfficeAuth, request: FastifyRequest, body: { pin: string }): Promise<{ stepUpUntil: string; checkUntil: string }> {
   const session = floorSessionOf(request)
   const now = auth.clock.now()
-  const wrong = () => new ValidationError('The PIN is wrong.', [{ path: 'pin', message: 'Wrong PIN.' }])
+  const wrong = () => new ValidationError('The PIN is wrong.', [{ path: 'pin', ...inWords('Wrong PIN.', 'PIN sbagliato.') }], 'Il PIN è sbagliato.')
   const worker = await request.withClient((client) => client.worker.findUniqueOrThrow({ where: { id: session.workerId }, select: { pinHash: true, pinLockedUntil: true } }))
   if (worker.pinHash === null || isPinLocked(worker, now)) {
     await verifyPin(body.pin, null, auth.pins)
     if (worker.pinHash === null) throw wrong()
-    throw new ForbiddenError('Too many wrong PINs: wait a few minutes, or ask your team leader to reset your PIN.')
+    throw new ForbiddenError('Too many wrong PINs: wait a few minutes, or ask your team leader to reset your PIN.', 'Troppi PIN sbagliati: aspetta qualche minuto, o chiedi al tuo capo squadra un nuovo PIN.')
   }
   const check = await verifyPin(body.pin, worker.pinHash, auth.pins)
   if (!check.ok) {
@@ -444,9 +444,9 @@ export async function floorStepUp(auth: OfficeAuth, request: FastifyRequest, bod
       where: { id: session.workerId, pinHash: oldHash, OR: [{ pinLockedUntil: null }, { pinLockedUntil: { lte: at } }] },
       data: { failedPinAttempts: 0, pinLockedUntil: null, ...(rehash ? { pinHash: rehash } : {}) },
     })
-    if (claimed.count !== 1) throw new ConflictError('The PIN changed meanwhile. Sign in again.')
+    if (claimed.count !== 1) throw new ConflictError('The PIN changed meanwhile. Sign in again.', 'Il PIN nel frattempo è cambiato. Accedi di nuovo.')
     const marked = await tx.floorSession.updateMany({ where: { id: session.id, endedAt: null }, data: { pinVerifiedAt: at } })
-    if (marked.count !== 1) throw new ConflictError('This sign-in ended meanwhile. Sign in again.')
+    if (marked.count !== 1) throw new ConflictError('This sign-in ended meanwhile. Sign in again.', 'Il tuo accesso nel frattempo è finito. Accedi di nuovo.')
     audit({ recordType: 'FloorSession', recordId: session.id, after: { pinVerifiedAt: toUtcIso(at) } })
     return { stepUpUntil: toUtcIso(floorStepUpUntil(at)!), checkUntil: toUtcIso(new Date(at.getTime() + CHECK_PIN_VALID_MS)) }
   })

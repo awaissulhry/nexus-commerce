@@ -20,7 +20,8 @@
     "MARGIN_FLOOR": "margine sotto la soglia",
     "DISCOUNT_LIMIT": "sconto oltre il limite",
     "AMOUNT_LIMIT": "importo oltre il limite",
-    "SPECIAL_ITEM": "una riga senza prezzo"
+    "SPECIAL_ITEM": "una riga senza prezzo",
+    "COST_UNKNOWN": "il costo non è ancora scritto"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margine rispetto alla soglia",
@@ -40,7 +41,7 @@
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un prodotto è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
     "VAT_UNDECIDED": "Ancora nessun dato fiscale: l’offerta mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
@@ -60,7 +61,7 @@
     "NOT_PRICED": "Una riga ha prezzo 0: un pezzo gratuito o una sostituzione passa dall'approvazione, con un motivo.",
     "COST_INCOMPLETE": "Il costo di una riga è incompleto: alla scheda costo manca un dato. Il margine non è noto: decide chi approva.",
     "NO_COST_REVISION": "Un modello non ha ancora una scheda costo: il suo costo è ignoto. Il margine non è noto: decide chi approva.",
-    "COST_ESTIMATE": "Il costo di un modello viene da una versione in bozza: è una stima.",
+    "COST_ESTIMATE": "Il costo di un prodotto è una stima.",
     "CERTIFICATE": "Taglia {size}: nessun certificato valido la copre alla data di consegna.",
     "VIES_NOT_PROVEN": "L'IVA si applica al 22 % finché il VIES non conferma la partita IVA UE del cliente.",
     "VAT_UNDECIDED": "Ancora nessun dato fiscale: l’offerta mostra prezzi senza IVA e dice che l’IVA arriva con la fattura. Aggiungi i dati fiscali sul cliente prima della fattura.",
@@ -141,7 +142,8 @@
   },
   "depositKind": {
     "ACCONTO": "Acconto",
-    "CAPARRA": "Caparra confirmatoria"
+    "CAPARRA": "Caparra confirmatoria",
+    "CAPARRA_PENITENZIALE": "Caparra penitenziale"
   },
   "depositKindBody": {
     "ACCONTO": "Un anticipo sul prezzo.",
@@ -396,7 +398,10 @@
     "useList": "Usa il listino",
     "useListOf": "Usa il prezzo di listino per {colour}",
     "backToList": "{colour} è tornato al prezzo di listino.",
-    "anyway": "Aggiungilo al modello e continua"
+    "anyway": "Aggiungilo al modello e continua",
+    "costWrite": "Scrivi quanto costa…",
+    "costByHand": "a mano",
+    "costByHandChange": "a mano · cambia…"
   },
   "summary": {
     "label": "L'affare in sintesi",
@@ -722,6 +727,12 @@
       "title": "Riaprire per modificare?",
       "body": "L'approvazione non vale più: l'offerta torna in Bozza e, se una regola resta non rispettata, serve una nuova approvazione.",
       "go": "Riapri"
+    },
+    "cost": {
+      "title_one": "Non è ancora scritto quanto costa {products}",
+      "title_other": "Non è ancora scritto quanto costano: {products}",
+      "write": "Così il margine non è noto. Scrivi una cifra, basta una stima: se il margine è sufficiente, l’offerta parte senza approvazione.",
+      "other": "Così il margine non è noto. Chi fissa i costi può scriverlo in questa offerta: se il margine è sufficiente, non serve approvazione."
     }
   },
   "notice": {
@@ -975,5 +986,23 @@
     "blindPrice": "Cambia un prezzo che non vedi: lo fa chi vede i prezzi.",
     "needsApproval": "Serve approvazione",
     "needsApprovalFirst": "Serve prima l'approvazione"
+  },
+  "cost": {
+    "title": "Quanto costa farli?",
+    "titleOf": "Quanto costa fare {product}?",
+    "body": "Vale solo per questa offerta: il prodotto resta com’è. Basta una stima.",
+    "field": "Costo di un pezzo",
+    "hint": "Pelle, altri materiali e lavoro insieme.",
+    "placeholder": "per esempio 280",
+    "margin": "A {price} al pezzo il margine è {pct}.",
+    "over": "L’azienda chiede almeno il {floor}: basta.",
+    "under": "L’azienda chiede almeno il {floor}: decide un approvatore.",
+    "go": "Scrivi il costo",
+    "done": "Il costo è scritto.",
+    "refused": "Non è ancora scritto. Guarda il perché nella pagina dietro questa finestra, poi riprova.",
+    "held": {
+      "number": "Scrivi una cifra sopra 0, per esempio 280 o 279,50.",
+      "none": "Scrivi quanto costa un pezzo."
+    }
   }
 }

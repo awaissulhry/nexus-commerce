@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalFrame } from '../../shell/frame'
 import { NS as ORDERS_NS } from '../orders/model'
-import { Closed } from '../orders/OrdersPage'
+import { Closed } from '../orders/Closed'
 import { NS } from './model'
 import { useProductionPageWords } from './words'
 

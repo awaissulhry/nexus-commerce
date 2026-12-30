@@ -180,13 +180,26 @@
       "contact": "Questa persona del fornitore non riceve ordini. Guarda i contatti del fornitore.",
       "letterhead": "I dati della tua azienda sul documento non sono completi. Completali prima nelle impostazioni.",
       "changed": "Nel frattempo è cambiato qualcosa, quindi non è stato ordinato nulla. Chiudi e riguarda l’elenco.",
-      "other": "Non è stato possibile ordinare. Non è partito nulla."
+      "other": "Non è stato possibile ordinare. Non è partito nulla.",
+      "company": "L’ordine si conserva su carta anche se ordini per telefono, e la carta deve dire questo della tua azienda: {what}."
     },
     "sample": "Un ordine di campioni…",
     "newFor": "{thing}: da chi lo compri?",
     "newSupplier": "Nuovo fornitore…",
     "newSupplierHint": "Si apre a parte. Torna qui e il nome è nell’elenco.",
-    "neededOn": "I tuoi ordini ne hanno bisogno il {day}."
+    "neededOn": "I tuoi ordini ne hanno bisogno il {day}.",
+    "company": {
+      "write": "Scrivilo ora…",
+      "then": "Si apre in un’altra scheda. Lo scrivi una volta sola, per ogni documento. Poi premi di nuovo qui.",
+      "ask": "Lo scrive chi cura i dati dell’azienda. Poi premi di nuovo qui.",
+      "legalName": "la ragione sociale",
+      "address": "l’indirizzo",
+      "vatNumber": "la partita IVA (fuori dall’Italia: il numero fiscale)",
+      "fiscalCode": "il codice fiscale",
+      "rea": "il numero del Registro Imprese (REA)",
+      "shareCapital": "il capitale sociale",
+      "currency": "la valuta"
+    }
   },
   "how": {
     "label": "Come ordini?",
@@ -480,7 +493,8 @@
     "invoice": {
       "NO_ORDER": "È qui merce di {supplier} senza ordine: {number}. Scrivi il prezzo, poi questa fattura la trova.",
       "NO_PRICE": "L’ordine {number} è partito «prezzo come concordato». Scrivi il prezzo, poi questa fattura combacia.",
-      "REPLACEMENT": "L’ordine {number} contiene merce nuova per il reclamo {claim}: non si aspettava nessuna fattura. Se questa fattura è per lei, scrivi il prezzo."
+      "REPLACEMENT": "L’ordine {number} contiene merce nuova per il reclamo {claim}: non si aspettava nessuna fattura. Se questa fattura è per lei, scrivi il prezzo.",
+      "GIFT": "L’ordine {number} contiene merce che era stata detta un regalo, e non si aspettava nessuna fattura. Se questa fattura è per quella merce, scrivi il prezzo."
     },
     "pressFree": "Scrivilo",
     "free": {
@@ -495,7 +509,9 @@
       "not": {
         "MORE": "Il reclamo {claim} aspetta ancora {owed}: ne è arrivata di più. Scrivi un prezzo.",
         "NO_WORTH": "Il reclamo {claim} aspetta merce come questa, ma nessuno ha scritto quanto costava quella difettosa. Scrivi un prezzo."
-      }
+      },
+      "wasPresent": "Era stata detta un regalo, e in magazzino vale 0. Scrivi un prezzo solo se la paghi davvero.",
+      "staysAtNothing": "In magazzino vale 0 e resta così: {sum} non entreranno nel suo valore. Non è ancora stata usata? Riprendi la consegna e registrala di nuovo: allora prende il prezzo."
     }
   }
 }

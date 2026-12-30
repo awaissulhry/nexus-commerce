@@ -395,7 +395,12 @@
       "animalOrigin": "La pelle è di origine animale: l’etichetta del capo lo dice (Reg. (UE) 1007/2011 art. 12).",
       "crViLimitMgKg": "Un limite sopra 0 e al massimo 3 mg/kg quando la prova è richiesta (REACH allegato XVII voce 47).",
       "other": "Le regole del server rifiutano questo valore."
-    }
+    },
+    "supplierNone": "Nessun fornitore ha questo nome.",
+    "supplierMake": "Aggiungi {name}",
+    "supplierAsk": "Chiedi a chi compra di aggiungerlo.",
+    "supplierBusy": "Un momento.",
+    "supplierFailed": "Non è andato. Niente è cambiato. Riprova."
   },
   "material": {
     "back": "Materiali e accessori",

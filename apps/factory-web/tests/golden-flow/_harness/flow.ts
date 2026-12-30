@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page, type Response } from '@playwright/test'
+import { watchJumps, type Jump } from './jumps'
 import { messageKeys, words } from './words'
 
 /**
@@ -159,6 +160,7 @@ export class Flow {
   private readonly contexts: { name: string; context: BrowserContext }[] = []
   private readonly closing: (() => Promise<void>)[] = []
   private readonly refused = new Set<string>()
+  private readonly jumps = new Set<string>()
 
   private constructor(
     readonly browser: Browser,
@@ -169,6 +171,8 @@ export class Flow {
     browser.newContext = async (options) => {
       const context = await open(options)
       context.on('response', (response) => void this.noteRefused(response))
+      await context.exposeBinding('__jumped', (_source, jump: Jump) => this.noteJump(jump))
+      await context.addInitScript(watchJumps)
       return context
     }
     const saved = process.env.FACTORY_BGF_RESUME === '1' && existsSync(`${this.out}/state.json`) ? (JSON.parse(readFileSync(`${this.out}/state.json`, 'utf8')) as Json) : null
@@ -366,6 +370,14 @@ export class Flow {
     this.refused.add(line)
     const says = (await response.text().catch(() => '')).slice(0, 300)
     appendFileSync(`${this.out}/refused.jsonl`, `${JSON.stringify({ stage, status, method: request.method(), address: plain(response.url()), page, says })}\n`)
+  }
+
+  /** What moved under a finger (./jumps.ts): one line for each press of a page that moved its neighbours, in `jumps.jsonl`. */
+  private noteJump(jump: Jump): void {
+    const line = JSON.stringify({ stage: this.stage, ...jump, page: jump.page.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'ID') })
+    if (this.jumps.has(line)) return
+    this.jumps.add(line)
+    appendFileSync(`${this.out}/jumps.jsonl`, `${line}\n`)
   }
 
   private async newContext(name: string, kind: ContextKind, options: Parameters<Browser['newContext']>[0]): Promise<BrowserContext> {

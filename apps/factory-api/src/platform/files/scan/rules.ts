@@ -12,6 +12,7 @@ import type { ScanVerdict } from './port'
  *   FAILED                   → stays QUARANTINED, `scan_failed` with why (an AVAILABLE file stays: it was clean before)
  *   try again                FAILED → PENDING, `scan_pending` again (the verdict's time, scanner and finding cleared)
  *   scanner down             nothing changes: PENDING until a scanner answers (the person's Try again, the sweep)
+ *   ours, scanner down       PENDING_UPLOAD → AVAILABLE, scan PENDING: it is there and can be opened, and the sweep scans it when the scanner is back
  */
 
 export const SCAN_REASONS = Object.freeze({ pending: 'scan_pending', infected: 'virus_found', failed: 'scan_failed' } as const)
@@ -31,6 +32,10 @@ export const heldForScan = () => ({ status: 'QUARANTINED' as const, quarantineRe
 /** The file waits for a scan (PENDING) or for a try again (FAILED) while held: a confirm scans it again. */
 export const waitsForScan = (file: ScannedFile): boolean =>
   file.status === 'QUARANTINED' && ((file.scanStatus === 'PENDING' && file.quarantineReason === SCAN_REASONS.pending) || (file.scanStatus === 'FAILED' && file.quarantineReason === SCAN_REASONS.failed))
+
+/** What our own people sent while the scanner was silent: in use at once, scanned when it is back (service.ts scannerForUpload). */
+export const SCANNED_LATER = { scanStatus: 'PENDING' as const }
+export const scansLater = (file: ScannedFile): boolean => file.status === 'AVAILABLE' && file.scanStatus === 'PENDING'
 
 /** The change a verdict makes to a PENDING file. */
 export function verdictChange(file: ScannedFile, verdict: ScanVerdict, now: Date) {

@@ -125,6 +125,8 @@
     },
     "howManyOf": "How many came of {thing}",
     "before": "{quantity} came before",
+    "about_one": "about {count} hide",
+    "about_other": "about {count} hides",
     "waitsTest": "Nobody can use it before its test is good.",
     "missing": "{quantity} {uom} missing",
     "notGood": "Not good…",
@@ -151,7 +153,8 @@
       "bad": "More of {thing} is not good than came. Change one of the two numbers.",
       "more": "More of {thing} came than was ordered: say why we keep it.",
       "nothing": "Nothing came yet: type how many of at least one thing.",
-      "did": "Say whether {thing} came: write its hides, or “No, none of it”."
+      "did": "Say whether {thing} came: write its hides, or “No, none of it”.",
+      "odd": "Look at the size of the hides of {thing}: change it, or say that it is right."
     },
     "problem": {
       "lost": "No answer. It may be in stock already: look at the list before you press again.",
@@ -189,7 +192,9 @@
     "oneBatch": "This order asks for one dye batch.",
     "did": "Did it come?",
     "NONE": "No, none of it",
-    "NONEhint": "it stays on the order"
+    "NONEhint": "it stays on the order",
+    "odd": "One hide would be {area} {uom}. Is that right?",
+    "oddYes": "Yes, that is right"
   },
   "bad": {
     "title": "Not good: {thing}",
@@ -393,7 +398,9 @@
     "fromNote": "The warehouse wrote this at the door. Look at it, change what is wrong.",
     "fromNoteBy": "{name} wrote this at the door. Look at it, change what is wrong.",
     "paperPhoto": "Their paper, photo {number}",
-    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list."
+    "noteGone": "{name} was faster: this note is taken in or closed already. Close this window and look at the list.",
+    "paperUndrawn": "This photo cannot be shown here.",
+    "paperFile": "Save it as a file"
   },
   "customer": {
     "hint": "It belongs to {customer} and is kept for this order. Change only what is different.",
@@ -851,5 +858,7 @@
       "TAKEN_BACK": "The note about {supplier} was taken back. {name}, {when}."
     },
     "somebody": "Somebody"
-  }
+  },
+  "twoWays": "This could be two numbers. Write {small} or {large}.",
+  "twoWaysOf": "{thing}: this could be two numbers. Write {small} or {large}."
 }

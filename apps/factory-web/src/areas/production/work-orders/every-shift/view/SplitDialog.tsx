@@ -23,7 +23,7 @@ import '../every-shift.css'
 export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrder; model: SplitModel; actions?: SplitActions }) {
   const t = useT(SHIFT_NAMESPACE)
   const tp = useT('production')
-  const scoped = useScopedT(SHIFT_NAMESPACE)
+  const scoped = useScopedT('production')
   const locale = useLocale()
   const { draft, preview } = model
   const over = new Set(overCells(workOrder.cells, draft.moves))
@@ -82,6 +82,7 @@ export function SplitDialog({ workOrder, model, actions }: { workOrder: WorkOrde
             }
           })}
         />
+        {preview && preview.problems.length > 0 && !model.reading && <Banner tone="warning" title={preview.problems.map((problem) => problem.words?.[locale] ?? problem.message).join(' ')} />}
         <div className="fw-es-fields">
           <Field label={t('split.due')} hint={t('split.dueHint')}>
             <DateField value={draft.dueDate} onChange={(value) => actions?.onDraft?.({ dueDate: value })} clearable clearLabel={tp('new.dueClear')} ariaLabel={t('split.due')} />

@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { z } from 'zod'
 import { badEventRefusal, moduleRefusal, type SyncRefusal } from '@nexus/factory-domain/floor-sync/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -57,7 +58,7 @@ export async function applyBasketSignal(caller: CommandCaller, event: QueuedEven
     case 'floor.suggestion': {
       const body = parsedBody(suggestionBody, { ...event.payload, ...envelope })
       if (!body.ok) return refused(body.refusal)
-      if (!body.value.withName) return refused(moduleRefusal({ code: 'ANON_ONLINE', message: 'A message without your name goes only when the network is there.', fix: 'Send it again when the network is back.', final: true }))
+      if (!body.value.withName) return refused(moduleRefusal({ code: 'ANON_ONLINE', ...inWords('A message without your name goes only when the network is there.', 'Un messaggio senza il tuo nome parte solo quando c’è rete.'), fix: 'Send it again when the network is back.', final: true }))
       // owr-a-gh1 (A5): the named online try the office wrote answers the replay (after the refusal above: a message without the name
       // is never looked up, so the queue's ledger never links it to this device).
       const tried = await onlineTryOf<{ readonly suggestion: { readonly id: string } }>(caller, 'production.tellOffice', event.clientEventId)

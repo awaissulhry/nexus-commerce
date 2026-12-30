@@ -44,13 +44,25 @@ describe('the lists of a page’s programs', () => {
   it('the table of all pages stays on the server: only its own part reads it', () => {
     const all = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? all(join(dir, entry.name)) : /\.tsx?$/.test(entry.name) && !/vitest/.test(entry.name) ? [join(dir, entry.name)] : []))
     const readers = all(SRC).filter((file) => /from '[^']*\/page-lists'/.test(readFileSync(file, 'utf8')) || /from '\.\/page-lists'/.test(readFileSync(file, 'utf8')))
-    expect(readers.map((file) => file.slice(SRC.length))).toEqual(['lib/i18n/ProgramLists.tsx'])
-    expect(readFileSync(join(SRC, 'lib/i18n/ProgramLists.tsx'), 'utf8')).not.toContain('use client')
+    expect(readers.map((file) => file.slice(SRC.length))).toEqual(['lib/ahead/files-of.ts', 'lib/i18n/ProgramLists.tsx'])
+    for (const file of ['lib/ahead/files-of.ts', 'lib/ahead/Ahead.tsx', 'lib/i18n/ProgramLists.tsx']) expect(readFileSync(join(SRC, file), 'utf8')).not.toContain('use client')
+    // Who names it draws on the server.
+    expect(all(SRC).filter((file) => /from '[^']*\/files-of'/.test(readFileSync(file, 'utf8')) && !file.endsWith('.test.ts')).map((file) => file.slice(SRC.length))).toEqual(['app/(floor)/floor/page.tsx', 'lib/ahead/Ahead.tsx'])
   })
 
   it('a phone of the floor holds every list that a program of its pages reads, for the time without a network', () => {
     const held = new Set<string>([...FLOOR_NAMESPACES, ...FLOOR_SHARED_LISTS])
     const missing = Object.entries(known.pages).filter(([route]) => route === '/floor' || route.startsWith('/floor/')).flatMap(([route, places]) => places.map((place) => known.lists[place]!).filter((list) => !held.has(list)).map((list) => `${route}: ${list}`))
     expect(missing).toEqual([])
+  })
+})
+
+describe('a part that its page brings with next/dynamic', () => {
+  it('is drawn with the page: its lists are named with the page too', () => {
+    const { pages, lists } = known
+    const order = pages['/p/[party]/orders/[id]']!.map((place) => lists[place])
+    // Read by the customer's order page itself, which the route brings that way.
+    expect(order).toContain('undo')
+    expect(order.length).toBeGreaterThan(5)
   })
 })

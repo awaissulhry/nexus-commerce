@@ -181,9 +181,10 @@ export interface MissingRole {
 export function missingRoles(
   places: readonly { readonly companyId: string; readonly siteIds: readonly string[] }[],
   appointments: readonly { readonly companyId: string; readonly siteId: string | null; readonly role: SafetyRole; readonly fromDate: BusinessDate; readonly untilDate: BusinessDate | null }[],
-  today: BusinessDate,
+  /** The day it is at a place: of its plant, else of its company. */
+  todayAt: (place: { readonly companyId: string; readonly siteId: string | null }) => BusinessDate,
 ): MissingRole[] {
-  const live = appointments.filter((appointment) => inForce(appointment, today))
+  const live = appointments.filter((appointment) => inForce(appointment, todayAt(appointment)))
   const missing: MissingRole[] = []
   for (const place of places) {
     const ofCompany = live.filter((appointment) => appointment.companyId === place.companyId)

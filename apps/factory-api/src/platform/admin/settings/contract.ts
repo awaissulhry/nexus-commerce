@@ -30,7 +30,17 @@ export const settingsFacts = output({
   floorLanguages: z.array(z.string()).nullable(),
   /** The last print that came out, and how many of the last seven days did not. */
   prints: output({ lastAt: instant().nullable(), failed: count() }).nullable(),
+  /**
+   * "Customers and suppliers may send files": the Owner's yes and since when, whether the virus scanner works now, is silent, or has an old list of viruses
+   * (only while it works these doors are open, whatever the Owner said), `room`: the disk is not nearly full (the same), `may`: this person is the Owner. `record`: the settings whose history it stands in. Null also where no door is guarded (a practice machine).
+   */
+  outsideFiles: output({ allowed: z.boolean(), since: instant().nullable(), scanner: z.enum(['WORKS', 'SILENT', 'OLD']), room: z.boolean(), may: z.boolean(), record: id() }).nullable(),
 })
 export type SettingsFacts = z.infer<typeof settingsFacts>
 
 export const settingsFactsContract = defineContract({ response: { 200: settingsFacts } })
+
+export const outsideFilesContract = defineContract({
+  body: z.strictObject({ allowed: z.boolean() }),
+  response: { 200: output({ outsideFiles: settingsFacts.shape.outsideFiles }) },
+})

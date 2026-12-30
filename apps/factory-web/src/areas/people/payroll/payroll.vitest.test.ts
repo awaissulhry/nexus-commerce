@@ -81,6 +81,7 @@ import {
   type PayrollCan,
 } from './model'
 import { designScreen as recordScreen } from './record/fixtures'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * People › Payroll export (SCR-159; B-W2b-63 on the API of B-W2b-54): the rights, the address, the months, what holds each step,
@@ -348,7 +349,7 @@ describe('payroll: the preview, by employee code', () => {
     const rows = previewRows(VALUES_CORRECTION, true)
     expect(rows.map((row) => [row.employeeCode, row.changed])).toEqual([['D-0001', 1], ['D-0002', 2]])
     expect(changeSides(rows[1]!.changes['ABSENCE|FERIE']!, 'en')).toEqual({ from: null, to: '16.00' })
-    expect(changeSides(rows[1]!.changes['EARNING|MAKE_UP']!, 'en')).toEqual({ from: '€ 10.00', to: '€ 12.50' })
+    expect(changeSides(rows[1]!.changes['EARNING|MAKE_UP']!, 'en')).toEqual({ from: sums('€ 10.00'), to: sums('€ 12.50') })
   })
 
   it('a person a correction took off the file keeps a row, so the loss shows', () => {
@@ -360,7 +361,7 @@ describe('payroll: the preview, by employee code', () => {
 
   it('a value says the amount where the grain gave it, else the quantity, else nothing', () => {
     expect(valueText({ quantity: '168.50', currency: null }, 'it')).toBe('168,50')
-    expect(valueText({ quantity: null, amount: 41250, currency: 'EUR' }, 'en')).toBe('€ 412.50')
+    expect(valueText({ quantity: null, amount: 41250, currency: 'EUR' }, 'en')).toBe(sums('€ 412.50'))
     expect(valueText({ quantity: null, currency: 'EUR' }, 'en')).toBeNull()
     expect(valueText(undefined, 'en')).toBeNull()
     expect(quantityText('6.5', 'en')).toBe('6.50')

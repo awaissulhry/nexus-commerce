@@ -5,6 +5,7 @@ import { FlaskConical, Save } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Select, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../lib/records/record-links'
@@ -78,7 +79,28 @@ function Dialog({ state, rules, offline, busy, prefix, onSave, onTest, onRetryCh
   const choices = state.choices?.status === 'ready' ? state.choices.data : null
   const rule = state.mode === 'edit' ? state.rule : null
   const places = useMemo(() => placeOptions(choices, rule ? { value: placeValue(rule.place), label: rule.place.label } : null), [choices, rule])
-  const [draft, setDraft] = useState<RuleDraft | null>(() => state.draft ?? (rule ? draftOf(rule) : state.kinds[0] ? newDraft(state.kinds[0], rules, places, choices?.roles) : null))
+  /** A new rule starts from this, once. */
+  const [fresh] = useState<RuleDraft | null>(() => (rule ? null : state.kinds[0] ? newDraft(state.kinds[0], rules, places, choices?.roles) : null))
+  const read = useMemo(() => (rule ? draftOf(rule) : fresh), [rule, fresh])
+  // Somebody else's change of the rule (or a refused save, read again) never throws away what is typed here.
+  const form = useTypedForm<RuleDraft>({
+    read,
+    seed: state.draft,
+    of: rule?.id ?? 'new',
+    named: (field, says) => {
+      if (field === 'ruleKind') return [t('dialog.kind'), t(`kind.${says.ruleKind}`)]
+      if (field === 'numbers') return [t(`kind.${says.ruleKind}`), Object.values(says.numbers)]
+      if (field === 'workingDays') return [t('unitWord.workingDays_other'), says.workingDays]
+      if (field === 'severity') return [t('dialog.severity'), t(`severity.${says.severity}`)]
+      if (field === 'place') return [t('field.place'), rule?.place.label]
+      if (field === 'recipientRoleId') return [t('field.recipient'), rule?.recipient?.name]
+      if (field === 'cooldownMinutes') return [t('field.cooldown'), says.cooldownMinutes]
+      return field === 'enabled' ? [t('dialog.onLabel'), says.enabled] : [t('field.channels'), says.email]
+    },
+    onSave: (typed) => onSave?.(typed),
+  })
+  const { draft } = form
+  const setDraft = (next: RuleDraft) => form.setDraft(next)
   // A new rule: the place offered first and the kind's role come with the choices.
   const placed = useRef(false)
   useEffect(() => {
@@ -104,7 +126,7 @@ function Dialog({ state, rules, offline, busy, prefix, onSave, onTest, onRetryCh
     (state.mode === 'edit' && count === 0 ? t('held.noChange') : null)
   const save = () => {
     if (saveHeld || !draft || !onSave) return
-    void onSave(draft)
+    form.save()
   }
   const saveRef = useRef(save)
   saveRef.current = save

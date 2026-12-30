@@ -7,11 +7,12 @@ import { Banner, Card, EmptyState, Field, KeyValue } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import type { ListKey } from '../../../../../list-frame/model'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { percent, unitPrice } from '../../../quotes/model'
 import type { PriceEntry, PriceListDetail } from '../../api'
-import { costMoney, entriesMatching, manageHeldKey, nextVersionHeld, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
+import { costMoney, entriesMatching, manageHeldKey, nextVersionHeld, parseListPrice, priceColumnIds, pricesHeld, sortedEntries, versionToShow } from '../../model'
 import '../../depth/depth.css'
 import { KindTag, PartState, useDay, useDepthWords, useValidity, useWords, VersionPill } from '../../parts'
 import type { CellState, PriceListRecordActions, PriceListRecordModel } from '../record-model'
@@ -38,8 +39,9 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
   const picked = shown.filter((entry) => model.selectedPrices.includes(entry.id))
   const [query, setQuery] = useState(model.q)
   useEffect(() => setQuery(model.q), [model.q])
-  const live = useRef({ actions, cells: model.cells, editable, currency: list.currency, locale })
-  live.current = { actions, cells: model.cells, editable, currency: list.currency, locale }
+  const halves = useHalves()
+  const live = useRef({ actions, cells: model.cells, editable, currency: list.currency, locale, halves })
+  live.current = { actions, cells: model.cells, editable, currency: list.currency, locale, halves }
   const ownKeys: ListKey[] = []
   const versionHref = (id: string) => `${model.prefix}/sales/price-lists/${encodeURIComponent(list.id)}?tab=prices&version=${encodeURIComponent(id)}`
 
@@ -61,25 +63,17 @@ export function PricesTab({ list, model, actions }: { list: PriceListDetail; mod
       if (!canEdit) return <span className="fw-plist-num">{unitPrice(data.unitPrice, currency, here)}</span>
       return (
         <span className="fw-plist-price">
-          <Input
-            key={`p-${data.id}-${data.unitPrice ?? ''}`}
+          <TypedInput
+            of={`${data.id}:price`}
+            inGrid
+            kept={live.current.halves}
             size="sm"
             fieldClassName="fw-plist-price-input"
             inputMode="decimal"
-            aria-label={t('prices.priceOf', { style: data.style.code, colour: data.colourway?.code ?? t('prices.everyColour') })}
-            defaultValue={data.unitPrice ?? ''}
-            onKeyDown={(event) => {
-              event.stopPropagation()
-              if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-              if (event.key === 'Escape') {
-                ;(event.target as HTMLInputElement).value = data.unitPrice ?? ''
-                ;(event.target as HTMLInputElement).blur()
-              }
-            }}
-            onBlur={(event) => {
-              const next = event.target.value.trim()
-              if (next !== (data.unitPrice ?? '')) live.current.actions?.onPrice?.(data, next)
-            }}
+            what={t('prices.priceOf', { style: data.style.code, colour: data.colourway?.code ?? t('prices.everyColour') })}
+            says={data.unitPrice ?? ''}
+            plain={(text) => parseListPrice(text) ?? text.trim()}
+            onWrite={async (text) => (await live.current.actions?.onPrice?.(data, text.trim())) ?? true}
           />
           {mark && (
             <span className={`fw-plist-mark ${mark}`} role="status">

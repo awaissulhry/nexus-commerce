@@ -216,7 +216,7 @@ describe('saving the branding (documents.branding.manage, a fresh step-up)', () 
     expect(same.body).toMatchObject({ changed: [], branding: { version: 1 } })
     const noVersion = await put(owner, `/branding/${companyA}`, { ...EMPTY, portalLabel: 'Altro' })
     expect(noVersion.status).toBe(409)
-    expect(noVersion.body.error.issues).toEqual([{ path: 'body/version', message: 'The current version is 1.' }])
+    expect(noVersion.body.error.issues).toMatchObject([{ path: 'body/version', message: 'The current version is 1.' }])
     const stale = await put(owner, `/branding/${companyA}`, { ...EMPTY, portalLabel: 'Altro', version: 3 })
     expect(stale.status).toBe(409)
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'company_branding.changed' AND subject = $1`, [companyA])).toEqual([{ n: 1 }])
@@ -232,8 +232,8 @@ describe('logos: PNG or JPEG of the company, only through the branding routes', 
     expect(generic.status).toBe(409)
     const svg = await owner.post(`/branding/${companyA}/logo`, { originalName: 'logo.svg', contentType: 'image/svg+xml', sizeBytes: 10, sha256: sha(Buffer.from('x')) })
     expect(svg.status).toBe(400)
-    expect(svg.body.error.issues).toEqual([{ path: 'body/contentType', message: 'A logo is a PNG or JPEG picture.' }])
-    expect((await owner.post(`/branding/${companyA}/logo`, { originalName: 'big.png', contentType: 'image/png', sizeBytes: 1024 * 1024 + 1, sha256: sha(LIGHT) })).body.error.issues).toEqual([{ path: 'body/sizeBytes', message: 'A logo holds 1 byte to 1 MiB.' }])
+    expect(svg.body.error.issues).toMatchObject([{ path: 'body/contentType', message: 'A logo is a PNG or JPEG picture.' }])
+    expect((await owner.post(`/branding/${companyA}/logo`, { originalName: 'big.png', contentType: 'image/png', sizeBytes: 1024 * 1024 + 1, sha256: sha(LIGHT) })).body.error.issues).toMatchObject([{ path: 'body/sizeBytes', message: 'A logo holds 1 byte to 1 MiB.' }])
     expect((await sales.post(`/branding/${companyA}/logo`, { originalName: 'logo.png', contentType: 'image/png', sizeBytes: LIGHT.length, sha256: sha(LIGHT) })).status).toBe(403)
     const fake = await upload(owner, companyA, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'), 'image/png', 'not-a-png.png')
     expect(fake.status).toBe(400)
@@ -388,6 +388,25 @@ describe('B-W2b-164: the portal sign-in page reads whose portal it is before any
     expect(only.json().head).toMatchObject({ tenant: 'brand-b', company: { id: tenantB.companies[0]!.id, code: 'C1' } })
   })
 
+
+  it('with neither (the bare address on a new device): the only company of a server that has one; with more nobody is named', async () => {
+    // Two tenants, more companies: it must be said which.
+    const none = await head('')
+    expect(none.statusCode, none.body).toBe(400)
+    expect(none.body).not.toContain('Esempio Moto')
+    const all = await h.db.admin.query<{ id: string; status: string; tenant: string }>('SELECT c.id, c.status::text AS status, t.id AS tenant FROM "Company" c JOIN "Tenant" t ON t.id = c."tenantId"')
+    const mine = all.rows.find((row) => row.id === companyA)!
+    try {
+      await h.db.admin.query(`UPDATE "Tenant" SET status = 'SUSPENDED' WHERE id <> $1`, [mine.tenant])
+      await h.db.admin.query(`UPDATE "Company" SET status = 'ARCHIVED' WHERE "tenantId" = $1 AND id <> $2`, [mine.tenant, companyA])
+      const only = await head('')
+      expect(only.statusCode, only.body).toBe(200)
+      expect(only.json().head).toEqual((await head('tenant=brand-a&company=C1')).json().head)
+    } finally {
+      await h.db.admin.query(`UPDATE "Tenant" SET status = 'ACTIVE' WHERE id <> $1`, [mine.tenant])
+      for (const row of all.rows) await h.db.admin.query('UPDATE "Company" SET status = $2::"MasterStatus" WHERE id = $1', [row.id, row.status])
+    }
+  })
   it('glitch hunt V13-P40#3: a real conversation address is whom to ask; a no-reply one in any spelling is none', async () => {
     const setAddress = (address: string) => admin(`UPDATE "EmailIdentity" SET "fromAddress" = $1 WHERE "companyId" = $2 AND kind = 'CONVERSATION' AND "isDefault"`, [address, companyA])
     try {

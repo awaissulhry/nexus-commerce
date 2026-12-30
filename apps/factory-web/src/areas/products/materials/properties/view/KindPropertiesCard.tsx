@@ -1,10 +1,10 @@
 'use client'
 
-import { useState } from 'react'
 import { Banner, Card, Field } from '@nexus/ui/components'
 import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
 import { PROPERTY_SUGGESTIONS, PROTECTOR_LEVELS, shapeOf } from '@nexus/factory-domain/product/materials-depth/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { ReadField } from '../../../library/parts'
 import { useDepthWords } from '../../approval/words'
 import {
@@ -60,7 +60,7 @@ export function KindPropertiesCard({ kind, model, actions, archived }: { kind: s
   if (!shape && depth.fibres.length === 0) return null
   return (
     <div className="fw-lib-pair">
-      {shape && <TypedCard key={`${depth.material.id}-${depth.material.version}`} shape={shape} depth={depth} model={model} actions={actions} archived={archived} />}
+      {shape && <TypedCard key={depth.material.id} shape={shape} depth={depth} model={model} actions={actions} archived={archived} />}
       {depth.fibres.length > 0 && <FibresCard depth={depth} />}
     </div>
   )
@@ -71,7 +71,15 @@ function TypedCard({ shape, depth, model, actions, archived }: { shape: Property
   const words = useDepthWords()
   const locale = useLocale()
   const base = propertiesDraft(depth, locale)
-  const [draft, setDraft] = useState<Record<string, string>>(model.propertiesDraft ?? base)
+  const form = useTypedForm<Record<string, string>>({
+    read: base,
+    seed: model.propertiesDraft,
+    of: depth.material.id,
+    named: (key, says) => [t(`properties.field.${key}`), key === 'nickelFree' && says[key] ? says[key] === 'yes' : says[key]],
+    onSave: (typed) => actions?.onSaveProperties?.(propertiesBodyOf(shape, typed)),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? base
   const editable = model.can.manage && !archived
   const invalid = propertiesInvalid(shape, draft)
   const changed = propertiesChanged(shape, base, draft)
@@ -151,10 +159,10 @@ function TypedCard({ shape, depth, model, actions, archived }: { shape: Property
           })}
         </div>
         <div className="fw-lib-actions">
-          <Button size="sm" variant="quiet" heldReason={changed === 0 ? t('properties.held.unchanged') : null} onClick={() => setDraft(base)}>
+          <Button size="sm" variant="quiet" heldReason={changed === 0 ? t('properties.held.unchanged') : null} onClick={form.discard}>
             {t('discard')}
           </Button>
-          <Button size="sm" variant="primary" heldReason={held} onClick={() => void actions?.onSaveProperties?.(propertiesBodyOf(shape, draft))}>
+          <Button size="sm" variant="primary" heldReason={held} onClick={form.save}>
             {t('properties.save')}
           </Button>
         </div>

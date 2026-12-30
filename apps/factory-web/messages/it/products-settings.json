@@ -398,7 +398,7 @@
       "internal": "Qualcosa è andato storto sul server. Riprova."
     },
     "write": {
-      "moved": "Qualcuno lo ha cambiato nel frattempo: rileggi, poi rifai la modifica.",
+      "moved": "Qualcuno lo ha cambiato nel frattempo, quindi nulla è stato salvato. Riguarda la pagina, poi riprova.",
       "codeTaken": "Questo codice è già di un altro tipo.",
       "kindInUse": "Prodotti o tipi figli usano questo tipo: il tipo di capo resta.",
       "state": "Non è possibile nel suo stato attuale: rileggi.",

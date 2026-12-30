@@ -15,6 +15,7 @@ import { markKey, type Mark, type ReadOf } from '../model'
 import { deleteCauseHeld, PROCESSES, typedGradeCode, type NewCauseDraft, type NewGradeDraft, type VocabularyField } from '../vocabulary'
 import { typedCode } from '../model'
 import { Kbd } from '../../../../lib/keys/keys'
+import { notTaken } from '../../../../lib/typed-cell/not-taken'
 
 /**
  * B-W2b-118: the W2b tabs of Defects & dispositions (design quality.defects df-causes, df-grades) on B-W2b-90's routes
@@ -335,7 +336,7 @@ export function GradesTab({ read, marks, selected, busy, updates, notes, prefix,
         cellRenderer: ({ data }: ICellRendererParams<Grade>) =>
           data ? (
             <span className="fw-df-cell-row">
-              {can ? <ShareField row={data} label={t('grades.shareOf', { code: data.code })} onSave={(text) => latest.current.onCell?.(data, 'usableShare', text)} /> : <span>{data.usableShare}</span>}
+              {can ? <ShareField key={`${data.usableShare}${notTaken(latest.current.marks[markKey(data.id, 'usableShare')])}`} row={data} label={t('grades.shareOf', { code: data.code })} onSave={(text) => latest.current.onCell?.(data, 'usableShare', text)} /> : <span>{data.usableShare}</span>}
               <span className="fw-df-sub">%</span>
               <VocabMark mark={latest.current.marks[markKey(data.id, 'usableShare')]} />
             </span>

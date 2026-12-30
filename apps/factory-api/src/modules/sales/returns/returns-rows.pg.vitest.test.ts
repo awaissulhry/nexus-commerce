@@ -471,7 +471,7 @@ describe('two garments of one size, each with its own fault', { timeout: SLOW_TE
     const row = (quantity: number, reasonNote: string) => ({ ...red, quantity, reasonCode: 'DEFECT', reasonNote })
     const tooMany = await send(browsers.buyer, 'POST', '/portal/returns', { lines: [row(2, 'The zip is stuck.'), row(2, 'A seam is open.')] })
     expect(tooMany.status, JSON.stringify(tooMany.body)).toBe(409)
-    expect(tooMany.body.error.issues).toEqual([{ path: 'body/lines/1/quantity', message: expect.stringMatching(/^At most 1 can come back: \d+ sold, .*2 on other rows of this return\.$/) }])
+    expect(tooMany.body.error.issues).toMatchObject([{ path: 'body/lines/1/quantity', message: expect.stringMatching(/^At most 1 can come back: \d+ sold, .*2 on other rows of this return\.$/) }])
 
     const sent = await send(browsers.buyer, 'POST', '/portal/returns', { lines: [row(1, 'The zip is stuck.'), row(1, 'A seam is open under the arm.')] })
     expect(sent.status, JSON.stringify(sent.body)).toBe(201)

@@ -171,7 +171,9 @@ describe('counts: a typed count', () => {
     expect(readCount(' 12.25 ')).toEqual({ value: '12.25', problem: null })
     expect(readCount('0')).toEqual({ value: '0', problem: null })
     expect(readCount('')).toEqual({ value: null, problem: null })
-    expect(readCount('1.234,5').problem).toBe('line.problem.number')
+    expect(readCount('1.234,5')).toEqual({ value: '1234.5', problem: null })
+    // A thousand and more, or one and a bit: never guessed.
+    expect([readCount('1,250').problem, readCount('1.250').problem, readCount('1.2500').value]).toEqual(['line.problem.twoWays', 'line.problem.twoWays', '1.2500'])
     expect(readCount('-3').problem).toBe('line.problem.number')
     expect(readCount('1,23456').problem).toBe('line.problem.decimals')
     expect(readCount('60', '57.1000').problem).toBe('line.problem.hideArea')

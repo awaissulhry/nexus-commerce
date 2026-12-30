@@ -45,9 +45,9 @@ export interface MigrationLockOptions {
   readonly checkEveryMs?: number
   /** A holder idle this long is stuck: the wait ends with an error that names it (default 180 s). */
   readonly staleAfterMs?: number
-  /** The longest wait in all (default 15 min). */
+  /** The longest wait in all (default 20 min: longer than the longest hold). */
   readonly waitMaxMs?: number
-  /** The longest hold: the lock is given back and the build fails (default 5 min). */
+  /** The longest hold: the lock is given back and the build fails (default 15 min: every folder one by one takes four to five on a slow machine). */
   readonly holdMaxMs?: number
 }
 
@@ -137,8 +137,8 @@ export async function withMigrationLock<T>(options: MigrationLockOptions, work: 
   const heartbeatMs = options.heartbeatMs ?? Math.min(5_000, Math.floor(idleBoundMs / 4))
   const checkEveryMs = options.checkEveryMs ?? 5_000
   const staleAfterMs = options.staleAfterMs ?? 180_000
-  const waitMaxMs = options.waitMaxMs ?? 900_000
-  const holdMaxMs = options.holdMaxMs ?? 300_000
+  const waitMaxMs = options.waitMaxMs ?? 1_200_000
+  const holdMaxMs = options.holdMaxMs ?? 900_000
   if (!(heartbeatMs > 0 && heartbeatMs < idleBoundMs)) throw new Error('withMigrationLock: heartbeatMs must be above 0 and below idleBoundMs.')
 
   const controller = new AbortController()

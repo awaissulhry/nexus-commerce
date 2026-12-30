@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, NotFoundError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { pickList } from '@nexus/factory-domain/inventory/issue/pick-list'
@@ -59,8 +59,8 @@ export class PickRefusedError extends ConflictError {
   override name = 'PickRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: Refusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

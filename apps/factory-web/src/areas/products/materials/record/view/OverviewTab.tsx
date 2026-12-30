@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
 import { Card, Field, KeyValue } from '@nexus/ui/components'
 import { Input, Select } from '@nexus/ui/primitives'
 import { ITEM_SOURCINGS, ITEM_TRACKINGS } from '@nexus/factory-domain/product/materials/rules'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { editText, moneyText } from '../../../styles/model'
 import { ReadField, SaveBar } from '../../../library/parts'
 import { refusedField } from '../../../library/model'
@@ -69,7 +69,19 @@ export function OverviewTab({ material, model, actions }: { material: MaterialVi
   const t = useT('library')
   const locale = useLocale()
   const base = identityOf(material, locale)
-  const [draft, setDraft] = useState<Identity>(base)
+  // Read again (a colour added beside it, somebody else's change): what is typed here and not saved stays.
+  const form = useTypedForm<Identity>({
+    read: base,
+    of: material.id,
+    same: (field, one, other) => (field === 'purchaseFactor' || field === 'consumptionFactor' ? plain(one[field]) === plain(other[field]) : one[field].trim() === other[field].trim()),
+    named: (field, says) => [
+      field === 'purchaseFactor' ? t('material.purchaseUom') : field === 'consumptionFactor' ? t('material.consumptionUom') : t(`material.${field}`),
+      field === 'sourcing' ? t(`sourcing.${says.sourcing}`) : field === 'tracking' ? t(`tracking.${says.tracking}`) : field === 'baseUom' || field === 'purchaseUom' || field === 'consumptionUom' ? t(`uom.${says[field]}`) : says[field],
+    ],
+    onSave: (typed) => actions?.onSave?.(patchOf(base, typed)),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? base
   const patch = patchOf(base, draft)
   const count = Object.keys(patch).length
   const editable = model.can.materialsManage && material.status === 'ACTIVE'
@@ -159,7 +171,7 @@ export function OverviewTab({ material, model, actions }: { material: MaterialVi
               )}
             </div>
             <ConverterLine converter={converter} base={draft.baseUom} locale={locale} />
-            {count > 0 && <SaveBar count={count} onDiscard={() => setDraft(base)} onSave={() => void actions?.onSave?.(patch)} held={held} busy={model.busy} saveLabel={t('material.save')} />}
+            {count > 0 && <SaveBar count={count} onDiscard={form.discard} onSave={form.save} held={held} busy={model.busy} saveLabel={t('material.save')} />}
           </div>
         ) : (
           <div className="fw-lib-stack">

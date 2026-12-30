@@ -32,9 +32,9 @@ import { ANSWERED, problemFacts } from './read'
 export class ProblemRefusedError extends ConflictError {
   override name = 'ProblemRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(code: string, message: string) {
-    super(message)
-    this.issues = [{ path: `refusal/${code}`, message }]
+  constructor(code: string, message: string, it?: string) {
+    super(message, it)
+    this.issues = [{ path: `refusal/${code}`, message, ...(it ? { words: { en: message, it } } : {}) }]
   }
 }
 const refuse = (code: string, message: string): never => {

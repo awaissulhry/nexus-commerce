@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { PACK_MARK } from './pack-mark'
 import { sayLater } from './say-later'
 import type { WordList } from './word-lists'
 
@@ -130,6 +131,23 @@ function ask(name: string, given?: Promise<Answer>): Held {
     held.asked.catch(() => undefined) // who waits for it hears it
   }
   return held
+}
+
+/** Asks for the lists of a pack in one question (app/words/packs.ts), when none of them was asked for yet. One that the pack has not got is asked for alone. */
+export function askPack(language: string, pack: string, lists: readonly string[]): void {
+  if (lists.some((list) => heldOf(`${language}/${list}`).state !== 'new')) return
+  const all = fetch(`/words/${mine}/${language}/${PACK_MARK}${pack}.json`, typeof AbortSignal.timeout === 'function' ? { signal: AbortSignal.timeout(PATIENCE_MS) } : undefined).then(async (answer) => {
+    if (!answer.ok) throw new Error(`words: the pack ${pack} answered ${answer.status}`)
+    return (await answer.json()) as { readonly version: string; readonly lists: Readonly<Record<string, Words>> }
+  })
+  for (const list of lists) {
+    const given = all.then(({ version, lists: come }) => {
+      if (!come[list]) throw new Error(`words: ${list} is not in the pack ${pack}`)
+      return { version, words: come[list] }
+    })
+    given.catch(() => undefined) // asked again by itself
+    ask(`${language}/${list}`, given)
+  }
 }
 
 /** So often a list of another version is asked for again: servers change in minutes, not in hours. */

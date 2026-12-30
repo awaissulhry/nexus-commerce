@@ -67,7 +67,7 @@ export async function recordTracking(tools: CommandTools, shipmentId: string, in
   // One recorder per shipment at a time (the webhooks' and the poll's commands).
   await tx.$queryRaw`SELECT 1 FROM "Shipment" WHERE "id" = ${shipmentId}::uuid FOR UPDATE`
   const shipment = await readShipment(tx, shipmentId)
-  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  if (!shipment) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   const facts = withoutBoxReceipts(await readTracking(tx, shipmentId)).map(factOf) // a box a person received is not the carrier's news
   let recorded = 0
   let lastStatus: TrackingStatus | null = null

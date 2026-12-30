@@ -27,6 +27,7 @@ import type {
 import { COMPLAINT_CATEGORIES, COMPLAINT_SEVERITIES, COMPLAINT_VIEWS } from './api'
 import { pageDayOf } from '../../../lib/i18n/clock'
 import { sized, sizedCsv } from '../../../lib/size'
+import { rebased } from '../../../lib/typed-cell/form'
 import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 
 /**
@@ -319,6 +320,15 @@ export function triageDraftOf(complaint: Pick<Complaint, 'category' | 'severity'
     risk: 'ASSESSING',
     note: '',
   }
+}
+
+/**
+ * The form when the complaint was read. `kept`: a save was not taken because somebody was faster; what one typed stays, what the other one set is never sent back
+ * as it was, and it is said.
+ */
+export function triageAfter(complaint: Parameters<typeof triageDraftOf>[0], me: string, kept: { readonly over: Parameters<typeof triageDraftOf>[0]; readonly draft: TriageDraft } | null): { draft: TriageDraft; problem: string | null } {
+  const fresh = triageDraftOf(complaint, me, null)
+  return kept ? { draft: rebased(triageDraftOf(kept.over, me, null), kept.draft, fresh), problem: 'refusal.conflict' } : { draft: fresh, problem: null }
 }
 
 export type TriageField = 'category' | 'severity' | 'ownerId' | 'answerDueOn' | 'styleId' | 'note'

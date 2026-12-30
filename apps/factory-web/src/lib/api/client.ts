@@ -1,6 +1,8 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
 import { rememberAct } from './recent-acts'
+import { readAgain } from './read-again'
+import { noteMade, type SamePress } from './same-press'
 import { tellFileRefused } from '../file-refused/refused'
 import { rememberRead } from '../store-address/fresh' // PR-14 (OFF-08 fix 1): a picture's expired address is asked again
 
@@ -56,6 +58,10 @@ export interface ApiClientOptions {
    * (lib/api/browser.ts): a server's module is shared by every person, so a server client never remembers anything.
    */
   rememberAddresses?: boolean
+  /** A write whose answer was lost goes under the same id when it is pressed again (same-press.ts). The browser's client only. */
+  samePress?: SamePress
+  /** A question whose answer was lost is asked again by itself (read-again.ts). The browser's client only. */
+  readAgain?: boolean
 }
 
 export interface RequestOptions<T> {
@@ -97,7 +103,7 @@ const UNSAFE: ReadonlySet<HttpMethod> = new Set(['POST', 'PUT', 'PATCH', 'DELETE
 
 /** A fresh key for one idempotent write. */
 export function newIdempotencyKey(): string {
-  return globalThis.crypto.randomUUID()
+  return noteMade(globalThis.crypto.randomUUID())
 }
 
 /** The URL of an API route under the client's base. Paths are the API's own (`/auth/office/me`). */
@@ -131,29 +137,33 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
   const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis)
 
   async function request<T>(method: HttpMethod, path: string, request: RequestOptions<T> = {}): Promise<T> {
-    let response: Response
-    try {
-      response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
+    const said = request.body === undefined ? undefined : JSON.stringify(request.body)
+    const whole = [options.company, options.linkToken, method, apiUrl('', path, request.query), said].join('|')
+    const press = UNSAFE.has(method) ? options.samePress?.of({ method, path, whole, given: request.idempotencyKey || undefined, asks: request.reread }) : undefined
+    const ask = async () => {
+      const response = await doFetch(apiUrl(options.baseUrl, path, request.query), {
         method,
-        headers: requestHeaders(options, method, request),
-        body: request.body === undefined ? undefined : JSON.stringify(request.body),
+        headers: requestHeaders(options, method, press ? { ...request, idempotencyKey: press.key } : request),
+        body: said,
         credentials: 'same-origin',
         cache: 'no-store',
         signal: request.signal,
         ...(request.keepalive ? { keepalive: true } : {}),
       })
-    } catch (cause) {
-      if ((cause as { name?: string } | null)?.name === 'AbortError') throw cause
-      throw networkError(cause)
+      // The connection may die inside the answer: as lost as one that never came, and the request may have been recorded.
+      return { response, status: response.status, text: await response.text() }
     }
-    let text: string
+    let answer: Awaited<ReturnType<typeof ask>>
     try {
-      text = await response.text()
+      answer = await (options.readAgain && (method === 'GET' || request.reread) ? readAgain(ask, request.signal) : ask())
     } catch (cause) {
-      // The connection died inside the answer: as lost as one that never came, and the request may have been recorded.
+      press?.lost()
       if ((cause as { name?: string } | null)?.name === 'AbortError') throw cause
       throw networkError(cause)
     }
+    const { response, text } = answer
+    if (response.status >= 500) press?.lost()
+    else press?.answered(response.status)
     let body: unknown = undefined
     if (text !== '') {
       try {

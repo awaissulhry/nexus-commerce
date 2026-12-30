@@ -4,12 +4,14 @@ import { useMemo, useRef } from 'react'
 import { CheckCheck, PanelRight, Plus } from 'lucide-react'
 import { EmptyState } from '@nexus/ui/components'
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, Select, Tag } from '@nexus/ui/primitives'
+import { Button, Select, Tag } from '@nexus/ui/primitives'
 import { ACTION_KINDS, CAPA_LIMITS } from '@nexus/factory-domain/quality/capa/rules'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
 import type { ListKey } from '../../../../../list-frame/model'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
+import { notTaken } from '../../../../../lib/typed-cell/field'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import type { CapaAction, CapaRecord } from '../../api'
 import { actionEditHeld, addActionHeld, doneHeld, dueSay, emptyActionDraft } from '../../model'
 import { CellMark, personWords, useCapaWords } from '../../parts'
@@ -27,6 +29,7 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
   const { t, say } = useCapaWords()
   const locale = useLocale()
   const act = useRef(actions)
+  const halves = useHalves()
   act.current = actions
   const capa = record.capa
   const offline = model.live === 'offline'
@@ -44,14 +47,17 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
           <span className="fw-q-name">{t('actions.seq', { seq: data.seq })}</span>
           {editable ? (
             <span className="fw-capa-row">
-              <Input
+              <TypedInput
+                of={`${data.id}:description`}
+                inGrid
+                kept={halves}
                 size="xs"
                 fieldClassName="fw-capa-grow"
-                aria-label={t('actions.cellDescription', { seq: data.seq })}
-                defaultValue={data.description}
-                key={`${data.id}:${data.version}`}
+                what={t('actions.cellDescription', { seq: data.seq })}
+                says={data.description}
                 maxLength={CAPA_LIMITS.description}
-                onBlur={(event) => act.current?.onActionCell?.(data.id, 'description', event.target.value)}
+                failed={notTaken(model.cells[`${data.id}:description`])}
+                onWrite={(text) => act.current?.onActionCell?.(data.id, 'description', text)}
               />
               <CellMark cell={model.cells[`${data.id}:description`]} />
             </span>
@@ -103,14 +109,18 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
         <span className="fw-capa-cell">
           {editable ? (
             <span className="fw-capa-row">
-              <Input
+              <TypedInput
+                of={`${data.id}:dueOn`}
+                inGrid
+                kept={halves}
                 size="xs"
                 type="date"
-                aria-label={t('actions.cellDue', { seq: data.seq })}
-                defaultValue={data.dueOn}
+                what={t('actions.cellDue', { seq: data.seq })}
+                says={data.dueOn}
+                named={(text) => formatDate(text, { locale })}
                 min={model.today}
-                key={`${data.id}:${data.version}`}
-                onBlur={(event) => act.current?.onActionCell?.(data.id, 'dueOn', event.target.value)}
+                failed={notTaken(model.cells[`${data.id}:dueOn`])}
+                onWrite={(text) => act.current?.onActionCell?.(data.id, 'dueOn', text)}
               />
               <CellMark cell={model.cells[`${data.id}:dueOn`]} />
             </span>
@@ -189,7 +199,7 @@ export function ActionsTab({ model, record, actions }: { model: CapaRecordModel;
       }),
     ]
     // nameOf / ownerOptions read the people and the record's names, both in the dependencies.
-  }, [t, say, locale, capa, record.people, people, model.can, model.cells, model.me, model.today, offline])
+  }, [t, say, locale, capa, record.people, people, model.can, model.cells, model.me, model.today, offline, halves])
 
   const addButton = (
     <Button size="sm" variant="primary" heldReason={addHeld} aria-keyshortcuts="a" onClick={() => actions?.onDialog?.({ kind: 'addAction', draft: emptyActionDraft(model.today, model.me), busy: false, notice: null })}>

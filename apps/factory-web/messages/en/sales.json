@@ -20,7 +20,8 @@
     "MARGIN_FLOOR": "margin under the floor",
     "DISCOUNT_LIMIT": "discount over the limit",
     "AMOUNT_LIMIT": "amount over the limit",
-    "SPECIAL_ITEM": "a line without a price"
+    "SPECIAL_ITEM": "a line without a price",
+    "COST_UNKNOWN": "the cost is not written yet"
   },
   "ruleName": {
     "MARGIN_FLOOR": "Margin against the floor",
@@ -40,7 +41,7 @@
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
     "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
-    "COST_ESTIMATE": "A style's cost comes from a draft version: it is an estimate.",
+    "COST_ESTIMATE": "The cost of a product is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
     "VAT_UNDECIDED": "No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.",
@@ -60,7 +61,7 @@
     "NOT_PRICED": "A line is priced 0: a free piece or a replacement goes through the approval, with a reason.",
     "COST_INCOMPLETE": "A line's cost is incomplete: the cost sheet misses an input. The margin is not known: an approver decides.",
     "NO_COST_REVISION": "A style has no cost sheet yet: its cost is unknown. The margin is not known: an approver decides.",
-    "COST_ESTIMATE": "A style's cost comes from a draft version: it is an estimate.",
+    "COST_ESTIMATE": "The cost of a product is an estimate.",
     "CERTIFICATE": "Size {size}: no valid certificate covers it on the delivery date.",
     "VIES_NOT_PROVEN": "VAT is charged at 22 % until VIES confirms the customer's EU VAT number.",
     "VAT_UNDECIDED": "No tax details yet: the quote shows prices without VAT and says that VAT comes with the invoice. Add the tax details on the customer before the invoice.",
@@ -141,7 +142,8 @@
   },
   "depositKind": {
     "ACCONTO": "Acconto (advance)",
-    "CAPARRA": "Caparra confirmatoria"
+    "CAPARRA": "Caparra confirmatoria",
+    "CAPARRA_PENITENZIALE": "Caparra penitenziale"
   },
   "depositKindBody": {
     "ACCONTO": "An advance on the price.",
@@ -396,7 +398,10 @@
     "useList": "Use list price",
     "useListOf": "Use the list price for {colour}",
     "backToList": "{colour} is back at its list price.",
-    "anyway": "Add it to the style and go on"
+    "anyway": "Add it to the style and go on",
+    "costWrite": "Write what it costs…",
+    "costByHand": "by hand",
+    "costByHandChange": "by hand · change…"
   },
   "summary": {
     "label": "The deal at a glance",
@@ -722,6 +727,12 @@
       "title": "Reopen to edit?",
       "body": "The approval no longer counts: the quote goes back to Draft and, if a rule is still broken, needs a new approval.",
       "go": "Reopen"
+    },
+    "cost": {
+      "title_one": "What {products} costs is not written yet",
+      "title_other": "What these products cost is not written yet: {products}",
+      "write": "So the margin is not known. Write one number, an estimate is enough: when the margin is enough, the quote goes out without an approval.",
+      "other": "So the margin is not known. Who sets the costs can write it in this quote; then no approval is needed when the margin is enough."
     }
   },
   "notice": {
@@ -975,5 +986,23 @@
     "blindPrice": "It changes a price you cannot see: someone who sees prices does it.",
     "needsApproval": "Needs approval",
     "needsApprovalFirst": "Needs approval first"
+  },
+  "cost": {
+    "title": "What do they cost to make?",
+    "titleOf": "What does {product} cost to make?",
+    "body": "For this quote only: the product stays as it is. An estimate is enough.",
+    "field": "Cost of one piece",
+    "hint": "Leather, other materials and work together.",
+    "placeholder": "for example 280",
+    "margin": "At {price} a piece the margin is {pct}.",
+    "over": "The company asks for at least {floor}: it is enough.",
+    "under": "The company asks for at least {floor}: an approver decides.",
+    "go": "Write the cost",
+    "done": "The cost is written.",
+    "refused": "It is not written yet. Look at the page behind this window for why, then try again.",
+    "held": {
+      "number": "Write a number above 0, for example 280 or 279.50.",
+      "none": "Write what one piece costs."
+    }
   }
 }

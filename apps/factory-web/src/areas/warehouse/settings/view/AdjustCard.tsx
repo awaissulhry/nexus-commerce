@@ -7,6 +7,7 @@ import { Card, EmptyState, Field } from '@nexus/ui/components'
 import type { ColDef, ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Pill, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives'
 import { EditModeBar } from '../../../../lib/i18n/ds-parts'
+import { Theirs } from '../../../../lib/typed-cell/Theirs'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { NumberStepper } from '../../../../lib/number-field/NumberField'
 import { ListFrame } from '../../../../list-frame/ListFrame'
@@ -26,6 +27,7 @@ import {
   followedAmount,
   inboxHref,
   maxAmountMajor,
+  minorDigits,
   reasonProblem,
   rulesHeld,
   type AmountDraft,
@@ -123,6 +125,7 @@ function ValueForm({ model, actions, shortcut }: { model: WarehouseSettingsModel
     )
   }
   const followed = followedAmount(scope, view, model.tenantRules)
+  const theirs = model.theirs?.amount
 
   return (
     <section className="fw-whs-section" aria-label={t('adjust.valueTitle')}>
@@ -162,6 +165,7 @@ function ValueForm({ model, actions, shortcut }: { model: WarehouseSettingsModel
       ) : (
         <p className="fw-whs-held">{t(isCompany ? 'held.noRight' : 'held.noRightAll')}</p>
       )}
+      {may && theirs && <Theirs className="fw-whs-warn" now={theirs.mode === 'OWN' && theirs.amount !== '' ? words(Math.round(theirs.amount * 10 ** minorDigits(currency))) : t(isCompany ? 'adjust.mode.FOLLOW' : 'adjust.mode.NONE')} />}
       {!costHeld && (
         <div className="fw-whs-inforce-row">
           <span className="fw-whs-sub">{t(changed ? 'common.appliesOnceSaved' : 'common.appliesNow')}</span>

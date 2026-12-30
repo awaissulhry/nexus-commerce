@@ -25,6 +25,7 @@ import { WORKORDERS_MANAGE, WORKORDERS_VIEW } from '@nexus/factory-domain/produc
 // B-OP-012 (D1): an office change carries its DRAFT work orders along for the person who may change the order.
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { relativeRange, type DayRange, type RelativeDay } from '@nexus/factory-domain/views/quick/relative'
+import { firstNumberShown } from '../../../platform/numbering/first-use'
 import { command, type CommandCaller, type CommandSpec, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
@@ -520,7 +521,8 @@ export async function openLines(caller: CommandCaller, salesOrderId: string) {
 export async function numberPreview(db: Reader, companyId: string): Promise<string | null> {
   const series = await db.numberSeries.findMany({ where: { companyId, kind: 'WORK_ORDER', status: 'ACTIVE' }, select: { pattern: true, nextValue: true, scopeKey: true }, orderBy: { scopeKey: 'desc' } })
   const newest = series[0]
-  if (!newest || new Set(series.map((row) => row.pattern)).size > 1) return null
+  if (!newest) return firstNumberShown(db, companyId, 'WORK_ORDER')
+  if (new Set(series.map((row) => row.pattern)).size > 1) return null
   return previewNumber(newest.pattern, { value: newest.nextValue, year: yearOfScope(newest.scopeKey) })
 }
 

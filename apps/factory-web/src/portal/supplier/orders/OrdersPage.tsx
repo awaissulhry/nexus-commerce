@@ -12,8 +12,8 @@ import { usePortalApi, usePortalBand, usePortalFrame, usePortalLive } from '../.
 import { NS as CLAIMS_NS } from '../claims/model'
 import { useClaimsTab } from '../claims/use-tab'
 import { listBandOf } from './band'
-import { confirmOrder, fetchOrders, isOrderChip, type OrderChip, type OrderRow, type OrdersRead } from './api'
-import { confirmAllBody, listQuery, NS, ordersCsv, recordHref } from './model'
+import { confirmOrder, fetchOrder, fetchOrders, isOrderChip, type OrderChip, type OrderRow, type OrdersRead } from './api'
+import { confirmAllBody, listQuery, MAX_REF, NS, ordersCsv, recordHref } from './model'
 import { mayApprove, NotInAccessHere, saveText, useOffline } from './parts'
 import { OrdersListView } from './view/OrdersListView'
 import type { ConfirmAllModel } from './view/Dialogs'
@@ -58,6 +58,8 @@ function OrdersContainer() {
   const [busy, setBusy] = useState(false)
   const [dialog, setDialog] = useState<ConfirmAllModel | null>(null)
   const dialogIds = useRef<string[]>([])
+  /** The version whose lines stand in the window (one order). */
+  const versionRead = useRef<number | null>(null)
   const reading = useRef<AbortController | null>(null)
 
   const load = useCallback(async () => {
@@ -102,9 +104,32 @@ function OrdersContainer() {
       const picked = (read?.items ?? []).filter((row) => ids.includes(row.id) && row.canAnswer)
       if (picked.length === 0) return
       dialogIds.current = picked.map((row) => row.id)
-      setDialog({ orders: picked.map((row) => ({ id: row.id, documentNumber: row.documentNumber, lines: null, lineCount: row.lines })), supplierRef: '', person: frame.me.user.displayName, busy: false, heldReason: null, problem: null, result: null })
+      const one = picked.length === 1 ? picked[0]! : null
+      versionRead.current = null
+      setDialog({ orders: picked.map((row) => ({ id: row.id, documentNumber: row.documentNumber, lines: null, lineCount: row.lines })), supplierRef: '', person: frame.me.user.displayName, busy: false, loading: one !== null, heldReason: one ? t('held.reading') : null, problem: null })
+      if (!one) return
+      // One order: its lines stand in the window before anybody says yes to them, and the yes is for the version that was read.
+      const still = () => dialogIds.current.length === 1 && dialogIds.current[0] === one.id
+      const page = () => router.push(recordHref(frame.prefix, one.id, 'confirm'))
+      fetchOrder(api, one.id).then(
+        (read) => {
+          if (!still()) return
+          if (!read.answer.canAnswer) {
+            setDialog(null)
+            return page()
+          }
+          versionRead.current = read.order.version
+          setDialog((current) => (current ? { ...current, orders: [{ ...current.orders[0]!, lines: read.lines }], loading: false, heldReason: null } : current))
+        },
+        () => {
+          // It could not be read here: the order's own page says why, and answers.
+          if (!still()) return
+          setDialog(null)
+          page()
+        },
+      )
     },
-    [read, frame.me.user.displayName],
+    [api, read, frame.me.user.displayName, frame.prefix, router, t],
   )
 
   const confirmGo = async () => {
@@ -118,7 +143,7 @@ function OrdersContainer() {
     let problem: string | null = null
     for (const row of picked) {
       try {
-        await confirmOrder(api, row.id, confirmAllBody(row.version), newIdempotencyKey())
+        await confirmOrder(api, row.id, picked.length === 1 ? confirmAllBody(versionRead.current ?? row.version, dialog?.supplierRef) : confirmAllBody(row.version), newIdempotencyKey())
         confirmed++
       } catch (error) {
         refused++
@@ -210,7 +235,12 @@ function OrdersContainer() {
         onShowUpdates: () => void load(),
         onConfirm: openConfirm,
         onConfirmGo: () => void confirmGo(),
-        onCloseDialog: () => (busy ? undefined : setDialog(null)),
+        onCloseDialog: () => {
+          if (busy) return
+          dialogIds.current = []
+          setDialog(null)
+        },
+        onDialogRef: (supplierRef) => setDialog((current) => (current ? { ...current, supplierRef, heldReason: current.loading ? current.heldReason : supplierRef.trim().length > MAX_REF ? t('held.ref') : null } : current)),
         onExport: exportRows,
       }}
     />

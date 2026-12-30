@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createElement, type ComponentType } from 'react'
 import { renderToString } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -150,6 +151,16 @@ describe('what is drawn', () => {
     expect(page).toContain('fw-cll-acts is-brand')
     expect(draw('list', 'it')).toContain('Con invito, nessun ingresso')
   })
+  it('an address that was invited already: who, what they may do, the same link again, or anew; nothing stops without a word', () => {
+    const window = draw('already')
+    for (const words of ['Lars Apex was invited already', 'Their link still works, as ', 'A new one stops it.', 'New link, same rights', 'Invite anew']) expect(window, words).toContain(words)
+    expect(window).not.toContain('Make the login')
+    // Another address is another question.
+    const hook = readFileSync(new URL('./use-logins.tsx', import.meta.url), 'utf8')
+    expect(hook).toContain('if (next.email !== draft.email) setAlready(false)')
+    expect(hook).toContain('...(already ? { replace: true } : {})')
+  })
+
   it('while the portal rules are missing the page and the window say so first, with the button that opens the window to write them', () => {
     const door = '/admin/privacy?company=0190f0e2-1640-7000-8000-000000000001&amp;write=PORTAL_TERMS'
     for (const id of ['list-rules', 'card-rules', 'invite-rules']) {

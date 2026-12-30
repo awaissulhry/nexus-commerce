@@ -9,10 +9,11 @@ import { CHECK_RESULT_FILTERS } from '@nexus/factory-domain/views/filters/lists/
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { dayToSay, onItsDay, sitesToday } from '../../../core/today'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { officeOf, scopeOf } from '../access'
 import { cursorOf, dueWhere, planBar } from './plans'
-import { PLAN_COLUMNS, planViews, reportOnFile, RESULT_COLUMNS, resultViews, todayOf } from './store'
+import { PLAN_COLUMNS, planViews, reportOnFile, RESULT_COLUMNS, resultViews } from './store'
 
 /**
  * The page's reads (B-W2b-124; QHS-205; design plant.preventive "Tiles", "Calendar", "Check register", tab "Check register
@@ -48,12 +49,13 @@ async function missingReports(client: Db, where: Prisma.MachineCheckResultWhereI
 export async function resultBar(client: Db, context: OfficeContext, term: string | undefined, wall: Prisma.MachineCheckResultWhereInput, without?: 'reportMissing'): Promise<Prisma.MachineCheckResultWhereInput> {
   const asks = new Map([...asksOf(actorOf(context), CHECK_RESULT_FILTERS, term)].filter(([key]) => key !== without))
   const missing = asks.has('reportMissing') ? await missingReports(client, wall) : []
+  const clock = asks.has('date') ? await sitesToday(client, new Date()) : null
   return filterWhere<typeof CHECK_RESULT_FILTERS, Prisma.MachineCheckResultWhereInput>(CHECK_RESULT_FILTERS, asks, {
     machine: (ask) => ({ machineId: { in: [...ask.values] } }),
     check: (ask) => ({ checkTypeId: { in: [...ask.values] } }),
     outcome: (ask) => ({ outcome: { in: ask.values as CheckOutcome[] } }),
     reportMissing: ({ values }) => ({ OR: values.map((value) => ({ id: value === 'yes' ? { in: missing } : { notIn: missing } })) }),
-    date: (ask) => dayWhere<Prisma.MachineCheckResultWhereInput>(ask, { today: todayOf(new Date()), column: (value) => (value ? { performedOn: value } : { id: { in: [] } }) }),
+    date: (ask) => onItsDay<Prisma.MachineCheckResultWhereInput>(clock!, (today) => dayWhere<Prisma.MachineCheckResultWhereInput>(ask, { today, column: (value) => (value ? { performedOn: value } : { id: { in: [] } }) })),
     body: (ask) => ({ outsideBodyPartyId: { in: [...ask.values] } }),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
@@ -62,14 +64,14 @@ export async function resultBar(client: Db, context: OfficeContext, term: string
 /** GET /plant/checks/counts, each tile under its own list's bar (N33). */
 export async function checkCounts(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly f?: string | undefined; readonly f2?: string | undefined }) {
   const context = officeOf(caller)
-  const today = todayOf(new Date())
-  const plans: Prisma.MachineCheckPlanWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, siteFilter(query.siteId), planBar(context, query.f, 'due')] }
   const results: Prisma.MachineCheckResultWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckResultWhereInput, siteFilter(query.siteId)] }
   return caller.withClient(async (client) => {
-    const overdue = await client.machineCheckPlan.count({ where: { AND: [plans, dueWhere('OVERDUE', today)] } })
-    const soon = await client.machineCheckPlan.count({ where: { AND: [plans, dueWhere('DUE_SOON', today)] } })
+    const clock = await sitesToday(client, new Date())
+    const plans: Prisma.MachineCheckPlanWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MachineCheckPlanWhereInput, siteFilter(query.siteId), planBar(context, query.f, clock, 'due')] }
+    const due = (state: 'OVERDUE' | 'DUE_SOON') => client.machineCheckPlan.count({ where: { AND: [plans, onItsDay<Prisma.MachineCheckPlanWhereInput>(clock, (today) => dueWhere(state, today))] } })
+    const [overdue, soon] = [await due('OVERDUE'), await due('DUE_SOON')]
     const missing = await missingReports(client, { AND: [results, await resultBar(client, context, query.f2, results, 'reportMissing')] })
-    return { tiles: { OVERDUE: overdue, DUE_SOON: soon, REPORTS_MISSING: missing.length }, today }
+    return { tiles: { OVERDUE: overdue, DUE_SOON: soon, REPORTS_MISSING: missing.length }, today: dayToSay(clock, query.siteId) }
   })
 }
 
@@ -79,7 +81,6 @@ export async function checkCalendar(caller: CommandCaller, query: { readonly fro
   if (query.to < query.from) throw queryIssue('to', 'The calendar ends on or after its first day.')
   if (daysBetween(query.from, query.to) > CHECK_LIMITS.calendarDays) throw queryIssue('to', `The calendar shows at most ${CHECK_LIMITS.calendarDays} days at once.`)
   const now = new Date()
-  const today = todayOf(now)
   const scope = scopeOf(context, PLANT_VIEW)
   return caller.withClient(async (client) => {
     // Every ACTIVE plan due by the window's end: its next due date when inside, its later checks projected inside.
@@ -89,6 +90,7 @@ export async function checkCalendar(caller: CommandCaller, query: { readonly fro
       take: CHECK_LIMITS.page * 4,
       select: PLAN_COLUMNS,
     })
+    const clock = await sitesToday(client, now)
     const plans = await planViews(client, planRows, now)
     const chips: {
       kind: 'DUE' | 'PROJECTED' | 'DONE'
@@ -110,7 +112,7 @@ export async function checkCalendar(caller: CommandCaller, query: { readonly fro
         chips.push({ kind: 'DUE', date: plan.nextDueOn, state, ...base })
       }
       for (const date of projectedDates({ nextDueOn: plan.nextDueOn, interval: plan.interval, intervalUnit: plan.intervalUnit as CheckIntervalUnit }, query.from, query.to)) {
-        const state = dueStateOf({ status: plan.status as CheckPlanStatus, nextDueOn: date }, today).state
+        const state = dueStateOf({ status: plan.status as CheckPlanStatus, nextDueOn: date }, dayToSay(clock, plan.site.id)).state
         chips.push({ kind: 'PROJECTED', date, state: state === 'OVERDUE' || state === 'ENDED' ? 'PLANNED' : state, ...base })
       }
     }
@@ -138,7 +140,7 @@ export async function checkCalendar(caller: CommandCaller, query: { readonly fro
       })
     }
     chips.sort((a, b) => a.date.localeCompare(b.date) || a.machine.assetNumber.localeCompare(b.machine.assetNumber) || a.checkType.code.localeCompare(b.checkType.code))
-    return { from: query.from, to: query.to, today, chips, canManage: canManageAnywhere(context) }
+    return { from: query.from, to: query.to, today: dayToSay(clock, query.siteId), chips, canManage: canManageAnywhere(context) }
   })
 }
 
@@ -186,6 +188,6 @@ export async function listResults(caller: CommandCaller, query: RegisterQuery) {
     const rows = await client.machineCheckResult.findMany({ where: { AND: filters }, orderBy: [{ performedOn: 'desc' }, { id: 'desc' }], take: query.limit + 1, select: RESULT_COLUMNS })
     const page = rows.slice(0, query.limit)
     const last = page.at(-1)
-    return { results: await resultViews(client, page), nextCursor: rows.length > query.limit && last ? `${dayOf(last.performedOn)}|${last.id}` : null, today: todayOf(new Date()), from: query.from ?? null, to: query.to ?? null }
+    return { results: await resultViews(client, page), nextCursor: rows.length > query.limit && last ? `${dayOf(last.performedOn)}|${last.id}` : null, today: dayToSay(await sitesToday(client, new Date()), query.siteId), from: query.from ?? null, to: query.to ?? null }
   })
 }

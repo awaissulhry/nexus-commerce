@@ -14,6 +14,7 @@ import { readCount, reasonsFor } from '../../model'
 import { Money, say, useWords } from '../../parts'
 import type { CountRecordActions, CountRecordModel, FoundModel, RecordDialog } from '../../view-model'
 import { lineWords } from './LinesTab'
+import { useDoubt } from '../../../../../lib/use-doubt'
 
 /**
  * The count record's dialogs: Apply N differences (design cn-apply: the COUNT moves listed with ± quantity and, with the
@@ -259,6 +260,7 @@ function SignOffDialog({ value, model, dialog, actions }: { value: CountRecord; 
 
 function FoundDialog({ value, model, found, actions }: { value: CountRecord; model: CountRecordModel; found: FoundModel; actions?: CountRecordActions }) {
   const t = useWords()
+  const doubt = useDoubt()
   const locale = useLocale()
   const draft = found.draft
   const [query, setQuery] = useState('')
@@ -362,7 +364,7 @@ function FoundDialog({ value, model, found, actions }: { value: CountRecord; mod
             </Select>
           </Field>
         )}
-        <Field label={t('found.counted')} required hint={item ? t('found.unit', { unit: t(`stock:uom.${item.baseUom}`) }) : undefined}>
+        <Field label={t('found.counted')} required hint={item ? t('found.unit', { unit: t(`stock:uom.${item.baseUom}`) }) : undefined} error={doubt(draft.counted)}>
           <Input inputMode="decimal" value={draft.counted} onChange={(event) => actions?.onFound?.({ counted: event.target.value })} />
         </Field>
         <Field label={t('diff.col.reason')}>

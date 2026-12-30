@@ -208,7 +208,7 @@ describe('the office opens the balance before shipping: a deposit request of its
     )
     expect((await wall('moneyPlan', 'POST', url(ids.depositStep), { version: 1 }, 409)).body.error.message).toContain('The deposit step of order SEED-SO-0003 has its request from the order itself')
     const noDay = (await wall('moneyPlan', 'POST', url(ids.balanceStep), { version: balance.version }, 400)).body.error
-    expect(noDay.issues).toEqual([{ path: 'body/dueDate', message: 'This step of order SEED-SO-0003 has no due day (the order had no promise date when it was made): give the day the customer pays it.' }])
+    expect(noDay.issues).toMatchObject([{ path: 'body/dueDate', message: 'This step of order SEED-SO-0003 has no due day (the order had no promise date when it was made): give the day the customer pays it.' }])
     expect((await wall('moneyPlan', 'POST', url(ids.balanceStep), { version: balance.version + 1, dueDate: addDays(TODAY(), 10) })).status).toBe(409)
     expect((await wall('viewer', 'POST', url(ids.balanceStep), { version: balance.version, dueDate: addDays(TODAY(), 10) })).status).toBe(403)
     // B-OM-018: Sales (orders.manage, no prices) no longer opens a step for payment: it would ask money it cannot see.

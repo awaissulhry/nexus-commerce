@@ -1,6 +1,6 @@
 import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
 import { newId } from '@nexus/factory-domain/core/ids'
-import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
+import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { absenceRunsOf, automaticProposals, HEALTH_ABSENCE_CATEGORIES, HEALTH_LIMITS, returnVisitOf, roleChangeVisit } from '@nexus/factory-domain/safety/health/rules'
 import { addDays } from '@nexus/factory-domain/safety/calendar/rules'
 import { callerFor, COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSettings } from '../../../core/command'
@@ -8,6 +8,8 @@ import { SYSTEM_ACTOR_ID } from '../../../core/context'
 import { defineCron, type CronJob } from '../../../core/cron'
 import type { Log } from '../../../core/queue'
 import { serverClock, type Clock } from '../../../core/time'
+import { sitesToday } from '../../../core/today'
+import { placeDay } from '../clock'
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { activeTenants, systemContext } from '../../../platform/outbox/system'
 import { legalGateFor } from '../../people/privacy/gate'
@@ -57,7 +59,6 @@ async function planNow(caller: Caller, settings: CommandSettings, draft: VisitDr
 /** employee.role_changed → the change-of-task (or before-task) visit. */
 export async function visitOnRoleChange(caller: Caller, settings: CommandSettings, payload: { readonly employeeId: string; readonly fromRoleSheetId: string | null; readonly toRoleSheetId: string | null }, eventId: string): Promise<boolean> {
   if (!payload.toRoleSheetId) return false
-  const today = businessDate(settings.clock.now())
   const found = await caller.withClient(async (client) => {
     const person = await readPerson(client, payload.employeeId)
     if (!person || person.status !== 'ACTIVE' || person.roleSheetId !== payload.toRoleSheetId) return null
@@ -65,6 +66,7 @@ export async function visitOnRoleChange(caller: Caller, settings: CommandSetting
     return { person, plan }
   })
   if (!found) return false
+  const today = await caller.withClient((client) => placeDay(client, found.person, settings.clock.now()))
   const visit = roleChangeVisit({ fromRoleSheetId: payload.fromRoleSheetId, plan: found.plan ? planFactsOf(found.plan) : null, startDate: dayOf(found.person.startDate), today })
   if (!visit || !found.plan) return false
   return planNow(caller, settings, { companyId: found.person.companyId, siteId: found.person.siteId, employeeId: found.person.id, type: visit.type, dueOn: visit.dueOn, planId: found.plan.id, roleSheetId: found.plan.roleSheetId, absenceDays: null }, `health-role:${eventId}`, eventId)
@@ -130,17 +132,16 @@ export interface HealthDueListOptions {
 /** One tenant's pass: the periodic visits, then the return visits. Answers how many visits it planned or moved. */
 export async function dueListForTenant(caller: Caller, settings: CommandSettings, log: Log, tenantId: string): Promise<{ readonly planned: number; readonly moved: number; readonly failed: number }> {
   const now = settings.clock.now()
-  const today = businessDate(now)
   let planned = 0
   let moved = 0
   let failed = 0
   // 1. The periodic visits of plans the doctor set.
-  const facts = await caller.withClient((client) => healthFactsOf(client, {}))
+  const facts = await caller.withClient(async (client) => healthFactsOf(client, {}, await sitesToday(client, now)))
   const people = new Map(facts.people.map((row) => [row.id, row]))
-  for (const proposal of automaticProposals(proposalsOf(facts, today, HEALTH_LIMITS.horizonDays))) {
+  for (const proposal of automaticProposals(proposalsOf(facts, HEALTH_LIMITS.horizonDays))) {
     const person = people.get(proposal.employeeId)!
     try {
-      if (await planNow(caller, settings, { companyId: person.companyId, siteId: person.siteId, employeeId: person.id, type: proposal.type, dueOn: proposal.dueOn, planId: proposal.planId, roleSheetId: proposal.roleSheetId, absenceDays: null }, `health-due:${today}:${person.id}:${proposal.type}`)) planned++
+      if (await planNow(caller, settings, { companyId: person.companyId, siteId: person.siteId, employeeId: person.id, type: proposal.type, dueOn: proposal.dueOn, planId: proposal.planId, roleSheetId: proposal.roleSheetId, absenceDays: null }, `health-due:${facts.sites.of(person.siteId)}:${person.id}:${proposal.type}`)) planned++
     } catch (error) {
       failed++
       log.error({ err: error, tenantId, employeeId: person.id }, 'a periodic health visit could not be planned')
@@ -152,6 +153,7 @@ export async function dueListForTenant(caller: Caller, settings: CommandSettings
     const open = await caller.withClient((client) => legalGateFor(client, siteId, 'ATTENDANCE', now))
     if (!open.open) continue
     const here = doctorSet.filter((row) => row.siteId === siteId)
+    const today = facts.sites.of(siteId)
     // The days only (the code's category picks them; nothing of the code, the minutes or the document is kept).
     const days = await caller.withClient((client) =>
       client.absenceEntry.findMany({

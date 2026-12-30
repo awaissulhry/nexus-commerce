@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { absAmount, belowZero, decimalOf, decimalSumOf, euroWords, plainAmount, sameAmount, sumAmounts } from './decimal-sum'
+import { sums } from '../testing/sums'
 
 /**
  * owr-s4-3 — the ONE grammar of a typed money cell (S4's agreed grid now, the Prices sheet in owr-s4-4): a number or a sum, worked out in
@@ -39,19 +40,19 @@ describe('owr-s4-3 — decimalSumOf', () => {
     expect(decimalSumOf('')).toEqual({ kind: 'empty' })
     expect(decimalSumOf('   ')).toEqual({ kind: 'empty' })
     expect(decimalSumOf('=')).toEqual({ kind: 'empty' })
-    for (const text of ['abc', '5/0', '5+', '(5+2', '1e3', '€ 5', '5..2', '2 2']) expect(decimalSumOf(text), text).toEqual({ kind: 'bad' })
+    for (const text of ['abc', '5/0', '5+', '(5+2', '1e3', sums('€ 5'), '5..2', '2 2']) expect(decimalSumOf(text), text).toEqual({ kind: 'bad' })
   })
 })
 
 describe('owr-s4-3 — money in words and in a field', () => {
   it('a price in words as the design writes it: cents only when there are some, per language', () => {
-    expect(euroWords('38.00', 'en')).toBe('€ 38')
-    expect(euroWords('38.5', 'en')).toBe('€ 38.50')
-    expect(euroWords('1250.000000', 'en')).toBe('€ 1,250')
+    expect(euroWords('38.00', 'en')).toBe(sums('€ 38'))
+    expect(euroWords('38.5', 'en')).toBe(sums('€ 38.50'))
+    expect(euroWords('1250.000000', 'en')).toBe(sums('€ 1,250'))
     // owr-s4-4: through the ONE money writer (lib/i18n/format formatMoney, owr-b-10): Italian as Intl it-IT (moved pin, was "€ 1.250,50").
     expect(plain(euroWords('1250.5', 'it'))).toBe('1250,50 €')
     expect(plain(euroWords('38', 'it'))).toBe('38 €')
-    expect(euroWords('999999', 'en')).toBe('€ 999,999')
+    expect(euroWords('999999', 'en')).toBe(sums('€ 999,999'))
     expect(euroWords(null, 'en')).toBe('—')
     expect(euroWords('not money', 'en')).toBe('—')
   })

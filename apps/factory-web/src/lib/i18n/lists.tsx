@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useServerInsertedHTML } from 'next/navigation'
-import { listsComing, listsReady, loadLists, namedByThePage, noteListsInto, onList, programLists, readListsFrom } from '#word-lists'
+import { askPack, listsComing, listsReady, loadLists, namedByThePage, noteListsInto, onList, programLists, readListsFrom } from '#word-lists'
 import { listNames } from './bring'
 import type { FloorLocale, Locale } from './locales'
+import { PACK_MARK } from './pack-mark'
 import { useLocale } from './provider'
+import { pageTurns } from '../router-guard/turn'
 
 /**
  * The page and its word lists (word-lists.browser.ts): the browser has only the lists that a page names.
@@ -23,16 +25,24 @@ import { useLocale } from './provider'
  * What does not come is said on the page by one line (words-line.tsx) and asked again.
  */
 
+/** Lists that a door needs all at once come as one file (app/words/packs.ts), and not each by its own way there and back. */
+interface Pack {
+  readonly name: string
+  readonly language: string
+  readonly lists: readonly string[]
+}
 /** The names of the page being made on the server, one set for each request; null in the browser. */
-const Named = createContext<Set<string> | null>(null)
+const Named = createContext<{ readonly names: Set<string>; readonly packs: Map<string, Pack> } | null>(null)
 
 const nothing = () => () => undefined
 /** Whether this is the browser's first drawing over the server's page: what it draws must be what the server drew. */
 const useTakingOver = () => useSyncExternalStore(nothing, () => false, () => true)
 
-/** The line in the page that asks for its lists: `__fwWords` takes each with its words on their way (word-lists.browser.ts). */
-export const askingLine = (version: string, names: readonly string[]): string =>
-  `(function(w,n){n.forEach(function(x){var p=fetch("/words/${version}/"+x+".json",self.AbortSignal&&AbortSignal.timeout?{signal:AbortSignal.timeout(2e4)}:{}).then(function(r){if(!r.ok)throw r.status;return r.json()});p.catch(function(){});w.push([x,p,${JSON.stringify(version)}])})})(self.__fwWords=self.__fwWords||[],${JSON.stringify(names).replace(/</g, '\\u003c')})`
+/** The line in the page that asks for its lists: `__fwWords` takes each with its words on their way (word-lists.browser.ts). A list that its pack has not got
+ * is asked for by itself, as one that did not come. */
+export const askingLine = (version: string, names: readonly string[], packs: readonly Pack[] = []): string =>
+  `(function(w,n,k){function f(x){return fetch("/words/${version}/"+x+".json",self.AbortSignal&&AbortSignal.timeout?{signal:AbortSignal.timeout(2e4)}:{}).then(function(r){if(!r.ok)throw r.status;return r.json()})}function g(x,p){p.catch(function(){});w.push([x,p,${JSON.stringify(version)}])}n.forEach(function(x){g(x,f(x))});k.forEach(function(k){var a=f(k[0]);k[2].forEach(function(l){g(k[1]+"/"+l,a.then(function(j){if(!j.lists[l])throw 0;return{version:j.version,words:j.lists[l]}}))})})})(self.__fwWords=self.__fwWords||[],${inScript(names)},${inScript(packs.map((pack) => [`${pack.language}/${PACK_MARK}${pack.name}`, pack.language, pack.lists]))})`
+const inScript = (value: unknown): string => JSON.stringify(value).replace(/</g, '\\u003c')
 
 /** The language a page speaks, by the lists its server used: a part that searches in two languages names a list or two of the other one. */
 export function languageOfPage(named: readonly string[]): FloorLocale | null {
@@ -47,16 +57,18 @@ function everyListOf(named: readonly string[]): readonly string[] {
 }
 
 export function WordLists({ version, children }: { /** The version of the app's words (word-version.ts). */ readonly version: string; children: ReactNode }) {
-  const [named] = useState(() => (typeof window === 'undefined' ? new Set<string>() : null))
+  const [named] = useState(() => (typeof window === 'undefined' ? { names: new Set<string>(), packs: new Map<string, Pack>() } : null))
   const [sent] = useState(() => new Set<string>())
   useServerInsertedHTML(() => {
-    const fresh = [...(named ?? [])].filter((name) => !sent.has(name))
+    const fresh = [...(named?.names ?? [])].filter((name) => !sent.has(name))
     if (fresh.length === 0) return null
     for (const name of fresh) sent.add(name)
+    const packs = [...(named?.packs.values() ?? [])].filter(({ language, lists }) => lists.every((list) => fresh.includes(`${language}/${list}`)))
+    const packed = new Set(packs.flatMap(({ language, lists }) => lists.map((list) => `${language}/${list}`)))
     // Names of files of this app, never a word or a person's value.
-    return <script dangerouslySetInnerHTML={{ __html: askingLine(version, fresh) }} />
+    return <script dangerouslySetInnerHTML={{ __html: askingLine(version, fresh.filter((name) => !packed.has(name)), packs) }} />
   })
-  noteListsInto(named)
+  noteListsInto(named?.names ?? null)
   readListsFrom(version)
   const takingOver = useTakingOver()
   const wait = typeof window === 'undefined' || !takingOver ? null : listsComing(everyListOf(namedByThePage()))
@@ -68,19 +80,28 @@ export function WordLists({ version, children }: { /** The version of the app's 
 export function useListsNamed(lists: readonly string[]): void {
   const named = useContext(Named)
   const language = useLocale()
-  if (named) for (const name of listNames(language, lists)) named.add(name)
+  if (named) for (const name of listNames(language, lists)) named.names.add(name)
 }
 
 /**
  * False while one of the lists is on its way; the part draws again when all are here. With them come the lists that the page's programs read by
- * themselves; `alone`: not those, for one list in a language that is not the page's (words-in.ts).
+ * themselves; `alone`: not those, for one list in a language that is not the page's (words-in.ts). `pack`: these lists come as one file with the page.
  */
-export function useListsHere(language: Locale | FloorLocale, lists: readonly string[], { alone = false }: { readonly alone?: boolean } = {}): boolean {
+export function useListsHere(language: Locale | FloorLocale, lists: readonly string[], { alone = false, pack }: { readonly alone?: boolean; readonly pack?: string } = {}): boolean {
   // The programs that are here when it is drawn first; one that comes later has its own parts, which bring theirs.
   const [programs] = useState(programLists)
   const names = listNames(language, alone ? lists : [...lists, ...programs])
   // The page being made now: what it reads from here on is noted as its own.
-  noteListsInto(useContext(Named))
+  const named = useContext(Named)
+  noteListsInto(named?.names ?? null)
+  if (named && pack)
+    for (const one of new Set(names.map((name) => name.split('/')[0]!))) {
+      named.packs.set(`${one}/${pack}`, { name: pack, language: one, lists })
+      // All of them, also what the server's drawing does not read: the pack is one file.
+      for (const list of lists) named.names.add(`${one}/${list}`)
+    }
+  // Another language than the page came in: its pack is one question too.
+  if (pack) for (const one of new Set(names.map((name) => name.split('/')[0]!))) askPack(one, pack, lists)
   const takingOver = useTakingOver()
   const here = () => listsReady(names)
   const ready = useSyncExternalStore(onList, here, here)
@@ -91,22 +112,22 @@ export function useListsHere(language: Locale | FloorLocale, lists: readonly str
   return false
 }
 
-/** Brings lists when the page is quiet. What does not come is asked again later (word-lists.browser.ts). */
+/** Brings lists when the page has what it asked for itself (router-guard/turn.ts) and is quiet. What does not come is asked again later (word-lists.browser.ts). */
 export function WordListsLater({ languages, lists }: { /** Left out: the page's. */ readonly languages?: readonly (Locale | FloorLocale)[]; readonly lists: readonly string[] }) {
   const own = useLocale()
   const key = `${(languages ?? [own]).join(',')}|${lists.join(',')}`
   useEffect(() => {
     const [said, named] = key.split('|') as [string, string]
+    let gone = false
     const bring = () => {
+      if (gone) return
       for (const language of said.split(',') as (Locale | FloorLocale)[]) void loadLists(listNames(language, named.split(',')))?.catch(() => undefined)
     }
     // Safari has no requestIdleCallback.
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(bring, { timeout: 5000 })
-      return () => cancelIdleCallback(id)
-    }
-    const timer = setTimeout(bring, 1500)
-    return () => clearTimeout(timer)
+    void pageTurns()
+      .comes()
+      .then(() => (typeof requestIdleCallback === 'function' ? requestIdleCallback(bring, { timeout: 5000 }) : setTimeout(bring, 200)))
+    return () => void (gone = true)
   }, [key])
   return null
 }

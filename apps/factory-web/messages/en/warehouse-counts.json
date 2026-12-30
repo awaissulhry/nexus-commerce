@@ -318,11 +318,12 @@
       "differs": "Differs"
     },
     "problem": {
-    "TAKEN_BACK": "It was taken back: its differences are in the stock no more.",
+      "TAKEN_BACK": "It was taken back: its differences are in the stock no more.",
       "number": "Type a number (0 for not found).",
       "decimals": "At most 4 decimals.",
       "hideArea": "A hide is counted by its area: no more than it measured.",
-      "recountBack": "A recount is not taken back: type it again."
+      "recountBack": "A recount is not taken back: type it again.",
+      "twoWays": "This could be two numbers. Write a thousand without a mark (1250), a small one with four digits (1.2500)."
     }
   },
   "diff": {
@@ -543,6 +544,7 @@
     "found": "The found stock is a line of the count.",
     "removed": "Line {seq} removed.",
     "back": "Count {number} is taken back: the stock is as it was before it.",
+    "goneOn": "The answer was lost on the way, but the count has gone on: its state is at the top.",
     "backAsked": "To take it back a second person says yes: count {number} asks them."
   },
   "problem": {

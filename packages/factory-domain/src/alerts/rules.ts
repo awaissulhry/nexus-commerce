@@ -1,6 +1,7 @@
 import type { BusinessDate } from '../core/time'
 import { oneDay } from './one-day'
 import { ALERT_CHANNELS, KINDS, thresholdOf, type AlertChannel, type AlertSeverity, type RuleKind, type Words } from './kinds'
+import { JOB_TOPICS } from '../integration-health/jobs'
 
 /**
  * Stored alerts and how a rule's evaluation turns into them (B-W2a-33; ANA-036; design home.alerts "Open alerts" with the
@@ -94,6 +95,11 @@ export interface AlertScope {
 /** A live role assignment, as the API reads it (platform/auth/roles heldRoles). */
 export interface HeldRole {
   readonly roleId: string
+  /**
+   * An Owner stands in for a role nobody holds (platform/alerts/stand-in): these are the people who do hold it. Where one of them reaches the
+   * record's place, the Owner does not stand in there. Absent: the person holds the role themselves.
+   */
+  readonly unless?: readonly HeldRole[]
   readonly scope: { readonly allCompanies: boolean; readonly companyIds: readonly string[]; readonly siteIds: readonly string[]; readonly partyIds: readonly string[] }
 }
 
@@ -106,9 +112,17 @@ export function roleReaches(held: HeldRole, scope: AlertScope): boolean {
   return true
 }
 
-/** Whether a person is among a rule's recipients for this place: they hold its role there. A rule without a role tells nobody by role. */
-export const isRecipient = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean =>
-  recipientRoleId !== null && held.some((role) => role.roleId === recipientRoleId && roleReaches(role, scope))
+const holdsAt = (role: HeldRole, roleId: string, scope: AlertScope): boolean => role.roleId === roleId && roleReaches(role, scope) && !(role.unless ?? []).some((other) => roleReaches(other, scope))
+
+/**
+ * Whether a person is among a rule's recipients for this place: they hold its role there, or they are an Owner and nobody holds it there. A rule
+ * without a role tells nobody by role.
+ */
+export const isRecipient = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean => recipientRoleId !== null && held.some((role) => holdsAt(role, recipientRoleId, scope))
+
+/** Whether they are told only because nobody has the rule's role at this place: a row says it. */
+export const standsIn = (held: readonly HeldRole[], recipientRoleId: string | null, scope: AlertScope): boolean =>
+  isRecipient(held, recipientRoleId, scope) && !held.some((role) => role.unless === undefined && holdsAt(role, recipientRoleId!, scope))
 
 /**
  * "Open for me": unresolved, not snoozed now, and mine: assigned to me, or nobody's yet and its rule tells me (I hold its
@@ -298,6 +312,8 @@ function whenWords(kind: RuleKind, threshold: Record<string, number | boolean>, 
       return it ? `${days(n('daysBefore'))} prima della scadenza per fatturare la merce di un DDT` : `${days(n('daysBefore'))} before the deadline to invoice a DDT's goods`
     case 'INTEGRATION_FAILING':
       return it ? `Quando un collegamento non funziona da più di ${n('hours')} h` : `When a connection has not worked for more than ${n('hours')} h`
+    case 'JOB_FAILING':
+      return it ? `Quando un lavoro automatico fallisce ${n('fails')} volte di seguito (uno di una volta al giorno: la prima), o non parte per il doppio del suo tempo` : `When work that runs by itself fails ${n('fails')} times in a row (work of once a day: the first time), or does not run for twice its time`
     case 'WORKING_TIME_LIMIT':
       return it ? 'Quando qualcuno si avvicina a un limite di orario o lo supera' : 'When someone comes close to a working-time limit, or passes it'
     // B-W2b-314
@@ -374,6 +390,12 @@ export const ALERT_TEMPLATES = {
   'alerts.CERTIFICATE_EXPIRING': { en: 'Certificate {label} expires on {dueDate} ({days} days left).', it: 'Il certificato {label} scade il {dueDate} (mancano {days} giorni).' },
   'alerts.INVOICE_DEADLINE': { en: 'The goods of DDT {label} must be invoiced by {dueDate} ({days} days left).', it: 'La merce del DDT {label} va fatturata entro il {dueDate} (mancano {days} giorni).' },
   // B-W2b-24: a connection failing ({label} its name; {hours} since its last success, or since it was set up when none worked).
+  'alerts.JOB_FAILING.MAIL': { en: 'Mails and reminders that go by themselves: something was not done, or not all of it. The list of jobs says what and since when.', it: "E-mail e promemoria automatici: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.MONEY': { en: 'Invoices, payments and costs: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Fatture, pagamenti e costi: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.GOODS': { en: 'Purchases, stock and shipping: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Acquisti, magazzino e spedizioni: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.WORK': { en: 'Production, people and checks: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Produzione, persone e controlli: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.CUSTOMERS': { en: 'Customers and their orders: something that runs by itself was not done, or not all of it. The list of jobs says what and since when.', it: "Clienti e loro ordini: qualcosa di automatico non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
+  'alerts.JOB_FAILING.UPKEEP': { en: 'The nightly upkeep of Nexus: something was not done, or not all of it. The list of jobs says what and since when.', it: "La manutenzione notturna di Nexus: qualcosa non è stato fatto, o non del tutto. L'elenco dei processi dice che cosa e da quando." },
   'alerts.INTEGRATION_FAILING': { en: 'Connection {label} has not worked for {hours} hours: its last call failed.', it: 'Il collegamento {label} non funziona da {hours} ore: la sua ultima chiamata non è riuscita.' },
   'alerts.INTEGRATION_FAILING.NEVER': { en: 'Connection {label} has never worked: no call has succeeded in the {hours} hours since it was set up.', it: 'Il collegamento {label} non ha mai funzionato: nessuna chiamata è riuscita nelle {hours} ore da quando è stato impostato.' },
   // B-W2b-42: a site and a limit, never a person or a figure ({label} the site's code).
@@ -464,6 +486,10 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
     }
     case 'INTEGRATION_FAILING':
       return { key: f.never === true ? 'alerts.INTEGRATION_FAILING.NEVER' : 'alerts.INTEGRATION_FAILING', params: { label, hours: num('hours') } }
+    case 'JOB_FAILING': {
+      const topic = JOB_TOPICS.find((entry) => entry === text('topic')) ?? 'UPKEEP'
+      return { key: `alerts.JOB_FAILING.${topic}`, params: { label } }
+    }
     case 'LOW_STOCK':
       return { key: 'alerts.LOW_STOCK', params: { label, position: text('position'), minimum: text('minimum'), unit: text('unit') } }
     // B-W2b-350

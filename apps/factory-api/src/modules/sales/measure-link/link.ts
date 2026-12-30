@@ -173,7 +173,7 @@ const roomOf = (link: LinkSession): Room => ({
 export async function announceMeasurePhoto(files: FilesRuntime, request: FastifyRequest, body: PhotoBody, idempotencyKey?: string) {
   const link = measureLinkOf(request)
   // B-W2b-160 (FV1:02): an upload from outside waits for the virus scanner in a live environment (GATE-SPEND).
-  assertOutsideUploadsOpen()
+  await assertOutsideUploadsOpen(request)
   await assertNoticeRead(request, link)
   const contentType = normaliseContentType(body.contentType)
   const problems = [

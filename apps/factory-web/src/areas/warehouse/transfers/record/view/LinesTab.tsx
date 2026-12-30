@@ -11,9 +11,10 @@ import { Qty, QualityPill } from '../../../../_shared/stock/parts'
 import type { QualityStatus } from '../../../../_shared/stock/api'
 import type { HalfTyped } from '../../../../../lib/typed-cell/field'
 import { useTypedField } from '../../../../../lib/typed-cell/use-typed-field'
-import { actionHeld, decimalText, quantityWords, type LineView, type TransferView } from '../../model'
+import { actionHeld, decimalText, type LineView, type TransferView } from '../../model'
 import { LineStatePill, useWords } from '../../parts'
 import type { CellSave, TransferRecordActions, TransferRecordModel } from '../view-model'
+import { quantityInField } from '../../../../../lib/typed-quantity'
 
 /**
  * Transfer › Lines (design warehouse.transfers/rec:Transfer/lines, tr-lines): what moves — material, colour, lot, hide,
@@ -40,7 +41,7 @@ function QuantityCell(params: ICellRendererParams<LineView>) {
 function QuantityField({ data }: ICellRendererParams<LineView>) {
   const context = useContext(QtyContext)
   const { t, say, locale } = useWords()
-  const shown = data ? quantityWords(data.quantity, locale) : ''
+  const shown = data ? quantityInField(data.quantity, locale) : ''
   const save = data ? context.cells[data.id] : undefined
   const field = useTypedField({
     what: data ? t('lines.quantityOf', { seq: data.seq, item: data.item.code }) : '',
@@ -51,7 +52,7 @@ function QuantityField({ data }: ICellRendererParams<LineView>) {
     failed: save?.state === 'failed',
     plain: (text) => {
       const quantity = decimalText(text)
-      return quantity === null ? text.trim() : quantityWords(quantity, locale)
+      return quantity === null ? text.trim() : quantityInField(quantity, locale)
     },
   })
   if (!data) return null

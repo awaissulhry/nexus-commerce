@@ -26,6 +26,8 @@ export const APPROVAL_REASONS = ['MARGIN_FLOOR', 'DISCOUNT_LIMIT', 'AMOUNT_LIMIT
 export type ApprovalReason = (typeof APPROVAL_REASONS)[number]
 export const DEPOSIT_KINDS = ['ACCONTO', 'CAPARRA'] as const
 export type DepositKind = (typeof DEPOSIT_KINDS)[number]
+/** What the database can keep: a quote never chooses the third kind here, but one that has it is read. */
+export const STORED_DEPOSIT_KINDS = [...DEPOSIT_KINDS, 'CAPARRA_PENITENZIALE'] as const
 export const ISSUE_SEVERITIES = ['BLOCKS', 'BLOCKS_SEND', 'WARNING', 'INFO'] as const
 export type IssueSeverity = (typeof ISSUE_SEVERITIES)[number]
 export const DECIDE_HELD = ['OWN_REQUEST', 'NO_RIGHT', 'NEEDS_MARGIN', 'NOT_WAITING'] as const
@@ -63,6 +65,8 @@ export const lineSchema = z.object({
   costAmount: z.number().nullable().optional(),
   costComplete: z.boolean(),
   costMissing: z.array(z.object({ code: z.string(), message: z.string() })),
+  /** Its cost was written by hand for this quote: an estimate until its own is known. */
+  costByHand: z.boolean().optional(),
   marginAmount: z.number().nullable().optional(),
   marginPct: z.string().nullable().optional(),
   belowFloor: z.boolean().optional(),
@@ -95,7 +99,7 @@ export const currentSchema = z.object({
   termsText: z.string().nullable(),
   termsVersion: z.string().nullable(),
   depositPct: z.string().nullable(),
-  depositKind: z.enum(DEPOSIT_KINDS).nullable(),
+  depositKind: z.enum(STORED_DEPOSIT_KINDS).nullable(),
   depositAmount: z.number().nullable().optional(),
   noWithdrawal: z.boolean(),
   netAmount: z.number().optional(),
@@ -425,7 +429,8 @@ export const styleRowSchema = z.object({
 export type StyleRow = z.infer<typeof styleRowSchema>
 const styleDetailSchema = styleRowSchema.extend({
   colourways: z.array(z.object({ id: z.string(), code: z.string(), name: z.string(), colour: z.object({ hex: z.string().nullable() }).nullable(), status: z.string(), offeredSizes: z.array(z.string()) })),
-  matrix: z.object({ sizes: z.array(z.object({ code: z.string(), label: z.string() })) }),
+  /** `generated` false: nobody made a SKU of it yet, so it is offered in every size it was made with. */
+  matrix: z.object({ sizes: z.array(z.object({ code: z.string(), label: z.string() })), generated: z.boolean().optional() }),
 })
 export type StyleDetail = z.infer<typeof styleDetailSchema>
 
@@ -537,6 +542,7 @@ export interface HeaderPatch {
   /** B-W2a-49: terms from the library (their printed name follows); null: none. */
   paymentTermsId?: string | null
   depositPct?: string | null
+  /** One of the two a quote chooses here; the third kind is only read. */
   depositKind?: DepositKind | null
   billToAddressId?: string | null
   shipToAddressId?: string | null
@@ -569,6 +575,10 @@ export async function removeLine(api: ApiClient, quote: Pick<QuoteDetail, 'id' |
 }
 
 export const recompute = (api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>) => write(api, `${quotePath(quote.id)}/recompute`, { version: quote.version })
+/** What one piece of a product costs, written by hand for this quote; null takes it away. */
+export async function setCost(api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, styleId: string, unitCost: string | null): Promise<QuoteDetail> {
+  return (await api.request('PUT', `${quotePath(quote.id)}/costs/${enc(styleId)}`, { body: { version: quote.version, unitCost }, schema: oneQuote, idempotencyKey: newIdempotencyKey() })).quote
+}
 export const askApproval = (api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, note: string | null) => write(api, `${quotePath(quote.id)}/approval`, { version: quote.version, note: note?.trim() || null })
 export const reopen = (api: ApiClient, quote: Pick<QuoteDetail, 'id' | 'version'>, reason: string | null) => write(api, `${quotePath(quote.id)}/reopen`, { version: quote.version, reason: reason?.trim() || null })
 // F-CQ-202 (B-CQ-040): `batchId` — one id on every quote of one "Cancel N" (one bell per follower, S2); absent: one quote's own cancel.

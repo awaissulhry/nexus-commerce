@@ -240,10 +240,15 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
   const { read, draft, setDraft, save, discard } = useDraft(model, company, LEGAL_FIELDS, actions)
   const editable = model.can.manageCompanies && company.status === 'ACTIVE'
   const changed = changedFields(read, draft, LEGAL_FIELDS)
-  const problems = { ...companyProblems(draft), ...(model.fieldProblems ?? {}) }
+  const problems = { ...companyProblems(draft, read), ...(model.fieldProblems ?? {}) }
   const problemCount = LEGAL_FIELDS.filter((field) => problems[field]).length
-  const set = <K extends keyof CompanyDraft>(field: K, value: CompanyDraft[K]) => setDraft((current) => ({ ...current, [field]: value }))
-  const error = (field: keyof CompanyDraft) => (problems[field] && (changed.includes(field) || model.fieldProblems?.[field]) ? t(problems[field]!) : undefined)
+  // What holds Save is marked, also in a field nobody touched (a street without its postal code): as soon as the typing is over, not at its first letter.
+  const [typed, setTyped] = useState(false)
+  const set = <K extends keyof CompanyDraft>(field: K, value: CompanyDraft[K]) => {
+    if (changed.length === 0) setTyped(false)
+    setDraft((current) => ({ ...current, [field]: value }))
+  }
+  const error = (field: keyof CompanyDraft) => (problems[field] && (changed.includes(field) || model.fieldProblems?.[field] || (typed && changed.length > 0)) ? t(problems[field]!) : undefined)
   const text = (field: keyof CompanyDraft, label: string, extra: { hint?: string; wide?: boolean; mono?: boolean; placeholder?: string; id?: string } = {}) => (
     <Field label={label} hint={extra.hint} error={error(field)} className={extra.wide ? 'fw-adm-form-wide' : undefined}>
       <Input id={extra.id ?? `company-${field}`} className={extra.mono ? 'fw-adm-code' : undefined} value={String(draft[field])} placeholder={extra.placeholder} onChange={(event) => set(field, event.target.value as never)} />
@@ -328,6 +333,9 @@ function LegalTab({ model, company, actions }: { model: CompanyRecordModel; comp
       className="fw-adm-stack"
       onSubmit={(event) => {
         event.preventDefault()
+      }}
+      onBlur={(event) => {
+        if (!(event.relatedTarget as HTMLElement | null)?.matches('input, select, textarea')) setTyped(true)
       }}
     >
       <Card header={t('company.legal.identity')} description={abroad ? t('company.abroad.identityHint') : t('company.legal.identityHint')} headingLevel={2} padded>
@@ -414,7 +422,7 @@ function Readiness({ company }: { company: Company }) {
   const t = useT('admin')
   if (company.invoicing.ready) return <Banner tone="success" title={t('company.ready')} />
   const outside = isAbroadCompany(company)
-  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
+  const target: Record<string, string> = { taxNumber: 'company-fiscalCode', 'country/REGIME': 'company-regimeFiscale', 'vatNumber/WRONG': 'company-vatNumber', 'fiscalCode/WRONG': 'company-fiscalCode', fiscalCode: 'company-fiscalCode', rea: 'company-reaOffice', 'country/VAT_NUMBER': 'company-vatNumber', vatNumber: outside ? 'company-fiscalCode' : 'company-vatNumber', regimeFiscale: 'company-regimeFiscale', address: 'company-address', pec: 'company-pec' }
   return (
     <Banner tone="warning" title={t('company.notReady', { count: company.invoicing.issues.length })}>
       <ul className="fw-adm-guards">

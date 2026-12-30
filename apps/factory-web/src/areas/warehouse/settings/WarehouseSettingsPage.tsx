@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import type { SaveStatusState } from '@nexus/ui/components/SaveStatus/index'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { oneAnswer } from '../../../lib/typed-cell/form'
+import { useFollow } from '../../../lib/typed-cell/use-follow'
 import { companyPrefix } from '../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { useLive } from '../../_shared/buying/hooks'
@@ -143,7 +145,8 @@ export function WarehouseSettingsPage() {
   const writeAddress = useCallback((next: Address) => router.replace(`${pathname}${queryOf(next)}`, { scroll: false }), [pathname, router])
 
   // ---- reads ----
-  /** The scope's rules (and, for a company, every company's); `keep`: the drafts stay as typed (a refused save). */
+  const [{ follow: followDays, theirs: theirDays }, { follow: followAmount, theirs: theirAmount }, { follow: followSeparation }] = [useFollow<DaysDraft>(oneAnswer()), useFollow<AmountDraft>(oneAnswer()), useFollow<SeparationDraft>()]
+  /** The scope's rules (and, for a company, every company's); `keep`: what is typed stays (a refused save), every other field follows. */
   const loadRules = useCallback(
     async (keep = false) => {
       if (reads.rulesHeld) return setRules(failed(reads.rulesHeld))
@@ -151,11 +154,9 @@ export function WarehouseSettingsPage() {
         const [view, tenant] = await Promise.all([readRules(api, scopeCompany), scopeCompany ? readRules(api, null).catch(() => null) : Promise.resolve(null)])
         setRules(ready(view))
         setTenantRules(tenant)
-        if (!keep) {
-          setDaysDraft(daysDraftOf(view, address.scope))
-          setAmountDraft(amountDraftOf(view, address.scope))
-          setAlertsDraft(view.lowStockAlerts.own)
-        }
+        setDaysDraft(followDays(daysDraftOf(view, address.scope), keep))
+        setAmountDraft(followAmount(amountDraftOf(view, address.scope), keep))
+        if (!keep) setAlertsDraft(view.lowStockAlerts.own)
         setAsOf(new Date().toISOString())
       } catch (error) {
         setRules(failed(readProblemOf(error)))
@@ -171,7 +172,7 @@ export function WarehouseSettingsPage() {
         const [view, tenant] = await Promise.all([readSeparation(api, scopeCompany), scopeCompany ? readSeparation(api, null).catch(() => null) : Promise.resolve(null)])
         setSeparation(ready(view))
         setTenantSeparation(tenant)
-        if (!keep) setSeparationDraft(separationDraftOf(view))
+        setSeparationDraft(followSeparation(separationDraftOf(view), keep))
       } catch (error) {
         setSeparation(failed(readProblemOf(error)))
       }
@@ -345,7 +346,7 @@ export function WarehouseSettingsPage() {
     try {
       const answer = await guard('stepUp.sentence.separation', () => saveSeparation(api, body, key))
       setSeparation(ready(answer.rules))
-      setSeparationDraft(separationDraftOf(answer.rules))
+      setSeparationDraft(followSeparation(separationDraftOf(answer.rules), false))
       forgetReason('separation')
       wrote()
       setNotice({ key: answer.loosened.length > 0 || loosening ? 'done.separationOff' : 'done.separation', tone: 'success' })
@@ -382,8 +383,8 @@ export function WarehouseSettingsPage() {
           return
         }
         setRules(ready(answer.rules))
-        if (card === 'posting') setDaysDraft(daysDraftOf(answer.rules, address.scope))
-        if (card === 'adjust') setAmountDraft(amountDraftOf(answer.rules, address.scope))
+        if (card === 'posting') setDaysDraft(followDays(daysDraftOf(answer.rules, address.scope), false))
+        if (card === 'adjust') setAmountDraft(followAmount(amountDraftOf(answer.rules, address.scope), false))
         if (card === 'alerts') setAlertsDraft(answer.rules.lowStockAlerts.own)
         if (card !== 'alerts') forgetReason(card)
         wrote()
@@ -478,6 +479,7 @@ export function WarehouseSettingsPage() {
     separationDraft,
     daysDraft,
     amountDraft,
+    theirs: { days: theirDays(daysDraft)?.now ?? null, amount: theirAmount(amountDraft)?.now ?? null },
     alertsDraft,
     reasons,
     reasonAsked,

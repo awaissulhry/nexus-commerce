@@ -34,8 +34,8 @@ describe('a call the office did not take can be put away', () => {
 
   it('for a person hurt it says what to do now, with the number of the site above it', () => {
     const html = draw([HURT])
-    for (const words of ['A person is hurt: the call', 'The call did not go out.', 'Press Help, then the red button.', 'href="tel:1122"']) expect(html, words).toContain(words)
-    expect(draw([row({})])).not.toContain('tel:1122')
+    for (const words of ['A person is hurt: the call', 'The call did not go out.', 'Press Help, then the red button.', 'class="fw-emergency-line"', '1122']) expect(html, words).toContain(words)
+    expect(draw([row({})])).not.toContain('fw-emergency-line')
   })
 })
 

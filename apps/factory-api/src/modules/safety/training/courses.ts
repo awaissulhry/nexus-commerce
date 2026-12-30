@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
-import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
+import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { fingerprintOf } from '@nexus/factory-domain/safety/rolesheets/rules'
 import { SAFETY_TRAINING_MANAGE } from '@nexus/factory-domain/safety/training/permissions'
@@ -29,8 +29,9 @@ import {
 } from '@nexus/factory-domain/safety/training/rules'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { actorIdOf, assertVersion, bodyIssue, dayOf, dayOrNull, officeOf, problemsError, refuse, siteScope, todayOf } from '../organisation/access'
-import { countingAuthorisation, trainingNeedsOf, trainingPeopleOf } from './needs'
+import { dayAt, placeDay, safetyClock } from '../clock'
+import { actorIdOf, assertVersion, bodyIssue, dayOf, dayOrNull, officeOf, problemsError, refuse, siteScope } from '../organisation/access'
+import { authorisedToday, trainingNeedsOf, trainingPeopleOf } from './needs'
 import { auditedCourse, CLASS_SELECT, classView, COURSE_SELECT, courseView, fieldsOf, i18nOf, mayReadCourse, mayWriteCourse, overEveryCompany, readCourse, RECORD_COURSE, requiredByOf, type CourseRow } from './store'
 
 /**
@@ -112,7 +113,7 @@ export async function listCourses(caller: CommandCaller, query: ListQuery, now: 
       canAdd: overEveryCompany(context) || holdsHere(context, SAFETY_TRAINING_MANAGE),
       canAddGroupWide: overEveryCompany(context),
       law: LAW,
-      today: todayOf(now),
+      today: await placeDay(client, query, now),
     }
   })
 }
@@ -126,8 +127,9 @@ async function readableCourse(client: Client, context: OfficeContext, courseId: 
 /** GET /safety/training/courses/:courseId. */
 export async function courseRecord(caller: CommandCaller, courseId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, {})
     const row = await readableCourse(client, context, courseId)
     const reach = siteScope(context, SAFETY_VIEW) as Prisma.RoleSheetWhereInput
     const asks = await client.trainingRequirement.findMany({
@@ -155,11 +157,11 @@ export async function courseRecord(caller: CommandCaller, courseId: string, now:
         ? await trainingPeopleOf(client, {
             AND: [
               siteScope(context, SAFETY_VIEW) as Prisma.EmployeeWhereInput,
-              { OR: [{ roleSheetId: { in: sheetIds } }, { machineAuthorisations: { some: { AND: [countingAuthorisation(today), { machineClassId: { in: classIds } }] } } }] },
+              { OR: [{ roleSheetId: { in: sheetIds } }, authorisedToday(clock.sites, { machineClassId: { in: classIds } })] },
             ],
           })
         : []
-    const { needs } = await trainingNeedsOf(client, people, today)
+    const { needs } = await trainingNeedsOf(client, people, clock.sites)
     const requiredBy = { roleSheets: sheetIds.length, machineClasses: classIds.length }
     return {
       course: courseView(context, row, requiredBy),
@@ -417,7 +419,7 @@ export async function previewCourse(caller: CommandCaller, courseId: string, bod
   const { context, row } = await writableCourse(caller, courseId)
   if (row.status !== 'ACTIVE') refuse('ARCHIVED', 'This course is archived: restore it to change it.')
   const draft = checkedDraft(row, body)
-  return caller.withClient(async (client) => ({ course: courseView(context, row, undefined), ...(await previewOf(client, context, row, draft)), today: todayOf(now) as BusinessDate }))
+  return caller.withClient(async (client) => ({ course: courseView(context, row, undefined), ...(await previewOf(client, context, row, draft)), today: await placeDay(client, {}, now) }))
 }
 
 export interface SaveBody extends DraftBody {

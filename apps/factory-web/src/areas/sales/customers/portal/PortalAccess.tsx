@@ -27,7 +27,7 @@ import {
   type PartnerPerson,
   type PortalAccess as Access,
 } from '../../../admin/users/partners/api'
-import { dayOf, endOfDay, inviteBody, opensPortal, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type RowAction } from '../../../admin/users/partners/model'
+import { dayOf, endOfDay, inviteBody, opensPortal, partnerCan, partnerChangeOf, partnerProblem, personBody, portalAddress, settingsBody, signedInOf, type PartnerInviteDraft, type RowAction } from '../../../admin/users/partners/model'
 import { openPreview } from '../../../admin/users/partners/preview'
 import { limitsApply, productionPreviewAddress } from './limits/model' // F-PR-07
 import { useLimits } from './limits/use-limits' // F-PR-07
@@ -112,7 +112,8 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
   const [signedIn, setSignedIn] = useState<{ name: string; at: string; first: boolean } | null>(null)
   const [now, setNow] = useState(() => new Date().toISOString())
   const { stepUp, guard, submitStepUp, cancelStepUp } = useStepUp(api)
-  const inviteKey = useRef<string | null>(null)
+  /** One id for one content: the same pressed again after a lost answer is the same invitation, a corrected one is another. */
+  const inviteKey = useRef<{ readonly draft: PartnerInviteDraft; readonly key: string } | null>(null)
   const askKey = useRef<string | null>(null)
   // ── F-PR-07: the production limits card (a customer's Portal access only; its reads after the tab's own) ──
   const limits = useLimits({
@@ -364,8 +365,8 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
           })
         },
         onInvite: (draft) => {
-          inviteKey.current ??= newIdempotencyKey()
-          const key = inviteKey.current
+          if (inviteKey.current?.draft !== draft) inviteKey.current = { draft, key: newIdempotencyKey() }
+          const { key } = inviteKey.current
           // Glitch hunt C1–C2: the notice says what the answer says (sent · not sent · the link to give by hand, once).
           return write('stepUp.sentence.invite', () => invitePartner(api, party.id, inviteBody(draft, access ? opensPortal(access) : null), key), (answer) => invitedNotice(answer as Invited, { name: draft.name.trim(), email: draft.email.trim() }), true)
         },

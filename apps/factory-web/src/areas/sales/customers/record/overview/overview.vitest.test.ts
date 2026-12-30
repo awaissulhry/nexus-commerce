@@ -21,6 +21,7 @@ import { boardNumbersOf, headlineOf } from './headline' // owr-s2-32 step 7: the
 import { COMPLAINTS_READ, OVERVIEW_NAMESPACES, sayOf, sayToolsOf, urgencyOf, type LooksAfter, type OverviewCan, type OverviewHeadline, type OverviewInput, type OverviewMoney, type OverviewRow, type OverviewStrip, type Say } from './model'
 import { bandStateOf, datesOf, EARLIEST_FIRST, factsOf, linkedOf, overviewOf, peopleOf, requestsOf } from './rows'
 import { stripsOf } from './strips'
+import { sums } from '../../../../../lib/testing/sums'
 
 /**
  * F-CO-101 (customer page › Overview; 10-design §2–§9; 13-backend §4; lead settles S5–S11, S21–S25, S28) — the Overview's rules,
@@ -241,7 +242,7 @@ describe('the strips: what stops the customer, most blocking first', () => {
     const credit = strips.rows[1]!
     expect(said(credit.title)).toBe('On hold — Credit · Officina Demo S.r.l.')
     expect(said(credit.title, 'it')).toBe('In blocco — Fido · Officina Demo S.r.l.')
-    expect(credit.lines.map((line) => said(line))).toEqual(['Made-up words of the hold.', 'Over the credit limit: over by € 4,200 of a € 20,000 limit', 'Since 15/11/2026, by a credit check'])
+    expect(credit.lines.map((line) => said(line))).toEqual(['Made-up words of the hold.', sums('Over the credit limit: over by € 4,200 of a € 20,000 limit'), 'Since 15/11/2026, by a credit check'])
     expect(said(strips.rows[2]!.title)).toBe('On hold — Quality dispute · Every company')
     expect(strips.rows[2]!.lines.map((line) => said(line)).at(-1)).toBe('Since 15/11/2026, by Alex Demo')
   })
@@ -258,7 +259,7 @@ describe('the strips: what stops the customer, most blocking first', () => {
     const strips = stripsOf(input({ glance: ready(glance({ credit: OVER })) }))
     const strip = stripOf(strips.rows, 'credit')
     expect(said(strip.title)).toBe('Over the credit limit')
-    expect(strip.lines.map((line) => said(line))).toEqual(['Over by € 4,200 of a € 20,000 limit'])
+    expect(strip.lines.map((line) => said(line))).toEqual([sums('Over by € 4,200 of a € 20,000 limit')])
     expect(hrefOf(strip.doors[0])).toBe(`${BASE}?tab=money#credit`)
     const bare = stripOf(stripsOf(input({ glance: ready(withoutPrices(glance({ credit: OVER }))) })).rows, 'credit')
     expect(bare.lines).toEqual([])
@@ -296,7 +297,7 @@ describe('the strips: what stops the customer, most blocking first', () => {
 
   it('S22: Overdue never says a count of late invoices — the amount with the price grain, the words without it', () => {
     const priced = stripOf(stripsOf(input({ money: { ...NO_MONEY, ageing: loaded(LATE) } })).rows, 'overdue')
-    expect(said(priced.title)).toBe('Overdue · € 4,270')
+    expect(said(priced.title)).toBe(sums('Overdue · € 4,270'))
     expect(priced.lines.map((line) => said(line))).toEqual(['Oldest 38 days late'])
     expect(priced.lines.map((line) => said(line, 'it'))).toEqual(['La più vecchia: 38 giorni di ritardo'])
     const bare = stripOf(stripsOf(input({ money: { ...NO_MONEY, ageing: loaded(LATE.map((row) => ({ ...row, open: undefined, overdue: undefined, buckets: undefined }))) } })).rows, 'overdue')
@@ -642,7 +643,7 @@ describe('the cards: People, Next dates, Requests & changes, Linked records, Cus
     const identity = facts.rows.find((row) => row.key === 'identity')!
     expect(identity.parts.map((part) => [part.door?.kind ?? null, part.quiet === true])).toEqual([['href', false], [null, true]])
     expect(value('requirements')).toBe('3')
-    expect(value('credit')).toBe('€ 15,800 free of a € 20,000 limit')
+    expect(value('credit')).toBe(sums('€ 15,800 free of a € 20,000 limit'))
     expect(value('since')).toBe('28/10/2025 · changed 20/11/2026')
     expect(value('note')).toBe('Made-up office note.')
     expect(facts.edit?.door).toEqual({ kind: 'act', act: 'edit' })
@@ -778,7 +779,7 @@ describe('the walls (13-backend §4)', () => {
     for (const locale of LOCALES) expect(allWords(leaked, locale), locale).not.toMatch(/€|\d[\d.,]*\s?(EUR|€)/)
     expect(allWords(overviewOf(input({ can: { ...CAN, price: false }, glance: ready(glance({ credit: { ...OVER, state: 'WITHIN', available: 1_580_000 } })) })), 'en')).toContain('Within the limit')
     // With the grain the same reads carry them.
-    expect(allWords(overviewOf(input({ glance: ready(glance({ credit: OVER })), money: { ...NO_MONEY, ageing: loaded(LATE) } })), 'en')).toContain('€ 4,270')
+    expect(allWords(overviewOf(input({ glance: ready(glance({ credit: OVER })), money: { ...NO_MONEY, ageing: loaded(LATE) } })), 'en')).toContain(sums('€ 4,270'))
   })
 
   it('office names to the office only: the model names the customer\'s own contacts and who placed a hold — no other person', () => {

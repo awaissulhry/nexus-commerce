@@ -30,6 +30,8 @@
     "invite": "Invita…",
     "read": "Leggi…",
     "connect": "Collega…",
+    "allow": "Permetti",
+    "stop": "Ferma",
     "of": "{act} {name}"
   },
   "companies": {
@@ -44,6 +46,17 @@
     "set_other": "{country} · {count} siti",
     "noAddress_one": "{country} · {count} sito · manca l’indirizzo",
     "noAddress_other": "{country} · {count} siti · manca l’indirizzo",
+    "lacks": {
+      "legalName": "{country} · manca il nome legale per i documenti",
+      "address": "{country} · l’indirizzo non basta per i documenti",
+      "vatNumber": "{country} · manca la partita IVA per i documenti",
+      "taxNumber": "{country} · manca il numero fiscale per i documenti",
+      "fiscalCode": "{country} · manca il codice fiscale per i documenti",
+      "register": "{country} · manca il numero REA per i documenti",
+      "shareCapital": "{country} · il capitale sociale non è un importo",
+      "currency": "{country} · manca la valuta per i documenti"
+    },
+    "lacksMany": "{country} · mancano {missing} dati per i documenti",
     "noSite_one": "{country} · non ha ancora un sito",
     "noSite_other": "{country} · non ha ancora un sito",
     "noNumbers_one": "{country} · {count} sito · {missing} documenti non hanno ancora i numeri",
@@ -85,6 +98,20 @@
     "rulesBody": "Nessuno può entrare prima che ci siano",
     "empty": "Ancora nessun marchio",
     "emptyBody": "Crea il primo con «Nuovo marchio…»: nome, persona e accesso in una finestra"
+  },
+  "files": {
+    "title": "Clienti e fornitori possono mandare file",
+    "no": "Non ancora. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
+    "noNotMine": "Non ancora. Può permetterlo solo il titolare.",
+    "noScanner": "Ora non è possibile: il controllo antivirus non funziona.",
+    "oldList": "Non ancora: l’elenco dei virus del controllo antivirus è vecchio. Ne scarica uno nuovo da solo, spesso entro dieci minuti.",
+    "yes": "Sì, da {since}. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
+    "yesNow": "Sì. Ogni file viene prima controllato. Un file pericoloso non arriva mai.",
+    "waits": "È permesso, ma ora il controllo antivirus non funziona. Potranno mandare file di nuovo quando funziona.",
+    "waitsList": "È permesso, ma l’elenco dei virus del controllo antivirus è vecchio. Potranno mandare file di nuovo quando ne avrà uno nuovo.",
+    "noRoom": "È permesso, ma il disco del server è quasi pieno. Potranno mandare file di nuovo quando c’è più spazio.",
+    "saidYes": "Ora clienti e fornitori possono mandare file.",
+    "saidNo": "Clienti e fornitori non possono più mandare file."
   },
   "people": {
     "title": "Le mie persone",

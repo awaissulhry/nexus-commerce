@@ -1,14 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { ExternalLink, Sparkles } from 'lucide-react'
 import { Banner, Card, EmptyState, Field } from '@nexus/ui/components'
 import { Button, CheckboxCard, RadioCard, Skeleton, Tag, Toggle } from '@nexus/ui/primitives'
 import { Combobox, EditModeBar } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { NumberStepper } from '../../../../../lib/number-field/NumberField'
 import { WithMessages } from '../../../../../record-panels/i18n'
-import type { PartnerPerson } from '../../../../admin/users/partners/api'
+import type { PartnerPerson, ProductionLimitsView } from '../../../../admin/users/partners/api'
 import { SUPERVISOR_NS } from '../../../../_shared/production-supervisor/model'
 import {
   approverChoices,
@@ -86,15 +87,35 @@ function LimitsBody({ model, partyName, portalOn, people, can, previewing, actio
   return <LimitsForm model={model} partyName={partyName} portalOn={portalOn} people={people} can={can} previewing={previewing} actions={actions} />
 }
 
+/** A limit and how it is stored, for the message that somebody else changed it. */
+export function limitWords(t: ReturnType<typeof usePortalT>, saved: ProductionLimitsView, field: keyof LimitsDraft, says: LimitsDraft): readonly [string, unknown] {
+  if (field === 'level') return [t('limits.title'), t(`limits.level.${says.level}`)]
+  if (field === 'urgencyOn') return [t('limits.urgency.label'), says.urgencyOn]
+  if (field === 'urgentMax') return [t('limits.urgency.max'), says.urgentMax]
+  if (field === 'askKinds') return [t('limits.asks.title'), says.askKinds.map((kind) => t(`limits.ask.${kind}`))]
+  if (field === 'approverMode' || field === 'approverId') return [t('limits.approver.title'), saved.approver?.name ?? t('limits.approver.ANYONE')]
+  if (field === 'supervisorId') return [t('limits.supervisor.label'), saved.supervisor?.name ?? t('limits.supervisor.none')]
+  if (field === 'backupId') return [t('limits.supervisor.backup'), saved.backup?.name ?? t('limits.supervisor.none')]
+  return field === 'fourEyes' ? [t('limits.fourEyes.label'), says.fourEyes] : [t('limits.title'), says.preset]
+}
+
 function LimitsForm({ model, partyName, portalOn, people, can, previewing, actions }: { model: LimitsModel; partyName: string; portalOn: boolean; people: readonly PartnerPerson[]; can: { readonly preview: boolean }; previewing: boolean; actions?: LimitsActions }) {
   const t = usePortalT()
   const ts = useT(SUPERVISOR_NS)
   const locale = useLocale()
   const read = model.read!
   const saved = read.production
-  const [draft, setDraft] = useState<LimitsDraft>(model.draft ?? limitsDraftOf(saved))
-  // A save (or someone else's change) moves the version: the card starts again from what is stored.
-  useEffect(() => setDraft(model.draft ?? limitsDraftOf(saved)), [saved.version, read.party.id])
+  const stored = useMemo(() => limitsDraftOf(saved), [saved])
+  // A save, or somebody else's change: what is typed here and not saved stays, the rest follows what is stored.
+  const form = useTypedForm<LimitsDraft>({
+    read: stored,
+    seed: model.draft,
+    of: read.party.id,
+    named: (field, says) => limitWords(t, saved, field, says),
+    onSave: (typed) => actions?.onApply?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? stored
   // The preset stays named only while the draft still holds what it set (limits/model presetHolds).
   const set = (patch: Partial<LimitsDraft>) => setDraft((current) => ({ ...current, ...patch }))
   const name = read.party.name || partyName
@@ -108,7 +129,7 @@ function LimitsForm({ model, partyName, portalOn, people, can, previewing, actio
   const word = (words: { readonly it: string; readonly en: string } | null | undefined) => (words ? (locale === 'en' ? words.en : words.it) : null)
   const apply = () => {
     if (!dirty || Object.keys(problems).length > 0 || model.busy) return
-    void actions?.onApply?.(draft)
+    form.save()
   }
   // F-SA-246: the design change ticked is offered in their Ask menu too (it is no production ask: openAsksOf leaves it out).
   const open = [...openAsksOf(draft), ...(draft.askKinds.includes('DESIGN') ? ['DESIGN'] : [])]
@@ -275,7 +296,7 @@ function LimitsForm({ model, partyName, portalOn, people, can, previewing, actio
             applyLabel={t('limits.apply')}
             busy={model.busy}
             applyHeldReason={Object.keys(problems).length > 0 ? t('settings.fixFirst') : null}
-            onDiscard={() => setDraft(limitsDraftOf(saved))}
+            onDiscard={form.discard}
             onApply={apply}
           />
         )}

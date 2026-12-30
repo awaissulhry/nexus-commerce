@@ -2,7 +2,7 @@
 
 import { MessageSquareWarning } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, Checkbox, Input } from '@nexus/ui/primitives'
+import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
 import { FileDropzone, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
 import { useT } from '../../../../lib/i18n/provider'
 import { NS, raiseHeld, type NewProblem, type OnProblems, type ProblemsModel } from '../model'
@@ -11,7 +11,7 @@ import { NS, raiseHeld, type NewProblem, type OnProblems, type ProblemsModel } f
 export function RaiseDialog({ draft, model, onAction }: { readonly draft: NewProblem; readonly model: ProblemsModel; readonly onAction: OnProblems }) {
   const t = useT(NS)
   const change = (over: Partial<NewProblem>) => onAction({ type: 'raise', draft: { ...draft, ...over } })
-  const held = raiseHeld(draft)
+  const held = raiseHeld(draft, model.raisePlants.length)
   const send = () => {
     if (!held && !model.raiseBusy) onAction({ type: 'raiseSend' })
   }
@@ -40,8 +40,20 @@ export function RaiseDialog({ draft, model, onAction }: { readonly draft: NewPro
         }}
       >
         {model.raiseProblem && !codeWrong ? <Banner tone="danger" title={t(model.raiseProblem)} /> : null}
+        {model.raisePlants.length > 1 ? (
+          <Field label={t('raise.plant')} required>
+            <Select value={draft.siteId ?? ''} data-autofocus onChange={(event) => change({ siteId: event.target.value || null })}>
+              <option value="">{t('raise.plantPick')}</option>
+              {model.raisePlants.map((plant) => (
+                <option key={plant.id} value={plant.id}>
+                  {plant.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         <Field label={t('raise.what')} required>
-          <Input value={draft.title} maxLength={200} data-autofocus onChange={(event) => change({ title: event.target.value })} />
+          <Input value={draft.title} maxLength={200} data-autofocus={model.raisePlants.length > 1 ? undefined : true} onChange={(event) => change({ title: event.target.value })} />
         </Field>
         <div className="fw-problem-fields">
           <Field label={t('raise.code')} hint={codeWrong ? undefined : t('raise.codeHint')} error={codeWrong ? t('problem.code') : undefined}>

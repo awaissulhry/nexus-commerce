@@ -252,7 +252,7 @@ describe('release only some colourways or sizes (PRD-191), the release event (PR
   it('plans the scope on the draft; the release keeps it, stores the score and says both in style.revision_released', async () => {
     let rev1 = await revisionRow(jacket, 1)
     let error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [blk], sizes: ['50', '58'] }, 400)
-    expect(error.issues).toEqual([{ path: 'body/sizes/1', message: "Size 58 is not in the style's range (50–54)." }])
+    expect(error.issues).toMatchObject([{ path: 'body/sizes/1', message: "Size 58 is not in the style's range (50–54)." }])
     error = await no('manager', 'PUT', scopeUrl(rev1.id), { version: rev1.version + 7, colourwayIds: [blk], sizes: ['50', '52'] }, 409)
     await no('viewer', 'PUT', scopeUrl(rev1.id), { version: rev1.version, colourwayIds: [blk], sizes: ['50', '52'] }, 403)
 

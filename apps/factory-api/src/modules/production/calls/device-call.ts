@@ -99,7 +99,7 @@ export async function sendHurtFromDevice(auth: OfficeAuth, request: FastifyReque
 /** A call this device sent for nobody by name, still open; else it is not here. */
 async function ownOpen(system: CommandCaller, device: FloorDevice, callId: string): Promise<CallRow> {
   const call = await system.withClient((db) => readCall(db, callId))
-  if (!call || call.deviceId !== device.id || call.workerId !== null || !call.perPerson || !isOpenCall(call.status)) throw new NotFoundError('Call not found.')
+  if (!call || call.deviceId !== device.id || call.workerId !== null || !call.perPerson || !isOpenCall(call.status)) throw new NotFoundError('Call not found.', 'Chiamata non trovata.')
   return call
 }
 
@@ -110,10 +110,10 @@ export async function placeOfDeviceCall(auth: OfficeAuth, request: FastifyReques
   const system = deviceView(request, device)
   const call = await ownOpen(system, device, body.callId)
   const place = call.standsElsewhere ? await knownPlaceOf(system, device.companyId, { departmentId: body.departmentId, lineId: null }) : null
-  if (place === null) throw new NotFoundError('Not a department of the factory.')
+  if (place === null) throw new NotFoundError('Not a department of the factory.', 'Non è un reparto della fabbrica.')
   // The helper runs to what the call says: a place that could not be written is never told as told.
   const now = (await tellPlace(system, call, place)) ?? (await system.withClient((db) => readCall(db, call.id)))
-  if (now?.place !== place) throw new ConflictError('The place did not go. Tap it again.')
+  if (now?.place !== place) throw new ConflictError('The place did not go. Tap it again.', 'Non siamo riusciti a mandare il posto. Toccalo di nuovo.')
   return { call: { id: call.id }, place }
 }
 
@@ -126,7 +126,7 @@ export async function takeBackDeviceCall(auth: OfficeAuth, request: FastifyReque
   const { device } = await requireDevice(auth, request)
   const system = deviceView(request, device)
   const call = await ownOpen(system, device, body.callId)
-  if (!takesBack(call, new Date())) throw new ConflictError('It is too late to take this call back here: who comes, or the office, closes it.')
+  if (!takesBack(call, new Date())) throw new ConflictError('It is too late to take this call back here: who comes, or the office, closes it.', 'È troppo tardi per ritirare qui questa chiamata: la chiude chi arriva, o l’ufficio.')
   await command(system, { name: 'production.cancelCallFromStation', idempotencyKey: `${device.id}.mistake.${call.id}`, input: { callId: call.id } }, async (tools) => {
     await stepInCommand(tools, call.id, 'CANCELLED', { at: tools.now, takerId: null, actor: 'STATION', reason: 'By mistake: taken back on the device that sent it.' })
     return { callId: call.id }

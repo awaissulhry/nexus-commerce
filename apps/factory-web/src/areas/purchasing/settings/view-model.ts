@@ -48,6 +48,8 @@ export interface PurchasingSettingsModel {
   readonly tolerances: Read<Tolerance[]>
   /** The default's form (every supplier, every material). */
   readonly defaultDraft: DefaultDraft | null
+  /** Somebody else changed the same answers while one typed: which, and what they say now. */
+  readonly theirDefault?: { readonly parts: readonly string[]; readonly now: DefaultDraft } | null
   readonly selected: readonly string[]
   readonly dialog: DialogState | null
   /** Read when the dialog opens for a new exception (null: not read, or not in the role). */

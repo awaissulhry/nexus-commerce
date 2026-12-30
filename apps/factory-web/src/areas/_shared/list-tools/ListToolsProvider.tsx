@@ -13,6 +13,7 @@ import { applyBulk, createView, exportFileAddress, listExports, listViews, previ
 import { listFieldRows, listFields } from './api' // B-TH-241
 // B-W2b-388: Columns ▾ › Pin to Today (the views I follow).
 import { pinnedViewIds, setViewPinned } from '../../home/today/my-views/api'
+import { plainBlanks } from '../../../lib/i18n/format'
 
 /**
  * The Office's list tools (B-W2a-23): mounted once by the Office shell, so every list frame of every Office page has
@@ -84,7 +85,7 @@ export function ListToolsProvider({ children }: { children?: ReactNode }) {
       },
       copy: async (text) => {
         try {
-          await navigator.clipboard.writeText(text)
+          await navigator.clipboard.writeText(plainBlanks(text))
           return true
         } catch {
           return false

@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { NUMBER_FORMATS } from '@nexus/factory-domain/imports/cells'
@@ -300,9 +301,9 @@ const catalogueStyleIds = z
   .max(60 * 37)
   .transform((value, context) => {
     const ids = value.split(',').map((entry) => entry.trim()).filter((entry) => entry !== '')
-    if (ids.length === 0 || ids.length > 60) context.addIssue({ code: 'custom', message: 'Ask for 1 to 60 styles at once.' })
-    if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', message: 'Each style once.' })
-    if (ids.some((entry) => !id().safeParse(entry).success)) context.addIssue({ code: 'custom', message: 'Expected style ids, comma-separated.' })
+    if (ids.length === 0 || ids.length > 60) context.addIssue({ code: 'custom', ...inWords('Ask for 1 to 60 styles at once.', 'Si chiedono da 1 a 60 modelli alla volta.') })
+    if (new Set(ids).size !== ids.length) context.addIssue({ code: 'custom', ...inWords('Each style once.', 'Ogni modello una volta sola.') })
+    if (ids.some((entry) => !id().safeParse(entry).success)) context.addIssue({ code: 'custom', ...inWords('Expected style ids, comma-separated.', 'Servono i modelli, separati da una virgola.') })
     return ids
   })
 

@@ -45,6 +45,8 @@ export const departmentsOf = (detail: ProblemDetail): readonly { readonly id: st
 }
 
 export interface NewProblem {
+  /** The plant, asked only where there are several and none is chosen at the top; null: not asked, or not answered yet. */
+  readonly siteId: string | null
   readonly title: string
   readonly words: string
   readonly code: string
@@ -53,8 +55,9 @@ export interface NewProblem {
   readonly stop: boolean
   readonly photo: File | null
 }
-export const NEW_PROBLEM: NewProblem = { title: '', words: '', code: '', quantity: '', critical: false, stop: false, photo: null }
-export const raiseHeld = (draft: NewProblem): string | null => (draft.title.trim().length < 3 ? 'raise.heldTitle' : draft.stop && draft.code.trim() === '' ? 'raise.heldCode' : draft.quantity.trim() !== '' && !/^[1-9]\d{0,4}$/.test(draft.quantity.trim()) ? 'raise.heldQuantity' : null)
+export const NEW_PROBLEM: NewProblem = { siteId: null, title: '', words: '', code: '', quantity: '', critical: false, stop: false, photo: null }
+/** `plants`: how many the window asks about (0: it does not ask). */
+export const raiseHeld = (draft: NewProblem, plants = 0): string | null => (plants > 1 && draft.siteId === null ? 'raise.heldPlant' : draft.title.trim().length < 3 ? 'raise.heldTitle' : draft.stop && draft.code.trim() === '' ? 'raise.heldCode' : draft.quantity.trim() !== '' && !/^[1-9]\d{0,4}$/.test(draft.quantity.trim()) ? 'raise.heldQuantity' : null)
 
 export interface ProblemsModel {
   readonly tab: OwnTab
@@ -75,6 +78,8 @@ export interface ProblemsModel {
   readonly problem: string | null
   readonly busyId: string | null
   readonly raise: NewProblem | null
+  /** The plants it may be at, when none is chosen at the top. */
+  readonly raisePlants: readonly { readonly id: string; readonly name: string }[]
   readonly raiseBusy: boolean
   readonly raiseProblem: string | null
   readonly mayStop: boolean

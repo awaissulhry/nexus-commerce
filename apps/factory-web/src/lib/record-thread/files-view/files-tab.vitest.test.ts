@@ -1,3 +1,4 @@
+import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -453,6 +454,11 @@ describe('F-OF-103 → owr-s2-13: Add a file… — the ONE upload, the design\'
     expect(uploadRefusalOf(new ApiError('not_found', 404, 'not_found', 'Sales order not found.'))).toEqual({ ns: 'view', key: 'upload.refused.notFound' })
     expect(uploadRefusalOf(new ApiError('invalid', 400, 'invalid', 'Invalid', null, [{ path: 'body/kind', message: 'Fiscal papers are made by Finance and Warehouse' }]))).toEqual({ ns: 'view', key: 'upload.refused.invalid', params: { detail: 'Fiscal papers are made by Finance and Warehouse' } })
     expect(uploadRefusalOf(new ApiError('internal', 500, 'internal', ''))).toEqual({ ns: 'records', key: 'files.problem.failed' })
+    // Words that the API gives in both languages are said in the page's own.
+    const both = new ApiError('invalid', 400, 'invalid', 'Invalid', null, [{ path: DOES_NOT_OPEN_PATH, message: 'This picture cannot be opened.', words: { en: 'This picture cannot be opened.', it: 'Questa foto non si apre.' } }])
+    vi.stubGlobal('document', { documentElement: { lang: 'it' } })
+    expect(uploadRefusalOf(both).params).toEqual({ detail: 'Questa foto non si apre.' })
+    vi.unstubAllGlobals()
   })
 
   it('the body: Add files and the drop line (drop, paste, choose) — hidden without the right; the portal\'s by its host; the outcome said', () => {

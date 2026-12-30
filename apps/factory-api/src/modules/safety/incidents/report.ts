@@ -1,7 +1,7 @@
 import type { BodyPart, BodySide, IncidentKind, InjuryNature, Involvement, PersonInput, Where } from '@nexus/factory-domain/safety/incidents/rules'
 import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, UNNAMED_COLLEAGUE, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
 import { SAFETY_INCIDENTS_REPORT } from '@nexus/factory-domain/safety/incidents/permissions'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -248,14 +248,14 @@ export const personRow = (person: PersonInput): PersonRow => ({
 })
 
 function shapeProblems(people: readonly PersonInput[]): void {
-  if (people.length > INCIDENT_LIMITS.people) throw new ValidationError(`At most ${INCIDENT_LIMITS.people} people in one report.`, [{ path: 'body/people', message: `At most ${INCIDENT_LIMITS.people}.` }])
+  if (people.length > INCIDENT_LIMITS.people) throw new ValidationError(`At most ${INCIDENT_LIMITS.people} people in one report.`, [{ path: 'body/people', ...inWords(`At most ${INCIDENT_LIMITS.people}.`, `Al massimo ${INCIDENT_LIMITS.people}.`) }], `Al massimo ${INCIDENT_LIMITS.people} persone in una segnalazione.`)
   const problems = people.flatMap((person, index) => personProblems(person, `people/${index}`))
   if (problems.length > 0) throw problemsError(problems, 'The people involved are not valid.')
 }
 
 const toDate = (value: string, path: string): Date => {
   const date = new Date(value)
-  if (!Number.isFinite(date.getTime())) throw new ValidationError('The time is not valid.', [{ path: `body/${path}`, message: 'Expected a time.' }])
+  if (!Number.isFinite(date.getTime())) throw new ValidationError('The time is not valid.', [{ path: `body/${path}`, ...inWords('Expected a time.', 'Serve un’ora.') }], 'L’ora non è valida.')
   return date
 }
 
@@ -263,7 +263,7 @@ const toDate = (value: string, path: string): Date => {
 async function callerOf(tools: CommandTools, call: { readonly workerId: string | null; readonly employeeId: string | null }): Promise<PersonInput> {
   const worker = call.workerId ? await tools.tx.worker.findUnique({ where: { id: call.workerId }, select: { displayName: true, employeeId: true } }) : null
   const employeeId = call.employeeId ?? worker?.employeeId ?? null
-  if (!employeeId && !worker) throw new ValidationError('The call does not say who called.', [{ path: 'body/callerHurt', message: 'The call does not say who called: name the person.' }])
+  if (!employeeId && !worker) throw new ValidationError('The call does not say who called.', [{ path: 'body/callerHurt', ...inWords('The call does not say who called: name the person.', 'La chiamata non dice chi ha chiamato: indica la persona.') }], 'La chiamata non dice chi ha chiamato.')
   return { involvement: 'INJURED', ...(employeeId ? { employeeId } : { outsideName: worker!.displayName, colleague: true }) }
 }
 
@@ -284,7 +284,7 @@ export async function reportFromOffice(caller: CommandCaller, body: OfficeReport
     const people = call && body.callerHurt ? [...named, await callerOf(tools, call)] : named
     refuse(reportRefusal({ kind: body.kind, anonymous: false, via: 'OFFICE', people, where, occurredAt, now: new Date(now.getTime() + 60_000) }))
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
-    if (!site || site.companyId !== body.companyId) throw new ValidationError('The site is one of the company’s.', [{ path: 'body/siteId', message: 'A site of the company.' }])
+    if (!site || site.companyId !== body.companyId) throw new ValidationError('The site is one of the company’s.', [{ path: 'body/siteId', ...inWords('A site of the company.', 'Uno stabilimento della società.') }], 'Lo stabilimento deve essere della società.')
     await checkWhere(tools, body.siteId, where, body.maintenanceRequestId ?? null)
     const employees = people.map((person) => person.employeeId).filter((value): value is string => Boolean(value))
     if (employees.length > 0) {
@@ -357,7 +357,7 @@ function floorPeople(named: ReadonlyMap<string, NamedInReport>, presserId: strin
     if (person.who === 'COLLEAGUE') return personRow({ ...injury, outsideName: (person.outsideName ?? '').trim() || UNNAMED_COLLEAGUE, colleague: true })
     const worker = named.get(workerOf(person, presserId) ?? '')
     if (!worker) {
-      if (!queued) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, message: 'A worker of this site.' }])
+      if (!queued) throw new ValidationError('Name a worker of this site.', [{ path: `body/people/${index}/workerId`, ...inWords('A worker of this site.', 'Una persona di questo stabilimento.') }], 'Indica una persona di questo stabilimento.')
       return personRow({ ...injury, outsideName: UNNAMED_COLLEAGUE, colleague: true })
     }
     return personRow(worker.employeeId === null ? { ...injury, outsideName: worker.name, colleague: true } : { ...injury, employeeId: worker.employeeId })
@@ -381,16 +381,16 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
   const anonymous = body.anonymous === true
   const floorPeopleBodies = body.people ?? []
   for (const [index, person] of floorPeopleBodies.entries()) {
-    if (person.who === 'WORKER' && !person.workerId) throw new ValidationError('Name the worker.', [{ path: `body/people/${index}/workerId`, message: 'Required for a worker.' }])
-    if (person.who !== 'OUTSIDE' && person.who !== 'COLLEAGUE' && person.outsideName) throw new ValidationError('Someone from outside is named by name only.', [{ path: `body/people/${index}/outsideName`, message: 'Only for someone from outside.' }])
-    if (person.who === 'OUTSIDE' && !(person.outsideName ?? '').trim()) throw new ValidationError('Name someone from outside.', [{ path: `body/people/${index}/outsideName`, message: 'Required for someone from outside.' }])
-    if ((person.outsideName ?? '').trim().length > INCIDENT_LIMITS.outsideName) throw new ValidationError(`At most ${INCIDENT_LIMITS.outsideName} characters.`, [{ path: `body/people/${index}/outsideName`, message: `At most ${INCIDENT_LIMITS.outsideName} characters.` }])
+    if (person.who === 'WORKER' && !person.workerId) throw new ValidationError('Name the worker.', [{ path: `body/people/${index}/workerId`, ...inWords('Required for a worker.', 'Obbligatorio per chi lavora qui.') }], 'Indica la persona.')
+    if (person.who !== 'OUTSIDE' && person.who !== 'COLLEAGUE' && person.outsideName) throw new ValidationError('Someone from outside is named by name only.', [{ path: `body/people/${index}/outsideName`, ...inWords('Only for someone from outside.', 'Solo per una persona esterna.') }], 'Di una persona esterna si scrive solo il nome.')
+    if (person.who === 'OUTSIDE' && !(person.outsideName ?? '').trim()) throw new ValidationError('Name someone from outside.', [{ path: `body/people/${index}/outsideName`, ...inWords('Required for someone from outside.', 'Obbligatorio per una persona esterna.') }], 'Scrivi il nome della persona esterna.')
+    if ((person.outsideName ?? '').trim().length > INCIDENT_LIMITS.outsideName) throw new ValidationError(`At most ${INCIDENT_LIMITS.outsideName} characters.`, [{ path: `body/people/${index}/outsideName`, ...inWords(`At most ${INCIDENT_LIMITS.outsideName} characters.`, `Al massimo ${INCIDENT_LIMITS.outsideName} caratteri.`) }])
   }
-  if (floorPeopleBodies.length > INCIDENT_LIMITS.people) throw new ValidationError(`At most ${INCIDENT_LIMITS.people} people in one report.`, [{ path: 'body/people', message: `At most ${INCIDENT_LIMITS.people}.` }])
+  if (floorPeopleBodies.length > INCIDENT_LIMITS.people) throw new ValidationError(`At most ${INCIDENT_LIMITS.people} people in one report.`, [{ path: 'body/people', ...inWords(`At most ${INCIDENT_LIMITS.people}.`, `Al massimo ${INCIDENT_LIMITS.people}.`) }], `Al massimo ${INCIDENT_LIMITS.people} persone in una segnalazione.`)
   const injuries = floorPeopleBodies.flatMap((person, index) => injuryProblems(person, `people/${index}`))
   if (injuries.length > 0) throw problemsError(injuries, 'The people involved are not valid.')
   const tapped = body.occurredAt ? toDate(body.occurredAt, 'occurredAt') : null
-  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Per salvare dal reparto serve una Idempotency-Key.')
   // Checked before anything is written: an anonymous report from the queue, an injury without a name, people in one.
   refuse(anonymousRefusal({ kind: body.kind, anonymous, via: 'FLOOR', queued: options.queued === true, people: floorPeopleBodies }))
   const presserId = options.pressedBy === undefined ? context.actorId : options.pressedBy
@@ -409,7 +409,7 @@ export async function reportFromFloor(request: CommandCaller, body: FloorReportB
     const { tx, now } = tools
     await options.stillOpen?.(tx)
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
-    if (!site) throw new ValidationError('The tablet’s site is not found.', [{ path: 'site', message: 'Not found.' }])
+    if (!site) throw new ValidationError('The tablet’s site is not found.', [{ path: 'site', ...inWords('Not found.', 'Non trovato.') }], 'Lo stabilimento del tablet non si trova.')
     let stationId = body.stationId
     const device = await tx.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true, mode: true, personalWorkerId: true } })
     if (body.here) stationId = device?.stationId ?? stationId

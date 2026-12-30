@@ -138,6 +138,27 @@ describe('fx-12 — the router guard', () => {
   })
 })
 
+describe('a look ahead and its turn (turn.ts)', () => {
+  it('waits; a press does not, and neither do Help and the report of an accident; the page’s own questions are counted', async () => {
+    const { win, sent } = fakeWindow('build')
+    let come = () => undefined as void
+    const counted: unknown[] = []
+    installRouterGuard(win, 'build', Date.now, { comes: () => new Promise((go) => (come = () => void go())), asked: (answer) => void counted.push(answer) })
+    const ahead = { headers: { rsc: '1', 'next-router-prefetch': '1' } }
+    void win.fetch('/floor/board?_rsc=1', ahead)
+    void win.fetch('/floor/help?_rsc=1', ahead)
+    void win.fetch('/floor/incident?_rsc=1', { headers: { rsc: '1', 'next-router-segment-prefetch': '/_tree' } })
+    void win.fetch('/floor/scan?_rsc=1', { headers: { rsc: '1' } })
+    void win.fetch('/api/floor/me')
+    await new Promise((done) => setTimeout(done, 5))
+    expect(sent).toEqual(['/floor/help?_rsc=1', '/floor/incident?_rsc=1', '/floor/scan?_rsc=1', '/api/floor/me'])
+    expect(counted).toHaveLength(1)
+    come()
+    await new Promise((done) => setTimeout(done, 5))
+    expect(sent.at(-1)).toBe('/floor/board?_rsc=1')
+  })
+})
+
 describe('fx-12 — next.config.ts names the build on every answer', () => {
   const configFor = async (phase: string) => (await import('../../../next.config')).default(phase)
   afterEach(() => {

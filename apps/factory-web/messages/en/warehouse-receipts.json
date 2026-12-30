@@ -254,7 +254,8 @@
     "pickDocument": "Pick at least one document to ask for.",
     "nothingWanted": "The lots wait for no document and the delivery note is recorded.",
     "noRequest": "Your role may not ask suppliers for documents.",
-    "requestClosed": "A reversed or cancelled receipt waits for no document."
+    "requestClosed": "A reversed or cancelled receipt waits for no document.",
+    "twoWays": "This could be two numbers. Write {small} or {large}."
   },
   "report": {
     "title": "Send discrepancy report · {number}",

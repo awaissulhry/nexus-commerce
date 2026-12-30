@@ -4,6 +4,8 @@ import { visitProposals, type FitnessOutcome, type JudgementFacts, type PlanFact
 import { roleSinceOf } from '../rolesheets/needs'
 import { dayOf } from './access'
 import { PERSON_SELECT, planFactsOf, plansOfRoles, type Client, type PersonRow, type PlanRow } from './store'
+import type { GroupToday } from '../../../core/today'
+import { byDay } from '../clock'
 
 /**
  * What the due list is computed from (B-W2b-135; design plant.health "The due list builds itself from roles, starts, role changes
@@ -14,6 +16,8 @@ import { PERSON_SELECT, planFactsOf, plansOfRoles, type Client, type PersonRow, 
  */
 
 export interface HealthFacts {
+  /** The day it is at each plant: a visit is due on the day of the person's own. */
+  readonly sites: GroupToday
   readonly people: readonly PersonRow[]
   readonly plans: ReadonlyMap<string, PlanRow>
   readonly visits: readonly VisitFacts[]
@@ -22,7 +26,7 @@ export interface HealthFacts {
 }
 
 /** The ACTIVE people in a role (inside `where`) with their plans, visits, judgements and the day they took the role. */
-export async function healthFactsOf(client: Client, where: Prisma.EmployeeWhereInput): Promise<HealthFacts> {
+export async function healthFactsOf(client: Client, where: Prisma.EmployeeWhereInput, sites: GroupToday): Promise<HealthFacts> {
   const inRoles = await client.employee.findMany({ where: { AND: [where, { status: 'ACTIVE', roleSheetId: { not: null } }] }, orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }], select: PERSON_SELECT })
   const plans = await plansOfRoles(client, inRoles.map((row) => row.roleSheetId))
   const people = inRoles.filter((row) => plans.get(row.roleSheetId!)?.needed === true)
@@ -35,8 +39,9 @@ export async function healthFactsOf(client: Client, where: Prisma.EmployeeWhereI
     ids.length === 0
       ? []
       : await client.fitnessJudgement.findMany({ where: { employeeId: { in: ids } }, select: { id: true, employeeId: true, outcome: true, judgedOn: true, expiresOn: true, unfitUntil: true, voidedAt: true, createdAt: true } })
-  const roleSince = await roleSinceOf(client, people.map((row) => ({ employeeId: row.id, startDate: dayOf(row.startDate) })))
+  const roleSince = await roleSinceOf(client, people.map((row) => ({ employeeId: row.id, siteId: row.siteId, startDate: dayOf(row.startDate) })), sites)
   return {
+    sites,
     people,
     plans,
     visits: visits.map((row) => ({ employeeId: row.employeeId, type: row.type as VisitType, status: row.status as VisitStatus, dueOn: dayOf(row.dueOn), bookedOn: row.bookedOn ? dayOf(row.bookedOn) : null, doneOn: row.doneOn ? dayOf(row.doneOn) : null })),
@@ -57,14 +62,14 @@ export const judgementFactsOf = (row: { id: string; employeeId: string; outcome:
 })
 
 /** The visits nobody planned yet (domain visitProposals) over the facts. */
-export function proposalsOf(facts: HealthFacts, today: BusinessDate, horizonDays: number): Proposal[] {
+export function proposalsOf(facts: HealthFacts, horizonDays: number): Proposal[] {
   const plans = new Map<string, PlanFacts>([...facts.plans.entries()].map(([roleSheetId, row]) => [roleSheetId, planFactsOf(row)]))
-  return visitProposals({
+  return byDay(facts.sites, facts.people).flatMap(({ today, rows }) => visitProposals({
     today,
     horizonDays,
-    people: facts.people.map((row) => ({ employeeId: row.id, roleSheetId: row.roleSheetId!, startDate: dayOf(row.startDate), roleSince: facts.roleSince.get(row.id) ?? dayOf(row.startDate) })),
+    people: rows.map((row) => ({ employeeId: row.id, roleSheetId: row.roleSheetId!, startDate: dayOf(row.startDate), roleSince: facts.roleSince.get(row.id) ?? dayOf(row.startDate) })),
     plans,
     visits: facts.visits,
     judgements: facts.judgements,
-  })
+  }))
 }

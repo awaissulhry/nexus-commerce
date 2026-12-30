@@ -1141,7 +1141,7 @@ export interface WriteProblem extends Phrase {
 export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false }
   // Our own second person answers about the price first: neither a question nor a paper goes to the customer before.
-  const second = heldForSecond(error.message)
+  const second = heldForSecond(error.english)
   if (second) return { key: `problem.write.second.${second.what}_${second.open}`, reload: false }
   // F-OP-101: the approval engine's refusal of a yes or a no decided here (`refusal/STALE` …): its own words, and the order read again
   // (W39-02's seeded request answers STALE on a yes — its no still clears it).

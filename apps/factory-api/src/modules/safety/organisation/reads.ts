@@ -7,8 +7,9 @@ import { SAFETY_ORGANISATION_MANAGE, SAFETY_VIEW } from '@nexus/factory-domain/s
 import { missingRoles, ORGANISATION_LAW, ORGANISATION_LIMITS, RLS_NOTICE_LAW, SAFETY_ROLES, type RlsNoticeStatus, type SafetyRole } from '@nexus/factory-domain/safety/organisation/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { asked, assertMayAt, dateOf, dayOf, dayOrNull, officeOf, placeScope, todayOf } from './access'
+import { asked, assertMayAt, dateOf, dayOf, dayOrNull, officeOf, placeScope } from './access'
 import { APPOINTMENT_SELECT, appointmentViews, NOTICE_SELECT, noticeViews, type AppointmentRow } from './store'
+import { safetyClock, dayAt, onPlacesDay } from '../clock'
 
 /**
  * The safety organisation's reads (B-W2b-120; QHS-224, QHS-226; design plant.calendar sections Safety organisation and RLS
@@ -49,11 +50,11 @@ async function placesOf(client: FactoryClient, context: OfficeContext, query: { 
 /** GET /safety/organisation. */
 export async function readOrganisation(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly ended?: boolean | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
     const reach = placeScope(context, SAFETY_VIEW) as Prisma.SafetyAppointmentWhereInput
     const rows = (await client.safetyAppointment.findMany({
-      where: { AND: [reach, asked(query) as Prisma.SafetyAppointmentWhereInput, query.ended ? {} : { OR: [{ untilDate: null }, { untilDate: { gte: dateOf(today) } }] }] },
+      where: { AND: [reach, asked(query) as Prisma.SafetyAppointmentWhereInput, query.ended ? {} : onPlacesDay<Prisma.SafetyAppointmentWhereInput>(clock, (today) => ({ OR: [{ untilDate: null }, { untilDate: { gte: dateOf(today) } }] }))] },
       take: ORGANISATION_LIMITS.list,
       select: APPOINTMENT_SELECT,
     })) as AppointmentRow[]
@@ -62,16 +63,16 @@ export async function readOrganisation(caller: CommandCaller, query: { readonly 
     const missing = missingRoles(
       companies.map((company) => ({ companyId: company.id, siteIds: company.sites.map((site) => site.id) })),
       rows.map((row) => ({ companyId: row.companyId, siteId: row.siteId, role: row.role as SafetyRole, fromDate: dayOf(row.fromDate), untilDate: dayOrNull(row.untilDate) })),
-      today,
+      (place) => dayAt(clock, place),
     )
     return {
-      appointments: await appointmentViews(client, context, rows, today),
+      appointments: await appointmentViews(client, context, rows, clock),
       missing,
       companies,
       canManage: holdsHere(context, SAFETY_ORGANISATION_MANAGE),
       canUpload: holdsHere(context, FILES_UPLOAD),
       law: ORGANISATION_LAW,
-      today,
+      today: dayAt(clock, query),
     }
   })
 }
@@ -79,17 +80,17 @@ export async function readOrganisation(caller: CommandCaller, query: { readonly 
 /** The roles nobody holds today in the caller's reach (the tile), narrowed as asked. */
 export async function missingCount(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined }, now: Date = new Date()): Promise<number> {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
     const rows = await client.safetyAppointment.findMany({
-      where: { AND: [placeScope(context, SAFETY_VIEW) as Prisma.SafetyAppointmentWhereInput, asked(query) as Prisma.SafetyAppointmentWhereInput, { fromDate: { lte: dateOf(today) } }, { OR: [{ untilDate: null }, { untilDate: { gte: dateOf(today) } }] }] },
+      where: { AND: [placeScope(context, SAFETY_VIEW) as Prisma.SafetyAppointmentWhereInput, asked(query) as Prisma.SafetyAppointmentWhereInput, onPlacesDay<Prisma.SafetyAppointmentWhereInput>(clock, (today) => ({ AND: [{ fromDate: { lte: dateOf(today) } }, { OR: [{ untilDate: null }, { untilDate: { gte: dateOf(today) } }] }] }))] },
       select: { companyId: true, siteId: true, role: true, fromDate: true, untilDate: true },
     })
     const companies = await placesOf(client, context, query)
     return missingRoles(
       companies.map((company) => ({ companyId: company.id, siteIds: company.sites.map((site) => site.id) })),
       rows.map((row) => ({ companyId: row.companyId, siteId: row.siteId, role: row.role as SafetyRole, fromDate: dayOf(row.fromDate), untilDate: dayOrNull(row.untilDate) })),
-      today,
+      (place) => dayAt(clock, place),
     ).length
   })
 }
@@ -97,13 +98,13 @@ export async function missingCount(caller: CommandCaller, query: { readonly comp
 /** GET /safety/appointments/:appointmentId. */
 export async function appointmentRecord(caller: CommandCaller, appointmentId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = isUuid(appointmentId) ? ((await client.safetyAppointment.findUnique({ where: { id: appointmentId }, select: APPOINTMENT_SELECT })) as AppointmentRow | null) : null
     if (!row) throw new NotFoundError('Appointment not found.')
     assertMayAt(context, SAFETY_VIEW, row, 'Appointment')
     const notices = await client.rlsNotice.findMany({ where: { appointmentId: row.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: NOTICE_SELECT })
-    return { appointment: (await appointmentViews(client, context, [row], today))[0]!, notices: await noticeViews(client, context, notices), today }
+    const clock = await safetyClock(client, now)
+    return { appointment: (await appointmentViews(client, context, [row], clock))[0]!, notices: await noticeViews(client, context, notices), today: dayAt(clock, row) }
   })
 }
 
@@ -120,7 +121,7 @@ export async function listNotices(caller: CommandCaller, query: { readonly compa
       select: NOTICE_SELECT,
     })
     rows.sort((a, b) => STATUS_RANK[a.status as RlsNoticeStatus] - STATUS_RANK[b.status as RlsNoticeStatus] || (a.status === 'PENDING' ? a.dueOn.getTime() - b.dueOn.getTime() : 0))
-    return { notices: await noticeViews(client, context, rows), canManage: holdsHere(context, SAFETY_ORGANISATION_MANAGE), law: RLS_NOTICE_LAW, today: todayOf(now) }
+    return { notices: await noticeViews(client, context, rows), canManage: holdsHere(context, SAFETY_ORGANISATION_MANAGE), law: RLS_NOTICE_LAW, today: dayAt(await safetyClock(client, now), query) }
   })
 }
 

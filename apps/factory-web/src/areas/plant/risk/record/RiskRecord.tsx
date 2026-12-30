@@ -8,12 +8,13 @@ import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useOfficeScope } from '../../../../shell/scope/scope-context'
 import { isStepUpCancelled, useCoalesced, useLive, useStepUp } from '../../_shared/hooks'
 import { editAssessment, keepSeal, listMeasures, listSheets, paperSignature, readAssessment, signVersion, uploadFile, withdrawVersion, type AssessmentRecord, type Measure, type MeasuresAnswer, type SheetsAnswer } from '../api'
-import { paperDraftOf, problemOf, readProblemOf, recordAddressOf, recordAddressText, recordChangeOf, riskCan, todayInRome, withRecordAddress, type RecordAddress } from '../model'
+import { paperDraftOf, problemOf, readProblemOf, recordAddressOf, recordAddressText, recordChangeOf, riskCan, withRecordAddress, type RecordAddress } from '../model'
 import { useMeasureDesk } from '../use-measures'
 import { useSheetDesk } from '../use-sheet'
 import { useVersionDesk } from '../use-version'
 import type { EditAssessmentState, PageNotice, Read, SignState, WithdrawState } from '../view-model'
 import { RecordView } from './view/RecordView'
+import { plantDayOf } from '../../../../lib/i18n/clock'
 
 /**
  * `/w/<company>/plant/risk/<id>` (SCR-209-record; B-W2b-144; design plant.risk rec "Risk assessment"): the assessment (GET
@@ -39,9 +40,10 @@ export function RiskRecord() {
   const can = useMemo(() => riskCan(session.permissions), [session.permissions])
   const address = useMemo(() => recordAddressOf(params), [params])
   const companyId = session.company?.id ?? null
-  const [today] = useState(todayInRome)
 
   const [record, setRecord] = useState<Read<AssessmentRecord>>({ status: 'loading' })
+  /** The day at the plant of the assessment, as its record says it. */
+  const today = record.status === 'ready' ? record.value.today : plantDayOf()
   const [measures, setMeasures] = useState<Read<MeasuresAnswer>>({ status: 'loading' })
   const [sheets, setSheets] = useState<Read<SheetsAnswer>>({ status: 'loading' })
   const [notice, setNotice] = useState<PageNotice | null>(null)

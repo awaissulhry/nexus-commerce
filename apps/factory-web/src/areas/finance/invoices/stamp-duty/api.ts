@@ -54,7 +54,7 @@ export const quarterSchema = z.object({
 })
 export type Quarter = z.infer<typeof quarterSchema>
 
-const quartersSchema = z.object({ companyId: z.string(), year: z.number(), today: z.string(), stampDutyOn: z.boolean(), quarters: z.array(quarterSchema) })
+const quartersSchema = z.object({ companyId: z.string(), year: z.number(), today: z.string(), stampDutyOn: z.boolean(), quarters: z.array(quarterSchema), stillToPay: z.array(quarterSchema).optional() })
 export type Quarters = z.infer<typeof quartersSchema>
 
 /** The company's four quarters of a year (invoices.view). */

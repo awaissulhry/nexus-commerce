@@ -47,6 +47,7 @@ import { CLOSED_198 } from './demo/fixtures'
 import { designScreen as printScreen } from './print/fixtures'
 import { CostBridge, CostFacts, CostLabour, CostMaterials, CostSummary } from './view/CostParts'
 import { rightRef } from '../../../lib/i18n/rights'
+import { sums } from '../../../lib/testing/sums'
 
 /**
  * Finance › Costing › Standard vs actual (SCR-154, SCR-154-print) and the work order's Labour & cost tab (SCR-070 w2a-
@@ -157,8 +158,8 @@ describe('the figures', () => {
   it('tones, signs and percents', () => {
     expect(varianceTone(ROWS[0]!)).toBe('danger')
     expect(varianceTone(ROWS[2]!)).toBe('success')
-    expect(signedMoney(42800, 'EUR', 'en')).toBe('+€ 428')
-    expect(signedMoney(-4800, 'EUR', 'en')).toBe('−€ 48')
+    expect(signedMoney(42800, 'EUR', 'en')).toBe(sums('+€ 428'))
+    expect(signedMoney(-4800, 'EUR', 'en')).toBe(sums('−€ 48'))
     expect(pctText('9.3043', 'it', true)).toBe('+9,3 %')
     expect(pctText(null, 'en')).toBe('—')
   })
@@ -322,8 +323,8 @@ describe('every design case draws in both languages with no key or placeholder l
     expect(none).toContain('980 ft²')
     expect(none.match(AMOUNT)?.[0] ?? null).toBeNull()
     const full = parts({ cost: true, moves: true }, DETAIL_221)
-    expect(full).toContain('+€ 312')
-    expect(full).toContain('€ 4,018')
+    expect(full).toContain(sums('+€ 312'))
+    expect(full).toContain(sums('€ 4,018'))
   })
 
   it('the dynamic words exist in both languages', () => {

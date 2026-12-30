@@ -77,7 +77,7 @@ export async function passBasket(caller: CommandCaller, bundleId: string, body: 
   const may = (kind: HoldPassKind) => mayPassKind(context, kind, scope)
   // The step the first piece is read at: the one named (an operation of the basket's work order), else the step the basket stands at.
   const namedStep = body.workOrderOperationId ? await caller.withClient((db) => db.workOrderOperation.findFirst({ where: { id: body.workOrderOperationId, workOrderId: header.id }, select: { id: true } })) : null
-  if (body.workOrderOperationId && !namedStep) throw new NotFoundError('That step is not one of this basket\'s work order.')
+  if (body.workOrderOperationId && !namedStep) throw new NotFoundError('That step is not one of this basket\'s work order.', 'Questa fase non è dell’ordine di lavoro di questo cesto.')
   const operationId = namedStep?.id ?? view.place.operationId
   const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
   const idempotencyKey = key ?? (context.audience === 'floor' && body.clientEventId ? `${context.deviceId}.${body.clientEventId}` : undefined)
@@ -94,9 +94,9 @@ export async function passBasket(caller: CommandCaller, bundleId: string, body: 
       const holds = await basketHoldsOnScan(tx, context, { bundleId: locked.bundle.id, workOrderId: header.id })
       const firstPieces = await firstPieceStops(tx, { workOrderId: header.id, bundleId: locked.bundle.id, workOrderOperationId: operationId })
       const open = [...holds.open, ...firstPieces]
-      if (open.length === 0) throw new InvalidStateError('Nothing holds this basket at its step: it can be worked as it is.')
+      if (open.length === 0) throw new InvalidStateError('Nothing holds this basket at its step: it can be worked as it is.', 'Niente blocca questo cesto nella sua fase: puoi lavorarlo così com’è.')
       // A reader who may pass none of what stands (and something here could be passed by someone): the act is not theirs.
-      if (open.some(passable) && !mayPassAny(open, may)) throw new ForbiddenError('Passing this hold is not yours: ask your team leader or quality.')
+      if (open.some(passable) && !mayPassAny(open, may)) throw new ForbiddenError('Passing this hold is not yours: ask your team leader or quality.', 'Non puoi togliere tu questo blocco: chiedi al tuo capo squadra o alla qualità.')
       // The kit: a hard stop (the customer's pause, a hold with no record, a kind this reader may not pass) or no reason → refused
       // in the kit's words; with a reason naming every code → declared (the HoldPass guard and every later act ask the same codes).
       await passChecks(tools, passChecksOf(open, may), body.override)

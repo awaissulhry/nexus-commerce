@@ -164,7 +164,7 @@ describe('a certificate in depth', () => {
   it('sets glove levels in the vocabulary only (PRD-290)', async () => {
     const depth = await depthOf(glove)
     const bad = await refused('manager', 'PUT', `/compliance/certificates/${glove}/levels`, { version: depth.certificate.version, levels: { level: '3' } }, 400)
-    expect(bad.issues).toEqual([{ path: 'body/levels/level', message: '"level" is 1 or 2 under EN 13594:2015, not "3".' }])
+    expect(bad.issues).toMatchObject([{ path: 'body/levels/level', message: '"level" is 1 or 2 under EN 13594:2015, not "3".' }])
     const set = (await ok('manager', 'PUT', `/compliance/certificates/${glove}/levels`, { version: depth.certificate.version, levels: { level: '2', knuckle: '' } })).depth
     expect(set.levels).toMatchObject({ values: { level: '2' }, marking: '2' })
     expect(set.certificate.version).toBe(depth.certificate.version + 1)
@@ -265,7 +265,7 @@ describe('bought-in parts (QHS-106)', () => {
     const added = await ok('manager', 'POST', `/compliance/certificates/${certProtector}/coverage`, { version: depth.certificate.version, itemId: lining }, 201)
     const coverage = added.coverage
     const notSupplier = await refused('manager', 'PUT', `/compliance/certificates/${certProtector}/coverage/${coverage.id}/supplier`, { version: coverage.version, supplierPartyId: partyP3 }, 400)
-    expect(notSupplier.issues).toEqual([{ path: 'body/supplierPartyId', message: 'The party is not one of our suppliers (it has no supplier role).' }])
+    expect(notSupplier.issues).toMatchObject([{ path: 'body/supplierPartyId', message: 'The party is not one of our suppliers (it has no supplier role).' }])
     const named = (await ok('manager', 'PUT', `/compliance/certificates/${certProtector}/coverage/${coverage.id}/supplier`, { version: coverage.version, supplierPartyId: partyP2, supplierArticleCode: 'P2-LIN-01' })).depth
     expect(named.boughtIn.find((entry: Json) => entry.coverageId === coverage.id)).toMatchObject({ supplier: { id: partyP2 }, supplierArticleCode: 'P2-LIN-01', version: coverage.version + 1 })
     // The same supplier and code again: nothing changes (no command, never a 500).

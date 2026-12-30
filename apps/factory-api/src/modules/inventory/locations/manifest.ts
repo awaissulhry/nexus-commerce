@@ -8,6 +8,7 @@ import { defineManifest } from '../../../core/manifest'
 export const manifest = defineManifest({
   'GET /inventory/locations': { audiences: ['office', 'floor'], permission: 'inventory.locations.view', scope: 'record' },
   'POST /inventory/locations': { audiences: ['office'], permission: 'inventory.locations.manage', scope: 'record' },
+  'POST /inventory/locations/usual': { audiences: ['office'], permission: 'inventory.locations.manage', scope: 'record' },
   'PATCH /inventory/locations/:locationId': { audiences: ['office'], permission: 'inventory.locations.manage', scope: 'record' },
   'POST /inventory/locations/:locationId/move': { audiences: ['office'], permission: 'inventory.locations.manage', scope: 'record' },
   'POST /inventory/locations/:locationId/archive': { audiences: ['office'], permission: 'inventory.locations.manage', scope: 'record' },

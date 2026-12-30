@@ -268,7 +268,7 @@ describe('the order confirmation (SAL-208)', () => {
   it('keeps version 1; the same contents give it back; a printed change makes it out of date', async () => {
     // B-CP-011: the confirmation shows prices (B-CP-015): as Sales worker making it is 403 in words, nothing made; the Owner makes it.
     const bySales = await no('sales', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 403)
-    expect(bySales.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is made by someone who sees prices.' }])
+    expect(bySales.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is made by someone who sees prices.' }])
     expect(await outbox('sales_order.confirmation_made', orderA.id)).toEqual([])
     const first = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation`, {}, 201)
     expect(first).toMatchObject({ made: true, version: 1, confirmation: { upToDate: true, sentAt: null, versions: [expect.objectContaining({ version: 1, number: `${orderA.number} v1`, sent: false })] } })
@@ -316,7 +316,7 @@ describe('the order confirmation (SAL-208)', () => {
   it('sends a new version on the order thread (the FAKE mail account), then sentAt and the version together', async () => {
     // B-CP-011: as Sales worker mailing it is 403 in words (nothing made or mailed); the Owner sends it.
     const bySales = await no('sales', 'POST', `/sales/orders/${orderA.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 403)
-    expect(bySales.issues).toEqual([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
+    expect(bySales.issues).toMatchObject([{ path: 'refusal/PRICED_DOCUMENT', message: 'It shows prices: it is sent by someone who sees prices.' }])
     expect(await outbox('sales_order.confirmation_sent', orderA.id)).toEqual([])
     const sent = await ok('owner', 'POST', `/sales/orders/${orderA.id}/confirmation/send`, { to: ['buyer.p1@example.com'] }, 201)
     expect(sent).toMatchObject({ version: 2, made: true, confirmation: { sentVersion: 2, upToDate: true } })
@@ -721,7 +721,7 @@ describe('import orders from a sheet (SAL-215)', () => {
     const rows = await rowsOf('sales', job.id)
     expect(rows.map((row) => row.action)).toEqual(['CREATE', 'CREATE', 'ERROR', 'CREATE'])
     expect(rows[0]!.errors).toBeNull()
-    expect(rows[0]!.warnings).toEqual([{ column: 'customerPo', code: 'ORDER_PO_USED', overridable: true, message: expect.stringMatching(/^SEED-C1's order PO-303-IMP is SO-\S+ already: the sheet was imported before, or the customer's order number is another order's\.$/) }])
+    expect(rows[0]!.warnings).toEqual([{ column: 'customerPo', code: 'ORDER_PO_USED', overridable: true, message: expect.stringMatching(/^SEED-C1's order PO-303-IMP is SO-\S+ already: the sheet was imported before, or the customer's order number is another order's\.$/), words: { en: rows[0]!.warnings[0].message, it: expect.stringMatching(/^L’ordine PO-303-IMP di SEED-C1 c’è già: è SO-\S+\. /) } }])
     // the KEEP neighbour: a closed season still refuses (ERROR), never a warning
     expect(rows[2]!.errors[0].message).toBe('Season FW26 is closed: name an open season.')
     expect(rows[2]!.warnings).toBeNull()
@@ -743,7 +743,7 @@ describe('import orders from a sheet (SAL-215)', () => {
     const reason = 'The customer sends this PO in two deliveries (made-up)'
     // a code the job does not pass → refused as today, the job's warning listed as may-be-passed
     const unnamed = await no('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['OTHER_CODE'], reason } }, 409)
-    expect(unnamed.issues).toEqual([{ path: 'override/ORDER_PO_USED', message: expect.stringMatching(/PO-303-IMP is SO-/) }])
+    expect(unnamed.issues).toEqual([{ path: 'override/ORDER_PO_USED', message: expect.stringMatching(/PO-303-IMP is SO-/), words: { en: unnamed.issues[0].message, it: expect.stringMatching(/PO-303-IMP di SEED-C1 c’è già: è SO-/) } }])
     // a reason under 3 characters → 400 (the kit's field)
     await no('sales', 'POST', `/imports/${job.id}/apply`, { version: job.version, override: { codes: ['ORDER_PO_USED'], reason: 'ok' } }, 400)
     // the right is the act's (orders.manage + imports.apply): a reader may not apply, reason or not

@@ -401,6 +401,20 @@ export function draftGrid(workOrder: Pick<WorkOrder, 'cells'>): Record<string, R
   return value
 }
 
+/** The grid one count beside the other, so a form keeps the counts somebody typed and lets the others follow (lib/typed-cell/form). */
+const CELL_MARK = '\u0000'
+export const flatGrid = (grid: Readonly<Record<string, Readonly<Record<string, number>>>>): Record<string, number> =>
+  Object.fromEntries(Object.entries(grid).flatMap(([colour, sizes]) => Object.entries(sizes).map(([size, count]) => [`${colour}${CELL_MARK}${size}`, count])))
+export const cellOf = (key: string): { readonly colour: string; readonly size: string } => {
+  const [colour = '', size = ''] = key.split(CELL_MARK)
+  return { colour, size }
+}
+export function gridOf(flat: Readonly<Record<string, number>>): Record<string, Record<string, number>> {
+  const grid: Record<string, Record<string, number>> = {}
+  for (const [key, count] of Object.entries(flat)) (grid[cellOf(key).colour] ??= {})[cellOf(key).size] = count
+  return grid
+}
+
 /** The PUT body's cells for an edited grid: every cell of the draft with its new count (0 removes it). */
 export function cellsBody(workOrder: Pick<WorkOrder, 'cells'>, grid: Readonly<Record<string, Readonly<Record<string, number>>>>): Array<{ salesOrderLineId: string; size: string; quantity: number }> {
   // B-W2b-284: a sample cell of no order line is never set here (its work order's sizes are its round's: `sizesFromRound`).

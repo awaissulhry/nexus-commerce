@@ -14,6 +14,7 @@ import type { Operation, SubcontractOrder } from '../../api'
 import { sizeRun, somethingOut } from '../../model'
 import { cellKey, type CellField, type SaveMark, type SubcontractRecordActions, type SubcontractRecordModel } from '../record-model'
 import { SaveMarkText } from './parts'
+import { plainPrice } from '../../depth/model'
 
 /** The DS size grid's words in the page's language (`subcontract-order`, `grid.*`). */
 export function gridCopy(t: (key: string, params?: Record<string, string | number>) => string): Partial<SizeGridCopy> {
@@ -115,7 +116,7 @@ function OperationCard({ order, operation, model, actions, editable }: { order: 
             )}
             {model.can.cost && operation.pricePerPiece !== undefined && (
               <Cell label={t('ops.fee', { currency: order.currency })} mark={mark('pricePerPiece')} hint={operation.netAmount !== undefined ? t('ops.amount', { amount: money(operation.netAmount, order.currency, locale) }) : undefined}>
-                <TypedCell mark={mark('pricePerPiece')} value={plainFee(operation.pricePerPiece)} inputMode="decimal" ariaLabel={t('ops.feeOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pricePerPiece', value)} />
+                <TypedCell mark={mark('pricePerPiece')} value={plainPrice(operation.pricePerPiece)} inputMode="decimal" ariaLabel={t('ops.feeOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'pricePerPiece', value)} />
               </Cell>
             )}
             <Cell label={t('ops.back')} mark={mark('expectedBackDate')}>
@@ -179,13 +180,6 @@ function OperationCard({ order, operation, model, actions, editable }: { order: 
       </div>
     </Card>
   )
-}
-
-/** "7.000000" → "7.00" (at least two decimals, the rest only when typed). */
-const plainFee = (text: string): string => {
-  const [whole, fraction = ''] = text.split('.')
-  const kept = fraction.replace(/0+$/, '')
-  return `${whole}.${kept.padEnd(2, '0')}`
 }
 
 function Cell({ label, mark, hint, wide, children }: { label: string; mark: Parameters<typeof SaveMarkText>[0]['mark']; hint?: string; wide?: boolean; children: ReactNode }) {

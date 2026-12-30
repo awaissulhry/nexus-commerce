@@ -413,7 +413,7 @@ describe('B-OL-004 + B-OL-015: no reason needed (the automatic words are stored)
     expect(kept.order).toMatchObject({ customerRef: 'PO-OL004-2', requestedDate: past })
     // Another past day is a new date: refused in words, nothing written.
     const moved = await refused('sales', 'POST', `${orderUrl(typed.id)}/amendments`, { version: kept.order.version, requestedDate: addDays(TODAY, -2), lines: linesOf(kept.order) }, 400)
-    expect(moved.issues).toEqual([{ path: 'body/requestedDate', message: 'A requested date is today or later.' }])
+    expect(moved.issues).toMatchObject([{ path: 'body/requestedDate', message: 'A requested date is today or later.' }])
     typed = kept.order
   })
 })
@@ -744,7 +744,7 @@ describe('B-OP-014: a line work orders make, left out of an amendment, is closed
     expect(preview.workOrders.extra.map((entry: Json) => [entry.size, entry.count])).toEqual([['52', 2]])
 
     const held = await refused('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: order.version, ...body }, 409)
-    expect(held.issues).toEqual([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces' }])
+    expect(held.issues).toMatchObject([{ path: 'refusal/EXTRA_OUTCOME', message: 'Choose what happens to the 2 extra pieces' }])
     expect(await one('SELECT "closedShortQuantity" AS closed FROM "SalesOrderLine" WHERE id = $1', [order.blk.id])).toEqual({ closed: null })
 
     const applied = await ok('sales', 'POST', `${orderUrl(order.id)}/amendments`, { version: order.version, ...body, extraOutcome: 'LEFTOVER' }, 201)
@@ -903,7 +903,7 @@ describe('the cancel with its impact check (SAL-211)', () => {
       ['PAYMENT_STEPS_CANCELLED', 204_960, '2 open step(s) of the payment schedule are cancelled.'],
     ])
     const wrong = await refused('sales', 'POST', `${orderUrl(second.id)}/cancel`, { version: second.version, reason: 'Duplicate order.', confirmNumber: 'SO-WRONG' }, 400)
-    expect(wrong.issues).toEqual([{ path: 'body/confirmNumber', message: `Type ${second.number} to confirm.` }])
+    expect(wrong.issues).toMatchObject([{ path: 'body/confirmNumber', message: `Type ${second.number} to confirm.` }])
     const cancelled = await ok('sales', 'POST', `${orderUrl(second.id)}/cancel`, { version: second.version, reason: 'Duplicate order.', confirmNumber: second.number })
     expect(cancelled.order).toMatchObject({ status: 'CANCELLED', cancelReason: 'Duplicate order.' })
     expect(cancelled.impact.touches.map((item: Json) => item.code)).toEqual(['DEPOSITS_CANCELLED', 'PAYMENT_STEPS_CANCELLED'])
@@ -986,7 +986,7 @@ describe('close remaining lines (SAL-210) and reopen them', () => {
     expect(reopened.order).toMatchObject({ status: 'PARTLY_SHIPPED', progress: { toShip: 3, closedShort: 2 } })
     expect(reopened.order.lines.map((line: Json) => line.closedShort?.quantity ?? null)).toEqual([null, 2])
     const again = await refused('sales', 'POST', `${orderUrl(so2())}/reopen-lines`, { version: reopened.order.version, reason: 'Again.', lineIds: [record.lines[0].id] }, 400)
-    expect(again.issues).toEqual([{ path: 'body/lineIds/0', message: 'Line 10 is not closed short.' }])
+    expect(again.issues).toMatchObject([{ path: 'body/lineIds/0', message: 'Line 10 is not closed short.' }])
   })
 })
 
@@ -1195,7 +1195,7 @@ describe('owr-ov-a5: a line changed in place before print; an order cancelled wi
     const reason = 'Made-up: the customer withdrew order X.'
     for (const body of [{ version, reason }, { version, reason, override: { reason, codes: ['CANCEL_DRAFT_WORK_ORDERS'] } }]) {
       const stop = await refused('sales', 'POST', `${orderUrl(x.id)}/cancel`, body, 409)
-      expect(stop.issues).toEqual([{ path: 'check/DRAFT_WORK_ORDER_SHARED', message: `${sharedWo.number} also makes ${y.number}: take this order's lines off it, or cancel it on its own page; then cancel the order.` }])
+      expect(stop.issues).toMatchObject([{ path: 'check/DRAFT_WORK_ORDER_SHARED', message: `${sharedWo.number} also makes ${y.number}: take this order's lines off it, or cancel it on its own page; then cancel the order.` }])
     }
     expect(await statuses()).toEqual(before)
   })
@@ -1216,10 +1216,10 @@ describe('owr-s2-ov2b: a typed line with its pieces and its sizes to follow; the
     const preview = await ok('sales', 'POST', '/sales/orders/manual/preview', TO_FOLLOW)
     expect(preview).toMatchObject({ ok: false, order: null, problems: [{ path: 'override/SIZES_TO_FOLLOW', message: words }] })
     const asked = await refused('sales', 'POST', '/sales/orders/manual', TO_FOLLOW, 409)
-    expect(asked.issues).toEqual([{ path: 'override/SIZES_TO_FOLLOW', message: words }])
+    expect(asked.issues).toMatchObject([{ path: 'override/SIZES_TO_FOLLOW', message: words }])
     // Pieces under its sizes, and a line with neither sizes nor pieces: refused in words (a line has at least one piece).
     const under = await refused('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, lines: [{ ...TO_FOLLOW.lines[0]!, pieces: 1 }] }, 400)
-    expect(under.issues).toEqual([{ path: 'body/lines/0/pieces', message: 'At least the pieces of its sizes (2).' }])
+    expect(under.issues).toMatchObject([{ path: 'body/lines/0/pieces', message: 'At least the pieces of its sizes (2).' }])
     const empty = await refused('sales', 'POST', '/sales/orders/manual', { ...TO_FOLLOW, lines: [{ styleId: JKT01, colourwayId: JKT01_BLK, sizes: [] }] }, 400)
     expect(empty.issues.map((issue: Json) => issue.path)).toEqual(['body/lines/0/sizes'])
     const reason = 'Made-up: the team sends its sizes on Monday'

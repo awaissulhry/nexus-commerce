@@ -26,6 +26,7 @@ import { DESIGN_KINDS, wordsOfDesign } from '../../../platform/approvals-out/off
 import { passedChanges } from '../../../platform/threads/designer/passes'
 import { readsCustomerWords } from '../../../platform/threads/records'
 import { assertSees, officeContextOf } from './access' // owb-of1a: the designer reads the log of an order it is on (R20)
+import { notFound } from './not-found'
 
 /**
  * The ONE order log (owb- order workflow, b3.1; research R-base D; the Shapes of owb-b23.md): the AuditLog rows of ONE order's
@@ -342,7 +343,7 @@ export async function officeRequestLog(caller: CommandCaller, requestId: string,
   const context = officeContextOf(caller)
   return caller.withClient(async (client) => {
     const request = isUuid(requestId) ? await client.portalOrderRequest.findUnique({ where: { id: requestId }, select: { companyId: true, partyId: true } }) : null
-    if (!request) throw new NotFoundError('Order request not found.')
+    if (!request) throw notFound('Order request')
     await assertSees(client, context, ORDERS_VIEW, request, { requestId }, 'Order request')
     const actor = actorOf(context)
     const place = { ...request, recordId: requestId }

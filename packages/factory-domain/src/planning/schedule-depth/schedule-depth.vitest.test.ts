@@ -171,7 +171,7 @@ describe('what-if (design planning.board sec:whatif)', () => {
     const remove: WhatIfMove = { ...kept, kind: 'REMOVE', to: null }
     expect(storedMoves([kept, place, remove])).toEqual({ moves: [kept, place, remove], unread: 0 })
     const older = { slotId: 's1', workOrderId: 'wo-1', to: { lineId: 'l1', startAt: kept.to!.startAt, endAt: kept.to!.endAt } }
-    const broken = [older, { ...kept, to: null }, { ...kept, to: { ...kept.to, startAt: 'tomorrow' } }, { ...kept, from: null }, { ...kept, slotVersion: null }, { ...place, operationId: null }, { ...place, to: { ...place.to, lane: { kind: 'ROOM', id: 'l1' } } }, { ...kept, kind: 'SWAP' }, null, 'move', [kept]]
+    const broken = [older, { ...kept, to: null }, { ...kept, to: { ...kept.to, startAt: 'tomorrow' } }, { ...kept, from: null }, { ...kept, slotVersion: null }, { ...place, operationId: null }, { ...place, to: { ...place.to, lane: { kind: 'ROOM', id: 'l1' } } }, { ...remove, to: older.to }, { ...place, from: older.to }, { ...kept, kind: 'SWAP' }, null, 'move', [kept]]
     expect(storedMoves([...broken.slice(0, 1), kept, ...broken.slice(1)])).toEqual({ moves: [kept], unread: broken.length })
     for (const nothing of [null, undefined, {}, 'moves']) expect(storedMoves(nothing)).toEqual({ moves: [], unread: 0 })
   })

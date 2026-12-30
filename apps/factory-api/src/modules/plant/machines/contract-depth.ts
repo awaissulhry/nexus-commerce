@@ -121,6 +121,8 @@ export const historyContract = defineContract({
   querystring: input({ from: businessDate(), days: z.coerce.number().int().min(1).max(HISTORY_MAX_DAYS).default(7) }),
   response: {
     200: output({
+      /** The clock of the machine's plant: the window's days are cut on it. */
+      timeZone: z.string(),
       from: instant(),
       to: instant(),
       now: instant(),

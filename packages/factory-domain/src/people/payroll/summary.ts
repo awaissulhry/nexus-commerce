@@ -72,7 +72,7 @@ export function amountWords(minor: number | null, currency: string | null): stri
   return `${negative ? '-' : ''}${digits},${cents}${currency ? ` ${currency}` : ''}`
 }
 
-const quantityWords = (value: { readonly quantity: string | null; readonly unit: string | null }): string => (value.quantity === null ? '' : value.unit === 'PIECES' ? `${value.quantity} pz` : `${comma(value.quantity)} h`)
+const quantityWords = (value: { readonly quantity: string | null; readonly unit: string | null }): string => (value.quantity === null ? '' : value.unit === 'PIECES' ? `${comma(value.quantity)} pz` : `${comma(value.quantity)} h`)
 const italianMeaning = (code: string, words: string): string => (isFixedCode(code) ? CODE_MEANINGS[code].it : words)
 
 const rowOf = (employeeCode: string, value: { readonly code: string; readonly providerCode: string | null; readonly meaning: string; readonly quantity: string | null; readonly unit: string | null; readonly amount: number | null; readonly currency: string | null }): SummaryRow => ({

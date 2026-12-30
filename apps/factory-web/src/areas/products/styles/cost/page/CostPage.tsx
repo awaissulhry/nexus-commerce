@@ -298,16 +298,18 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     sheets.actions.steps?.onRetry?.()
     again()
   }
-  const otherWrite = async (run: () => Promise<OtherCostRow[]>, after?: () => void) => {
+  const otherWrite = async (run: () => Promise<OtherCostRow[]>, after?: () => void): Promise<boolean> => {
     setOtherBusy(true)
     setOtherProblem(null)
     try {
       afterOther(await run())
       after?.()
+      return true
     } catch (error) {
       setOtherProblem(otherRefusalOf(error))
       // A stale version: read the list again, so the next change starts from it.
       if ((error as { kind?: string } | null)?.kind === 'conflict') setOtherRound((value) => value + 1)
+      return false
     } finally {
       setOtherBusy(false)
     }
@@ -326,15 +328,14 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
         () => setOtherDraft(EMPTY_OTHER),
       )
     },
-    onChange: (row: OtherCostRow, field: 'name' | 'category' | 'amount', typed: string): 'refused' | 'sent' | 'same' => {
+    onChange: async (row: OtherCostRow, field: 'name' | 'category' | 'amount', typed: string): Promise<'refused' | 'sent' | 'same'> => {
       const change = rowChangeOf(row, field, typed, otherRows)
       if (change === null) return 'same'
       if ('refused' in change) {
         setOtherProblem(change.refused)
         return 'refused'
       }
-      void otherWrite(() => changeOtherCost(api, style.id, row, change.patch))
-      return 'sent'
+      return (await otherWrite(() => changeOtherCost(api, style.id, row, change.patch))) ? 'sent' : 'refused'
     },
     onRemove: (row: OtherCostRow) => {
       if (!otherBusy) void otherWrite(() => removeOtherCost(api, style.id, row))

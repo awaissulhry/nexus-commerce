@@ -230,6 +230,8 @@ export const inviteContract = defineContract({
     companyId: id().optional(),
     /** The organisation's portal is off and had people: switch it on for all of them with this invitation (else 409 `portal/off`). */
     openPortal: z.boolean().optional(),
+    /** This address has an open invitation: this one takes its place and the old link stops (else 409 `refusal/STILL_INVITED`). */
+    replace: z.boolean().optional(),
   }),
   response: { 200: invited },
 })

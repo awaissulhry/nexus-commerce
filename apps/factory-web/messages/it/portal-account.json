@@ -186,7 +186,8 @@
     "failed": {
       "address": "Questa persona è già nel vostro portale (o è sospesa): cambiate il suo ruolo invece di invitarla.",
       "seats": "Non siamo riusciti a inviare l'invito ora: i posti del vostro portale potrebbero essere esauriti, o il ruolo non è pronto. Chiedeteci.",
-      "invalid": "Questo ruolo non è aperto alla vostra azienda, o un campo non è stato accettato. Controllate e riprovate."
+      "invalid": "Questo ruolo non è aperto alla vostra azienda, o un campo non è stato accettato. Controllate e riprovate.",
+      "stillInvited": "Questa persona è già invitata e il suo link funziona ancora. Rimandatelo dall’elenco, oppure cambiate lì il suo ruolo."
     }
   },
   "roleDialog": {

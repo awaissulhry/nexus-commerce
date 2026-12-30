@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import type { CallRefusal } from '@nexus/factory-domain/production/calls/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -40,9 +40,12 @@ export function may(context: CallContext, permission: Permission, record: { read
   return can(actorOf(context), permission, record)
 }
 
+/** What is not found, in Italian. */
+const NOT_FOUND_IT: Readonly<Record<string, string>> = Object.freeze({ Call: 'Chiamata non trovata.', Site: 'Stabilimento non trovato.', Line: 'Linea non trovata.', 'Help-call type': 'Tipo di chiamata non trovato.' })
+
 /** The same, or a 404 (a record the caller may not see is not found). */
 export function assertMay(context: CallContext, permission: Permission, record: { readonly companyId: string; readonly siteId: string }, what: string): void {
-  if (!may(context, permission, record)) throw new NotFoundError(`${what} not found.`)
+  if (!may(context, permission, record)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
 }
 
 // ── B-PR-04a (production plan §2, the brand wall) ──
@@ -59,7 +62,7 @@ export function mayCall(context: CallContext, permission: Permission, row: Pick<
 
 /** The same, or a 404 (a record the caller may not see is not found). */
 export function assertMayCall(context: CallContext, permission: Permission, row: Pick<CallRow, 'siteId' | 'station' | 'workOrder'>, what = 'Call'): void {
-  if (!mayCall(context, permission, row)) throw new NotFoundError(`${what} not found.`)
+  if (!mayCall(context, permission, row)) throw new NotFoundError(`${what} not found.`, NOT_FOUND_IT[what] ?? 'Non si trova più: rileggi la pagina.')
 }
 
 /** A list's filter of calls by the brand wall: the calls of no work order, and those on a work order the caller reaches. */
@@ -79,9 +82,9 @@ export class CallRefusedError extends ConflictError {
   override name = 'CallRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: CallRefusal) {
-    super(refusal.message)
+    super(refusal.message, saidOf(refusal).words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: refusal.message },
+      { path: `refusal/${refusal.code}`, ...saidOf(refusal) },
       { path: 'fix', message: refusal.fix },
     ]
   }
@@ -104,5 +107,5 @@ export const byOf = (context: CallContext): 'OFFICE' | 'FLOOR' => (context.audie
 
 /** The version a write was read at, or a 409 in words. */
 export function assertVersion(what: string, current: number, sent: number | undefined): void {
-  if (sent !== undefined && current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`)
+  if (sent !== undefined && current !== sent) throw new ConflictError(`This ${what} changed since you read it (version ${current}, not ${sent}): read it again.`, 'Nel frattempo qui è cambiato qualcosa: rileggi la pagina.')
 }

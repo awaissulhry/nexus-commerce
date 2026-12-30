@@ -13,6 +13,9 @@ export interface PageLists {
   readonly pages: Readonly<Record<string, readonly number[]>>
 }
 
+/** `dynamic(() => import('…'))` (next/dynamic) is drawn with the page, by the server too: its lists are the page's. */
+const DRAWN_AT_ONCE = /\bdynamic\(\s*(?:twice\(\s*)?\(\)\s*=>\s*import\(\s*['"](\.[^'"]+)['"]/g
+
 interface Parsed {
   readonly imports: readonly string[]
   /** What `readsLists(…)` names, as written: `'orders'`, `CHANGE_LOG_NS`. */
@@ -37,7 +40,7 @@ export function readProgramLists(src: string): { readonly of: (entries: readonly
     let known = parsed.get(file)
     if (!known) {
       const text = withoutComments(readFileSync(file, 'utf8'))
-      const imports = [...text.matchAll(IMPORT)].flatMap((hit) => find(file, hit[1]!) ?? [])
+      const imports = [...text.matchAll(IMPORT), ...text.matchAll(DRAWN_AT_ONCE)].flatMap((hit) => find(file, hit[1]!) ?? [])
       const names = [...text.matchAll(/^readsLists\(([^)]*)\)/gm)].flatMap((hit) => hit[1]!.split(',').map((one) => one.trim()).filter(Boolean))
       parsed.set(file, (known = { imports, names, text }))
     }

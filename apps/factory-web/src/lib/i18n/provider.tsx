@@ -53,12 +53,20 @@ export function useReader(): Reader {
 /** The words name a Mac's keys ("⌘S"): on another machine they say its own. */
 const withKeys = (t: Translate, mac: boolean): Translate => (mac ? t : (key, params) => keyWords(t(key, params), mac))
 
-/** A translator for one namespace (`useT('shell')('nav.admin.users')`), in the words its reader reads. */
+/** The list every page of the office has: a sentence that many windows say stands there once, and each asks for it as `shell:<key>`. */
+const SHARED = 'shell'
+
+/** A translator for one namespace (`useT('shell')('nav.admin.users')`), in the words its reader reads; `shell:<key>` reads a word all pages share. */
 export function useT(namespace: string): Translate {
   const { locale, messages } = useContext(I18nContext)
   const reader = useReader()
   const mac = useIsMac()
-  return useMemo(() => withKeys(createTranslator(locale, dictionaryFor(locale, namespace, messages[namespace] ?? {}, reader)), mac), [locale, messages, namespace, reader, mac])
+  return useMemo(() => {
+    const own = createTranslator(locale, dictionaryFor(locale, namespace, messages[namespace] ?? {}, reader))
+    let shared: Translate | null = null
+    const ofShell: Translate = (key, params) => (shared ??= createTranslator(locale, dictionaryFor(locale, SHARED, messages[SHARED] ?? {}, reader)))(key, params)
+    return withKeys((key, params) => (key.startsWith(`${SHARED}:`) ? ofShell(key.slice(SHARED.length + 1), params) : own(key, params)), mac)
+  }, [locale, messages, namespace, reader, mac])
 }
 
 const LocaleSwitchContext = createContext<((locale: Locale) => void) | null>(null)

@@ -142,10 +142,10 @@ export function refusalOf(error: unknown): AllocationRefusal {
     if (error.issues.some((issue) => issuePath(issue) === 'version' || issuePath(issue) === 'body/version')) return 'CHANGED'
     // B-W2b-GB29 (G221): the allocation board holds a gate not passed (the API's refusal code).
     if (error.issues.some((issue) => issuePath(issue) === 'refusal/GATE_NOT_PASSED')) return 'GATE'
-    if (/allocation is kept as it was/.test(error.message)) return 'LOCKED'
-    if (/is not open/.test(error.message)) return 'NOT_OPEN'
-    if (/already allocated so/.test(error.message)) return 'SAME'
-    if (/is archived|is not active/.test(error.message)) return 'LANE_INACTIVE'
+    if (/allocation is kept as it was/.test(error.english)) return 'LOCKED'
+    if (/is not open/.test(error.english)) return 'NOT_OPEN'
+    if (/already allocated so/.test(error.english)) return 'SAME'
+    if (/is archived|is not active/.test(error.english)) return 'LANE_INACTIVE'
     return 'CHANGED'
   }
   if (error.kind === 'forbidden' || error.kind === 'step_up') return 'FORBIDDEN'

@@ -46,7 +46,7 @@ const nowOf = () => serverClock.now()
 /** The site and day an office read asks for, or a floor device's own. */
 async function siteOfQuery(db: Reader, siteId: string) {
   const site = await siteRow(db, siteId)
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   return site
 }
 
@@ -71,14 +71,14 @@ export async function hourlyBoard(caller: CommandCaller, query: HourlyQuery) {
   const lineId = query.lineId ?? (await floorLineId(caller, context))
   if (lineId) {
     const line = await knownLine(caller, context, lineId, PRODUCTION_BOARDS_VIEW)
-    if (query.siteId && query.siteId !== line.siteId) throw new NotFoundError('Line not found.')
+    if (query.siteId && query.siteId !== line.siteId) throw new NotFoundError('Line not found.', 'Linea non trovata.')
     lines = [line]
     siteId = line.siteId
   } else {
     if (!query.siteId) throw new ValidationError(context.audience === 'floor' ? 'This tablet shows no line: name the line.' : 'Name the site or the line.', [{ path: 'querystring/siteId', message: 'Name the site or the line.' }])
     siteId = query.siteId
     const site = await caller.withClient((db) => siteRow(db, query.siteId!))
-    if (!site) throw new NotFoundError('Site not found.')
+    if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     assertMay(context, PRODUCTION_BOARDS_VIEW, { companyId: site.companyId, siteId: site.id }, 'Site')
     assertEveryCustomer(context, PRODUCTION_BOARDS_VIEW, { companyId: site.companyId, siteId: site.id }) // B-PR-07
     lines = await caller.withClient((db) => activeLinesOf(db, site.id))

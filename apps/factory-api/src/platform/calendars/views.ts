@@ -40,7 +40,7 @@ export const CALENDAR = {
 } as const satisfies Prisma.WorkCalendarSelect
 export type CalendarRow = Prisma.WorkCalendarGetPayload<{ select: typeof CALENDAR }>
 
-export const DAY = { id: true, calendarId: true, date: true, kind: true, name: true, shiftPatternId: true, note: true, holidaySet: true, version: true, createdAt: true, updatedAt: true } as const satisfies Prisma.CalendarDaySelect
+export const DAY = { id: true, calendarId: true, date: true, kind: true, name: true, shiftPatternId: true, note: true, holidaySet: true, version: true, createdAt: true, updatedAt: true, createdById: true } as const satisfies Prisma.CalendarDaySelect
 export type DayRow = Prisma.CalendarDayGetPayload<{ select: typeof DAY }>
 
 export const PATTERN = { id: true, companyId: true, code: true, name: true, description: true, status: true, version: true, createdAt: true, updatedAt: true } as const satisfies Prisma.ShiftPatternSelect
@@ -133,6 +133,8 @@ export async function dayViews(client: Client, rows: readonly DayRow[]): Promise
     client,
     rows.map((row) => row.shiftPatternId),
   )
+  const loaders = [...new Set(rows.flatMap((row) => (row.holidaySet !== null && row.createdById ? [row.createdById] : [])))]
+  const people = new Map((loaders.length === 0 ? [] : await client.user.findMany({ where: { id: { in: loaders } }, select: { id: true, displayName: true } })).map((user) => [user.id, user.displayName]))
   return [...rows]
     .sort((a, b) => a.date.getTime() - b.date.getTime())
     .map((row) => ({
@@ -143,6 +145,8 @@ export async function dayViews(client: Client, rows: readonly DayRow[]): Promise
       shiftPattern: row.shiftPatternId ? (patterns.get(row.shiftPatternId) ?? null) : null,
       note: row.note,
       holidaySet: row.holidaySet,
+      byItself: row.holidaySet !== null && row.createdById === null,
+      loadedBy: row.holidaySet !== null && row.createdById ? (people.get(row.createdById) ?? null) : null,
       version: row.version,
       createdAt: toUtcIso(row.createdAt),
       updatedAt: toUtcIso(row.updatedAt),

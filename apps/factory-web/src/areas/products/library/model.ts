@@ -1,4 +1,4 @@
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 
 /**
  * Shared rules of the product libraries (Materials & trims SCR-047/048, Operations and Sizes & measurements SCR-049):
@@ -101,11 +101,11 @@ export interface WriteProblem {
 export function writeProblem(error: unknown): WriteProblem {
   if (!isApiError(error)) return { key: 'problem.write.internal', reload: false, paths: [], messages: [] }
   const paths = error.issues.map((issue) => issuePath(issue).replace(/^body[./]/, '').replace(/\./g, '/')).filter((path) => path !== '')
-  const messages = error.issues.map((issue) => issue.message ?? '').filter((message) => message !== '')
+  const messages = error.issues.map(issueSaid).filter((message) => message !== '')
   if (error.kind === 'conflict') {
     const moved = error.code === 'version_conflict' || paths.some((path) => path.split('/').includes('version'))
     if (moved) return { key: 'problem.write.moved', reload: true, paths, messages }
-    if (/taken/i.test(error.message)) return { key: 'problem.write.codeTaken', reload: false, paths, messages }
+    if (/taken/i.test(error.english)) return { key: 'problem.write.codeTaken', reload: false, paths, messages }
     return { key: 'problem.write.state', reload: true, paths, messages: messages.length ? messages : [error.message] }
   }
   if (error.kind === 'invalid') return { key: 'problem.write.invalid', reload: false, paths, messages }

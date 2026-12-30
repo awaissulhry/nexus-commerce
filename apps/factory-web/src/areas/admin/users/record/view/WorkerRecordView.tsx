@@ -6,6 +6,7 @@ import { Banner, Card, Field, KeyValue, Tabs, type MenuItemDef, type TabItem } f
 import { Button, CheckboxCard, Input, Pill, Select, Skeleton, Tag } from '@nexus/ui/primitives'
 import { useStateOf } from '../../../../../lib/use-state-of'
 import { EditModeBar, Modal, Textarea } from '../../../../../lib/i18n/ds-parts'
+import { useTypedForm } from '../../../../../lib/typed-cell/use-typed-form'
 import { formatDate } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { adminHref, STATUS_TONE } from '../../../shared/model'
@@ -161,8 +162,15 @@ function ProfileTab({ model, actions, open }: { model: WorkerRecordModel; action
   const t = useT('admin')
   const worker = model.worker!
   const read = useMemo(() => workerDraft(worker), [worker])
-  const [draft, setDraft] = useState<WorkerProfileDraft>(model.draft ?? read)
-  useEffect(() => setDraft(model.draft ?? read), [read, model.draft])
+  const form = useTypedForm<WorkerProfileDraft>({
+    read,
+    seed: model.draft,
+    of: worker.id,
+    named: (field, says) => [t({ displayName: 'users.worker.name', locale: 'users.worker.language', employeeCode: 'users.worker.employeeNo' }[field]), field === 'locale' ? t(`common.language.${says.locale}`) : says[field]],
+    onSave: (typed) => actions?.onSaveProfile?.(typed),
+  })
+  const { setDraft } = form
+  const draft = form.draft ?? read
   const editable = model.can.manage && worker.status === 'ACTIVE'
   const problems = workerProfileProblems(draft)
   const dirty = draft.displayName !== read.displayName || draft.locale !== read.locale || draft.employeeCode !== read.employeeCode
@@ -225,8 +233,8 @@ function ProfileTab({ model, actions, open }: { model: WorkerRecordModel; action
           busy={model.busy}
           saveShortcut
           applyHeldReason={Object.keys(problems).length > 0 ? t('form.fixFirst', { count: Object.keys(problems).length }) : null}
-          onDiscard={() => setDraft(read)}
-          onApply={() => void actions?.onSaveProfile?.(draft)}
+          onDiscard={form.discard}
+          onApply={form.save}
         />
       )}
     </div>
@@ -311,10 +319,16 @@ function BadgeTab({ model, open, credentialsHeld }: { model: WorkerRecordModel; 
 function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordModel; open: boolean; onClose: () => void; actions?: WorkerRecordActions }) {
   const t = useT('admin')
   const current = model.worker?.roles.map((role) => role.roleId) ?? []
-  const [picked, setPicked] = useState<string[]>(current)
-  useEffect(() => {
-    if (open) setPicked(model.worker?.roles.map((role) => role.roleId) ?? [])
-  }, [open, model.worker])
+  const read = { roles: [...current].sort() }
+  const form = useTypedForm<typeof read>({
+    read,
+    of: String(open),
+    same: (_, one, other) => [...one.roles].sort().join() === [...other.roles].sort().join(),
+    named: (_, says) => [t('users.worker.roles'), says.roles.map((id) => { const role = (model.floorRoles ?? []).find((entry) => entry.id === id); return role ? words.name(role) : id })],
+    onSave: (typed) => actions?.onSaveRoles?.(typed.roles),
+  })
+  const picked = form.draft?.roles ?? read.roles
+  const setPicked = (next: string[] | ((now: string[]) => string[])) => form.setDraft((now) => ({ roles: typeof next === 'function' ? next(now.roles) : next }))
   const roles = (model.floorRoles ?? []).filter((role) => role.audience === 'floor')
   const words = useRoleWords()
   return (
@@ -327,7 +341,7 @@ function RolesModal({ model, open, onClose, actions }: { model: WorkerRecordMode
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={() => void actions?.onSaveRoles?.(picked)}>
+          <Button variant="primary" heldReason={model.busy ? t('common.saving') : null} onClick={form.save}>
             {t('common.save')}
           </Button>
         </>

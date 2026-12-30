@@ -429,6 +429,7 @@
     "create": "Aggiungi i termini",
     "created": "Termini {code} aggiunti.",
     "days": "Giorni dopo",
+    "depositNow": "{share}% con l'ordine",
     "depositValue_one": "{share}% entro {count} giorno",
     "depositValue_other": "{share}% entro {count} giorni",
     "discountDays": "Pagato entro (giorni dalla fattura)",

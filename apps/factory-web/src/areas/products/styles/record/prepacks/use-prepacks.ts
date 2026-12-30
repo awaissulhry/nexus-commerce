@@ -11,7 +11,7 @@ import { cellLines, draftLines, draftPatch, markKey, type PrepackDraft, type Pre
 /** A refused write in the section's own words (a `products-prepacks` key). */
 export function prepackProblem(error: unknown): string {
   if (!isApiError(error)) return 'prepacks.problem.write'
-  if (error.kind === 'conflict') return /taken/i.test(error.message) ? 'prepacks.problem.codeTaken' : error.code === 'version_conflict' ? 'prepacks.problem.moved' : 'prepacks.problem.state'
+  if (error.kind === 'conflict') return /taken/i.test(error.english) ? 'prepacks.problem.codeTaken' : error.code === 'version_conflict' ? 'prepacks.problem.moved' : 'prepacks.problem.state'
   if (error.kind === 'forbidden') return 'prepacks.held.noManage'
   if (error.kind === 'invalid') return 'prepacks.problem.invalid'
   return 'prepacks.problem.write'

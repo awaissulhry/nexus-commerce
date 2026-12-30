@@ -193,7 +193,7 @@ describe('B-PR-22b the factory sets back, locks and unlocks (production.brand.ov
     const before = await state(B.b2)
     const answer = await post(managerB, '/production/brand-orders/urgency/regular', { orderIds: [B.b2], reason: LOCK_REASON, lock: true }, { stepUp: false })
     expect(answer.status, JSON.stringify(answer.body)).toBe(403)
-    expect(answer.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(answer.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await state(B.b2)).toEqual(before)
   })
 
@@ -269,7 +269,7 @@ describe('B-PR-22b the factory sets back, locks and unlocks (production.brand.ov
     expect((await told(back.body.batches[0].batchId))[0]!.payload).toMatchObject({ change: 'SET_BACK', locked: false })
     const again = await post(owner, '/production/brand-orders/urgency/regular', { orderIds: [A.so2], reason: 'Made-up', lock: false })
     expect(again.status).toBe(409)
-    expect(again.body.error.issues).toEqual([{ path: 'body/orderIds/0/UNCHANGED', message: 'The order is already regular.' }])
+    expect(again.body.error.issues).toMatchObject([{ path: 'body/orderIds/0/UNCHANGED', message: 'The order is already regular.' }])
 
     const unlock = await post(managerB, '/production/brand-orders/urgency/unlock', { orderIds: [B.b2, B.b3] })
     expect(unlock.status, JSON.stringify(unlock.body)).toBe(200)

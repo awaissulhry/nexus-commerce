@@ -61,7 +61,8 @@ export interface FinanceSettingsActions {
   onCompany?: (companyId: string) => void
   onTopic?: (topic: TopicId) => void
   onEditBank?: (editing: boolean) => void
-  onSaveBank?: (input: BankInput) => void
+  /** True: saved. */
+  onSaveBank?: (input: BankInput) => Promise<boolean>
   onDismissNotice?: () => void
   onStepUpSubmit?: (code: string) => void
   onStepUpCancel?: () => void

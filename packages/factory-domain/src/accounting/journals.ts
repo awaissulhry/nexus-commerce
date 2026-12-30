@@ -128,6 +128,8 @@ export interface SalesInvoiceFacts {
   readonly buyer: BuyerAsInvoiced
   /** A credit note: the number of the invoice it credits. */
   readonly creditOfNumber: string | null
+  /** The months its VAT belongs to (`2026-12`): when its goods left, or the deposit's money came. None: nothing says it. */
+  readonly vatMonths?: readonly string[]
 }
 
 export const SALES_JOURNAL_HEADINGS = {

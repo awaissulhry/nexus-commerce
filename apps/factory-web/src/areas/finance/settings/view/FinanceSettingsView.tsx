@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import Link from 'next/link'
 import { ShieldOff } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable } from '@nexus/ui/components'
@@ -11,13 +11,14 @@ import { LEGAL_WORDING } from '@nexus/factory-domain/tax/vat-treatment'
 import { TAX_RULES } from '@nexus/factory-domain/tax/rules'
 import { formatDate, formatDateTime } from '../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../lib/i18n/provider'
+import { useTypedForm } from '../../../../lib/typed-cell/use-typed-form'
 import { WithMessages } from '../../../../record-panels/i18n'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import type { CompanySettings } from '../../_shared/api'
 import { decimal } from '../../_shared/model'
 import { CheckList, PartState } from '../../_shared/parts'
 import { CostingCard } from '../costing/view/CostingCard'
-import { ibanGroups, ibanProblem, type FinanceSettingsActions, type FinanceSettingsModel } from '../settings-model'
+import { ibanGroups, ibanProblem, type BankInput, type FinanceSettingsActions, type FinanceSettingsModel } from '../settings-model'
 import { TermsSection } from '../terms/view/TermsSection'
 import { shownTopic, topicRows, type TopicId } from '../topics/model'
 import { TopicsFrame } from '../topics/view/TopicsFrame'
@@ -217,6 +218,8 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
 }
 
 const missingKey = (path: string): string => {
+  if (path.endsWith('vatNumber/WRONG')) return 'settings.missing.vatWrong'
+  if (path.endsWith('fiscalCode/WRONG')) return 'settings.missing.fiscalWrong'
   if (path.endsWith('vatNumber') || path.endsWith('taxNumber')) return 'settings.missing.vatNumber'
   if (path.endsWith('regimeFiscale')) return 'settings.missing.regime'
   if (path.endsWith('address')) return 'settings.missing.address'
@@ -281,11 +284,24 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
   const locale = useLocale()
   const part = model.bank
   const bank = part?.value?.bank ?? null
-  const [accountHolder, setAccountHolder] = useState(model.draft?.accountHolder ?? bank?.accountHolder ?? '')
-  const [iban, setIban] = useState(model.draft?.iban ?? (bank?.iban ? ibanGroups(bank.iban) : ''))
-  const [accountNumber, setAccountNumber] = useState(model.draft?.accountNumber ?? bank?.accountNumber ?? '')
-  const [bic, setBic] = useState(model.draft?.bic ?? bank?.bic ?? '')
-  const [bankName, setBankName] = useState(model.draft?.bankName ?? bank?.bankName ?? '')
+  const read = useMemo<BankInput>(
+    () => ({ accountHolder: bank?.accountHolder ?? '', iban: bank?.iban ? ibanGroups(bank.iban) : '', accountNumber: bank?.accountNumber ?? '', bic: bank?.bic ?? '', bankName: bank?.bankName ?? '' }),
+    [bank],
+  )
+  // Outside Italy a bank may have no IBAN: then the number of the account and the name of the bank.
+  const byNumber = model.topics?.inItaly === false
+  const seed = useMemo(() => (model.draft ? { ...read, ...model.draft } : undefined), [read, model.draft])
+  // Somebody else's change of the account never throws away what is typed, and is never written over unseen (lib/typed-cell/form).
+  const form = useTypedForm<BankInput>({
+    read: part?.value ? read : null,
+    seed,
+    of: model.editingBank ? 'edit' : 'read',
+    same: (field, one, other) => one[field].replace(/\s+/g, '').toUpperCase() === other[field].replace(/\s+/g, '').toUpperCase(),
+    named: (field, says) => [t({ accountHolder: 'bank.holder', iban: 'bank.iban', accountNumber: 'bank.number', bic: byNumber ? 'bank.swift' : 'bank.bic', bankName: 'bank.name' }[field]), says[field]],
+    onSave: (draft) => actions?.onSaveBank?.(draft),
+  })
+  const { accountHolder, iban, accountNumber, bic, bankName } = form.draft ?? read
+  const set = (patch: Partial<BankInput>) => form.setDraft((current) => ({ ...current, ...patch }))
   if (part === null)
     return (
       <Card padded className="fw-fin-card">
@@ -295,8 +311,6 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
     )
   if (!part.value) return <PartState problem={part.problem} label={t('bank.title')} onRetry={() => actions?.onRetryBank?.()} />
   const problem = ibanProblem(iban)
-  // Outside Italy a bank may have no IBAN: then the number of the account and the name of the bank.
-  const byNumber = model.topics?.inItaly === false
   const account = iban.trim() !== '' || accountNumber.trim() !== ''
   const empty = !account && accountHolder.trim() === ''
   const held = model.busy ? t('held.busy') : problem ? t(problem) : !empty && (!account || accountHolder.trim() === '') ? t(byNumber ? 'bank.problem.bothNumber' : 'bank.problem.both') : iban.trim() !== '' && accountNumber.trim() !== '' ? t('bank.problem.one') : accountNumber.trim() !== '' && bankName.trim() === '' ? t('bank.problem.bank') : null
@@ -316,27 +330,27 @@ function BankCard({ model, actions }: { model: FinanceSettingsModel; actions?: F
           className="fw-fin-stack-tight"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!held) actions?.onSaveBank?.({ accountHolder, iban, accountNumber, bic, bankName })
+            if (!held) form.save()
           }}
         >
           {model.bankProblem && <Banner tone="danger" title={t(model.bankProblem.key, model.bankProblem.params)} />}
           <Field label={t('bank.holder')}>
-            <Input autoFocus value={accountHolder} onChange={(event) => setAccountHolder(event.target.value)} maxLength={200} autoComplete="off" />
+            <Input autoFocus value={accountHolder} onChange={(event) => set({ accountHolder: event.target.value })} maxLength={200} autoComplete="off" />
           </Field>
           <Field label={t('bank.iban')} error={problem ? t(problem) : undefined}>
-            <Input value={iban} onChange={(event) => setIban(event.target.value)} maxLength={60} autoComplete="off" />
+            <Input value={iban} onChange={(event) => set({ iban: event.target.value })} maxLength={60} autoComplete="off" />
           </Field>
           {byNumber && (
             <Field label={t('bank.number')} hint={t('bank.numberHint')}>
-              <Input value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} maxLength={34} autoComplete="off" />
+              <Input value={accountNumber} onChange={(event) => set({ accountNumber: event.target.value })} maxLength={34} autoComplete="off" />
             </Field>
           )}
           <div className="fw-fin-two">
             <Field label={t(byNumber ? 'bank.swift' : 'bank.bic')}>
-              <Input value={bic} onChange={(event) => setBic(event.target.value)} maxLength={20} autoComplete="off" />
+              <Input value={bic} onChange={(event) => set({ bic: event.target.value })} maxLength={20} autoComplete="off" />
             </Field>
             <Field label={t('bank.name')}>
-              <Input value={bankName} onChange={(event) => setBankName(event.target.value)} maxLength={200} autoComplete="off" />
+              <Input value={bankName} onChange={(event) => set({ bankName: event.target.value })} maxLength={200} autoComplete="off" />
             </Field>
           </div>
           <p className="fw-fin-hint" role={held && !model.busy ? 'status' : undefined}>

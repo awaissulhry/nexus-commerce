@@ -537,7 +537,7 @@ describe('the account (Owner Q20: the company own Sendcloud account; LIVE only w
     await admin(`UPDATE "Shipment" SET "integrationAccountId" = $1 WHERE id = $2`, [live, S.sb])
     const error = await refused('warehouse', 'POST', labelsUrl(S.sb!), {}, 409)
     expect(error.message).toBe('No label was bought (parcel 1): see each parcel\'s problem, then buy again.')
-    expect(error.issues).toEqual([{ path: 'parcels/1', message: 'The Sendcloud connection has no API keys: an administrator adds them under Connections.' }])
+    expect(error.issues).toMatchObject([{ path: 'parcels/1', message: 'The Sendcloud connection has no API keys: an administrator adds them under Connections.' }])
     expect(await admin(`SELECT status::text AS status, attempts FROM "IntegrationCall" WHERE "accountId" = $1`, [live])).toEqual([{ status: 'FAILED', attempts: 1 }])
     expect(networkCalls).toEqual([])
     expect((await parcelsOf(S.sb!))[0]!.trackingNumber).toBeNull()

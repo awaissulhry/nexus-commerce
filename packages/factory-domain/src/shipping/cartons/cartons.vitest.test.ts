@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { rowsOfFields, type MarkTemplate, type MarkTemplateRow } from '../packaging/rules'
 import { boxLink, cartonMarkCode, cartonMarks, DEFAULT_MARK_ROWS, fewMarks, markGroups, type MarkFacts, type MarkRow } from './marks'
-import { databasePackingRefusal } from './refusals'
+import { databasePackingRefusal, unpackedInItalian } from './refusals'
 import { sampleMarkFacts, sampleMarkValues } from './sample'
 import { benchProblems, cellsOfPiece, countKnown, labelPrintable, marksCheck, marksCurrent, openCarton, renumbered, sizeGrid, takeInto, takeOutOf, type CartonLine, type CartonParcel, type ScannedPiece } from './rules'
 
@@ -365,5 +365,14 @@ describe('owr-ov-d (BLOCKS D27): pack anyway when the customer needs no marks', 
     expect(marksCheck([{ cartonNumber: null, cartonCount: null }])).toBeNull()
     expect(marksCheck([{ cartonNumber: 1, cartonCount: 1 }, { cartonNumber: null, cartonCount: null }])).toMatchObject({ code: 'PACK_MARKS_NOT_CURRENT', overridable: true })
     expect(marksCheck([{ cartonNumber: 1, cartonCount: 2 }, { cartonNumber: 1, cartonCount: 2 }])?.words).toBe('The carton marks are not current: their "n of N" no longer matches the shipment\'s 2 carton(s). Reprint the marks, or pack anyway when the customer needs no marks.')
+  })
+})
+
+describe('a garment that is not packed, in Italian', () => {
+  it('a cancelled serial and one that left never read as one that waits for Quality', () => {
+    expect(unpackedInItalian('La matricola X-1', 'VOID')).toBe('La matricola X-1 è annullata: non si imballa.')
+    expect(unpackedInItalian('La matricola X-1', 'SHIPPED')).toBe('La matricola X-1 è già partita.')
+    expect(unpackedInItalian('Questa matricola', 'MADE')).toMatch(/^Questa matricola non è ancora rilasciata dalla qualità/)
+    expect(databasePackingRefusal('packing: serial 0f is VOID; only a RELEASED serial goes into a carton')).toMatchObject({ words: { it: 'Questa matricola è annullata: non si imballa.' } })
   })
 })

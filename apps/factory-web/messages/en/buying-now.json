@@ -180,13 +180,26 @@
       "contact": "This person of the supplier gets no orders. Look at the supplier’s contacts.",
       "letterhead": "Your company’s data on the paper is not complete. Fill it in under Settings first.",
       "changed": "Something changed meanwhile, so nothing was ordered. Close this and look at the list again.",
-      "other": "It could not be ordered. Nothing was sent."
+      "other": "It could not be ordered. Nothing was sent.",
+      "company": "An order is kept on paper, also one by phone, and the paper must say this of your company: {what}."
     },
     "sample": "A sample order…",
     "newFor": "{thing}: from whom do you buy it?",
     "newSupplier": "New supplier…",
     "newSupplierHint": "It opens beside. Come back here, and the name is in the list.",
-    "neededOn": "Your orders need it on {day}."
+    "neededOn": "Your orders need it on {day}.",
+    "company": {
+      "write": "Write it now…",
+      "then": "It opens in another tab. You type it once, for every paper. Then press here again.",
+      "ask": "Whoever looks after the company’s data types it. Then press here again.",
+      "legalName": "the legal name",
+      "address": "the address",
+      "vatNumber": "the VAT number (outside Italy: the tax number)",
+      "fiscalCode": "the fiscal code",
+      "rea": "the company register number (REA)",
+      "shareCapital": "the share capital",
+      "currency": "the currency"
+    }
   },
   "how": {
     "label": "How do you order?",
@@ -480,7 +493,8 @@
     "invoice": {
       "NO_ORDER": "Goods of {supplier} are here without an order: {number}. Write their price, then this invoice finds them.",
       "NO_PRICE": "Order {number} went “price as agreed”. Write its price, then this invoice fits.",
-      "REPLACEMENT": "Order {number} holds new goods for claim {claim}, and no invoice was expected. If this invoice is for them, write their price."
+      "REPLACEMENT": "Order {number} holds new goods for claim {claim}, and no invoice was expected. If this invoice is for them, write their price.",
+      "GIFT": "Order {number} holds goods that were said to be a present, and no invoice was expected. If this invoice is for them, write their price."
     },
     "pressFree": "Write it down",
     "free": {
@@ -495,7 +509,9 @@
       "not": {
         "MORE": "Claim {claim} still waits for {owed}: more came. Write a price.",
         "NO_WORTH": "Claim {claim} waits for goods like these, but nobody wrote what the bad ones cost. Write a price."
-      }
+      },
+      "wasPresent": "They were said to be a present, and stand at 0 in the stock. Write a price only if you pay for them after all.",
+      "staysAtNothing": "They stand at 0 in the stock and stay so: {sum} will not be in its value. Nothing used yet? Take the delivery back and take it in again: then they get the price."
     }
   }
 }

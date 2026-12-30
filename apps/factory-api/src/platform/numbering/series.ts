@@ -160,6 +160,7 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
     const scopeKey = reset === 'NEVER' ? NO_RESET_SCOPE : String(input.year ?? Number.parseInt((await companyDay(tx, input.companyId, now)).slice(0, 4), 10))
     const company = await tx.company.findUnique({ where: { id: input.companyId }, select: { id: true } })
     if (!company) throw new NotFoundError('Company not found.')
+    await waitForTheOther(tx, input.companyId)
     const family = await tx.numberSeries.findMany({ where: { companyId: input.companyId, kind: input.kind, code }, select: { reset: true, scopeKey: true } })
     if (family.some((row) => row.reset !== reset)) {
       throw new ValidationError(`The ${label} series ${code} ${family[0]!.reset === 'YEARLY' ? 'starts again every year' : 'never resets'}; a new period keeps that.`, [
@@ -174,6 +175,10 @@ export async function createSeries(caller: CommandCaller, input: CreateSeriesInp
   return result
 }
 
+/** Two first papers at once (./first-use), or one beside the button or the "New series" window, make one series: the second waits here, then reads the first one's. */
+export const waitForTheOther = (tx: CommandTx, companyId: string): Promise<number> =>
+  tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.number-start', ${companyId}::text), 0))`
+
 export interface NewSeriesRow {
   readonly companyId: string
   readonly kind: DocumentKind
@@ -185,7 +190,7 @@ export interface NewSeriesRow {
 }
 
 /** One series written and audited in the caller's command (also ./start: the missing ones). */
-export async function insertSeries({ tx, audit, now, context }: CommandTools, row: NewSeriesRow): Promise<SeriesView> {
+export async function insertSeries({ tx, audit, now, context }: Pick<CommandTools, 'tx' | 'audit' | 'now' | 'context'>, row: NewSeriesRow): Promise<SeriesView> {
   const id = newId()
   const made = await tx.numberSeries.create({
     data: { id, ...row, fiscal: isFiscalKind(row.kind), nextValue: row.startValue, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null },

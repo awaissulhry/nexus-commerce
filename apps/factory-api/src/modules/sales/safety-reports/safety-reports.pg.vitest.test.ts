@@ -200,7 +200,7 @@ describe('a report the office types from a mail: the SAFETY case, the injury apa
       path: 'body/injuryConsent',
       message: 'Tick the consent first: the injury words are health data (GDPR art. 9), kept only with an explicit consent.',
     })
-    expect((await done(await post(browsers.desk, '/sales/safety-reports', { ...body(), place: null }), 400)).error.issues).toEqual([{ path: 'body/place', message: 'Say where it happened (one line): an accident goes in the accident log.' }])
+    expect((await done(await post(browsers.desk, '/sales/safety-reports', { ...body(), place: null }), 400)).error.issues).toMatchObject([{ path: 'body/place', message: 'Say where it happened (one line): an accident goes in the accident log.' }])
     expect((await admin('SELECT id FROM "ProductSafetyReport" WHERE "tenantId" = $1 AND source = $2', [T, 'MAIL'])).length).toBe(1)
   })
 

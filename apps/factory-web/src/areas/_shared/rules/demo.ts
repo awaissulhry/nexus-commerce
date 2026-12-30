@@ -20,6 +20,8 @@ const ROLES = {
   admin: { roleId: '0190f0e2-7777-7000-8000-000000000005', name: 'Administrator' },
   // B-W2b-385: RETURN_ARRIVED_LATE tells sales.
   sales: { roleId: '0190f0e2-7777-7000-8000-000000000006', name: 'Sales' },
+  // JOB_FAILING tells the Owner.
+  owner: { roleId: '0190f0e2-7777-7000-8000-000000000007', name: 'Owner' },
 }
 const COMPANY = { id: '0190f0e2-6666-7000-8000-000000000001', name: 'Demo Pelletteria' }
 const SITE = { id: '0190f0e2-6666-7000-8000-000000000101', name: 'Demo plant A1' }
@@ -28,7 +30,7 @@ const rid = (n: number) => `0190f0e2-8888-7000-8000-${String(n).padStart(12, '0'
 
 export function demoRule(n: number, kind: RuleKind, extra: Partial<AlertRule> = {}): AlertRule {
   const spec = KINDS[kind]
-  const recipient = extra.recipient !== undefined ? extra.recipient : ({ planner: ROLES.planner, quality_inspector: ROLES.quality, finance: ROLES.finance, buyer: ROLES.buyer, admin: ROLES.admin, sales: ROLES.sales } as Record<string, { roleId: string; name: string }>)[spec.builtIn.recipientRole]!
+  const recipient = extra.recipient !== undefined ? extra.recipient : ({ planner: ROLES.planner, quality_inspector: ROLES.quality, finance: ROLES.finance, buyer: ROLES.buyer, admin: ROLES.admin, owner: ROLES.owner, sales: ROLES.sales } as Record<string, { roleId: string; name: string }>)[spec.builtIn.recipientRole]!
   const place = extra.place ?? { companyId: null, siteId: null, label: null }
   const base: AlertRule = {
     id: rid(n),
@@ -68,6 +70,7 @@ export const DEMO_RULES: AlertRule[] = [
   demoRule(8, 'INVOICE_DEADLINE', { fired7Days: 2, openAlerts: 2, timers: { pending: 3, nextFireAt: DEMO_AT(31, 23, 0) } }),
   // B-W2b-24: the connections' health (made up: nothing failed this week).
   demoRule(9, 'INTEGRATION_FAILING', { fired7Days: 0, openAlerts: 0, lastFiredAt: null }),
+  demoRule(10, 'JOB_FAILING', { fired7Days: 0, openAlerts: 0, lastFiredAt: null }),
 ]
 
 export const DEMO_KINDS: RuleKindInfo[] = RULE_KINDS.map((kind) => ({ kind, trigger: KINDS[kind].trigger, recordType: KINDS[kind].recordType, defaults: { ...KINDS[kind].builtIn.threshold } }))

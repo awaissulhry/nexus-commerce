@@ -1,5 +1,5 @@
 import type { Prisma, Uom, WarehouseTaskKind } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OPEN_TASK_STATUSES, type TaskActor, type TaskChange, type TaskKind, type TaskRefusal, type TaskSourceType } from '@nexus/factory-domain/inventory/tasks/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -21,7 +21,7 @@ import { TASK_COLUMNS, type TaskRow } from './store'
 export class TaskRefusedError extends DomainError {
   override name = 'TaskRefusedError'
   constructor(readonly refusal: TaskRefusal) {
-    super('conflict', refusal.message, [{ path: `refusal/${refusal.code}`, message: refusal.message }])
+    super('conflict', refusal.message, [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }])
   }
 }
 export const refuseTask = (refusal: TaskRefusal | null): void => {

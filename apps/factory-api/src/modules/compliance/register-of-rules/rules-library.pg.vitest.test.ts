@@ -122,7 +122,7 @@ describe('the register of laws and standards (PRD-273)', () => {
     expect((await refused('manager', 'POST', '/compliance/rules/standards', { code: 'EN 17092-3', edition: '2026', title: 'Twin', kind: 'HARMONISED_STANDARD' }, 409)).message).toBe(
       'The register already has EN 17092-3:2026: edit that entry, or give this one another edition.',
     )
-    expect((await refused('manager', 'POST', '/compliance/rules/standards', { code: 'EN 17092-3:2026', title: 'x', kind: 'HARMONISED_STANDARD' }, 400)).issues).toEqual([{ path: 'body/code', message: 'Write the edition apart: code "EN 17092-4", edition "2020".' }])
+    expect((await refused('manager', 'POST', '/compliance/rules/standards', { code: 'EN 17092-3:2026', title: 'x', kind: 'HARMONISED_STANDARD' }, 400)).issues).toMatchObject([{ path: 'body/code', message: 'Write the edition apart: code "EN 17092-4", edition "2020".' }])
     await refused('viewer', 'POST', '/compliance/rules/standards', { code: 'EN 9', title: 'x', kind: 'STANDARD' }, 403)
     expect((await refused('companyB', 'POST', '/compliance/rules/standards', { code: 'EN 9', title: 'x', kind: 'STANDARD' }, 403)).message).toBe('The register of laws and standards for every company is kept only by a role over every company.')
     await refused('floor', 'GET', '/compliance/rules/standards', undefined, 403)

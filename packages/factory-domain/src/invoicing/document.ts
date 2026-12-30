@@ -1,4 +1,5 @@
 import { legalProblems } from '../documents/legal'
+import { ownNumberProblems } from '../org/own-numbers'
 import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
@@ -130,7 +131,9 @@ export function sellerOf(company: CompanySellerFacts): { readonly seller: Invoic
 export function sellerProblems(company: CompanySellerFacts & { readonly currency: string }): Issue[] {
   const own = sellerOf(company).issues
   const said = new Set(own.map((issue) => (issue.path === 'company/taxNumber' ? 'company/vatNumber' : issue.path)))
-  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path))]
+  // A number that is there and is wrong: the file would be refused at the issue. (Not one that is asked for already.)
+  const wrong = ownNumberProblems(company).filter((issue) => !said.has(`company/${issue.path}`)).map((issue) => ({ path: `company/${issue.path}/WRONG`, message: issue.message }))
+  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path)), ...wrong]
 }
 
 /**
@@ -254,8 +257,6 @@ export interface BuyerFacts {
   readonly abroad?: { readonly business: boolean } | undefined
 }
 
-/** What a business customer of a company outside Italy still lacks, and where it is typed. */
-export const NO_TAX_NUMBER = "The customer's tax number is missing: the invoice names it. Type it with the customer (in Italy the VAT number, IT and 11 digits), or say that they have none."
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =
@@ -361,6 +362,7 @@ export interface IssuedInvoice {
   /** TD04: the invoice it credits. */
   readonly credits?: { readonly number: string; readonly issueDate: BusinessDate } | null
   /** The sales order it bills, for the copy. */
+  /** The order as the customer names it (sales/customer-numbers customerOrderRefOf), said where no purchase order of theirs is; never our own number. */
   readonly salesOrder?: { readonly number: string; readonly date: BusinessDate | null } | null
   readonly paymentTerms?: { readonly condition: 'TP01' | 'TP02' | 'TP03'; readonly installments: readonly { readonly method: string; readonly amount: MinorUnits; readonly dueDate?: string | null; readonly iban?: string | null }[] } | null
   /** The printed name of its payment terms in the paper's language ("Bank transfer 30 days end of month"); the paper only. */
@@ -535,7 +537,7 @@ export function invoiceCopyOf(invoice: IssuedInvoice, language: DocumentLanguage
   }))
   const references: DocumentReference[] = [
     ...invoice.purchaseOrders.map((order) => ({ kind: 'CUSTOMER_ORDER' as const, number: order.number, date: order.date ?? null })),
-    ...(invoice.salesOrder ? [{ kind: 'SALES_ORDER' as const, number: invoice.salesOrder.number, date: invoice.salesOrder.date }] : []),
+    ...(invoice.salesOrder && invoice.purchaseOrders.length === 0 ? [{ kind: 'CUSTOMER_ORDER' as const, number: invoice.salesOrder.number, date: invoice.salesOrder.date }] : []),
     ...invoice.ddts.map((ddt) => ({ kind: 'DDT' as const, number: ddt.number, date: ddt.date })),
     ...(invoice.credits ? [{ kind: 'INVOICE' as const, number: invoice.credits.number, date: invoice.credits.issueDate }] : []),
   ]

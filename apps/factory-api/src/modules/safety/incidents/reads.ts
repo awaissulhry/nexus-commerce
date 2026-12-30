@@ -1,20 +1,22 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { DEFAULT_SCAN_SUBJECT } from '@nexus/factory-domain/production/settings/monitoring'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { BUSINESS_TIME_ZONE, businessDate, businessDayRange } from '@nexus/factory-domain/core/time'
+import { businessDayRange } from '@nexus/factory-domain/core/time'
 import { holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_REPORT, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { ANONYMOUS_KINDS, INAIL_REMINDER_HOURS, INAIL_RULE, INAIL_RULE_WORDS, INCIDENT_LAW, INCIDENT_LIMITS, PROTECTED_LAW, countdownOf, severityDoubtful, type IncidentKind, type IncidentSeverity, type IncidentStatus } from '@nexus/factory-domain/safety/incidents/rules'
 import { INCIDENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { type GroupToday, onItsClock, onItsDay, sitesToday } from '../../../core/today'
+import { placeDay } from '../clock'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
 import { emergencyOf, siteEmergencyNumber } from '../../../platform/auth/floor/emergency'
 import { asTenantSystem } from '../../production/serials/facts'
 import { workerGateFor } from '../../people/privacy/worker-gate'
-import { assertMay, floorOf, may, officeOf, scopeOf, todayOf } from './access'
+import { assertMay, floorOf, may, officeOf, scopeOf } from './access'
 import { actionCounts, deadlinesOf, inailSummaryOf, INCIDENT_SELECT, isOwnPhone, isoOrNull, peopleCounts, type PeopleCounts, photoCounts, reporterOf, userNames, whereOf, type IncidentRow } from './store'
 import { actionsOf } from './actions'
 import { photosOf } from './files'
@@ -56,13 +58,13 @@ const numberHas = (q: string | undefined): Prisma.IncidentWhereInput => (q?.trim
 
 type BarField = 'kind' | 'status' | 'date'
 /** N33 — the filter bar of the incidents. `without`: a tile speaks about these fields itself, so its count does not ask them. No person, no injury, no filing. */
-export const incidentBar = (context: OfficeContext, term: string | undefined, ...without: readonly BarField[]): Prisma.IncidentWhereInput =>
+export const incidentBar = (context: OfficeContext, term: string | undefined, sites: GroupToday, ...without: readonly BarField[]): Prisma.IncidentWhereInput =>
   filterWhere<typeof INCIDENT_FILTERS, Prisma.IncidentWhereInput>(INCIDENT_FILTERS, new Map([...asksOf(actorOf(context), INCIDENT_FILTERS, term)].filter(([key]) => !(without as readonly string[]).includes(key))), {
     kind: (ask) => ({ kind: { in: ask.values as IncidentKind[] } }),
     severity: ({ values }) => ({ OR: values.map((value) => ({ severity: value === 'UNKNOWN' ? null : (value as IncidentSeverity) })) }),
     status: (ask) => ({ status: { in: ask.values as IncidentStatus[] } }),
     machine: (ask) => ({ machineId: { in: [...ask.values] } }),
-    date: (ask) => dayWhere<Prisma.IncidentWhereInput>(ask, { today: businessDate(new Date()), zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { occurredAt: value } : { id: { in: [] } }) }),
+    date: (ask) => onItsClock<Prisma.IncidentWhereInput>(sites, (today, zone) => dayWhere<Prisma.IncidentWhereInput>(ask, { today, zone, column: (value) => (value ? { occurredAt: value } : { id: { in: [] } }) })),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
   })
 
@@ -70,7 +72,7 @@ function cursorWhere(cursor: string | undefined): Prisma.IncidentWhereInput {
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const date = at ? new Date(at) : null
-  if (!date || !Number.isFinite(date.getTime()) || !id || !isUuid(id)) throw new ValidationError('The cursor is not valid.', [{ path: 'query/cursor', message: 'Expected the cursor a page gave.' }])
+  if (!date || !Number.isFinite(date.getTime()) || !id || !isUuid(id)) throw new ValidationError('The cursor is not valid.', [{ path: 'query/cursor', ...inWords('Expected the cursor a page gave.', 'Serve il cursore dato da una pagina.') }], 'Il cursore non è valido.')
   return { OR: [{ occurredAt: { lt: date } }, { occurredAt: date, id: { lt: id } }] }
 }
 
@@ -110,25 +112,26 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
   const now = new Date()
   // A status picked in the bar says itself which incidents; without one, the cancelled ones stay out.
   const usual: Prisma.IncidentWhereInput = asksOf(actorOf(context), INCIDENT_FILTERS, query.f).has('status') ? {} : { status: { in: ['OPEN', 'CLOSED'] } }
-  const where: Prisma.IncidentWhereInput = {
+  const where = (sites: GroupToday): Prisma.IncidentWhereInput => ({
     AND: [
       scopeOf(context, SAFETY_INCIDENTS_VIEW) as Prisma.IncidentWhereInput,
       placeAsked(query),
       query.status === 'ALL' ? {} : query.status ? { status: query.status } : usual,
       query.rows === 'INJURY' || query.rows === 'NEAR_MISS' || query.rows === 'HAZARD' ? { kind: query.rows } : {},
       query.rows === 'INAIL_DUE' ? { inailFilings: { some: { status: { in: ['WAITING_CERTIFICATE', 'DUE'] } } } } : {},
-      query.from ? { occurredAt: { gte: businessDayRange(query.from).start } } : {},
-      query.to ? { occurredAt: { lt: businessDayRange(query.to).end } } : {},
+      query.from ? onItsClock<Prisma.IncidentWhereInput>(sites, (_day, zone) => ({ occurredAt: { gte: businessDayRange(query.from!, zone).start } })) : {},
+      query.to ? onItsClock<Prisma.IncidentWhereInput>(sites, (_day, zone) => ({ occurredAt: { lt: businessDayRange(query.to!, zone).end } })) : {},
       numberHas(query.q),
-      incidentBar(context, query.f),
+      incidentBar(context, query.f, sites),
       cursorWhere(query.cursor),
     ],
-  }
+  })
   return caller.withClient(async (db) => {
-    const rows = await db.incident.findMany({ where, select: INCIDENT_SELECT, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
+    const sites = await sitesToday(db, now)
+    const rows = await db.incident.findMany({ where: where(sites), select: INCIDENT_SELECT, orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
     const ids = page.map((row) => row.id)
-    const [people, deadlines, actions, photos] = await Promise.all([peopleCounts(db, ids), deadlinesOf(db, ids, now), actionCounts(db, ids, todayOf(now)), photoCounts(db, ids)])
+    const [people, deadlines, actions, photos] = await Promise.all([peopleCounts(db, ids), deadlinesOf(db, ids, now), actionCounts(db, ids, sites), photoCounts(db, ids)])
     const last = page[page.length - 1]
     return {
       now: now.toISOString(),
@@ -143,17 +146,16 @@ export async function listIncidents(caller: CommandCaller, query: ListQuery) {
 export async function incidentCounts(caller: CommandCaller, query: Pick<ListQuery, 'companyId' | 'siteId' | 'q' | 'f'>) {
   const context = officeOf(caller)
   const now = new Date()
-  const today = todayOf(now)
-  const monthStart = businessDayRange(`${today.slice(0, 8)}01`).start
   const scope: Prisma.IncidentWhereInput = { AND: [scopeOf(context, SAFETY_INCIDENTS_VIEW) as Prisma.IncidentWhereInput, placeAsked(query)] }
-  const under = (...without: BarField[]): Prisma.IncidentWhereInput => ({ AND: [scope, numberHas(query.q), incidentBar(context, query.f, ...without)] })
   return caller.withClient(async (db) => {
+    const sites = await sitesToday(db, now)
+    const under = (...without: BarField[]): Prisma.IncidentWhereInput => ({ AND: [scope, numberHas(query.q), incidentBar(context, query.f, sites, ...without)] })
     const [openIncidents, nearMissesThisMonth, hazardsOpen, inailOpen, actionsOverdue, due] = await Promise.all([
       db.incident.count({ where: { AND: [under('status'), { status: 'OPEN' }] } }),
-      db.incident.count({ where: { AND: [under('kind', 'status', 'date'), { kind: 'NEAR_MISS', status: { not: 'CANCELLED' }, occurredAt: { gte: monthStart } }] } }),
+      db.incident.count({ where: { AND: [under('kind', 'status', 'date'), { kind: 'NEAR_MISS', status: { not: 'CANCELLED' } }, onItsClock<Prisma.IncidentWhereInput>(sites, (day, zone) => ({ occurredAt: { gte: businessDayRange(`${day.slice(0, 8)}01`, zone).start } }))] } }),
       db.incident.count({ where: { AND: [under('kind', 'status'), { kind: 'HAZARD', status: 'OPEN' }] } }),
       db.inailFiling.count({ where: { status: { in: ['WAITING_CERTIFICATE', 'DUE'] }, incident: under('status') } }),
-      db.incidentAction.count({ where: { status: 'OPEN', dueOn: { lt: new Date(`${today}T00:00:00.000Z`) }, incident: under() } }),
+      db.incidentAction.count({ where: { AND: [{ status: 'OPEN', incident: under() }, onItsDay<Prisma.IncidentActionWhereInput>(sites, (day) => ({ dueOn: { lt: new Date(`${day}T00:00:00.000Z`) } }))] } }),
       // The DUE filings, nearest first: the banner (under 24 hours or late) and the chip (the nearest of all).
       db.inailFiling.findMany({ where: { status: 'DUE', incident: scope }, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: 50, select: { dueAt: true, incident: { select: { id: true, number: true } } } }),
     ])
@@ -174,13 +176,13 @@ export async function incidentCounts(caller: CommandCaller, query: Pick<ListQuer
 /** The record (office). */
 async function recordOf(caller: CommandCaller, incidentId: string) {
   const context = officeOf(caller)
-  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
   const now = new Date()
   return caller.withClient(async (db) => {
     const row = await db.incident.findUnique({ where: { id: incidentId }, select: INCIDENT_SELECT })
-    if (!row) throw new NotFoundError('Incident not found.')
+    if (!row) throw new NotFoundError('Incident not found.', 'Segnalazione non trovata.')
     assertMay(context, SAFETY_INCIDENTS_VIEW, row)
-    const [people, deadlines, actions, photos, gate] = await Promise.all([peopleCounts(db, [row.id]), deadlinesOf(db, [row.id], now), actionsOf(db, row.id, todayOf(now)), photosOf(db, row.id), workerGateFor(db, row.siteId)])
+    const [people, deadlines, actions, photos, gate] = await Promise.all([peopleCounts(db, [row.id]), deadlinesOf(db, [row.id], now), actionsOf(db, row.id, await placeDay(db, row, now)), photosOf(db, row.id), workerGateFor(db, row.siteId)])
     const users = await userNames(db, [row.reportedById, row.seenById, row.closedById, row.cancelledById, ...actions.map((action) => action.ownerId), ...actions.map((action) => action.doneById)])
     const workers = new Map<string, string>()
     if (gate.open && row.reportedByWorkerId) {
@@ -262,17 +264,16 @@ export const incidentRecord = (caller: CommandCaller, incidentId: string) => rec
 /** GET /safety/floor/incidents/start: what the tablet's screen needs before the first tap. */
 export async function floorStart(request: FastifyRequest) {
   const context = floorOf(request)
-  const today = businessDate(new Date())
   const local = await request.withClient(async (db) => {
     const device = await db.device.findUnique({ where: { id: context.deviceId }, select: { stationId: true } })
     const station = device?.stationId ? await db.station.findUnique({ where: { id: device.stationId }, select: { id: true, code: true, name: true } }) : null
     const machines = station ? await db.machine.findMany({ where: { stationId: station.id, siteId: context.siteId }, select: { id: true, assetNumber: true }, orderBy: { assetNumber: 'asc' }, take: 20 }) : []
     const areas = await db.orgArea.findMany({ where: { siteId: context.siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], take: 100 })
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
-    return { station, machines, areas, companyId: site?.companyId ?? null, number: await siteEmergencyNumber(db, context.siteId) }
+    return { station, machines, areas, companyId: site?.companyId ?? null, number: await siteEmergencyNumber(db, context.siteId), today: await placeDay(db, { siteId: context.siteId }, new Date()) }
   })
   // The site's first aiders in force (the organisation register: names for the notice board; the floor reads no appointment).
-  const day = new Date(`${today}T00:00:00.000Z`)
+  const day = new Date(`${local.today}T00:00:00.000Z`)
   const firstAiders = local.companyId
     ? await asTenantSystem(request).withClient((db) =>
         db.safetyAppointment.findMany({
@@ -301,7 +302,7 @@ export async function floorStart(request: FastifyRequest) {
 /** GET /safety/floor/incidents/:id: "Seen by safety at …" for a report this tablet sent in the last days (or one without a name, by its id). */
 export async function floorIncident(request: FastifyRequest, incidentId: string) {
   const context = floorOf(request)
-  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   const since = new Date(Date.now() - INCIDENT_LIMITS.floorReadDays * 86_400_000)
   const row = await asTenantSystem(request).withClient((db) =>
     db.incident.findFirst({
@@ -309,6 +310,6 @@ export async function floorIncident(request: FastifyRequest, incidentId: string)
       select: { id: true, number: true, kind: true, seenAt: true, status: true },
     }),
   )
-  if (!row) throw new NotFoundError('Report not found.')
+  if (!row) throw new NotFoundError('Report not found.', 'Segnalazione non trovata.')
   return { incident: { id: row.id, number: row.number, kind: row.kind as IncidentKind, seenAt: isoOrNull(row.seenAt), closed: row.status === 'CLOSED' } }
 }

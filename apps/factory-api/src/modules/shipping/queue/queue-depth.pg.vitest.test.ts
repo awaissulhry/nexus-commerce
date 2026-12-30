@@ -155,7 +155,7 @@ describe("a site's carrier cut-offs (LOG-018)", () => {
     const saved = await ok('warehouse', 'PUT', `/shipping/sites/${A.siteA1}/cut-offs`, { cutOffs: [{ carrierCode: 'test-express', weekday: 'MONDAY', time: '16:30' }, { carrierCode: 'test-express', weekday: 'SATURDAY', time: '11:00' }] })
     expect(saved.cutOffs.map((row: Json) => [row.carrierCode, row.weekday, row.time])).toEqual(expect.arrayContaining([['test-express', 'MONDAY', '16:30'], ['test-express', 'SATURDAY', '11:00']]))
     const bad = await refused('warehouse', 'PUT', `/shipping/sites/${A.siteA1}/cut-offs`, { cutOffs: [{ carrierCode: 'test-express', weekday: 'MONDAY', time: '25:00' }] }, 400)
-    expect(bad.issues).toEqual([{ path: 'body/cutOffs/0/time', message: 'A time of day, HH:MM (24 hours).' }])
+    expect(bad.issues).toMatchObject([{ path: 'body/cutOffs/0/time', message: 'A time of day, HH:MM (24 hours).' }])
     await refused('viewer', 'PUT', `/shipping/sites/${A.siteA1}/cut-offs`, { cutOffs: [] }, 403)
     // Reading them is the shipping settings' (shipping.settings.view), not the shipments'.
     await refused('viewer', 'GET', `/shipping/sites/${A.siteA1}/cut-offs`, undefined, 403)

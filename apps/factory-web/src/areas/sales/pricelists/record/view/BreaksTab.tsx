@@ -4,8 +4,9 @@ import { useMemo, useRef, type ReactNode } from 'react'
 import { Archive, ArchiveRestore, Plus, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState } from '@nexus/ui/components'
 import { SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
-import { Button, Input, SegmentedControl } from '@nexus/ui/primitives'
+import { Button, SegmentedControl } from '@nexus/ui/primitives'
 import { useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { TypedInput, useHalves } from '../../../../../lib/typed-cell/TypedInput'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -43,6 +44,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
   const locale = useLocale()
   const ds = useDsWords()
   const day = useDay()
+  const halves = useHalves()
   const latest = useRef({ actions, cells: model.cells, editable: model.held === null })
   latest.current = { actions, cells: model.cells, editable: model.held === null }
   const rules = model.rules.status === 'ready' ? model.rules.value : null
@@ -77,25 +79,16 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         if (!canEdit || (field === 'unitPrice' && data.entryId === null)) return <span className="fw-pld-num">{value === null ? '—' : shown}</span>
         return (
           <span className="fw-pld-edit">
-            <Input
-              key={`${data.id}-${field}-${value ?? ''}`}
+            <TypedInput
+              of={`${data.id}:${field}`}
+              inGrid
+              kept={halves}
               size="sm"
               fieldClassName="fw-pld-edit-input"
               inputMode="decimal"
-              aria-label={t(field === 'unitPrice' ? 'breaks.priceOf' : 'breaks.pctOf', { count: data.minQuantity, of: data.entry ? data.entry.style.code : t('breaks.everyPrice') })}
-              defaultValue={value ?? ''}
-              onKeyDown={(event) => {
-                event.stopPropagation()
-                if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-                if (event.key === 'Escape') {
-                  ;(event.target as HTMLInputElement).value = value ?? ''
-                  ;(event.target as HTMLInputElement).blur()
-                }
-              }}
-              onBlur={(event) => {
-                const next = event.target.value.trim()
-                if (next !== (value ?? '')) latest.current.actions?.onBreakCell?.(data, field, next)
-              }}
+              what={t(field === 'unitPrice' ? 'breaks.priceOf' : 'breaks.pctOf', { count: data.minQuantity, of: data.entry ? data.entry.style.code : t('breaks.everyPrice') })}
+              says={value ?? ''}
+              onWrite={async (text) => (await latest.current.actions?.onBreakCell?.(data, field, text.trim())) ?? true}
             />
             {mark && <span className={`fw-pld-mark ${mark}`}>{t(`cell.${mark}`)}</span>}
           </span>
@@ -113,7 +106,7 @@ export function BreaksTab({ list, model, actions }: { list: PriceListDetail; mod
         : []),
     ]
     // Words, grains and the language rebuild the cells; the edit state is read through `latest`.
-  }, [t, locale, currency, model.can.price, editable, model.cells, day])
+  }, [t, locale, currency, model.can.price, editable, model.cells, day, halves])
 
   const surchargeColumns = useMemo<ColDef<SurchargeGridRow>[]>(() => {
     const WhoCell = ({ data }: ICellRendererParams<SurchargeGridRow>) =>

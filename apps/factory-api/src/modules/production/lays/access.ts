@@ -1,4 +1,4 @@
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import type { AllocationRefusal } from '@nexus/factory-domain/production/cutorders/allocation'
 import { floorReadyRefusal } from '@nexus/factory-domain/production/cutting/rules'
 import type { LayRefusal } from '@nexus/factory-domain/production/lays/rules'
@@ -21,8 +21,8 @@ export class LayRefusedError extends ConflictError {
   override name = 'LayRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: LaysRefusal) {
-    super(refusal.message)
-    this.issues = [{ path: `refusal/${refusal.code}`, message: refusal.message }]
+    super(refusal.message, saidOf(refusal).words?.it)
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }]
   }
 }
 

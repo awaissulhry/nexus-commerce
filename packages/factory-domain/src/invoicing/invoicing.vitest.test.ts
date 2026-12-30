@@ -254,7 +254,7 @@ const issued = (overrides: Partial<IssuedInvoice> = {}): IssuedInvoice => {
     causale: draft.causale,
     purchaseOrders: [],
     ddts: [],
-    salesOrder: { number: 'SO-0001', date: '2026-10-30' },
+    salesOrder: { number: '#7', date: '2026-10-30' },
     ...overrides,
   }
 }
@@ -309,6 +309,10 @@ describe('the issued invoice as FatturaPA and as its courtesy copy (FIN-057, FIN
 
   it('the copy prints the buyer, the lines and the totals as issued', () => {
     const copy = invoiceCopyOf(issued(), 'it')
+    // The order by the customer's own number, as on every other paper; their purchase order alone where they gave one. Neither: no word.
+    expect(copy.references).toEqual([{ kind: 'CUSTOMER_ORDER', number: '#7', date: '2026-10-30' }])
+    expect(invoiceCopyOf(issued({ purchaseOrders: [{ number: 'PO-1' }] }), 'it').references).toEqual([{ kind: 'CUSTOMER_ORDER', number: 'PO-1', date: null }])
+    expect(invoiceCopyOf(issued({ salesOrder: null }), 'it').references).toEqual([])
     expect(copy).toMatchObject({ type: 'INVOICE_COPY', number: 'FT-2026-00004', invoice: { kind: 'TD02' }, party: { vatNumber: 'IT76543210009', sdiCode: 'FAKE001' }, totals: { netMinor: 150000, grossMinor: 183000 } })
   })
 
@@ -377,7 +381,7 @@ describe('the checks before issue, in plain words', () => {
     const blocked = issueProblems(facts({ party: { status: 'BLOCKED', legalName: 'Beispiel GmbH' } }))
     expect(issueStops(blocked)).toEqual({
       stops: [],
-      warnings: [{ code: 'PARTY_BLOCKED', words: 'Beispiel GmbH is blocked: the invoice is issued to it only with your reason (or unblock it first, if that is right).', overridable: true }],
+      warnings: [{ code: 'PARTY_BLOCKED', words: 'Beispiel GmbH is blocked: the invoice is issued to it only with your reason (or unblock it first, if that is right).', said: { en: expect.stringContaining('is blocked'), it: 'Beispiel GmbH è bloccato: la fattura si emette solo con un tuo motivo (oppure prima sbloccalo, se è giusto).' }, overridable: true }],
     })
     const archived = issueProblems(facts({ party: { status: 'ARCHIVED', legalName: 'Beispiel GmbH' } }))
     expect(issueStops(archived).stops.map((problem) => problem.code)).toEqual(['PARTY_ARCHIVED'])

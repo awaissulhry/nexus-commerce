@@ -32,7 +32,7 @@ import {
 } from '@nexus/factory-domain/compliance/techfiles/rules'
 import { TECHNICAL_FILE_FILTERS } from '@nexus/factory-domain/views/filters/lists/compliance' // N33
 import { addressBar, termOfAddress, withOlder } from '../../../list-frame/filters/model'
-import { isApiError, issuePath } from '../../../lib/api/errors'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 import type { Tone } from '../../quality/_shared/model'
 import { LIST_TILES, type Assessment, type EvidenceState, type FileSummary, type Item, type ListTile, type Pack, type Report, type RiskRow, type Tiles } from './api'
 import { pageTimeZone, pageDayOf } from '../../../lib/i18n/clock'
@@ -88,7 +88,7 @@ export function problemOf(error: unknown): string {
  */
 export function refusalDetail(error: unknown): string[] {
   if (!isApiError(error)) return []
-  return error.issues.map((entry) => entry.message ?? '').filter((message) => message.trim() !== '' && message !== error.message)
+  return error.issues.filter((issue) => (issue.message ?? '').trim() !== '' && issue.message !== error.english).map(issueSaid)
 }
 
 /** The API's issue paths of a 400 (which fields it refused). */

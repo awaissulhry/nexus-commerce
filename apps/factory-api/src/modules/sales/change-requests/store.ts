@@ -145,11 +145,13 @@ export async function readCatalogue(db: Reader, lines: readonly { readonly id: s
   const styles = new Map((await namedFor(db, await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true, sizes: true } }), locale)).map((row) => [row.id, row]))
   const colourways = new Map((await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   const variants = await db.variant.findMany({ where: { styleId: { in: styleIds }, colourwayId: { in: colourwayIds }, status: 'ACTIVE' }, select: { styleId: true, colourwayId: true, size: true } })
+  // A new product that nobody made a SKU of yet has every size it was made with (quotes/lines.ts lineTarget).
+  const withSku = new Set((await db.variant.findMany({ where: { styleId: { in: styleIds } }, select: { styleId: true }, distinct: ['styleId'] })).map((row) => row.styleId))
   for (const line of lines) {
     const style = styles.get(line.styleId)
     const colourway = colourways.get(line.colourwayId)
     const range = style?.sizes ?? []
-    const offered = new Set(variants.filter((row) => row.styleId === line.styleId && row.colourwayId === line.colourwayId && range.includes(row.size)).map((row) => row.size))
+    const offered = new Set(withSku.has(line.styleId) ? variants.filter((row) => row.styleId === line.styleId && row.colourwayId === line.colourwayId && range.includes(row.size)).map((row) => row.size) : range)
     out.set(line.id, { range, offered, style: style ? { code: style.code, name: style.name } : null, colourway: colourway ? { code: colourway.code, name: colourway.name } : null })
   }
   return out

@@ -17,7 +17,8 @@
     "MARGIN_BELOW_FLOOR": "Orders below their margin floor",
     "STAMP_DUTY_DUE": "Stamp duty quarters near their due day",
     "REQUEST_NUMBERING_MISSING": "Companies whose requests have no numbering",
-    "PROJECT_STALE": "Projects past their target date and quiet for 14 days"
+    "PROJECT_STALE": "Projects past their target date and quiet for 14 days",
+    "JOB_FAILING": "Work that runs by itself went wrong"
   },
   "when": {
     "ORDER_LATE_RISK": "When an order is promised within {daysBeforePromise} and is not ready, is late, or the floor says it will be",
@@ -37,7 +38,8 @@
     "MARGIN_BELOW_FLOOR": "When an order's margin, as estimated now or final, falls below its margin floor",
     "STAMP_DUTY_DUE": "{daysBefore} before a quarter's stamp duty is due and not paid yet",
     "REQUEST_NUMBERING_MISSING": "When a company receives requests (a portal or inquiry addresses) without an active request numbering",
-    "PROJECT_STALE": "When an open project is past its target date and has had no message for 14 days (its lead is told)"
+    "PROJECT_STALE": "When an open project is past its target date and has had no message for 14 days (its lead is told)",
+    "JOB_FAILING": "When work that runs by itself fails {fails} in a row (work of once a day: the first time), or does not run for twice its time"
   },
   "sentence": {
     "full": "{when} {place}, tell {recipient} by {channels} {cooldown}.",
@@ -63,14 +65,18 @@
     "days_one": "{count} day",
     "days_other": "{count} days",
     "workingDays_one": "{count} working day",
-    "workingDays_other": "{count} working days"
+    "workingDays_other": "{count} working days",
+    "times_one": "{count} time",
+    "times_other": "{count} times"
   },
   "unitWord": {
     "hours": "h",
     "days_one": "day",
     "days_other": "days",
     "workingDays_one": "working day",
-    "workingDays_other": "working days"
+    "workingDays_other": "working days",
+    "times_one": "time",
+    "times_other": "times"
   },
   "field": {
     "daysBeforePromise": "Days before the promise date",
@@ -81,7 +87,8 @@
     "place": "Where it looks",
     "recipient": "Who is told",
     "channels": "How they are told",
-    "cooldown": "How often at most"
+    "cooldown": "How often at most",
+    "fails": "Failures in a row"
   },
   "problem": {
     "range": "A whole number from {min} to {max}.",

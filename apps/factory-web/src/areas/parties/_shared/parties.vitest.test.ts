@@ -244,7 +244,7 @@ describe('money only with its grain; a bulk action says its reach before the cli
     expect(spaced(money(1_845_000, 'EUR', 'it'))).toBe('18.450 €')
     expect(spaced(money(1_845_050, 'EUR', 'it'))).toBe('18.450,50 €')
     expect(money(undefined, 'EUR', 'en')).toBeNull()
-    expect(money(150, 'JPY', 'en')).toBe('JP¥ 150')
+    expect(money(150, 'JPY', 'en')).toBe(sums('JP¥ 150'))
   })
 
   it('the key numbers count without amounts when the price grain is missing, and never sum mixed currencies', () => {
@@ -436,8 +436,8 @@ describe('every string of the four screens exists in it and en (PLAN §4.6)', ()
     for (const own of OWN_WORDS) {
       const ownKeys = literalKeys(own)
       expect(ownKeys.length, own).toBeGreaterThan(5)
-      // The words of an address are the party record's (read through its own translator there).
-      expect(ownKeys.filter((key) => !inCatalogue(own, key) && !has(key)), own).toEqual([])
+      // The words of an address are the party record's, a refused invitation is said by the Portal access tab (each read through its own translator there).
+      expect(ownKeys.filter((key) => !inCatalogue(own, key) && !has(key) && !(own === 'logins' && inCatalogue('portal-access', key))), own).toEqual([])
     }
     // op-fx1: the keys read through the orders translator exist in the orders catalogue, in both languages.
     expect(ordersReadKeys()).toEqual(['record.dock.writeGeneral', 'record.dock.writeIn', 'rows.IN_PRODUCTION' /* F-CW-101 (cw W1): the Work tab's started-orders view */])
@@ -637,6 +637,7 @@ describe('Z23: the shared contacts and addresses cards are the supplier\'s (F-CA
 // (imported here, below the pinned lines above, so those lines stay where they were)
 import { ARCHIVED_CUSTOMER } from './fixtures'
 import { emptyWordsOf, listCanOf, rowActsOf, viewsOf } from './model'
+import { sums } from '../../../lib/testing/sums'
 
 describe('F-CL-101: one Views ▾, an empty view says its own words, an act without its right is not drawn', () => {
   const ROLES: Readonly<Record<string, readonly string[]>> = {

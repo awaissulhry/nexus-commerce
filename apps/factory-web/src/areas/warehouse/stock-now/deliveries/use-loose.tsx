@@ -8,13 +8,14 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useUndo } from '../../../../lib/undo/use-undo'
-import { listSites } from '../../../_shared/buying/api'
+import { firstPlant, listSites } from '../../../_shared/buying/api'
 import { photoAddress, uploadDdtPhoto, uploadNotePhoto } from '../../receipts/daily-api'
 import { useStockWords } from '../words'
 import { useLocale } from '../../../../lib/i18n/provider'
 import { readLoose, readNote, takeBack, takeInLoose, writeNote, type DoorNote, type LooseAnswer } from './api'
 import { draftOfNote, keepFor, lineOf, looseBody, looseHeld, looseRefusal, newLine, noteBody, onlyWords } from './loose-model'
 import { LooseWindow, type LooseState } from './view/LooseWindow'
+import { useOfficeScope } from '../../../../shell/scope/scope-context'
 
 /** How long the last letter waits before the names are asked: typing asks once, not at every letter. */
 const TYPING_MS = 180
@@ -24,6 +25,7 @@ const TYPING_MS = 180
  * when who may decide says they are ours, with its Undo; else aside. A new supplier and new materials are made by the same command.
  */
 export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonly api: ApiClient; readonly companyId: string | null; readonly onChanged: () => void; /** The window "It came…" of an order. */ readonly onOrder: (purchaseOrderId: string) => void }) {
+  const chosen = useOfficeScope().siteId
   const t = useStockWords()
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -53,22 +55,26 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
   }
   const open = useCallback(async () => {
     key.current = newIdempotencyKey()
-    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, keep: false, photos: [], busy: false, problem: null })
+    setState({ sites: [], siteId: '', choices: null, supplier: null, supplierQ: '', itemQ: '', asking: null, answered: false, lines: [], paper: '', word: '', note: null, shown: null, keep: false, photos: [], busy: false, problem: null })
     try {
       const sites = await listSites(api, companyId)
-      const siteId = sites[0]?.id ?? ''
+      const siteId = firstPlant(sites, chosen)?.id ?? ''
       setState((current) => (current ? { ...current, sites, siteId, ...(siteId ? {} : { problem: { key: 'loose.noSite' } }) } : current))
       if (siteId) await find(siteId, '', true)
     } catch {
       setState((current) => (current ? { ...current, problem: { key: 'readFailed' } } : current))
     }
-  }, [api, companyId, find])
+  }, [api, chosen, companyId, find])
 
   /** The window filled in from what was written at the door; what is ours by now is looked up by its name. */
   const openNote = useCallback(
-    async (note: DoorNote) => {
+    async (row: DoorNote) => {
       await open()
+      // Taken before anything is read: the slow answer of a note that was closed meanwhile fills no other one's window.
       const id = ++read.current
+      // Its photo may have come after the list was read.
+      const note = await readNote(api, row.id).catch(() => row)
+      if (id !== read.current) return
       try {
         const usual = await readLoose(api, note.site.id, '')
         const [suppliers, items] = [[...(await readLoose(api, note.site.id, note.supplier.name)).suppliers], [] as (typeof usual.items)[number][]]
@@ -163,14 +169,19 @@ export function useLooseWindow({ api, companyId, onChanged, onOrder }: { readonl
         onLine: (lineKey, next) => change({ lines: next === null ? state.lines.filter((line) => line.key !== lineKey) : state.lines.map((line) => (line.key === lineKey ? { ...line, ...next } : line)) }),
         onDraft: change,
         onPhoto: (fileId) => {
-          // Opened in the press itself, so that no browser stops the new page.
-          const page = window.open('', '_blank')
+          if (state.shown?.id === fileId) return setState((current) => (current ? { ...current, shown: null } : current))
           photoAddress(api, fileId).then(
-            (address) => (page ? (page.location.href = address) : undefined),
-            () => {
-              page?.close()
-              toast(t('readFailed'), 'danger')
-            },
+            (url) => setState((current) => (current?.note?.photos.includes(fileId) ? { ...current, shown: { id: fileId, url } } : current)),
+            () => toast(t('readFailed'), 'danger'),
+          )
+        },
+        // Its address lives for a minute: a new one for the file.
+        onPhotoUndrawn: () => {
+          const shown = state.shown
+          if (!shown) return
+          photoAddress(api, shown.id).then(
+            (url) => setState((current) => (current?.shown?.id === shown.id ? { ...current, shown: { id: shown.id, url, undrawn: true } } : current)),
+            () => toast(t('readFailed'), 'danger'),
           )
         },
         onPhotos: (photos) => change({ photos }),

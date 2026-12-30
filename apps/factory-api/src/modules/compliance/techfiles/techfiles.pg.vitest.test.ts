@@ -286,7 +286,7 @@ describe('the product risk assessment (PRD-301)', () => {
     const url = `/compliance/techfiles/${id}/risk/${assessment.id}/sign`
     // The keeper (manage only) may not sign; the quality person needs a fresh code first.
     await no('keeper', 'POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)
-    expect((await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)).error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect((await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 403)).error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     await stepUp(h, quality.browser, quality.secret)
     const signed = await asPerson('POST', url, { version: assessment.version, name: 'Made-up Quality', function: 'Quality manager' }, 200)
     expect(signed.reopened).toBe(true)
@@ -558,7 +558,7 @@ describe('the day of an instant is its Rome day, not its UTC day (B-W2b-F35)', (
     const row = (await admin<{ storeAccountId: string; storageKey: string; sizeBytes: number }>('SELECT "storeAccountId", "storageKey", "sizeBytes" FROM "StoredFile" WHERE id = $1', [pack.pdf.id]))[0]!
     return pdfTextRuns((await h.files.storage.read(callerFor(h.database, systemContext(T.tenant, newId())), row.storeAccountId, row.storageKey, row.sizeBytes))!)
   }
-  const days = (runs: string[]) => new Set(runs.filter((run) => /^\d{4}-\d{2}-\d{2}$/.test(run.trim())).map((run) => run.trim()))
+  const days = (runs: string[]) => new Set(runs.filter((run) => /^\d{1,2} [A-Z][a-z]{2} \d{4}$/.test(run.trim())).map((run) => run.trim()))
 
   it('a report file made available at 00:30 in Rome is listed on that Rome day', async () => {
     const url = `/compliance/techfiles/${seeded.technicalFileIds.open}/test-reports`
@@ -573,14 +573,14 @@ describe('the day of an instant is its Rome day, not its UTC day (B-W2b-F35)', (
     expect(await force('UPDATE "TechnicalFileItem" SET "reviewedAt" = $2 WHERE "technicalFileId" = $1 AND "reviewedAt" IS NOT NULL', [file, AFTER_MIDNIGHT_IN_ROME])).toBeGreaterThan(0)
     expect(await force(`UPDATE "ProductRiskAssessment" SET "signedAt" = $2 WHERE "technicalFileId" = $1 AND status = 'SIGNED'`, [file, AFTER_MIDNIGHT_IN_ROME])).toBeGreaterThan(0)
     const index = await packText(file, ['TECHFILE_INDEX', 'RISK_ASSESSMENT'])
-    expect(index.join(' ').replace(/\s+/g, ' ')).toContain('Signed on 2026-11-13')
-    expect(days(index)).toContain('2026-11-13')
-    expect(days(index)).not.toContain('2026-11-12')
+    expect(index.join(' ').replace(/\s+/g, ' ')).toContain('Signed on 13 Nov 2026')
+    expect(days(index)).toContain('13 Nov 2026')
+    expect(days(index)).not.toContain('12 Nov 2026')
     // SEED-JKT-02's batches: their decided inspections.
     const open = seeded.technicalFileIds.open
     expect(await force(`UPDATE "Inspection" SET "decidedAt" = $2 WHERE "decidedAt" IS NOT NULL AND "workOrderId" IN (SELECT w.id FROM "WorkOrder" w JOIN "TechnicalFile" f ON f."styleId" = w."styleId" WHERE f.id = $1)`, [open, AFTER_MIDNIGHT_IN_ROME])).toBeGreaterThan(0)
     const inspections = await packText(open, ['INSPECTIONS'])
-    expect(days(inspections)).toContain('2026-11-13')
-    expect(days(inspections)).not.toContain('2026-11-12')
+    expect(days(inspections)).toContain('13 Nov 2026')
+    expect(days(inspections)).not.toContain('12 Nov 2026')
   })
 })

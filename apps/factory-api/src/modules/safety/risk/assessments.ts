@@ -2,7 +2,7 @@ import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { NotFoundError } from '@nexus/factory-domain/core/errors'
 import { holds, can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
-import type { BusinessDate } from '@nexus/factory-domain/core/time'
+import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { addDays } from '@nexus/factory-domain/safety/calendar/rules'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { SAFETY_RISK_MANAGE, SAFETY_RISK_SIGN } from '@nexus/factory-domain/safety/risk/permissions'
@@ -26,11 +26,13 @@ import { RISK_ASSESSMENT_FILTERS } from '@nexus/factory-domain/views/filters/lis
 import { rowTest } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
+import { testOnItsDay } from '../../../core/today'
+import { dayAt, placeDay, safetyClock, zoneAt } from '../clock'
 import { asksOf } from '../../../platform/list-filters/where'
-import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, dayOrNull, mayAt, officeOf, refuse, siteScope, todayOf } from '../organisation/access'
+import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf, dayOrNull, mayAt, officeOf, refuse, siteScope } from '../organisation/access'
 import { sheetWhere } from '../rolesheets/sheets'
 import { measureBar } from './measures'
-import { ASSESSMENT_SELECT, assessmentViews, organisationOf, readAssessment, romeDay, VERSION_SELECT, versionViews, type AssessmentRow } from './store'
+import { ASSESSMENT_SELECT, assessmentViews, organisationOf, readAssessment, VERSION_SELECT, versionViews, type AssessmentRow } from './store'
 
 /**
  * The risk assessments of the sites (B-W2b-122; QHS-230; design plant.risk tiles, Assessments, the record), office only:
@@ -64,8 +66,8 @@ const asked = (query: { readonly companyId?: string | undefined; readonly siteId
 /** GET /safety/risk/assessments. */
 export async function listAssessments(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly status?: 'ACTIVE' | 'ARCHIVED' | 'all' | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
     const status = query.status ?? 'ACTIVE'
     const rows = (await client.riskAssessment.findMany({
       where: { AND: [siteScope(context, SAFETY_VIEW), asked(query), ...(status === 'all' ? [] : [{ status }])] },
@@ -73,50 +75,54 @@ export async function listAssessments(caller: CommandCaller, query: { readonly c
       take: RISK_LIMITS.list,
       select: ASSESSMENT_SELECT,
     })) as AssessmentRow[]
-    return { assessments: await assessmentViews(client, context, rows, today), canManage: holdsHere(context, SAFETY_RISK_MANAGE), law: DVR_LAW, today }
+    return { assessments: await assessmentViews(client, context, rows, clock), canManage: holdsHere(context, SAFETY_RISK_MANAGE), law: DVR_LAW, today: dayAt(clock, query) }
   })
 }
 
 /** GET /safety/risk/counts: what the assessment still owes (the tiles). No money. N33: each tile counts under the bar of its own list, without the field it sets. */
 export async function riskCounts(caller: CommandCaller, query: { readonly companyId?: string | undefined; readonly siteId?: string | undefined; readonly f?: string | undefined; readonly f2?: string | undefined; readonly f3?: string | undefined; readonly q?: string | undefined }, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
-  const soon = addDays(today, 30)
   const asks = asksOf(actorOf(context), RISK_ASSESSMENT_FILTERS, query.f)
   interface Row {
     readonly siteId: string
     readonly nextReviewOn: Date | null
     readonly versions: readonly { readonly status: string }[]
   }
-  const passes = (without: string) =>
-    rowTest<typeof RISK_ASSESSMENT_FILTERS, Row>(RISK_ASSESSMENT_FILTERS, new Map([...asks].filter(([key]) => key !== without)), {
-      state: (row) => [row.versions.some((version) => version.status === 'SIGNED') ? 'IN_FORCE' : 'NONE', row.versions.some((version) => version.status === 'AWAITING_SIGNATURES') ? 'AWAITING_SIGNATURES' : null],
-      review: (row) => dayOrNull(row.nextReviewOn),
-      site: (row) => row.siteId,
-    }, today)
-  const forReview = passes('review')
-  const forSignatures = passes('state')
-  const ofMeasures = measureBar(context, query.f2, today, 'status', 'due')
-  const ofSheets = sheetWhere(context, { f: query.f3, q: query.q }, today, 'missing')
   return caller.withClient(async (client) => {
+    const clock = await safetyClock(client, now)
+    const passes = (without: string) =>
+      testOnItsDay<Row>(clock.sites, (today) => rowTest<typeof RISK_ASSESSMENT_FILTERS, Row>(RISK_ASSESSMENT_FILTERS, new Map([...asks].filter(([key]) => key !== without)), {
+        state: (row) => [row.versions.some((version) => version.status === 'SIGNED') ? 'IN_FORCE' : 'NONE', row.versions.some((version) => version.status === 'AWAITING_SIGNATURES') ? 'AWAITING_SIGNATURES' : null],
+        review: (row) => dayOrNull(row.nextReviewOn),
+        site: (row) => row.siteId,
+      }, today), (row) => row.siteId)
+    const forReview = passes('review')
+    const forSignatures = passes('state')
+    const ofMeasures = measureBar(context, query.f2, clock, 'status', 'due')
+    const ofSheets = sheetWhere(context, { f: query.f3, q: query.q }, clock, 'missing')
     const reach = siteScope(context, SAFETY_VIEW)
-    const open = await client.riskMeasure.findMany({ where: { AND: [reach, asked(query), { status: { in: [...OPEN_MEASURE_STATUSES] } }, ofMeasures] }, select: { dueOn: true } })
+    const open = await client.riskMeasure.findMany({ where: { AND: [reach, asked(query), { status: { in: [...OPEN_MEASURE_STATUSES] } }, ofMeasures] }, select: { siteId: true, dueOn: true } })
     const assessments = await client.riskAssessment.findMany({
       where: { AND: [reach, asked(query), { status: 'ACTIVE' }] },
       select: { id: true, siteId: true, nextReviewOn: true, versions: { where: { status: { in: ['SIGNED', 'AWAITING_SIGNATURES'] } }, select: { status: true } } },
     })
     const sheets = await client.roleSheet.findMany({ where: { AND: [reach, asked(query), { status: 'ACTIVE' }, ofSheets] }, select: { kitLines: { select: { id: true }, take: 1 }, requirements: { select: { id: true }, take: 1 } } })
     const waiting = await client.riskAssessmentVersion.findMany({ where: { AND: [reach, asked(query), { status: 'AWAITING_SIGNATURES' }, asks.size > 0 ? { assessmentId: { in: assessments.filter(forSignatures).map((row) => row.id) } } : {}] }, select: { signersRequired: true, signatures: { select: { role: true, signedOn: true } } } })
-    const due = open.map((measure) => dayOrNull(measure.dueOn)).filter((day): day is BusinessDate => day !== null)
+    // How many days a due day is away, counted at its plant.
+    const away = (row: { readonly siteId: string }, day: Date) => {
+      const today = dayAt(clock, row)
+      return dayOf(day) < today ? 'LATE' : dayOf(day) <= addDays(today, 30) ? 'SOON' : 'FAR'
+    }
+    const due = open.flatMap((measure) => (measure.dueOn ? [away(measure, measure.dueOn)] : []))
     return {
-      measuresOverdue: due.filter((day) => day < today).length,
-      measuresDueSoon: due.filter((day) => day >= today && day <= soon).length,
-      reviewsDue: assessments.filter((row) => forReview(row) && row.nextReviewOn !== null && dayOf(row.nextReviewOn) <= soon).length,
+      measuresOverdue: due.filter((when) => when === 'LATE').length,
+      measuresDueSoon: due.filter((when) => when === 'SOON').length,
+      reviewsDue: assessments.filter((row) => forReview(row) && row.nextReviewOn !== null && away(row, row.nextReviewOn) !== 'FAR').length,
       rolesWithoutKitOrTraining: sheets.filter((sheet) => sheet.kitLines.length === 0 || sheet.requirements.length === 0).length,
       signaturesMissing: waiting.reduce((total, version) => total + completion(version.signersRequired as DvrSignerRole[], version.signatures.map((signature) => ({ role: signature.role as DvrSignerRole, signedOn: dayOf(signature.signedOn) }))).missing.length, 0),
       assessments: assessments.length,
       withoutVersion: assessments.filter((row) => !row.versions.some((version) => version.status === 'SIGNED')).length,
-      today,
+      today: dayAt(clock, query),
     }
   })
 }
@@ -124,21 +130,23 @@ export async function riskCounts(caller: CommandCaller, query: { readonly compan
 /** GET /safety/risk/assessments/:assessmentId. */
 export async function assessmentRecord(caller: CommandCaller, assessmentId: string, now: Date = new Date()) {
   const context = officeOf(caller)
-  const today = todayOf(now)
   return caller.withClient(async (client) => {
     const row = isUuid(assessmentId) ? await readAssessment(client, assessmentId) : null
     if (!row) throw new NotFoundError('Risk assessment not found.')
     assertMayAt(context, SAFETY_VIEW, row, 'Risk assessment')
+    const clock = await safetyClock(client, now)
+    const today = dayAt(clock, row)
+    const dayHere = (moment: Date) => businessDate(moment, zoneAt(clock, row))
     const versions = await client.riskAssessmentVersion.findMany({ where: { assessmentId }, orderBy: [{ versionNo: 'desc' }], select: VERSION_SELECT })
     const organisation = await organisationOf(client, row.companyId)
     const measures = await client.riskMeasure.findMany({ where: { assessmentId }, select: { status: true, dueOn: true, createdAt: true, doneAt: true, cancelledAt: true } })
     const states = measures.map((measure) => measureDueState({ status: measure.status as MeasureStatus, dueOn: dayOrNull(measure.dueOn) }, today))
     const closedOn = (measure: (typeof measures)[number]): BusinessDate | null =>
-      measure.status === 'CANCELLED' && measure.cancelledAt ? romeDay(measure.cancelledAt) : (measure.status === 'DONE' || measure.status === 'VERIFIED') && measure.doneAt ? romeDay(measure.doneAt) : null
+      measure.status === 'CANCELLED' && measure.cancelledAt ? dayHere(measure.cancelledAt) : (measure.status === 'DONE' || measure.status === 'VERIFIED') && measure.doneAt ? dayHere(measure.doneAt) : null
     const place = { companyId: row.companyId, siteId: row.siteId }
     return {
-      assessment: (await assessmentViews(client, context, [row], today))[0]!,
-      versions: await versionViews(client, context, versions, today),
+      assessment: (await assessmentViews(client, context, [row], clock))[0]!,
+      versions: await versionViews(client, context, versions, clock),
       next: (({ signers, sameAs, missingEmployer }) => ({ signers: [...signers], sameAs: [...sameAs], missingEmployer }))(signersFor(organisation.appointments, row.siteId, today)),
       plan: {
         open: measures.filter((measure) => OPEN_MEASURE_STATUSES.includes(measure.status as MeasureStatus)).length,
@@ -147,7 +155,7 @@ export async function assessmentRecord(caller: CommandCaller, assessmentId: stri
         done: measures.filter((measure) => measure.status === 'DONE').length,
         verified: measures.filter((measure) => measure.status === 'VERIFIED').length,
         cancelled: measures.filter((measure) => measure.status === 'CANCELLED').length,
-        burn: burnDown(measures.map((measure) => ({ addedOn: romeDay(measure.createdAt), closedOn: closedOn(measure) })), addDays(today, -364), today),
+        burn: burnDown(measures.map((measure) => ({ addedOn: dayHere(measure.createdAt), closedOn: closedOn(measure) })), addDays(today, -364), today),
       },
       may: { manage: mayAt(context, SAFETY_RISK_MANAGE, place), sign: mayAt(context, SAFETY_RISK_SIGN, place), upload: mayAt(context, FILES_UPLOAD, { companyId: row.companyId, siteId: null }) },
       law: { dvr: DVR_LAW, versions: VERSIONS_LAW, plan: PLAN_LAW, review: REVIEW_LAW },
@@ -158,7 +166,7 @@ export async function assessmentRecord(caller: CommandCaller, assessmentId: stri
 
 async function viewOf(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, id: string) {
   const row = (await readAssessment(tools.tx, id))!
-  return (await assessmentViews(tools.tx, tools.context as OfficeContext, [row], todayOf(tools.now)))[0]!
+  return (await assessmentViews(tools.tx, tools.context as OfficeContext, [row], await safetyClock(tools.tx, tools.now)))[0]!
 }
 
 /** A name not taken by another assessment of the site (case aside). */
@@ -184,7 +192,7 @@ export async function addAssessment(caller: CommandCaller, body: AssessmentBody,
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
     if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites.', 'siteId')
-    refuseWith(farRefusal(body.nextReviewOn, todayOf(now), 'nextReviewOn'))
+    refuseWith(farRefusal(body.nextReviewOn, await placeDay(tx, body, now), 'nextReviewOn'))
     const name = body.name.trim()
     await checkName(tools, body.siteId, name, null)
     await tx.riskAssessment.create({
@@ -216,7 +224,7 @@ export async function editAssessment(caller: CommandCaller, assessmentId: string
     await tx.$queryRaw`SELECT "id" FROM "RiskAssessment" WHERE "id" = ${assessmentId}::uuid FOR UPDATE`
     const row = (await readAssessment(tx, assessmentId))!
     assertVersion('risk assessment', row.version, body.version)
-    if (body.nextReviewOn !== undefined) refuseWith(farRefusal(body.nextReviewOn, todayOf(now), 'nextReviewOn'))
+    if (body.nextReviewOn !== undefined) refuseWith(farRefusal(body.nextReviewOn, await placeDay(tx, row, now), 'nextReviewOn'))
     const name = body.name?.trim()
     if (name !== undefined && name !== row.name) await checkName(tools, row.siteId, name, row.id)
     await tx.riskAssessment.update({

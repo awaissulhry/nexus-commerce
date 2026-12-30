@@ -57,10 +57,10 @@ function boardRight(context: BoardContext): Permission {
   const actor = actorOf(context)
   if (context.audience === 'floor') {
     if (holds(actor, FLOOR_LEAD)) return FLOOR_LEAD
-    throw new ForbiddenError('The Baskets board is the team leader’s: ask your team leader.')
+    throw new ForbiddenError('The Baskets board is the team leader’s: ask your team leader.', 'Il tabellone dei cesti è del capo squadra: chiedi al tuo capo squadra.')
   }
   if (holds(actor, WORKORDERS_VIEW)) return WORKORDERS_VIEW
-  throw new ForbiddenError('The Baskets board needs the right to see the work orders.')
+  throw new ForbiddenError('The Baskets board needs the right to see the work orders.', 'Il tabellone dei cesti richiede il permesso di vedere gli ordini di lavoro.')
 }
 
 /**
@@ -157,7 +157,7 @@ export async function basketsBoard(caller: CommandCaller, query: BoardQuery) {
         : context.audience === 'floor'
           ? await leaderTeam(db, context, now)
           : null
-      if (query.teamId && (!team || (context.audience === 'floor' && team.siteId !== context.siteId) || !can(actor, right, { companyId: team.companyId, siteId: team.siteId }))) throw new NotFoundError('Team not found.')
+      if (query.teamId && (!team || (context.audience === 'floor' && team.siteId !== context.siteId) || !can(actor, right, { companyId: team.companyId, siteId: team.siteId }))) throw new NotFoundError('Team not found.', 'Squadra non trovata.')
       const rows = team ? await db.orderTeam.findMany({ where: { teamId: team.id, endedAt: null }, select: { salesOrderId: true, bundleIds: true } }) : []
       filters.push(ofTeamOrders(rows))
       teamScope = team ? { id: team.id, rows } : null

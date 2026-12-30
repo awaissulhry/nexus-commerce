@@ -11,15 +11,16 @@ import { useOfficeSession } from '../../../../lib/session/context'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { overrideWarningsOf, type OverrideWarning } from '../../../../lib/window-shell/override'
 import { DoItAnywayWindow } from '../../../../lib/window-shell/view/DoItAnywayWindow'
-import { findSuppliers, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
-import { readProblem, todayIn, type Loaded, type Phrase } from '../../../_shared/buying/model'
+import { findSuppliers, firstPlant, listSites, type SiteOption, type SupplierOption } from '../../../_shared/buying/api'
+import { readProblem, todayIn, type Loaded } from '../../../_shared/buying/model'
 import { getOrder } from '../../orders/api'
 import { findThings, goNow, orderBack, orderNow, readOrderWindow, type OrderPlace, type OrderThing, type OrderWindowFacts, type Pressed, type RequestRef, type Uom } from '../api'
-import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type WindowLine } from '../model'
+import { asTyped, bodyOf, joined, lineKey, linesFrom, NO_PRICE_STOP, oneDot, orderHeld, orderRefusal, priceAsTyped, usualHow, type OrderDraft, type OrderProblem, type WindowLine } from '../model'
 import { OrderWindow } from '../view/OrderWindow'
 import { useBuyingWords } from '../words'
 import { useBackHere } from './use-back-here'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { useOfficeScope } from '../../../../shell/scope/scope-context'
 
 /**
  * The "Order from …" window, for every page that orders: Buying › To buy (the ticked things of a supplier), a thing of the stock, a new
@@ -65,18 +66,21 @@ export type OrderWindowState = {
   /** "+ Another thing": what was typed and what the supplier sells that matches; null: closed. */
   readonly adding: { readonly q: string; readonly found: readonly OrderThing[] | null } | null
   readonly busy: OrderHow | 'LATER' | null
-  readonly problem: Phrase | null
+  readonly problem: OrderProblem | null
 }
 
 const EMPTY: OrderDraft = { companyId: '', siteId: '', supplierId: '', contactId: null, lines: [], needDate: '', note: '', how: 'MAIL' }
 
 export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix: string; readonly companyId: string | null; readonly seesCost: boolean; readonly maySend: boolean; readonly onChanged: () => void }) {
   const { api, prefix, companyId, seesCost, maySend, onChanged } = input
+  const chosen = useOfficeScope().siteId
   const t = useBuyingWords()
   const comma = useLocale() === 'it'
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
-  const mayAddSupplier = useOfficeSession().permissions.includes('parties.manage')
+  const { permissions } = useOfficeSession()
+  const mayAddSupplier = permissions.includes('parties.manage')
+  const mayWriteCompany = permissions.includes('companies.manage')
   const [state, setState] = useState<OrderWindowState | null>(null)
   const [stops, setStops] = useState<{ readonly how: OrderHow | 'LATER'; readonly warnings: readonly OverrideWarning[]; readonly problem: string | null; /** What was said yes to already in this press. */ readonly passed: OverrideInput | undefined } | null>(null)
   /** Orders pressed a moment ago: the list says "goes now" for them until the server has sent them. */
@@ -125,11 +129,11 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     setState({ kind: 'NEW', draftOrder: null, facts: { status: 'loading' }, draft: EMPTY, pick: { sites: [], siteId: wanted?.siteId ?? '', q: '', found: [], thing: wanted?.name ?? null }, adding: null, busy: null, problem: null })
     try {
       const [sites, found] = await Promise.all([listSites(api, companyId), findSuppliers(api, '')])
-      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (sites[0]?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
+      change((current) => (current.pick ? { ...current, pick: { ...current.pick, sites, siteId: current.pick.siteId || (firstPlant(sites, chosen)?.id ?? ''), found: current.pick.q ? current.pick.found : found } } : current))
     } catch (error) {
       change((current) => ({ ...current, facts: { status: 'error', problem: readProblem(error) } }))
     }
-  }, [api, change, companyId])
+  }, [api, change, chosen, companyId])
 
   const search = useCallback(
     async (q: string) => {
@@ -320,7 +324,7 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
   const element: ReactNode = state ? (
     <>
       <OrderWindow
-        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier }}
+        model={{ ...state, today, prefix, seesCost, maySend, mayAddSupplier, mayWriteCompany }}
         actions={{
           onDraft: setDraft,
           onAdd: addThing,

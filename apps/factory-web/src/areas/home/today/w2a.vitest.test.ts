@@ -203,6 +203,11 @@ describe('the W2a rows in the person’s language', () => {
       expect(CATALOGUE.it.home![`today.w.${key}`], key).toBeTruthy()
     }
     expect(CATALOGUE.it.home!['today.w.alerts.UNKNOWN']).toBeTruthy()
+    // The role nobody has is called in the reader's language; one that somebody made keeps its name.
+    const standIn = (forRole: string) => ({ key: 'why.RULE_ALERT.standIn', params: { forRole } })
+    expect(phraseText(standIn('Finance'), it_, 'it')).toBe('Per Amministrazione contabile: nessuno ha ancora questo ruolo.')
+    expect(phraseText(standIn('Finance'), en, 'en')).toBe('For Finance: nobody has this role yet.')
+    expect(phraseText(standIn('Turno di notte'), it_, 'it')).toBe('Per Turno di notte: nessuno ha ancora questo ruolo.')
   })
 
   it('a task overdue, a mention and Coming up in Italian (dates the person’s way)', () => {

@@ -4,13 +4,14 @@ import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factor
 import { can } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { jobStateOf, missedTickOf, nextRunOf, runNowHeldOf, type RunFacts, type RunNowHeld } from '@nexus/factory-domain/integration-health/jobs'
+import { faultOf, jobStateOf, missedTickOf, nextRunOf, runNowHeldOf, type RunFacts, type RunNowHeld } from '@nexus/factory-domain/integration-health/jobs'
 import { command, type CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext, type RequestContext } from '../../../core/context'
 import { askRunNow, waitingRunNow, type RunNowRequest } from '../../../core/cron-runs'
 import { ApiError } from '../../../core/errors'
 import { JOB_CATALOGUE, jobEntryOf, switchedOn, type JobEntry } from './catalogue'
 import type { JobView, RunView } from './contract'
+import { jobPasts, type JobPast } from './health'
 import { processHealthRedis } from './redis'
 
 /**
@@ -65,6 +66,7 @@ function runView(row: RunRow): RunView {
     finishedAt: row.finishedAt ? toUtcIso(row.finishedAt) : null,
     durationMs: row.finishedAt ? Math.max(0, row.finishedAt.getTime() - row.startedAt.getTime()) : null,
     error: row.error,
+    fault: row.status === 'FAILED' ? faultOf(row.error ?? '') : null,
     ranOn: row.ranOn,
     byPerson: row.requestedById !== null,
   }
@@ -106,6 +108,7 @@ function viewOf(input: {
   runs: number
   waiting: number | null
   switched: boolean | null
+  past: JobPast
   now: Date
 }): JobView {
   const { entry, now } = input
@@ -133,6 +136,9 @@ function viewOf(input: {
     state,
     lastRun: input.latest ? runView(input.latest) : null,
     lastFinished: input.finished ? runView(input.finished) : null,
+    lastGoodAt: input.past.lastGoodAt ? toUtcIso(input.past.lastGoodAt) : null,
+    lastFailure: input.past.lastFailed ? { at: toUtcIso(input.past.lastFailed.at), whole: input.past.lastFailed.whole, count: input.past.lastFailed.count, cause: input.past.lastFailed.cause } : null,
+    failsInRow: input.past.failsInRow,
     nextRunAt: next ? toUtcIso(next) : null,
     missedAt: missed ? toUtcIso(missed) : null,
     failures7d: input.failures,
@@ -160,6 +166,7 @@ export async function listJobs(caller: CommandCaller, now: Date = new Date()): P
     const counted = new Map(runs.map((row) => [row.jobKey, row._count._all]))
     const gates = new Map(ecb)
     const keys = [...JOB_CATALOGUE.map((entry) => entry.key), ...[...latest.any.keys()].filter((key) => !jobEntryOf(key)).sort()]
+    const pastOf = await jobPasts(client, keys)
     const jobs = keys.map((key) =>
       viewOf({
         key,
@@ -171,6 +178,7 @@ export async function listJobs(caller: CommandCaller, now: Date = new Date()): P
         runs: counted.get(key) ?? 0,
         waiting: waiting ? (waiting.get(key) ?? 0) : null,
         switched: gates.get(key) ?? null,
+        past: pastOf(key),
         now,
       }),
     )

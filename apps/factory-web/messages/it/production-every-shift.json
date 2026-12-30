@@ -88,7 +88,8 @@
     "fromLabel": "Diviso da",
     "toLabel": "Diviso in",
     "child_one": "{number} ({count} pezzo)",
-    "child_other": "{number} ({count} pezzi)"
+    "child_other": "{number} ({count} pezzi)",
+    "heldWhy": "Lo ferma ciò che è scritto sopra: cambia i pezzi"
   },
   "minutes": {
     "title": "Minuti",

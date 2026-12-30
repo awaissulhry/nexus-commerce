@@ -264,7 +264,7 @@ describe('B-PR-43a note to N records and ask the supervisor', { timeout: 120_000
     expect((await call('office.all', '/production/notes', { records: [SO(w.a.salesOrderId)], body: '   ' })).status).toBe(400)
     const nobody = await call('office.all', '/production/notes', { records: [SO(w.a.salesOrderId)], body: 'Made-up.', mentions: [newId()] })
     expect(nobody.status, nobody.raw).toBe(400)
-    expect(nobody.body.error.issues).toEqual([{ path: 'body/mentions/0', message: NOTE_WORDS.NOT_A_PERSON.en }])
+    expect(nobody.body.error.issues).toMatchObject([{ path: 'body/mentions/0', message: NOTE_WORDS.NOT_A_PERSON.en }])
   })
 
   it('nothing reaches a portal: the customer’s own session reads none of the batch’s notes', async () => {

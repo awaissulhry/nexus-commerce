@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { MAX_CELL_PIECES, MAX_CELLS } from './cells'
 import type { WorkOrderKind, WorkOrderStatus } from './machine'
 
@@ -81,24 +81,24 @@ export function splitProblems(cells: readonly SplitCell[], asked: readonly Split
   const problems: Issue[] = []
   const byId = new Map(cells.map((cell) => [cell.id, cell]))
   const seen = new Set<string>()
-  if (asked.length === 0) problems.push({ path, message: 'Choose at least one size to move.' })
-  if (asked.length > MAX_CELLS) problems.push({ path, message: `Move up to ${MAX_CELLS} cells at once.` })
+  if (asked.length === 0) problems.push({ path, ...inWords('Choose at least one size to move.', 'Scegli almeno una taglia da spostare.') })
+  if (asked.length > MAX_CELLS) problems.push({ path, ...inWords(`Move up to ${MAX_CELLS} cells at once.`, `Sposta al massimo ${MAX_CELLS} taglie alla volta.`) })
   asked.forEach((ask, index) => {
     const at = `${path}/${index}`
     const cell = byId.get(ask.cellId)
     if (!cell) {
-      problems.push({ path: `${at}/cellId`, message: 'Not a cell of this work order.' })
+      problems.push({ path: `${at}/cellId`, ...inWords('Not a cell of this work order.', 'Questa taglia non è di questo ordine di lavoro: rileggi la pagina.') })
       return
     }
-    if (seen.has(cell.id)) problems.push({ path: `${at}/cellId`, message: `${cell.label} is named twice.` })
+    if (seen.has(cell.id)) problems.push({ path: `${at}/cellId`, ...inWords(`${cell.label} is named twice.`, `${cell.label} c’è due volte: lasciala una volta sola.`) })
     seen.add(cell.id)
-    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > MAX_CELL_PIECES) problems.push({ path: `${at}/quantity`, message: 'Move at least one piece.' })
-    else if (ask.quantity > cell.quantity) problems.push({ path: `${at}/quantity`, message: `${cell.label} has ${cell.quantity} piece(s): move at most ${cell.quantity}.` })
+    if (!Number.isInteger(ask.quantity) || ask.quantity < 1 || ask.quantity > MAX_CELL_PIECES) problems.push({ path: `${at}/quantity`, ...inWords('Move at least one piece.', 'Sposta almeno un pezzo.') })
+    else if (ask.quantity > cell.quantity) problems.push({ path: `${at}/quantity`, ...inWords(`${cell.label} has ${cell.quantity} piece(s): move at most ${cell.quantity}.`, `${cell.label} ha ${cell.quantity} pezzi: spostane al massimo ${cell.quantity}.`) })
   })
   if (problems.length > 0) return problems
   const moved = asked.reduce((sum, ask) => sum + ask.quantity, 0)
   const total = cells.reduce((sum, cell) => sum + cell.quantity, 0)
-  if (moved >= total) problems.push({ path, message: 'Keep at least one piece on this work order: moving everything is not a split (change the due date, priority or rush flag instead).' })
+  if (moved >= total) problems.push({ path, ...inWords('Keep at least one piece on this work order: moving everything is not a split (change the due date, priority or rush flag instead).', 'Lascia almeno un pezzo in questo ordine di lavoro. Per spostare tutto cambia la data, la priorità o l’urgenza.') })
   return problems
 }
 
@@ -156,7 +156,7 @@ export function splitParty(parent: { readonly partyId: string | null }, cells: r
   const partyOf = new Map(cells.map((cell) => [cell.id, cell.partyId]))
   const moving = new Set(asked.filter((ask) => partyOf.has(ask.cellId)).map((ask) => partyOf.get(ask.cellId)!))
   if (parent.partyId !== null) moving.add(parent.partyId)
-  if (moving.size > 1) return { partyId: null, problems: [{ path, message: ONE_CUSTOMER_SPLIT_WORDS.en }] }
+  if (moving.size > 1) return { partyId: null, problems: [{ path, ...inWords(ONE_CUSTOMER_SPLIT_WORDS.en, ONE_CUSTOMER_SPLIT_WORDS.it) }] }
   return { partyId: parent.partyId ?? [...moving][0] ?? null, problems: [] }
 }
 // ── end B-PR-02 ───────────────────────────────────────────────────────────────────────────────────────────────────────

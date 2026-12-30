@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { ConflictError, ForbiddenError, NotFoundError, type Issue, saidWith } from '@nexus/factory-domain/core/errors'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { BoardRefusal } from '@nexus/factory-domain/production/boards/targets'
 import type { CommandCaller } from '../../../core/command'
@@ -42,7 +42,7 @@ export function readerOf(caller: CommandCaller, context: BoardContext): CommandC
 /** A line the caller may read with the permission (else not found). */
 export async function knownLine(caller: CommandCaller, context: BoardContext, lineId: string, permission: Permission): Promise<LineRow> {
   const line = await caller.withClient((db: Reader) => lineOf(db, lineId))
-  if (!line) throw new NotFoundError('Line not found.')
+  if (!line) throw new NotFoundError('Line not found.', 'Linea non trovata.')
   assertMay(context, permission, { companyId: line.companyId, siteId: line.siteId }, 'Line')
   assertEveryCustomer(context, permission, { companyId: line.companyId, siteId: line.siteId }) // B-PR-07
   return line
@@ -63,9 +63,10 @@ export class BoardRefusedError extends ConflictError {
   override name = 'BoardRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: BoardRefusal, detail?: string) {
-    super(detail ? `${refusal.message} (${detail})` : refusal.message)
+    const said = saidWith(refusal, detail)
+    super(said.message, said.words?.it)
     this.issues = [
-      { path: `refusal/${refusal.code}`, message: detail ? `${refusal.message} (${detail})` : refusal.message },
+      { path: `refusal/${refusal.code}`, ...said },
       { path: 'fix', message: refusal.fix },
     ]
   }

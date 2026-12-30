@@ -35,6 +35,7 @@ import {
   settleHeld,
   type DiscrepancyDraft,
   type Say,
+  typedQuantity,
 } from '../../daily-model'
 import type { DailyDialog, ReceiptDailyActions, ReceiptDailyModel } from '../../daily-state'
 import { lineWords, reasonWords } from './DailyTabs'
@@ -254,7 +255,7 @@ function DiscrepancyDialog({ receipt, daily, actions, draft }: Props & { draft: 
         )}
       </section>
       <p className="fw-by-hint">{receipt.status === 'POSTED' ? t('new.postedHint') : t('new.openHint')}</p>
-      {draft.quantity && draft.uom && <p className="fw-by-hint">{t('new.quantityWords', { quantity: quantity(draft.quantity.replace(',', '.'), locale, 4), unit: wordFor(quantity(draft.quantity.replace(',', '.'), locale, 4), t(`uom.${draft.uom}`)) })}</p>}
+      {typedQuantity(draft.quantity) && draft.uom && <p className="fw-by-hint">{t('new.quantityWords', { quantity: quantity(typedQuantity(draft.quantity)!, locale, 4), unit: wordFor(quantity(typedQuantity(draft.quantity)!, locale, 4), t(`uom.${draft.uom}`)) })}</p>}
     </Frame>
   )
 }

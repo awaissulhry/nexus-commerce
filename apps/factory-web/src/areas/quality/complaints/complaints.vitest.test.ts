@@ -58,6 +58,7 @@ import {
   refusalKey,
   rowStep,
   stepOf,
+  triageAfter,
   triageDraftOf,
   triageProblems,
   unlinkHeld,
@@ -143,6 +144,15 @@ describe('each step held with its reason in our words', () => {
 
 describe('the triage', () => {
   const fresh = complaintOf(ROWS.find((row) => row.status === 'NEW')!)
+  it('somebody was faster: what one typed stays, what the other one set is not sent back as it was, and it is said', () => {
+    const over = { category: null, severity: null, ownerId: null, answerDueOn: null, suggestedAnswerDueOn: '2026-01-10', style: null }
+    const typed = { ...triageDraftOf(over, 'me', null), severity: 'MAJOR' as const, note: 'Seam open' }
+    const now = { ...over, category: 'FIT' as const, ownerId: 'other', answerDueOn: '2026-01-20' }
+    expect(triageAfter(now, 'me', { over, draft: typed })).toEqual({ draft: { ...typed, category: 'FIT', ownerId: 'other', answerDueOn: '2026-01-20' }, problem: 'refusal.conflict' })
+    // Another complaint is opened: its own form, and nothing said.
+    expect(triageAfter(now, 'me', null)).toEqual({ draft: triageDraftOf(now, 'me', null), problem: null })
+  })
+
   it('opens with the suggested answer day and me as the owner when I may be one', () => {
     expect(triageDraftOf(fresh, 'me', [{ id: 'me' }])).toMatchObject({ category: null, ownerId: 'me', answerDueOn: fresh.suggestedAnswerDueOn })
     expect(triageDraftOf(fresh, 'me', [{ id: 'other' }]).ownerId).toBe('')

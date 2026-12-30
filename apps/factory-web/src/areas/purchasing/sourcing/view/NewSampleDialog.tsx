@@ -10,6 +10,7 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { createHeld, LINE_KINDS, materialOf, materialsFor, mayAddLine, type LineDraft, type Problem } from '../model'
 import type { NewState, SourcingPageActions, SourcingPageModel } from '../view-model'
 import { useWords } from './parts'
+import { useDoubt } from '../../../../lib/use-doubt'
 
 /**
  * New sample order (design pop new-sample, from the band's primary or `c`; Esc closes and returns the focus to the opener):
@@ -156,6 +157,7 @@ export function NewSampleDialog({ model, state, actions }: { model: SourcingPage
 
 function LineRow({ index, line, state, model, actions, at }: { index: number; line: LineDraft; state: NewState; model: SourcingPageModel; actions?: SourcingPageActions | undefined; at: (field: string, line?: number | null) => string | null }) {
   const t = useWords()
+  const doubt = useDoubt()
   const choices = state.choices.status === 'ready' ? state.choices.value : null
   const material = materialOf(choices, line.itemId)
   const set = (change: Partial<LineDraft>) => actions?.onLine?.(line.key, { ...line, ...change })
@@ -201,7 +203,7 @@ function LineRow({ index, line, state, model, actions, at }: { index: number; li
             </Select>
           </Field>
         )}
-        <Field label={t('field.quantity')} required error={at('quantity', index)}>
+        <Field label={t('field.quantity')} required error={doubt(line.quantity) ?? (at('quantity', index))}>
           <Input inputMode="decimal" value={line.quantity} onChange={(event) => set({ quantity: event.target.value })} />
         </Field>
         <Field label={t('field.unit')} required error={at('uom', index)}>

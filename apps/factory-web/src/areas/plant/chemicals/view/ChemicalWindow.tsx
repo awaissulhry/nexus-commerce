@@ -16,6 +16,7 @@ import type { ChemicalsPageActions, ChemicalsPageModel, OpenState } from '../vie
 import { ChemicalFields, SheetFields } from './AddChemicalDialog'
 import { sdsHref } from './LibrarySection'
 import { GhsMarks, SignalWord, useDay, useWords } from './parts'
+import { dayAtPlant } from '../../../../lib/i18n/clock'
 
 const STATE_TONE = { MISSING: 'danger', OTHER_LANGUAGE: 'warning', OK: 'success' } as const
 
@@ -54,7 +55,7 @@ export function ChemicalWindow({ model, state, actions }: { model: ChemicalsPage
       </>
     )
   } else if (chemical && state.mode === 'replace') {
-    const held = replaceHeld(chemical, state.sheet, model.today, state.busy)
+    const held = replaceHeld(chemical, state.sheet, dayAtPlant(chemical.siteId, model.today), state.busy)
     footer = (
       <>
         <Button onClick={back}>{t('common.back')}</Button>
@@ -128,7 +129,7 @@ export function ChemicalWindow({ model, state, actions }: { model: ChemicalsPage
           {state.mode === 'edit' && state.draft ? (
             <ChemicalFields draft={state.draft} choices={state.choices} problem={state.problem} onDraft={(draft) => actions?.onEditDraft?.(draft)} />
           ) : state.mode === 'replace' ? (
-            <ReplaceBody chemical={chemical} state={state} today={model.today} actions={actions} />
+            <ReplaceBody chemical={chemical} state={state} today={dayAtPlant(chemical.siteId, model.today)} actions={actions} />
           ) : state.mode === 'archive' ? (
             <div className="fw-ch-form">
               <p className="fw-ch-muted">{t('archive.kept')}</p>

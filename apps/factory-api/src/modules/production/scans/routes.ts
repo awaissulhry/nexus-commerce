@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { FastifyRequest } from 'fastify'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
@@ -47,7 +47,7 @@ import { bundleCard, discard, listRefusals, mine, reasons, refusalOf, workOrderS
 function sameKey(request: FastifyRequest, clientScanId: string): void {
   const header = idempotencyKeyFrom(request)
   if (header !== undefined && header !== clientScanId) {
-    throw new ValidationError('The Idempotency-Key is the scan’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal body.clientScanId.' }])
+    throw new ValidationError('The Idempotency-Key is the scan’s clientScanId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal body.clientScanId.', 'Deve essere uguale a body.clientScanId.') }], 'La Idempotency-Key è il clientScanId della scansione: manda lo stesso valore, o nessun header.')
   }
 }
 

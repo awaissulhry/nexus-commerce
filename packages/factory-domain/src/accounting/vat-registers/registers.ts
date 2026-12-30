@@ -27,8 +27,8 @@ const rateCell = (entry: Pick<VatEntry, 'rate'>): ExportCell => (entry.rate === 
 const entriesOf = (summary: readonly VatEntry[], netTotal: number, vatTotal: number): readonly VatEntry[] => (summary.length > 0 ? summary : [{ rate: null, nature: null, taxable: netTotal, vat: vatTotal }])
 
 export const SALES_REGISTER_HEADINGS = {
-  en: ['Number', 'Date', 'Type', 'Customer code', 'Customer', 'VAT ID', 'Fiscal code', 'VAT %', 'VAT nature', 'Taxable', 'VAT', 'Invoice total'],
-  it: ['Numero', 'Data', 'Tipo', 'Codice cliente', 'Cliente', 'Partita IVA', 'Codice fiscale', 'Aliquota IVA', 'Natura IVA', 'Imponibile', 'Imposta', 'Totale documento'],
+  en: ['Number', 'Date', 'Type', 'Customer code', 'Customer', 'VAT ID', 'Fiscal code', 'VAT %', 'VAT nature', 'Taxable', 'VAT', 'Invoice total', 'VAT belongs to'],
+  it: ['Numero', 'Data', 'Tipo', 'Codice cliente', 'Cliente', 'Partita IVA', 'Codice fiscale', 'Aliquota IVA', 'Natura IVA', 'Imponibile', 'Imposta', 'Totale documento', 'IVA di competenza di'],
 } as const
 
 export const PURCHASES_REGISTER_HEADINGS = {
@@ -44,7 +44,7 @@ export const VAT_TOTALS_HEADINGS = {
 /** A sales invoice's sign in the register (a credit note reduces). */
 const salesSign = (docType: string): number => (docType === 'TD04' ? -1 : 1)
 
-export function salesRegisterDocument(invoice: SalesInvoiceFacts): DocumentRows {
+export function salesRegisterDocument(invoice: SalesInvoiceFacts, language: 'en' | 'it' = 'en'): DocumentRows {
   const sign = salesSign(invoice.docType)
   const rows = entriesOf(invoice.summary, invoice.netTotal, invoice.vatTotal).map((entry): Row => [
     invoice.number,
@@ -60,8 +60,36 @@ export function salesRegisterDocument(invoice: SalesInvoiceFacts): DocumentRows 
     money(sign * entry.vat, invoice.currency),
     money(sign * invoice.grossTotal, invoice.currency),
   ])
-  return documentOf('VAT_REGISTERS', { recordType: 'Invoice', recordId: invoice.id, number: invoice.number, version: invoice.version }, rows)
+  // The month comes last, and outside the document's fingerprint: a month exported before it was written has not changed.
+  const kept = documentOf('VAT_REGISTERS', { recordType: 'Invoice', recordId: invoice.id, number: invoice.number, version: invoice.version }, rows)
+  return { ...kept, rows: kept.rows.map((row): Row => [...row, monthsOf(invoice) ?? (invoice.docType === 'TD04' ? null : NOT_KNOWN[language])]) }
 }
+
+/** An empty cell would read as the invoice's own month. */
+const NOT_KNOWN = { en: 'not known', it: 'non noto' } as const
+
+const monthsOf = (invoice: SalesInvoiceFacts): string | null => (invoice.vatMonths && invoice.vatMonths.length > 0 ? invoice.vatMonths.join(', ') : null)
+
+/**
+ * The sales of the month whose VAT belongs to another one: goods that left in December and are invoiced in January (DPR 633/1972 art. 21 c.4
+ * lett. a), a deposit paid on the last day. One row per month and currency, "of which": nothing is taken out of the totals above.
+ */
+export function vatOfOtherMonths(sales: readonly SalesInvoiceFacts[]): { readonly months: string; readonly currency: string; readonly taxable: number; readonly vat: number }[] {
+  const sums = new Map<string, { months: string; currency: string; taxable: number; vat: number }>()
+  for (const invoice of sales) {
+    const months = monthsOf(invoice)
+    if (months === null || months === invoice.issueDate.slice(0, 7)) continue
+    const sum = sums.get(`${invoice.currency}|${months}`) ?? { months, currency: invoice.currency, taxable: 0, vat: 0 }
+    for (const entry of entriesOf(invoice.summary, invoice.netTotal, invoice.vatTotal)) {
+      sum.taxable += salesSign(invoice.docType) * entry.taxable
+      sum.vat += salesSign(invoice.docType) * entry.vat
+    }
+    sums.set(`${invoice.currency}|${months}`, sum)
+  }
+  return [...sums.values()].sort((a, b) => a.currency.localeCompare(b.currency) || a.months.localeCompare(b.months))
+}
+/** Under the totals, with an empty row between: they are part of them, and a sum over the column must not count them twice. */
+export const otherMonthCells = (row: ReturnType<typeof vatOfOtherMonths>[number], language: 'en' | 'it'): Row => [`${language === 'it' ? 'di cui IVA di competenza di' : 'of which VAT belongs to'} ${row.months}`, null, null, row.currency, money(row.taxable, row.currency), money(row.vat, row.currency)]
 
 export function purchasesRegisterDocument(invoice: SupplierInvoiceFacts): DocumentRows {
   const sign = isSupplierCreditNote(invoice) ? -1 : 1

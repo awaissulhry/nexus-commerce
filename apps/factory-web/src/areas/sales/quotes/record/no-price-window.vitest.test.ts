@@ -11,6 +11,7 @@ import type { QuoteDetail } from '../api'
 import { CAN, GRAINS, PEOPLE, pending, quote as draftQuote } from './fixtures'
 import type { QuoteNotice } from './record-model'
 import { useQuoteDialog } from './use-quote-dialog'
+import { CostWindow } from './view/CostWindow'
 import { QuoteDialogs, type QuoteDialogsActions, type QuoteDialogsModel } from './view/Dialogs'
 
 const server = vi.hoisted(() => ({ quote: null as unknown, reads: 0, asked: [] as number[] }))
@@ -99,6 +100,54 @@ describe('"Ask for approval" with a line that has no price', () => {
     const html = drawn('en', note, modelOf('approve', { me: PEOPLE.owner, can: CAN.owner, grains: SEES }))
     expect(html).toContain(`Line ${quote.lines[0]!.seq} has no price`)
     expect(html).toContain('The customer pays nothing for it. Approve it only if it is free. The note says: “Made-up: a gift for the team”')
+  })
+})
+
+describe('"Ask for approval" when nobody knows what a product costs', () => {
+  const uncosted = (): QuoteDetail => {
+    const quote = draftQuote()
+    return {
+      ...quote,
+      lines: quote.lines.map((line) => ({ ...line, costComplete: false, unitCost: null, costAmount: null })),
+      approval: { ...quote.approval, needed: true, rules: [{ reason: 'MARGIN_FLOOR', known: false, broken: true, message: '', lines: [] }] },
+    }
+  }
+  const COSTS = { ...CAN.owner, costs: true }
+
+  it('never says that the margin is under the floor; who sets the costs has the way that needs nobody', () => {
+    const quote = uncosted()
+    const own = modelOf('ask', { me: PEOPLE.owner, can: COSTS, grains: GRAINS.owner })
+    const [en, it] = [drawn('en', quote, own, { onCostWindow: () => undefined }), drawn('it', quote, own, { onCostWindow: () => undefined })]
+    expect(en).toContain(`What ${quote.lines[0]!.style.name} costs is not written yet`)
+    expect(en).toContain('the quote goes out without an approval')
+    expect(en).toContain('>Write what it costs…<')
+    expect(en).not.toMatch(/margin under the floor|The quote breaks/)
+    expect(it).toContain(`Non è ancora scritto quanto costa ${quote.lines[0]!.style.name}`)
+    expect(it).not.toContain('margine sotto la soglia')
+  })
+
+  it('who does not set the costs reads who can, and has no door they cannot use; nor has a list without that window', () => {
+    const quote = uncosted()
+    for (const [model, actions] of [[modelOf('ask'), { onCostWindow: () => undefined }], [modelOf('ask', { can: COSTS, grains: GRAINS.owner }), {}]] as const) {
+      const html = drawn('en', quote, model, actions)
+      expect(html).toContain('Who sets the costs can write it in this quote')
+      expect(html).not.toContain('Write what it costs…')
+    }
+  })
+
+  it('the window: one number, and what it does to the margin; a cost over the price is said too', () => {
+    const quote = uncosted()
+    const drawnCost = (locale: 'en' | 'it', value: QuoteDetail) =>
+      renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell', 'sales']) }, createElement(CostWindow, { quote: value, seesMargin: true, busy: false, onClose: () => undefined }))).replace(/&#x27;/g, "'")
+    const empty = drawnCost('en', quote)
+    expect(empty).toContain(`What does ${quote.lines[0]!.style.name} cost to make?`)
+    expect(empty).toContain('For this quote only: the product stays as it is.')
+    expect(empty).toContain('aria-disabled="true"')
+    const written = { ...quote, lines: quote.lines.map((line) => ({ ...line, costComplete: true, costByHand: true, unitCost: '100.5' })) }
+    expect(drawnCost('it', written)).toContain('value="100,5"')
+    expect(drawnCost('it', written)).toMatch(/il margine è \d+,\d\s?%\. L’azienda chiede almeno il \d+,\d\s?%: basta\./)
+    const dear = { ...written, lines: written.lines.map((line) => ({ ...line, unitCost: '9999' })) }
+    expect(drawnCost('en', dear)).toContain(': an approver decides.')
   })
 })
 

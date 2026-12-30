@@ -188,7 +188,7 @@ describe('deposit received → request PAID → TD02 issued (DPR 633/1972 art. 6
   it('needs a fresh step-up to issue the TD02; nothing is recorded without it', async () => {
     const answer = await finance.post('/payments/deposit-received', { depositRequestId: ids.request, amount: 183000, receivedOn: businessDate(new Date()), externalRef: 'TRN-0001' })
     expect(answer.status).toBe(403)
-    expect(answer.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(answer.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     expect(await admin('SELECT id FROM "Payment"')).toEqual([])
   })
 
@@ -541,7 +541,7 @@ describe('a write dated in a month closed for good (a HARD period lock) is refus
     saysTheLock(answer.body.error.message)
     expect(answer.body.error.message).toContain(`the payment received on ${dayWords(today)} (bank reference `)
     expect(answer.body.error.message).toContain(') is not recorded.')
-    expect(answer.body.error.issues).toEqual([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
+    expect(answer.body.error.issues).toMatchObject([{ path: 'body/receivedOn', message: 'Dated inside a month closed for good.' }])
     expect(await admin(`SELECT id FROM "Payment" WHERE "externalRef" LIKE 'TRN%LOCK%0002'`)).toEqual([])
   })
 

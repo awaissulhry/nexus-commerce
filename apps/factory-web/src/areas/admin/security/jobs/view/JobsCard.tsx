@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalendarClock, Play } from 'lucide-react'
 import { Banner, Card, KeyValue } from '@nexus/ui/components'
-import { type ColDef } from '@nexus/ui/grid'
+import type { ColDef } from '@nexus/ui/grid'
 import { Button, Pill, Spinner, Tag } from '@nexus/ui/primitives'
 import { ActionConfirm, DetailModal } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
@@ -12,8 +12,8 @@ import { ListFrame } from '../../../../../list-frame/ListFrame'
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { cellOf } from '../../../shared/view/cells'
 import { BulkButton, FrameState, ListKeysHelp } from '../../../shared/view/parts'
-import type { Job, JobList, JobRun } from '../api'
-import { durationOf, JOB_STATE_TONE, jobOrder, nameKey, needsCount, RESULT_TONE, runNowHeldKey, runNowReach, whatKey } from '../model'
+import type { Fault, Job, JobList, JobRun } from '../api'
+import { durationOf, faultPhrases, JOB_STATE_TONE, jobOrder, nameKey, needsCount, RESULT_TONE, runNowHeldKey, runNowReach, runAgainOffered, whatKey } from '../model'
 import '../../../connections/errors/errors.css'
 
 export interface JobsModel {
@@ -58,19 +58,25 @@ function useWords() {
 }
 type Words = ReturnType<typeof useWords>
 
-function lastRunCell(job: Job, words: Pick<Words, 't' | 'time'>) {
-  const run = job.lastRun
-  if (!run) return <span className="fw-adm-hint">{words.t('aih.jobs.neverRan')}</span>
+/** A failure said plainly. */
+const faultText = (fault: Fault, t: Words['t']): string => faultPhrases(fault).map((phrase) => t(phrase.key, phrase.params)).join(' ')
+
+function lastFailedCell(job: Job, words: Pick<Words, 't' | 'time'>) {
+  const failure = job.lastFailure
+  if (!failure) return <span className="fw-adm-hint">{words.t('aih.jobs.neverFailed')}</span>
   return (
-    <span className="fw-aih-line">
-      <span>{words.time(run.startedAt)}</span>
-      <Pill tone={RESULT_TONE[run.status]}>{words.t(`aih.result.${run.status}`)}</Pill>
+    <span className="fw-aih-cell fw-aih-wraps">
+      <span>
+        {words.time(failure.at)}
+        {job.failsInRow > 1 ? ` · ${words.t('aih.jobs.inRow', { count: job.failsInRow })}` : ''}
+      </span>
+      <span className="fw-adm-hint">{faultText(failure, words.t)}</span>
     </span>
   )
 }
 
 /** The jobs' columns (exported: a test draws each cell alone). */
-export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>): ColDef<Job>[] {
+export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>, again?: { readonly canRun: boolean; readonly onRun: (key: string) => void }): ColDef<Job>[] {
   const { t } = words
   return [
     {
@@ -79,23 +85,34 @@ export function jobColumns(words: Pick<Words, 't' | 'time' | 'name'>): ColDef<Jo
       valueGetter: ({ data }) => (data ? words.name(data) : ''),
       flex: 1.6,
       minWidth: 220,
+      autoHeight: true,
+      wrapText: true,
       cellRenderer: cellOf<Job>((job) => (
-        <span className="fw-aih-cell">
+        <span className="fw-aih-cell fw-aih-wraps">
           <span className="fw-adm-name">{words.name(job)}</span>
           <span className="fw-adm-hint fw-adm-code">{job.key}</span>
         </span>
       )),
     },
-    { colId: 'last', headerName: t('aih.jobs.col.last'), valueGetter: ({ data }) => data?.lastRun?.startedAt ?? '', flex: 1.1, minWidth: 200, cellRenderer: cellOf<Job>((job) => lastRunCell(job, words)) },
+    { colId: 'good', headerName: t('aih.jobs.col.good'), valueGetter: ({ data }) => data?.lastGoodAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => (job.lastGoodAt ? words.time(job.lastGoodAt) : <span className="fw-adm-hint">{t('aih.jobs.neverGood')}</span>)) },
+    { colId: 'failed', headerName: t('aih.jobs.col.failed'), valueGetter: ({ data }) => data?.lastFailure?.at ?? '', flex: 1.6, minWidth: 230, autoHeight: true, wrapText: true, cellRenderer: cellOf<Job>((job) => lastFailedCell(job, words)) },
     { colId: 'next', headerName: t('aih.jobs.col.next'), valueGetter: ({ data }) => data?.nextRunAt ?? '', width: 160, cellRenderer: cellOf<Job>((job) => words.time(job.nextRunAt)) },
-    { colId: 'failures', headerName: t('aih.jobs.col.failures'), valueGetter: ({ data }) => data?.failures7d ?? 0, width: 130 },
-    { colId: 'waiting', headerName: t('aih.jobs.col.waiting'), valueGetter: ({ data }) => (data ? (data.waiting ?? '—') : ''), width: 110 },
     {
       colId: 'state',
       headerName: t('aih.jobs.col.state'),
       valueGetter: ({ data }) => (data ? t(`aih.jobState.${data.state}`) : ''),
       width: 170,
-      cellRenderer: cellOf<Job>((job) => <Pill tone={JOB_STATE_TONE[job.state]}>{t(`aih.jobState.${job.state}`)}</Pill>),
+      autoHeight: true,
+      cellRenderer: cellOf<Job>((job) => (
+        <span className="fw-aih-state">
+          <Pill tone={JOB_STATE_TONE[job.state]}>{t(`aih.jobState.${job.state}`)}</Pill>
+          {again && runAgainOffered(job, again.canRun) && (
+            <Button size="xs" aria-label={t('aih.runNow.againOf', { name: words.name(job) })} onClick={() => again.onRun(job.key)}>
+              <Play size={12} aria-hidden /> {t('aih.runNow.again')}
+            </Button>
+          )}
+        </span>
+      )),
     },
   ]
 }
@@ -119,10 +136,12 @@ function Jobs({ model, actions }: { model: JobsModel; actions?: JobsActions }) {
   const words = useWords()
   const { t, ta } = words
   const [help, setHelp] = useState(false)
-  const columns = useMemo(() => jobColumns(words), [words])
   const answer = model.list.answer
-  const jobs = answer ? jobOrder(answer.jobs, words.name) : null
   const canRun = answer?.canRun ?? false
+  const run = useRef(actions?.onRunNow)
+  run.current = actions?.onRunNow
+  const columns = useMemo(() => jobColumns(words, { canRun, onRun: (key) => run.current?.([key]) }), [words, canRun])
+  const jobs = answer ? jobOrder(answer.jobs, words.name) : null
   const ticked = (jobs ?? []).filter((job) => model.selected.includes(job.key))
   const reach = runNowReach(ticked, canRun)
   const bulkHeld = !canRun ? t('aih.runNow.held.NO_RIGHT') : ticked.length > 0 && reach.applies.length === 0 ? t('aih.runNow.noneTicked') : null
@@ -161,6 +180,7 @@ function Jobs({ model, actions }: { model: JobsModel; actions?: JobsActions }) {
             onOpen={(job) => actions?.onOpen?.(job.key)}
             state={state}
           />
+          <p className="fw-adm-hint">{t('aih.jobs.told')}</p>
           <p className="fw-adm-hint">{t('aih.jobs.rule')}</p>
         </div>
       </Card>
@@ -204,6 +224,8 @@ export function RunsBody({ job, history, canRun, actions }: { job: Job; history:
         labelCase="sentence"
         items={[
           { label: t('aih.runs.schedule'), value: job.schedule ? <code className="fw-adm-code">{job.schedule}</code> : '—', hint: job.timeZone ? t('aih.runs.zone', { zone: job.timeZone }) : undefined },
+          { label: t('aih.jobs.col.good'), value: job.lastGoodAt ? words.time(job.lastGoodAt) : t('aih.jobs.neverGood') },
+          { label: t('aih.jobs.col.failed'), value: job.lastFailure ? words.time(job.lastFailure.at) : t('aih.jobs.neverFailed'), hint: job.lastFailure ? faultText(job.lastFailure, t) : undefined },
           { label: t('aih.jobs.col.next'), value: words.time(job.nextRunAt) },
           { label: t('aih.runs.state'), value: t(`aih.jobState.${job.state}`), hint: job.missedAt ? t('aih.runs.missed', { at: words.time(job.missedAt) }) : undefined },
           { label: t('aih.jobs.col.failures'), value: t('aih.runs.failures', { failed: job.failures7d, runs: job.runs7d }) },
@@ -260,7 +282,15 @@ function RunLine({ run, words }: { run: JobRun; words: Words }) {
         {duration && <span className="fw-adm-hint">{t(duration.key, duration.params)}</span>}
         <span className="fw-adm-hint fw-adm-code">{run.ranOn}</span>
       </span>
-      {run.error && <q className="fw-aih-quote">{run.error}</q>}
+      {run.fault && <p>{faultText(run.fault, t)}</p>}
+      {run.error && (
+        <details>
+          <summary className="fw-adm-hint">{t('aih.fault.technical')}</summary>
+          <pre className="fw-aih-quote fw-adm-code" translate="no">
+            {run.error}
+          </pre>
+        </details>
+      )}
     </li>
   )
 }

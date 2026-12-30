@@ -261,7 +261,7 @@ describe('the certificate register (QHS-103)', () => {
     expect(wrong.statusCode).toBe(400)
     expect(wrong.json().error.issues.map((issue: Json) => issue.path)).toEqual(['body/notifiedBodyNumber', 'body/ppeClass', 'body/validTo'])
     expect((await call('manager', 'POST', '/compliance/certificates', certificateBody({ number: created.number }))).statusCode).toBe(409)
-    expect((await call('manager', 'POST', '/compliance/certificates', certificateBody({ companyId: companyB }))).json().error.issues).toEqual([{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
+    expect((await call('manager', 'POST', '/compliance/certificates', certificateBody({ companyId: companyB }))).json().error.issues).toMatchObject([{ path: 'body/companyId', message: 'Not a company of the tenant.' }])
     expect((await call('manager', 'POST', '/compliance/certificates', certificateBody({ companyId: null }))).statusCode).toBe(400)
   })
 
@@ -314,7 +314,7 @@ describe('the certificate register (QHS-103)', () => {
     await attach(created.id)
     const late = await call('manager', 'POST', `/compliance/certificates/${created.id}/issue`, { version: 1 })
     expect(late.statusCode).toBe(409)
-    expect(late.json().error.issues).toEqual([{ path: 'state', message: 'a validity that has not ended (its last valid day was 2026-09-30)' }])
+    expect(late.json().error.issues).toMatchObject([{ path: 'state', message: 'a validity that has not ended (its last valid day was 2026-09-30)' }])
   })
 
   it('suspends with a reason, reinstates, and withdraws for good', async () => {
@@ -481,7 +481,7 @@ describe('the certificate gate (QHS-051)', () => {
   it('asks about exactly one of a size and a profile, of a colourway of the style', async () => {
     expect((await gate({ styleId: bareStyle, colourwayId: bareColourway })).statusCode).toBe(400)
     expect((await gate({ styleId: bareStyle, colourwayId: bareColourway, size: '50', measurementProfileId: insideProfile })).statusCode).toBe(400)
-    expect((await gate({ styleId: bareStyle, colourwayId: black, size: '50' })).json().error.issues).toEqual([{ path: 'body/colourwayId', message: 'Not a colourway of the style.' }])
+    expect((await gate({ styleId: bareStyle, colourwayId: black, size: '50' })).json().error.issues).toMatchObject([{ path: 'body/colourwayId', message: 'Not a colourway of the style.' }])
     expect((await gate({ styleId: newId(), colourwayId: black, size: '50' })).statusCode).toBe(404)
   })
 })

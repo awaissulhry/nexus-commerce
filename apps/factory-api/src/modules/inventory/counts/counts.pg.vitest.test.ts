@@ -167,7 +167,7 @@ describe('a cycle count (SCM-224)', () => {
     const before = (await admin<{ n: number }>('SELECT count(*)::int AS n FROM "StockCount"'))[0]!.n
     const refused = await call('counter', 'POST', '/inventory/stock-counts', { siteId: ids.siteA, kind: 'CYCLE', locationId: ids.store, start: true })
     expect(refused.statusCode).toBe(409)
-    expect(refused.json().error.issues).toEqual([{ path: 'problem/HELD_BY_OTHER_COUNT', message: expect.stringContaining('SEED-CNT-0001') }])
+    expect(refused.json().error.issues).toMatchObject([{ path: 'problem/HELD_BY_OTHER_COUNT', message: expect.stringContaining('SEED-CNT-0001') }])
     // One command: nothing was made, no number taken.
     expect((await admin<{ n: number }>('SELECT count(*)::int AS n FROM "StockCount"'))[0]!.n).toBe(before)
     expect((await call('viewer', 'POST', `/inventory/stock-counts/${seeded.countId}/cancel`, { version: 1, reason: 'Replaced by a full count.' })).statusCode).toBe(403)
@@ -232,9 +232,9 @@ describe('a cycle count (SCM-224)', () => {
     const added = await ok(call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/lines`, { locationId: ids.store, itemId: ids.lining, lotId: ids.liningLot, counted: '5', reasonCode: 'FOUND' }), 201)
     expect(added.line).toMatchObject({ seq: 30, origin: 'ADDED', expected: '0.0000', counted: '5.0000', colour: { id: ids.liningGrey }, move: { direction: 'IN', baseQuantity: '5.0000' } })
     const twice = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/lines`, { locationId: ids.store, itemId: ids.lining, lotId: ids.liningLot, counted: '5' })
-    expect(twice.json().error.issues).toEqual([{ path: 'problem/ALREADY_COUNTED', message: 'Line 30 counts it: type its count there.' }])
+    expect(twice.json().error.issues).toMatchObject([{ path: 'problem/ALREADY_COUNTED', message: 'Line 30 counts it: type its count there.' }])
     const outside = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/lines`, { locationId: key('inventory:location:A1-RCV'), itemId: ids.lining, lotId: ids.liningLot, counted: '1' })
-    expect(outside.json().error.issues).toEqual([{ path: 'body/locationId', message: "The location is outside the count's scope." }])
+    expect(outside.json().error.issues).toMatchObject([{ path: 'body/locationId', message: "The location is outside the count's scope." }])
 
     const recount = await ok(call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/recounts`, { lineIds: [hide!.id] }))
     expect(recount.lines[0]).toMatchObject({ status: 'RECOUNT_DUE', recount: { quantity: null } })
@@ -267,7 +267,7 @@ describe('a cycle count (SCM-224)', () => {
     // From SUBMITTED on the lines are history.
     const [line] = await lines(cycle.id)
     const late = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/lines/record`, { lines: [{ lineId: line!.id, version: line!.version, reasonNote: 'x' }] })
-    expect(late.json().error.issues).toEqual([{ path: 'problem/NOT_COUNTING', message: expect.stringContaining('history') }])
+    expect(late.json().error.issues).toMatchObject([{ path: 'problem/NOT_COUNTING', message: expect.stringContaining('history') }])
   })
 
   it('the counter never approves their own variance (SCM-229), the apply waits for the approval, another person approves', async () => {
@@ -275,7 +275,7 @@ describe('a cycle count (SCM-224)', () => {
     expect(record.count.approval).toMatchObject({ mayApprove: false, held: 'OWN_VARIANCE' })
     const own = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/approve`, { version: record.count.version })
     expect(own.statusCode).toBe(409)
-    expect(own.json().error.issues).toEqual([{ path: 'problem/OWN_VARIANCE', message: expect.stringContaining('(10, 20, 30)') }])
+    expect(own.json().error.issues).toMatchObject([{ path: 'problem/OWN_VARIANCE', message: expect.stringContaining('(10, 20, 30)') }])
     const early = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/apply`, { version: record.count.version })
     expect(early.json().error.issues[0].path).toBe('problem/NOT_APPROVED')
     expect((await call('finance', 'POST', `/inventory/stock-counts/${cycle.id}/approve`, { version: record.count.version })).statusCode).toBe(403)
@@ -348,10 +348,10 @@ describe('the year-end physical inventory (SCM-230, c.c. art. 2217)', () => {
 
   it('is taken as of 31 December, never starts before the day, and numbers in its own year', async () => {
     const wrongDay = await call('counter', 'POST', '/inventory/stock-counts', { siteId: ids.siteA, kind: 'YEAR_END', inventoryDate: '2026-12-30' })
-    expect(wrongDay.json().error.issues).toEqual([{ path: 'body/inventoryDate', message: 'The year-end inventory is taken as of the last day of the fiscal year, 31 December.' }])
+    expect(wrongDay.json().error.issues).toMatchObject([{ path: 'body/inventoryDate', message: 'The year-end inventory is taken as of the last day of the fiscal year, 31 December.' }])
     clock.at = new Date('2026-12-30T16:00:00.000Z')
     const early = await call('counter', 'POST', '/inventory/stock-counts', { siteId: ids.siteA, kind: 'YEAR_END', inventoryDate: '2026-12-31', start: true })
-    expect(early.json().error.issues).toEqual([{ path: 'problem/TOO_EARLY', message: 'A year-end inventory starts on its inventory date (2026-12-31) or after it.' }])
+    expect(early.json().error.issues).toMatchObject([{ path: 'problem/TOO_EARLY', message: 'A year-end inventory starts on its inventory date (2026-12-31) or after it.' }])
 
     // A move on 2 January is not in the stock as of 31 December.
     const system = callerFor(database, { ...SESSIONS.approver!, requestId: newId() } as RequestContext)
@@ -395,7 +395,7 @@ describe('the year-end physical inventory (SCM-230, c.c. art. 2217)', () => {
     expect((await call('counter', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: inventory.version, phrase: inventory.number })).statusCode).toBe(403)
     expect((await call('signer-no-cost', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: inventory.version, phrase: inventory.number })).statusCode).toBe(403)
     const typo = await call('finance', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: inventory.version, phrase: 'CNT-2026-3' })
-    expect(typo.json().error.issues).toEqual([{ path: 'body/phrase', message: "Type the inventory's number, CNT-2026-0003, to sign it off." }])
+    expect(typo.json().error.issues).toMatchObject([{ path: 'body/phrase', message: "Type the inventory's number, CNT-2026-0003, to sign it off." }])
     const idempotencyKey = idem()
     const signed = await ok(call('finance', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: inventory.version, phrase: 'CNT-2026-0003' }, idempotencyKey))
     expect(signed.count).toMatchObject({ status: 'SIGNED_OFF', people: { signedOffBy: 'Fiona Neri' }, valuedList: { pdfFileId: expect.any(String), sheetFileId: expect.any(String) } })
@@ -410,7 +410,7 @@ describe('the year-end physical inventory (SCM-230, c.c. art. 2217)', () => {
     const replay = await ok(call('finance', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: inventory.version, phrase: 'CNT-2026-0003' }, idempotencyKey))
     expect(replay.count.status).toBe('SIGNED_OFF')
     const again = await call('finance', 'POST', `/inventory/stock-counts/${inventory.id}/sign-off`, { version: signed.count.version, phrase: 'CNT-2026-0003' })
-    expect(again.json().error.issues).toEqual([{ path: 'problem/SIGNED_OFF', message: expect.stringContaining('frozen') }])
+    expect(again.json().error.issues).toMatchObject([{ path: 'problem/SIGNED_OFF', message: expect.stringContaining('frozen') }])
     expect((await call('approver', 'GET', `/inventory/stock-counts/${inventory.id}/valued-list`)).json().error.issues[0].path).toBe('problem/SIGNED_OFF')
     // The database holds the history too: a signed-off count changes no more.
     await expect(admin(`UPDATE "StockCount" SET note = 'x' WHERE id = $1`, [inventory.id])).rejects.toThrow(/changes no more/)

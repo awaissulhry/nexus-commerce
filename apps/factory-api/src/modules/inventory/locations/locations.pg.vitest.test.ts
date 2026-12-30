@@ -64,13 +64,41 @@ describe('the location tree (SCM-176)', () => {
     // The same code on another site is fine.
     await create({ siteId: ids.siteA2, code: 'A1-Z1', name: 'Same code, other site', kind: 'ZONE' })
     const bad = await f.call('manager', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A 1', name: 'x', kind: 'BIN' })
-    expect(bad.json().error.issues).toEqual([{ path: 'body/code', message: 'Expected 1 to 40 upper-case letters, digits, dots, dashes or underscores (a bin label code).' }])
+    expect(bad.json().error.issues).toMatchObject([{ path: 'body/code', message: 'Expected 1 to 40 upper-case letters, digits, dots, dashes or underscores (a bin label code).' }])
     const otherSiteParent = await f.call('manager', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-X', name: 'x', kind: 'BIN', parentId: ids.storeA2 })
-    expect(otherSiteParent.json().error.issues).toEqual([{ path: 'body/parentId', message: 'Not a location of this site.' }])
+    expect(otherSiteParent.json().error.issues).toMatchObject([{ path: 'body/parentId', message: 'Not a location of this site.' }])
     expect((await f.call('floor-a1', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-F', name: 'x', kind: 'BIN' })).statusCode).toBe(403)
     expect((await f.call('viewer', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-V', name: 'x', kind: 'BIN' })).statusCode).toBe(403)
     expect((await f.call('company-two', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-C', name: 'x', kind: 'BIN' })).statusCode).toBe(403)
     expect((await f.call('manager-b', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-B', name: 'x', kind: 'BIN' })).statusCode).toBe(404)
+  })
+
+  it('a new plant is there before it has a place, and gets its usual places in one press: once, by whom it may, and nobody else sees it', async () => {
+    const site = newId()
+    await f.admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $2::text, 'code', 'A9', 'name', 'A new plant'))).* FROM "Site" s WHERE id = $1`, [ids.siteA1, site])
+    const seen = async (who: string, query = '') => ((await f.call(who as never, 'GET', `/inventory/locations${query}`)).json().sites as Json[] | undefined)?.find((row) => row.id === site)
+    expect(await seen('viewer')).toMatchObject({ code: 'A9', name: 'A new plant', locations: [] })
+    expect(await seen('viewer', `?siteId=${site}`)).toMatchObject({ locations: [] })
+    // Another company's people, another tenant and the tablet of another plant do not see it.
+    for (const who of ['company-two', 'manager-b', 'floor-a1']) expect(await seen(who), who).toBeUndefined()
+    const press = (who: string) => f.call(who as never, 'POST', '/inventory/locations/usual', { siteId: site })
+    for (const [who, status] of [['viewer', 403], ['floor-a1', 403], ['company-two', 403], ['manager-b', 404]] as const) expect((await press(who)).statusCode, who).toBe(status)
+    const made = await press('manager')
+    expect(made.statusCode, made.body).toBe(200)
+    expect(made.json().made.map((row: Json) => row.code)).toEqual(['GOODS-IN', 'HOLD', 'STORE', 'FINISHED'])
+    expect((await seen('viewer'))!.locations.map((row: Json) => [row.code, row.kind, row.depth])).toEqual([['FINISHED', 'FINISHED_GOODS', 0], ['GOODS-IN', 'RECEIVING', 0], ['HOLD', 'QUARANTINE', 0], ['STORE', 'WAREHOUSE', 0]])
+    // Pressed again, or by a second person: nothing is made twice, and a first place of one's own works as anywhere.
+    expect((await press('manager')).json().made).toEqual([])
+    expect((await create({ siteId: site, code: 'A9-Z1', name: 'My zone', kind: 'ZONE' })).siteId).toBe(site)
+    // A plant that is closed asks for no places.
+    await f.admin(`UPDATE "Site" SET status = 'ARCHIVED' WHERE id = $1`, [site])
+    expect((await seen('viewer'))!.locations).toHaveLength(5)
+    expect((await press('manager')).statusCode).toBe(409)
+    // Two people press at the same moment: the places are made once, and each hears what their own press made.
+    const other = newId()
+    await f.admin(`INSERT INTO "Site" SELECT (jsonb_populate_record(s, jsonb_build_object('id', $2::text, 'code', 'A8', 'name', 'Another new plant'))).* FROM "Site" s WHERE id = $1`, [ids.siteA1, other])
+    const both = await Promise.all([1, 2].map(() => f.call('manager', 'POST', '/inventory/locations/usual', { siteId: other })))
+    expect(both.map((answer) => answer.json().made.length).sort()).toEqual([0, 4])
   })
 
   it('renames and retypes with the version guard; moves inside the tree, never inside itself', async () => {
@@ -83,7 +111,7 @@ describe('the location tree (SCM-176)', () => {
 
     const cycle = await f.call('manager', 'POST', `/inventory/locations/${zone.id}/move`, { version: 2, parentId: bin.id })
     expect(cycle.statusCode).toBe(400)
-    expect(cycle.json().error.issues).toEqual([{ path: 'body/parentId', message: 'A location does not sit inside itself or one of its own.' }])
+    expect(cycle.json().error.issues).toMatchObject([{ path: 'body/parentId', message: 'A location does not sit inside itself or one of its own.' }])
     const moved = await f.call('manager', 'POST', `/inventory/locations/${zone.id}/move`, { version: 2, parentId: ids.store })
     expect(moved.statusCode, moved.body).toBe(200)
     expect(moved.json().location).toMatchObject({ parentId: ids.store, depth: 1, path: ['A1-STORE', 'A1-Z2'] })
@@ -111,7 +139,7 @@ describe('the location tree (SCM-176)', () => {
     expect(archived.json().location).toMatchObject({ status: 'ARCHIVED', version: 2 })
     expect((await f.call('manager', 'POST', `/inventory/locations/${bin.id}/archive`, { version: 2 })).statusCode).toBe(409)
     const inside = await f.call('manager', 'POST', '/inventory/locations', { siteId: ids.siteA1, code: 'A1-Z3-02', name: 'x', kind: 'BIN', parentId: bin.id })
-    expect(inside.json().error.issues).toEqual([{ path: 'body/parentId', message: 'Location A1-Z3-01 is archived; nothing goes inside it.' }])
+    expect(inside.json().error.issues).toMatchObject([{ path: 'body/parentId', message: 'Location A1-Z3-01 is archived; nothing goes inside it.' }])
     const listed = (await f.call('viewer', 'GET', `/inventory/locations?siteId=${ids.siteA1}`)).json().sites[0].locations.map((location: Json) => location.code)
     expect(listed).not.toContain('A1-Z3-01')
     const all = (await f.call('viewer', 'GET', `/inventory/locations?siteId=${ids.siteA1}&includeArchived=true`)).json().sites[0].locations.map((location: Json) => location.code)

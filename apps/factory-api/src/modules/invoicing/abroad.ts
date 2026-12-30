@@ -1,6 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
+import { ISSUE_QUESTIONS, problemSaid } from '@nexus/factory-domain/invoicing/questions'
 import { countryOfCompany, goodsStartMissing, goodsStartProblem, importVatIn, isAbroadCompany, isTaxName } from '@nexus/factory-domain/tax/abroad'
 import type { CommandTx } from '../../core/command'
 
@@ -65,7 +66,7 @@ export async function goodsStartProblems(
     ...(ddts.length + loose.length === 0 && invoice.salesOrderId ? [{ shippedAt: { not: null }, salesOrderId: invoice.salesOrderId }] : []),
   ]
   const starts = behind.length > 0 ? await startsOf(db, invoice.companyId, { OR: behind }) : { elsewhere: [], unsaid: [], shipped: false }
-  const said = (code: string, issues: readonly Issue[]): IssueProblem[] => once(issues).map((issue) => ({ code, path: issue.path, message: issue.message }))
+  const said = (code: string, issues: readonly Issue[]): IssueProblem[] => once(issues).map((issue) => ({ code, path: issue.path, message: issue.message, ...(issue.words ? { said: issue.words } : {}) }))
   if (!abroad) return said('GOODS_START', starts.elsewhere)
   if (starts.shipped) return said('SELLER', [...starts.elsewhere, ...starts.unsaid])
   const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { country: true, address: true } })
@@ -98,11 +99,7 @@ export async function companiesAbroad(db: Pick<FactoryClient | CommandTx, 'compa
 }
 
 /** An invoice asks for money: without an account of the company its customer cannot pay, and an issued paper cannot be changed. Said before the press. */
-export const BANK_MISSING: IssueProblem = Object.freeze({
-  code: 'BANK_MISSING',
-  path: 'company/bank',
-  message: 'The invoice does not say where to pay: the company has no bank account yet. Type its IBAN, or the account number with the bank.',
-})
+export const BANK_MISSING: IssueProblem = Object.freeze(problemSaid('BANK_MISSING', 'company/bank', ISSUE_QUESTIONS.bankMissing))
 
 /** The same thing once, however many lines say it. */
 const once = (issues: readonly Issue[]): Issue[] => [...new Map(issues.map((issue) => [`${issue.path}|${issue.message}`, issue])).values()]

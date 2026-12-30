@@ -19,8 +19,11 @@ import {
   bulkReach,
   cellKey,
   cellText,
+  inUnit,
   leadTimeSay,
   PREFERENCE_TONE,
+  priceOtherWay,
+  priceUnit,
   rowHeld,
   SOURCE_VIEWS,
   sourcesMatching,
@@ -37,6 +40,9 @@ import {
 } from '../model'
 import { ActLine } from '../../../../../lib/undo/ActLine'
 import { KeyText } from '../../../../../lib/keys/keys'
+import type { HalfTyped } from '../../../../../lib/typed-cell/field'
+import { TypedInput } from '../../../../../lib/typed-cell/TypedInput'
+import { useDoubt } from '../../../../../lib/use-doubt'
 import '../sources.css'
 
 export type { ApprovedSourcesActions, ApprovedSourcesModel } from '../model'
@@ -75,8 +81,10 @@ function Sources({ model, actions, importAction }: { model: ApprovedSourcesModel
   const all = model.read.status === 'ready' ? model.read.rows : []
   const reach = bulkReach(all, model.selected)
   const picked = all.filter((row) => model.selected.includes(row.id))
-  const live = useRef({ actions, cells: model.cells, can: model.can, locale })
-  live.current = { actions, cells: model.cells, can: model.can, locale }
+  // Every mark of a save draws the cells anew: what is half typed in the next one stays.
+  const [halves] = useState(() => new Map<string, HalfTyped>())
+  const live = useRef({ actions, cells: model.cells, can: model.can, locale, halves })
+  live.current = { actions, cells: model.cells, can: model.can, locale, halves }
   const ownKeys: ListKey[] = [{ keys: ['n'], does: t('keys.add') }]
 
   // n: Add a source; ? the keys — never while typing, in a dialog or a menu.
@@ -364,6 +372,7 @@ const newDraftOf = (model: ApprovedSourcesModel): AddDraft => ({
   orderMultiple: '',
   leadTimeDays: '',
   preference: 'BACKUP',
+  hasMain: false,
   supplierArticleCode: '',
   supplierColourCode: '',
   description: '',
@@ -373,7 +382,7 @@ const newDraftOf = (model: ApprovedSourcesModel): AddDraft => ({
 })
 
 type Words = ReturnType<typeof useWords>
-type Live = { current: { actions?: ApprovedSourcesActions; cells: Readonly<Record<string, CellMark>>; can: ApprovedSourcesModel['can']; locale: string } }
+type Live = { current: { actions?: ApprovedSourcesActions; cells: Readonly<Record<string, CellMark>>; can: ApprovedSourcesModel['can']; locale: string; halves: Map<string, HalfTyped> } }
 
 /**
  * The cell editor (a composed stand-in for the DS grid's own editors + CellSaveMark, whose words are English only): an
@@ -401,7 +410,8 @@ function CellEditor({
 }) {
   const { can, cells } = live.current
   const mark = cells[cellKey(row.id, field)]
-  const value = cellText(row, field)
+  const locale = useLocale()
+  const value = cellText(row, field, locale)
   const label = words('cell.label', { field: words(`field.${field}`), material: row.item.code })
   if (rowHeld(row, can)) {
     if (pill) return <>{pill}</>
@@ -436,24 +446,17 @@ function CellEditor({
   }
   return (
     <span className={`fw-sources-edit${align === 'right' ? ' right' : ''}`}>
-      <Input
-        key={`${row.id}-${field}-${row.version}-${value}`}
+      <TypedInput
+        of={cellKey(row.id, field)}
+        inGrid
+        kept={live.current.halves}
         size="sm"
         fieldClassName="fw-sources-edit-field"
         inputMode={align === 'right' ? 'decimal' : undefined}
-        aria-label={label}
-        defaultValue={value}
-        onKeyDown={(event) => {
-          event.stopPropagation()
-          if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
-          if (event.key === 'Escape') {
-            ;(event.target as HTMLInputElement).value = value
-            ;(event.target as HTMLInputElement).blur()
-          }
-        }}
-        onBlur={(event) => {
-          if (event.target.value.trim() !== value.trim()) live.current.actions?.onCell?.(row, field, event.target.value)
-        }}
+        what={label}
+        says={value}
+        failed={mark?.state === 'refused'}
+        onWrite={(text) => live.current.actions?.onCell?.(row, field, text)}
       />
       {markNode}
     </span>
@@ -486,10 +489,17 @@ function BulkBanner({ outcome, onDismiss }: { outcome: NonNullable<ApprovedSourc
 /** Add a source: the material (and colour, or every colour), the company it holds for, the supplier's terms. */
 function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; draft: AddDraft; actions?: ApprovedSourcesActions }) {
   const t = useWords()
+  const doubt = useDoubt()
   const held = addHeld(draft, model.can, { companyId: model.supplier.companyId, companyIdOfAddress: model.company?.id ?? null })
   const change = (next: Partial<AddDraft>) => actions?.add?.onChange?.({ ...draft, ...next, problem: null })
   const material = draft.material
   const units = material ? unitsFor(material) : []
+  const locale = useLocale()
+  const priced = priceUnit(draft)
+  const other = priceOtherWay(draft)
+  /** The other way of the price: what one of the stock's unit costs, or a whole hide and how big one is. */
+  const otherWay = other && (other.size ? t('add.perHide', { price: unitPrice(other.price, draft.currency, locale), size: quantity(other.size, locale), unit: t(`one.${priced}`) }) : t('add.perBase', { price: unitPrice(other.price, draft.currency, locale), unit: t(`one.${other.uom}`) }))
+  const inUnits = (field: string) => (priced ? t('add.inUnit', { field: t(field), unit: t(`uom.${priced}`) }) : t(field))
   const colours = material ? material.colours.filter((colour) => colour.status === 'ACTIVE') : []
   return (
     <Modal
@@ -577,7 +587,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           <Field label={t('add.unit')} hint={material ? t('add.unitHint', { unit: t(`uom.${material.purchaseUom}`) }) : undefined}>
-            <Select size="sm" value={draft.purchaseUom} disabled={!material} onChange={(event) => change({ purchaseUom: event.target.value })}>
+            <Select size="sm" value={draft.purchaseUom} disabled={!material} onChange={(event) => change(inUnit(draft, event.target.value))}>
               <option value="">{material ? t('add.unitDefault', { unit: t(`uom.${material.purchaseUom}`) }) : '—'}</option>
               {units.map((uom) => (
                 <option key={uom} value={uom}>
@@ -596,17 +606,17 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
             </Select>
           </Field>
           {model.can.cost && (
-            <Field label={t('add.price')} hint={t('add.priceHint')}>
+            <Field label={priced ? t('add.priceOf', { unit: t(`one.${priced}`) }) : t('add.price')} hint={otherWay ?? t('add.priceHint')} error={doubt(draft.unitPrice)}>
               <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => change({ unitPrice: event.target.value })} />
             </Field>
           )}
           <Field label={t('add.currency')}>
             <Input size="sm" value={draft.currency} maxLength={3} onChange={(event) => change({ currency: event.target.value.toUpperCase() })} />
           </Field>
-          <Field label={t('field.minOrderQty')}>
+          <Field label={inUnits('field.minOrderQty')} error={doubt(draft.minOrderQty)}>
             <Input size="sm" inputMode="decimal" value={draft.minOrderQty} onChange={(event) => change({ minOrderQty: event.target.value })} />
           </Field>
-          <Field label={t('field.orderMultiple')}>
+          <Field label={inUnits('field.orderMultiple')} error={doubt(draft.orderMultiple)}>
             <Input size="sm" inputMode="decimal" value={draft.orderMultiple} onChange={(event) => change({ orderMultiple: event.target.value })} />
           </Field>
           <Field label={t('field.leadTimeDays')} hint={t('add.leadHint')}>
@@ -626,7 +636,7 @@ function AddDialog({ model, draft, actions }: { model: ApprovedSourcesModel; dra
           <Textarea value={draft.note} rows={2} maxLength={1000} onChange={(event) => change({ note: event.target.value })} />
         </Field>
         {!model.can.cost && <p className="fw-sources-hint">{t('add.noCost')}</p>}
-        {draft.preference === 'PRIMARY' && <p className="fw-sources-hint">{t('add.primaryNote')}</p>}
+        {draft.hasMain && draft.preference === 'PRIMARY' && <p className="fw-sources-hint">{t('add.primaryNote')}</p>}
         {draft.problem && <Banner tone="danger" title={t.say(draft.problem)} />}
       </div>
     </Modal>

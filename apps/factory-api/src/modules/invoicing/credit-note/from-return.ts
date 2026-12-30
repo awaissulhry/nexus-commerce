@@ -38,7 +38,7 @@ const day = (value: Date | null): string | null => (value ? value.toISOString().
 /** The RMA, as invoicing reads it. */
 async function readReturn(db: Reader, returnId: string) {
   if (!isUuid(returnId)) return null
-  return db.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, status: true, companyId: true, partyId: true } })
+  return db.returnAuthorisation.findUnique({ where: { id: returnId }, select: { id: true, number: true, customerSeq: true, status: true, companyId: true, partyId: true } })
 }
 type ReturnRow = NonNullable<Awaited<ReturnType<typeof readReturn>>>
 
@@ -104,7 +104,7 @@ async function factsOf(db: Reader, rma: ReturnRow, lock?: CommandTools) {
 
 /** The plan, with each note checked against what its invoice still has to credit (a note that passes it is left out). */
 async function checkedPlan(db: Reader, rma: ReturnRow, lines: readonly ReturnedLine[], invoices: ReadonlyMap<string, InvoiceToCredit>, wanted: ReadonlySet<string> | null): Promise<ReturnCreditPlan> {
-  const plan = planReturnCredit({ id: rma.id, number: rma.number, companyId: rma.companyId }, lines, invoices, wanted)
+  const plan = planReturnCredit({ id: rma.id, number: rma.number, customerSeq: rma.customerSeq, companyId: rma.companyId }, lines, invoices, wanted)
   const notes: PlannedCreditNote[] = []
   const skipped: SkippedLine[] = [...plan.skipped]
   for (const note of plan.notes) {

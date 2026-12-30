@@ -24,7 +24,8 @@ export interface CalendarWindow {
    * list and the tiles never lose an overdue item); else `from`. Done and cancelled items are read from `from` only.
    */
   readonly openFrom: BusinessDate
-  readonly today: BusinessDate
+  /** The day it is at a row's plant (of its company, where it is of none). */
+  readonly todayAt: (place: { readonly companyId: string; readonly siteId: string | null }) => BusinessDate
   readonly companyId?: string | undefined
   readonly siteId?: string | undefined
 }

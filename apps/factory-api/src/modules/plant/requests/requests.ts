@@ -37,7 +37,6 @@ import {
 } from '@nexus/factory-domain/plant/rules'
 import { lockRefusal } from '@nexus/factory-domain/plant/requests/lock'
 import { pickRule, routingOf } from '@nexus/factory-domain/plant/requests/routing'
-import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { BREAKDOWN_FILTERS } from '@nexus/factory-domain/views/filters/lists/plant'
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
@@ -67,6 +66,7 @@ import {
   type RequestRow,
 } from '../store'
 import { siteZone } from '../../../core/zones'
+import { type GroupToday, onItsClock, sitesToday } from '../../../core/today'
 
 /**
  * Machine requests (B-W2a-35; QHS-178; Owner answer H1; design plant.requests SCR-148, floor.machine SCR-179):
@@ -451,7 +451,7 @@ export async function signSafe(caller: CommandCaller, requestId: string, body: {
  * N33: the filter bar's question of the calls. `without`: the tile speaks about that field itself (Unsafe), so its count does not ask it
  * (pressing the tile takes the field out of the bar).
  */
-export function callBar(context: OfficeContext, term: string | undefined, without?: 'unsafe'): { readonly where: Prisma.MaintenanceRequestWhereInput; readonly asks: ReadonlyMap<string, Ask> } {
+export function callBar(context: OfficeContext, term: string | undefined, clock: GroupToday, without?: 'unsafe'): { readonly where: Prisma.MaintenanceRequestWhereInput; readonly asks: ReadonlyMap<string, Ask> } {
   const asks = new Map([...asksOf(actorOf(context), BREAKDOWN_FILTERS, term)].filter(([key]) => key !== without))
   const where = filterWhere<typeof BREAKDOWN_FILTERS, Prisma.MaintenanceRequestWhereInput>(BREAKDOWN_FILTERS, asks, {
     machine: (ask) => ({ machineId: { in: [...ask.values] } }),
@@ -460,7 +460,7 @@ export function callBar(context: OfficeContext, term: string | undefined, withou
     unsafe: (ask) => ({ OR: ask.values.map((value) => ({ unsafe: value === 'yes' })) }),
     routed: (ask) => ({ routedTeamId: { in: [...ask.values] } }),
     site: (ask) => ({ siteId: { in: [...ask.values] } }),
-    opened: (ask) => dayWhere<Prisma.MaintenanceRequestWhereInput>(ask, { today: businessDate(new Date()), zone: BUSINESS_TIME_ZONE, column: (value) => (value ? { reportedAt: value } : { id: { in: [] } }) }),
+    opened: (ask) => onItsClock<Prisma.MaintenanceRequestWhereInput>(clock, (today, zone) => dayWhere<Prisma.MaintenanceRequestWhereInput>(ask, { today, zone, column: (value) => (value ? { reportedAt: value } : { id: { in: [] } }) })),
   })
   return { where, asks }
 }
@@ -492,7 +492,8 @@ export async function listRequests(caller: CommandCaller, query: ListQuery) {
   const context = officeOf(caller)
   const now = new Date()
   const base: Prisma.MaintenanceRequestWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceRequestWhereInput, query.siteId ? { siteId: query.siteId } : {}, query.machineId ? { machineId: query.machineId } : {}] }
-  const bar = callBar(context, query.f).where
+  const clock = await caller.withClient((client) => sitesToday(client, now))
+  const bar = callBar(context, query.f, clock).where
   return caller.withClient(async (client) => {
     const tileWhere = async (tile: RequestTile): Promise<Prisma.MaintenanceRequestWhereInput> => {
       switch (tile) {
@@ -532,7 +533,8 @@ export async function requestCounts(caller: CommandCaller, query: { readonly sit
   const context = officeOf(caller)
   const now = new Date()
   const scope: Prisma.MaintenanceRequestWhereInput = { AND: [scopeOf(context, PLANT_VIEW) as Prisma.MaintenanceRequestWhereInput, query.siteId ? { siteId: query.siteId } : {}] }
-  const bar = callBar(context, query.f)
+  const clock = await caller.withClient((client) => sitesToday(client, now))
+  const bar = callBar(context, query.f, clock)
   const base: Prisma.MaintenanceRequestWhereInput = { AND: [scope, bar.where] }
   const [machine, machineType, site] = ['machine', 'machineType', 'site'].map((key) => choiceOf(bar.asks, key))
   // The machines down: under the bar's machine, type and site; a field of the call itself (unsafe, routed, opened) counts the machines with such an open call.
@@ -549,7 +551,7 @@ export async function requestCounts(caller: CommandCaller, query: { readonly sit
   }
   return caller.withClient(async (client) => {
     const fresh = await client.maintenanceRequest.aggregate({ where: { AND: [base, { status: 'NEW' }] }, _count: { _all: true }, _min: { reportedAt: true } })
-    const locked = await client.maintenanceRequest.findMany({ where: { AND: [scope, callBar(context, query.f, 'unsafe').where, { unsafe: true, signedSafeAt: null }] }, distinct: ['machineId'], select: { machineId: true } })
+    const locked = await client.maintenanceRequest.findMany({ where: { AND: [scope, callBar(context, query.f, clock, 'unsafe').where, { unsafe: true, signedSafeAt: null }] }, distinct: ['machineId'], select: { machineId: true } })
     const down = await client.machine.count({ where: { AND: [machines, { status: 'DOWN' }] } })
     const waiting = await client.maintenanceRequest.count({ where: { AND: [base, { status: { in: [...OPEN_REQUEST_STATUSES] }, reportedAt: { lt: new Date(now.getTime() - WAITING_MINUTES * 60_000) } }] } })
     // Two open calls on one machine are possible duplicates whatever the bar asks: it picks which of those machines are counted.

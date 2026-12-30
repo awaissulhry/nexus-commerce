@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
+import { inTurns } from '../../../../lib/typed-cell/model'
 import { isApiError } from '../../../../lib/api/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { useT } from '../../../../lib/i18n/provider'
@@ -80,6 +81,7 @@ import { TermsLink } from '../depth/TermsLink'
 // ---- B-TH-263: the docked thread on the subcontract order (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageTimeZone } from '../../../../lib/i18n/clock'
+import { readQuantity } from '../../../../lib/typed-quantity'
 
 
 /**
@@ -268,25 +270,37 @@ function RecordContainer({ orderId }: { orderId: string }) {
 
   // ---- a draft's cells ---------------------------------------------------------------------------------------------------------
 
+  /** The saves of one order go one after the other; `own`: the version it had after this page's last one; `unsure`: cells whose last save was not taken, or nobody knows. */
+  const [turns] = useState(inTurns)
+  const own = useRef(0)
+  const unsure = useRef(new Set<string>())
   const saveCell = useCallback(
-    async (operationId: string, field: CellField, typed: string) => {
-      const value = current.current
-      const operation = value?.operations.find((entry) => entry.id === operationId)
-      if (!value || !operation) return
+    (operationId: string, field: CellField, typed: string) => {
       const mark = cellKey(operationId, field)
-      const { patch, problem } = cellPatch(field, typed, operation)
-      if (problem) return setMarks((all) => ({ ...all, [mark]: { state: 'failed', words: problem } }))
-      if (!patch) return
-      setMarks((all) => ({ ...all, [mark]: { state: 'saving' } }))
-      try {
-        setValue(await editOperation(api, orderId, operationId, value.version, patch, newIdempotencyKey()))
-        setMarks((all) => ({ ...all, [mark]: { state: 'saved' } }))
-      } catch (error) {
-        setMarks((all) => ({ ...all, [mark]: { state: 'failed', words: cellProblem(error, field) } }))
-        if (isApiError(error) && error.kind === 'conflict') void load()
-      }
+      // The version of the press: what a colleague changes while it waits must refuse it.
+      const at = current.current?.version ?? 0
+      return turns(orderId, async (waited) => {
+        const value = current.current
+        const operation = value?.operations.find((entry) => entry.id === operationId)
+        if (!value || !operation) return
+        const { patch, problem } = cellPatch(field, typed, operation, waited || unsure.current.has(mark))
+        if (problem) return setMarks((all) => ({ ...all, [mark]: { state: 'failed', words: problem } }))
+        if (!patch) return
+        setMarks((all) => ({ ...all, [mark]: { state: 'saving' } }))
+        try {
+          const saved = await editOperation(api, orderId, operationId, Math.max(at, own.current), patch, newIdempotencyKey())
+          own.current = saved.version
+          unsure.current.delete(mark)
+          setValue(saved)
+          setMarks((all) => ({ ...all, [mark]: { state: 'saved' } }))
+        } catch (error) {
+          unsure.current.add(mark)
+          setMarks((all) => ({ ...all, [mark]: { state: 'failed', words: cellProblem(error, field) } }))
+          if (isApiError(error) && error.kind === 'conflict') void load()
+        }
+      })
     },
-    [api, orderId, load, setValue],
+    [api, orderId, load, setValue, turns],
   )
 
   const openSizes = useCallback(
@@ -368,7 +382,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     const open = dialogRef.current
     if (open?.kind !== 'kitLine' || !open.draft.material) return
     const { material, itemColourId, quantity, uom } = open.draft
-    void write((key) => addKitLines(api, orderId, version(), [{ itemId: material.id, itemColourId: itemColourId || null, quantity: quantity.trim().replace(',', '.'), uom: uom || material.units.base.uom }], key), words('notice.kitLineAdded'))
+    void write((key) => addKitLines(api, orderId, version(), [{ itemId: material.id, itemColourId: itemColourId || null, quantity: readQuantity(quantity) ?? '', uom: uom || material.units.base.uom }], key), words('notice.kitLineAdded'))
   }, [api, orderId, write])
 
   const planKitNow = useCallback(() => void write((key) => planKit(api, orderId, version(), key), words('notice.kitPlanned')), [api, orderId, write])

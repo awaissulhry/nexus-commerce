@@ -1,3 +1,4 @@
+import { PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { useAbuseGuard } from '../../abuse/guard'
 import { usePortalOptions } from '../portal/service'
@@ -69,7 +70,7 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
     try {
       const asked = await linkFor(ada)
       expect(asked.status).toBe(403)
-      expect(asked.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+      expect(asked.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     } finally {
       await mailOn()
     }
@@ -122,6 +123,38 @@ describe('the office gives a portal sign-in link by hand while no mail can go', 
       expect(again.body.delivery).toBe('link')
       expect((await start(invited.body.link)).answer.status).toBe(404)
       expect((await start(again.body.link)).answer.status).toBe(200)
+    } finally {
+      await mailOn()
+    }
+  })
+
+  it('a second invitation to an address that has one is said, and stops nothing; "invite anew" takes its place; one that ran out asks nothing', async () => {
+    await mailOff()
+    try {
+      await stepUp(h, owner, ownerSecret)
+      const url = `/partners/${world.partyId}/people`
+      const body = { email: 'dora@brand-alpha.example.com', displayName: 'Dora Esempio', roleKey: 'customer-buyer', companyId: world.companyId }
+      const first = await owner.post(url, body)
+      expect(first.status, JSON.stringify(first.body)).toBe(200)
+      // Another person of the office, another role, the same address in other letters.
+      const second = await owner.post(url, { ...body, email: 'Dora@Brand-Alpha.example.com', roleKey: 'customer-viewer' })
+      expect(second.status).toBe(409)
+      expect(second.body.error.issues.map((issue: { path: string }) => issue.path)).toEqual(['refusal/STILL_INVITED', 'email'])
+      expect(second.body.error.message).toBe(PARTNER_WORDS.stillInvited)
+      const role = async () => (((await owner.get(`/partners/${world.partyId}`)).body.people as Record<string, any>[]).find((person) => person.email === body.email)!).roleKey
+      expect(await role()).toBe('customer-buyer')
+      // The first link was not stopped (asked in the table: opening it would use it).
+      expect(await admin('SELECT count(*)::int AS n FROM "Invitation" WHERE id = $1 AND "revokedAt" IS NULL AND "acceptedAt" IS NULL', [first.body.invitation.id])).toEqual([{ n: 1 }])
+      // Known and wanted: the new one takes its place.
+      const anew = await owner.post(url, { ...body, roleKey: 'customer-viewer', replace: true })
+      expect(anew.status, JSON.stringify(anew.body)).toBe(200)
+      expect(anew.body.invitation.userId).toBe(first.body.invitation.userId)
+      expect(await role()).toBe('customer-viewer')
+      expect((await start(first.body.link)).answer.status).toBe(404)
+      // Its time is over: nothing is stopped by a new one, so nothing is asked.
+      await admin('UPDATE "Invitation" SET "expiresAt" = $2 WHERE "userId" = $1 AND "revokedAt" IS NULL', [first.body.invitation.userId, h.clock.now()])
+      const later = await owner.post(url, body)
+      expect(later.status, JSON.stringify(later.body)).toBe(200)
     } finally {
       await mailOn()
     }

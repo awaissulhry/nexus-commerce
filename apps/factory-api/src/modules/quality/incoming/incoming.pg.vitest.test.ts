@@ -259,7 +259,7 @@ describe('the plan checks and the decision (QHS-034)', () => {
     expect(paths(await refused('keeper', 'POST', url, { version: main.inspection.version, accepted: '12', rejected: '0', toSort: '0' }, 400))).toEqual(expect.arrayContaining(['body/rejected']))
     const noCode = await inspector.browser.post(url, { version: main.inspection.version, accepted: '4', rejected: '1', toSort: '7' })
     expect(noCode.status).toBe(403)
-    expect(noCode.body.error.issues).toEqual([{ path: 'stepUp', message: 'Required.' }])
+    expect(noCode.body.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
   })
 
   it('signs the split: the hides take their grade and shade, the marks stay with the hide, the lot waits for the quality role', async () => {

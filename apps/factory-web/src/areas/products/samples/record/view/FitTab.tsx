@@ -6,6 +6,7 @@ import { Banner, Card, EmptyState, Field, SummaryTable } from '@nexus/ui/compone
 import { SHEET_GRID_OPTIONS, type ColDef, type ColGroupDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
 import { Textarea, useDsWords } from '../../../../../lib/i18n/ds-parts'
+import { useTheirsInGrid } from '../../../../../list-frame/theirs'
 import { formatDateTime, formatTime } from '../../../../../lib/i18n/format'
 import { INTL_LOCALE } from '../../../../../lib/i18n/locales'
 import type { RoundView } from '../../api'
@@ -87,6 +88,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
     })
     return [{ colId: 'point', headerName: t('fit.point'), pinned: 'left', width: typeof window !== 'undefined' && window.innerWidth < 720 ? 150 : 220, wrapText: true, autoHeight: true, /* a number is never cut: the columns keep their width and the table slides beside the point */ sortable: false, valueGetter: (params) => params.data?.code ?? '', cellRenderer: PointCell }, ...groups]
   }, [fit, model.can, offline, actions, t, locale, intl, ds.sizeColumns])
+  const { columns: guarded } = useTheirsInGrid<FitRow>(columns)
 
   if (model.fit.part.problem && !fit)
     return (
@@ -148,7 +150,7 @@ export function FitTab({ model, round, actions }: { model: SampleRecordModel; ro
           <EmptyState title={t('fit.empty')} description={fit.spec ? t('fit.emptyBody') : t('refusal.NO_SPEC')} />
         ) : (
           <div className="fw-smp-grid" role="region" aria-label={t('fit.title')}>
-            <FitGrid<FitRow> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={columns} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
+            <FitGrid<FitRow> cellsPress {...SHEET_GRID_OPTIONS} rowData={rows} columnDefs={guarded} getRowId={(params) => params.data.id} cellSelection domLayout="autoHeight" />
           </div>
         )}
         <p className="fw-smp-hint">{t('fit.hint')}</p>

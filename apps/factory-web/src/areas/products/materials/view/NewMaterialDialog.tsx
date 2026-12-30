@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { NoSupplier } from './NoSupplier'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Input, RadioCard, Select, Toggle } from '@nexus/ui/primitives'
 import { Modal } from '../../../../lib/i18n/ds-parts'
@@ -233,6 +234,7 @@ export function NewMaterialDialog({ model, can, actions }: { model: NewMaterialM
                 <Field label={t('material.supplierArticleCode')} error={fieldError('supplierArticleCode')}>
                   <Input value={draft.supplierArticleCode} maxLength={64} onChange={(event) => set({ supplierArticleCode: event.target.value })} />
                 </Field>
+                <NoSupplier typed={search} found={model.suppliers} onMake={actions?.onSupplierMake} onMade={(row) => set({ supplier: { id: row.id, code: row.code, name: row.tradeName ?? row.legalName } })} />
               </div>
             ) : (
               <p className="fw-lib-hint">{t('newMaterial.noParties')}</p>

@@ -6,7 +6,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_RECEIVE, INVENTORY_REVERSE } from '@nexus/factory-domain/inventory/permissions'
-import { expectedBaseOf, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
+import { isAreaUnit, lineDifference } from '@nexus/factory-domain/inventory/receipts/rules'
 import { supplierLanguageOf } from '@nexus/factory-domain/purchasing/orders'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -18,7 +18,7 @@ import { differenceTolerance, lineTolerancesOf, toleranceShown, underShown } fro
 import { gradesOf } from '../hides/facts'
 import { officeContextOf } from '../ledger/access'
 import { expectedOrdersOf } from '../receipts/filters'
-import { readEarlierLots, readItems, readOrderLines } from '../receipts/store'
+import { countsHides, expectedOf, readEarlierLots, readItems, readOrderLines } from '../receipts/store'
 import { mayTellSupplier } from './came'
 import { holdPlaceOf, materialPlaces, placeKey, STORING_KINDS } from './places'
 
@@ -51,13 +51,17 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
     const usual = await materialPlaces(client, order.siteId, lines.map((line) => ({ itemId: line.itemId, itemColourId: line.itemColourId, itemKind: items.get(line.itemId)!.kind })))
     const open = lines.flatMap((line) => {
       if (line.cancelledAt || line.closedShortAt) return []
-      const expected = expectedBaseOf({ quantity: line.quantity.toString(), baseQuantity: line.baseQuantity.toString(), confirmedQuantity: line.confirmedQuantity?.toString() ?? null })
+      const expected = expectedOf(line, received.get(line.id) ?? ZERO)
       const before = received.get(line.id) ?? ZERO
       const difference = lineDifference({ expected, receivedBefore: before, receiving: '0', ...differenceTolerance(tolerances.get(line.id), line.areaTolerancePct) })
       if (expected.isZero() || (difference.complete && before.gt(0))) return []
       const item = items.get(line.itemId)!
       const base = new Dec(line.baseQuantity.toString())
-      const inUnit = (value: InstanceType<typeof Dec>) => quantityText(base.gt(0) ? value.times(line.quantity.toString()).dividedBy(base) : value)
+      // Hides are measured, also when the order counts them: their area stands in the material's own unit (as at the door).
+      const measured = item.tracking === 'HIDE' && !isAreaUnit(line.uom)
+      const inUnit = (value: InstanceType<typeof Dec>) => quantityText(base.gt(0) && !measured ? value.times(line.quantity.toString()).dividedBy(base) : value)
+      // How many: the hides of the order itself where it counts them (what the supplier confirmed), else what is thought.
+      const number = line.uom === 'HIDE' ? new Dec((line.confirmedQuantity ?? line.quantity).toString()).ceil().toNumber() : line.estimatedHides
       const colour = line.itemColourId ? colours.get(line.itemColourId) : undefined
       const found = usual.get(placeKey(line))
       return [
@@ -67,11 +71,12 @@ export async function deliveryWindow(caller: CommandCaller, query: { readonly pu
           item: { id: item.id, code: item.code, name: item.name, kind: item.kind, tracking: item.tracking, baseUom: item.baseUom },
           colour: colour ? { id: colour.id, name: colour.name } : null,
           supplierCode: codes.get(line.id) ?? null,
-          uom: line.uom,
-          ordered: quantityText(line.quantity.toString()),
+          uom: measured ? item.baseUom : line.uom,
+          ordered: quantityText(measured ? base : line.quantity.toString()),
           open: inUnit(Dec.max(ZERO, expected.minus(before))),
           cameBefore: inUnit(before),
-          hides: item.tracking === 'HIDE' && line.estimatedHides !== null ? Math.max(0, line.estimatedHides - (earlier.get(line.id)?.hides ?? 0)) : null,
+          hides: item.tracking !== 'HIDE' || number === null ? null : Math.max(0, number - (earlier.get(line.id)?.hides ?? 0)),
+          countsHides: countsHides(line, before),
           overPct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
           waitsTest: line.requiresCrViTest || item.requiresCrViTest || item.isPpeComponent,

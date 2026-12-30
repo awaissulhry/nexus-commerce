@@ -2,7 +2,7 @@ import { namedFor, everyNameOf } from '../../../platform/portal/product-name'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Words } from '@nexus/factory-domain/portal/tasks/kinds'
 import {
@@ -586,7 +586,7 @@ export async function listDocuments(app: FastifyInstance, request: FastifyReques
   const keeps = entryKeeps(asks, businessDate(now, zone), zone)
   const library = await readLibrary(app, request, now)
   const groups = groupsFor(library.access)
-  if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', message: 'Not one of the groups your role sees.' }])
+  if (query.group !== 'ALL' && !groups.includes(query.group)) throw new ValidationError('That kind of documents is not part of your access.', [{ path: 'querystring/group', ...inWords('Not one of the groups your role sees.', 'Il vostro accesso non comprende questi documenti: chiedete al vostro amministratore.') }], 'Il vostro accesso non comprende questo tipo di documenti.')
   const byId = new Map(library.entries.map((entry) => [entry.id, entry]))
   const searched = markedEntries(library).filter(
     (entry) =>
@@ -658,5 +658,5 @@ export async function oneDocument(app: FastifyInstance, request: FastifyRequest,
     const withdrawn = await withdrawnCopy(request, library, fileId)
     if (withdrawn) return { document: null, withdrawn, versions: [], live: LIVE }
   }
-  throw new NotFoundError('Document not found.')
+  throw new NotFoundError('Document not found.', 'Il documento non si trova.')
 }
