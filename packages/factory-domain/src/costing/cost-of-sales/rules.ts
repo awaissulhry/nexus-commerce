@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { minorPlaces } from '../../core/money'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 
@@ -84,12 +85,12 @@ export const COGS_WAITS = ['NOT_LEFT', 'NOT_VALUED', 'NO_STANDARD', 'NO_ITEM', '
 export type CogsWait = (typeof COGS_WAITS)[number]
 
 export const COGS_WAIT_WORDS: Readonly<Record<CogsWait, string>> = Object.freeze({
-  NOT_LEFT: 'The shipment has not left (SHIPPED or DELIVERED): its cost of goods sold posts when it leaves.',
-  NOT_VALUED: 'Garments it took out of finished goods have no value yet: their cost posts once the stock ledger values them.',
-  NO_STANDARD: "The finished garment has no FROZEN standard on the day it left: its cost posts once finance freezes one (Costing › Standards).",
-  NO_ITEM: 'The size it ships has no finished item (it never went into stock and has no standard): its cost posts once one exists with a FROZEN standard.',
-  CURRENCY: "A value is in another currency than the company's: its cost posts once it is converted (no exchange rate kept).",
-  TAKEN: 'Its cost of goods sold is posted already.',
+  NOT_LEFT: saidAlways('The shipment has not left (SHIPPED or DELIVERED): its cost of goods sold posts when it leaves.', 'La spedizione non è partita: il costo del venduto si scrive quando parte.'),
+  NOT_VALUED: saidAlways('Garments it took out of finished goods have no value yet: their cost posts once the stock ledger values them.', 'Dei capi usciti non si sa ancora il valore: il loro costo si scrive quando il magazzino ha il valore.'),
+  NO_STANDARD: saidAlways("The finished garment has no FROZEN standard on the day it left: its cost posts once finance freezes one (Costing › Standards).", 'Il capo finito non ha un costo standard congelato per il giorno in cui è partito: il suo costo si scrive quando ne congeli uno (Costi › Standard).'),
+  NO_ITEM: saidAlways('The size it ships has no finished item (it never went into stock and has no standard): its cost posts once one exists with a FROZEN standard.', 'La taglia spedita non ha un articolo finito: il suo costo si scrive quando ce n’è uno con un costo standard congelato.'),
+  CURRENCY: saidAlways("A value is in another currency than the company's: its cost posts once it is converted (no exchange rate kept).", 'Un valore è in una valuta diversa da quella della società: il suo costo si scrive quando è convertito.'),
+  TAKEN: saidAlways('Its cost of goods sold is posted already.', 'Il suo costo del venduto è già scritto.'),
 })
 
 /** The cost per garment of an entry (amount ÷ quantity), in major units, six places; null for 0 garments. */

@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, isDomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, isDomainError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor } from '@nexus/factory-domain/core/permissions'
 import { formatDate } from '@nexus/factory-domain/documents/format'
 import { PAYABLES_VIEW } from '@nexus/factory-domain/payables/permissions'
@@ -203,7 +203,7 @@ export async function getRemittanceSettings(caller: CommandCaller, query: { read
 /** PUT /payables/remittance/settings (payables.remittance.switch; turning it ON also asks a fresh code). */
 export async function putRemittanceSettings(caller: CommandCaller, body: { readonly companyId: string | null; readonly remittanceMailOn: boolean; readonly version?: number | undefined }, stepUp: () => void, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!mayAt(context, PAYABLES_REMITTANCE_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The switch of every company is changed only by a role over every company.' : undefined)
+  if (!mayAt(context, PAYABLES_REMITTANCE_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The switch of every company is changed only by a role over every company.' : undefined, body.companyId === null ? 'Questo vale per tutte le società: lo cambia solo chi ha il permesso su tutte.' : undefined)
   const before = await caller.withClient((db) => remittanceOf(db, body.companyId))
   if (body.remittanceMailOn && !before.on) stepUp()
   await command(caller, { name: 'payables.remittanceSwitch', idempotencyKey, input: body }, async (tools) => {
@@ -211,7 +211,7 @@ export async function putRemittanceSettings(caller: CommandCaller, body: { reado
     if (body.companyId !== null && !(await tools.tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     await tools.tx.$queryRaw`SELECT id FROM "PayablesSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const existing = await tools.tx.payablesSettings.findUnique({ where: { id }, select: { id: true, version: true, remittanceMailOn: true } })
-    if (existing && body.version !== undefined && body.version !== existing.version) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
+    if (existing && body.version !== undefined && body.version !== existing.version) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, `La versione di adesso è ${existing.version}.`) }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, it: `Qualcuno ha cambiato queste impostazioni proprio ora (versione ${existing.version}): apri di nuovo la pagina e riprova.` })
     if (existing && existing.remittanceMailOn === body.remittanceMailOn) {
       tools.audit({ action: 'payables.remittanceSwitch', recordType: 'PayablesSettings', recordId: id, companyId: body.companyId, after: { remittanceMailOn: body.remittanceMailOn, unchanged: true } })
       return { id }

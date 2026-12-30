@@ -43,7 +43,7 @@ export interface TakenBack {
 }
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
-const refusal = (code: string, message: string) => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refusal = (code: string, message: string, it?: string) => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
 
 export async function takeBackPayment(caller: CommandCaller, paymentId: string, body: TakeBackBody, idempotencyKey?: string): Promise<{ payment: PaymentDetail; takenBack: TakenBack }> {
   const payment = await officePayment(caller, paymentId, PAYMENTS_VOID)
@@ -52,7 +52,7 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
   // The same press again after a lost answer: the first answer once more, never "taken back already".
   const byBank = await answeredBefore(caller, 'payments.bank.reverse', idempotencyKey)
   const again = byBank || (await answeredBefore(caller, 'payments.takeBack', idempotencyKey))
-  if (payment.status !== 'RECEIVED' && !again) throw new InvalidStateError('This payment is taken back already.')
+  if (payment.status !== 'RECEIVED' && !again) throw new InvalidStateError('This payment is taken back already.', 'Questo pagamento è già annullato.')
   const reason = body.reason.trim()
   // What it pays, as it stands: said in the answer, and the way back the bank's own line takes.
   const before = await caller.withClient(async (db) => {
@@ -93,7 +93,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   const { reason } = input
   await lockMoney(tx, tools.context, 'payment', paymentId)
   const current = (await readPayment(tx, paymentId))!
-  if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is taken back already.')
+  if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is taken back already.', 'Questo pagamento è già annullato.')
   const allocations = await tx.paymentAllocation.findMany({ where: { paymentId }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
   const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
   const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id))
@@ -102,8 +102,8 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   // (Also those its money lay on once: one that is empty now is asked for again. And those an order asks beside the one this money had asked by itself.)
   const asked = await lockTakenBack(tools, paymentId, allocations.flatMap((row) => (row.depositRequestId ? [row.depositRequestId] : [])))
   await lockAll(tx, tools.context, 'invoice', invoiceIds)
-  if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.')
-  if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
+  if (await tx.bankMatch.findFirst({ where: { paymentId, acceptedAt: { not: null }, reversedAt: null }, select: { id: true } })) throw refusal('BANK_LINE', 'A line of the bank names this payment: take that line back first, in Bank.', 'Un movimento della banca è collegato a questo pagamento: prima staccalo, in Banca.')
+  if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.', 'Una parte di questi soldi è già restituita, o lo sarà: prima annulla quello.')
   for (const request of await tx.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })) {
     const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
     if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }], { en: verdict.why!.en, it: verdict.why!.it })

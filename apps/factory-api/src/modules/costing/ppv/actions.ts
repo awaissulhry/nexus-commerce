@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { PpvPostBody, PpvRowView, PpvSkipView } from '@nexus/factory-domain/costing/ppv/contracts'
@@ -22,7 +22,7 @@ import { companyDay } from '../../../core/zones'
  * event, take back a document's live variances when it is reversed or voided. Every refusal in words.
  */
 
-const refused = (code: PpvRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: PpvRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
 
 const planOf = (db: Reader, body: PpvPostBody, ids?: () => string) => (body.receiptId ? planReceipt(db, body.receiptId, ids) : planInvoice(db, body.supplierInvoiceId!, ids))
 
@@ -31,16 +31,16 @@ async function blockOf(db: Reader, plan: PpvPlan, now: Date): Promise<DomainErro
   const settings = await actualSettingsOf(db, plan.companyId)
   if (!settings.postingsOn) return refused('WAITS_FOR_ACCOUNTANT', ACCOUNTANT_WAITS)
   if (settings.ppvAt !== plan.at) {
-    return refused('OTHER_PLACE', `The company takes its purchase price variance at the ${settings.ppvAt === 'RECEIPT' ? 'goods receipt' : "supplier's invoice"}, not at the ${plan.at === 'RECEIPT' ? 'receipt' : 'invoice'}: nothing to take here.`)
+    return refused('OTHER_PLACE', said(`The company takes its purchase price variance at the ${settings.ppvAt === 'RECEIPT' ? 'goods receipt' : "supplier's invoice"}, not at the ${plan.at === 'RECEIPT' ? 'receipt' : 'invoice'}: nothing to take here.`, settings.ppvAt === 'RECEIPT' ? 'La società conta lo scostamento del prezzo all’arrivo della merce, non con la fattura: qui non c’è niente da contare.' : 'La società conta lo scostamento del prezzo con la fattura del fornitore, non all’arrivo della merce: qui non c’è niente da contare.'))
   }
   if (!plan.ready) {
     return refused(
       'NOT_READY',
       plan.at === 'RECEIPT'
-        ? `Receipt ${plan.number} is ${plan.status}: a variance is taken at a POSTED receipt.`
+        ? said(`Receipt ${plan.number} is ${plan.status}: a variance is taken at a POSTED receipt.`, `L’arrivo ${plan.number} non è registrato: lo scostamento si conta su un arrivo registrato.`)
         : plan.status === 'CREDIT_NOTE'
-          ? `${plan.number} is a credit note: it is not a purchase price, so it takes no variance.`
-          : `Invoice ${plan.number} is ${plan.status}: a variance is taken once it is approved.`,
+          ? said(`${plan.number} is a credit note: it is not a purchase price, so it takes no variance.`, `${plan.number} è una nota di credito: non è un prezzo d’acquisto, e non ha uno scostamento.`)
+          : said(`Invoice ${plan.number} is ${plan.status}: a variance is taken once it is approved.`, `La fattura ${plan.number} non ha ancora il sì: lo scostamento si conta dopo il sì.`),
     )
   }
   const locked = await hardLockWords(db, plan.companyId, now)
@@ -126,9 +126,9 @@ export async function reverseVariance(caller: CommandCaller, varianceId: string,
   const { result, replayed } = await command(caller, { name: 'costing.reversePurchasePriceVariance', idempotencyKey, input: { varianceId, reason } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.purchasePriceVariance.findUniqueOrThrow({ where: { id: varianceId }, select: { ...VARIANCE_COLUMNS } })
-    if (row.reversalOfId) throw refused('IS_REVERSAL', 'This row takes back another variance: it is not reversed in turn (post the document again).')
+    if (row.reversalOfId) throw refused('IS_REVERSAL', 'This row takes back another variance: it is not reversed in turn (post the document again).', 'Questa riga storna già un altro scostamento: non si storna. Registra di nuovo il documento.')
     const taken = await tx.purchasePriceVariance.findFirst({ where: { reversalOfId: varianceId }, select: { postedAt: true, reason: true } })
-    if (taken) throw refused('REVERSED_ALREADY', `This variance was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: a variance is reversed once.`)
+    if (taken) throw refused('REVERSED_ALREADY', `This variance was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: a variance is reversed once.`, `Questo scostamento è già stornato il ${await companyDay(tx, row.companyId, taken.postedAt)}: si storna una volta sola.`)
     const locked = await hardLockWords(tx, row.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     const { reversalIds } = await reverseInCommand(tools, [varianceId], reason)

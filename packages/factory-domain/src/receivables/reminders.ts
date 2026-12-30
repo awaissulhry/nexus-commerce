@@ -1,3 +1,4 @@
+import { saidAlways } from '../core/errors'
 import type { CheckResult } from '../core/overrides'
 import type { MinorUnits } from '../core/money'
 import { Dec } from '../tax/decimal'
@@ -115,11 +116,11 @@ export interface PlannedReminder {
 }
 
 export const WAIT_REASONS = {
-  OPEN_REMINDER: "A reminder of this level is already waiting for the customer: it goes out (or is skipped) first.",
-  UNDER_MINIMUM: "What is due is below the company's minimum amount for a reminder.",
-  DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice waits to be placed on this invoice (Payments › carry the deposit): until then the customer may owe less than it shows.',
-  MAIL_WAITS: 'The mail of the last reminder has not left yet: the next one comes after it.',
-  MAIL_LATE: 'The mail of the last reminder left later than the day it was sent: the customer keeps the same number of days before the next one.',
+  OPEN_REMINDER: saidAlways("A reminder of this level is already waiting for the customer: it goes out (or is skipped) first.", 'Per questo cliente aspetta già un sollecito di questo livello: prima parte quello, o lo salti.'),
+  UNDER_MINIMUM: saidAlways("What is due is below the company's minimum amount for a reminder.", 'Quello che manca è meno della somma minima per un sollecito.'),
+  DEPOSIT_TO_CARRY: saidAlways('A deposit paid without a deposit invoice waits to be placed on this invoice (Payments › carry the deposit): until then the customer may owe less than it shows.', 'Un acconto pagato senza fattura aspetta di andare su questa fattura: fino ad allora il cliente potrebbe dovere meno di così.'),
+  MAIL_WAITS: saidAlways('The mail of the last reminder has not left yet: the next one comes after it.', 'La mail dell’ultimo sollecito non è ancora partita: il prossimo viene dopo.'),
+  MAIL_LATE: saidAlways('The mail of the last reminder left later than the day it was sent: the customer keeps the same number of days before the next one.', 'La mail dell’ultimo sollecito è partita più tardi: il cliente ha gli stessi giorni prima del prossimo.'),
 } as const
 export type WaitReason = keyof typeof WAIT_REASONS
 
@@ -422,22 +423,22 @@ export function reminderByHand(ladder: readonly LadderStep[], invoices: readonly
 
 /** Shown on a reminder to approve (design "Held (W2b stop rules)"): what W2a can tell; the other stop rules are W2b. */
 export const HELD_REASONS = {
-  UNPLACED_PAYMENT: 'The customer has money on account that is not allocated to an invoice yet (a payment being processed?): allocate it first, it may pay these invoices.',
-  CREDIT_NOTE_DRAFT: 'A credit note is being prepared for one of its invoices.',
-  CHANGED: 'Paid or credited since it was prepared: cancel it, the ladder prepares it again.',
-  NO_CONTACT: 'Nobody of the customer who sees prices gets invoices by e-mail.',
-  SWITCHED_OFF: "Reminders are switched off for the company (the Owner's switch): it can be approved, not sent. One written by hand still goes.",
-  DEPOSIT_TO_CARRY: 'A deposit paid without a deposit invoice (an EU business, no TD02) is not placed on one of its invoices yet: carry it onto the invoice in Payments first, the customer may owe less than this asks.',
+  UNPLACED_PAYMENT: saidAlways('The customer has money on account that is not allocated to an invoice yet (a payment being processed?): allocate it first, it may pay these invoices.', 'Il cliente ha dei soldi qui che non hanno ancora un posto: prima mettili sulla loro fattura, forse pagano queste.'),
+  CREDIT_NOTE_DRAFT: saidAlways('A credit note is being prepared for one of its invoices.', 'Per una delle sue fatture nasce una nota di credito.'),
+  CHANGED: saidAlways('Paid or credited since it was prepared: cancel it, the ladder prepares it again.', 'Qualcosa è stato pagato o accreditato dopo che è nato: annullalo, ne arriva uno nuovo da solo.'),
+  NO_CONTACT: saidAlways('Nobody of the customer who sees prices gets invoices by e-mail.', 'Nessuna persona del cliente riceve le fatture per e-mail e può vedere i prezzi.'),
+  SWITCHED_OFF: saidAlways("Reminders are switched off for the company (the Owner's switch): it can be approved, not sent. One written by hand still goes.", 'I solleciti di questa società sono spenti: si può approvare, ma non parte. Uno scritto a mano parte lo stesso.'),
+  DEPOSIT_TO_CARRY: saidAlways('A deposit paid without a deposit invoice (an EU business, no TD02) is not placed on one of its invoices yet: carry it onto the invoice in Payments first, the customer may owe less than this asks.', 'Un acconto pagato senza fattura non è ancora su una delle sue fatture: prima mettilo lì, in Incassi. Il cliente potrebbe dovere meno di così.'),
   // B-W2b-402 (FIN-112; receivables/stops): a stop a person recorded on one of its invoices (it is not approved or sent while
   // the stop holds: the database refuses it too), and what the factory knows by itself.
-  STOP_PAYMENT_PROCESSING: 'Reminders of one of its invoices are stopped: the customer says a payment is on its way.',
-  STOP_DISPUTE: 'Reminders of one of its invoices are stopped: a dispute is open about it.',
-  STOP_PROMISE_TO_PAY: 'Reminders of one of its invoices are stopped: the customer promised to pay by a day that has not passed.',
-  STOP_CREDIT_PENDING: 'Reminders of one of its invoices are stopped: a credit note is coming for it.',
-  RIBA_IN_COLLECTION: 'One of its instalments is being collected by Ri.Ba.: the bank presents it on its due day.',
-  PAYMENT_PROCESSING: 'A payment of one of its invoices is being processed (a card or SEPA payment, or a bank line that surely pays it waits to be accepted).',
-  SENT_TODAY: 'A reminder about one of its invoices went to the customer today already, or its mail still waits to go: one a day is enough.',
-  SAID_PAID: 'The customer says that they paid, and nobody has answered yet: look for the money first.',
+  STOP_PAYMENT_PROCESSING: saidAlways('Reminders of one of its invoices are stopped: the customer says a payment is on its way.', 'Per una delle sue fatture i solleciti sono fermi: il cliente dice che il pagamento sta arrivando.'),
+  STOP_DISPUTE: saidAlways('Reminders of one of its invoices are stopped: a dispute is open about it.', 'Per una delle sue fatture i solleciti sono fermi: c’è una contestazione.'),
+  STOP_PROMISE_TO_PAY: saidAlways('Reminders of one of its invoices are stopped: the customer promised to pay by a day that has not passed.', 'Per una delle sue fatture i solleciti sono fermi: il cliente ha promesso di pagare entro un giorno che non è ancora passato.'),
+  STOP_CREDIT_PENDING: saidAlways('Reminders of one of its invoices are stopped: a credit note is coming for it.', 'Per una delle sue fatture i solleciti sono fermi: sta arrivando una nota di credito.'),
+  RIBA_IN_COLLECTION: saidAlways('One of its instalments is being collected by Ri.Ba.: the bank presents it on its due day.', 'Una delle sue rate è in una Ri.Ba.: la banca la presenta alla scadenza.'),
+  PAYMENT_PROCESSING: saidAlways('A payment of one of its invoices is being processed (a card or SEPA payment, or a bank line that surely pays it waits to be accepted).', 'Il pagamento di una delle sue fatture sta arrivando: con carta o SEPA, o in un movimento della banca che aspetta il tuo sì.'),
+  SENT_TODAY: saidAlways('A reminder about one of its invoices went to the customer today already, or its mail still waits to go: one a day is enough.', 'Per una delle sue fatture un sollecito è già partito oggi, o sta per partire: uno al giorno basta.'),
+  SAID_PAID: saidAlways('The customer says that they paid, and nobody has answered yet: look for the money first.', 'Il cliente dice che ha pagato, e nessuno ha ancora risposto: prima cerca i soldi.'),
 } as const
 export type HeldReason = keyof typeof HELD_REASONS
 
@@ -450,21 +451,21 @@ export const HOLDS_WITH_REASON: readonly HeldReason[] = Object.freeze(['UNPLACED
 export const holdChecks = (held: readonly HeldReason[]): CheckResult[] => held.map((reason) => ({ code: `HOLD_${reason}`, words: HELD_REASONS[reason], overridable: HOLDS_WITH_REASON.includes(reason) }))
 
 export const REMINDER_REFUSALS = {
-  NOT_PREPARED: 'Only a reminder that waits for approval can be changed, approved or skipped.',
-  NOT_APPROVED: 'A person approves a reminder before it is sent.',
-  FINAL: 'This reminder is sent, skipped or cancelled: it never changes.',
+  NOT_PREPARED: saidAlways('Only a reminder that waits for approval can be changed, approved or skipped.', 'Si cambia, si approva o si salta solo un sollecito che aspetta il tuo sì.'),
+  NOT_APPROVED: saidAlways('A person approves a reminder before it is sent.', 'Prima una persona approva il sollecito, poi parte.'),
+  FINAL: saidAlways('This reminder is sent, skipped or cancelled: it never changes.', 'Questo sollecito è già partito, saltato o annullato: non cambia più.'),
   SWITCHED_OFF:
-    "Reminders are switched off for this company: nothing is sent to a customer until the Owner switches them on (after the go-live, once the accountant decided the late-payment rule). The reminder can be approved and waits; one written by hand still goes.",
-  NO_CONTACT: 'Add an active contact of the customer who receives invoices (role Invoices) with an e-mail address: the reminder goes to them.',
-  CHANGED: 'Something was paid or credited since this reminder was prepared: what it asks is no longer what is due. Cancel it; the ladder prepares it again.',
-  NO_TEXT: 'An e-mail or a letter is approved with its subject and text.',
-  CALL_NOTE: 'Say what was agreed on the call.',
-  OPEN_AT_LEVEL: 'A reminder of this level is already waiting for this customer: approve, skip or cancel it first.',
-  NOTHING_OPEN: 'Nothing is open on these invoices.',
-  NOTHING_LATE: 'Nothing is late on these invoices yet: a reminder asks only for what is past its day.',
-  SENT_TODAY: 'A reminder about this went to the customer today already, or its mail still waits to go: one a day is enough.',
-  NO_LADDER: "The company has no reminder ladder: set its steps in the receivables settings first.",
-  NOT_A_CALL: 'Only a call is recorded with what was said.',
+    saidAlways("Reminders are switched off for this company: nothing is sent to a customer until the Owner switches them on (after the go-live, once the accountant decided the late-payment rule). The reminder can be approved and waits; one written by hand still goes.", 'I solleciti di questa società sono spenti: ai clienti non parte niente finché il titolare non li accende. Puoi approvarlo, e aspetta. Uno scritto a mano parte lo stesso.'),
+  NO_CONTACT: saidAlways('Add an active contact of the customer who receives invoices (role Invoices) with an e-mail address: the reminder goes to them.', 'Il cliente non ha una persona attiva che riceve le fatture, con un indirizzo e-mail: aggiungila. Il sollecito va a lei.'),
+  CHANGED: saidAlways('Something was paid or credited since this reminder was prepared: what it asks is no longer what is due. Cancel it; the ladder prepares it again.', 'Qualcosa è stato pagato o accreditato dopo che è nato questo sollecito: annullalo, ne arriva uno nuovo da solo.'),
+  NO_TEXT: saidAlways('An e-mail or a letter is approved with its subject and text.', 'Una e-mail o una lettera si approva con il suo oggetto e il suo testo.'),
+  CALL_NOTE: saidAlways('Say what was agreed on the call.', 'Scrivi che cosa avete deciso al telefono.'),
+  OPEN_AT_LEVEL: saidAlways('A reminder of this level is already waiting for this customer: approve, skip or cancel it first.', 'Per questo cliente aspetta già un sollecito di questo livello: prima approvalo, saltalo o annullalo.'),
+  NOTHING_OPEN: saidAlways('Nothing is open on these invoices.', 'Su queste fatture non c’è niente di aperto.'),
+  NOTHING_LATE: saidAlways('Nothing is late on these invoices yet: a reminder asks only for what is past its day.', 'Su queste fatture non c’è ancora niente in ritardo: un sollecito chiede solo quello che è scaduto.'),
+  SENT_TODAY: saidAlways('A reminder about this went to the customer today already, or its mail still waits to go: one a day is enough.', 'Per questo un sollecito è già partito oggi, o sta per partire: uno al giorno basta.'),
+  NO_LADDER: saidAlways("The company has no reminder ladder: set its steps in the receivables settings first.", 'La società non ha ancora i passi dei solleciti: prima scrivili nelle impostazioni.'),
+  NOT_A_CALL: saidAlways('Only a call is recorded with what was said.', 'Solo di una telefonata si scrive che cosa avete detto.'),
 } as const
 export type ReminderRefusal = keyof typeof REMINDER_REFUSALS
 

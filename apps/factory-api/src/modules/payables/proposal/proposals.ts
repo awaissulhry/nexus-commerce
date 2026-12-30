@@ -324,7 +324,7 @@ interface CandidateQuery {
 
 async function weekAndCurrency(db: Reader, query: CandidateQuery): Promise<{ weekStart: string; weekEnd: string; currency: string }> {
   const week = weekOf(query.weekStart ?? (await companyDay(db, query.companyId, now())))
-  if (query.weekStart && !isMonday(query.weekStart)) throw new ValidationError('A proposal is for a week, named by its Monday.', [{ path: 'weekStart', message: `${query.weekStart} is not a Monday (that week starts on ${week.weekStart}).` }])
+  if (query.weekStart && !isMonday(query.weekStart)) throw new ValidationError('A proposal is for a week, named by its Monday.', [{ path: 'weekStart', ...inWords(`${query.weekStart} is not a Monday (that week starts on ${week.weekStart}).`, `${query.weekStart} non è un lunedì (quella settimana comincia il ${week.weekStart}).`) }], 'Una lista di pagamenti è per una settimana: scegli il suo lunedì.')
   const company = await db.company.findUnique({ where: { id: query.companyId }, select: { currency: true } })
   if (!company) throw new NotFoundError('Company not found.')
   return { ...week, currency: query.currency ?? company.currency }
@@ -406,15 +406,15 @@ async function writeLines(tools: CommandTools, proposal: Pick<ProposalRow, 'id' 
   const seen = new Set<string>()
   inputs.forEach((input, index) => {
     const invoice = invoices.get(input.invoiceId)
-    if (!invoice || !mayAt(context, PAYABLES_VIEW, invoice.companyId, invoice.partyId)) return problems.push({ path: `body/lines/${index}/invoiceId`, message: 'Not a supplier invoice you can see.' })
-    if (seen.has(invoice.id)) return problems.push({ path: `body/lines/${index}/invoiceId`, message: `Invoice ${invoice.number} is named twice.` })
+    if (!invoice || !mayAt(context, PAYABLES_VIEW, invoice.companyId, invoice.partyId)) return problems.push({ path: `body/lines/${index}/invoiceId`, ...inWords('Not a supplier invoice you can see.', 'Questa fattura non c’è, o non la puoi vedere.') })
+    if (seen.has(invoice.id)) return problems.push({ path: `body/lines/${index}/invoiceId`, ...inWords(`Invoice ${invoice.number} is named twice.`, `La fattura ${invoice.number} c’è due volte.`) })
     seen.add(invoice.id)
     for (const code of lineProblems({ companyId: invoice.companyId, kind: invoice.kind, status: invoice.status, currency: invoice.currency, inOtherProposal: elsewhere.has(invoice.id), taxOfficeOther: other.has(invoice.id) }, proposal, { forApproval: false })) problems.push({ path: `body/lines/${index}/${code}`, message: `${invoice.number}: ${PROPOSAL_WORDS[code].en}` })
     if (creditsOffOf(credits.get(invoice.id)) >= payableOf(invoice)) problems.push({ path: `body/lines/${index}/invoiceId/CREDITS_COVER`, message: `${invoice.number}: ${PROPOSAL_WORDS.CREDITS_COVER.en}` })
     else if (!lineAmounts(invoice, input.discountAmount ?? 0, creditsOffOf(credits.get(invoice.id)))) problems.push({ path: `body/lines/${index}/discountAmount`, message: `${invoice.number}: ${PROPOSAL_WORDS.TOO_MUCH.en}` })
     return undefined
   })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The proposal is not valid as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The proposal is not valid as it stands.', problems, problems.length === 1 ? undefined : 'Così la lista non va bene: correggi i punti segnati.')
   const accounts = await accountsOf(tx, [...invoices.values()].map((row) => row.partyId), proposal.currency)
   let held = 0
   for (const input of inputs) {
@@ -520,7 +520,7 @@ export async function approveProposal(caller: CommandCaller, proposalId: string,
     const alone = (proposal.createdById === context.actorId || two) && (await aloneNow(tools.tx))
     const problems = approvalProblems({ status: proposal.status as ProposalStatus, createdById: proposal.createdById, lines: facts }, context.actorId).filter((code) => !(alone && code === 'OWN_PROPOSAL'))
     if (problems.length > 0) throw refuse(problems)
-    if (lines.some((line) => line.invoice && !mayAt(context, PAYABLES_VIEW, line.invoice.companyId, line.invoice.partyId))) throw new ForbiddenError('You do not see every invoice of this proposal: someone who sees them all approves it.')
+    if (lines.some((line) => line.invoice && !mayAt(context, PAYABLES_VIEW, line.invoice.companyId, line.invoice.partyId))) throw new ForbiddenError('You do not see every invoice of this proposal: someone who sees them all approves it.', 'Non puoi vedere tutte le fatture di questa lista: dice di sì chi le vede tutte.')
     const counts = { lines: lines.length, held: 0 }
     const note = input.note?.trim() || null
     if (two && !alone) {
@@ -598,19 +598,19 @@ async function holdListed(tx: CommandTx, proposalId: string): Promise<void> {
 export async function recordProposalPaid(caller: CommandCaller, proposalId: string, input: PaidInput, idempotencyKey?: string): Promise<{ proposal: ProposalView; remittances: RemittanceOutcome[] }> {
   const { context, proposal: seen } = await officeProposal(caller, proposalId, PAYABLES_PROPOSALS_MANAGE)
   if (seen.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
-  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', message: 'The transfers are recorded once they left the bank.' }], PROPOSAL_WORDS.NOT_PAID_YET.it)
+  if (input.paidOn > (await caller.withClient((client) => companyDay(client, seen.companyId, now())))) throw new ValidationError(PROPOSAL_WORDS.NOT_PAID_YET.en, [{ path: 'body/paidOn', ...inWords('The transfers are recorded once they left the bank.', 'Scrivi che è pagata quando i bonifici sono partiti.') }], PROPOSAL_WORDS.NOT_PAID_YET.it)
   const { result } = await command(caller, { name: 'payables.proposals.paid', idempotencyKey, input: { proposalId, ...input }, record: { type: 'PaymentProposal', id: proposalId, expectedVersion: input.version, holdFirst: (tx) => holdListed(tx, proposalId) } }, async (tools) => {
     const proposal = (await readProposal(tools.tx, proposalId))!
     if (proposal.status !== 'APPROVED') throw refuse(['NOT_APPROVED'])
     const lines = await tools.tx.paymentProposalLine.findMany({ where: { proposalId }, select: LINE_COLUMNS })
     const invoices = await tools.tx.supplierInvoice.findMany({ where: { id: { in: lines.map((line) => line.supplierInvoiceId) } }, select: INVOICE_COLUMNS, orderBy: { id: 'asc' } })
     const missing = invoices.filter((invoice) => !mayAt(context, PAYABLES_PAY, invoice.companyId, invoice.partyId))
-    if (missing.length > 0) throw new ForbiddenError(`Recording the payment of ${missing.map((invoice) => invoice.number).join(', ')} needs the right to record supplier payments over its supplier.`)
+    if (missing.length > 0) throw new ForbiddenError(`Recording the payment of ${missing.map((invoice) => invoice.number).join(', ')} needs the right to record supplier payments over its supplier.`, `Per scrivere il pagamento di ${missing.map((invoice) => invoice.number).join(', ')} serve il permesso di pagare quel fornitore.`)
     // The list had its yes before the tax office's own copy came: nobody says it is paid with that one in it.
     const other = await contradicted(tools.tx, [proposal.companyId])
     if (invoices.some((invoice) => other.has(invoice.id))) throw refuse(['TAX_OFFICE_OTHER'])
     const early = invoices.filter((invoice) => input.paidOn < dayOf(invoice.issueDate)!)
-    if (early.length > 0) throw new ValidationError('The payment is dated before an invoice.', early.map((invoice) => ({ path: 'body/paidOn', message: `Invoice ${invoice.number} was issued on ${dayOf(invoice.issueDate)}.` })))
+    if (early.length > 0) throw new ValidationError('The payment is dated before an invoice.', early.map((invoice) => ({ path: 'body/paidOn', ...inWords(`Invoice ${invoice.number} was issued on ${dayOf(invoice.issueDate)}.`, `La fattura ${invoice.number} è del ${dayOf(invoice.issueDate)}.`) })), 'Il pagamento ha un giorno prima di una fattura.')
     await honourPeriodLocks(
       tools,
       invoices.map((invoice) => ({ companyId: invoice.companyId, day: input.paidOn, refused: `the payment of supplier invoice ${invoice.number} on ${dayWords(input.paidOn)} is not recorded`, path: 'body/paidOn', record: { type: 'SupplierInvoice', id: invoice.id } })),
@@ -619,7 +619,7 @@ export async function recordProposalPaid(caller: CommandCaller, proposalId: stri
     const reference = input.paymentRef.trim()
     const settled: string[] = []
     for (const invoice of invoices) {
-      if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'INVOICE_NOT_APPROVED', message: `Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: ${PROPOSAL_WORDS.INVOICE_NOT_APPROVED.en}` }])
+      if (invoice.status !== 'APPROVED') throw new RefusedError([{ code: 'INVOICE_NOT_APPROVED', ...inWords(`Invoice ${invoice.number} is ${invoice.status.toLowerCase()}: ${PROPOSAL_WORDS.INVOICE_NOT_APPROVED.en}`, `Fattura ${invoice.number}: ${PROPOSAL_WORDS.INVOICE_NOT_APPROVED.it}`) }])
       await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { status: 'PAID', paidOn: dayDate(input.paidOn), paymentRef: reference, version: { increment: 1 } }, select: { id: true } })
       tools.audit({ action: 'payables.pay', recordType: 'SupplierInvoice', recordId: invoice.id, companyId: invoice.companyId, before: { status: 'APPROVED' }, after: { status: 'PAID', paidOn: input.paidOn, paymentRef: reference, proposalId } })
       tools.emit({ type: 'supplier_invoice.paid', subject: invoice.id, companyId: invoice.companyId, payload: { supplierInvoiceId: invoice.id, partyId: invoice.partyId, status: 'PAID', matchStatus: invoice.matchStatus as 'MATCHED', paidOn: input.paidOn } })

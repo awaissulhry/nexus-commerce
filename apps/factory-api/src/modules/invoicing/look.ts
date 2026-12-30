@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
@@ -139,9 +139,9 @@ export async function invoicePaperPdf(caller: CommandCaller, invoiceId: string, 
   const look = await readableLook(caller, query.lookId)
   if (look.companyId !== invoice.companyId || (look.partyId !== null && look.partyId !== invoice.buyerPartyId)) throw new NotFoundError('Look not found.')
   const paper = await paperOfInvoice(caller, invoice, query.language)
-  if (!paper) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.')
+  if (!paper) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.', 'Sulla fattura non c’è ancora il cliente: la carta aspetta i suoi numeri fiscali.')
   const company = await companyWearing(caller, look)
-  if (legalProblems(company).length > 0) throw new InvalidStateError('The company is not complete: a paper cannot be printed without its address and its tax number.')
+  if (legalProblems(company).length > 0) throw new InvalidStateError('The company is not complete: a paper cannot be printed without its address and its tax number.', 'Mancano dei dati della società: senza il suo indirizzo e il suo numero fiscale la carta non si stampa.')
   const composed = composeDocument({ ...paper.document, company, sample: true })
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }
@@ -150,10 +150,10 @@ export async function invoicePaperPdf(caller: CommandCaller, invoiceId: string, 
 export async function putPaperWords(caller: CommandCaller, invoiceId: string, body: { readonly version?: number | undefined; readonly words: Readonly<Record<string, Readonly<Record<string, string>>>> }, idempotencyKey?: string): Promise<{ version: number }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const columns = Object.keys(body.words)
-  if (columns.length > 14 || columns.some((column) => !isOwnColumn(column))) throw new ValidationError('These are no columns of a look.', [{ path: 'body/words', message: 'Words go into the columns a look calls its own.' }])
+  if (columns.length > 14 || columns.some((column) => !isOwnColumn(column))) throw new ValidationError('These are no columns of a look.', [{ path: 'body/words', ...inWords('Words go into the columns a look calls its own.', 'Puoi scrivere solo nelle colonne che l’aspetto lascia a te.') }])
   // A person who writes a draft never writes another account on it: the paper pays to the company's own.
   const [strange] = await strangeAccountsIn(caller, invoice.companyId, wordsOfColumns(body.words))
-  if (strange) throw new ValidationError('These words name another bank account.', [{ path: 'body/words/account', message: `These words name another bank account (${strange}). A paper names only the company's own.` }])
+  if (strange) throw new ValidationError('These words name another bank account.', [{ path: 'body/words/account', ...inWords(`These words name another bank account (${strange}). A paper names only the company's own.`, `In queste parole c’è un altro conto bancario (${strange}). Su una carta va solo il conto della società.`) }])
   return onDraft(caller, invoice, { name: 'invoices.setPaperWords', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     const keys = new Set(lineKeysOf(await readLines(tools.tx, current.id)))
     // Words of a line the invoice no longer has go with it.
@@ -168,8 +168,8 @@ export async function putPaperWords(caller: CommandCaller, invoiceId: string, bo
 /** POST …/look: a draft of a look for this one invoice. */
 export async function draftInvoiceLook(caller: CommandCaller, invoiceId: string, idempotencyKey?: string): Promise<{ lookId: string }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
-  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}: its paper never changes any more.`)
-  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.')
+  if (invoice.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${invoice.status}: its paper never changes any more.`, 'La fattura è già fatta: la sua carta non cambia più.')
+  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.', 'Un’autofattura non va a un cliente: non ha un aspetto.')
   const lookId = await caller.withClient((db) => lookAtIssue(db, invoice))
   return draftForInvoice(caller, { companyId: invoice.companyId, partyId: invoice.buyerPartyId, lookId }, idempotencyKey)
 }
@@ -179,7 +179,7 @@ export async function useInvoiceLook(caller: CommandCaller, invoiceId: string, b
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   const look = await changeableLook(caller, body.lookId)
   if (look.companyId !== invoice.companyId || (look.partyId !== null && look.partyId !== invoice.buyerPartyId)) throw new NotFoundError('Look not found.')
-  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.')
+  if (isSelfInvoiceDocType(invoice.docType)) throw new InvalidStateError('A self-invoice is no paper to a customer: it has no look.', 'Un’autofattura non va a un cliente: non ha un aspetto.')
   if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
   await refuseLook(caller, look)
   await refuseForOnePaper(caller, look, invoice.buyerPartyId)

@@ -1,5 +1,5 @@
 import { plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY, UNIT_PRICE } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { WorkCentreKind } from '../../product/routing/operations'
@@ -153,13 +153,13 @@ export type CpmRefusal = (typeof CPM_REFUSALS)[number]
 
 /** The words of each refusal (a screen shows them from the code). */
 export const CPM_REFUSAL_WORDS: Readonly<Record<Exclude<CpmRefusal, 'DATABASE'>, string>> = Object.freeze({
-  APPLIED: 'This calculation was applied as a labour rate: it changes no more and is kept. Make a new calculation instead.',
-  ANOTHER_APPLIED: 'Another calculation of this department and period was applied already: one labour rate per department and period.',
-  PAST_DAY: 'A labour rate from a past day would price work already costed at another rate: choose today or a later day.',
-  CURRENCY: "A calculation is in its company's currency: a labour rate in another one is listed as missing on every cost sheet.",
-  ONE_SEAT: "One planned seat: its cost per minute would be one person's pay (no figure about a single person). Calculate the whole department, or plan its seats on Planning settings.",
-  NOT_OF_KIND: 'The work centre is not an active one of this company and department.',
-  TOO_BIG: 'The cost per minute is too big to keep (at most 12 digits before the dot): check the labour cost and the minutes.',
+  APPLIED: saidAlways('This calculation was applied as a labour rate: it changes no more and is kept. Make a new calculation instead.', 'Questo calcolo è già diventato una tariffa di manodopera: non cambia più. Fanne uno nuovo.'),
+  ANOTHER_APPLIED: saidAlways('Another calculation of this department and period was applied already: one labour rate per department and period.', 'Per questo reparto e questo periodo c’è già un altro calcolo in uso: ne vale uno solo.'),
+  PAST_DAY: saidAlways('A labour rate from a past day would price work already costed at another rate: choose today or a later day.', 'Una tariffa da un giorno passato cambierebbe un lavoro già calcolato: scegli oggi, o un giorno dopo.'),
+  CURRENCY: saidAlways("A calculation is in its company's currency: a labour rate in another one is listed as missing on every cost sheet.", 'Un calcolo è nella valuta della sua società: una tariffa in un’altra valuta mancherebbe in ogni scheda costo.'),
+  ONE_SEAT: saidAlways("One planned seat: its cost per minute would be one person's pay (no figure about a single person). Calculate the whole department, or plan its seats on Planning settings.", 'È un posto solo: il suo costo al minuto sarebbe la paga di una persona, e di una persona sola non si mostra. Calcola tutto il reparto, o scrivi i suoi posti nelle impostazioni della pianificazione.'),
+  NOT_OF_KIND: saidAlways('The work centre is not an active one of this company and department.', 'Questo centro di lavoro non è attivo in questa società e in questo reparto.'),
+  TOO_BIG: saidAlways('The cost per minute is too big to keep (at most 12 digits before the dot): check the labour cost and the minutes.', 'Il costo al minuto è troppo grande: controlla il costo della manodopera e i minuti.'),
 })
 
 /** The calculation in words, without a figure (a caller without the cost grain reads them too); `validFrom`: its rate's first day. */

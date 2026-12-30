@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, EVERY_PARTY_WORDS, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
@@ -48,7 +48,7 @@ const changesOf = (changes: MassPreviewBody['changes']): MassChange[] => changes
 
 /** A new price of a material moves the cost of every customer's products that take it: asked and applied by who reaches every one of them. */
 function assertMayMass(actor: Actor): void {
-  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.')
+  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A mass cost update is about costs: it needs the cost grain.', 'Per cambiare molti costi insieme ti serve il permesso di vedere i costi.')
   if (!reachesWholeWarehouse(actor, COSTING_VIEW)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
 }
 
@@ -73,12 +73,12 @@ export async function applyMassUpdate(caller: CommandCaller, body: MassApplyBody
     const preview = await previewOf(tx, actor, changes, now)
     if (preview.view.previewHash !== body.previewHash) throw massRefused('STALE')
     const noRight = [
-      ...preview.materials.filter((material) => !mayWrite(actor, PRODUCT_MATERIALS_COST, material.companyId)).map((material) => ({ path: `changes/${material.code}`, message: `${material.code}: its standard price is not yours to change.` })),
-      ...preview.series.filter((entry) => !can(actor, COSTING_SHEETS_MANAGE, { companyId: entry.sheet.companyId })).map((entry) => ({ path: `series/${entry.sheet.key}`, message: `${entry.style.code}: its cost sheets are not yours to keep.` })),
+      ...preview.materials.filter((material) => !mayWrite(actor, PRODUCT_MATERIALS_COST, material.companyId)).map((material) => ({ path: `changes/${material.code}`, ...inWords(`${material.code}: its standard price is not yours to change.`, `${material.code}: il suo prezzo standard non lo puoi cambiare tu.`) })),
+      ...preview.series.filter((entry) => !can(actor, COSTING_SHEETS_MANAGE, { companyId: entry.sheet.companyId })).map((entry) => ({ path: `series/${entry.sheet.key}`, ...inWords(`${entry.style.code}: its cost sheets are not yours to keep.`, `${entry.style.code}: le sue schede costo non le puoi cambiare tu.`) })),
     ]
     if (noRight.length > 0) throw massRefused('NO_RIGHT', noRight)
     const incomplete = preview.series.filter((entry) => entry.state === 'INCOMPLETE')
-    if (incomplete.length > 0 && !body.leaveOutMissing) throw massRefused('NOT_RECOMPUTED', incomplete.map((entry) => ({ path: `series/${entry.sheet.key}`, message: `${entry.style.code} version ${entry.sheet.sheetVersion}: ${entry.missing.join(' ')}` })))
+    if (incomplete.length > 0 && !body.leaveOutMissing) throw massRefused('NOT_RECOMPUTED', incomplete.map((entry) => ({ path: `series/${entry.sheet.key}`, ...inWords(`${entry.style.code} version ${entry.sheet.sheetVersion}: ${entry.missing.join(' ')}`, `${entry.style.code}, versione ${entry.sheet.sheetVersion}: manca qualcosa alla sua scheda costo. Aprila per vedere che cosa.`) })))
 
     const changed = preview.materials.filter((material, index) => material.standardCost === null || material.standardCost !== decimalText(changes[index]!.newPrice))
     const written: MassApplyView['materials'] = []

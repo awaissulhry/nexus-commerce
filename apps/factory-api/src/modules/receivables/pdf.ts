@@ -78,9 +78,9 @@ export async function letterPdf(caller: CommandCaller, row: ReminderRow, text: {
 export async function letterPreview(caller: CommandCaller, reminderId: string) {
   const context = officeContextOf(caller)
   const row = await officeReminder(caller, reminderId, RECEIVABLES_VIEW, RECEIVABLES_VIEW)
-  if (!holdsPrice(context)) throw new ForbiddenError('A reminder letter shows invoice amounts: it needs the price grain.')
-  if (row.action !== 'LETTER') throw new InvalidStateError('Only a reminder sent as a letter has a PDF; an e-mail shows its text, a call its notes.')
-  if (row.status !== 'PREPARED' && row.status !== 'APPROVED') throw new InvalidStateError('This letter is no longer waiting: a sent letter is the PDF stored on the reminder (letterFileId).')
+  if (!holdsPrice(context)) throw new ForbiddenError('A reminder letter shows invoice amounts: it needs the price grain.', 'La lettera di un sollecito mostra le somme delle fatture: ti serve il permesso di vedere i prezzi.')
+  if (row.action !== 'LETTER') throw new InvalidStateError('Only a reminder sent as a letter has a PDF; an e-mail shows its text, a call its notes.', 'Solo un sollecito mandato per lettera ha un PDF: di una e-mail c’è il testo, di una telefonata le note.')
+  if (row.status !== 'PREPARED' && row.status !== 'APPROVED') throw new InvalidStateError('This letter is no longer waiting: a sent letter is the PDF stored on the reminder (letterFileId).', 'Questa lettera non aspetta più: quella mandata è il PDF nel sollecito.')
   const { settings, today } = await caller.withClient(async (db) => ({ settings: await settingsFor(db, row.companyId), today: await todayAt(db, row.companyId) }))
   return letterBytes(caller, row, row, settings, today)
 }

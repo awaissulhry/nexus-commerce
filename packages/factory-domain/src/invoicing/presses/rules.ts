@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { PaidBefore } from '../../documents/model'
 import type { DocumentLanguage } from '../../documents/model'
 import { formatDate, formatMoney } from '../../documents/format'
@@ -65,22 +66,22 @@ export interface PressOutcome {
 
 /** Why a press was refused when its time came, beside the checks of the issue itself. */
 export const PRESS_REFUSED = {
-  CHANGED: 'It changed after you pressed: look at it again.',
-  GONE: 'It is not there any more.',
-  ALREADY: 'Somebody else did it already.',
-  NO_RIGHT: 'The person who pressed may not do this any more.',
-  FAILED: 'It could not be done, and nothing went out. Press again.',
-  LINK_PAUSED: 'The link to the tax office is paused. Switch it on, or send this to the customer only.',
-  LINK_SEVERAL: 'The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.',
-  DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
+  CHANGED: saidAlways('It changed after you pressed: look at it again.', 'È cambiata dopo che hai premuto: guardala di nuovo.'),
+  GONE: saidAlways('It is not there any more.', 'Non c’è più.'),
+  ALREADY: saidAlways('Somebody else did it already.', 'Lo ha già fatto qualcun altro.'),
+  NO_RIGHT: saidAlways('The person who pressed may not do this any more.', 'Chi ha premuto non ha più il permesso.'),
+  FAILED: saidAlways('It could not be done, and nothing went out. Press again.', 'Non è riuscito, e non è partito niente. Premi di nuovo.'),
+  LINK_PAUSED: saidAlways('The link to the tax office is paused. Switch it on, or send this to the customer only.', 'Il collegamento con l’Agenzia delle Entrate è in pausa: riaccendilo, o manda la fattura solo al cliente.'),
+  LINK_SEVERAL: saidAlways('The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.', 'La società ha più di un collegamento con l’Agenzia delle Entrate, e non si sa quale usare: lasciane uno, o manda la fattura solo al cliente.'),
+  DAY_CHANGED: saidAlways('The day changed meanwhile: it would have another date and another number than you saw. Look at it again.', 'È cambiato il giorno: la fattura avrebbe un’altra data e un altro numero. Guardala di nuovo.'),
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 
 /** The refusals of an Undo. */
 export const PRESS_UNDO_REFUSALS = {
-  ACTED: 'It is done already: an invoice that has its number is repaired only with a credit note, a mail that went cannot come back.',
-  TAKEN_BACK: 'It was taken back already.',
-  REFUSED: 'It was not done, so there is nothing to take back.',
+  ACTED: saidAlways('It is done already: an invoice that has its number is repaired only with a credit note, a mail that went cannot come back.', 'È già fatta: una fattura con il suo numero si corregge solo con una nota di credito, e una e-mail partita non torna.'),
+  TAKEN_BACK: saidAlways('It was taken back already.', 'È già annullata.'),
+  REFUSED: saidAlways('It was not done, so there is nothing to take back.', 'Non è stata fatta: non c’è niente da annullare.'),
 } as const
 export type PressUndoRefusal = keyof typeof PRESS_UNDO_REFUSALS
 export const pressUndoRefusal = (status: PressStatus): PressUndoRefusal | null => (status === 'WAITING' ? null : status === 'DONE' ? 'ACTED' : status)

@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { LandedChangeBody, LandedCreateBody } from '@nexus/factory-domain/costing/landed/contracts'
@@ -28,7 +28,7 @@ import { allocationView } from './reads'
  * (basis, receipts, weights, note: the shares are made again) or is removed; posting and reversing are ./post.ts.
  */
 
-export const refused = (code: LandedRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: LandedRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
 
 /** The charge line, its invoice and the company's currency. */
 export async function chargeOf(db: Reader, lineId: string) {
@@ -61,15 +61,15 @@ async function sharesOf(db: Reader, charge: Charge, basis: LandedBasis, receiptI
   const receipts = await db.goodsReceipt.findMany({ where: { id: { in: [...receiptIds] } }, select: { id: true, number: true, companyId: true, status: true, kind: true } })
   for (const receiptId of receiptIds) if (!receipts.some((row) => row.id === receiptId)) throw new NotFoundError('Goods receipt not found.')
   for (const receipt of receipts) {
-    if (receipt.companyId !== charge.invoice.companyId) throw refused('OTHER_COMPANY', `Receipt ${receipt.number} is another company's: a charge lands only on lots of the invoice's company.`)
-    if (receipt.kind === 'CUSTOMER_SUPPLIED') throw refused('CUSTOMER_OWNED', `Receipt ${receipt.number} brought a customer's own goods: they are never valued, so no charge lands on them.`)
-    if (receipt.status !== 'POSTED') throw refused('NOT_RECEIVED', `Receipt ${receipt.number} is ${receipt.status}: a charge lands on lots of a POSTED receipt.`)
+    if (receipt.companyId !== charge.invoice.companyId) throw refused('OTHER_COMPANY', `Receipt ${receipt.number} is another company's: a charge lands only on lots of the invoice's company.`, `L’arrivo ${receipt.number} è di un’altra società: una spesa va solo sui lotti della società della fattura.`)
+    if (receipt.kind === 'CUSTOMER_SUPPLIED') throw refused('CUSTOMER_OWNED', `Receipt ${receipt.number} brought a customer's own goods: they are never valued, so no charge lands on them.`, `L’arrivo ${receipt.number} è merce di un cliente: non ha un valore nostro, e una spesa non ci va.`)
+    if (receipt.status !== 'POSTED') throw refused('NOT_RECEIVED', `Receipt ${receipt.number} is ${receipt.status}: a charge lands on lots of a POSTED receipt.`, `L’arrivo ${receipt.number} non è registrato: una spesa va sui lotti di un arrivo registrato.`)
   }
   const lines = await db.goodsReceiptLine.findMany({ where: { receiptId: { in: [...receiptIds] } }, select: { id: true } })
   const lots = await db.lot.findMany({ where: { receiptLineId: { in: lines.map((row) => row.id) } }, select: { id: true, code: true, siteId: true, itemId: true, receiptLineId: true }, orderBy: { code: 'asc' } })
   const owned = await ownedLots(db, lots.map((row) => row.id))
   const ours = lots.filter((row) => !owned.has(row.id))
-  if (ours.length === 0) throw refused('NO_LOTS', 'The receipts named brought no lots of ours: nothing for the charge to land on (an untracked material has no lot).')
+  if (ours.length === 0) throw refused('NO_LOTS', 'The receipts named brought no lots of ours: nothing for the charge to land on (an untracked material has no lot).', 'In questi arrivi non ci sono lotti nostri: la spesa non ha dove andare (un materiale senza lotti non ne ha).')
   const moves = await db.stockMove.findMany({ where: { lotId: { in: ours.map((row) => row.id) }, reason: 'RECEIPT', reversalOfId: null, receiptLineId: { not: null } }, select: { id: true, lotId: true, baseQuantity: true } })
   const values = new Map((await db.stockValuation.findMany({ where: { moveId: { in: moves.map((row) => row.id) } }, select: { moveId: true, valueAmount: true, currency: true } })).map((row) => [row.moveId, row]))
   const items = new Map((await db.item.findMany({ where: { id: { in: unique(ours.map((row) => row.itemId)) } }, select: { id: true, baseUom: true } })).map((row) => [row.id, row.baseUom as Uom]))
@@ -79,15 +79,15 @@ async function sharesOf(db: Reader, charge: Charge, basis: LandedBasis, receiptI
     if (basis === 'QUANTITY') return { lot, figure: quantity.toFixed(4) }
     if (basis === 'WEIGHT') {
       const kilograms = kilogramsOf(quantity.toFixed(4), items.get(lot.itemId) ?? 'PCS') ?? weights.get(lot.id) ?? null
-      if (kilograms === null || !new Dec(kilograms).greaterThan(0)) throw refused('NO_WEIGHT', `Lot ${lot.code}: nothing records its weight; type its kilograms to land the charge by weight.`)
+      if (kilograms === null || !new Dec(kilograms).greaterThan(0)) throw refused('NO_WEIGHT', `Lot ${lot.code}: nothing records its weight; type its kilograms to land the charge by weight.`, `Lotto ${lot.code}: il suo peso non si sa. Scrivi i chili per dividere la spesa per peso.`)
       return { lot, figure: new Dec(kilograms).toFixed(4) }
     }
     const valued = mine.map((move) => values.get(move.id))
-    if (valued.some((value) => !value || value.currency !== charge.companyCurrency)) throw refused('NO_VALUE', `Lot ${lot.code} has no purchase value yet: land the charge by quantity or weight, or once its receipt is valued.`)
+    if (valued.some((value) => !value || value.currency !== charge.companyCurrency)) throw refused('NO_VALUE', `Lot ${lot.code} has no purchase value yet: land the charge by quantity or weight, or once its receipt is valued.`, `Il lotto ${lot.code} non ha ancora un valore: dividi la spesa per quantità o per peso, o aspetta il suo prezzo.`)
     return { lot, figure: String(valued.reduce((sum, value) => sum + value!.valueAmount, 0)) }
   })
   const usable = figures.filter((row) => new Dec(row.figure).greaterThan(0))
-  if (usable.length === 0) throw refused('NO_LOTS', 'None of the lots has a figure above 0 on this basis: nothing for the charge to land on.')
+  if (usable.length === 0) throw refused('NO_LOTS', 'None of the lots has a figure above 0 on this basis: nothing for the charge to land on.', 'Nessun lotto ha un numero sopra lo zero da cui dividere: la spesa non ha dove andare.')
   const amounts = allocateShares(charge.line.netAmount, usable.map((row) => ({ lotId: row.lot.id, basisAmount: row.figure })))
   return usable.map((row, index) => ({ lotId: row.lot.id, siteId: row.lot.siteId, itemId: row.lot.itemId, basisAmount: row.figure, amount: amounts[index]!.amount }))
 }
@@ -95,11 +95,11 @@ async function sharesOf(db: Reader, charge: Charge, basis: LandedBasis, receiptI
 /** A charge line that can be landed (CHARGE, above 0, not voided, in the company's currency), else refused in words. */
 function assertLandable(charge: Charge): void {
   if (charge.line.kind !== 'CHARGE' || charge.line.netAmount <= 0) {
-    throw refused('NOT_A_CHARGE', charge.line.kind !== 'CHARGE' ? `Line ${charge.line.seq} is a ${charge.line.kind.toLowerCase()} line: only a charge (freight, duty, a broker's fee) is landed.` : `Line ${charge.line.seq} is a discount or a rebate (below or at 0): only a cost is landed.`)
+    throw refused('NOT_A_CHARGE', charge.line.kind !== 'CHARGE' ? said(`Line ${charge.line.seq} is a ${charge.line.kind.toLowerCase()} line: only a charge (freight, duty, a broker's fee) is landed.`, `La riga ${charge.line.seq} non è una spesa: sui lotti va solo una spesa (trasporto, dogana, spedizioniere).`) : said(`Line ${charge.line.seq} is a discount or a rebate (below or at 0): only a cost is landed.`, `La riga ${charge.line.seq} è uno sconto: sui lotti va solo un costo.`))
   }
-  if (charge.invoice.status === 'VOIDED') throw refused('INVOICE_VOIDED', `Invoice ${charge.invoice.number} is voided: its charges land nowhere.`)
+  if (charge.invoice.status === 'VOIDED') throw refused('INVOICE_VOIDED', `Invoice ${charge.invoice.number} is voided: its charges land nowhere.`, `La fattura ${charge.invoice.number} è annullata: le sue spese non vanno da nessuna parte.`)
   if (charge.invoice.currency !== charge.companyCurrency) {
-    throw refused('CURRENCY', `Invoice ${charge.invoice.number} is in ${charge.invoice.currency}: a landed cost keeps the line's own amount and the lots are valued in ${charge.companyCurrency}, so a charge in another currency is not landed yet.`)
+    throw refused('CURRENCY', `Invoice ${charge.invoice.number} is in ${charge.invoice.currency}: a landed cost keeps the line's own amount and the lots are valued in ${charge.companyCurrency}, so a charge in another currency is not landed yet.`, `La fattura ${charge.invoice.number} è in ${charge.invoice.currency} e i lotti sono in ${charge.companyCurrency}: una spesa in un’altra valuta non si divide ancora.`)
   }
 }
 
@@ -138,9 +138,9 @@ export async function prepareLanded(caller: CommandCaller, body: LandedCreateBod
     const charge = (await chargeOf(tx, body.supplierInvoiceLineId))!
     assertLandable(charge)
     const live = await tx.landedCostAllocation.findFirst({ where: { supplierInvoiceLineId: charge.line.id, status: { in: ['DRAFT', 'POSTED'] } }, select: { id: true, status: true } })
-    if (live) throw refused(live.status === 'POSTED' ? 'POSTED_ALREADY' : 'DRAFT_EXISTS', live.status === 'POSTED' ? 'This charge is landed already: reverse that landed cost first to land it again.' : 'This charge has a draft landed cost already: change that one.')
+    if (live) throw refused(live.status === 'POSTED' ? 'POSTED_ALREADY' : 'DRAFT_EXISTS', live.status === 'POSTED' ? said('This charge is landed already: reverse that landed cost first to land it again.', 'Questa spesa è già sui lotti: prima storna quella, poi rifalla.') : said('This charge has a draft landed cost already: change that one.', 'Per questa spesa c’è già una bozza: cambia quella.'))
     const receiptIds = body.receiptIds ?? (await matchedReceipts(tx, charge.invoice.id))
-    if (receiptIds.length === 0) throw refused('NO_LOTS', "The invoice's goods were matched to no receipt: name the goods receipts whose lots the charge lands on.")
+    if (receiptIds.length === 0) throw refused('NO_LOTS', "The invoice's goods were matched to no receipt: name the goods receipts whose lots the charge lands on.", 'La merce di questa fattura non è collegata a un arrivo: scegli gli arrivi su cui va la spesa.')
     const shares = await sharesOf(tx, charge, body.basis, receiptIds, weightsOf(body))
     const id = newId()
     const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -166,7 +166,7 @@ export async function changeLanded(caller: CommandCaller, allocationId: string, 
   const { result, replayed } = await command(caller, { name: 'costing.changeLandedCost', idempotencyKey, input: { allocationId, ...body }, record: { type: 'LandedCostAllocation', id: allocationId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const allocation = await tx.landedCostAllocation.findUniqueOrThrow({ where: { id: allocationId }, select: { id: true, status: true, basis: true, note: true, supplierInvoiceLineId: true, companyId: true } })
-    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft changes (reverse a posted one and prepare it again).`)
+    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft changes (reverse a posted one and prepare it again).`, 'Questa spesa è già registrata, o stornata: si cambia solo una bozza. Storna quella e preparala di nuovo.')
     const charge = (await chargeOf(tx, allocation.supplierInvoiceLineId))!
     assertLandable(charge)
     const current = await tx.landedCostShare.findMany({ where: { allocationId }, select: { lotId: true } })
@@ -195,7 +195,7 @@ export async function removeLanded(caller: CommandCaller, allocationId: string, 
   const { replayed } = await command(caller, { name: 'costing.removeLandedCost', idempotencyKey, input: { allocationId, version }, record: { type: 'LandedCostAllocation', id: allocationId, expectedVersion: version } }, async (tools) => {
     const { tx } = tools
     const allocation = await tx.landedCostAllocation.findUniqueOrThrow({ where: { id: allocationId }, select: { status: true, supplierInvoiceLineId: true, companyId: true } })
-    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft is removed (a posted one is reversed).`)
+    if (allocation.status !== 'DRAFT') throw refused('NOT_DRAFT', `This landed cost is ${allocation.status}: only a draft is removed (a posted one is reversed).`, 'Questa spesa è già registrata, o stornata: si cancella solo una bozza. Una registrata si storna.')
     const lots = (await tx.landedCostShare.findMany({ where: { allocationId }, select: { lotId: true } })).map((row) => row.lotId)
     try {
       await tx.landedCostShare.deleteMany({ where: { allocationId } })

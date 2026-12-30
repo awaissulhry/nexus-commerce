@@ -242,7 +242,7 @@ export async function takeOutToPay(caller: CommandCaller, input: TakeOut, idempo
   const stay: string[] = []
   for (const id of input.ids) {
     const bill = await caller.withClient((db) => db.supplierInvoice.findUnique({ where: { id }, select: { companyId: true, partyId: true, number: true, version: true, status: true, fromBefore: true } }))
-    if (!bill?.fromBefore || !can(actor, PAYABLES_VIEW, { companyId: bill.companyId, partyId: bill.partyId })) throw new NotFoundError('Old invoice not found.')
+    if (!bill?.fromBefore || !can(actor, PAYABLES_VIEW, { companyId: bill.companyId, partyId: bill.partyId })) throw new NotFoundError('Old invoice not found.', 'Questa vecchia fattura non c’è più.')
     if (!can(actor, PAYABLES_MANAGE, { companyId: bill.companyId, partyId: bill.partyId })) throw new ForbiddenError()
     if (bill.status === 'VOIDED') continue
     try {

@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CompareCostQuery, CostCellsBody, CostCellsView, CostDiffView, CostSheetQuery, CostSheetView } from '@nexus/factory-domain/costing/contracts'
@@ -82,10 +82,10 @@ export async function costCells(caller: CommandCaller, body: CostCellsBody): Pro
     const { facts } = await loadCostFacts(client, style, revision, company, now)
     const issues: Issue[] = []
     body.cells.forEach((cell, index) => {
-      if (!facts.colourwayIds.includes(cell.colourwayId)) issues.push({ path: `body/cells/${index}/colourwayId`, message: 'Not an active colourway of this style.' })
-      if (!facts.sizes.includes(cell.size)) issues.push({ path: `body/cells/${index}/size`, message: `Not a size of this style's range (${sizeShown(facts.sizes.join(', '))}).` })
+      if (!facts.colourwayIds.includes(cell.colourwayId)) issues.push({ path: `body/cells/${index}/colourwayId`, ...inWords('Not an active colourway of this style.', 'Questo colore non è attivo in questo modello.') })
+      if (!facts.sizes.includes(cell.size)) issues.push({ path: `body/cells/${index}/size`, ...inWords(`Not a size of this style's range (${sizeShown(facts.sizes.join(', '))}).`, `Questa taglia non è del modello (${sizeShown(facts.sizes.join(', '))}).`) })
     })
-    if (issues.length > 0) throw new ValidationError('The cells are not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The cells are not valid.', issues, 'Queste caselle non vanno bene: correggi i punti segnati.')
     const sheet = prepareSheet(facts)
     const exact = body.cells.map((cell) => exactCell(sheet, cell.colourwayId, cell.size))
     const cells = exact.map((cell, index) => {

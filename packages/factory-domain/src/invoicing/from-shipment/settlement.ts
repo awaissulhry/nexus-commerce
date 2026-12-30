@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import { Dec, parseDecimal, ZERO, type Decimal } from '../../tax/decimal'
 import { amountText, DOC_TYPE_WORDS, type InvoiceDocType } from '../invoices'
@@ -135,7 +136,7 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
   const currency = facts.order.currency
   const missing: { code: SettlementGap; message: string }[] = []
   const add = (code: SettlementGap, message: string) => missing.push({ code, message })
-  if (facts.order.status === 'CANCELLED') add('ORDER_CANCELLED', `Order ${facts.order.number} is cancelled.`)
+  if (facts.order.status === 'CANCELLED') add('ORDER_CANCELLED', said(`Order ${facts.order.number} is cancelled.`, `L’ordine ${facts.order.number} è annullato.`))
 
   // Shipped and invoiced, per line and size.
   const shipped = new Map<string, number>()
@@ -176,14 +177,14 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
   const label = (line: SettlementLineView) => `line ${line.seq}${line.size ? ` size ${sizeShown(line.size)}` : ''}`
   const unshipped = lines.filter((line) => line.toShip > 0)
   const fullyShipped = unshipped.length === 0 && lines.length > 0
-  if (lines.length === 0) add('NOT_SHIPPED', `Order ${facts.order.number} has no line.`)
-  if (unshipped.length > 0) add('NOT_SHIPPED', `Not shipped yet: ${unshipped.map((line) => `${line.toShip} of ${label(line)}`).join(', ')}.`)
+  if (lines.length === 0) add('NOT_SHIPPED', said(`Order ${facts.order.number} has no line.`, `L’ordine ${facts.order.number} non ha righe.`))
+  if (unshipped.length > 0) add('NOT_SHIPPED', said(`Not shipped yet: ${unshipped.map((line) => `${line.toShip} of ${label(line)}`).join(', ')}.`, `Non ancora spediti: ${unshipped.map((line) => `${line.toShip} di ${label(line)}`).join(', ')}.`))
   const uninvoiced = lines.filter((line) => new Dec(line.toInvoice).gt(0))
   const over = lines.filter((line) => new Dec(line.invoiced).gt(line.shipped))
-  if (uninvoiced.length > 0) add('NOT_INVOICED', `Shipped, not invoiced: ${uninvoiced.map((line) => `${line.toInvoice} of ${label(line)}`).join(', ')}.`)
-  if (over.length > 0) add('OVER_INVOICED', `Invoiced beyond what shipped: ${over.map((line) => label(line)).join(', ')}: a credit note corrects it.`)
+  if (uninvoiced.length > 0) add('NOT_INVOICED', said(`Shipped, not invoiced: ${uninvoiced.map((line) => `${line.toInvoice} of ${label(line)}`).join(', ')}.`, `Spediti e senza fattura: ${uninvoiced.map((line) => `${line.toInvoice} di ${label(line)}`).join(', ')}.`))
+  if (over.length > 0) add('OVER_INVOICED', said(`Invoiced beyond what shipped: ${over.map((line) => label(line)).join(', ')}: a credit note corrects it.`, `Fatturati più di quanto è partito: ${over.map((line) => label(line)).join(', ')}. Lo corregge una nota di credito.`))
   const fullyInvoiced = uninvoiced.length === 0 && over.length === 0
-  if (facts.invoices.length === 0) add('NO_INVOICE', `Order ${facts.order.number} has no issued invoice.`)
+  if (facts.invoices.length === 0) add('NO_INVOICE', said(`Order ${facts.order.number} has no issued invoice.`, `L’ordine ${facts.order.number} non ha ancora una fattura.`))
 
   // Every fiscal document at the customer's side.
   const documents = [
@@ -202,7 +203,7 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
   // Deposits.
   for (const deposit of facts.depositInvoices) {
     const left = deposit.netTotal - deposit.creditedNet - deposit.deductedNet
-    if (left > 0 && deposit.status !== 'REJECTED') add('DEPOSIT_NOT_DEDUCTED', `Deposit invoice ${deposit.number} is not deducted in full: ${amountText(left, currency)} of its net is left. Deduct it on the order's invoice, or credit it.`)
+    if (left > 0 && deposit.status !== 'REJECTED') add('DEPOSIT_NOT_DEDUCTED', said(`Deposit invoice ${deposit.number} is not deducted in full: ${amountText(left, currency)} of its net is left. Deduct it on the order's invoice, or credit it.`, `La fattura di acconto ${deposit.number} non è detratta tutta: ne restano ${amountText(left, currency)} senza IVA. Detraila nella fattura dell’ordine, o fai una nota di credito.`))
   }
   let depositsPaidWithoutInvoice = 0
   let refundDue = 0
@@ -217,7 +218,7 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
     const refunded = issued.reduce((sum, invoice) => sum + (invoice.refunded ?? 0), 0)
     const excess = request.paid - refunded - invoicedGross
     if (excess > 0 && credited > 0) refundDue += Math.min(excess, credited)
-    else if (excess > 0) add('DEPOSIT_NOT_INVOICED', `${amountText(excess, currency)} paid on a deposit request has no deposit invoice yet (DPR 633/1972 art. 6 c.4).`)
+    else if (excess > 0) add('DEPOSIT_NOT_INVOICED', said(`${amountText(excess, currency)} paid on a deposit request has no deposit invoice yet (DPR 633/1972 art. 6 c.4).`, `Di un acconto pagato ${amountText(excess, currency)} non hanno ancora la loro fattura (DPR 633/1972 art. 6 c.4).`))
   }
 
   // The balance.
@@ -229,8 +230,8 @@ export function orderSettlement(facts: SettlementFacts): OrderSettlement {
   const openSum = invoices.reduce((sum, invoice) => sum + invoice.open, 0)
   refundDue += invoices.reduce((sum, invoice) => sum + invoice.refundDue, 0)
   const balanceDue = Math.max(0, openSum - depositsPaidWithoutInvoice)
-  if (balanceDue > 0) add('BALANCE_DUE', `${amountText(balanceDue, currency)} is still to be paid on the order's invoices.`)
-  if (refundDue > 0) add('REFUND_DUE', `A refund of ${amountText(refundDue, currency)} is due to the customer (a credit note on what was paid): record it in Payments › Refunds, or carry it to the customer's credit balance.`)
+  if (balanceDue > 0) add('BALANCE_DUE', said(`${amountText(balanceDue, currency)} is still to be paid on the order's invoices.`, `Sulle fatture dell’ordine mancano ancora ${amountText(balanceDue, currency)} da pagare.`))
+  if (refundDue > 0) add('REFUND_DUE', said(`A refund of ${amountText(refundDue, currency)} is due to the customer (a credit note on what was paid): record it in Payments › Refunds, or carry it to the customer's credit balance.`, `Al cliente vanno restituiti ${amountText(refundDue, currency)}: scrivi il rimborso in Incassi › Rimborsi, o lasciali come suo credito.`))
 
   return {
     orderId: facts.order.id,

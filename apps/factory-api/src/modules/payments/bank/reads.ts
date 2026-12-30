@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -154,7 +154,7 @@ export async function listLines(caller: CommandCaller, query: { readonly company
   let after: { bookedOn: string; id: string } | null = null
   if (query.cursor) {
     const [booked, id] = query.cursor.split('|')
-    if (!booked || !id || !isUuid(id) || !/^\d{4}-\d{2}-\d{2}$/.test(booked)) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Unknown cursor.' }])
+    if (!booked || !id || !isUuid(id) || !/^\d{4}-\d{2}-\d{2}$/.test(booked)) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Unknown cursor.', 'Pagina che non c’è.') }], 'Questa pagina della lista non c’è più: apri di nuovo la lista.')
     after = { bookedOn: booked, id }
   }
   const now = await caller.withClient((db) => todayAt(db, query.companyId))

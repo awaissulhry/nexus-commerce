@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { grantsFor } from '@nexus/factory-domain/core/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -69,7 +69,7 @@ export async function statutoryToday(db: Reader, day: BusinessDate) {
 /** May write the tenant-wide rates: receivables.settings.manage over every company. */
 function assertMayManage(caller: CommandCaller): void {
   const context = officeContextOf(caller)
-  if (!mayEveryCompany(context, RECEIVABLES_SETTINGS_MANAGE)) throw new ForbiddenError('The reference rates hold for every company: they are recorded only by a role over every company.')
+  if (!mayEveryCompany(context, RECEIVABLES_SETTINGS_MANAGE)) throw new ForbiddenError('The reference rates hold for every company: they are recorded only by a role over every company.', 'Il tasso di riferimento vale per tutte le società: lo scrive solo chi ha il permesso su tutte.')
 }
 
 /** GET /receivables/interest-rates (receivables.view). */
@@ -100,9 +100,9 @@ const audited = (row: Pick<RateRow, 'referenceRatePct' | 'addedPointsPct' | 'sou
 export async function recordInterestRate(caller: CommandCaller, body: InterestRateBody, idempotencyKey?: string) {
   assertMayManage(caller)
   const problems = rateProblems(body)
-  if (problems.length > 0) throw new ValidationError('The reference rate is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The reference rate is not valid.', problems, 'Così il tasso di riferimento non va bene: correggi i punti segnati.')
   const exists = (row: Pick<RateRow, 'referenceRatePct' | 'addedPointsPct' | 'version'>) =>
-    new DomainError('conflict', `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, [{ path: 'body/halfYearStart', message: 'Recorded already: correct it.' }])
+    new DomainError('conflict', `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, [{ path: 'body/halfYearStart', ...inWords('Recorded already: correct it.', 'C’è già: correggilo.') }], { en: `The reference rate of ${halfYearWords(body.halfYearStart)} is recorded already (${pctText(row.referenceRatePct)} % plus ${pctText(row.addedPointsPct)} points, version ${row.version}): correct it instead of adding another.`, it: `Il tasso di riferimento di ${halfYearWords(body.halfYearStart)} c’è già (${pctText(row.referenceRatePct)} % più ${pctText(row.addedPointsPct)} punti, versione ${row.version}): correggi quello, senza aggiungerne un altro.` })
   try {
     const { result } = await receivablesCommand(caller, { name: 'receivables.interestRate', idempotencyKey, input: body }, async (tools) => {
       const { tx, now } = tools
@@ -132,14 +132,14 @@ export async function recordInterestRate(caller: CommandCaller, body: InterestRa
 export async function correctInterestRate(caller: CommandCaller, rateId: string, body: InterestRatePatchBody, idempotencyKey?: string) {
   assertMayManage(caller)
   const problems = rateProblems(body)
-  if (problems.length > 0) throw new ValidationError('The reference rate is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The reference rate is not valid.', problems, 'Così il tasso di riferimento non va bene: correggi i punti segnati.')
   if (!isUuid(rateId)) throw new NotFoundError('Reference rate not found.')
   const { result } = await receivablesCommand(caller, { name: 'receivables.interestRateCorrect', idempotencyKey, input: { rateId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT id FROM "InterestReferenceRate" WHERE id = ${rateId}::uuid FOR UPDATE`
     const row = await tx.interestReferenceRate.findUnique({ where: { id: rateId }, select: RATE_COLUMNS })
     if (!row) throw new NotFoundError('Reference rate not found.')
-    if (row.version !== body.version) throw new DomainError('conflict', `This reference rate changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it and correct it again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
+    if (row.version !== body.version) throw new DomainError('conflict', `This reference rate changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it and correct it again.`, [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `This reference rate changed since it was read (version ${body.version}); it is now at version ${row.version}. Reload it and correct it again.`, it: `Qualcuno ha cambiato questo tasso proprio ora (versione ${body.version}, adesso ${row.version}): apri di nuovo la pagina e correggi.` })
     const data = {
       ...(body.referenceRatePct !== undefined ? { referenceRatePct: body.referenceRatePct } : {}),
       ...(body.addedPointsPct !== undefined ? { addedPointsPct: body.addedPointsPct } : {}),

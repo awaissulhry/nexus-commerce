@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -139,7 +139,7 @@ export async function claimsBeside(db: Reader, invoices: readonly Pick<InvoiceRo
 export async function lockClaims(tools: Pick<CommandTools, 'tx'>, claimIds: readonly string[]): Promise<void> {
   for (const id of [...new Set(claimIds)].sort()) await tools.tx.$queryRaw`SELECT id FROM "SupplierClaim" WHERE id = ${id}::uuid FOR UPDATE`
 }
-const claimChanged = () => new DomainError('conflict', 'This claim is not one that can be kept back from this invoice any more: look again.', [{ path: 'refusal/CLAIM_CHANGED', message: 'The claim changed meanwhile.' }])
+const claimChanged = () => new DomainError('conflict', 'This claim is not one that can be kept back from this invoice any more: look again.', [{ path: 'refusal/CLAIM_CHANGED', ...inWords('The claim changed meanwhile.', 'Il reclamo è cambiato proprio ora.') }], { en: 'This claim is not one that can be kept back from this invoice any more: look again.', it: 'Questo reclamo non si può più trattenere da questa fattura: guarda di nuovo.' })
 
 /**
  * Inside the payment: what is kept back for these claims, written in their history. Each has the supplier's yes and a sum, none was kept back
@@ -152,11 +152,11 @@ export async function takeClaimsOff(tools: CommandTools, invoice: InvoiceRow, cl
   const beside = (await claimsBeside(tools.tx, [invoice])).get(invoice.id) ?? []
   const taken = [...new Set(claimIds)].map((id) => {
     const claim = beside.find((entry) => entry.id === id)
-    if (claim?.creditHere) throw new DomainError('conflict', `Credit note ${claim.creditHere.number} of this supplier is here and names no claim: say first which claim it is for.`, [{ path: 'refusal/CLAIM_CREDIT_HERE', message: `Credit note ${claim.creditHere.number} names no claim.` }])
+    if (claim?.creditHere) throw new DomainError('conflict', `Credit note ${claim.creditHere.number} of this supplier is here and names no claim: say first which claim it is for.`, [{ path: 'refusal/CLAIM_CREDIT_HERE', ...inWords(`Credit note ${claim.creditHere.number} names no claim.`, `La nota di credito ${claim.creditHere.number} non dice per quale reclamo è.`) }], { en: `Credit note ${claim.creditHere.number} of this supplier is here and names no claim: say first which claim it is for.`, it: `La nota di credito ${claim.creditHere.number} di questo fornitore è qui e non dice per quale reclamo è: prima scrivilo.` })
     if (!claim?.keep || claim.gross === null) throw claimChanged()
     return { id: claim.id, number: claim.number, amount: claim.gross }
   })
-  if (taken.reduce((sum, claim) => sum + claim.amount, 0) >= goesOut) throw new DomainError('conflict', `The claims are as much as invoice ${invoice.number} asks, or more: pay it whole, or wait for the credit note.`, [{ path: 'refusal/CLAIMS_OVER', message: 'The claims are as much as the invoice.' }])
+  if (taken.reduce((sum, claim) => sum + claim.amount, 0) >= goesOut) throw new DomainError('conflict', `The claims are as much as invoice ${invoice.number} asks, or more: pay it whole, or wait for the credit note.`, [{ path: 'refusal/CLAIMS_OVER', ...inWords('The claims are as much as the invoice.', 'I reclami sono quanto la fattura.') }], { en: `The claims are as much as invoice ${invoice.number} asks, or more: pay it whole, or wait for the credit note.`, it: `I reclami sono quanto la fattura ${invoice.number}, o di più: pagala intera, o aspetta la nota di credito.` })
   for (const claim of taken) tools.audit({ action: KEPT_ACTIONS.TAKEN, recordType: CLAIM_RECORD, recordId: claim.id, companyId: invoice.companyId, after: { step: await keptStep(tools, claim.id), supplierInvoiceId: invoice.id, invoice: invoice.number, kept: markMoney('cost', claim.amount) } })
   return taken
 }
@@ -173,7 +173,7 @@ export async function putClaimsBack(tools: CommandTools, invoice: InvoiceRow, re
   await lockClaims(tools, (await keptWith(tools.tx, invoice)).map((kept) => kept.claimId))
   const credits: string[] = []
   for (const kept of await keptWith(tools.tx, invoice)) {
-    if (kept.done) throw new DomainError('conflict', `What was kept back from invoice ${invoice.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', message: 'What was kept back was said settled.' }])
+    if (kept.done) throw new DomainError('conflict', `What was kept back from invoice ${invoice.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', ...inWords('What was kept back was said settled.', 'Quello che hai trattenuto è segnato come chiuso.') }], { en: `What was kept back from invoice ${invoice.number} was said settled: take that back first.`, it: `Quello che hai trattenuto dalla fattura ${invoice.number} è segnato come chiuso: prima annulla quello.` })
     if (kept.creditId) credits.push(kept.creditId)
     tools.audit({ action: KEPT_ACTIONS.BACK, recordType: CLAIM_RECORD, recordId: kept.claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, kept.claimId), supplierInvoiceId: invoice.id, invoice: invoice.number }, reason })
   }
@@ -226,7 +226,7 @@ export async function settleWithKept(tools: CommandTools, creditId: string): Pro
   if (!kept || kept.done || kept.creditId !== null) return
   const invoice = await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: kept.invoiceId }, select: { id: true, number: true, status: true, currency: true, paidOn: true, paymentRef: true } })
   if (invoice.status !== 'PAID' || invoice.paidOn === null || invoice.paymentRef === null) return
-  if (invoice.currency !== credit.currency) throw new DomainError('conflict', `Credit note ${credit.number} is in ${credit.currency}, and invoice ${invoice.number}, from which its claim was kept back, in ${invoice.currency}.`, [{ path: 'refusal/OTHER_CURRENCY', message: 'Another currency than the invoice.' }])
+  if (invoice.currency !== credit.currency) throw new DomainError('conflict', `Credit note ${credit.number} is in ${credit.currency}, and invoice ${invoice.number}, from which its claim was kept back, in ${invoice.currency}.`, [{ path: 'refusal/OTHER_CURRENCY', ...inWords('Another currency than the invoice.', 'Ha una valuta diversa dalla fattura.') }], { en: `Credit note ${credit.number} is in ${credit.currency}, and invoice ${invoice.number}, from which its claim was kept back, in ${invoice.currency}.`, it: `La nota di credito ${credit.number} è in ${credit.currency}, e la fattura ${invoice.number}, da cui hai trattenuto il suo reclamo, in ${invoice.currency}.` })
   if (credit.creditOfId !== invoice.id) {
     await keptByApprovedList(tools.tx, credit)
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { creditOfId: invoice.id }, select: { id: true } })
@@ -249,7 +249,7 @@ export async function heldByKept(db: Reader, credit: Pick<InvoiceRow, 'id' | 'nu
   const kept = (await keptOf(db, [credit.claimId])).get(credit.claimId)
   if (!kept || (kept.done && kept.creditId !== credit.id)) return
   const invoice = await db.supplierInvoice.findUnique({ where: { id: kept.invoiceId }, select: { number: true } })
-  throw new RefusedError([{ code: 'KEPT_WITH_PAYMENT', message: `The sum of its claim was kept back when invoice ${invoice?.number ?? ''} was paid: credit note ${credit.number} belongs to that payment.` }])
+  throw new RefusedError([{ code: 'KEPT_WITH_PAYMENT', ...inWords(`The sum of its claim was kept back when invoice ${invoice?.number ?? ''} was paid: credit note ${credit.number} belongs to that payment.`, `La somma del suo reclamo è già trattenuta dalla fattura ${invoice?.number ?? ''}, che è pagata: la nota di credito ${credit.number} va con quel pagamento.`) }])
 }
 
 export interface KeptRow {
@@ -293,16 +293,16 @@ export async function keptBackDone(caller: CommandCaller, claimId: string, input
   const { invoice: paid } = await officeInvoice(caller, seen.invoiceId, PAYABLES_PAY)
   const today = await caller.withClient((db) => companyDay(db, paid.companyId, serverClock.now()))
   const day = input.paidOn ?? today
-  if (day > today) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', message: 'Record it once the money moved.' }])
+  if (day > today) throw new ValidationError('The payment is dated in the future.', [{ path: 'body/paidOn', ...inWords('Record it once the money moved.', 'Scrivilo quando i soldi si sono mossi.') }], 'Il giorno del pagamento deve ancora venire.')
   const { result } = await command(caller, { name: 'payables.keptBackDone', idempotencyKey, input: { claimId, ...input }, record: invoiceRecord(seen.invoiceId, input.invoiceVersion) }, async (tools) => {
     await lockClaims(tools, [claimId])
     const invoice = await invoiceInCommand(tools.tx, seen.invoiceId)
     const kept = (await keptOf(tools.tx, [claimId])).get(claimId)
-    if (!kept || kept.invoiceId !== invoice.id || kept.done === input.done) throw new DomainError('conflict', 'This changed meanwhile: look again.', [{ path: 'refusal/KEPT_CHANGED', message: 'It changed meanwhile.' }])
+    if (!kept || kept.invoiceId !== invoice.id || kept.done === input.done) throw new DomainError('conflict', 'This changed meanwhile: look again.', [{ path: 'refusal/KEPT_CHANGED', ...inWords('It changed meanwhile.', 'È cambiato proprio ora.') }], { en: 'This changed meanwhile: look again.', it: 'È cambiato proprio ora: guarda di nuovo.' })
     const open = keptOpen({ ...kept, done: false })
     if (input.done) await honourPeriodLocks(tools, [{ companyId: invoice.companyId, day, refused: `the rest of invoice ${invoice.number} is not recorded on ${dayWords(day)}`, path: 'body/paidOn', record: { type: 'SupplierInvoice', id: invoice.id } }], input.periodLockOverride)
     // A claim that was free again meanwhile (its credit note came, or it was kept back another time) is not kept back a second time.
-    else if (kept.creditId === null && (await tools.tx.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) throw new DomainError('conflict', 'A credit note names this claim now: this cannot be taken back.', [{ path: 'refusal/KEPT_CHANGED', message: 'A credit note names the claim now.' }])
+    else if (kept.creditId === null && (await tools.tx.supplierInvoice.count({ where: { claimId, status: { not: 'VOIDED' } } })) > 0) throw new DomainError('conflict', 'A credit note names this claim now: this cannot be taken back.', [{ path: 'refusal/KEPT_CHANGED', ...inWords('A credit note names the claim now.', 'Ora c’è una nota di credito per il reclamo.') }], { en: 'A credit note names this claim now: this cannot be taken back.', it: 'Ora c’è una nota di credito per questo reclamo: non si annulla più.' })
     tools.audit({ action: input.done ? KEPT_ACTIONS.DONE : KEPT_ACTIONS.UNDONE, recordType: CLAIM_RECORD, recordId: claimId, companyId: invoice.companyId, after: { step: await keptStep(tools, claimId), supplierInvoiceId: invoice.id, invoice: invoice.number, open: markMoney('cost', open), ...(input.done ? { paidOn: day, paymentRef: input.paymentRef?.trim() || null } : {}) } })
     tools.audit({ action: input.done ? 'payables.keptBackDone' : 'payables.keptBackUndone', recordType: 'SupplierInvoice', recordId: invoice.id, companyId: invoice.companyId, after: { supplierClaimId: claimId, open: markMoney('cost', open) } })
     return { done: input.done }

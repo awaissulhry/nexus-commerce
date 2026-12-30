@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { pickOverhead } from '@nexus/factory-domain/costing/inputs'
 import type { ComponentFacts, ComponentStep, ComponentSubcontract, ComponentWorkshop, OtherCostFacts, PackagingTypeFacts } from '@nexus/factory-domain/costing/sheet-components/components'
@@ -263,7 +263,7 @@ export async function loadComponentFacts(db: Reader, style: CostingStyleRow, rev
   const active = all.filter((colourway) => colourway.status === 'ACTIVE')
   const colourway = options.colourwayId === undefined ? active[0] : active.find((entry) => entry.id === options.colourwayId)
   if (!colourway) {
-    if (options.colourwayId !== undefined) throw new ValidationError('The colourway is not valid.', [{ path: 'colourwayId', message: 'Not an active colourway of this style.' }])
+    if (options.colourwayId !== undefined) throw new ValidationError('The colourway is not valid.', [{ path: 'colourwayId', ...inWords('Not an active colourway of this style.', 'Questo colore non è attivo in questo modello.') }], 'Questo colore non va bene.')
     // owr-s4-15c (SP-16): still a 404 with the same words, now with its refusal code (./refusals noColourway).
     throw noColourway()
   }

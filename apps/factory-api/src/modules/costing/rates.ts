@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -28,7 +28,7 @@ import { dayToSay, groupToday, ownDay } from '../../core/today'
  */
 
 const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
-const invalid = (issues: readonly Issue[], what = 'labour rate'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
+const invalid = (issues: readonly Issue[], what = 'labour rate'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non va bene: correggi i punti segnati.')
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const RATE_SCOPE = { company: { field: 'companyId', nullable: true } } as const
 const text = (value: { toString(): string }): string => decimalText(value.toString())
@@ -41,7 +41,7 @@ const dateOf = (day: string): Date => new Date(`${day}T00:00:00.000Z`)
 
 function assertMayManage(context: RequestContext, companyId: string | null, permission: Permission = COSTING_RATES_MANAGE): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A tenant-wide rate or setting is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'A tenant-wide rate or setting is changed only by a role over every company.' : undefined, companyId === null ? 'Una tariffa o un’impostazione di tutte le società la cambia solo chi ha il permesso su tutte.' : undefined)
   }
 }
 
@@ -115,7 +115,7 @@ async function readRate(caller: CommandCaller, rateId: string): Promise<RateRow>
 }
 
 /** The words of a rate of a kind and day that exists already. */
-export const taken = (kind: string, day: string) => new ConflictError(`A ${kind} rate from ${day} exists already for this company (or tenant-wide): correct it, or choose another first day.`)
+export const taken = (kind: string, day: string) => new ConflictError(`A ${kind} rate from ${day} exists already for this company (or tenant-wide): correct it, or choose another first day.`, `C’è già una tariffa dal ${day}, di questa società o di tutte: correggi quella, o scegli un altro primo giorno.`)
 
 async function assertDayFree(tx: CommandTx, row: { companyId: string | null; workCentreKind: RateRow['workCentreKind']; validFrom: string; departmentId?: string | null }, except?: string): Promise<void> {
   const clash = await tx.labourRate.findFirst({
@@ -131,7 +131,7 @@ export async function createRate(caller: CommandCaller, body: CreateRateBody, id
   const context = contextOf(caller)
   const companyId = body.companyId ?? null
   assertMayManage(context, companyId)
-  if (body.costPerMinute === undefined) throw invalid([{ path: 'body/costPerMinute', message: 'Send the cost of one standard minute.' }])
+  if (body.costPerMinute === undefined) throw invalid([{ path: 'body/costPerMinute', ...inWords('Send the cost of one standard minute.', 'Scrivi quanto costa un minuto standard.') }])
   const rate = {
     costPerMinute: decimalText(body.costPerMinute),
     currency: body.currency ?? 'EUR',
@@ -174,14 +174,14 @@ export async function createRateInCommand(tools: CommandTools, rate: NewRate): P
   const { tx, now } = tools
   const { companyId, workCentreKind, note, departmentId: department, ...figures } = rate
   const departmentId = department ?? null
-  if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+  if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
   // owb-pd2 2.5: a department of the rate's kind of work centre, of the rate's company or the whole factory (a tenant-wide rate: a
   // department of the whole factory) — said in words before the database's LabourRate_department_check.
   if (departmentId !== null) {
     const found = await tx.department.findUnique({ where: { id: departmentId }, select: { number: true, companyId: true, workCentreKind: true } })
-    if (!found) throw invalid([{ path: 'body/departmentId', message: 'No such department.' }])
-    if (found.workCentreKind !== workCentreKind) throw invalid([{ path: 'body/departmentId', message: `Department ${found.number} works at ${found.workCentreKind} work centres, not ${workCentreKind}.` }])
-    if (found.companyId !== null && found.companyId !== companyId) throw invalid([{ path: 'body/departmentId', message: `Department ${found.number} belongs to another company than the rate's.` }])
+    if (!found) throw invalid([{ path: 'body/departmentId', ...inWords('No such department.', 'Questo reparto non c’è.') }])
+    if (found.workCentreKind !== workCentreKind) throw invalid([{ path: 'body/departmentId', ...inWords(`Department ${found.number} works at ${found.workCentreKind} work centres, not ${workCentreKind}.`, `Il reparto ${found.number} non lavora in questo tipo di centro di lavoro.`) }])
+    if (found.companyId !== null && found.companyId !== companyId) throw invalid([{ path: 'body/departmentId', ...inWords(`Department ${found.number} belongs to another company than the rate's.`, `Il reparto ${found.number} è di un’altra società.`) }])
   }
   await assertDayFree(tx, { companyId, workCentreKind, validFrom: figures.validFrom, departmentId })
   const id = newId()
@@ -208,7 +208,7 @@ export async function updateRate(caller: CommandCaller, rateId: string, body: Up
   const context = contextOf(caller)
   const seen = await readRate(caller, rateId)
   assertMayManage(context, seen.companyId)
-  if (seen.status !== 'ACTIVE') throw new InvalidStateError('This rate is archived: add a new rate instead.')
+  if (seen.status !== 'ACTIVE') throw new InvalidStateError('This rate is archived: add a new rate instead.', 'Questa tariffa è archiviata: aggiungine una nuova.')
   const sent: Partial<Record<RateField, string | null>> = {
     ...(body.costPerMinute === undefined ? {} : { costPerMinute: decimalText(body.costPerMinute) }),
     ...(body.currency === undefined ? {} : { currency: body.currency }),
@@ -225,7 +225,7 @@ export async function updateRate(caller: CommandCaller, rateId: string, body: Up
     async (tools) => {
       const { tx, now } = tools
       const row = await tx.labourRate.findUniqueOrThrow({ where: { id: rateId }, select: RATE_COLUMNS })
-      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rate is archived: add a new rate instead.')
+      if (row.status !== 'ACTIVE') throw new InvalidStateError('This rate is archived: add a new rate instead.', 'Questa tariffa è archiviata: aggiungine una nuova.')
       const current: Record<RateField, string | null> = {
         costPerMinute: text(row.costPerMinute),
         currency: row.currency,
@@ -306,18 +306,18 @@ export async function saveSettings(caller: CommandCaller, body: SaveSettingsBody
   if (problems.length > 0) throw invalid(prefixed(problems), 'costing setting')
   const overheadPct = decimalText(body.overheadPct)
   const fromTenant = body.overheadFromTenant === true
-  if (fromTenant && companyId === null) throw invalid([{ path: 'body/overheadFromTenant', message: 'The tenant-wide settings follow no other overhead: only a company follows the tenant-wide one.' }], 'costing setting')
-  if (fromTenant && overheadPct !== '0') throw invalid([{ path: 'body/overheadPct', message: 'A company that follows the tenant-wide overhead keeps none of its own: send 0.' }], 'costing setting')
+  if (fromTenant && companyId === null) throw invalid([{ path: 'body/overheadFromTenant', ...inWords('The tenant-wide settings follow no other overhead: only a company follows the tenant-wide one.', 'Le impostazioni di tutte le società non ne seguono altre: solo una società segue quelle di tutte.') }], 'costing setting')
+  if (fromTenant && overheadPct !== '0') throw invalid([{ path: 'body/overheadPct', ...inWords('A company that follows the tenant-wide overhead keeps none of its own: send 0.', 'Una società che segue le spese generali di tutte non ne ha di sue: scrivi 0.') }], 'costing setting')
   // owb-pd3 (S4 settle 9): "one person may keep a cost" lives on a company's own row only (the database refuses it elsewhere too).
-  if (body.oneKeeperAllowed === true && companyId === null) throw invalid([{ path: 'body/oneKeeperAllowed', message: "One person may keep a cost only on a company's own costing settings, not on those of the whole factory." }], 'costing setting')
+  if (body.oneKeeperAllowed === true && companyId === null) throw invalid([{ path: 'body/oneKeeperAllowed', ...inWords("One person may keep a cost only on a company's own costing settings, not on those of the whole factory.", 'Una persona sola può tenere un costo solo nelle impostazioni di una società, non in quelle di tutte.') }], 'costing setting')
   const id = companyId ?? tenantOf(context)
   const existing = await caller.withClient((client) => client.costingSettings.findUnique({ where: { id }, select: SETTINGS_COLUMNS }))
-  if (existing && body.version === undefined) throw new ConflictError('These costing settings exist: send their version to change them.')
-  if (!existing && body.version !== undefined) throw new ConflictError('These costing settings do not exist yet: save them without a version.')
+  if (existing && body.version === undefined) throw new ConflictError('These costing settings exist: send their version to change them.', 'Queste impostazioni dei costi ci sono già: apri di nuovo la pagina e riprova.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These costing settings do not exist yet: save them without a version.', 'Queste impostazioni dei costi non ci sono ancora: apri di nuovo la pagina e riprova.')
   // owb-pd3: a change of the switch says why (kept in the audit).
   const keeper = body.oneKeeperAllowed ?? existing?.oneKeeperAllowed ?? false
   const keeperChanged = keeper !== (existing?.oneKeeperAllowed ?? false)
-  if (keeperChanged && !body.reason?.trim()) throw invalid([{ path: 'body/reason', message: 'Say why one person may (or may no longer) keep a cost.' }], 'costing setting')
+  if (keeperChanged && !body.reason?.trim()) throw invalid([{ path: 'body/reason', ...inWords('Say why one person may (or may no longer) keep a cost.', 'Scrivi perché una persona sola può tenere un costo, o perché non può più.') }], 'costing setting')
 
   const { result } = await command(
     caller,
@@ -344,7 +344,7 @@ export async function saveSettings(caller: CommandCaller, body: SaveSettingsBody
       return settingsView(await tx.costingSettings.findUniqueOrThrow({ where: { id }, select: SETTINGS_COLUMNS }))
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('These costing settings were just saved by someone else: reload them.')
+    if (isUniqueViolation(error)) throw new ConflictError('These costing settings were just saved by someone else: reload them.', 'Qualcun altro ha appena salvato queste impostazioni: apri di nuovo la pagina.')
     throw error
   })
   return result

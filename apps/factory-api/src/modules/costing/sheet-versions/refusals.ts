@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { databaseVersionRefusal, VERSION_REFUSAL_WORDS, type VersionRefusal } from '@nexus/factory-domain/costing/sheet-versions/rules'
 import { componentRefusalOf } from '../sheet-components/refusals'
 
@@ -24,6 +24,6 @@ export function versionRefusalOf(error: unknown): unknown {
     return componentRefusalOf(error)
   }
   if (code === '23503' && message.includes('CostSheet')) return refused('COPIED_FROM')
-  if (code === '23505' && message.includes('CostSheet')) return new DomainError('conflict', 'Another version of this series was made or approved at the same time: look again.', [{ path: 'refusal/DATABASE', message: 'Another version of this series was made or approved at the same time: look again.' }])
+  if (code === '23505' && message.includes('CostSheet')) return new DomainError('conflict', 'Another version of this series was made or approved at the same time: look again.', [{ path: 'refusal/DATABASE', ...inWords('Another version of this series was made or approved at the same time: look again.', 'Qualcun altro ha appena fatto o approvato un’altra versione: guarda di nuovo.') }])
   return error
 }

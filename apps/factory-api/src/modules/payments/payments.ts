@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isBusinessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -75,10 +75,10 @@ const requestLabel = (number: string | null) => (number ? `deposit request of or
 export async function allocateInCommand(tools: CommandTools, payment: Pick<PaymentRow, 'id' | 'companyId' | 'partyId' | 'currency' | 'amount' | 'status'>, asks: readonly AllocationInput[], path = 'body/allocations', options: { readonly settle?: boolean } = {}): Promise<Allocated[]> {
   const { tx, context } = tools
   if (asks.length === 0) return []
-  if (payment.status !== 'RECEIVED') throw new InvalidStateError(`The payment is ${payment.status}; it pays nothing.`)
+  if (payment.status !== 'RECEIVED') throw new InvalidStateError(`The payment is ${payment.status}; it pays nothing.`, 'Questo pagamento è annullato: non paga niente.')
   const issues: Issue[] = []
   asks.forEach((ask, index) => {
-    if ((ask.depositRequestId === undefined) === (ask.invoiceId === undefined)) issues.push({ path: `${path}/${index}`, message: 'Name one deposit request or one invoice.' })
+    if ((ask.depositRequestId === undefined) === (ask.invoiceId === undefined)) issues.push({ path: `${path}/${index}`, ...inWords('Name one deposit request or one invoice.', 'Scegli una richiesta di acconto, o una fattura.') })
   })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   await lockMoney(tx, context, 'payment', payment.id)
@@ -92,12 +92,12 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
     if (ask.depositRequestId !== undefined) {
       const request = isUuid(ask.depositRequestId) ? await tx.depositRequest.findUnique({ where: { id: ask.depositRequestId }, select: { id: true, companyId: true, partyId: true, status: true, currency: true, amount: true, orderId: true, order: { select: { number: true } } } }) : null
       if (!request || request.companyId !== payment.companyId || request.partyId !== payment.partyId) {
-        issues.push({ path: `${at}/depositRequestId`, message: "Not a deposit request of this payment's customer and company." })
+        issues.push({ path: `${at}/depositRequestId`, ...inWords("Not a deposit request of this payment's customer and company.", 'Questa richiesta di acconto non è del cliente e della società del pagamento.') })
         continue
       }
       const label = requestLabel(request.order?.number ?? null)
-      if (request.status !== 'OPEN') issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is ${request.status}: payments go to an OPEN request.` })
-      else if (request.currency !== payment.currency) issues.push({ path: `${at}/depositRequestId`, message: `The ${label} is in ${request.currency}, the payment in ${payment.currency}.` })
+      if (request.status !== 'OPEN') issues.push({ path: `${at}/depositRequestId`, ...inWords(`The ${label} is ${request.status}: payments go to an OPEN request.`, 'Questa richiesta di acconto non aspetta più soldi: un pagamento va su una richiesta aperta.') })
+      else if (request.currency !== payment.currency) issues.push({ path: `${at}/depositRequestId`, ...inWords(`The ${label} is in ${request.currency}, the payment in ${payment.currency}.`, `Questa richiesta di acconto è in ${request.currency}, il pagamento in ${payment.currency}.`) })
       else {
         const allocated = await paidOnDeposit(tx, request.id)
         requests.set(request.id, { amount: request.amount, orderId: request.orderId })
@@ -107,15 +107,15 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
     }
     const invoice = isUuid(ask.invoiceId!) ? await tx.invoice.findUnique({ where: { id: ask.invoiceId! }, select: { id: true, companyId: true, buyerPartyId: true, status: true, docType: true, number: true, currency: true, grossTotal: true } }) : null
     if (!invoice || invoice.companyId !== payment.companyId || invoice.buyerPartyId !== payment.partyId) {
-      issues.push({ path: `${at}/invoiceId`, message: "Not an invoice of this payment's customer and company." })
+      issues.push({ path: `${at}/invoiceId`, ...inWords("Not an invoice of this payment's customer and company.", 'Questa fattura non è del cliente e della società del pagamento.') })
       continue
     }
     const label = `invoice ${invoice.number ?? '(draft)'}`
-    if (invoice.status === 'DRAFT') issues.push({ path: `${at}/invoiceId`, message: `The ${label} is a draft: a payment goes to an issued invoice.` })
+    if (invoice.status === 'DRAFT') issues.push({ path: `${at}/invoiceId`, ...inWords(`The ${label} is a draft: a payment goes to an issued invoice.`, 'Questa fattura è una bozza: un pagamento va su una fattura fatta.') })
     // B-W2b-GB02 (G150): a debit note (TD05) is paid like an invoice; a self-invoice (TD16-TD20) is never the customer's.
     else if (invoice.docType !== 'TD01' && invoice.docType !== 'TD24' && invoice.docType !== 'TD05') {
-      issues.push({ path: `${at}/invoiceId`, message: invoice.docType === 'TD02' ? `The ${label} is a deposit invoice: it is paid through its deposit request.` : invoice.docType === 'TD04' ? `The ${label} is a credit note: it is not paid.` : `The ${label} is a self-invoice of a purchase: it is not paid by a customer.` })
-    } else if (invoice.currency !== payment.currency) issues.push({ path: `${at}/invoiceId`, message: `The ${label} is in ${invoice.currency}, the payment in ${payment.currency}.` })
+      issues.push({ path: `${at}/invoiceId`, message: invoice.docType === 'TD02' ? said(`The ${label} is a deposit invoice: it is paid through its deposit request.`, 'Questa è una fattura di acconto: si paga con la sua richiesta di acconto.') : invoice.docType === 'TD04' ? said(`The ${label} is a credit note: it is not paid.`, 'Questa è una nota di credito: non si paga.') : said(`The ${label} is a self-invoice of a purchase: it is not paid by a customer.`, 'Questa è un’autofattura di un acquisto: un cliente non la paga.') })
+    } else if (invoice.currency !== payment.currency) issues.push({ path: `${at}/invoiceId`, ...inWords(`The ${label} is in ${invoice.currency}, the payment in ${payment.currency}.`, `Questa fattura è in ${invoice.currency}, il pagamento in ${payment.currency}.`) })
     else {
       const credited = (await tx.invoice.aggregate({ where: { creditOfId: invoice.id, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
       const allocated = (await tx.paymentAllocation.aggregate({ where: { invoiceId: invoice.id }, _sum: { amount: true } }))._sum.amount ?? 0
@@ -123,12 +123,12 @@ export async function allocateInCommand(tools: CommandTools, payment: Pick<Payme
       planned.push({ target: 'INVOICE', targetId: invoice.id, open: openOnInvoice(invoice.grossTotal, credited, allocated + (await underpaymentWrittenOff(tx, invoice.id))), amount: ask.amount, path: at, label })
     }
   }
-  if (issues.length > 0) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'These allocations cannot be made.', issues)
+  if (issues.length > 0) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'These allocations cannot be made.', issues, issues.length === 1 ? undefined : { en: 'These allocations cannot be made.', it: 'Questi soldi non possono andare così: correggi i punti segnati.' })
   // B-W2a-61: a live refund of the payment's unplaced part (its credit balance) holds that money too.
   // B-W2b-393: and what an OVERPAYMENT write-off keeps.
   const unallocated = payment.amount - (await allocatedOf(tx, payment.id)) - (await refundedOf(tx, payment.id)) - (await overpaymentWrittenOff(tx, payment.id))
   const plan = planAllocations(unallocated, planned, payment.currency)
-  if (plan.issues.length > 0) throw new DomainError('conflict', plan.issues.length === 1 ? plan.issues[0]!.message : 'These allocations cannot be made.', plan.issues)
+  if (plan.issues.length > 0) throw new DomainError('conflict', plan.issues.length === 1 ? plan.issues[0]!.message : 'These allocations cannot be made.', plan.issues, plan.issues.length === 1 ? undefined : { en: 'These allocations cannot be made.', it: 'Questi soldi non possono andare così: correggi i punti segnati.' })
 
   const written: Allocated[] = []
   for (const allocation of plan.allocations) {
@@ -218,14 +218,14 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
   const refusal = manualMethodRefusal(method)
   if (refusal) throw new ValidationError(PAYMENT_REFUSALS[refusal], [{ path: `body/method/${refusal}`, message: PAYMENT_REFUSALS[refusal] }])
   const issues: Issue[] = []
-  if (body.amount === undefined) issues.push({ path: 'body/amount', message: 'Send the amount received.' })
-  else if (!Number.isSafeInteger(body.amount) || body.amount <= 0) issues.push({ path: 'body/amount', message: 'An amount above 0, in minor units (cents).' })
+  if (body.amount === undefined) issues.push({ path: 'body/amount', ...inWords('Send the amount received.', 'Scrivi quanto è arrivato.') })
+  else if (!Number.isSafeInteger(body.amount) || body.amount <= 0) issues.push({ path: 'body/amount', ...inWords('An amount above 0, in minor units (cents).', 'Scrivi una somma sopra lo zero.') })
   const bankWords = normaliseBankReference(body.externalRef)
   const referenceProblem = bankWords === null ? null : bankReferenceProblem(bankWords)
   if (referenceProblem) issues.push({ path: 'body/externalRef', message: referenceProblem })
   const today = await caller.withClient((client) => companyDay(client, body.companyId, serverClock.now()))
-  if (!isBusinessDate(body.receivedOn)) issues.push({ path: 'body/receivedOn', message: 'Expected the value date, YYYY-MM-DD.' })
-  else if (body.receivedOn > today) issues.push({ path: 'body/receivedOn', message: 'The money arrived on a day that has not come yet: check the value date.' })
+  if (!isBusinessDate(body.receivedOn)) issues.push({ path: 'body/receivedOn', ...inWords('Expected the value date, YYYY-MM-DD.', 'Scrivi il giorno in cui sono arrivati.') })
+  else if (body.receivedOn > today) issues.push({ path: 'body/receivedOn', ...inWords('The money arrived on a day that has not come yet: check the value date.', 'Questo giorno deve ancora venire: controlla quando sono arrivati i soldi.') })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const id = newId()
   const externalRef = bankWords ?? ownReference(id)
@@ -235,7 +235,7 @@ export async function checkPayment(caller: CommandCaller, body: Omit<RecordPayme
     if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     const currency = body.currency ?? company.currency
     // A company outside Italy is paid in the money of its invoices.
-    if (currency !== 'EUR' && !(await sellerAbroadOf(client, company.id))) throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', message: 'Expected EUR.' }])
+    if (currency !== 'EUR' && !(await sellerAbroadOf(client, company.id))) throw new ValidationError('Payments are recorded in euro (W1).', [{ path: 'body/currency', ...inWords('Expected EUR.', 'Serve EUR.') }], 'Per ora i pagamenti si scrivono in euro.')
     // `again`: the same press after a lost answer; what is booked already is its own money.
     if (again) return { id, companyId: company.id, partyId: party.id, amount: body.amount!, currency, receivedOn: body.receivedOn, externalRef, method, internalNote: blankToNull(body.internalNote) }
     if (bankWords !== null) await refuseCountedReference(client, company.id, externalRef)
@@ -250,14 +250,14 @@ async function refuseCountedReference(db: Reader, companyId: string, externalRef
   if (existing) {
     // B-W2b-F35: the company's day it was recorded on (a person reads it), not its UTC day.
     const on = await companyDay(db, companyId, existing.createdAt)
-    throw new DomainError('conflict', `This bank reference was recorded on ${on} (payment ${existing.id}, received ${existing.receivedOn.toISOString().slice(0, 10)}): a transfer is counted once.`, [{ path: 'body/externalRef', message: 'Recorded already.' }])
+    throw new DomainError('conflict', `This bank reference was recorded on ${on} (payment ${existing.id}, received ${existing.receivedOn.toISOString().slice(0, 10)}): a transfer is counted once.`, [{ path: 'body/externalRef', ...inWords('Recorded already.', 'C’è già.') }], { en: `This bank reference was recorded on ${on} (payment ${existing.id}, received ${existing.receivedOn.toISOString().slice(0, 10)}): a transfer is counted once.`, it: `Queste parole della banca ci sono già dal ${on} (pagamento ${existing.id}, arrivato il ${existing.receivedOn.toISOString().slice(0, 10)}): un bonifico si conta una volta sola.` })
   }
 }
 
 /** Money without the bank's words that looks like money booked already: asked about, never taken for granted. */
 async function refuseSameMoney(db: Reader, money: { readonly companyId: string; readonly partyId: string; readonly amount: number; readonly currency: string; readonly receivedOn: string }): Promise<void> {
   const same = await db.payment.findFirst({ where: { companyId: money.companyId, partyId: money.partyId, amount: money.amount, currency: money.currency, receivedOn: dateValue(money.receivedOn), status: 'RECEIVED' }, select: { id: true, externalRef: true } })
-  if (same) throw new DomainError('conflict', `Money of this customer, this day and this amount is booked already (${same.externalRef}).`, [{ path: 'body/externalRef/SAME_MONEY', message: `Booked already: ${same.externalRef}.` }])
+  if (same) throw new DomainError('conflict', `Money of this customer, this day and this amount is booked already (${same.externalRef}).`, [{ path: 'body/externalRef/SAME_MONEY', ...inWords(`Booked already: ${same.externalRef}.`, `C’è già: ${same.externalRef}.`) }], { en: `Money of this customer, this day and this amount is booked already (${same.externalRef}).`, it: `Soldi di questo cliente, di questo giorno e di questa somma ci sono già (${same.externalRef}).` })
 }
 
 /** Inside a command: the Payment row RECEIVED, audited, with its event. */
@@ -286,7 +286,7 @@ export async function recordingCommand<Result>(work: () => Promise<Result>): Pro
   try {
     return await work()
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('This bank reference was just recorded by someone else: a transfer is counted once.')
+    if (isUniqueViolation(error)) throw new ConflictError('This bank reference was just recorded by someone else: a transfer is counted once.', 'Qualcun altro ha appena scritto queste parole della banca: un bonifico si conta una volta sola.')
     throw error
   }
 }
@@ -432,7 +432,7 @@ export async function allocatePayment(caller: CommandCaller, paymentId: string, 
 export async function reverseAllocation(caller: CommandCaller, paymentId: string, allocationId: string, body: { note: string }, idempotencyKey?: string): Promise<{ payment: PaymentDetail }> {
   const payment = await officePayment(caller, paymentId, PAYMENTS_RECORD)
   const note = blankToNull(body.note)
-  if (!note) throw new ValidationError('Say why the allocation is taken back.', [{ path: 'body/note', message: 'Required.' }])
+  if (!note) throw new ValidationError('Say why the allocation is taken back.', [{ path: 'body/note', message: 'Required.' }], 'Scrivi perché togli questi soldi da lì.')
   const { result } = await command(caller, { name: 'payments.reverseAllocation', idempotencyKey, input: { paymentId, allocationId, note }, record: { type: 'Payment', id: payment.id } }, async (tools) => {
     const original = isUuid(allocationId) ? await tools.tx.paymentAllocation.findFirst({ where: { id: allocationId, paymentId: payment.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFrom: { select: { depositRequestId: true } } } }) : null
     if (!original) throw new NotFoundError('Allocation not found.')
@@ -442,13 +442,13 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
     if (from) await lockMoney(tools.tx, tools.context, 'deposit', from)
     if (original.invoiceId) await lockMoney(tools.tx, tools.context, 'invoice', original.invoiceId)
     else await lockMoney(tools.tx, tools.context, 'deposit', original.depositRequestId!)
-    if (original.reversalOfId) throw new InvalidStateError('This row is a reversal itself; it is not taken back.')
-    if (await tools.tx.paymentAllocation.findFirst({ where: { reversalOfId: original.id }, select: { id: true } })) throw new InvalidStateError('This allocation is taken back already.')
+    if (original.reversalOfId) throw new InvalidStateError('This row is a reversal itself; it is not taken back.', 'Questa riga è già un annullamento: non si annulla.')
+    if (await tools.tx.paymentAllocation.findFirst({ where: { reversalOfId: original.id }, select: { id: true } })) throw new InvalidStateError('This allocation is taken back already.', 'È già tolto.')
     if (original.depositRequestId) {
       const request = await tools.tx.depositRequest.findUnique({ where: { id: original.depositRequestId }, select: { status: true, fiscalDocument: true, orderId: true } })
       // B-W2b-21: a PAID deposit that issues no deposit invoice moves onto its order's invoice only by the carry (it reverses and places in one command).
-      if (request?.status === 'PAID' && request.fiscalDocument === 'NONE' && request.orderId) throw new InvalidStateError("The deposit request is PAID with this payment and issues no deposit invoice: carry it onto the order's invoice (POST /payments/deposit-requests/:id/carry) instead of taking it back.")
-      if (request?.status === 'PAID') throw new InvalidStateError('The deposit request is PAID with this payment: its allocations stay (a refund is a credit note and a refund, W2).')
+      if (request?.status === 'PAID' && request.fiscalDocument === 'NONE' && request.orderId) throw new InvalidStateError("The deposit request is PAID with this payment and issues no deposit invoice: carry it onto the order's invoice (POST /payments/deposit-requests/:id/carry) instead of taking it back.", 'L’acconto è pagato con questi soldi e non ha una fattura sua: mettilo sulla fattura dell’ordine, invece di toglierlo.')
+      if (request?.status === 'PAID') throw new InvalidStateError('The deposit request is PAID with this payment: its allocations stay (a refund is a credit note and a refund, W2).', 'L’acconto è pagato con questi soldi, e restano lì. Per restituirli servono una nota di credito e un rimborso.')
       // A part of it that its own invoice says stays too: a credit note first.
       const verdict = request ? await depositUndoVerdict(tools.tx, { id: original.depositRequestId, status: request.status, fiscalDocument: request.fiscalDocument }, false, original.amount) : null
       if (verdict && !verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }], { en: verdict.why!.en, it: verdict.why!.it })
@@ -483,7 +483,7 @@ export async function reverseAllocation(caller: CommandCaller, paymentId: string
 export async function voidPayment(caller: CommandCaller, paymentId: string, body: { version?: number | undefined; reason: string; periodLockOverride?: PeriodLockOverride | undefined }, idempotencyKey?: string): Promise<{ payment: PaymentDetail }> {
   const payment = await officePayment(caller, paymentId, PAYMENTS_VOID)
   const reason = blankToNull(body.reason)
-  if (!reason) throw new ValidationError('Say why the payment is voided.', [{ path: 'body/reason', message: 'Required.' }])
+  if (!reason) throw new ValidationError('Say why the payment is voided.', [{ path: 'body/reason', message: 'Required.' }], 'Scrivi perché annulli il pagamento.')
   const { result } = await command(caller, { name: 'payments.void', idempotencyKey, input: { paymentId, ...body }, record: { type: 'Payment', id: payment.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } }, async (tools) => {
     await lockMoney(tools.tx, tools.context, 'payment', payment.id)
     const current = (await readPayment(tools.tx, payment.id))!

@@ -126,17 +126,17 @@ export async function correctInCommand(tools: CommandTools, invoiceId: string, i
   await lockInvoice(tx, invoiceId)
   const current = (await readInvoice(tx, invoiceId))!
   if (current.status !== 'REJECTED') {
-    throw new InvalidStateError(`The invoice is ${current.status}: only an invoice SDI rejected is corrected (an invoice SDI took is corrected by a credit note, DPR 633/1972 art. 26).`)
+    throw new InvalidStateError(`The invoice is ${current.status}: only an invoice SDI rejected is corrected (an invoice SDI took is corrected by a credit note, DPR 633/1972 art. 26).`, 'Si corregge solo una fattura che l’Agenzia delle Entrate ha scartato. Una che ha preso si corregge con una nota di credito (DPR 633/1972 art. 26).')
   }
   const latest = (await readSends(tx, invoiceId)).at(-1)
-  if (latest?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way: wait for it before correcting it.')
+  if (latest?.status === 'SENDING') throw new ConflictError('A send of this invoice to SDI is on its way: wait for it before correcting it.', 'Questa fattura sta andando all’Agenzia delle Entrate: aspetta, poi correggila.')
   const existing = await readLines(tx, invoiceId)
 
   let totals = null as ReturnType<typeof computeInvoiceTotals> | null
   if (prepared !== null) {
     // B-W2a-61: the lines of a credit note from a return are the return's decided credit (their link stays).
     if (existing.some((row) => row.returnLineId !== null)) {
-      throw new ConflictError("This credit note credits a customer return: its lines are the return's decided credit and are not replaced. Correct its other data, or credit the difference with a credit note of its own.")
+      throw new ConflictError("This credit note credits a customer return: its lines are the return's decided credit and are not replaced. Correct its other data, or credit the difference with a credit note of its own.", 'Questa nota di credito è di un reso, e le sue righe vengono da lì: correggi gli altri dati, o fai un’altra nota di credito per la differenza.')
     }
     await checkSources(tx, current, prepared)
     const deductions = existing.filter((row) => row.kind === 'DEPOSIT_DEDUCTION').map(kept)
@@ -162,7 +162,7 @@ export async function correctInCommand(tools: CommandTools, invoiceId: string, i
   const paid = (await tx.paymentAllocation.aggregate({ where: { invoiceId }, _sum: { amount: true } }))._sum.amount ?? 0
   const credited = (await tx.invoice.aggregate({ where: { creditOfId: invoiceId, docType: 'TD04', status: { not: 'DRAFT' } }, _sum: { grossTotal: true } }))._sum.grossTotal ?? 0
   if (gross < paid + credited) {
-    throw new ConflictError('The corrected total would be below what is already paid and credited on this invoice: reverse the payment first, or correct the lines differently.')
+    throw new ConflictError('The corrected total would be below what is already paid and credited on this invoice: reverse the payment first, or correct the lines differently.', 'Con questa correzione il totale sarebbe meno di quanto è già pagato e accreditato: prima annulla il pagamento, o correggi le righe in un altro modo.')
   }
   // B-W2a-54: the terms are made again from where they came from (terms.ts), on the invoice's own date.
   const source = input.payment === undefined ? storedSourceOf(current.paymentTerms) : await sourceTyped(tx, current.companyId, input.payment)
@@ -217,7 +217,7 @@ export async function preparedLinesOf(caller: CommandCaller, invoice: InvoiceRow
 export async function correctInvoice(caller: CommandCaller, invoiceId: string, body: CorrectionInput, idempotencyKey: string | undefined, stepUp: () => void): Promise<{ invoice: InvoiceDetail; resend: { ready: boolean; problems: IssueProblem[] } }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
   stepUp()
-  if (invoice.status !== 'REJECTED') throw new InvalidStateError(`The invoice is ${invoice.status}: only an invoice SDI rejected is corrected.`)
+  if (invoice.status !== 'REJECTED') throw new InvalidStateError(`The invoice is ${invoice.status}: only an invoice SDI rejected is corrected.`, 'Si corregge solo una fattura che l’Agenzia delle Entrate ha scartato.')
   const prepared = await preparedLinesOf(caller, invoice, body.lines)
   const { result } = await command(
     caller,

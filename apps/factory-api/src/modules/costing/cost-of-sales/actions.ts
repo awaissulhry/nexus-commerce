@@ -22,12 +22,12 @@ import { companyDay } from '../../../core/zones'
  * brings it back. Every refusal in words.
  */
 
-const refused = (code: CogsRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+const refused = (code: CogsRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
 
 /** Why a plan cannot be written now (the company's switch, the shipment not left, a HARD lock today), or null. */
 async function blockOf(db: Reader, plan: CogsPlan, now: Date): Promise<DomainError | null> {
   if (!(await actualSettingsOf(db, plan.companyId)).postingsOn) return refused('WAITS_FOR_ACCOUNTANT', ACCOUNTANT_WAITS)
-  if (!plan.ready) return refused('NOT_LEFT', `Shipment ${plan.number} is ${plan.status}: its cost of goods sold posts when it leaves (SHIPPED).`)
+  if (!plan.ready) return refused('NOT_LEFT', `Shipment ${plan.number} is ${plan.status}: its cost of goods sold posts when it leaves (SHIPPED).`, `La spedizione ${plan.number} non è partita: il costo del venduto si scrive quando parte.`)
   const locked = await hardLockWords(db, plan.companyId, now)
   return locked ? refused('LOCKED', locked) : null
 }
@@ -100,9 +100,9 @@ export async function reverseEntry(caller: CommandCaller, entryId: string, reaso
   const { result, replayed } = await command(caller, { name: 'costing.reverseCostOfSales', idempotencyKey, input: { entryId, reason } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.costOfSalesEntry.findUniqueOrThrow({ where: { id: entryId }, select: ENTRY_COLUMNS })
-    if (row.reversalOfId) throw refused('IS_REVERSAL', 'This entry takes back another one: it is not reversed in turn (post the shipment again).')
+    if (row.reversalOfId) throw refused('IS_REVERSAL', 'This entry takes back another one: it is not reversed in turn (post the shipment again).', 'Questa registrazione ne storna già un’altra: non si storna. Registra di nuovo la spedizione.')
     const taken = await tx.costOfSalesEntry.findFirst({ where: { reversalOfId: entryId }, select: { postedAt: true, reason: true } })
-    if (taken) throw refused('REVERSED_ALREADY', `This entry was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`)
+    if (taken) throw refused('REVERSED_ALREADY', `This entry was taken back on ${await companyDay(tx, row.companyId, taken.postedAt)}${taken.reason ? ` (${taken.reason})` : ''}: an entry is reversed once.`, `Questa registrazione è già stornata il ${await companyDay(tx, row.companyId, taken.postedAt)}: si storna una volta sola.`)
     const locked = await hardLockWords(tx, row.companyId, now)
     if (locked) throw refused('LOCKED', locked)
     const [reversalId] = await reverseInCommand(tools, [entryId], reason)

@@ -34,7 +34,7 @@ export async function normalInvoiceNow(caller: CommandCaller, invoiceId: string,
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_MANAGE)
   return onDraft(caller, invoice, { name: 'invoices.normalNow', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     const { tx } = tools
-    if (current.docType !== 'TD24') throw new ConflictError('This draft is no collective invoice.')
+    if (current.docType !== 'TD24') throw new ConflictError('This draft is no collective invoice.', 'Questa bozza non è una fattura riepilogativa.')
     const lines = await storedPrepared(tx, current.id)
     const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
     await lockInvoicing(tx, tools.context, 'ddt', ddtIds)
@@ -42,7 +42,7 @@ export async function normalInvoiceNow(caller: CommandCaller, invoiceId: string,
     const paper = paperDdtsOf(current.documentRefs)
     if (ddts.length === 0 && paper.length === 0) throw new NotFoundError('This draft names no delivery note.')
     const deadline = draftDeadline('TD24', [...ddts, ...paper], await companyDay(tools.tx, invoice.companyId, tools.now))
-    if (deadline?.state !== 'LATE') throw new ConflictError(`This collective invoice is still in time: it goes by ${deadline?.dueBy ?? 'its day'}.`)
+    if (deadline?.state !== 'LATE') throw new ConflictError(`This collective invoice is still in time: it goes by ${deadline?.dueBy ?? 'its day'}.`, deadline?.dueBy ? `Questa fattura riepilogativa è ancora in tempo: parte entro il ${deadline?.dueBy ?? 'its day'}.` : 'Questa fattura riepilogativa è ancora in tempo.')
 
     const kept = await keptOf(tools, current, lines, ddts)
     const others = ddts.filter((ddt) => !kept.includes(ddt))

@@ -1,6 +1,6 @@
 import { hardLockedWords, monthOfDay, PERIOD_LOCK_ISSUES, PERIOD_LOCK_OVERRIDE_REASON, softLockedWords, type HardLockFacts } from '@nexus/factory-domain/accounting/periods'
 import type { PeriodLockLine, PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, type Issue } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { CommandTools, CommandTx } from '../../core/command'
 import type { RequestContext } from '../../core/context'
@@ -57,7 +57,7 @@ export class PeriodLockedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(message: string, path: string) {
     super(message)
-    this.issues = [{ path, message: 'Dated inside a month closed for good.' }]
+    this.issues = [{ path, ...inWords('Dated inside a month closed for good.', 'Il giorno è in un mese chiuso per sempre.') }]
   }
 }
 
@@ -68,8 +68,8 @@ export class SoftLockedError extends ConflictError {
   constructor(message: string, path: string) {
     super(message)
     this.issues = [
-      { path: PERIOD_LOCK_ISSUES.soft, message: 'Inside a soft-locked month: send it again with an override reason (periodLockOverride.reason), or have the soft lock lifted.' },
-      { path, message: 'Dated inside a soft-locked month.' },
+      { path: PERIOD_LOCK_ISSUES.soft, ...inWords('Inside a soft-locked month: send it again with an override reason (periodLockOverride.reason), or have the soft lock lifted.', 'Il giorno è in un mese chiuso: scrivi perché lo fai lo stesso, o fai riaprire il mese.') },
+      { path, ...inWords('Dated inside a soft-locked month.', 'Il giorno è in un mese chiuso.') },
     ]
   }
 }

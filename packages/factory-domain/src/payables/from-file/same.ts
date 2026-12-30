@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { decimalOf } from '../../product/units/units'
 import type { ReceivedDocument } from '../fatturapa'
 
@@ -39,7 +40,7 @@ export function saysOther(here: InvoiceHere, now: Said): SaysOther | null {
 }
 
 /** Why nobody says yes to one that the tax office contradicts, and nobody pays it: with both ways out. */
-export const TAX_OFFICE_OTHER = "The tax office says something else than the file this invoice came from, and the tax office's one counts: cancel this one, and get the new ones again. Is this one right all the same? Then dismiss the tax office's one in the inbox, with a reason."
+export const TAX_OFFICE_OTHER = saidAlways("The tax office says something else than the file this invoice came from, and the tax office's one counts: cancel this one, and get the new ones again. Is this one right all the same? Then dismiss the tax office's one in the inbox, with a reason.", 'Questa fattura viene da un file, e l’Agenzia delle Entrate dice altro. Vale quella dell’Agenzia: annulla questa, poi prendi quelle nuove. È giusta questa? Allora togli quella dell’Agenzia dalle fatture in arrivo, con un motivo.')
 
 /** Two files of one press, or a file beside itself. */
 export const asHere = (document: Said): InvoiceHere => ({ fromXml: true, kind: document.kind, currency: document.currency, netTotal: document.netTotal, vatTotal: document.vatTotal, grossTotal: document.grossTotal, withholdingAmount: document.withholdingAmount, vatSummary: document.vatSummary, paymentTerms: document.paymentTerms })

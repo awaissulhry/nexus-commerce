@@ -1,7 +1,7 @@
 import { legalProblems } from '../documents/legal'
 import { ownNumberProblems } from '../org/own-numbers'
 import { createHash } from 'node:crypto'
-import type { Issue } from '../core/errors'
+import { saidAlways, type Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
 import type { CompanyLegal, DocumentInput, DocumentLanguage, DocumentLine, DocumentPayment, DocumentReference, PaidBefore, PaperBank, PostalAddress } from '../documents/model'
@@ -260,7 +260,7 @@ export interface BuyerFacts {
 
 /** Why no invoice is made of a customer without tax details: what to add, and where (the one sentence of every invoice path). */
 export const NO_TAX_DETAILS =
-  'The customer has no tax details yet, so no invoice can be made. Open the customer, then Terms & requirements, and add them under Tax identity & e-invoice (country, kind of customer, VAT number or fiscal code). Then make the invoice again.'
+  saidAlways('The customer has no tax details yet, so no invoice can be made. Open the customer, then Terms & requirements, and add them under Tax identity & e-invoice (country, kind of customer, VAT number or fiscal code). Then make the invoice again.', 'Il cliente non ha ancora i suoi dati fiscali: senza, una fattura non si può fare. Apri il cliente, vai in Condizioni e requisiti, e scrivi il paese, che cliente è, e la partita IVA o il codice fiscale. Poi rifai la fattura.')
 
 /** The buyer as FatturaPA names it, or the problems (paths `party/...`) the customer's record must fix first. */
 export function billToOf(facts: BuyerFacts): { readonly billTo: BillTo | null; readonly issues: Issue[]; /** A business without a tax number: a small shop may have none, a person says so. */ readonly noNumber?: boolean } {

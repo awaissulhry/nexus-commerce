@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { daysBetween } from '@nexus/factory-domain/receivables/ledger'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -40,7 +40,7 @@ export async function settleItems(caller: CommandCaller, batchId: string, body: 
   if (!peek || !can(actor, RECEIVABLES_VIEW, { companyId: peek.companyId })) throw new NotFoundError('Ri.Ba. batch not found.')
   if (!can(actor, RECEIVABLES_RIBA_MANAGE, { companyId: peek.companyId })) throw new ForbiddenError()
   const seen = new Set<string>()
-  const duplicates: Issue[] = body.items.flatMap((item, index) => (seen.has(item.itemId) ? [{ path: `body/items/${index}`, message: 'Each item once.' }] : (seen.add(item.itemId), [])))
+  const duplicates: Issue[] = body.items.flatMap((item, index) => (seen.has(item.itemId) ? [{ path: `body/items/${index}`, ...inWords('Each item once.', 'Ognuna una volta sola.') }] : (seen.add(item.itemId), [])))
   if (duplicates.length > 0) throw new ValidationError(duplicates[0]!.message, duplicates)
   return recordingCommand(async () => {
     const { result } = await receivablesCommand(caller, { name: 'receivables.ribaSettle', idempotencyKey, input: { batchId, ...body } }, async (tools) => {
@@ -58,12 +58,12 @@ export async function settleItems(caller: CommandCaller, batchId: string, body: 
           problems.push({ path: `${at}/NOT_IN_BATCH`, message: RIBA_REFUSALS.NOT_IN_BATCH })
           continue
         }
-        if (!can(actor, RECEIVABLES_RIBA_MANAGE, { companyId: item.companyId, partyId: item.partyId })) throw new ForbiddenError('This batch collects from a customer you may not act for.')
-        if (asked.status === 'PAID' && !can(actor, PAYMENTS_RECORD, { companyId: item.companyId, partyId: item.partyId })) throw new ForbiddenError('Recording an instalment paid records its payment: it needs the right to record payments too.')
+        if (!can(actor, RECEIVABLES_RIBA_MANAGE, { companyId: item.companyId, partyId: item.partyId })) throw new ForbiddenError('This batch collects from a customer you may not act for.', 'In questa distinta c’è un cliente che non segui tu.')
+        if (asked.status === 'PAID' && !can(actor, PAYMENTS_RECORD, { companyId: item.companyId, partyId: item.partyId })) throw new ForbiddenError('Recording an instalment paid records its payment: it needs the right to record payments too.', 'Una rata pagata scrive anche il suo pagamento: ti serve anche il permesso di scrivere i pagamenti.')
         const refusal = settleProblem({ status: item.status, dueDate: day(item.dueDate) }, asked, onDay)
         if (refusal) problems.push({ path: `${at}/${refusal}`, message: RIBA_REFUSALS[refusal] })
       }
-      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'None of the instalments was settled: some cannot be.', problems)
+      if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'None of the instalments was settled: some cannot be.', problems, problems.length === 1 ? undefined : 'Nessuna rata è stata chiusa: alcune non si può.')
       for (const asked of body.items) {
         const item = items.get(asked.itemId)!
         let paymentId: string | null = null

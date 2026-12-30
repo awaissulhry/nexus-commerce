@@ -81,7 +81,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
   const payment = await officePayment(caller, paymentId, PAYMENTS_RECORD)
   const context = officeContextOf(caller)
   const reason = body.reason.trim()
-  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why the payment is undone.', [{ path: 'body/reason', message: 'Say why (3 to 500 characters): it stays on the reversed rows.' }])
+  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why the payment is undone.', [{ path: 'body/reason', ...inWords('Say why (3 to 500 characters): it stays on the reversed rows.', 'Scrivi perché (da 3 a 500 caratteri): resta sulle righe annullate.') }], 'Scrivi perché annulli il pagamento.')
   const { result } = await command(
     caller,
     { name: 'payments.undoDepositPayment', idempotencyKey, input: { paymentId, ...body }, record: { type: 'Payment', id: payment.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } },
@@ -92,13 +92,13 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       // With what its order asks beside it, when this payment had asked for it by itself.
       const asked = await lockTakenBack(tools, payment.id, [body.depositRequestId])
       const current = (await readPayment(tx, payment.id))!
-      if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is voided already: there is nothing to undo.')
+      if (current.status !== 'RECEIVED') throw new InvalidStateError('This payment is voided already: there is nothing to undo.', 'Questo pagamento è già annullato: non c’è niente da annullare.')
       const request = await tx.depositRequest.findUnique({ where: { id: body.depositRequestId }, select: { id: true, status: true, fiscalDocument: true, orderId: true, partyId: true } })
       if (!request || request.partyId !== current.partyId) throw new NotFoundError('Deposit request not found on this payment.')
       const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: current.id }, select: { id: true, amount: true, invoiceId: true, depositRequestId: true, reversalOfId: true, carriedFrom: { select: { depositRequestId: true } } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
       const reversedIds = new Set(allocations.flatMap((row) => (row.reversalOfId ? [row.reversalOfId] : [])))
       const live = allocations.filter((row) => row.reversalOfId === null && !reversedIds.has(row.id) && (row.depositRequestId === request.id || (row.invoiceId !== null && row.carriedFrom?.depositRequestId === request.id)))
-      if (live.length === 0) throw new InvalidStateError('This payment places nothing on this deposit request: there is nothing to undo.')
+      if (live.length === 0) throw new InvalidStateError('This payment places nothing on this deposit request: there is nothing to undo.', 'Questo pagamento non ha soldi su questa richiesta di acconto: non c’è niente da annullare.')
       // Held in words, as the plan read says it (its verdict; the HARD month lock is the void's own refusal below).
       const standing = await tx.paymentWriteOff.findFirst({ where: { paymentId: current.id, reversalOfId: null, reversals: { none: {} } }, select: { id: true } })
       const invoiceIds = [...new Set(live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))].sort()
@@ -124,7 +124,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       // A payment that pays nothing now is voided with the same reason (the rest of one that pays more stays on it, in Finance).
       let voided = false
       if ((await allocatedOf(tx, current.id)) === 0) {
-        if (!can(actorOf(context), PAYMENTS_VOID, { companyId: current.companyId, partyId: current.partyId })) throw new ForbiddenError('The payment would pay nothing after: voiding it needs the right to void payments.')
+        if (!can(actorOf(context), PAYMENTS_VOID, { companyId: current.companyId, partyId: current.partyId })) throw new ForbiddenError('The payment would pay nothing after: voiding it needs the right to void payments.', 'Poi il pagamento non pagherebbe più niente: per annullarlo ti serve il permesso di annullare i pagamenti.')
         const problems = voidProblems({ status: current.status, allocated: 0, refunded: await refundedOf(tx, current.id) })
         if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
         const receivedOn = current.receivedOn.toISOString().slice(0, 10)

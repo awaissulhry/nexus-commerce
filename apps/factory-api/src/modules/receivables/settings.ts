@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, said, saidInOne } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -103,11 +103,11 @@ export async function rowToChange(tools: CommandTools, companyId: string | null,
   const existing = await tx.receivablesSettings.findUnique({ where: { id }, select: SETTINGS_COLUMNS })
   if (existing) {
     if (version === undefined || version !== existing.version) {
-      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${existing.version}.` }])
+      throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, [{ path: 'body/version', ...inWords(`The current version is ${existing.version}.`, `La versione di adesso è ${existing.version}.`) }], { en: `These settings changed since they were read; they are now at version ${existing.version}. Reload them and change them again.`, it: `Qualcuno ha cambiato queste impostazioni proprio ora (versione ${existing.version}): apri di nuovo la pagina e riprova.` })
     }
     return { row: existing, created: false }
   }
-  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+  if (version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Per impostazioni nuove lascialo vuoto.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: apri di nuovo la pagina e riprova.' })
   // A company's first own row starts from the tenant's (the switch as it was, when it may stay on).
   const tenant = companyId !== null ? await tx.receivablesSettings.findUnique({ where: { id: tenantId }, select: SETTINGS_COLUMNS }) : null
   // B-W2b-402: and the tenant's collections switches (Ri.Ba., the payment notice to customers), so a company keeps them.
@@ -147,9 +147,9 @@ const audited = (row: SettingsRecord) => ({
 /** PUT /receivables/settings (receivables.settings.manage). */
 export async function putSettings(caller: CommandCaller, body: SettingsBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  if (!mayAt(context, RECEIVABLES_SETTINGS_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The settings of every company are changed only by a role over every company.' : undefined)
+  if (!mayAt(context, RECEIVABLES_SETTINGS_MANAGE, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'The settings of every company are changed only by a role over every company.' : undefined, body.companyId === null ? 'Queste impostazioni valgono per tutte le società: le cambia solo chi ha il permesso su tutte.' : undefined)
   const problems = [...ladderProblems(body.ladder), ...interestProblems(body.lateInterestMode as LateInterestMode, body.lateInterestAgreedPct ?? null)]
-  if (problems.length > 0) throw new ValidationError('The receivables settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The receivables settings are not valid.', problems, 'Così le impostazioni non vanno bene: correggi i punti segnati.')
   const ladder = ladderJson(numberedLadder(body.ladder))
   await caller.withClient((db) => refuseStrangeAccount(db, body.companyId ?? null, 'body/ladder', body.ladder.flatMap((step) => [step.ownText?.en, step.ownText?.it])))
   await receivablesCommand(caller, { name: 'receivables.settings', idempotencyKey, input: body }, async (tools) => {
@@ -165,7 +165,7 @@ export async function putSettings(caller: CommandCaller, body: SettingsBody, ide
     let remindersEnabled = row.remindersEnabled
     const blockers = switchBlockers({ ladder: ladder.map((step) => ({ ...step, template: step.template ?? null })), lateInterestMode: body.lateInterestMode })
     if (remindersEnabled && blockers.length > 0) {
-      if (!created) throw new DomainError('conflict', `Reminders are switched on for these settings: ${blockers.map((code) => SWITCH_BLOCKERS[code]).join(' ')} Switch them off first.`, [{ path: 'settings/SWITCHED_ON', message: 'Switch reminders off first.' }])
+      if (!created) throw new DomainError('conflict', saidInOne([said('Reminders are switched on for these settings:', 'Con queste impostazioni i solleciti sono accesi:'), ...blockers.map((code) => SWITCH_BLOCKERS[code]), said('Switch them off first.', 'Prima spegnili.')]), [{ path: 'settings/SWITCHED_ON', ...inWords('Switch reminders off first.', 'Prima spegni i solleciti.') }])
       remindersEnabled = false
     }
     const after = await tools.tx.receivablesSettings.update({ where: { id: row.id }, data: { ...data, remindersEnabled, version: row.version + 1, updatedAt: tools.now }, select: SETTINGS_COLUMNS })
@@ -179,7 +179,7 @@ export async function putSettings(caller: CommandCaller, body: SettingsBody, ide
 /** PUT /receivables/settings/switch (receivables.reminders.switch; ON also a fresh step-up). */
 export async function putSwitch(caller: CommandCaller, body: SwitchBody, stepUp: () => void, idempotencyKey?: string) {
   const context = officeContextOf(caller)
-  if (!mayAt(context, RECEIVABLES_REMINDERS_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'Reminders of every company are switched only by a role over every company.' : undefined)
+  if (!mayAt(context, RECEIVABLES_REMINDERS_SWITCH, body.companyId)) throw new ForbiddenError(body.companyId === null ? 'Reminders of every company are switched only by a role over every company.' : undefined, body.companyId === null ? 'I solleciti di tutte le società li accende o li spegne solo chi ha il permesso su tutte.' : undefined)
   if (body.on) stepUp()
   await receivablesCommand(caller, { name: 'receivables.switch', idempotencyKey, input: body }, async (tools) => {
     const { row } = await rowToChange(tools, body.companyId, body.version)
@@ -189,7 +189,7 @@ export async function putSwitch(caller: CommandCaller, body: SwitchBody, stepUp:
     }
     if (body.on) {
       const blockers = switchBlockers(effectiveSettings(settingsRowOf(row), null))
-      if (blockers.length > 0) throw new DomainError('conflict', blockers.map((code) => SWITCH_BLOCKERS[code]).join(' '), blockers.map((code) => ({ path: `switch/${code}`, message: SWITCH_BLOCKERS[code] })))
+      if (blockers.length > 0) throw new DomainError('conflict', saidInOne(blockers.map((code) => SWITCH_BLOCKERS[code])), blockers.map((code) => ({ path: `switch/${code}`, message: SWITCH_BLOCKERS[code] })))
     }
     const after = await tools.tx.receivablesSettings.update({ where: { id: row.id }, data: { remindersEnabled: body.on, version: row.version + 1, updatedAt: tools.now }, select: SETTINGS_COLUMNS })
     tools.audit({ action: 'receivables.switch', recordType: 'ReceivablesSettings', recordId: row.id, companyId: row.companyId, before: { remindersEnabled: row.remindersEnabled }, after: { remindersEnabled: after.remindersEnabled } })

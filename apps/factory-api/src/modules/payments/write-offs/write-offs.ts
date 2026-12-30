@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -168,7 +168,7 @@ export async function listWriteOffs(caller: CommandCaller, paymentId: string) {
 export async function writeOffPayment(caller: CommandCaller, paymentId: string, body: { readonly kind: WriteOffKind; readonly allocationId?: string | undefined; readonly reason: WriteOffReason; readonly note?: string | null | undefined }, idempotencyKey?: string) {
   const payment = await officePayment(caller, paymentId, PAYMENTS_WRITE_OFF)
   const note = noteOf(body.note)
-  if ((body.kind === 'UNDERPAYMENT') !== (body.allocationId !== undefined)) throw new ValidationError('A write-off of a little less names the allocation whose invoice it closes; one of a little more names none.', [{ path: 'body/allocationId', message: body.kind === 'UNDERPAYMENT' ? 'Required.' : 'Leave it out.' }])
+  if ((body.kind === 'UNDERPAYMENT') !== (body.allocationId !== undefined)) throw new ValidationError('A write-off of a little less names the allocation whose invoice it closes; one of a little more names none.', [{ path: 'body/allocationId', message: body.kind === 'UNDERPAYMENT' ? 'Required.' : said('Leave it out.', 'Lascialo vuoto.') }], 'Per una differenza in meno scegli la fattura che chiude; per una in più non scegliere niente.')
   const { result } = await command(caller, { name: 'payments.writeOff', idempotencyKey, input: { paymentId, ...body }, record: { type: 'Payment', id: payment.id } }, async (tools) => {
     const { tx } = tools
     await lockMoney(tx, tools.context, 'payment', payment.id)
@@ -271,14 +271,14 @@ export async function putTolerance(caller: CommandCaller, body: { readonly compa
   const amount = body.amount ?? null
   const context = officeContextOf(caller)
   const may = body.companyId === null ? mayEveryCompany(context, RECEIVABLES_DIFFERENCES_LIMIT) : can(actorOf(context), RECEIVABLES_DIFFERENCES_LIMIT, { companyId: body.companyId })
-  if (!may) throw new ForbiddenError(body.companyId === null ? 'The tolerance of every company is changed only by a role over every company.' : undefined)
-  if (amount !== null && amount > WRITE_OFF_MOST) throw new ValidationError('A small difference is at most 50.00 on one invoice.', [{ path: 'body/amount', message: 'At most 50.00.' }])
+  if (!may) throw new ForbiddenError(body.companyId === null ? 'The tolerance of every company is changed only by a role over every company.' : undefined, body.companyId === null ? 'Questa tolleranza vale per tutte le società: la cambia solo chi ha il permesso su tutte.' : undefined)
+  if (amount !== null && amount > WRITE_OFF_MOST) throw new ValidationError('A small difference is at most 50.00 on one invoice.', [{ path: 'body/amount', ...inWords('At most 50.00.', 'Al massimo 50.00.') }], 'Una piccola differenza è al massimo 50.00 per fattura.')
   stepUp()
   const { result } = await command(caller, { name: 'payments.writeOffTolerance', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     if (tools.context.audience === 'platform') throw new ForbiddenError()
     const id = body.companyId ?? tools.context.tenantId
-    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', message: 'At least 0.' }])
+    if (amount !== null && amount < 0) throw new ValidationError('A tolerance of 0 or more.', [{ path: 'body/amount', ...inWords('At least 0.', 'Almeno zero.') }], 'La tolleranza è zero o di più.')
     // A company without settings of its own gets its row here, made from the tenant's as its reminders make it.
     if (body.companyId !== null && body.version === undefined && !(await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true } }))) {
       const { row: made } = await rowToChange(tools, body.companyId, undefined)
@@ -286,8 +286,8 @@ export async function putTolerance(caller: CommandCaller, body: { readonly compa
     }
     await tx.$queryRaw`SELECT id FROM "ReceivablesSettings" WHERE id = ${id}::uuid FOR UPDATE`
     const row = await tx.receivablesSettings.findUnique({ where: { id }, select: { id: true, companyId: true, version: true, writeOffToleranceAmount: true } })
-    if (row && (body.version === undefined || body.version !== row.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${row.version}. Reload them and change them again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
-    if (!row && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', message: 'Leave it out for new settings.' }])
+    if (row && (body.version === undefined || body.version !== row.version)) throw new DomainError('conflict', `These settings changed since they were read; they are now at version ${row.version}. Reload them and change them again.`, [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `These settings changed since they were read; they are now at version ${row.version}. Reload them and change them again.`, it: `Qualcuno ha cambiato queste impostazioni proprio ora (versione ${row.version}): apri di nuovo la pagina e riprova.` })
+    if (!row && body.version !== undefined) throw new DomainError('conflict', 'These settings do not exist yet: send no version to make them.', [{ path: 'body/version', ...inWords('Leave it out for new settings.', 'Per impostazioni nuove lascialo vuoto.') }], { en: 'These settings do not exist yet: send no version to make them.', it: 'Queste impostazioni non ci sono ancora: apri di nuovo la pagina e riprova.' })
     const saved = row
       ? await tx.receivablesSettings.update({ where: { id }, data: { writeOffToleranceAmount: amount, version: row.version + 1, updatedAt: tools.now }, select: { id: true, version: true } })
       : await tx.receivablesSettings.create({ data: { id, companyId: null, writeOffToleranceAmount: amount, createdAt: tools.now, updatedAt: tools.now, createdById: actorIdOf(tools) }, select: { id: true, version: true } })

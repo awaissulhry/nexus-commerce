@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { formatDate } from '../documents/format'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
 import type { BusinessDate } from '../core/time'
@@ -64,7 +65,7 @@ export function depositInvoiceDecision(input: DepositInvoiceDecisionInput): Depo
   if (input.fiscalDocument === 'NONE') {
     return { required: false, amount: 0, reason: `The deposit request needs no deposit invoice (rule ${input.fiscalRule}): the payment is recorded, the final invoice carries the whole price.` }
   }
-  if (input.paidAmount <= 0) return { required: false, amount: 0, reason: 'Nothing of this payment went to the deposit request: no deposit invoice.' }
+  if (input.paidAmount <= 0) return { required: false, amount: 0, reason: said('Nothing of this payment went to the deposit request: no deposit invoice.', 'Di questo pagamento niente è andato sull’acconto: non c’è una fattura di acconto.') }
   if (input.goodsLeftOn !== null && input.goodsLeftOn <= input.paidOn && input.writtenBeforeTheyLeft !== true) {
     return {
       required: false,
@@ -75,8 +76,8 @@ export function depositInvoiceDecision(input: DepositInvoiceDecisionInput): Depo
   const parts = depositMoneyParts({ amount: input.paidAmount, due: true, goods: input.goods ?? null })
   const own = parts.find((part) => part.goes === 'OWN_INVOICE')
   if (own) return { required: true, amount: own.amount, reason: 'Paid before the goods ship: a deposit invoice (TD02) is due for the amount paid (DPR 633/1972 art. 6 c.4).' }
-  if (parts.some((part) => part.goes === 'GOODS_INVOICE')) return { required: false, amount: 0, reason: 'The goods are invoiced already and that invoice did not take this money off: the money goes onto it. An invoice of the deposit would ask for it twice.' }
-  return { required: false, amount: 0, reason: 'The goods are invoiced already and nothing is open on their invoice: no deposit invoice is due. Place the money by hand.' }
+  if (parts.some((part) => part.goes === 'GOODS_INVOICE')) return { required: false, amount: 0, reason: said('The goods are invoiced already and that invoice did not take this money off: the money goes onto it. An invoice of the deposit would ask for it twice.', 'La merce ha già la sua fattura, e questi soldi non sono detratti lì: vanno su quella. Una fattura di acconto li chiederebbe due volte.') }
+  return { required: false, amount: 0, reason: said('The goods are invoiced already and nothing is open on their invoice: no deposit invoice is due. Place the money by hand.', 'La merce ha già la sua fattura, e lì non c’è niente di aperto: la fattura di acconto non serve. Metti tu questi soldi al loro posto.') }
 }
 
 // ---- the deposit's invoice goes before the invoice of its goods ----------------------------------------------------------------------

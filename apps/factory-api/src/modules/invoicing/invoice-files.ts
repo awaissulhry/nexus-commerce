@@ -52,7 +52,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
   const invoice = await readInvoice(db, invoiceId)
   if (!invoice) return null
   const standIn = invoice.status === 'DRAFT' ? shown.draftAs : undefined
-  if (!standIn && (invoice.status === 'DRAFT' || invoice.number === null || invoice.issueDate === null || invoice.seller === null)) throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.')
+  if (!standIn && (invoice.status === 'DRAFT' || invoice.number === null || invoice.issueDate === null || invoice.seller === null)) throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.', 'La fattura è una bozza: i suoi file nascono quando parte.')
   const lines = await readLines(db, invoice.id)
   const ddtIds = [...new Set(lines.flatMap((line) => (line.ddtId ? [line.ddtId] : [])))]
   const ddts = ddtIds.length > 0 ? await db.ddt.findMany({ where: { id: { in: ddtIds } }, select: { id: true, number: true, documentDate: true }, orderBy: [{ documentDate: 'asc' }, { number: 'asc' }] }) : []
@@ -69,7 +69,7 @@ export async function issuedInvoiceOf(db: Reader, invoiceId: string, shown: { re
   const options = await orderLinesPrinted(db, lines.flatMap((line) => (line.salesOrderLineId ? [line.salesOrderLineId] : [])), paperLanguage)
   const billTo = invoice.billTo as unknown as BillTo
   // A draft of a customer without tax details names no buyer yet.
-  if (!billTo.address) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.')
+  if (!billTo.address) throw new InvalidStateError('The invoice names no buyer yet: its paper waits for the customer\'s tax details.', 'Sulla fattura non c’è ancora il cliente: la carta aspetta i suoi numeri fiscali.')
   // A company outside Italy: as the invoice was issued; a draft, as the company is now.
   const abroad = invoice.seller ? isAbroadSeller(invoice.seller) : (await sellerAbroadOf(db, invoice.companyId)) !== null
   const paper = await paperFactsOf(db, invoice.id, lines, seatOf(billTo), abroad)
@@ -178,7 +178,7 @@ export async function makeInvoiceFiles(runtime: FilesRuntime, caller: CommandCal
 /** invoices.issue: makes the files of an issued invoice whose XML or PDF is missing ("Make the files"). Idempotent. */
 export async function makeFilesRoute(files: FilesRuntime, caller: CommandCaller, invoiceId: string): Promise<{ invoice: InvoiceDetail }> {
   const invoice = await officeInvoice(caller, invoiceId, INVOICES_ISSUE)
-  if (invoice.status === 'DRAFT') throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.')
+  if (invoice.status === 'DRAFT') throw new InvalidStateError('The invoice is a draft: its files are made when it is issued.', 'La fattura è una bozza: i suoi file nascono quando parte.')
   await makeInvoiceFiles(files, caller, invoice.id)
   return { invoice: await caller.withClient(async (client) => invoiceDetail(client, (await readInvoice(client, invoice.id))!)) }
 }

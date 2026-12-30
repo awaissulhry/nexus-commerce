@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import { isCurrencyCode } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { ItemKind } from '../../product/materials/rules'
@@ -296,13 +296,13 @@ export const COMPONENT_REFUSALS = ['NOT_DRAFT', 'INCOMPLETE', 'NO_COMPANY', 'ARC
 export type ComponentRefusal = (typeof COMPONENT_REFUSALS)[number]
 
 export const COMPONENT_REFUSAL_WORDS: Readonly<Record<Exclude<ComponentRefusal, 'DATABASE' | 'INCOMPLETE'>, string>> = Object.freeze({
-  NOT_DRAFT: 'Only a draft cost sheet takes new lines: an approved sheet is locked and a change is a new version.',
-  NO_COMPANY: 'A cost sheet is costed for one company: name the company (the style is every company’s).',
-  ARCHIVED: 'It is archived: a new figure is a new row from its first day.',
-  NOTHING_CHANGES: 'Nothing changes: every value sent is the one it has.',
-  START_TAKEN: 'Another row of the same material, style, company or workshop starts on that day: choose another first day, or correct that one.',
-  NO_RECEIPTS: 'No receipt of that material or kind was valued in those days: there is no landed cost to read a percent from.',
-  PIECE_PAY_OFF: 'Piece-rate labour is switched on only while a site of the company pays piece rates (GATE-PIECE-PAY): start piece pay there first.',
+  NOT_DRAFT: saidAlways('Only a draft cost sheet takes new lines: an approved sheet is locked and a change is a new version.', 'Solo una scheda costo in bozza prende righe nuove: una approvata è bloccata, e un cambio è una nuova versione.'),
+  NO_COMPANY: saidAlways('A cost sheet is costed for one company: name the company (the style is every company’s).', 'Una scheda costo è per una società sola: scegli la società (il modello è di tutte).'),
+  ARCHIVED: saidAlways('It is archived: a new figure is a new row from its first day.', 'È archiviato: un numero nuovo è una riga nuova dal suo primo giorno.'),
+  NOTHING_CHANGES: saidAlways('Nothing changes: every value sent is the one it has.', 'Non cambia niente: è già così.'),
+  START_TAKEN: saidAlways('Another row of the same material, style, company or workshop starts on that day: choose another first day, or correct that one.', 'Un’altra riga uguale comincia in quel giorno: scegli un altro primo giorno, o correggi quella.'),
+  NO_RECEIPTS: saidAlways('No receipt of that material or kind was valued in those days: there is no landed cost to read a percent from.', 'In quei giorni nessun arrivo di quel materiale o di quel tipo ha un valore: non c’è una percentuale da leggere.'),
+  PIECE_PAY_OFF: saidAlways('Piece-rate labour is switched on only while a site of the company pays piece rates (GATE-PIECE-PAY): start piece pay there first.', 'Il cottimo si accende solo quando una sede della società paga a cottimo: prima comincia da lì.'),
 })
 
 /** The words of an incomplete sheet that was not written. */

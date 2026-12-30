@@ -88,7 +88,7 @@ export async function decideOrder(caller: CommandCaller, orderId: string, body: 
   const context = officeContextOf(caller)
   const order = await caller.withClient((client) => readOrder(client, orderId))
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, order ? { companyId: order.companyId, partyId: order.partyId } : null, 'Order')
-  if (order!.status !== 'CANCELLED') throw new InvalidStateError(`Order ${order!.number} is ${order!.status}: its deposits are decided once it is cancelled.`)
+  if (order!.status !== 'CANCELLED') throw new InvalidStateError(`Order ${order!.number} is ${order!.status}: its deposits are decided once it is cancelled.`, `L’ordine ${order!.number} non è annullato: dei suoi acconti si decide solo dopo.`)
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'invoices.decideDepositCancellation', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       const { tx } = tools
@@ -96,8 +96,8 @@ export async function decideOrder(caller: CommandCaller, orderId: string, body: 
       for (const request of requests) await lockMoney(tx, tools.context, 'deposit', request.id)
       const { deposits } = await outcomesOf(tx, order!, body.cancelledBy)
       const open = deposits.filter((entry) => !entry.decided && entry.outcome.creditAmount > 0)
-      if (deposits.length === 0) throw new ConflictError(`Nothing was paid on the deposits of order ${order!.number}: no document follows.`)
-      if (open.length === 0) throw new ConflictError(deposits.some((entry) => entry.decided) ? `The deposits of order ${order!.number} are decided already (their credit notes exist).` : `No credit note follows for the deposits of order ${order!.number}: ${deposits.map((entry) => entry.outcome.words).join(' ')}`)
+      if (deposits.length === 0) throw new ConflictError(`Nothing was paid on the deposits of order ${order!.number}: no document follows.`, `Per gli acconti dell’ordine ${order!.number} non è arrivato niente: non c’è un documento da fare.`)
+      if (open.length === 0) throw new ConflictError(deposits.some((entry) => entry.decided) ? `The deposits of order ${order!.number} are decided already (their credit notes exist).` : `No credit note follows for the deposits of order ${order!.number}: ${deposits.map((entry) => entry.outcome.words).join(' ')}`, deposits.some((entry) => entry.decided) ? `Degli acconti dell’ordine ${order!.number} è già deciso: le note di credito ci sono.` : `Per gli acconti dell’ordine ${order!.number} non c’è una nota di credito da fare.`)
       const creditNoteIds: string[] = []
       for (const entry of open) {
         let left = entry.outcome.creditAmount

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { abiCabOfIban } from '@nexus/factory-domain/receivables/cbi/riba'
@@ -76,7 +76,7 @@ export async function lockBatch(tx: CommandTx, batchId: string, expectedVersion:
   const row = await tx.ribaBatch.findUnique({ where: { id: batchId }, select: BATCH_COLUMNS })
   if (!row) throw new NotFoundError('Ri.Ba. batch not found.')
   if (row.version !== expectedVersion) {
-    throw new DomainError('conflict', `This batch changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
+    throw new DomainError('conflict', `This batch changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `This batch changed since it was read (version ${expectedVersion}); it is now at version ${row.version}. Reload it and try again.`, it: `Qualcuno ha cambiato questa distinta proprio ora (versione ${expectedVersion}, adesso ${row.version}): apri di nuovo la pagina e riprova.` })
   }
   return row
 }

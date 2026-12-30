@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { MtmCostBody, MtmCostView } from '@nexus/factory-domain/costing/mtm-cost/contracts'
 import { alterationProblems, alterationSteps, mtmCostOf, scaledLines, type Alteration, type MtmCostRefusal } from '@nexus/factory-domain/costing/mtm-cost/rules'
@@ -30,11 +30,11 @@ import { companyDay } from '../../../core/zones'
  */
 
 const notCosted = (code: MtmCostRefusal, words: string) => refused(code, words)
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The unit cannot be costed like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The unit cannot be costed like this.', issues, issues.length === 1 ? undefined : 'Così il costo di un pezzo non si calcola: correggi i punti segnati.')
 
 export async function unitCost(caller: CommandCaller, body: MtmCostBody): Promise<MtmCostView> {
   const issues: Issue[] = []
-  if ((body.measurementProfileId === undefined) === (body.measurements === undefined)) issues.push({ path: 'body/measurements', message: 'Send the measures, or name a measurement profile: one of the two.' })
+  if ((body.measurementProfileId === undefined) === (body.measurements === undefined)) issues.push({ path: 'body/measurements', ...inWords('Send the measures, or name a measurement profile: one of the two.', 'Scrivi le misure, o scegli un profilo di misure: uno dei due.') })
   const alterations: Alteration[] = (body.alterations ?? []).map((entry) => ({ workCentreKind: entry.workCentreKind, minutes: entry.minutes }))
   issues.push(...alterationProblems(alterations).map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
   if (issues.length > 0) throw invalid(issues)
@@ -48,7 +48,7 @@ export async function unitCost(caller: CommandCaller, body: MtmCostBody): Promis
   // The colourway costed and checked: the one named, else the style's first active one.
   const colourways = await caller.withClient((db) => readColourways(db, style.id))
   const colourway = body.colourwayId === undefined ? colourways.find((entry) => entry.status === 'ACTIVE') : colourways.find((entry) => entry.id === body.colourwayId && entry.status === 'ACTIVE')
-  if (!colourway) throw invalid([{ path: 'body/colourwayId', message: body.colourwayId === undefined ? 'The style has no active colourway to cost.' : 'Not an active colourway of this style.' }])
+  if (!colourway) throw invalid([{ path: 'body/colourwayId', ...inWords(body.colourwayId === undefined ? 'The style has no active colourway to cost.' : 'Not an active colourway of this style.', body.colourwayId === undefined ? 'Il modello non ha un colore attivo da calcolare.' : 'Questo colore non è attivo in questo modello.') }])
 
   // GATE-MTM: made to measure only where it has started (the style's own template, its rules on).
   const flags = await caller.withClient((db) => db.style.findUniqueOrThrow({ where: { id: style.id }, select: { mtmAllowed: true, measurementTemplate: { select: { code: true, rulesOn: true } } } }))
@@ -62,11 +62,11 @@ export async function unitCost(caller: CommandCaller, body: MtmCostBody): Promis
   })
   const notStarted = notStartedProblem({ style: { code: style.code, mtmAllowed: flags.mtmAllowed }, template: flags.measurementTemplate, garmentType: check.profile?.garmentType ?? null })
   if (notStarted) throw notCosted('MTM_NOT_STARTED', notStarted)
-  if (check.consumptionHidden) throw new ForbiddenError("The unit's extra material reads the BOM: it needs the right to see the BOM.")
+  if (check.consumptionHidden) throw new ForbiddenError("The unit's extra material reads the BOM: it needs the right to see the BOM.", 'Per il materiale in più di un pezzo ti serve il permesso di vedere i componenti.')
   const revisionRef = check.style?.revision ?? null
-  if (!revisionRef) throw notCosted('NO_REVISION', `${style.code} has no revision to cost.`)
+  if (!revisionRef) throw notCosted('NO_REVISION', said(`${style.code} has no revision to cost.`, `${style.code} non ha una revisione da calcolare.`))
   const baseSize = check.baseSize.used
-  if (baseSize === null) throw notCosted('NO_BASE_SIZE', 'No base size: type one, or measure the points its base size rule reads.')
+  if (baseSize === null) throw notCosted('NO_BASE_SIZE', said('No base size: type one, or measure the points its base size rule reads.', 'Manca la taglia base: scrivila, o prendi le misure che la sua regola legge.'))
 
   return caller.withClient(async (db) => {
     const revision = await findRevision(db, style.id, revisionRef.id)
@@ -80,7 +80,7 @@ export async function unitCost(caller: CommandCaller, body: MtmCostBody): Promis
     const values = await readValueCosts(db, valueIds)
     const offered = new Set((await db.styleOptionGroup.findMany({ where: { styleId: style.id, status: 'ACTIVE' }, select: { groupId: true } })).map((row) => row.groupId))
     const outside = values.filter((value) => !offered.has(value.groupId))
-    if (values.length !== valueIds.length || outside.length > 0) throw invalid([{ path: 'body/optionValueIds', message: 'Options of the groups the style offers.' }])
+    if (values.length !== valueIds.length || outside.length > 0) throw invalid([{ path: 'body/optionValueIds', ...inWords('Options of the groups the style offers.', 'Scegli tra le opzioni del modello.') }])
     const costs = valueIds.length === 0 ? null : optionCosts(garment, values)
     const optionTotal = costs === null ? undefined : (chosenTotal(costs.values, valueIds, [baseSize]).get(baseSize) ?? null)
     const result = mtmCostOf({

@@ -85,10 +85,10 @@ async function factsOf(caller: CommandCaller, depositRequestId: string, contactI
     const found = await client.depositRequest.findUnique({ where: { id: depositRequestId }, select: DEPOSIT_COLUMNS })
     assertMay(context, PAYMENTS_VIEW, PAYMENTS_RECORD, found ? { companyId: found.companyId, partyId: found.partyId } : null, 'Deposit request')
     const request = found!
-    if (request.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${request.status}: there is nothing to pay, so no deposit page is sent.`)
+    if (request.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${request.status}: there is nothing to pay, so no deposit page is sent.`, 'Questa richiesta di acconto non aspetta più soldi: la pagina dell’acconto non parte.')
     const orderRow = request.orderId ? await client.salesOrder.findUnique({ where: { id: request.orderId }, select: { id: true, customerRef: true, customerSeq: true, language: true } }) : null
     if (!request.quoteVersionId) {
-      if (!orderRow) throw new InvalidStateError('The deposit request names neither a quote nor an order: there is no page to send.')
+      if (!orderRow) throw new InvalidStateError('The deposit request names neither a quote nor an order: there is no page to send.', 'Questa richiesta di acconto non è di un’offerta e non è di un ordine: non c’è una pagina da mandare.')
       const contact = await orderContactOf(client, request, contactId)
       return { request, quote: null, order: orderRow, contact }
     }
@@ -96,7 +96,7 @@ async function factsOf(caller: CommandCaller, depositRequestId: string, contactI
     const quote = await client.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, customerSeq: true, contactId: true } })
     const contact = contactId ? await orderContactOf(client, request, contactId) : quote.contactId ? await client.partyContact.findUnique({ where: { id: quote.contactId }, select: { name: true, email: true, status: true } }) : null
     if (!contact || ('status' in contact && contact.status !== 'ACTIVE') || !contact.email) {
-      throw new InvalidStateError("The quote's contact has no e-mail address (or is not active): give the quote an active contact with an address, then send the deposit page.")
+      throw new InvalidStateError("The quote's contact has no e-mail address (or is not active): give the quote an active contact with an address, then send the deposit page.", 'La persona dell’offerta non ha un indirizzo e-mail, o non è attiva: scegline una con un indirizzo, poi manda la pagina dell’acconto.')
     }
     await assertReadPrices(client, request, [contact.email])
     return {
@@ -113,7 +113,7 @@ async function orderContactOf(client: Parameters<Parameters<CommandCaller['withC
   const select = { id: true, name: true, email: true, status: true, partyId: true } as const
   if (contactId !== undefined) {
     const named = await client.partyContact.findUnique({ where: { id: contactId }, select })
-    if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new InvalidStateError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.")
+    if (!named || named.partyId !== partyId || named.status !== 'ACTIVE' || !named.email) throw new InvalidStateError("Not an active contact of the customer with an e-mail address: pick another, or add the address to the customer's contact.", 'Questa persona del cliente non è attiva o non ha un indirizzo e-mail: scegline un’altra, o scrivi il suo indirizzo nella scheda del cliente.')
     await assertReadPrices(client, { companyId, partyId }, [named.email])
     return { email: named.email.trim().toLowerCase(), name: named.name }
   }
@@ -121,7 +121,7 @@ async function orderContactOf(client: Parameters<Parameters<CommandCaller['withC
     const [found] = await whoMayReadPrices(client, { companyId, partyId }, await client.partyContact.findMany({ where: { partyId, status: 'ACTIVE', roles: { has: role }, email: { not: null } }, select, orderBy: [{ name: 'asc' }, { id: 'asc' }] }))
     if (found?.email) return { email: found.email.trim().toLowerCase(), name: found.name }
   }
-  throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the deposit page.')
+  throw new InvalidStateError('The customer has no active invoices or orders contact with an e-mail address: add one (Customers › Contacts), or pick a contact, then send the deposit page.', 'Il cliente non ha una persona attiva per fatture o ordini con un indirizzo e-mail: aggiungila (Clienti › Contatti), o scegline una, poi manda la pagina dell’acconto.')
 }
 
 /** Mails the deposit page's link to the quote's contact (see the file's comment). */
@@ -144,7 +144,7 @@ export async function sendDepositLink(email: EmailRuntime, request: FastifyReque
       // The request row, locked: a payment that makes it PAID meanwhile waits, and then the page is not sent.
       const [locked] = await tx.$queryRaw<{ status: string }[]>`SELECT "status"::text AS "status" FROM "DepositRequest" WHERE "id" = ${depositRequestId}::uuid FOR UPDATE`
       if (!locked) throw new NotFoundError('Deposit request not found.')
-      if (locked.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${locked.status}: there is nothing to pay, so no deposit page is sent.`)
+      if (locked.status !== 'OPEN') throw new InvalidStateError(`The deposit request is ${locked.status}: there is nothing to pay, so no deposit page is sent.`, 'Questa richiesta di acconto non aspetta più soldi: la pagina dell’acconto non parte.')
       const { request: row, contact, quote, order } = facts
       const revokedLinkIds = await revokeOlderLinks(tools, row, contact.email, context.actorId)
       const terms = linkTerms('DEPOSIT_INFO', {}, now)

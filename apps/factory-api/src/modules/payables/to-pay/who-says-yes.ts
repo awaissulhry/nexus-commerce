@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
 import { approvalProblems, saysItself, type InvoiceKind, type InvoiceSource, type InvoiceStatus, type Refusal, isOwnWork } from '@nexus/factory-domain/payables/rules'
 import type { MatchStatus } from '@nexus/factory-domain/payables/match'
@@ -109,6 +110,6 @@ export async function newSupplierRefusals(db: Reader, invoice: InvoiceRow, perso
   const awaited = await awaitedYesOf(db, invoice)
   if (!awaited) return []
   const others = (await mayByName(db, invoice, awaited, now)).filter((person) => person.id !== personId)
-  if (others.length > 0) return [{ code: 'OWN_SUPPLIER', message: `You added this supplier, and this is its first invoice: ${others.map((person) => person.name).join(' or ')} says yes to it.` }]
-  return knows ? [] : [{ code: 'KNOW_SUPPLIER', message: 'You added this supplier, this is its first invoice, and nobody else may say yes: say that you know them.' }]
+  if (others.length > 0) return [{ code: 'OWN_SUPPLIER', ...inWords(`You added this supplier, and this is its first invoice: ${others.map((person) => person.name).join(' or ')} says yes to it.`, `Hai aggiunto tu questo fornitore, e questa è la sua prima fattura: dice di sì ${others.map((person) => person.name).join(' o ')}.`) }]
+  return knows ? [] : [{ code: 'KNOW_SUPPLIER', ...inWords('You added this supplier, this is its first invoice, and nobody else may say yes: say that you know them.', 'Hai aggiunto tu questo fornitore, questa è la sua prima fattura e nessun altro può dire di sì: scrivi che lo conosci.') }]
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { ApplyCalcBody, CalcRecordView, CreateCalcBody, UpdateCalcBody } from '@nexus/factory-domain/costing/cost-per-minute/contracts'
 import {
@@ -45,7 +45,7 @@ import { ownDay } from '../../../core/today'
 
 const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 const refusedCalc = (code: keyof typeof CPM_REFUSAL_WORDS) => refused(code, CPM_REFUSAL_WORDS[code])
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The cost-per-minute calculation is not valid.', issues)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The cost-per-minute calculation is not valid.', issues, 'Così il costo al minuto non va bene: correggi i punti segnati.')
 const zeroOr = (value: string | undefined): string => decimalText(value ?? '0')
 
 /** The figures and the cost per minute they give, checked (TOO_BIG when it does not fit the column). */
@@ -83,7 +83,7 @@ export async function createCalc(caller: CommandCaller, body: CreateCalcBody, id
   assertMayManage(context, body.companyId)
   await assertCompany(caller, body.companyId)
   // Required (a money field's type is optional; the grain filter refuses it from a caller without the cost grain).
-  if (body.directLabourCost === undefined) throw invalid([{ path: 'body/directLabourCost', message: "Send the department's labour cost for the period." }])
+  if (body.directLabourCost === undefined) throw invalid([{ path: 'body/directLabourCost', ...inWords("Send the department's labour cost for the period.", 'Scrivi quanto è costata la manodopera del reparto in quel periodo.') }])
   const figures = { directLabourCost: decimalText(body.directLabourCost), availableMinutes: decimalText(body.availableMinutes), indirectPerMinute: zeroOr(body.indirectPerMinute), overheadPerMinute: zeroOr(body.overheadPerMinute) }
   const problems = [...monthsProblems(body.periodStart, body.periodEnd, { maxMonths: MAX_CALC_MONTHS }), ...figuresProblems(figures), ...minutesBasisProblems(body.minutesBasis)]
   if (problems.length > 0) throw invalid(problems)

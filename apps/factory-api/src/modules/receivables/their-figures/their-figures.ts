@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -234,7 +234,7 @@ export async function correctFigures(caller: CommandCaller, figuresId: string, b
       await tools.tx.$queryRaw`SELECT id FROM "CustomerStatementFigures" WHERE id = ${figuresId}::uuid FOR UPDATE`
       const current = await tools.tx.customerStatementFigures.findUnique({ where: { id: figuresId }, select: COLUMNS })
       if (!current) throw new NotFoundError('Figures not found.')
-      if (current.version !== body.version) throw new DomainError('conflict', `These figures changed since they were read (version ${body.version}); they are now at version ${current.version}. Read them again.`, [{ path: 'body/version', message: `The current version is ${current.version}.` }])
+      if (current.version !== body.version) throw new DomainError('conflict', `These figures changed since they were read (version ${body.version}); they are now at version ${current.version}. Read them again.`, [{ path: 'body/version', ...inWords(`The current version is ${current.version}.`, `La versione di adesso è ${current.version}.`) }], { en: `These figures changed since they were read (version ${body.version}); they are now at version ${current.version}. Read them again.`, it: `Qualcuno ha cambiato questi numeri proprio ora (versione ${body.version}, adesso ${current.version}): guarda di nuovo.` })
       await tools.tx.customerStatementFigures.update({
         where: { id: figuresId },
         data: { asOf: new Date(`${after.asOf}T00:00:00.000Z`), figures: after.figures as unknown as Prisma.InputJsonValue, note: after.note, version: current.version + 1, updatedAt: tools.now },

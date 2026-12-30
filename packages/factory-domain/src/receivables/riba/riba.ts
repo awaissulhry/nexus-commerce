@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { daysBetween } from '../ledger'
@@ -101,26 +101,26 @@ export const ribaPaymentReference = (itemId: string): string => `RIBA-${itemId.t
 
 export const RIBA_REFUSALS = {
   SWITCHED_OFF:
-    "Ri.Ba. is switched off for this company: the batch can be prepared, its file is made only once the Owner switches Ri.Ba. on (after the bank and the accountant confirm the CBI file).",
-  NOT_DRAFT: 'Only a draft batch changes: an issued batch is with the bank, a cancelled one is final.',
-  NOT_ISSUED: 'Its items are settled once the batch is issued (its file made for the bank).',
-  NO_ITEMS: 'A batch is issued with at least one instalment.',
-  NOT_RIBA: 'Ri.Ba. collects the instalments whose payment method is Ri.Ba. (MP12) on an issued invoice (TD01 or TD24).',
-  NOT_OPEN: 'Nothing is open on this instalment any more (paid or credited).',
-  OUTSIDE_WINDOW: "The instalment is not due in the batch's window.",
-  IN_ANOTHER_BATCH: 'This instalment is already collected by another batch (a draft, or an issued one where it did not come back unpaid).',
-  NO_ACCOUNT: 'Choose the bank account that collects: the company has no live one, or more than one.',
-  ACCOUNT_OFF: 'This bank account is switched off: choose a live one.',
-  ACCOUNT_NOT_ITALIAN: 'Ri.Ba. collects through an Italian bank account (an IT IBAN).',
-  CURRENCY: 'Ri.Ba. collects in euro.',
-  DEBTOR_NOT_ITALIAN: 'Ri.Ba. collects from customers in Italy (an Italian address on the invoice).',
-  NO_DEBTOR_BANK: "The customer's bank is not known: give its ABI and CAB (or its IBAN) for this customer.",
-  FILE_DATA: 'The CBI file cannot be written: something it needs is missing (see the problems).',
-  SETTLED: 'This instalment is settled already: it never changes.',
-  BEFORE_DUE: 'An instalment is settled on or after its due day.',
-  FUTURE_DAY: 'The day it was paid or came back has not come yet.',
-  FEE_ON_PAID: 'Only an instalment that came back unpaid carries the bank’s fee.',
-  FEE_NEEDED: 'An unpaid return carries the bank’s fee (0 when there was none).',
-  NOT_IN_BATCH: 'This item is not one of the batch’s.',
+    saidAlways("Ri.Ba. is switched off for this company: the batch can be prepared, its file is made only once the Owner switches Ri.Ba. on (after the bank and the accountant confirm the CBI file).", 'Le Ri.Ba. di questa società sono spente: puoi preparare la distinta, ma il suo file nasce solo quando il titolare le accende (dopo il sì della banca e del commercialista).'),
+  NOT_DRAFT: saidAlways('Only a draft batch changes: an issued batch is with the bank, a cancelled one is final.', 'Si cambia solo una distinta in bozza: una partita è in banca, una annullata resta così.'),
+  NOT_ISSUED: saidAlways('Its items are settled once the batch is issued (its file made for the bank).', 'Le rate si chiudono quando la distinta è partita, con il suo file per la banca.'),
+  NO_ITEMS: saidAlways('A batch is issued with at least one instalment.', 'In una distinta serve almeno una rata.'),
+  NOT_RIBA: saidAlways('Ri.Ba. collects the instalments whose payment method is Ri.Ba. (MP12) on an issued invoice (TD01 or TD24).', 'Con una Ri.Ba. si incassano solo le rate che si pagano con Ri.Ba. (MP12), di una fattura già fatta.'),
+  NOT_OPEN: saidAlways('Nothing is open on this instalment any more (paid or credited).', 'Su questa rata non c’è più niente di aperto.'),
+  OUTSIDE_WINDOW: saidAlways("The instalment is not due in the batch's window.", 'Questa rata non scade nei giorni della distinta.'),
+  IN_ANOTHER_BATCH: saidAlways('This instalment is already collected by another batch (a draft, or an issued one where it did not come back unpaid).', 'Questa rata è già in un’altra distinta.'),
+  NO_ACCOUNT: saidAlways('Choose the bank account that collects: the company has no live one, or more than one.', 'Scegli il conto che incassa: la società non ne ha uno attivo, o ne ha più di uno.'),
+  ACCOUNT_OFF: saidAlways('This bank account is switched off: choose a live one.', 'Questo conto è spento: scegline uno attivo.'),
+  ACCOUNT_NOT_ITALIAN: saidAlways('Ri.Ba. collects through an Italian bank account (an IT IBAN).', 'Una Ri.Ba. si incassa su un conto italiano (un IBAN che comincia con IT).'),
+  CURRENCY: saidAlways('Ri.Ba. collects in euro.', 'Una Ri.Ba. è in euro.'),
+  DEBTOR_NOT_ITALIAN: saidAlways('Ri.Ba. collects from customers in Italy (an Italian address on the invoice).', 'Una Ri.Ba. è per un cliente in Italia: sulla fattura serve un indirizzo italiano.'),
+  NO_DEBTOR_BANK: saidAlways("The customer's bank is not known: give its ABI and CAB (or its IBAN) for this customer.", 'La banca del cliente non si sa: scrivi il suo ABI e CAB, o il suo IBAN.'),
+  FILE_DATA: saidAlways('The CBI file cannot be written: something it needs is missing (see the problems).', 'Il file per la banca non può nascere: manca qualcosa. Guarda i punti segnati.'),
+  SETTLED: saidAlways('This instalment is settled already: it never changes.', 'Questa rata è già chiusa: non cambia più.'),
+  BEFORE_DUE: saidAlways('An instalment is settled on or after its due day.', 'Una rata si chiude alla sua scadenza, o dopo.'),
+  FUTURE_DAY: saidAlways('The day it was paid or came back has not come yet.', 'Il giorno in cui è pagata o tornata deve ancora venire.'),
+  FEE_ON_PAID: saidAlways('Only an instalment that came back unpaid carries the bank’s fee.', 'La spesa della banca c’è solo per una rata tornata non pagata.'),
+  FEE_NEEDED: saidAlways('An unpaid return carries the bank’s fee (0 when there was none).', 'Per una rata tornata non pagata scrivi la spesa della banca (0 se non c’è).'),
+  NOT_IN_BATCH: saidAlways('This item is not one of the batch’s.', 'Questa rata non è di questa distinta.'),
 } as const
 export type RibaRefusal = keyof typeof RIBA_REFUSALS

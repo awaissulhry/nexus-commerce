@@ -1,6 +1,6 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, isDomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -409,8 +409,8 @@ export async function recordDelivery(system: CommandCaller, companyId: string, i
   try {
     const { result } = await command(system, { name: 'payables.sdiReceive', idempotencyKey: `sdi-in:${item.sdiIdentifier}`, input: { companyId, sdiIdentifier: item.sdiIdentifier, fileName: item.fileName, sha256: xml.sha256, bodies: documents.length } }, async (tools) => {
       const { tx } = tools
-      if (await tx.supplierInvoice.findFirst({ where: { sdiIdentifier: item.sdiIdentifier }, select: { id: true } })) throw new ConflictError('This SDI delivery is recorded already.')
-      if (await tx.supplierInvoiceFile.findFirst({ where: { sdiIdentifier: item.sdiIdentifier }, select: { id: true } })) throw new ConflictError('This SDI delivery is recorded already (a file of several invoices).')
+      if (await tx.supplierInvoice.findFirst({ where: { sdiIdentifier: item.sdiIdentifier }, select: { id: true } })) throw new ConflictError('This SDI delivery is recorded already.', 'Questa fattura è già entrata.')
+      if (await tx.supplierInvoiceFile.findFirst({ where: { sdiIdentifier: item.sdiIdentifier }, select: { id: true } })) throw new ConflictError('This SDI delivery is recorded already (a file of several invoices).', 'Questa fattura è già entrata (il file ne contiene più di una).')
       const numbers = documents.map((document) => document.number).join(', ')
       await honourPeriodLocks(tools, [{ companyId, day: receivedOn, refused: `supplier invoice${several ? 's' : ''} ${numbers} delivered by SDI on ${dayWords(receivedOn)} ${several ? 'are' : 'is'} not registered`, path: 'receivedOn', record: { type: fileId ? 'SupplierInvoiceFile' : RECORD, id: fileId ?? bodies[0]!.invoiceId } }])
       let xmlFileId: string
@@ -519,7 +519,7 @@ export async function pickUp(caller: CommandCaller, companyId: string, options: 
   const system = asSystem(caller)
   const byPerson = caller.factoryContext?.audience === 'office'
   const account = await system.withClient((client) => sdiAccountOf(client, companyId))
-  if (!runtime.picksUp(account.mode as IntegrationMode)) throw new RefusedError([{ code: 'NO_INTERMEDIARY', message: 'No SDI intermediary is chosen yet (Owner question Q21): invoices SDI delivers cannot be picked up until it is.' }])
+  if (!runtime.picksUp(account.mode as IntegrationMode)) throw new RefusedError([{ code: 'NO_INTERMEDIARY', ...inWords('No SDI intermediary is chosen yet (Owner question Q21): invoices SDI delivers cannot be picked up until it is.', 'Non c’è ancora un collegamento con l’Agenzia delle Entrate: per ora porta le fatture dal loro file.') }])
   const at = now()
   const since = new Date(at.getTime() - PAYABLES_LIMITS.pickupDays * 86_400_000).toISOString()
   const items: SdiReceivedItem[] = []
@@ -532,7 +532,7 @@ export async function pickUp(caller: CommandCaller, companyId: string, options: 
       if (cursor === null) break
     }
   } catch (error) {
-    if (error instanceof GatewayRefusal || error instanceof GatewayCallFailed) throw new RefusedError([{ code: 'INTERMEDIARY_UNAVAILABLE', message: `The SDI intermediary could not be asked now (${error.message}); the next pickup tries again.` }])
+    if (error instanceof GatewayRefusal || error instanceof GatewayCallFailed) throw new RefusedError([{ code: 'INTERMEDIARY_UNAVAILABLE', ...inWords(`The SDI intermediary could not be asked now (${error.message}); the next pickup tries again.`, `Il collegamento con l’Agenzia delle Entrate ora non risponde (${error.message}): si riprova da solo più tardi.`) }])
     throw error
   }
   // Known: recorded as an invoice, as a file of several (B-W2b-21), or dismissed by a person from the SDI inbox (tried again once reopened).

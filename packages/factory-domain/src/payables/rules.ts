@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { TAX_OFFICE_OTHER } from './from-file/same'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
@@ -185,7 +186,7 @@ export const toApprove = (invoice: { status: InvoiceStatus; matchStatus: MatchSt
  */
 export function typedSupplierProblem(country: string): string | null {
   return country.toUpperCase() === 'IT'
-    ? "An Italian supplier's invoice arrives through SDI (the XML is the legal invoice; a PDF is a courtesy copy): pick it up from SDI instead of typing it."
+    ? said("An Italian supplier's invoice arrives through SDI (the XML is the legal invoice; a PDF is a courtesy copy): pick it up from SDI instead of typing it.", 'La fattura di un fornitore italiano arriva dall’Agenzia delle Entrate, o dal suo file .xml: prendila da lì, senza scriverla a mano. Un PDF è solo una copia.')
     : null
 }
 

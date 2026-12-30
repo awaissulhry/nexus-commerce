@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { isValidIban } from '../../tax/tax-ids'
@@ -59,23 +60,23 @@ export const IMPORT_REFUSALS = [
 export type ImportRefusal = (typeof IMPORT_REFUSALS)[number]
 
 export const IMPORT_REFUSAL_WORDS: Readonly<Record<ImportRefusal, string>> = Object.freeze({
-  FORMAT_UNKNOWN: 'Say which format the file is: camt.053 (XML), CSV, Excel (XLSX) or OFX.',
-  FILE_NOT_READY: 'The file is not ready: finish the upload, or upload it again.',
-  NOT_A_STATEMENT_FILE: 'This file was not uploaded as a bank statement of this company.',
-  FILE_USED: 'This file is imported already.',
-  ACCOUNT_NEEDED: "The file names no account: choose the company's bank account it is for.",
-  NO_ACCOUNT: "The file names no account, and the company's settings hold none: write the company's bank account in the settings first.",
-  ACCOUNT_TO_CONFIRM: "The file is from an account the company does not have here yet: say that it is the company's own.",
-  ACCOUNT_NOT_YOURS_TO_ADD: "This account is new here, and customers may be asked to pay to an account of the company: who may change the company's bank account says yes to it, with a fresh code.",
-  ACCOUNT_OF_ANOTHER_COMPANY: 'The file is from an account of another company of yours: import it there.',
-  ACCOUNT_UNKNOWN: "The file is for an account the company does not have (or has switched off): add the account first, or check the file.",
-  ACCOUNT_DIFFERS: 'The file is for another account than the one chosen.',
-  ACCOUNT_OFF: 'The account chosen is switched off: nothing is imported into it.',
-  CURRENCY_DIFFERS: "The file is in another currency than the account's.",
-  MAPPING_INCOMPLETE: 'Map the columns of the booking date and of the amount (or of money in and money out) first.',
-  NOTHING_NEW: 'Every line of this file is imported already: nothing new to import.',
-  LINES_UNREADABLE: 'Some lines cannot be read: fix the column mapping, or import without them.',
-  CHANGED_SINCE_DRY_RUN: 'The lines changed since the dry run (another import took some): run the dry run again.',
+  FORMAT_UNKNOWN: saidAlways('Say which format the file is: camt.053 (XML), CSV, Excel (XLSX) or OFX.', 'Scegli che tipo di file è: camt.053 (XML), CSV, Excel (XLSX) o OFX.'),
+  FILE_NOT_READY: saidAlways('The file is not ready: finish the upload, or upload it again.', 'Il file non è ancora pronto: aspetta che arrivi, o portalo di nuovo.'),
+  NOT_A_STATEMENT_FILE: saidAlways('This file was not uploaded as a bank statement of this company.', 'Questo file non è un estratto conto di questa società.'),
+  FILE_USED: saidAlways('This file is imported already.', 'Questo file è già stato letto.'),
+  ACCOUNT_NEEDED: saidAlways("The file names no account: choose the company's bank account it is for.", 'Nel file non c’è il conto: scegli il conto della società.'),
+  NO_ACCOUNT: saidAlways("The file names no account, and the company's settings hold none: write the company's bank account in the settings first.", 'Nel file non c’è il conto, e nelle impostazioni della società non ce n’è uno: prima scrivi lì il conto bancario.'),
+  ACCOUNT_TO_CONFIRM: saidAlways("The file is from an account the company does not have here yet: say that it is the company's own.", 'Il file è di un conto che qui la società non ha ancora: di’ che è suo.'),
+  ACCOUNT_NOT_YOURS_TO_ADD: saidAlways("This account is new here, and customers may be asked to pay to an account of the company: who may change the company's bank account says yes to it, with a fresh code.", 'Questo conto è nuovo, e i clienti potrebbero pagare lì: dice di sì chi può cambiare il conto della società, con un codice nuovo.'),
+  ACCOUNT_OF_ANOTHER_COMPANY: saidAlways('The file is from an account of another company of yours: import it there.', 'Il file è di un conto di un’altra tua società: portalo lì.'),
+  ACCOUNT_UNKNOWN: saidAlways("The file is for an account the company does not have (or has switched off): add the account first, or check the file.", 'Il file è di un conto che la società non ha, o che è spento: prima aggiungi il conto, o controlla il file.'),
+  ACCOUNT_DIFFERS: saidAlways('The file is for another account than the one chosen.', 'Il file è di un conto diverso da quello scelto.'),
+  ACCOUNT_OFF: saidAlways('The account chosen is switched off: nothing is imported into it.', 'Il conto scelto è spento: lì non entra niente.'),
+  CURRENCY_DIFFERS: saidAlways("The file is in another currency than the account's.", 'Il file ha una valuta diversa da quella del conto.'),
+  MAPPING_INCOMPLETE: saidAlways('Map the columns of the booking date and of the amount (or of money in and money out) first.', 'Prima di’ quale colonna è la data e quale è l’importo (o le entrate e le uscite).'),
+  NOTHING_NEW: saidAlways('Every line of this file is imported already: nothing new to import.', 'Tutte le righe di questo file ci sono già: non c’è niente di nuovo.'),
+  LINES_UNREADABLE: saidAlways('Some lines cannot be read: fix the column mapping, or import without them.', 'Alcune righe non si leggono: correggi le colonne, o vai avanti senza.'),
+  CHANGED_SINCE_DRY_RUN: saidAlways('The lines changed since the dry run (another import took some): run the dry run again.', 'Le righe sono cambiate dopo la prova: un altro file ne ha portate alcune. Fai di nuovo la prova.'),
 })
 
 export interface AccountFacts {

@@ -100,7 +100,7 @@ const VAT_LIMIT_RULE = Object.freeze({
 /** invoices.view: the VAT time limit of a credit note of this invoice for `reason`, judged today. */
 export async function vatTimeLimit(caller: CommandCaller, invoiceId: string, query: { reason: CreditReason }) {
   const invoice = await officeInvoice(caller, invoiceId)
-  if (invoice.status === 'DRAFT' || invoice.issueDate === null) throw new InvalidStateError('The invoice is a draft: a draft is changed, not credited.')
+  if (invoice.status === 'DRAFT' || invoice.issueDate === null) throw new InvalidStateError('The invoice is a draft: a draft is changed, not credited.', 'La fattura è una bozza: cambia la bozza, senza nota di credito.')
   return caller.withClient(async (client) => {
     const today = await companyDay(client, invoice.companyId, serverClock.now())
     const on = (await readSettings(client, invoice.companyId)).selfInvoicesOn

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { areaIn, isAreaUom, type AreaUom } from '@nexus/factory-domain/inventory/hides/area'
@@ -123,9 +123,9 @@ const checkView = (check: AreaLineCheck | null) =>
     : null
 
 function claimHeld(context: OfficeContext, line: LeatherLine, partyId: string, companyId: string): string | null {
-  if (!line.check) return 'The line names no area the check can read: its quantity is not in an area unit.'
-  if (!line.check.opensClaim) return line.check.outcome === 'NOT_RECEIVED' ? 'No hide was received on this order line yet.' : 'The area measured is within the tolerance or above what was invoiced: there is nothing to claim.'
-  if (!can(actorOf(context), PURCHASING_CLAIMS_MANAGE, { companyId, siteId: line.order.siteId, partyId })) return 'Opening a claim needs the right to keep supplier claims over the supplier at this site.'
+  if (!line.check) return said('The line names no area the check can read: its quantity is not in an area unit.', 'La riga non dice un’area da controllare: la sua quantità non è in metri quadri o piedi quadri.')
+  if (!line.check.opensClaim) return line.check.outcome === 'NOT_RECEIVED' ? said('No hide was received on this order line yet.', 'Per questa riga dell’ordine non è ancora arrivata una pelle.') : said('The area measured is within the tolerance or above what was invoiced: there is nothing to claim.', 'L’area misurata va bene: non c’è niente da reclamare.')
+  if (!can(actorOf(context), PURCHASING_CLAIMS_MANAGE, { companyId, siteId: line.order.siteId, partyId })) return said('Opening a claim needs the right to keep supplier claims over the supplier at this site.', 'Per aprire un reclamo ti serve il permesso sui reclami di questo fornitore, in questa sede.')
   return null
 }
 
@@ -179,7 +179,7 @@ export async function openAreaClaim(caller: CommandCaller, invoiceId: string, li
   // The claim names the newest lot received on the order line (the claim's lines name a lot of its site and supplier).
   const lot = [...line.lots].sort((a, b) => (b.receivedAt?.getTime() ?? 0) - (a.receivedAt?.getTime() ?? 0) || b.code.localeCompare(a.code))[0]!
   const reasonCode = input.reasonCode ?? (await caller.withClient((client) => client.reasonCode.findFirst({ where: { list: 'CLAIM', code: AREA_CLAIM_REASON, active: true }, select: { code: true } })))?.code
-  if (!reasonCode) throw new RefusedError([{ code: 'REASON', message: `Choose the claim's reason: the claim list has no active ${AREA_CLAIM_REASON}.` }])
+  if (!reasonCode) throw new RefusedError([{ code: 'REASON', ...inWords(`Choose the claim's reason: the claim list has no active ${AREA_CLAIM_REASON}.`, `Scegli il motivo del reclamo: nella lista non c’è ${AREA_CLAIM_REASON}.`) }])
   const note = areaClaimNote({ invoiceNumber: invoice.number, lineSeq: line.seq, orderNumber: line.order.number, orderLineSeq: line.order.lineSeq }, check, symbol)
   const { claim } = await createClaim(
     caller,

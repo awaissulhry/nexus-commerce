@@ -53,7 +53,7 @@ export async function putTaxSettings(caller: CommandCaller, companyId: string, b
   const wanted = Object.fromEntries(TAX_SWITCHES.map((name) => [name, body[name] ?? before[name]])) as Record<(typeof TAX_SWITCHES)[number], boolean>
   if (TAX_SWITCHES.every((name) => wanted[name] === before[name])) return { company: await caller.withClient((client) => companyView(client, company)) }
   if (before.version !== null && body.version !== undefined && body.version !== before.version) {
-    throw refused('DATABASE', `The tax switches were changed meanwhile (version ${before.version}): read them again.`)
+    throw refused('DATABASE', `The tax switches were changed meanwhile (version ${before.version}): read them again.`, `Qualcuno ha cambiato questi interruttori proprio ora (versione ${before.version}): guarda di nuovo.`)
   }
   return refusingInWords(async () => {
     const { result } = await command(

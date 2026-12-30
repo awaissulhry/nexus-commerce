@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -53,9 +53,9 @@ export function stopProblems(stop: { readonly reason: StopReason; readonly until
 }
 
 export const STOP_REFUSALS = {
-  NOT_AN_INVOICE: 'Reminders cover issued invoices (TD01 or TD24): a stop is recorded on one of them.',
-  LIFTED: 'This stop was lifted: it never changes. Record a new one if reminders should stop again.',
-  OVER: 'This stop is over (its last day passed): record a new one if reminders should stop again.',
-  SAME_STOP: 'A stop of this reason is in force on the invoice already: change its last day or note instead.',
+  NOT_AN_INVOICE: saidAlways('Reminders cover issued invoices (TD01 or TD24): a stop is recorded on one of them.', 'I solleciti sono per le fatture già fatte: ferma i solleciti di una di quelle.'),
+  LIFTED: saidAlways('This stop was lifted: it never changes. Record a new one if reminders should stop again.', 'Questo blocco è già tolto: non cambia più. Per fermare di nuovo i solleciti fanne uno nuovo.'),
+  OVER: saidAlways('This stop is over (its last day passed): record a new one if reminders should stop again.', 'Questo blocco è finito: per fermare di nuovo i solleciti fanne uno nuovo.'),
+  SAME_STOP: saidAlways('A stop of this reason is in force on the invoice already: change its last day or note instead.', 'Questa fattura ha già un blocco con questo motivo: cambia il suo ultimo giorno o la sua nota.'),
 } as const
 export type StopRefusal = keyof typeof STOP_REFUSALS

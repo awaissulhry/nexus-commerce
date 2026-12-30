@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDayRange, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -80,7 +80,7 @@ async function assertCompany(caller: CommandCaller, companyId: string): Promise<
 }
 
 function assertMayKeep(context: RequestContext, companyId: string | null): void {
-  if (!mayWrite(actorOf(context), COSTING_SHEETS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? "Every company's cost input is changed only by a role over every company." : undefined)
+  if (!mayWrite(actorOf(context), COSTING_SHEETS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? "Every company's cost input is changed only by a role over every company." : undefined, companyId === null ? 'Questo dato dei costi vale per tutte le società: lo cambia solo chi ha il permesso su tutte.' : undefined)
 }
 
 // ---- leather cost bases ----------------------------------------------------------------------------------------------------
@@ -152,7 +152,7 @@ export async function leatherBasisRecord(caller: CommandCaller, basisId: string)
 /** The grades a mix names that the tenant has no longer active, as problems (the database refuses them too). */
 async function gradeProblems(db: Reader, mix: Readonly<Record<string, string>>, at: string): Promise<Issue[]> {
   const active = new Set((await db.leatherGrade.findMany({ where: { active: true }, select: { code: true } })).map((row) => row.code))
-  return Object.keys(mix).filter((code) => !active.has(code)).map((code) => ({ path: `${at}/gradeMix/${code}`, message: `No active leather grade ${code}.` }))
+  return Object.keys(mix).filter((code) => !active.has(code)).map((code) => ({ path: `${at}/gradeMix/${code}`, ...inWords(`No active leather grade ${code}.`, `Non c’è una scelta di pelle attiva ${code}.`) }))
 }
 
 /** costing.createLeatherBasis: a leather article's basis from a day (for every style or one, every company or one). */
@@ -164,22 +164,22 @@ export async function createLeatherBasis(caller: CommandCaller, body: CreateLeat
   if (companyId !== null) await assertCompany(caller, companyId)
   const mix = gradeMixOf(body.gradeMix)
   const problems = leatherBasisProblems({ expectedYieldPct: body.expectedYieldPct, gradeMix: mix })
-  if (problems.length > 0) throw new ValidationError('The leather cost basis is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The leather cost basis is not valid.', problems, 'Così la base di costo della pelle non va bene: correggi i punti segnati.')
   const key = leatherKey(body.itemId, styleId, companyId)
   const { result } = await command(caller, { name: 'costing.createLeatherBasis', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const item = await tx.item.findUnique({ where: { id: body.itemId }, select: { id: true, kind: true, companyId: true } })
     const issues: Issue[] = []
     if (!item) throw new NotFoundError('Material not found.')
-    if (item.kind !== 'LEATHER') issues.push({ path: 'body/itemId', message: 'A cost basis is for a leather article.' })
-    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', message: "This leather is one company's: its basis is that company's." })
+    if (item.kind !== 'LEATHER') issues.push({ path: 'body/itemId', ...inWords('A cost basis is for a leather article.', 'Questa base di costo è per una pelle.') })
+    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', ...inWords("This leather is one company's: its basis is that company's.", 'Questa pelle è di una società sola: la sua base di costo è di quella società.') })
     if (styleId !== null) {
       const style = await tx.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
       if (!style || !can(actorOf(context), COSTING_VIEW, { companyId, partyId: style.brandPartyId })) throw new NotFoundError('Style not found.')
-      if (style.companyId !== null && style.companyId !== companyId) issues.push({ path: 'body/styleId', message: "This style is one company's: its basis is that company's." })
+      if (style.companyId !== null && style.companyId !== companyId) issues.push({ path: 'body/styleId', ...inWords("This style is one company's: its basis is that company's.", 'Questo modello è di una società sola: la sua base di costo è di quella società.') })
     }
     issues.push(...(await gradeProblems(tx, mix, 'body')))
-    if (issues.length > 0) throw new ValidationError('The leather cost basis is not valid.', issues)
+    if (issues.length > 0) throw new ValidationError('The leather cost basis is not valid.', issues, 'Così la base di costo della pelle non va bene: correggi i punti segnati.')
     if (await tx.leatherCostBasis.findFirst({ where: { key, validFrom: dateOf(body.validFrom) }, select: { id: true } })) throw refusedWith('START_TAKEN')
     const id = newId()
     const row = await tx.leatherCostBasis.create({
@@ -205,7 +205,7 @@ export async function updateLeatherBasis(caller: CommandCaller, basisId: string,
   assertMayKeep(context, seen.companyId)
   const mix = body.gradeMix === undefined ? undefined : gradeMixOf(body.gradeMix)
   const problems = leatherBasisProblems({ expectedYieldPct: body.expectedYieldPct, gradeMix: mix })
-  if (problems.length > 0) throw new ValidationError('The leather cost basis is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The leather cost basis is not valid.', problems, 'Così la base di costo della pelle non va bene: correggi i punti segnati.')
   const { result } = await command(caller, { name: 'costing.updateLeatherBasis', idempotencyKey, input: { basisId, ...body }, record: { type: 'LeatherCostBasis', id: basisId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = await tx.leatherCostBasis.findUniqueOrThrow({ where: { id: basisId }, select: BASIS_COLUMNS })
@@ -221,7 +221,7 @@ export async function updateLeatherBasis(caller: CommandCaller, basisId: string,
     if (changed.length === 0) throw refusedWith('NOTHING_CHANGES')
     if (mix !== undefined) {
       const issues = await gradeProblems(tx, mix, 'body')
-      if (issues.length > 0) throw new ValidationError('The leather cost basis is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The leather cost basis is not valid.', issues, 'Così la base di costo della pelle non va bene: correggi i punti segnati.')
     }
     const data = Object.fromEntries(changed.map((field) => [field, sent[field]])) as Prisma.LeatherCostBasisUncheckedUpdateInput
     const updated = await tx.leatherCostBasis.update({ where: { id: basisId }, data: { ...data, updatedAt: now }, select: BASIS_COLUMNS })
@@ -383,8 +383,8 @@ async function landedOf(db: Reader, companyId: string, which: { readonly itemId:
 /** GET /costing/uplifts/landed — what the landed cost of a window of receipts comes to, before an uplift is made from it. */
 export async function landedPreview(caller: CommandCaller, query: LandedQuery) {
   await assertCompany(caller, query.companyId)
-  if ((query.itemId === undefined) === (query.itemKind === undefined)) throw new ValidationError('Name the material or the kind of material.', [{ path: 'querystring/itemId', message: 'Give a material or a kind of material, one of them.' }])
-  if (query.from > query.to) throw new ValidationError('The days are not valid.', [{ path: 'querystring/to', message: 'The last day is on or after the first.' }])
+  if ((query.itemId === undefined) === (query.itemKind === undefined)) throw new ValidationError('Name the material or the kind of material.', [{ path: 'querystring/itemId', ...inWords('Give a material or a kind of material, one of them.', 'Scegli un materiale o un tipo di materiale: uno dei due.') }], 'Scegli il materiale, o il tipo di materiale.')
+  if (query.from > query.to) throw new ValidationError('The days are not valid.', [{ path: 'querystring/to', ...inWords('The last day is on or after the first.', 'L’ultimo giorno è il primo, o viene dopo.') }], 'I giorni non vanno bene: correggili.')
   return caller.withClient(async (db) => {
     const found = await landedOf(db, query.companyId, { itemId: query.itemId ?? null, itemKind: query.itemKind ?? null }, query.from, query.to)
     return {
@@ -409,19 +409,19 @@ async function targetProblems(db: Reader, body: CreateUpliftBody, companyId: str
   const named = { MATERIAL: body.itemId ?? null, CATEGORY: body.itemKind ?? null, WORKSHOP: body.partyId ?? null } as const
   for (const [target, value] of Object.entries(named) as [UpliftTarget, string | null][]) {
     const field = target === 'MATERIAL' ? 'itemId' : target === 'CATEGORY' ? 'itemKind' : 'partyId'
-    if (target === body.target && value === null) issues.push({ path: `body/${field}`, message: `An uplift of a ${target === 'CATEGORY' ? 'kind of material' : target.toLowerCase()} names it.` })
-    if (target !== body.target && value !== null) issues.push({ path: `body/${field}`, message: 'An uplift names exactly its target.' })
+    if (target === body.target && value === null) issues.push({ path: `body/${field}`, ...inWords(`An uplift of a ${target === 'CATEGORY' ? 'kind of material' : target.toLowerCase()} names it.`, 'Scegli per che cosa è questa maggiorazione.') })
+    if (target !== body.target && value !== null) issues.push({ path: `body/${field}`, ...inWords('An uplift names exactly its target.', 'Una maggiorazione è per una cosa sola.') })
   }
   if (body.target === 'MATERIAL' && body.itemId) {
     const item = await db.item.findUnique({ where: { id: body.itemId }, select: { companyId: true } })
     if (!item) throw new NotFoundError('Material not found.')
-    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', message: "This material is one company's: its uplift is that company's." })
+    if (item.companyId !== null && item.companyId !== companyId) issues.push({ path: 'body/itemId', ...inWords("This material is one company's: its uplift is that company's.", 'Questo materiale è di una società sola: la sua maggiorazione è di quella società.') })
   }
   if (body.target === 'WORKSHOP' && body.partyId) {
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { roles: true, companyId: true } })
     if (!party) throw new NotFoundError('Workshop not found.')
-    if (!party.roles.includes('SUBCONTRACTOR')) issues.push({ path: 'body/partyId', message: 'A transport uplift is for a workshop: a party with the subcontractor role.' })
-    if (party.companyId !== null && party.companyId !== companyId) issues.push({ path: 'body/partyId', message: "This workshop is one company's: its uplift is that company's." })
+    if (!party.roles.includes('SUBCONTRACTOR')) issues.push({ path: 'body/partyId', ...inWords('A transport uplift is for a workshop: a party with the subcontractor role.', 'Una maggiorazione per il trasporto è per un laboratorio.') })
+    if (party.companyId !== null && party.companyId !== companyId) issues.push({ path: 'body/partyId', ...inWords("This workshop is one company's: its uplift is that company's.", 'Questo laboratorio è di una società sola: la sua maggiorazione è di quella società.') })
   }
   return issues
 }
@@ -439,26 +439,26 @@ export async function createUplift(caller: CommandCaller, body: CreateUpliftBody
   const landed = body.source === 'LANDED_COST'
   const issues: Issue[] = []
   if (landed) {
-    if (body.target === 'WORKSHOP') issues.push({ path: 'body/source', message: 'A workshop’s transport is typed; landed cost is read for a material or a kind.' })
-    if (companyId === null) issues.push({ path: 'body/companyId', message: "Landed cost is a company's: name the company." })
-    if (!body.landedFrom || !body.landedTo) issues.push({ path: 'body/landedFrom', message: 'Name the first and last day of the receipts to read.' })
-    else if (body.landedFrom > body.landedTo || body.landedTo > body.validFrom) issues.push({ path: 'body/landedTo', message: 'The receipts read come before the uplift starts: first day ≤ last day ≤ the uplift’s first day.' })
-    for (const field of ['freightPct', 'dutyPct', 'insurancePct'] as const) if (body[field] !== undefined && body[field] !== null) issues.push({ path: `body/${field}`, message: 'The percent of a landed-cost uplift is read from the receipts; say which one it fills with landedAs.' })
+    if (body.target === 'WORKSHOP') issues.push({ path: 'body/source', ...inWords('A workshop’s transport is typed; landed cost is read for a material or a kind.', 'Il trasporto di un laboratorio si scrive a mano; dagli arrivi si legge solo per un materiale o un tipo.') })
+    if (companyId === null) issues.push({ path: 'body/companyId', ...inWords("Landed cost is a company's: name the company.", 'Le spese degli arrivi sono di una società: scegli la società.') })
+    if (!body.landedFrom || !body.landedTo) issues.push({ path: 'body/landedFrom', ...inWords('Name the first and last day of the receipts to read.', 'Scrivi il primo e l’ultimo giorno degli arrivi da leggere.') })
+    else if (body.landedFrom > body.landedTo || body.landedTo > body.validFrom) issues.push({ path: 'body/landedTo', ...inWords('The receipts read come before the uplift starts: first day ≤ last day ≤ the uplift’s first day.', 'Gli arrivi da leggere vengono prima della maggiorazione: controlla i giorni.') })
+    for (const field of ['freightPct', 'dutyPct', 'insurancePct'] as const) if (body[field] !== undefined && body[field] !== null) issues.push({ path: `body/${field}`, ...inWords('The percent of a landed-cost uplift is read from the receipts; say which one it fills with landedAs.', 'La percentuale si legge dagli arrivi: scegli quale riempie.') })
   } else {
-    if (body.landedFrom || body.landedTo || body.landedAs) issues.push({ path: 'body/landedFrom', message: 'Receipt days and landedAs are for an uplift read from landed cost only.' })
+    if (body.landedFrom || body.landedTo || body.landedAs) issues.push({ path: 'body/landedFrom', ...inWords('Receipt days and landedAs are for an uplift read from landed cost only.', 'Questi giorni servono solo per una maggiorazione letta dagli arrivi.') })
     issues.push(...upliftFigureProblems(body.target, body))
   }
-  if (issues.length > 0) throw new ValidationError('The cost uplift is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The cost uplift is not valid.', issues, 'Così la maggiorazione non va bene: correggi i punti segnati.')
   const key = upliftKey(companyId, { target: body.target, itemId: body.itemId ?? null, itemKind: body.itemKind ?? null, partyId: body.partyId ?? null })
   const { result } = await command(caller, { name: 'costing.createUplift', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const problems = await targetProblems(tx, body, companyId)
-    if (problems.length > 0) throw new ValidationError('The cost uplift is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The cost uplift is not valid.', problems, 'Così la maggiorazione non va bene: correggi i punti segnati.')
     let percents = { freightPct: body.freightPct ?? null, dutyPct: body.dutyPct ?? null, insurancePct: body.insurancePct ?? null }
     if (landed) {
       const found = await landedOf(tx, companyId!, { itemId: body.itemId ?? null, itemKind: body.itemKind ?? null }, body.landedFrom!, body.landedTo!)
       if (found.pct === null) throw refusedWith('NO_RECEIPTS')
-      if (new Dec(found.pct).gt(100)) throw new ValidationError('The cost uplift is not valid.', [{ path: 'body/landedTo', message: 'The landed cost of those receipts is more than their value: check the landed charges before reading a percent from them.' }])
+      if (new Dec(found.pct).gt(100)) throw new ValidationError('The cost uplift is not valid.', [{ path: 'body/landedTo', ...inWords('The landed cost of those receipts is more than their value: check the landed charges before reading a percent from them.', 'Le spese di questi arrivi sono più del loro valore: controlla le spese, poi leggi la percentuale.') }], 'Così la maggiorazione non va bene: correggi i punti segnati.')
       const as = body.landedAs ?? 'FREIGHT'
       percents = { freightPct: as === 'FREIGHT' ? found.pct : null, dutyPct: as === 'DUTY' ? found.pct : null, insurancePct: as === 'INSURANCE' ? found.pct : null }
     }
@@ -549,11 +549,11 @@ export async function updateUplift(caller: CommandCaller, upliftId: string, body
     const changed = UPLIFT_FIELDS.filter((field) => field in sent && sent[field] !== current[field])
     if (changed.length === 0) throw refusedWith('NOTHING_CHANGES')
     if (row.source === 'LANDED_COST' && changed.some((field) => field !== 'note')) {
-      throw new ValidationError('The cost uplift is not valid.', [{ path: `body/${changed.find((field) => field !== 'note')}`, message: 'A landed-cost uplift keeps the percent read from its receipts: make a new one from a later day to change it.' }])
+      throw new ValidationError('The cost uplift is not valid.', [{ path: `body/${changed.find((field) => field !== 'note')}`, ...inWords('A landed-cost uplift keeps the percent read from its receipts: make a new one from a later day to change it.', 'Questa maggiorazione tiene la percentuale letta dai suoi arrivi: per cambiarla fanne una nuova da un giorno più avanti.') }], 'Così la maggiorazione non va bene: correggi i punti segnati.')
     }
     const next = { ...current, ...sent }
     const problems = upliftFigureProblems(row.target, next)
-    if (problems.length > 0) throw new ValidationError('The cost uplift is not valid.', problems)
+    if (problems.length > 0) throw new ValidationError('The cost uplift is not valid.', problems, 'Così la maggiorazione non va bene: correggi i punti segnati.')
     const data = Object.fromEntries(changed.map((field) => [field, next[field]])) as Prisma.MaterialCostUpliftUncheckedUpdateInput
     const updated = await tx.materialCostUplift.update({ where: { id: upliftId }, data: { ...data, updatedAt: now }, select: UPLIFT_COLUMNS })
     const pick = (values: Record<UpliftField, string | null>) => Object.fromEntries(changed.map((field) => [field, TRANSPORT_FIELDS.includes(field) ? markMoney('cost', values[field]) : values[field]]))
@@ -628,8 +628,8 @@ export async function setPieceRateLabour(caller: CommandCaller, body: SetPieceRa
   if (!can(actorOf(context), COSTING_RATES_MANAGE, { companyId: body.companyId })) throw new ForbiddenError()
   const existing = await caller.withClient((db) => db.costingSettings.findUnique({ where: { id: body.companyId }, select: SETTINGS }))
   const own = existing && existing.companyId === body.companyId ? existing : null
-  if (own && body.version === undefined) throw new ConflictError("The company's costing settings exist: send their version to switch piece-rate labour.")
-  if (!own && body.version !== undefined) throw new ConflictError("The company has no costing settings of its own yet: switch piece-rate labour without a version.")
+  if (own && body.version === undefined) throw new ConflictError("The company's costing settings exist: send their version to switch piece-rate labour.", 'Le impostazioni dei costi della società ci sono già: apri di nuovo la pagina, poi accendi o spegni il cottimo.')
+  if (!own && body.version !== undefined) throw new ConflictError("The company has no costing settings of its own yet: switch piece-rate labour without a version.", 'La società non ha ancora impostazioni dei costi: apri di nuovo la pagina, poi accendi o spegni il cottimo.')
   if ((own?.pieceRateLabour ?? false) === body.on) throw refusedWith('NOTHING_CHANGES')
   const { result } = await command(
     caller,
