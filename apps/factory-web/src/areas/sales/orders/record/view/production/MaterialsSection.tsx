@@ -26,6 +26,7 @@ import { Shirt } from 'lucide-react' // owr-s2-42 item 5: a line with no picture
 import { useFlowWords } from '../../flow-words' // owr-s2-42 item 5
 import { flowMaterialsOf } from '../../production/materials' // owr-s2-42 item 5: the design's rows, one a line
 import { sized } from '../../../../../../lib/size'
+import '../lines/lines.css'
 
 const WORK_ORDERS_NS = 'production-work-orders'
 

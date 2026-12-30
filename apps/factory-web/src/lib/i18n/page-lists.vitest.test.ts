@@ -24,7 +24,10 @@ describe('the lists of a page’s programs', () => {
 
   it('a page has those of every file it imports, however deep, by its address; a page with a name of its own is not taken for any other', () => {
     expect(of('/w/ACME/home/approvals?tile=WAITING_FOR_ME')).toEqual(expect.arrayContaining(['production', 'orders', 'admin', 'ds-words']))
-    expect(of('/w/ACME/sales/orders/0190f0e2-7777-7000-8000-000000000001')).toEqual(expect.arrayContaining(['change-log', 'order-message', 'orders']))
+    const order = of('/w/ACME/sales/orders/0190f0e2-7777-7000-8000-000000000001')
+    expect(order).toEqual(expect.arrayContaining(['order-lines', 'order-message', 'orders']))
+    // Its tab Changes comes later, with its words.
+    expect(order).not.toContain('change-log')
     expect(of('/p/ACME/orders/new')).not.toEqual(of('/p/ACME/orders/0190f0e2-7777-7000-8000-000000000001'))
     expect(of('/sign-in')).toEqual(['ds-words'])
     expect([of('/no/such/page'), of(null)]).toEqual([[], []])

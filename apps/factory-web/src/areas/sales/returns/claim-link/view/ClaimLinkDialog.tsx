@@ -9,6 +9,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { LinkOnce } from '../../../../../lib/link-once/LinkOnce' // gh-c C15
 import { WithMessages } from '../../../../../record-panels/i18n'
 import { claimLinkHeld, OTHER_ADDRESS, type ClaimLinkActions, type ClaimLinkModel } from '../model'
+import '../../../orders/record/shipments/view/shipments.css'
 
 /**
  * F-OS-303 (order SHIPMENTS tab, 10-design §5 / §6) — "Send a claim link for SEED-SH-0012": a centred window (never a drawer). To whom —

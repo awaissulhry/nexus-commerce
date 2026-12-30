@@ -170,7 +170,7 @@ describe('FR-12 — an order chat with no subject: its number alone; "New order"
     const read = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
     expect(read('./model.ts')).toContain("return row.title.subject?.trim() || numberOf(row, door, t) || t('order.untitled')")
     expect(read('./model.ts')).not.toContain('`${number} · ${subject}`')
-    expect(read('../../areas/_shared/chat-panel/OfficeChatPanel.tsx')).toContain("const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')")
+    expect(read('../../areas/_shared/chat-panel/OfficePanel.tsx')).toContain("const title = row ? titleOf(row, 'office', t) : (target?.label ?? '')")
     expect(read('./view/ChatPanel.tsx')).toContain('const title = raw ? titleOf(raw, door, t) : target.label')
   })
 })

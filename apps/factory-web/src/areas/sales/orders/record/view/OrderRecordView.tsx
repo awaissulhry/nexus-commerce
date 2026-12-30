@@ -56,7 +56,7 @@ import { NOTES_NS, openHeld as noteHeld } from '../../../../production/_shared/n
 // ---- end F-SA-230
 // ---- F-SA-232: Overview, the first tab; the band's health and the customer's urgency from the production read ----
 import { BandHealth, BandUrgency, OverviewTab } from './OverviewTab'
-import { ChangesTab, FilesTab, LinesTab, MoneyTab, OrderWindows, ProductionTab, ShipmentsTab } from '#later/areas/sales/orders/record/view/order-parts'
+import { ChangesTab, FilesTab, LinesTab, MoneyTab, OrderWindows, ProductionTab, ShipmentsTab } from './order-parts.later'
 import type { OrderWindowsProps } from './OrderWindows'
 // F-SA-243: the order page's doors to the ONE review window, its notices and Still to do.
 import { RequestDoorNoticeBanner } from '../../../../home/approvals/requests/view/RequestDoorNotice'

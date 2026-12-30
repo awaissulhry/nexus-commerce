@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: {
     alias: [
       // What comes later in the browser is there at once in a test: the table of the lists (lib/table/table.direct.tsx), the parts of a page (*.later.ts).
-      { find: /^#later\/(.*)$/, replacement: new URL('./src/$1.direct.ts', import.meta.url).pathname },
+      { find: /^(\.{1,2}\/.*)\.later$/, replacement: '$1.direct' },
       { find: '#table-or-cards', replacement: new URL('./src/lib/table/table-or-cards.direct.ts', import.meta.url).pathname },
       { find: '#table', replacement: new URL('./src/lib/table/table.direct.tsx', import.meta.url).pathname },
       // The build's own way into the design system (lib/ui-files).

@@ -11,9 +11,9 @@ import { PART_GONE } from '../new-version/watch'
  * Next's `dynamic` keep a program that did not come as missing for as long as the tab lives, and the whole page becomes the problem page. Here the page
  * and what is typed in it stay: the part says that it did not come, and asks again at a press or when the network is back.
  *
- * `waiting`: what stands in its place until then. The server draws that too.
+ * `waiting`: what stands in its place until then, as wide and as high as the part will be. The server draws that too.
  */
-export function laterPart<P extends object>(load: () => Promise<ComponentType<P>>, waiting: () => ReactElement): { readonly Part: ComponentType<P>; readonly bring: () => Promise<unknown> } {
+export function laterPart<P extends object>(load: () => Promise<ComponentType<P>>, waiting: (props: P) => ReactElement): { readonly Part: ComponentType<P>; readonly bring: () => Promise<unknown> } {
   let here: ComponentType<P> | null = null
   const bring = () => load().then((part) => (here = part))
   function Part(props: P): ReactElement {
@@ -36,7 +36,7 @@ export function laterPart<P extends object>(load: () => Promise<ComponentType<P>
       return () => window.removeEventListener('online', ask)
     }, [missed, ask])
     if (Come) return <Come {...props} />
-    return missed ? <DidNotCome onAgain={ask} /> : waiting()
+    return missed ? <DidNotCome onAgain={ask} /> : waiting(props)
   }
   return { Part, bring }
 }

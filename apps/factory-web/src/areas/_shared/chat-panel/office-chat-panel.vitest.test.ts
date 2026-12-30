@@ -19,7 +19,7 @@ import { chatReadsOf, OfficeChatStateContext } from './state' // gh-b-17; PR-23:
  * `Party` + the customer's party; the page's own record goes to the record host (the frame portals its thread: never a second thread);
  * the count null → no number; no session → no context (every frame keeps today's dock).
  */
-const source = readFileSync(new URL('./OfficeChatPanel.tsx', import.meta.url), 'utf8')
+const source = ['./OfficeChatPanel.tsx', './OfficePanel.tsx'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')).join('')
 
 // owr-b-33: hostOf takes the person's companies (a row opens in ITS company); the address's company here, so every case reads as before.
 const COMPANY_A = { id: 'c1', code: 'DEMO', name: 'Demo company' }
@@ -215,7 +215,7 @@ describe('owr-b-33 — two companies: a chat row opens in ITS company, never the
 
 describe('big: the office alone has it, and it makes room for a page', () => {
   it('the office offers it; another page, and "Open the order" also of the page under it, put the chat beside the page', () => {
-    const source = readFileSync(new URL('./OfficeChatPanel.tsx', import.meta.url), 'utf8')
+    // The host and the open panel (the whole file's `source`).
     expect(source).toContain('offersBig: true')
     expect(source).toMatch(/lastPath\.current = path\s*coreRef\.current\.makeRoom\(\)/)
     expect(source).toMatch(/\(href: string\) => \{\s*makeRoom\(\)\s*router\.push\(href\)/)

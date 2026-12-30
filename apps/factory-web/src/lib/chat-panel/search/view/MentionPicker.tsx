@@ -9,6 +9,7 @@ import { CHAT_PROFILE_NS, faceSub, firstNameOf } from '../../profile/model'
 import { FaceTile } from '../../profile/view/FaceTile'
 import type { MentionFace } from '../mentions'
 import { CHAT_SEARCH_NS } from '../model'
+import '../../../record-thread/voice/voice.css'
 import '../search.css'
 
 /**

@@ -1,4 +1,4 @@
-/** `#later/…/order-parts` in the tests (vitest.config.ts): every part of the order's page at once, so a test draws what a person sees when all is here. */
+/** `order-parts.later` in the tests (vitest.config.ts): every part of the order's page at once, so a test draws what a person sees when all is here. */
 export { ChangesTab } from '../changes/view/ChangesTab'
 export { FilesTab } from './FilesTab'
 export { LinesTab } from './LinesTab'

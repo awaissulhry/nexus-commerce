@@ -141,7 +141,7 @@ import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
 import { ORDER_TAB_LISTS } from './first-lists'
-import { bringOrderParts, bringTab } from '#later/areas/sales/orders/record/view/order-parts'
+import { bringOrderParts, bringTab } from './view/order-parts.later'
 import { useLater } from '../../../../lib/ahead/use-later'
 import { bringFirstLook } from './first-look'
 import { WordListsLater } from '../../../../lib/i18n/lists'

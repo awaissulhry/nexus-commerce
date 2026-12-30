@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { RECORD_TABS } from '../../model'
 import type { OrderRecordModel } from '../record-model'
 import * as direct from './order-parts.direct'
-import * as later from './order-parts.later'
 import { anyWindowAsked } from './order-parts-asked'
+
+/** The browser's own file: by its address, for the tests get the other one by its name (vitest.config.ts). */
+const later = (await import(/* @vite-ignore */ new URL('./order-parts.later.ts', import.meta.url).href)) as typeof direct
 import { designScreen } from '../fixtures'
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
