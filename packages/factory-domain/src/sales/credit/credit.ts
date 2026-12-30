@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { ApprovalField, Facts, PreviewChange, Words } from '../../approvals/rules'
 import { fromMinorUnits, isCurrencyCode, type MinorUnits } from '../../core/money'
 
@@ -211,7 +212,7 @@ export const OVERRIDE_CHANGES: readonly PreviewChange[] = Object.freeze([{ field
 export function limitProblems(input: { readonly amount: number | null; readonly currency: string | null }): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = []
   if (input.amount === null) return problems
-  if (!Number.isSafeInteger(input.amount) || input.amount < 0 || input.amount > CREDIT_LIMITS.maxLimit) problems.push({ path: 'amount', message: 'A credit limit is 0 or more, in the currency\'s smallest units.' })
-  if (input.currency === null || !/^[A-Z]{3}$/.test(input.currency)) problems.push({ path: 'currency', message: 'A credit limit names its currency (three capitals, ISO 4217).' })
+  if (!Number.isSafeInteger(input.amount) || input.amount < 0 || input.amount > CREDIT_LIMITS.maxLimit) problems.push({ path: 'amount', ...inWords('A credit limit is 0 or more, in the currency\'s smallest units.', 'Un limite di credito è 0 o più.') })
+  if (input.currency === null || !/^[A-Z]{3}$/.test(input.currency)) problems.push({ path: 'currency', ...inWords('A credit limit names its currency (three capitals, ISO 4217).', 'Un limite di credito dice la sua valuta (EUR).') })
   return problems
 }

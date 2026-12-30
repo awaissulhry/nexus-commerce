@@ -19,13 +19,13 @@ describe('the four facts (prototype rec.js:381-382)', () => {
   it('Total is the net (before VAT); Charges the charges\' sum; Lines the total less the charges', () => {
     const base = order('CONFIRMED')
     const withCharge = { ...base, lines: [...base.lines, { ...base.lines[0]!, id: 'fee-1', kind: 'FEE', feeKind: 'CHARGE', description: 'Rush fee', netAmount: 8_000, seq: 99 }] }
-    expect(designTotalsOf(withCharge, FIGURES)).toEqual({ lines: 100_000, charges: 8_000, total: 108_000 })
-    expect(designTotalsOf(base, FIGURES)).toEqual({ lines: 108_000, charges: 0, total: 108_000 })
-    // a consumer's order: the gross is its total
-    expect(designTotalsOf({ ...base, priceBasis: 'GROSS' }, FIGURES).total).toBe(131_760)
+    expect(designTotalsOf(withCharge, FIGURES)).toEqual({ lines: 100_000, charges: 8_000, total: 108_000, paid: null })
+    expect(designTotalsOf(base, FIGURES)).toEqual({ lines: 108_000, charges: 0, total: 108_000, paid: null })
+    // a consumer's order: the same, and what they pay with the VAT
+    expect(designTotalsOf({ ...base, priceBasis: 'GROSS' }, FIGURES)).toMatchObject({ total: 108_000, paid: 131_760 })
     // a charge whose amount is not read (no price grain): nothing guessed
     const unread = { ...base, lines: [...base.lines, { ...base.lines[0]!, id: 'fee-2', kind: 'FEE', feeKind: 'SAMPLE', netAmount: undefined, seq: 98 }] }
-    expect(designTotalsOf(unread, FIGURES)).toEqual({ lines: null, charges: null, total: 108_000 })
+    expect(designTotalsOf(unread, FIGURES)).toEqual({ lines: null, charges: null, total: 108_000, paid: null })
   })
   it('drawn as a kv grid with the four labels, in en and it', () => {
     const en = html(createElement(DesignTotals, { order: order('CONFIRMED'), figures: FIGURES, pieces: 3 }))

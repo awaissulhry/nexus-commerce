@@ -9,6 +9,7 @@ import { whoMayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { depositOfVersion, depositViewOf, instructionsFor, requestDepositInCommand, type DepositView } from '../deposits/deposits'
 import { makeOrderInCommand, type OrderWait } from '../orders/make'
 import { quotePartyOf } from './store'
+import { writtenDownOn } from './written-down'
 import { companyZone, companyDay } from '../../../core/zones'
 
 /**
@@ -52,10 +53,10 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
     // One at a time per version: the deposit (and the order) are made once.
     await tx.$queryRaw`SELECT id FROM "QuoteVersion" WHERE id = ${ids.versionId}::uuid FOR UPDATE`
     const version = await tx.quoteVersion.findUnique({ where: { id: ids.versionId }, select: VERSION_FACTS })
-    if (!version || version.quoteId !== ids.quoteId) throw new DomainError('not_found', 'Quote version not found.')
-    if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`)
+    if (!version || version.quoteId !== ids.quoteId) throw new DomainError('not_found', 'Quote version not found.', undefined, { en: 'Quote version not found.', it: 'Questa versione dell’offerta non c’è.' })
+    if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}, not accepted.`, 'Questa versione dell’offerta non è accettata.')
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true } })
-    const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true } })
+    const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { acceptedAt: true, channel: true, createdAt: true } })
     const party = await quotePartyOf(tx, version.partyId, acceptance.acceptedAt, quote.companyId)
     const deposit = await requestDepositInCommand(
       tools,
@@ -68,7 +69,8 @@ export async function afterAccept(caller: CommandCaller, ids: AcceptedIds, causa
         depositPct: version.depositPct === null ? null : version.depositPct.toString(),
         depositKind: version.depositKind,
         depositAmount: version.depositAmount,
-        acceptedOn: await companyDay(tx, quote.companyId, acceptance.acceptedAt),
+        // A yes that the office wrote down later: the days to pay count from the day it asks for the money, not from the day they said it.
+        acceptedOn: await companyDay(tx, quote.companyId, acceptance.channel === 'OFFICE' ? acceptance.createdAt : acceptance.acceptedAt),
         // B-W2a-19: due after the days its payment terms' order instalment says (the PDF printed the same), else 7.
         depositDueDays: await depositDueDaysFor(tx, version.paymentTermsId),
       },
@@ -94,7 +96,7 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
   const { result } = await command(caller, { name: 'quotes.confirmAccept', idempotencyKey: `accepted-mail-${ids.versionId}`, input: ids, ...(causationId ? { causationId } : {}) }, async (tools) => {
     const { tx } = tools
     const version = await tx.quoteVersion.findUnique({ where: { id: ids.versionId }, select: VERSION_FACTS })
-    if (!version || version.status !== 'ACCEPTED') throw new InvalidStateError('The quote version is not accepted.')
+    if (!version || version.status !== 'ACCEPTED') throw new InvalidStateError('The quote version is not accepted.', 'Questa versione dell’offerta non è accettata.')
     const quote = await tx.quote.findUniqueOrThrow({ where: { id: ids.quoteId }, select: { companyId: true, customerSeq: true, contactId: true } })
     const acceptance = await tx.quoteAcceptance.findFirstOrThrow({ where: { versionId: version.id }, select: { signerName: true, acceptedAt: true } })
     const contact = quote.contactId ? await tx.partyContact.findUnique({ where: { id: quote.contactId }, select: { email: true, status: true, erasedAt: true } }) : null
@@ -116,7 +118,8 @@ export async function confirmAccept(caller: CommandCaller, ids: AcceptedIds, cau
       tools.audit({ action: 'quotes.confirmAccept', recordType: 'Quote', recordId: ids.quoteId, companyId: quote.companyId, after: { versionId: version.id, mailed: false, why: !to ? 'no address' : 'no sender' } })
       return { outboundId: null }
     }
-    const mail = acceptanceMail({ language, number, acceptedAt: acceptance.acceptedAt, timeZone: await companyZone(tx, quote.companyId), signerName: acceptance.signerName, depositText: instructions?.text ?? null })
+    const said = (await writtenDownOn(tx, ids.quoteId)).find((row) => row.versionId === version.id) ?? null
+    const mail = acceptanceMail({ language, number, said, acceptedAt: acceptance.acceptedAt, timeZone: await companyZone(tx, quote.companyId), signerName: acceptance.signerName, depositText: instructions?.text ?? null })
     const sent = await sendEmail(tools, {
       record: { type: 'Quote', id: ids.quoteId },
       sender: { userId: sender.id, name: sender.displayName, email: sender.email },

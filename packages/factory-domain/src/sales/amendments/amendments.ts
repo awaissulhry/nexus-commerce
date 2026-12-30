@@ -304,10 +304,10 @@ export interface AmendmentCheck {
 const LINE_TEXT = { description: 1000, note: 2000 } as const
 
 /** Why the order cannot take an amendment in this state; null when it can. */
-export function amendStateProblem(status: SalesOrderStatus): string | null {
-  if (AMEND_STATUSES.includes(status)) return null
-  return `The order is ${status}: its lines no longer change (once anything shipped they are fixed; a later change is a return).`
-}
+export const amendStateProblem = (status: SalesOrderStatus): string | null => amendStateSaid(status)?.message ?? null
+/** The same in both languages. */
+export const amendStateSaid = (status: SalesOrderStatus): ReturnType<typeof inWords> | null =>
+  AMEND_STATUSES.includes(status) ? null : inWords(`The order is ${status}: its lines no longer change (once anything shipped they are fixed; a later change is a return).`, 'Le righe di questo ordine non cambiano più: dopo la prima spedizione restano così, e una modifica diventa un reso.')
 
 /**
  * The problems of an amendment's lines, in words, by path (body/lines/<i>/…): a reason that fits (B-OL-004: none is fine); at least one line; existing
@@ -318,55 +318,55 @@ export function amendStateProblem(status: SalesOrderStatus): string | null {
 export function amendmentProblems(check: AmendmentCheck): Issue[] {
   const issues: Issue[] = []
   // B-OL-004 (D2): the reason is optional (none: the amendment stores ./reasons AUTOMATIC_REASONS.amend); typed, it fits the column.
-  if (typeof check.reason === 'string' && check.reason.trim().length > MAX_REASON) issues.push({ path: 'body/reason', message: `At most ${MAX_REASON} characters.` })
-  if (check.lines.length === 0) issues.push({ path: 'body/lines', message: 'An order keeps at least one line: to stop the whole order, cancel it.' })
-  if (check.lines.length > MAX_QUOTE_LINES) issues.push({ path: 'body/lines', message: `An order holds at most ${MAX_QUOTE_LINES} lines.` })
+  if (typeof check.reason === 'string' && check.reason.trim().length > MAX_REASON) issues.push({ path: 'body/reason', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) })
+  if (check.lines.length === 0) issues.push({ path: 'body/lines', ...inWords('An order keeps at least one line: to stop the whole order, cancel it.', 'Un ordine tiene almeno una riga: per fermarlo tutto, annullalo.') })
+  if (check.lines.length > MAX_QUOTE_LINES) issues.push({ path: 'body/lines', ...inWords(`An order holds at most ${MAX_QUOTE_LINES} lines.`, `Un ordine ha al massimo ${MAX_QUOTE_LINES} righe.`) })
   const current = new Map(check.current.map((line) => [line.id, line]))
   const named = new Set<string>()
   check.lines.forEach((line, index) => {
     const at = `body/lines/${index}`
     for (const [field, max] of Object.entries(LINE_TEXT) as ['description' | 'note', number][]) {
       const value = line[field]
-      if (typeof value === 'string' && value.trim().length > max) issues.push({ path: `${at}/${field}`, message: `At most ${max} characters.` })
+      if (typeof value === 'string' && value.trim().length > max) issues.push({ path: `${at}/${field}`, ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) })
     }
     ;(line.sizes ?? []).forEach((size, sizeIndex) => {
-      if (!Number.isInteger(size.quantity) || size.quantity < 0 || size.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/sizes/${sizeIndex}/quantity`, message: `Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.` })
+      if (!Number.isInteger(size.quantity) || size.quantity < 0 || size.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/sizes/${sizeIndex}/quantity`, ...inWords(`Whole pieces from 0 to ${MAX_SIZE_QUANTITY}.`, `Pezzi interi da 0 a ${MAX_SIZE_QUANTITY}.`) })
     })
     if (line.id === undefined) {
-      if (!line.styleId) issues.push({ path: `${at}/styleId`, message: 'A new line names its style.' })
-      if (!line.colourwayId) issues.push({ path: `${at}/colourwayId`, message: 'A new line names its colourway.' })
-      if (!line.sizes || line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, message: 'A size grid line has at least one piece.' })
+      if (!line.styleId) issues.push({ path: `${at}/styleId`, ...inWords('A new line names its style.', 'Una riga nuova vuole il suo prodotto.') })
+      if (!line.colourwayId) issues.push({ path: `${at}/colourwayId`, ...inWords('A new line names its colourway.', 'Una riga nuova vuole il suo colore.') })
+      if (!line.sizes || line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, ...inWords('A size grid line has at least one piece.', 'Una riga con le taglie ha almeno un pezzo.') })
       return
     }
     const existing = current.get(line.id)
     if (!existing) {
-      issues.push({ path: `${at}/id`, message: 'Not a line of this order.' })
+      issues.push({ path: `${at}/id`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
       return
     }
-    if (named.has(line.id)) issues.push({ path: `${at}/id`, message: 'This line is named twice.' })
+    if (named.has(line.id)) issues.push({ path: `${at}/id`, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
     named.add(line.id)
     if (line.styleId !== undefined || line.colourwayId !== undefined) {
-      if (!check.restyle) issues.push({ path: `${at}/colourwayId`, message: "A line keeps its style and colourway: remove it and add a new line for another one." })
+      if (!check.restyle) issues.push({ path: `${at}/colourwayId`, ...inWords("A line keeps its style and colourway: remove it and add a new line for another one.", 'Una riga tiene il suo prodotto e il suo colore: per cambiarli toglila e aggiungine una nuova.') })
       // owr-ov-a5 (BLOCKS A40): never a made-to-measure unit (sold to its measures) nor a line closed short (reopen it first).
-      else if (existing.kind === 'MADE_TO_MEASURE') issues.push({ path: `${at}/colourwayId`, message: 'A made-to-measure unit keeps its style and colourway: remove it and add a new unit for another one.' })
-      else if (existing.closedShort) issues.push({ path: `${at}/colourwayId`, message: 'This line is closed short: reopen it first.' })
+      else if (existing.kind === 'MADE_TO_MEASURE') issues.push({ path: `${at}/colourwayId`, ...inWords('A made-to-measure unit keeps its style and colourway: remove it and add a new unit for another one.', 'Un capo su misura tiene il suo prodotto e il suo colore: per cambiarli toglilo e aggiungine uno nuovo.') })
+      else if (existing.closedShort) issues.push({ path: `${at}/colourwayId`, ...inWords('This line is closed short: reopen it first.', 'Questa riga è chiusa con meno pezzi: prima riaprila.') })
     }
     const sizesChange = line.sizes !== undefined && JSON.stringify([...line.sizes].filter((size) => size.quantity > 0).map((size) => [size.size, size.quantity]).sort()) !== JSON.stringify(existing.sizes.map((size) => [size.size, size.quantity]).sort())
     const sizePrice = (line.sizes ?? []).some((size) => size.unitPrice !== undefined)
     // Made for one person: its body, size, cloth and one piece stay. Its price touches none of them, and changes like any other line's.
-    if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || sizePrice)) issues.push({ path: `${at}/sizes`, message: 'This line is made to measure for one person: its size and its piece stay. Its price may change.' })
-    if (existing.closedShort && (sizesChange || sizePrice || line.unitPrice !== undefined)) issues.push({ path: `${at}/sizes`, message: 'This line is closed short: reopen it first.' })
+    if (existing.kind === 'MADE_TO_MEASURE' && (sizesChange || sizePrice)) issues.push({ path: `${at}/sizes`, ...inWords('This line is made to measure for one person: its size and its piece stay. Its price may change.', 'Questa riga è su misura per una persona: taglia e pezzo restano, il prezzo può cambiare.') })
+    if (existing.closedShort && (sizesChange || sizePrice || line.unitPrice !== undefined)) issues.push({ path: `${at}/sizes`, ...inWords('This line is closed short: reopen it first.', 'Questa riga è chiusa con meno pezzi: prima riaprila.') })
     // One garment to measure is one person's: more of them on this line would share one basket and one sheet. A put-back restores what was.
     const measured = (rows: readonly { readonly size: string; readonly quantity: number }[]): number => rows.find((size) => size.size === TO_MEASURE_SIZE)?.quantity ?? 0
     if (check.putBack !== true && line.sizes !== undefined && measured(line.sizes) > Math.max(1, measured(existing.sizes))) issues.push({ path: `${at}/sizes`, ...inWords(ONE_PERSON_WORDS.en, ONE_PERSON_WORDS.it) })
     // B-SA-042 (P6', R1): a size may go under what work orders make — the gap is proposed to them (a WorkOrderChange), never refused here.
-    if (existing.kind === 'SIZE_GRID' && line.sizes !== undefined && line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, message: 'A line keeps at least one piece: leave the line out to remove it.' })
+    if (existing.kind === 'SIZE_GRID' && line.sizes !== undefined && line.sizes.every((size) => size.quantity === 0)) issues.push({ path: `${at}/sizes`, ...inWords('A line keeps at least one piece: leave the line out to remove it.', 'Una riga tiene almeno un pezzo: per non averla più, toglila.') })
   })
   for (const line of check.current) {
     if (named.has(line.id)) continue
     // B-OP-014, R6: a line left out is closed in the same command (`leftOutOf`), never refused and never deleted.
-    if (line.closedShort) issues.push({ path: 'body/lines', message: `Line ${line.seq} is closed short: reopen it before removing it.` })
-    if (line.kind === 'MADE_TO_MEASURE') issues.push({ path: 'body/lines', message: `Line ${line.seq} is made to measure for one person: a change never leaves it out. Close the line instead.` })
+    if (line.closedShort) issues.push({ path: 'body/lines', ...inWords(`Line ${line.seq} is closed short: reopen it before removing it.`, `La riga ${line.seq} è chiusa con meno pezzi: prima di toglierla riaprila.`) })
+    if (line.kind === 'MADE_TO_MEASURE') issues.push({ path: 'body/lines', ...inWords(`Line ${line.seq} is made to measure for one person: a change never leaves it out. Close the line instead.`, `La riga ${line.seq} è su misura per una persona: una modifica non la toglie. Chiudila.`) })
   }
   return issues
 }

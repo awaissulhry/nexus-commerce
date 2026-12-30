@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -26,7 +26,7 @@ import { allocateNumber } from '../../../platform/numbering/allocate'
 import { followInCommand } from '../../../platform/threads/followers'
 import { mayOn, officeOf, scopeOfCase } from './access'
 import { reachesStyleBrands } from '../../product/styles/store' // PR-1d, FR-1 review B1
-import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenWords, namedStylesOf, NOT_ITS_BATCH_WORDS, NOTHING_HIDDEN, partyOf, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
+import { asDay, batchFor, batchOf, deliveredOnOf, garmentFor, garmentOf, garmentSummary, hiddenFor, hiddenIssue, namedStylesOf, NOT_ITS_BATCH, NOTHING_HIDDEN, partyOf, serialLabel, THIS_BATCH, type BatchFacts, type GarmentFacts, type HiddenFacts, type OfficeSight, type Reader, type Sight } from './store'
 import { caseRecordOf, type CaseView } from './view'
 import { companyDay, companyZone } from '../../../core/zones'
 
@@ -72,8 +72,9 @@ export interface OpenBody {
 
 export const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+/** `it`: absent where the sentence is known in Italian already (`saidAlways`, `said`). */
+export function refuse(problems: readonly Issue[], words: string, it?: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 /** The garment facts a case names, resolved against our serials and batches (problems and warnings at body/<field>). */
@@ -129,11 +130,11 @@ export async function planGarment(
   const found = await garmentOf(db, asked.serial)
   const seen = garmentFor(sight, found)
   const garment = seen.garment
-  if (asked.serial && !found) warnings.push({ path: 'body/serial', message: `No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.` })
-  if (found && seen.hidden) warnings.push({ path: 'body/serial', message: hiddenWords(seen.hidden, `Serial ${found.serial}`) })
-  if (garment && scope.companyId && garment.companyId !== scope.companyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made by another company of the group.` })
-  if (garment && scope.partyId && garment.partyId !== null && garment.partyId !== scope.partyId && garment.shipment?.partyId !== scope.partyId) warnings.push({ path: 'body/serial', message: `Serial ${garment.serial} was made for another customer's order: check the label.` })
-  if (check.serialStyle && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', message: `Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.` })
+  if (asked.serial && !found) warnings.push({ path: 'body/serial', ...inWords(`No garment of ours carries serial ${asked.serial}: the style, colour and size are as typed.`, `Nessun capo nostro ha il numero di serie ${asked.serial}: prodotto, colore e taglia restano come scritti.`) })
+  if (found && seen.hidden) warnings.push(hiddenIssue('body/serial', seen.hidden, serialLabel(found.serial)))
+  if (garment && scope.companyId && garment.companyId !== scope.companyId) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made by another company of the group.`, `Il capo ${garment.serial} è stato fatto da un’altra azienda del gruppo.`) })
+  if (garment && scope.partyId && garment.partyId !== null && garment.partyId !== scope.partyId && garment.shipment?.partyId !== scope.partyId) warnings.push({ path: 'body/serial', ...inWords(`Serial ${garment.serial} was made for another customer's order: check the label.`, `Il capo ${garment.serial} è stato fatto per l’ordine di un altro cliente: controlla l’etichetta.`) })
+  if (check.serialStyle && garment && asked.styleId && asked.styleId !== garment.styleId) problems.push({ path: 'body/styleId', ...inWords(`Serial ${garment.serial} is a garment of another style: leave the style out, or check the serial.`, `Il capo ${garment.serial} è di un altro prodotto: togli il prodotto, o controlla il numero di serie.`) })
   // The batch: as typed, else the serial's; it must be the serial's when both are ours (the guard's garment agreement).
   const batchNumber = asked.batchNumber ?? garment?.batchNumber ?? null
   const typedBatch = await batchOf(db, batchNumber, scope.partyId)
@@ -145,21 +146,21 @@ export async function planGarment(
   const foundBatch = agrees || check.serialBatch ? typedBatch : await batchOf(db, garment!.batchNumber, scope.partyId)
   const seenBatch = batchFor(sight, foundBatch)
   const batch = seenBatch.batch
-  if (asked.batchNumber && !typedBatch) warnings.push({ path: 'body/batchNumber', message: `No work order of ours has batch ${asked.batchNumber}: the batch is as typed.` })
+  if (asked.batchNumber && !typedBatch) warnings.push({ path: 'body/batchNumber', ...inWords(`No work order of ours has batch ${asked.batchNumber}: the batch is as typed.`, `Nessun lavoro nostro ha il lotto ${asked.batchNumber}: il lotto resta come scritto.`) })
   // No number in the words: on a change the batch may be the one our records filled in, not one the person typed.
-  if (asked.batchNumber && foundBatch && seenBatch.hidden) warnings.push({ path: 'body/batchNumber', message: hiddenWords(seenBatch.hidden, 'This batch') })
+  if (asked.batchNumber && foundBatch && seenBatch.hidden) warnings.push(hiddenIssue('body/batchNumber', seenBatch.hidden, THIS_BATCH))
   // Only at the office (review S1: an outside door would let anyone try batches); never the garment's own batch in the words, nor
   // (FR-1e) a typed or stored batch the person may not see, nor (FR-1h, review S-R2) any batch when the garment's own is hidden
   // from the person: the words then name no number.
-  if (!agrees && check.serialBatch) problems.push({ path: 'body/batchNumber', message: !batchKept || hiddenFor(sight, typedBatch!.owners) ? NOT_ITS_BATCH_WORDS : `This serial is not of batch ${typedBatch!.batchNumber}.` })
-  if (check.batchStyle && !garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', message: `Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.` })
+  if (!agrees && check.serialBatch) problems.push({ path: 'body/batchNumber', ...(!batchKept || hiddenFor(sight, typedBatch!.owners) ? inWords(NOT_ITS_BATCH.en, NOT_ITS_BATCH.it) : inWords(`This serial is not of batch ${typedBatch!.batchNumber}.`, `Questo capo non è del lotto ${typedBatch!.batchNumber}.`)) })
+  if (check.batchStyle && !garment && batch && asked.styleId && asked.styleId !== batch.styleId) problems.push({ path: 'body/styleId', ...inWords(`Batch ${batch.batchNumber} is of another style: leave the style out, or check the batch.`, `Il lotto ${batch.batchNumber} è di un altro prodotto: togli il prodotto, o controlla il lotto.`) })
   const styleId = asked.styleId ?? garment?.styleId ?? batch?.styleId ?? null
   const colourwayId = asked.colourwayId ?? (garment && (!asked.styleId || asked.styleId === garment.styleId) ? garment.colourwayId : null)
   const size = asked.size ?? garment?.size ?? null
-  if (asked.styleId && !(isUuid(asked.styleId) && (await db.style.findUnique({ where: { id: asked.styleId }, select: { id: true } })))) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
+  if (asked.styleId && !(isUuid(asked.styleId) && (await db.style.findUnique({ where: { id: asked.styleId }, select: { id: true } })))) problems.push({ path: 'body/styleId', ...inWords('Not a style of the tenant.', 'Prodotto non trovato.') })
   if (colourwayId) {
-    if (!styleId) problems.push({ path: 'body/colourwayId', message: 'A colourway is named with its style.' })
-    else if (!(isUuid(colourwayId) && (await db.colourway.findFirst({ where: { id: colourwayId, styleId }, select: { id: true } })))) problems.push({ path: 'body/colourwayId', message: 'Not a colourway of the style.' })
+    if (!styleId) problems.push({ path: 'body/colourwayId', ...inWords('A colourway is named with its style.', 'Un colore si indica con il suo prodotto.') })
+    else if (!(isUuid(colourwayId) && (await db.colourway.findFirst({ where: { id: colourwayId, styleId }, select: { id: true } })))) problems.push({ path: 'body/colourwayId', ...inWords('Not a colourway of the style.', 'Non è un colore di questo prodotto.') })
   }
   const namedStyleIds = namedStylesOf(asked.styleId, found?.styleId, typedBatch?.styleId, foundBatch?.styleId)
   return { serial: asked.serial, garmentSerial: garment?.serial ?? null, batchNumber, garmentBatch: batch?.batchNumber ?? null, styleId, colourwayId, size, garment, batch, hidden: { serial: seen.hidden, batch: seenBatch.hidden }, namedStyleIds }
@@ -169,14 +170,14 @@ export async function planGarment(
 export async function planParty(db: Reader, companyId: string, partyId: string | null, contactId: string | null, problems: Issue[]) {
   const party = partyId && isUuid(partyId) ? await partyOf(db, partyId) : null
   if (partyId && (!party || (party.companyId !== null && party.companyId !== companyId))) throw new NotFoundError('Customer not found.')
-  if (party && !party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', message: 'Not a customer: a service case is about a garment we sold.' })
-  if (party && party.status === 'ARCHIVED') problems.push({ path: 'body/partyId', message: `${party.legalName} is archived.` })
+  if (party && !party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', ...inWords('Not a customer: a service case is about a garment we sold.', 'Non è un cliente: un caso di assistenza è di un capo venduto da noi.') })
+  if (party && party.status === 'ARCHIVED') problems.push({ path: 'body/partyId', ...inWords(`${party.legalName} is archived.`, `${party.legalName} è archiviato.`) })
   let contact: { id: string; name: string; email: string | null; language: string | null } | null = null
   if (contactId) {
-    if (!party) problems.push({ path: 'body/contactId', message: 'A contact is named with their customer.' })
+    if (!party) problems.push({ path: 'body/contactId', ...inWords('A contact is named with their customer.', 'Un contatto si indica con il suo cliente.') })
     else {
       const row = isUuid(contactId) ? await db.partyContact.findUnique({ where: { id: contactId }, select: { id: true, partyId: true, status: true, name: true, email: true, language: true, erasedAt: true } }) : null
-      if (!row || row.partyId !== party.id || row.status !== 'ACTIVE' || row.erasedAt !== null) problems.push({ path: 'body/contactId', message: 'An active contact of this customer.' })
+      if (!row || row.partyId !== party.id || row.status !== 'ACTIVE' || row.erasedAt !== null) problems.push({ path: 'body/contactId', ...inWords('An active contact of this customer.', 'Un contatto attivo di questo cliente.') })
       else contact = { id: row.id, name: row.name, email: row.email, language: row.language }
     }
   }
@@ -187,10 +188,10 @@ export async function planParty(db: Reader, companyId: string, partyId: string |
 export async function ownerProblems(db: Reader, context: OfficeContext, ownerId: string | null | undefined, scope: { readonly companyId: string; readonly partyId: string | null }, now: Date): Promise<Issue[]> {
   if (!ownerId) return []
   const user = isUuid(ownerId) ? await db.user.findUnique({ where: { id: ownerId }, select: { id: true, status: true } }) : null
-  if (!user || user.status !== 'ACTIVE') return [{ path: 'body/ownerId', message: 'An active person of the office.' }]
+  if (!user || user.status !== 'ACTIVE') return [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }]
   const grants = sessionGrants({ requireMfa: false }, await heldRoles(db, user.id, now), true)
   const actor = { audience: 'office' as const, tenantId: context.tenantId, grants }
-  if (!can(actor, SALES_SERVICE_MANAGE, { companyId: scope.companyId, ...(scope.partyId ? { partyId: scope.partyId } : {}) })) return [{ path: 'body/ownerId', message: "This person's roles do not follow up service cases of this company and customer." }]
+  if (!can(actor, SALES_SERVICE_MANAGE, { companyId: scope.companyId, ...(scope.partyId ? { partyId: scope.partyId } : {}) })) return [{ path: 'body/ownerId', ...inWords("This person's roles do not follow up service cases of this company and customer.", 'Il ruolo di questa persona non segue i casi di assistenza di questa azienda e di questo cliente.') }]
   return []
 }
 
@@ -225,16 +226,16 @@ interface OpenPlan {
 }
 
 /** PR-1d: a person limited to other customers names a garment of a customer's private-label style (./access.ts officeCase walls it). */
-export const WALLED_STYLE_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its case."
+export const WALLED_STYLE_WORDS = saidAlways("This garment is of a customer's own label you do not work for: a colleague who works for that customer opens its case.", 'Questo capo è del marchio di un cliente che non segui: il caso lo apre un collega che lo segue.')
 
 async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now: Date) {
   const zone = await companyZone(db, body.companyId && isUuid(body.companyId) ? body.companyId : null)
   const today = businessDate(now, zone)
   const problems: Issue[] = []
   const warnings: Issue[] = []
-  if (!body.companyId) problems.push({ path: 'body/companyId', message: 'Name the company the case is for.' })
-  if (!body.kind) problems.push({ path: 'body/kind', message: 'Say what kind of case it is.' })
-  if (!body.channel) problems.push({ path: 'body/channel', message: 'Say how it reached us.' })
+  if (!body.companyId) problems.push({ path: 'body/companyId', ...inWords('Name the company the case is for.', 'Indica di quale azienda è il caso.') })
+  if (!body.kind) problems.push({ path: 'body/kind', ...inWords('Say what kind of case it is.', 'Indica che tipo di caso è.') })
+  if (!body.channel) problems.push({ path: 'body/channel', ...inWords('Say how it reached us.', 'Indica come ci è arrivato.') })
   problems.push(...factProblems(body, today, true))
   const companyId = body.companyId ?? null
   const company = companyId && isUuid(companyId) ? await db.company.findUnique({ where: { id: companyId }, select: { id: true } }) : null
@@ -257,23 +258,23 @@ async function planOpen(db: Reader, context: OfficeContext, body: OpenBody, now:
     problems.push({ path: 'body/styleId', message: WALLED_STYLE_WORDS })
   }
   const garment: GarmentPlan = walled ? { ...asked, garmentSerial: null, garmentBatch: null, styleId: null, colourwayId: null, garment: null, batch: null, hidden: NOTHING_HIDDEN, namedStyleIds: [] } : planned
-  if ((body.kind === 'WARRANTY' || body.kind === 'REPAIR') && !garment.serial && !garment.batchNumber) warnings.push({ path: 'body/serial', message: "The warranty check needs the garment's serial or batch: scan its label when you have it." })
+  if ((body.kind === 'WARRANTY' || body.kind === 'REPAIR') && !garment.serial && !garment.batchNumber) warnings.push({ path: 'body/serial', ...inWords("The warranty check needs the garment's serial or batch: scan its label when you have it.", 'Per controllare la garanzia serve il numero di serie o il lotto del capo: leggi la sua etichetta quando ce l’hai.') })
   // The warranty days: typed, else from the facts (the serial's shipment, the batch's only delivery; a consumer's 2 years).
   const delivery = deliveredOnOf(garment.garment, garment.batch)
   // A day our records give after today (a shipment dated ahead) is no delivery yet: said, never used.
   const derived = delivery.day && delivery.day <= today ? delivery.day : null
   const deliveredOn = body.deliveredOn === undefined ? derived : body.deliveredOn
-  if (body.deliveredOn === undefined && delivery.day && !derived) warnings.push({ path: 'body/deliveredOn', message: `Our records date its shipment ${delivery.day}, after today: type the delivery day.` })
-  if (body.deliveredOn === undefined && derived && !delivery.delivered) warnings.push({ path: 'body/deliveredOn', message: `The delivery day is not recorded: the day it left (${derived}) is used; type the delivery day when you know it.` })
-  if (body.deliveredOn === undefined && !delivery.day && delivery.days.length > 1) warnings.push({ path: 'body/deliveredOn', message: `Batch ${garment.batchNumber} was delivered to the customer on ${delivery.days.length} days (${delivery.days.join(', ')}): type the day of the garments claimed.` })
+  if (body.deliveredOn === undefined && delivery.day && !derived) warnings.push({ path: 'body/deliveredOn', ...inWords(`Our records date its shipment ${delivery.day}, after today: type the delivery day.`, `Da noi la sua spedizione risulta il ${delivery.day}, dopo oggi: scrivi il giorno della consegna.`) })
+  if (body.deliveredOn === undefined && derived && !delivery.delivered) warnings.push({ path: 'body/deliveredOn', ...inWords(`The delivery day is not recorded: the day it left (${derived}) is used; type the delivery day when you know it.`, `Il giorno della consegna non è registrato: vale quello della partenza (${derived}). Scrivi il giorno della consegna quando lo sai.`) })
+  if (body.deliveredOn === undefined && !delivery.day && delivery.days.length > 1) warnings.push({ path: 'body/deliveredOn', ...inWords(`Batch ${garment.batchNumber} was delivered to the customer on ${delivery.days.length} days (${delivery.days.join(', ')}): type the day of the garments claimed.`, `Il lotto ${garment.batchNumber} è stato consegnato al cliente in ${delivery.days.length} giorni diversi (${delivery.days.join(', ')}): scrivi il giorno dei capi di questo caso.`) })
   const buyer = buyerOfParty(party)
   const legalGuaranteeEndsOn = body.legalGuaranteeEndsOn === undefined ? legalGuaranteeEndOf(buyer, deliveredOn ?? null) : body.legalGuaranteeEndsOn
   const factoryGuaranteeEndsOn = body.factoryGuaranteeEndsOn ?? null
   problems.push(...factProblems({ deliveredOn, legalGuaranteeEndsOn, factoryGuaranteeEndsOn }, today, false).filter((issue) => !problems.some((seen) => seen.path === issue.path)))
-  if (body.notifyCustomer && !contact?.email) problems.push({ path: 'body/notifyCustomer', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first." })
+  if (body.notifyCustomer && !contact?.email) problems.push({ path: 'body/notifyCustomer', ...inWords("The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail first.", 'Il cliente riceve un’e-mail a ogni cambio di stato, sul contatto del caso: prima indica un contatto con un’e-mail.') })
   if (company) problems.push(...(await ownerProblems(db, context, blank(body.ownerId), scope, now)))
   const others = await othersOf(db, garment, null, sight)
-  for (const other of others) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${garment.garmentSerial ? 'garment' : 'batch'} (${other.status.toLowerCase().replace('_', ' ')}).` })
+  for (const other of others) warnings.push({ path: 'body/serial', ...inWords(`Case ${other.number} is open for this ${garment.garmentSerial ? 'garment' : 'batch'} (${other.status.toLowerCase().replace('_', ' ')}).`, `Per questo ${garment.garmentSerial ? 'capo' : 'lotto'} è già aperto il caso ${other.number}.`) })
   const check = warrantyCheckOf({ today, buyer, deliveredOn: deliveredOn ?? null, legalGuaranteeEndsOn: legalGuaranteeEndsOn ?? null, factoryGuaranteeEndsOn })
   const plan: OpenPlan | null =
     problems.length === 0 && company && body.kind && body.channel
@@ -304,7 +305,7 @@ export async function previewCase(caller: CommandCaller, body: OpenBody) {
     const now = serverClock.now()
     const { plan, problems, warnings, garment, delivery, check, others } = await planOpen(client, context, body, now)
     const numbering = body.companyId && isUuid(body.companyId) ? await canNumber(client, body.companyId, SERVICE_NUMBER_KIND) : false
-    const all = [...problems, ...(body.companyId && !numbering ? [{ path: 'company/numbering', message: 'The company has no active SERVICE_CASE number series: an administrator adds one under Numbering.' }] : [])]
+    const all = [...problems, ...(body.companyId && !numbering ? [{ path: 'company/numbering', ...inWords('The company has no active SERVICE_CASE number series: an administrator adds one under Numbering.', 'L’azienda non ha una numerazione attiva per i casi di assistenza: la aggiunge un amministratore in Numerazione.') }] : [])]
     // The customer the garment left for, offered when the case names none (the screen fills it on a yes).
     const shippedTo = !body.partyId && garment.garment?.shipment && mayOn(context, SALES_SERVICE_MANAGE, { companyId: garment.garment.shipment.companyId, partyId: garment.garment.shipment.partyId }) ? garment.garment.shipment.partyId : null
     return {
@@ -342,7 +343,7 @@ export async function openCase(caller: CommandCaller, body: OpenBody, idempotenc
 export async function openInCommand(tools: CommandTools, context: OfficeContext, body: OpenBody): Promise<{ caseId: string; warnings: Issue[] }> {
   const { tx, now } = tools
   const { plan, problems, warnings } = await planOpen(tx, context, body, now)
-  if (problems.length > 0 || !plan) refuse(problems, 'The case cannot be opened like this.')
+  if (problems.length > 0 || !plan) refuse(problems, 'The case cannot be opened like this.', 'Il caso non si può aprire così.')
   const p = plan!
   if (!mayOn(context, SALES_SERVICE_MANAGE, p)) throw new NotFoundError('Customer not found.')
   const id = newId()

@@ -8,6 +8,7 @@
   },
   "field": "Prezzo per uno: {what}",
   "sum": "In tutto, senza IVA",
+  "paid": "il cliente paga {price}",
   "listed": "Il nostro prezzo prima: {price}",
   "agreed": "già concordato",
   "fromList": "dal listino",

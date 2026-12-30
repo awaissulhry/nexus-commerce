@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { anyOf, can, EVERY_PARTY_WORDS, grantsFor, scopeWhere, type Actor, type Permission, type WhereClause } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -160,14 +160,14 @@ export async function readListFor(caller: CommandCaller, listId: string): Promis
 
 /** The caller may change lists of this company (every company: a grant over every company), else 403. */
 export function assertMayChangeList(context: OfficeContext, permission: Permission, companyId: string | null): void {
-  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? 'A price list of every company is changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), permission, companyId)) throw new ForbiddenError(companyId === null ? 'A price list of every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un listino di tutte le aziende lo cambia solo chi ha il ruolo su tutte.' : undefined)
 }
 
 /** Whether their right to keep the price lists of this company (null: of every company) is over every customer. */
 export const keepsEveryList = (actor: Actor, companyId: string | null): boolean =>
   grantsFor(actor, PRICE_LISTS_MANAGE).some((grant) => grant.parties === 'all' && (grant.companies === 'all' || (companyId !== null && grant.companies.includes(companyId))))
 
-export const NOT_THEIR_LIST = "You change the price lists of your own customers. A person who keeps every customer's lists changes this one."
+export const NOT_THEIR_LIST = saidAlways("You change the price lists of your own customers. A person who keeps every customer's lists changes this one.", 'Tu cambi i listini dei tuoi clienti. Questo lo cambia chi segue i listini di tutti i clienti.')
 
 /** Who a list prices. */
 export interface PricedFrom {
@@ -535,7 +535,7 @@ export const entryHoldsOn = (entry: Pick<EntryRow, 'validFrom' | 'validTo'>, day
  */
 export function refuseDatedKeys(existing: readonly EntryRow[], entries: readonly { readonly styleId: string; readonly colourwayId: string | null }[]): void {
   const dated = new Set(existing.filter((entry) => entry.validFrom !== null || entry.validTo !== null).map((entry) => `${entry.styleId}:${entry.colourwayId ?? '*'}`))
-  const issues = entries.flatMap((entry, index) => (dated.has(`${entry.styleId}:${entry.colourwayId ?? '*'}`) ? [{ path: `body/entries/${index}`, message: 'This style has prices by date in the version: change them under dated prices (PUT …/dated-prices), each with its days.' }] : []))
+  const issues = entries.flatMap((entry, index) => (dated.has(`${entry.styleId}:${entry.colourwayId ?? '*'}`) ? [{ path: `body/entries/${index}`, ...inWords('This style has prices by date in the version: change them under dated prices (PUT …/dated-prices), each with its days.', 'In questa versione il prodotto ha prezzi per date: cambiali lì, ognuno con i suoi giorni.') }] : []))
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
 }
 

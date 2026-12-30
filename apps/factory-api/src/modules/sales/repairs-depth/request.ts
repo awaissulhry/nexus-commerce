@@ -1,4 +1,4 @@
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { OPEN_REPAIR_STAGES, REPAIR_NUMBER_KIND, safetyRequiredFor, type RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
@@ -50,8 +50,8 @@ export interface RequestWho {
 
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+export function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
@@ -75,7 +75,7 @@ export interface RequestPlan {
 /** Checks the request against what we delivered and our serials (no write); refusals at body/<field>, a 409 in words. */
 export async function planRequest(db: Reader, place: Place, scope: ClaimScope, body: RepairRequestBody): Promise<RequestPlan> {
   const problems: Issue[] = [...requestProblems(body)]
-  if (problems.length > 0) refuse(problems, 'The repair request cannot be sent like this.')
+  if (problems.length > 0) refuse(problems, 'The repair request cannot be sent like this.', 'La richiesta di riparazione non si può inviare così.')
   const warnings: string[] = []
   let styleId: string | null = null
   let colourwayId: string | null = null
@@ -86,7 +86,7 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
     const order = line ? await db.salesOrder.findUnique({ where: { id: line.orderId }, select: { companyId: true, partyId: true } }) : null
     const inScope = !!line && !!order && order.companyId === place.companyId && order.partyId === place.partyId && (!scope.salesOrderId || line.orderId === scope.salesOrderId)
     const shipped = inScope && scope.shipmentId ? (await db.shipmentLine.count({ where: { shipmentId: scope.shipmentId, salesOrderLineId: lineId } })) > 0 : inScope
-    if (!line || !shipped) refuse([{ path: 'body/salesOrderLineId', message: 'Pick the garment from what we delivered.' }], 'Pick the garment from what we delivered.')
+    if (!line || !shipped) refuse([{ path: 'body/salesOrderLineId', ...inWords('Pick the garment from what we delivered.', 'Scegliete il capo tra quelli che vi abbiamo consegnato.') }], 'Pick the garment from what we delivered.', 'Scegliete il capo tra quelli che vi abbiamo consegnato.')
     styleId = line!.styleId
     colourwayId = line!.colourwayId
   }
@@ -96,13 +96,13 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
   const seen = garmentFor({ partyId: place.partyId }, found)
   const garment = seen.garment
   if (found && seen.hidden) warnings.push(hiddenWords(seen.hidden, `Serial ${found.serial}`))
-  if (garment && styleId && garment.styleId !== styleId) warnings.push(`Serial ${garment.serial} is a garment of another style than the item picked: check the label when the garment arrives.`)
+  if (garment && styleId && garment.styleId !== styleId) warnings.push(said(`Serial ${garment.serial} is a garment of another style than the item picked: check the label when the garment arrives.`, `Il capo ${garment.serial} è di un altro prodotto rispetto all’articolo scelto: controlla l’etichetta quando il capo arriva.`))
   if (garment && !styleId) {
     styleId = garment.styleId
     colourwayId = garment.colourwayId
   }
   const size = blank(body.size) ?? (garment ? garment.size : null)
-  if (serial && !found) warnings.push(`No garment of ours carries serial ${serial}: the style, colour and size are as the customer picked them.`)
+  if (serial && !found) warnings.push(said(`No garment of ours carries serial ${serial}: the style, colour and size are as the customer picked them.`, `Nessun nostro capo porta il numero ${serial}: prodotto, colore e taglia sono quelli scelti dal cliente.`))
   const style = styleId ? await db.style.findUnique({ where: { id: styleId }, select: { ppeCategory: true, protectionSaid: true } }) : null
   // The site: the claim link's shipment's, else the company's only active plant.
   if (scope.shipmentId) siteId = (await db.shipment.findUnique({ where: { id: scope.shipmentId }, select: { siteId: true } }))?.siteId ?? null
@@ -110,7 +110,7 @@ export async function planRequest(db: Reader, place: Place, scope: ClaimScope, b
     const plants = await db.site.findMany({ where: { companyId: place.companyId, status: 'ACTIVE', kind: 'PLANT' }, select: { id: true } })
     if (plants.length === 1) siteId = plants[0]!.id
   }
-  if (!siteId) throw new DomainError('conflict', 'We could not tell which of our sites repairs the garment: write to us in the messages.')
+  if (!siteId) throw new DomainError('conflict', 'We could not tell which of our sites repairs the garment: write to us in the messages.', undefined, { en: 'We could not tell which of our sites repairs the garment: write to us in the messages.', it: 'Non sappiamo quale nostro stabilimento ripara il capo: scriveteci nei messaggi.' })
   return { siteId, styleId, colourwayId, size, serial, garmentSerial: garment?.serial ?? null, safetyCheckRequired: safetyRequiredFor(style), salesOrderLineId: lineId, warnings }
 }
 
@@ -128,8 +128,9 @@ export async function createRequestInCommand(tools: CommandTools, place: Place, 
       select: { id: true, companyId: true, partyId: true },
     })
     if (open) {
-      const words = open.partyId === place.partyId ? `Repair ${await repairRefOf(tx, open)} is open for this garment already: follow it there.` : 'This garment is with us for a repair already: write to us in the messages.'
-      throw new DomainError('conflict', words, [{ path: 'body/serial', message: words }])
+      const mine = open.partyId === place.partyId ? await repairRefOf(tx, open) : null
+      const words = mine ? inWords(`Repair ${mine} is open for this garment already: follow it there.`, `Per questo capo c’è già la riparazione ${mine}: seguitela lì.`) : inWords('This garment is with us for a repair already: write to us in the messages.', 'Questo capo è già da noi per una riparazione: scriveteci nei messaggi.')
+      throw new DomainError('conflict', words.message, [{ path: 'body/serial', ...words }], words.words)
     }
   }
   const id = newId()

@@ -1,11 +1,11 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { splitNotAcceptedWords, splitReasonWords } from '@nexus/factory-domain/sales/amendments/reasons' // s2-lines-tabs
 import { asksItself, linesToAccept } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
-import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
+import { addressUseSaid } from '@nexus/factory-domain/parties/address-approval'
 import { planSplit, ORDERS_DEPTH_LIMITS, SPLIT_OFF_ACTION, type SplitLineInput, type SplitPlan } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { MAX_TEXT, priceBasisOf, priceText, type SizeRow } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -68,7 +68,7 @@ export interface SplitBody {
 
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 const blank = (value: string | null | undefined): string | null => (value === null || value === undefined || value.trim() === '' ? null : value.trim())
-const invalid = (issues: Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The order cannot be split like this.', issues)
+const invalid = (issues: Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The order cannot be split like this.', issues, issues.length === 1 ? undefined : 'L’ordine non si può dividere così.')
 const priceOf = (value: { toString(): string } | null): string | null => (value === null ? null : priceText(value.toString()))
 
 const HEADER_COLUMNS = {
@@ -83,9 +83,9 @@ const HEADER_COLUMNS = {
 /** The delivery address a part names: an ACTIVE address of the customer we approved, as a snapshot. */
 async function shipToOf(tools: CommandTools, partyId: string, addressId: string, at: string): Promise<unknown> {
   const row = await tools.tx.partyAddress.findUnique({ where: { id: addressId }, select: { partyId: true, status: true, approvalStatus: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true } })
-  if (!row || row.partyId !== partyId || row.status !== 'ACTIVE') throw invalid([{ path: at, message: 'Not an active delivery address of this customer.' }])
-  const problem = addressUseProblem(row.approvalStatus)
-  if (problem) throw invalid([{ path: at, message: problem }])
+  if (!row || row.partyId !== partyId || row.status !== 'ACTIVE') throw invalid([{ path: at, ...inWords('Not an active delivery address of this customer.', 'Non è un indirizzo di consegna attivo di questo cliente.') }])
+  const problem = addressUseSaid(row.approvalStatus)
+  if (problem) throw invalid([{ path: at, ...problem }])
   return shipToSnapshot({ name: row.name, line1: row.line1, line2: row.line2, postalCode: row.postalCode, city: row.city, province: row.province, country: row.country, contactName: row.contactName, phone: row.phone })
 }
 
@@ -103,17 +103,17 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   const reason = blank(body.reason)
-  if (reason !== null && reason.length > ORDERS_DEPTH_LIMITS.splitReason) throw invalid([{ path: 'body/reason', message: `At most ${ORDERS_DEPTH_LIMITS.splitReason} characters.` }])
+  if (reason !== null && reason.length > ORDERS_DEPTH_LIMITS.splitReason) throw invalid([{ path: 'body/reason', ...inWords(`At most ${ORDERS_DEPTH_LIMITS.splitReason} characters.`, `Al massimo ${ORDERS_DEPTH_LIMITS.splitReason} caratteri.`) }])
   for (const [index, part] of body.parts.entries()) {
-    if (part.customerRef && part.customerRef.trim().length > MAX_TEXT.customerRef) throw invalid([{ path: `body/parts/${index}/customerRef`, message: `At most ${MAX_TEXT.customerRef} characters.` }])
+    if (part.customerRef && part.customerRef.trim().length > MAX_TEXT.customerRef) throw invalid([{ path: `body/parts/${index}/customerRef`, ...inWords(`At most ${MAX_TEXT.customerRef} characters.`, `Al massimo ${MAX_TEXT.customerRef} caratteri.`) }])
   }
   const askAgain = await askAgainStep(caller, context, order, 'WINDOW') // s2-lines-tabs
   const { result } = await command(caller, { name: 'orders.split', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const today = await companyDay(tx, order.companyId, now)
     const locked = await lockOrder(tx, order.id, body.version)
-    if (!['CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(locked.status)) throw new ConflictError(`${order.number} is ${locked.status}: an order is split while it is confirmed, in production or ready.`)
-    if (!(await hasOrderSeries(tx, order.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be split.')
+    if (!['CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(locked.status)) throw new ConflictError(`${order.number} is ${locked.status}: an order is split while it is confirmed, in production or ready.`, `${order.number} non si può più dividere: un ordine si divide mentre è confermato, in produzione o pronto.`)
+    if (!(await hasOrderSeries(tx, order.companyId))) throw new ConflictError('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be split.', 'L’azienda non ha una numerazione attiva per gli ordini: la aggiunge un amministratore in Numerazione, poi l’ordine si può dividere.')
     const fresh = (await readOrder(tx, order.id))!
     const header = await tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: HEADER_COLUMNS })
     const lines = await readLines(tx, order.id)
@@ -124,8 +124,8 @@ export async function splitOrder(caller: CommandCaller, orderId: string, body: S
     )
     if (Array.isArray(plan)) throw invalid(plan)
     for (const [index, part] of body.parts.entries()) {
-      if (part.promiseDate && part.promiseDate < today) throw invalid([{ path: `body/parts/${index}/promiseDate`, message: 'The promise date is today or later.' }])
-      if (part.requestedDate && part.requestedDate < today) throw invalid([{ path: `body/parts/${index}/requestedDate`, message: 'The requested date is today or later.' }])
+      if (part.promiseDate && part.promiseDate < today) throw invalid([{ path: `body/parts/${index}/promiseDate`, ...inWords('The promise date is today or later.', 'La data promessa è oggi o più avanti.') }])
+      if (part.requestedDate && part.requestedDate < today) throw invalid([{ path: `body/parts/${index}/requestedDate`, ...inWords('The requested date is today or later.', 'La data richiesta è oggi o più avanti.') }])
     }
     const open = fresh.reapprovalNeededAt === null ? null : await waitingWithPrices(tx, fresh) // s2-lines-tabs: read before its prices move
     const byId = new Map(lines.map((line) => [line.id, line]))

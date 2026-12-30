@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { DDT_REASONS, DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term'
 import {
@@ -29,7 +29,7 @@ import { garmentHidden } from '../service/contract' // FR-1
 const version = z.number().int().min(1)
 const stage = z.enum(REPAIR_STAGES)
 const kind = z.enum(REPAIR_KINDS)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const repairParams = input({ repairId: id() })
 const ref = output({ id: id(), code: z.string(), name: z.string() })
 const party = output({ id: id(), code: z.string(), legalName: z.string() })

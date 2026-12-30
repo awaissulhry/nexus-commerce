@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { STATUS_WORDS, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_STEP } from '@nexus/factory-domain/sales/orders/permissions'
@@ -117,7 +117,7 @@ function officeOf(tools: Pick<CommandTools, 'context'>): OfficeContext {
 
 function askedOrThrow(body: StepBody): void {
   const asked = stepSetAskProblems({ step: body.step, reason: body.reason })
-  if (asked.length > 0) throw new ValidationError(asked[0]!.message, asked.map((entry) => ({ path: entry.path, message: entry.message })))
+  if (asked.length > 0) throw new ValidationError(asked[0]!.message, asked.map((entry) => ({ path: entry.path, ...saidOf(entry) })), asked[0]!.words.it)
 }
 
 /** The company's language for the office line on the order's chat. */
@@ -276,7 +276,7 @@ export async function setOrderSteps(caller: CommandCaller, body: StepBody & { re
       throw new DomainError(
         'invalid_state',
         stay.length === 1 ? stay[0]!.message : `None of the ${stay.length} orders can move to this step: ${stay.map((entry) => `${entry.number}: ${entry.message}`).join(' ')}`,
-        stay.map((entry) => ({ path: `refusal/${entry.code}/${entry.number}`, message: entry.message })),
+        stay.map((entry) => ({ path: `refusal/${entry.code}/${entry.number}`, ...inWords(entry.message, STEP_SET_REFUSAL_WORDS[entry.code].it) })), stay.length === 1 ? STEP_SET_REFUSAL_WORDS[stay[0]!.code] : { en: `None of the ${stay.length} orders can move to this step: ${stay.map((entry) => `${entry.number}: ${entry.message}`).join(' ')}`, it: `Nessuno dei ${stay.length} ordini può passare a questa fase.` },
       )
     }
     return { groupId, moved, stay, unseen }

@@ -338,7 +338,7 @@
     "totalGross": "Target total (VAT included)",
     "totalNet": "Target total (net)",
     "underFloor": "Lines under the floor",
-    "unitGross": "Target unit price (VAT included)",
+    "unitGross": "Target unit price (without VAT)",
     "unitNet": "Target unit price (net)",
     "useInquiry": "Use it",
     "valueHint": "In {currency}."
@@ -644,7 +644,7 @@
     "useCustomer": "Use {code}",
     "validity": {
       "CLOSED": "Closed",
-      "ENDED": "Ended: it expires tonight",
+      "ENDED": "Ended",
       "ENDS_SOON_one": "Ends soon · 1 day left",
       "ENDS_SOON_other": "Ends soon · {count} days left",
       "EXPIRED": "Expired",

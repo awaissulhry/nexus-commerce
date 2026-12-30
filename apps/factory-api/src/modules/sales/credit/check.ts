@@ -1,5 +1,5 @@
 import { chooseRules } from '@nexus/factory-domain/approvals/rules'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import {
@@ -437,7 +437,7 @@ export async function askCreditAgainInCommand(tools: CommandTools, input: GateIn
       if (answer === 'FREE') answer = 'WAITS'
       continue
     }
-    if (note === null && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', message: 'Say in a word why it is asked again.' }])
+    if (note === null && (await noOn(tools.tx, tools.context, input, partyId))) throw new ValidationError('Say in a word why it is asked again.', [{ path: 'body/note', ...inWords('Say in a word why it is asked again.', 'Scrivi in due parole perché lo chiedi di nuovo.') }])
     const checkId = await writeCheck(tools, plan, { recordType: input.recordType, recordId: input.recordId })
     const { asked } = await askOverride(tools, checkId, actor, plan, note)
     if (!asked) {

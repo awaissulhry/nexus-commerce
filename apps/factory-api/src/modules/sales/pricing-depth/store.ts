@@ -50,8 +50,8 @@ export type MinimumRecord = Prisma.MoqRuleGetPayload<{ select: typeof MINIMUM_CO
 const text = (value: Prisma.Decimal | null): string | null => (value === null ? null : listPriceText(value.toString()))
 const pct = (value: Prisma.Decimal | null): string | null => (value === null ? null : pctText(value.toString()))
 
-export const invalid = (issues: readonly Issue[], what: string): ValidationError =>
-  new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues.map((issue) => ({ path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}`, message: issue.message })))
+export const invalid = (issues: readonly Issue[], what: string, it: string): ValidationError =>
+  new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues.map((issue) => ({ ...issue, path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}` })), issues.length === 1 ? undefined : it)
 
 export const breakRowOf = (row: BreakRecord): BreakRow => ({ id: row.id, entryId: row.entryId, minQuantity: row.minQuantity, unitPrice: text(row.unitPrice), discountPct: pct(row.discountPct) })
 export const surchargeRowOf = (row: SurchargeRecord): SurchargeRow => ({ id: row.id, versionId: row.versionId, styleId: row.styleId, size: row.size, amount: text(row.surchargeAmount), currency: row.currency, pct: pct(row.surchargePct) })
@@ -108,11 +108,11 @@ export async function readVersionFor(caller: CommandCaller, listId: string, vers
 }
 
 export const assertListActive = (list: Pick<ListRow, 'status' | 'code'>): void => {
-  if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing it.`)
+  if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing it.`, `${list.code} è archiviato: per cambiarlo prima riattivalo.`)
 }
 
 export const assertDraft = (version: Pick<ListVersionRow, 'status' | 'revision'>, what: string): void => {
-  if (version.status !== 'DRAFT') throw new InvalidStateError(`Version ${version.revision} is active: its ${what} are fixed. Make the next version to change them.`)
+  if (version.status !== 'DRAFT') throw new InvalidStateError(`Version ${version.revision} is active: its ${what} are fixed. Make the next version to change them.`, `La versione ${version.revision} è attiva e non si cambia: fai la versione dopo.`)
 }
 
 // ---- the views ---------------------------------------------------------------------------------------------------------

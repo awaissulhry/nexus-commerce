@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, said } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov4a (A41)
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions' // owr-s4-ov4a (A41)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov4a (A41)
@@ -144,14 +144,14 @@ export async function extrasProblems(db: Reader, companyId: string, picks: reado
   for (const [index, pick] of picks.entries()) {
     if (pick.colourId) {
       const colour = await db.colour.findUnique({ where: { id: pick.colourId }, select: { status: true, companyId: true } })
-      if (!colour || colour.status !== 'ACTIVE' || (colour.companyId !== null && colour.companyId !== companyId)) issues.push({ path: `${at}/${index}/colourId`, message: 'Not an active colour of the library for this company.' })
+      if (!colour || colour.status !== 'ACTIVE' || (colour.companyId !== null && colour.companyId !== companyId)) issues.push({ path: `${at}/${index}/colourId`, ...inWords('Not an active colour of the library for this company.', 'Non è un colore attivo dell’elenco di questa azienda.') })
     }
     if (pick.itemId) {
       const item = await db.item.findUnique({ where: { id: pick.itemId }, select: { status: true, companyId: true } })
-      if (!item || item.status !== 'ACTIVE' || (item.companyId !== null && item.companyId !== companyId)) issues.push({ path: `${at}/${index}/itemId`, message: 'Not an active material for this company.' })
+      if (!item || item.status !== 'ACTIVE' || (item.companyId !== null && item.companyId !== companyId)) issues.push({ path: `${at}/${index}/itemId`, ...inWords('Not an active material for this company.', 'Non è un materiale attivo di questa azienda.') })
       else if (pick.itemColourId) {
         const colour = await db.itemColour.findFirst({ where: { id: pick.itemColourId, itemId: pick.itemId }, select: { status: true } })
-        if (!colour || colour.status !== 'ACTIVE') issues.push({ path: `${at}/${index}/itemColourId`, message: 'Not an active colour of this material.' })
+        if (!colour || colour.status !== 'ACTIVE') issues.push({ path: `${at}/${index}/itemColourId`, ...inWords('Not an active colour of this material.', 'Non è un colore attivo di questo materiale.') })
       }
     }
   }
@@ -183,7 +183,7 @@ async function passOptionRules(tools: CommandTools, check: Awaited<ReturnType<ty
 
 /** owr-s4-ov4a (A41): who passes the options' rules — product.styles.manage over the document's company (403 in words). */
 function assertMayPassOptionRules(context: OfficeContext, companyId: string, override: OverrideInput | null | undefined): void {
-  if (override?.codes.includes('OPTIONS_REFUSED') && !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Using options the style’s rules refuse needs the right to manage the styles.')
+  if (override?.codes.includes('OPTIONS_REFUSED') && !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Using options the style’s rules refuse needs the right to manage the styles.', 'Per usare opzioni che le regole del prodotto rifiutano ti serve il permesso di gestire i prodotti.')
 }
 
 function invalidPicks(picks: readonly LinePick[]): void {
@@ -358,10 +358,12 @@ export async function applyQuoteLinePicks(
   kept?: readonly { readonly valueId: string; readonly amount: string | null; readonly pct: string | null }[],
   /** owr-s4-ov4a (A41): the act may ask "Use anyway" (the save's own override); absent: refused as before (a copy leaves them out). */
   anyway?: { readonly override: OverrideInput | null | undefined },
+  /** The line's price is ours or agreed and holds its options already: it is not priced again, whatever the list says. */
+  keepPrice = false,
 ) {
   const { tx, now } = tools
   invalidPicks(picks)
-  if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.')
+  if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.', 'Un costo aggiuntivo non prende opzioni.')
   const check = await checkStyleOptions(tx, line.styleId, picks, { useDefaults: true })
   if (!check.check.ok) {
     if (!anyway) throw refusedIn(check)
@@ -374,14 +376,15 @@ export async function applyQuoteLinePicks(
   const { restart, frozen } = await quoteSurcharges(tx, version, line, ctx, check.check.chosen)
   if (!frozen.ok) throw new DomainError('conflict', frozen.message.en, [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }], { en: frozen.message.en, it: frozen.message.it })
   const before = await quoteOptions(tx, line.id)
-  const surcharges = kept && restart.kind === 'HELD' ? orderSurcharges(kept, frozen.rows) : frozen.rows
+  // A price that holds its options already holds the ones the product brings by itself too: none of them adds to it, today or later.
+  const surcharges = keepPrice ? new Map([...frozen.rows].map(([valueId, row]) => [valueId, { ...row, amount: null, pct: null }])) : kept && restart.kind === 'HELD' ? orderSurcharges(kept, frozen.rows) : frozen.rows
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const actorId = actorIdOf(tools)
   await tx.quoteLineOption.deleteMany({ where: { lineId: line.id } })
   if (rows.length > 0) await tx.quoteLineOption.createMany({ data: rows.map((row) => ({ id: newId(), lineId: line.id, partyId: version.partyId, ...row, createdById: actorId })) })
   // The price again, through the waterfall (B-W2b-330), with the options as written.
   let repriced: { held: RepriceHeld | null } = { held: restart.kind === 'HELD' ? restart.held : null }
-  if (restart.kind !== 'HELD') {
+  if (restart.kind !== 'HELD' && !keepPrice) {
     const fresh = await priceContextOf(tx, current, version, [line], now)
     const written = await quoteOptions(tx, line.id)
     const names = await valueNameMap(tx, written.map((row) => row.valueId))
@@ -633,7 +636,7 @@ async function leatherReservedProblem(db: Reader, line: { readonly id: string; r
   if (leatherOf(before) === leatherOf(after)) return null
   if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) === 0) return null
   // gh-s4 (glitch hunt SW-6): the page by its menu name, as the web's problem.leatherReserved (BASE's navwords).
-  return `Line ${line.seq} has material reserved for it: release it first (Planning › Leather & cut plan), then change its leather.`
+  return said(`Line ${line.seq} has material reserved for it: release it first (Planning › Leather & cut plan), then change its leather.`, `La riga ${line.seq} ha materiale riservato: prima liberalo (Pianificazione › Pelle e piano di taglio), poi cambia la pelle.`)
 }
 
 export async function saveOrderOptions(caller: CommandCaller, orderId: string, lineId: string, body: SaveOrderOptionsBody, idempotencyKey?: string) {
@@ -645,7 +648,7 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
     const { tx } = tools
     const locked = await lockOrder(tx, order.id, body.version)
     const line = await orderLineOf(tx, order.id, lineId)
-    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.')
+    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no options.', 'Un costo aggiuntivo non prende opzioni.')
     const refusal = orderOptionsRefusal(locked.status, await workOrderCells(tx, line.id))
     if (refusal) throw new InvalidStateError(refusal.en, refusal.it)
     const check = await checkStyleOptions(tx, line.styleId, body.picks, { useDefaults: true })
@@ -678,7 +681,8 @@ export async function saveOrderOptions(caller: CommandCaller, orderId: string, l
       const words = orderChangeHeld(surcharges.change, false)
         ? `By the options' list surcharges, these options change what the options add by ${surcharges.change} a piece over what was accepted: ${choice}${agreed ? ` ${agreed}.` : ''}`
         : `${agreed}: ${choice}`
-      throw new DomainError('conflict', words, [{ path: 'body/keepPrice', message: words }])
+      const it = 'Con queste opzioni il prezzo non è più quello accettato: tieni il prezzo accettato, o modifica l’ordine così il cliente accetta quello nuovo.'
+      throw new DomainError('conflict', words, [{ path: 'body/keepPrice', ...inWords(words, it) }], { en: words, it })
     }
     const rows = rowsToWrite(check.check.chosen, body.picks, surcharges.rows)
     const actorId = actorIdOf(tools)

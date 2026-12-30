@@ -1,6 +1,6 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
@@ -49,8 +49,8 @@ import { companyDay } from '../../../core/zones'
 
 const VERSION_COLUMNS = { id: true, version: true, companyId: true, fingerprint: true, language: true, number: true, fileId: true, createdAt: true, createdById: true } as const
 
-const noPrice = (): ForbiddenError => new ForbiddenError("A price list's PDF holds its prices: your role does not see prices.")
-const refusal = (issues: readonly { path: string; message: string }[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : "The company's letterhead is not complete: the price list cannot be printed.", [...issues])
+const noPrice = (): ForbiddenError => new ForbiddenError("A price list's PDF holds its prices: your role does not see prices.", 'Il PDF di un listino ha i suoi prezzi, e il tuo ruolo non vede i prezzi.')
+const refusal = (issues: readonly { path: string; message: string }[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : "The company's letterhead is not complete: the price list cannot be printed.", [...issues], issues.length === 1 ? undefined : { en: "The company's letterhead is not complete: the price list cannot be printed.", it: 'I dati di intestazione dell’azienda non sono completi: il listino non si può stampare.' })
 
 /** A version the caller may see with prices (pricelists.view over the list's company + the price grain); `manage` to change. */
 async function versionFor(caller: CommandCaller, listId: string, versionId: string, manage: boolean) {
@@ -140,9 +140,9 @@ const printOf = async (db: Reader, listId: string, input: PriceListPdfInput): Pr
 /** The company whose letterhead it carries: the list's; for a list of every company, the one named (a company of the tenant). */
 async function companyOf(caller: CommandCaller, list: ListRow, asked: string | null | undefined): Promise<string> {
   if (list.companyId !== null) return list.companyId
-  if (!asked) throw new ValidationError('A list of every company is printed on the letterhead of one company: name it.', [{ path: 'body/companyId', message: 'Name the company whose letterhead it carries.' }])
+  if (!asked) throw new ValidationError('A list of every company is printed on the letterhead of one company: name it.', [{ path: 'body/companyId', ...inWords('Name the company whose letterhead it carries.', 'Indica l’azienda dell’intestazione.') }], 'Un listino di tutte le aziende si stampa con l’intestazione di una: indica quale.')
   const found = await caller.withClient((db) => db.company.findUnique({ where: { id: asked }, select: { id: true } }))
-  if (!found) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', message: 'Not a company of yours.' }])
+  if (!found) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', ...inWords('Not a company of yours.', 'Non è una delle tue aziende.') }])
   return found.id
 }
 
@@ -257,7 +257,7 @@ export interface SendPriceListBody {
 export async function sendPriceListPdf(caller: CommandCaller, listId: string, versionId: string, body: SendPriceListBody, idempotencyKey?: string) {
   const { context, list, version } = await versionFor(caller, listId, versionId, true)
   // The mail leaves from the list's company (its sending address); a list of every company has none of its own.
-  if (list.companyId === null) throw new InvalidStateError(`${list.code} is a list of every company: it has no company to send from. Keep its PDF on a company's letterhead and send it from that company's mail.`)
+  if (list.companyId === null) throw new InvalidStateError(`${list.code} is a list of every company: it has no company to send from. Keep its PDF on a company's letterhead and send it from that company's mail.`, `${list.code} è un listino di tutte le aziende, quindi non ha un’azienda da cui partire: fai il suo PDF con l’intestazione di una, e invialo dalla sua posta.`)
   const facts = await caller.withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, code: true, companyId: true } })
     const contact = party
@@ -272,11 +272,11 @@ export async function sendPriceListPdf(caller: CommandCaller, listId: string, ve
     return { party, contact, sender, identity }
   })
   // B-PR-10: a customer the person does not reach is not one of theirs (the words of an unknown one, never "may not").
-  if (!facts.party || !can(actorOf(context), PRICE_LISTS_MANAGE, { partyId: facts.party.id })) throw new ValidationError('Not a customer of yours.', [{ path: 'body/partyId', message: 'Not a customer of yours.' }])
-  if (facts.party.companyId !== null && facts.party.companyId !== list.companyId) throw new ValidationError(`${facts.party.code} is a customer of another company than ${list.code}.`, [{ path: 'body/partyId', message: "A customer of the list's company." }])
+  if (!facts.party || !can(actorOf(context), PRICE_LISTS_MANAGE, { partyId: facts.party.id })) throw new ValidationError('Not a customer of yours.', [{ path: 'body/partyId', ...inWords('Not a customer of yours.', 'Non è uno dei tuoi clienti.') }])
+  if (facts.party.companyId !== null && facts.party.companyId !== list.companyId) throw new ValidationError(`${facts.party.code} is a customer of another company than ${list.code}.`, [{ path: 'body/partyId', ...inWords("A customer of the list's company.", 'Un cliente dell’azienda del listino.') }], `${facts.party.code} è cliente di un’altra azienda, non di quella di ${list.code}.`)
   if (!can(actorOf(context), PRICE_LISTS_MANAGE, { companyId: list.companyId, partyId: facts.party.id })) throw new ForbiddenError()
   const to = body.to && body.to.length > 0 ? [...body.to] : facts.contact?.email ? [facts.contact.email] : []
-  if (to.length === 0) throw new ValidationError('The customer has no active contact with an e-mail address: give the address to send to.', [{ path: 'body/to', message: 'Give at least one address.' }])
+  if (to.length === 0) throw new ValidationError('The customer has no active contact with an e-mail address: give the address to send to.', [{ path: 'body/to', ...inWords('Give at least one address.', 'Scrivi almeno un indirizzo.') }], 'Il cliente non ha un contatto attivo con un’e-mail: scrivi l’indirizzo a cui inviarlo.')
   if (!facts.sender) throw new NotFoundError('Your user was not found.')
   const party = facts.party
   const sender = facts.sender

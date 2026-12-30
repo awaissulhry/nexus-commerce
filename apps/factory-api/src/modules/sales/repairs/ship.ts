@@ -48,7 +48,7 @@ export interface ShipAnswer {
 export async function shipRepair(files: FilesRuntime, caller: CommandCaller, repairId: string, body: ShipBody, idempotencyKey?: string, onPdfError?: (error: unknown) => void): Promise<ShipAnswer> {
   const { context, repair: seen } = await officeRepair(caller, repairId, SALES_REPAIRS_SHIP)
   if (body.ddt && !can(actorOf(context), SHIPPING_DDT_ISSUE, { companyId: seen.companyId, siteId: seen.siteId })) {
-    throw new ForbiddenError('Issuing the DDT needs the permission to issue DDTs: ask the warehouse, or send the garment back with a DDT issued under Shipping.')
+    throw new ForbiddenError('Issuing the DDT needs the permission to issue DDTs: ask the warehouse, or send the garment back with a DDT issued under Shipping.', 'Per emettere il DDT ti serve il permesso di emettere DDT: chiedi al magazzino, o rimanda il capo con un DDT fatto in Spedizioni.')
   }
   const company = body.ddt ? await companyLegalOf(caller, seen.companyId) : null
   const { result } = await command(caller, { name: 'repairs.ship', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
@@ -62,7 +62,7 @@ export async function shipRepair(files: FilesRuntime, caller: CommandCaller, rep
     const note = blank(body.note)
     const needed = noteNeeded(stage, 'SHIPPED')
     if (!note && needed) fields.push({ path: 'body/note', message: needed })
-    if (fields.length > 0) refuse(fields, 'The garment cannot go back like this.')
+    if (fields.length > 0) refuse(fields, 'The garment cannot go back like this.', 'Il capo non può tornare così.')
     // The DDT first, while the repair is still in the stage its garment leaves from (after the move it would count as a
     // replacement of a cancelled one).
     let ddt: { id: string; number: string; issuedNow: boolean }
@@ -100,7 +100,7 @@ export async function takeBackRepair(caller: CommandCaller, repairId: string, bo
     const { tx } = tools
     const repair = await lockSentRepair(tools, seen.id, body.version)
     const left = await tx.repairStageEvent.findFirst({ where: { repairId: repair.id, stage: 'SHIPPED' }, orderBy: { repairVersion: 'desc' }, select: { fromStage: true } })
-    if (!left?.fromStage) throw new InvalidStateError(`Repair ${repair.number} does not say where it left from: it cannot be taken back.`)
+    if (!left?.fromStage) throw new InvalidStateError(`Repair ${repair.number} does not say where it left from: it cannot be taken back.`, `La riparazione ${repair.number} non dice da dove è partito il capo: non si può riprendere.`)
     const note = await noteOfSending(tx, actorOf(context), repair)
     if (note) {
       const billed = await tx.invoiceLine.findMany({ where: { ddtId: note.id, invoice: { number: { not: null } } }, distinct: ['invoiceId'], select: { invoice: { select: { number: true } } } })

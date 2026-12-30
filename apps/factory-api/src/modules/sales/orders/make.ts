@@ -114,7 +114,7 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     },
   })
   if (!version) throw new NotFoundError('Quote version not found.')
-  if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}; an order is made only from an ACCEPTED version.`)
+  if (version.status !== 'ACCEPTED') throw new InvalidStateError(`The quote version is ${version.status}; an order is made only from an ACCEPTED version.`, 'Un ordine nasce solo da un’offerta accettata.')
   const quote = await tx.quote.findUniqueOrThrow({ where: { id: version.quoteId }, select: { id: true, companyId: true, customerRef: true } })
   if (!(await hasOrderSeries(tx, quote.companyId))) return { order: null, created: false, waits: 'NO_SALES_ORDER_SERIES', linkedDepositRequestIds: [] }
   // B-W2b-290: the office may give the customer's PO number when it makes the order (POST /sales/orders); a hold in force or a
@@ -157,7 +157,7 @@ export async function makeOrderInCommand(tools: CommandTools, versionId: string,
     },
     orderBy: { seq: 'asc' },
   })
-  if (quoteLines.length === 0) throw new InvalidStateError('The accepted version has no lines: there is nothing to order.')
+  if (quoteLines.length === 0) throw new InvalidStateError('The accepted version has no lines: there is nothing to order.', 'La versione accettata non ha righe: non c’è niente da ordinare.')
   const sizes = await tx.quoteLineSize.findMany({ where: { lineId: { in: quoteLines.map((line) => line.id) } }, select: { lineId: true, size: true, quantity: true, unitPrice: true }, orderBy: [{ lineId: 'asc' }, { size: 'asc' }] })
   const revisionIds = [...new Set(quoteLines.flatMap((line) => (line.styleRevisionId ? [line.styleRevisionId] : [])))]
   const released = new Set(revisionIds.length > 0 ? (await tx.styleRevision.findMany({ where: { id: { in: revisionIds }, status: 'RELEASED' }, select: { id: true } })).map((row) => row.id) : [])

@@ -121,7 +121,7 @@ export function partsOf(text: string | undefined): ProductionPart[] {
   const asked = text.split(',').map((part) => part.trim()).filter((part) => part !== '')
   const unknown = asked.filter((part) => !(PRODUCTION_PARTS as readonly string[]).includes(part))
   if (asked.length === 0 || unknown.length > 0) {
-    throw new ValidationError("Not a part of the order's production.", [{ path: 'querystring/parts', message: `Parts: ${PRODUCTION_PARTS.join(', ')}.` }])
+    throw new ValidationError("Not a part of the order's production.", [{ path: 'querystring/parts', message: `Parts: ${PRODUCTION_PARTS.join(', ')}.` }], 'Non è una parte della produzione di questo ordine.')
   }
   return PRODUCTION_PARTS.filter((part) => asked.includes(part))
 }

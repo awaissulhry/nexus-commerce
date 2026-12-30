@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scheduleFitProblem } from '@nexus/factory-domain/sales/quote-terms/rules'
 import { changeSizes, movesWords, type SizeMove } from '@nexus/factory-domain/sales/quote-bulk/rules'
@@ -90,12 +90,12 @@ export function planGrid(line: LineRecord, label: LineLabel, facts: Awaited<Retu
   const range = 'problem' in facts ? [] : facts.range
   const rank = (size: string) => (range.includes(size) ? range.indexOf(size) : Number.MAX_SAFE_INTEGER)
   const moves = sizeIds.filter((size) => (before[size] ?? 0) !== (wanted[size] ?? 0)).map((size) => ({ size, from: before[size] ?? 0, to: wanted[size] ?? 0 })).sort((a, b) => rank(a.size) - rank(b.size))
-  if ('problem' in facts) return { line, label, before, after: wanted, rows: [], moves, problems: [{ code: 'LINE', path, message: `Line ${line.seq}: ${facts.problem}` }] }
+  if ('problem' in facts) return { line, label, before, after: wanted, rows: [], moves, problems: [{ code: 'LINE', path, ...inWords(`Line ${line.seq}: ${facts.problem}`, `Riga ${line.seq}: così non si può riempire.`) }] }
   const priceOf = new Map(line.sizes.map((row) => [row.size, row.unitPrice]))
   const input: SizeInput[] = Object.entries(wanted).map(([size, quantity]) => ({ size, quantity, unitPrice: priceOf.get(size) ?? null }))
-  if (input.length === 0) return { line, label, before, after: wanted, rows: [], moves, problems: [{ code: 'EMPTY', path, message: `Line ${line.seq}: the change would leave it without a piece: remove the line instead.` }] }
+  if (input.length === 0) return { line, label, before, after: wanted, rows: [], moves, problems: [{ code: 'EMPTY', path, ...inWords(`Line ${line.seq}: the change would leave it without a piece: remove the line instead.`, `Riga ${line.seq}: resterebbe senza pezzi. Togli la riga.`) }] }
   const grid = sizeGrid(input, { range: facts.range, offered: facts.offeredSet }, path)
-  if (isIssueList(grid)) return { line, label, before, after: wanted, rows: [], moves, problems: grid.map((issue: Issue) => ({ code: 'GRID' as const, path: issue.path, message: `Line ${line.seq}: ${issue.message}` })) }
+  if (isIssueList(grid)) return { line, label, before, after: wanted, rows: [], moves, problems: grid.map((issue: Issue) => ({ code: 'GRID' as const, path: issue.path, ...inWords(`Line ${line.seq}: ${issue.message}`, `Riga ${line.seq}: guarda che cosa non va in questa riga.`) })) }
   const schedule = scheduleFitProblem(line, grid, deliveries)
   return { line, label, before, after: sizesRecord(grid), rows: grid, moves, problems: schedule ? [{ code: 'SCHEDULE', path, message: schedule }] : [] }
 }
@@ -140,7 +140,7 @@ export async function writeGrid(tools: CommandTools, line: { readonly id: string
 export function namedLines(lines: readonly LineRecord[], lineIds: readonly string[] | undefined, at = 'body/lineIds'): LineRecord[] {
   if (lineIds === undefined) {
     const goods = lines.filter((line) => line.kind === 'SIZE_GRID')
-    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no size-grid line yet: add a style first.', [{ path: at, message: 'No size-grid line.' }])
+    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no size-grid line yet: add a style first.', [{ path: at, ...inWords('No size-grid line.', 'Nessuna riga con le taglie.') }], { en: 'The quote has no size-grid line yet: add a style first.', it: 'L’offerta non ha ancora una riga con le taglie: prima aggiungi un prodotto.' })
     return goods
   }
   const issues: Issue[] = []
@@ -148,13 +148,13 @@ export function namedLines(lines: readonly LineRecord[], lineIds: readonly strin
   const seen = new Set<string>()
   lineIds.forEach((lineId, index) => {
     const line = lines.find((entry) => entry.id === lineId)
-    if (seen.has(lineId)) issues.push({ path: `${at}/${index}`, message: 'This line is named twice.' })
-    else if (!line) issues.push({ path: `${at}/${index}`, message: 'Not a line of the current version.' })
-    else if (line.kind !== 'SIZE_GRID') issues.push({ path: `${at}/${index}`, message: `Line ${line.seq} has no size grid (${line.kind === 'FEE' ? 'a fee' : 'made to measure'}).` })
+    if (seen.has(lineId)) issues.push({ path: `${at}/${index}`, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
+    else if (!line) issues.push({ path: `${at}/${index}`, ...inWords('Not a line of the current version.', 'Non è una riga della versione di ora.') })
+    else if (line.kind !== 'SIZE_GRID') issues.push({ path: `${at}/${index}`, ...inWords(`Line ${line.seq} has no size grid (${line.kind === 'FEE' ? 'a fee' : 'made to measure'}).`, `La riga ${line.seq} non ha una griglia di taglie (${line.kind === 'FEE' ? 'è un costo aggiuntivo' : 'è su misura'}).`) })
     else out.push(line)
     seen.add(lineId)
   })
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some lines cannot be changed.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some lines cannot be changed.', issues, issues.length === 1 ? undefined : 'Alcune righe non si possono cambiare.')
   if (out.length === 0) throw new NotFoundError('Quote line not found.')
   return out
 }

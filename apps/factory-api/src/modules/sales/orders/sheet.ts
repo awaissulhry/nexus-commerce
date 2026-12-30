@@ -4,7 +4,7 @@ import { whoseYesOf } from '../orders-depth/whose-yes'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // s2-request-files
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -182,7 +182,7 @@ export async function orderSheet(caller: CommandCaller, query: OrderSheetQuery) 
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const cursor = query.cursor !== undefined ? decodeSheetCursor(query.cursor) : null
-  if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', message: 'A cursor of this sheet.' }])
+  if (query.cursor !== undefined && cursor === null) throw new ValidationError('This page belongs to another list: read the sheet from its start again.', [{ path: 'querystring/cursor', ...inWords('A cursor of this sheet.', 'Un punto di questo foglio.') }], 'Questa pagina è di un altro elenco: rileggi il foglio dall’inizio.')
   const read = await caller.withClient(async (client) => {
     const today = await groupToday(client, serverClock.now())
     const own = await ownOrdersOf(client, context)

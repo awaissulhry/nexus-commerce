@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { SALES_RETURNS_MANAGE, SALES_RETURNS_RECEIVE, SALES_RETURNS_VIEW } from '@nexus/factory-domain/sales/returns/permissions'
 import { OPEN_RETURN_STATUSES, RECEIVING_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
@@ -7,7 +7,7 @@ import { asTenantSystem } from '../../production/bundles/codes'
 import { dockReturn, dockSight, officeReturn, returnSight } from '../returns/access'
 import { lockReturn, touchReturn } from '../returns/rma'
 import { FLOOR_LINE_COLUMNS, LINE_RECORD, lineKeyOf, soldFactsOf, type FloorLineRow, type Reader } from '../returns/store'
-import { garmentFor, hiddenFor, hiddenLinksOf, hiddenWords, NOT_ITS_BATCH_WORDS, OWNER_WORK_ORDER, ownersOf, wallLinks, workOrderOwners, type GarmentHidden, type Sight } from '../service/store'
+import { garmentFor, hiddenFor, hiddenIssue, hiddenLinksOf, hiddenSaid, NOT_ITS_BATCH, OWNER_WORK_ORDER, ownersOf, serialLabel, wallLinks, workOrderOwners, type GarmentHidden, type Sight } from '../service/store'
 
 /**
  * Serial, size and lot on every return line (B-W2b-341; SAL-336 "batch traceability exists through the work order"; design
@@ -153,16 +153,16 @@ export function garmentProblems(line: Pick<FloorLineRow, 'seq' | 'quantity'>, sh
   const found = serial ? all.serials.find((entry) => entry.serial === serial) : undefined
   const hidden = serial ? shipped.hidden.get(serial) : undefined
   if (serial) {
-    if (!found) problems.push({ path: 'body/garmentSerial', message: `Serial ${serial} did not ship to this customer on line ${line.seq}'s order line and size.` })
-    else if (hidden) problems.push({ path: 'body/garmentSerial', message: hiddenWords(hidden, `Serial ${serial}`) })
-    else if (line.quantity !== 1) problems.push({ path: 'body/garmentSerial', message: `A serial names one garment: line ${line.seq} takes back ${line.quantity} pieces. Name its lot.` })
+    if (!found) problems.push({ path: 'body/garmentSerial', ...inWords(`Serial ${serial} did not ship to this customer on line ${line.seq}'s order line and size.`, `Il capo ${serial} non è stato spedito a questo cliente con la riga d’ordine e la taglia della riga ${line.seq}.`) })
+    else if (hidden) problems.push(hiddenIssue('body/garmentSerial', hidden, serialLabel(serial)))
+    else if (line.quantity !== 1) problems.push({ path: 'body/garmentSerial', ...inWords(`A serial names one garment: line ${line.seq} takes back ${line.quantity} pieces. Name its lot.`, `Un numero di serie è di un capo solo, e la riga ${line.seq} ne fa tornare ${line.quantity}: indica il lotto.`) })
   }
   if (batch) {
     const whole = seen.batches.length === all.batches.length
-    if (!all.batches.some((entry) => entry.batchNumber === batch)) problems.push({ path: 'body/garmentBatch', message: `Batch ${batch} did not ship to this customer on line ${line.seq}'s order line and size${whole && seen.batches.length > 0 ? ` (shipped: ${seen.batches.map((entry) => entry.batchNumber).join(', ')})` : ''}.` })
+    if (!all.batches.some((entry) => entry.batchNumber === batch)) problems.push({ path: 'body/garmentBatch', ...inWords(`Batch ${batch} did not ship to this customer on line ${line.seq}'s order line and size${whole && seen.batches.length > 0 ? ` (shipped: ${seen.batches.map((entry) => entry.batchNumber).join(', ')})` : ''}.`, `Il lotto ${batch} non è stato spedito a questo cliente con la riga d’ordine e la taglia della riga ${line.seq}${whole && seen.batches.length > 0 ? ` (spediti: ${seen.batches.map((entry) => entry.batchNumber).join(', ')})` : ''}.`) })
     else if (found && !hidden && found.batchNumber !== batch) {
       const shown = seen.serials.find((entry) => entry.serial === serial)
-      problems.push({ path: 'body/garmentBatch', message: shown && shown.batchNumber === found.batchNumber ? `Serial ${serial} is of batch ${found.batchNumber ?? '(none)'}, not of batch ${batch}.` : NOT_ITS_BATCH_WORDS })
+      problems.push({ path: 'body/garmentBatch', ...(shown && shown.batchNumber === found.batchNumber ? inWords(`Serial ${serial} is of batch ${found.batchNumber ?? '(none)'}, not of batch ${batch}.`, `Il capo ${serial} è ${found.batchNumber ? `del lotto ${found.batchNumber}` : 'senza lotto'}, non del lotto ${batch}.`) : inWords(NOT_ITS_BATCH.en, NOT_ITS_BATCH.it)) })
     }
   }
   return problems
@@ -195,7 +195,7 @@ export async function nameGarment(caller: CommandCaller, returnId: string, lineI
     }
     const batch = body.garmentBatch === undefined ? (body.garmentSerial !== undefined ? ownBatch() : line.garmentBatch) : body.garmentBatch?.trim() || null
     const problems = garmentProblems(line, shipped, serial, batch)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The garment cannot be named like this.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The garment cannot be named like this.', problems, problems.length === 1 ? undefined : 'Il capo non si può indicare così.')
     const changed = await writeGarment(tools, rma, line, { garmentSerial: serial, garmentBatch: batch }, 'OFFICE')
     if (changed) {
       await touchReturn(tools, rma)
@@ -245,7 +245,7 @@ export async function fillGarments(caller: CommandCaller, returnId: string, body
 export async function scanGarment(caller: CommandCaller, returnId: string, body: { readonly version: number; readonly code: string }, idempotencyKey?: string) {
   const { context, rma: seen } = await dockReturn(caller, returnId, SALES_RETURNS_RECEIVE)
   const code = body.code.trim()
-  if (code === '' || code.length > 100) throw new ValidationError("Scan the garment's serial label.", [{ path: 'body/code', message: "The serial on the garment's label." }])
+  if (code === '' || code.length > 100) throw new ValidationError("Scan the garment's serial label.", [{ path: 'body/code', ...inWords("The serial on the garment's label.", 'Il numero di serie sull’etichetta del capo.') }], 'Leggi con lo scanner l’etichetta con il numero di serie del capo.')
   // The garment and its line, read in the tenant's system scope for the floor (it reads no sales order, shipment or
   // serial): only this RMA's lines are matched, and nothing but their ids, the serial and its batch leaves this read.
   const reader = context.audience === 'floor' ? asTenantSystem(caller, context) : caller
@@ -278,8 +278,8 @@ export async function scanGarment(caller: CommandCaller, returnId: string, body:
     }
     return null
   })
-  if (!match) throw new NotFoundError(`Serial ${code} is not a garment of this return: put it aside and tell customer service.`)
-  if (match.hidden !== null) throw new NotFoundError(hiddenWords(match.hidden, `Serial ${code}`))
+  if (!match) throw new NotFoundError(`Serial ${code} is not a garment of this return: put it aside and tell customer service.`, `${code} non è un capo di questo reso: mettilo da parte e avvisa l’ufficio.`)
+  if (match.hidden !== null) throw new NotFoundError(hiddenSaid(match.hidden, serialLabel(code)).en, hiddenSaid(match.hidden, serialLabel(code)).it)
   // A value the person may read: the scanned garment's own, or a stored one read above as theirs.
   const said = (value: string | null, scanned: string | null, stored: string | null, storedShown: boolean): string | null => (value === null || value === scanned || (value === stored && storedShown) ? value : null)
   const { result } = await command(caller, { name: 'returnsDepth.scanGarment', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
@@ -287,7 +287,7 @@ export async function scanGarment(caller: CommandCaller, returnId: string, body:
     const line = await lineOf(tools.tx, rma.id, match.lineId)
     if (line.garmentSerial !== null && line.garmentSerial !== match.serial) {
       const other = said(line.garmentSerial, null, match.stored.serial, match.stored.serialShown)
-      throw new DomainError('conflict', `Line ${line.seq} names ${other ? `serial ${other}` : 'another serial'} already: this garment (${match.serial}) is not the one it takes back.`)
+      throw new DomainError('conflict', `Line ${line.seq} names ${other ? `serial ${other}` : 'another serial'} already: this garment (${match.serial}) is not the one it takes back.`, undefined, { en: `Line ${line.seq} names ${other ? `serial ${other}` : 'another serial'} already: this garment (${match.serial}) is not the one it takes back.`, it: `La riga ${line.seq} ha già ${other ? `il numero di serie ${other}` : 'un altro numero di serie'}: questo capo (${match.serial}) non è quello che torna.` })
     }
     // FR-1h: the lot the garment gives its line is its batch when the person sees it; else the line keeps its own (the hidden batch
     // is never filled), and a one-piece line only when it is the garment's (the database refuses a pair that does not agree).

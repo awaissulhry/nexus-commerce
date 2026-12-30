@@ -7,6 +7,8 @@ import { isPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/permissions'
 import type { CommandTools, CommandTx } from '../../../core/command'
 import { styleBrandWhere } from '../../product/styles/store'
+import { agreedOnBasis } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
 import type { CheckRow, ImportAdapter } from '../../../platform/imports/registry'
 import { kitCheckOf, makeManualOrderInCommand, planManualOrder, type ManualOrderBody } from '../orders/manual'
 import { seasonByCode } from '../seasons/store'
@@ -108,6 +110,8 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
     // take (the rule PRIVATE_LABEL), also for who reaches the customer and not its team; any other customer's is one nobody has.
     const own = [party.id, ...(party.teamPartyId ? [party.teamPartyId] : [])]
     const reached = anyOf([styleBrandWhere(actor, ORDERS_VIEW) as WhereClause, { brandPartyId: { in: own } }]) as Prisma.StyleWhereInput
+    // The file's prices are without VAT, as those that are typed: a private customer's order takes them with theirs.
+    const buyer = order.lines.some((line) => line.unitPrice !== null) ? await quotePartyOf(client, party.id, now, companyId) : null
     const lines: ManualOrderBody['lines'][number][] = []
     for (const line of order.lines) {
       const rowsOf = line.sizes.map((size) => indexOf.get(size.rowNumber)!)
@@ -124,7 +128,7 @@ async function checkOrders(client: CommandTx, rows: readonly CheckRow[], company
         rowsOf.forEach((index) => answers[index]!.push({ column: 'colour', ...inWords(`${style.code} has no active colour ${line.colour}.`, `${style.code} non ha il colore attivo ${line.colour}.`) }))
         continue
       }
-      lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: sizeKept(size.size), quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
+      lines.push({ styleId: style.id, colourwayId: colourway.id, sizes: line.sizes.map((size) => ({ size: sizeKept(size.size), quantity: size.quantity })), ...(line.unitPrice !== null ? { unitPrice: buyer ? agreedOnBasis(line.unitPrice, buyer.profile?.taxMode ?? null, buyer) : line.unitPrice } : {}), ...(line.note !== null ? { note: line.note } : {}) })
     }
     if (refusedAt(answers, at)) continue
     const body: ManualOrderBody = {

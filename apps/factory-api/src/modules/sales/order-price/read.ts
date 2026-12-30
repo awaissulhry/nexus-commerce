@@ -19,6 +19,9 @@ import { officeShipment } from '../../shipping/shipments/shipments'
 import { assertSees, officeContextOf } from '../orders/access'
 import { notFound } from '../orders/not-found'
 import { heardInPortal } from './ask'
+import { vatOnTopOf } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
+import { typedPricesOf } from './with-vat'
 import { LEFT_STATUSES, lineOpen, priceFactsOf, priceRecordOf, pricesOpen, type PriceFacts, type PriceRecord, type Reader } from './facts'
 
 /** Who sets our price on an order: the order's own right with the price right. No other right was made for it. */
@@ -71,6 +74,8 @@ export async function readPrice(caller: CommandCaller, kind: OrderPriceKind, id:
   const now = serverClock.now()
   return caller.withClient(async (client) => {
     const facts = await priceFactsOf(client, record, now)
+    const typed = await typedPricesOf(client, record)
+    const shown = (price: string | null): string | null => (price === null ? null : typed.shown(price))
     const party = await client.party.findUniqueOrThrow({ where: { id: record.partyId }, select: { legalName: true, tradeName: true } })
     return {
       kind: record.kind,
@@ -87,16 +92,17 @@ export async function readPrice(caller: CommandCaller, kind: OrderPriceKind, id:
         what: line.what,
         material: line.material,
         pieces: line.pieces,
-        price: asMoney('price', line.price),
-        bySize: line.bySize ? line.bySize.map((size) => ({ size: size.size, pieces: size.pieces, price: asMoney('price', size.price) })) : null,
+        price: asMoney('price', shown(line.price)),
+        bySize: line.bySize ? line.bySize.map((size) => ({ size: size.size, pieces: size.pieces, price: asMoney('price', typed.shown(size.price)) })) : null,
         open: lineOpen(record, line),
-        listed: asMoney('price', line.behind),
+        listed: asMoney('price', shown(line.behind)),
         agreed: line.agreed,
         from: line.from,
         keepable: line.styleId !== null && line.materialValueId !== null,
         styleId: line.styleId,
         materialValueId: line.materialValueId,
       })),
+      vatOnTop: record.kind === 'REQUEST' ? vatOnTopOf(await quotePartyOf(client, record.partyId, now, record.companyId)) : typed.vatOnTop,
       state: await stateOf(client, context, facts, now),
       heard: await heardInPortal(client, context.tenantId, record, now),
       open: pricesOpen(record, facts.lines),

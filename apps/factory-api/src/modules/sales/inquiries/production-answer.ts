@@ -98,7 +98,7 @@ export async function productionSuggestion(caller: CommandCaller, inquiryId: str
   const { context, inquiry } = await officeInquiry(caller, inquiryId)
   return caller.withClient(async (db) => {
     const site = await plantOf(db, inquiry.companyId, query.siteId, 'querystring/siteId')
-    if (!mayPromiseAt(context, PLANNING_PROMISE_VIEW, site)) throw new ForbiddenError('Your role does not read promise dates at this site.')
+    if (!mayPromiseAt(context, PLANNING_PROMISE_VIEW, site)) throw new ForbiddenError('Your role does not read promise dates at this site.', 'Il tuo ruolo non legge le date promesse di questo stabilimento.')
     const now = serverClock.now()
     const lines = await db.inquiryLine.findMany({ where: { inquiryId: inquiry.id }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const styles = new Map((await db.style.findMany({ where: { id: { in: ids(lines.map((line) => line.styleId)) } }, select: { id: true, sizes: true } })).map((style) => [style.id, style]))

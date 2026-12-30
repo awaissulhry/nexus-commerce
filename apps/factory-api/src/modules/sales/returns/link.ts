@@ -1,4 +1,4 @@
-import { InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -44,9 +44,9 @@ export async function linkLine(caller: CommandCaller, returnId: string, lineId: 
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const reason = blank(body.reason)
   const shape: Issue[] = []
-  if (!body.invoiceLineId && !body.salesOrderLineId) shape.push({ path: 'body/invoiceLineId', message: 'Pick what it is: an invoice line, or an order line and size that shipped.' })
-  if (reason && reason.length > LINK_REASON_MAX) shape.push({ path: 'body/reason', message: `At most ${LINK_REASON_MAX} characters.` })
-  if (shape.length > 0) refuse(shape, 'The row cannot be linked like this.')
+  if (!body.invoiceLineId && !body.salesOrderLineId) shape.push({ path: 'body/invoiceLineId', ...inWords('Pick what it is: an invoice line, or an order line and size that shipped.', 'Scegli che cos’è: una riga di fattura, o una riga d’ordine con la taglia spedita.') })
+  if (reason && reason.length > LINK_REASON_MAX) shape.push({ path: 'body/reason', ...inWords(`At most ${LINK_REASON_MAX} characters.`, `Al massimo ${LINK_REASON_MAX} caratteri.`) })
+  if (shape.length > 0) refuse(shape, 'The row cannot be linked like this.', 'La riga non si può collegare così.')
   await command(caller, { name: 'returns.linkLine', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const tenantId = tenantOf(tools)
@@ -56,22 +56,22 @@ export async function linkLine(caller: CommandCaller, returnId: string, lineId: 
     await lockSold(tx, tenantId, [named])
     const rma = await lockReturn(tools, seen.id, body.version, OPEN_RETURN_STATUSES, 'a free row is linked')
     const current = await tx.returnLine.findUniqueOrThrow({ where: { id: found.id }, select: LINE_COLUMNS })
-    if (current.kind !== 'FREE') throw new InvalidStateError(`Line ${current.seq} names what was sold already.`)
-    if (current.removedAt !== null) throw new InvalidStateError(takenOutWords(current.seq))
-    if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already.`)
+    if (current.kind !== 'FREE') throw new InvalidStateError(`Line ${current.seq} names what was sold already.`, `La riga ${current.seq} dice già che cosa è stato venduto.`)
+    if (current.removedAt !== null) throw new InvalidStateError(...takenOutWords(current.seq))
+    if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already.`, `La riga ${current.seq} è già decisa.`)
 
     const policy = await policyOf(tx, rma.companyId)
     const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the row and its pieces alone
     let row: ReturnableRow | undefined
     if (named.invoiceLineId) {
       row = rows.find((entry) => entry.invoiceLineId === named.invoiceLineId)
-      if (!row) refuse([{ path: 'body/invoiceLineId', message: 'Not a line this customer was invoiced by this company.' }], 'The row cannot be linked like this.')
-      if (body.salesOrderLineId && row!.salesOrderLineId !== body.salesOrderLineId) refuse([{ path: 'body/salesOrderLineId', message: 'This invoice line bills another order line.' }], 'The row cannot be linked like this.')
+      if (!row) refuse([{ path: 'body/invoiceLineId', ...inWords('Not a line this customer was invoiced by this company.', 'Non è una riga fatturata a questo cliente da questa azienda.') }], 'The row cannot be linked like this.', 'La riga non si può collegare così.')
+      if (body.salesOrderLineId && row!.salesOrderLineId !== body.salesOrderLineId) refuse([{ path: 'body/salesOrderLineId', ...inWords('This invoice line bills another order line.', 'Questa riga di fattura è di un’altra riga d’ordine.') }], 'The row cannot be linked like this.', 'La riga non si può collegare così.')
     } else {
       row = rows.find((entry) => soldKeyOf(entry) === soldKeyOf(named))
       if (!row) {
         const invoiced = rows.find((entry) => entry.salesOrderLineId === named.salesOrderLineId && entry.size === named.size && entry.invoiceLineId)
-        refuse([{ path: 'body/salesOrderLineId', message: invoiced ? `These pieces are invoiced: pick the invoice line (${invoiced.invoice?.number ?? 'the invoice'}, line ${invoiced.invoice?.lineSeq}).` : 'Nothing of this order line and size shipped to the customer.' }], 'The row cannot be linked like this.')
+        refuse([{ path: 'body/salesOrderLineId', ...inWords(invoiced ? `These pieces are invoiced: pick the invoice line (${invoiced.invoice?.number ?? 'the invoice'}, line ${invoiced.invoice?.lineSeq}).` : 'Nothing of this order line and size shipped to the customer.', invoiced ? `Questi pezzi sono fatturati: scegli la riga della fattura (${invoiced.invoice?.number ?? 'la fattura'}, riga ${invoiced.invoice?.lineSeq}).` : 'Di questa riga d’ordine e taglia non è stato spedito niente al cliente.') }], 'The row cannot be linked like this.', 'La riga non si può collegare così.')
       }
     }
     const sold = row!
@@ -82,9 +82,9 @@ export async function linkLine(caller: CommandCaller, returnId: string, lineId: 
     const others = live.filter((line) => line.kind === 'SOLD' && line.id !== current.id)
     const facts = await soldFactsOf(tx, others)
     const caseCurrency = others.map((line) => currencyOf(facts.get(lineKeyOf(line)))).find((currency) => currency !== null) ?? null
-    if (caseCurrency && sold.currency && caseCurrency !== sold.currency) refuse([{ path: 'body', message: `This return credits in ${caseCurrency}: the line was sold in ${sold.currency}. Pick a line sold in ${caseCurrency}.` }], 'The row cannot be linked like this.')
+    if (caseCurrency && sold.currency && caseCurrency !== sold.currency) refuse([{ path: 'body', ...inWords(`This return credits in ${caseCurrency}: the line was sold in ${sold.currency}. Pick a line sold in ${caseCurrency}.`, `Questo reso accredita in ${caseCurrency}, ma la riga è stata venduta in ${sold.currency}: scegli una riga venduta in ${caseCurrency}.`) }], 'The row cannot be linked like this.', 'La riga non si può collegare così.')
     const amounts = await tx.returnPriceProposal.findFirst({ where: { returnLineId: current.id, withdrawnAt: null, currency: { not: sold.currency } }, select: { currency: true } })
-    if (amounts) refuse([{ path: 'body', message: `The amounts of this row are in ${amounts.currency}: link it to a line sold in ${amounts.currency}, or withdraw them first.` }], 'The row cannot be linked like this.')
+    if (amounts) refuse([{ path: 'body', ...inWords(`The amounts of this row are in ${amounts.currency}: link it to a line sold in ${amounts.currency}, or withdraw them first.`, `Gli importi di questa riga sono in ${amounts.currency}: collegala a una riga venduta in ${amounts.currency}, o prima ritirali.`) }], 'The row cannot be linked like this.', 'La riga non si può collegare così.')
     // An invoice line counts against its order line and size too: those locks as well (as createReturnInCommand).
     await lockSold(tx, tenantId, [{ invoiceLineId: sold.invoiceLineId, salesOrderLineId: sold.salesOrderLineId, size: sold.size }])
 

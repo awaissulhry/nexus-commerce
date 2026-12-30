@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 import { amendStateProblem } from '../amendments/amendments'
 import { CANCEL_STATUSES, FINAL_STATUSES, type SalesOrderStatus } from './orders'
@@ -60,13 +60,13 @@ export function dailyActions(status: SalesOrderStatus, lines: readonly ShortLine
   const open = lines.filter((line) => !line.closedShort && leftOf(line) > 0)
   const amendProblem = amendStateProblem(status)
   const closeHeld = !CLOSE_SHORT_STATUSES.includes(status)
-    ? `The order is ${status}: its lines are no longer closed.`
+    ? said(`The order is ${status}: its lines are no longer closed.`, 'Le righe di questo ordine non si chiudono più.')
     : open.length === 0
-      ? 'Nothing is left to close: every line shipped in full or is closed already.'
+      ? said('Nothing is left to close: every line shipped in full or is closed already.', 'Non c’è più niente da chiudere: ogni riga è spedita del tutto o già chiusa.')
       : !anyShipped && open.length === lines.filter((line) => !line.closedShort).length && open.length === 1
-        ? 'Nothing has shipped and this is the only open line: cancel the order instead.'
+        ? said('Nothing has shipped and this is the only open line: cancel the order instead.', 'Non è partito niente e questa è l’unica riga aperta: annulla l’ordine.')
         : null
-  const reopenHeld = !REOPEN_STATUSES.includes(status) ? `The order is ${status}: its closed lines stay closed.` : lines.some((line) => line.closedShort) ? null : 'No line is closed short.'
+  const reopenHeld = !REOPEN_STATUSES.includes(status) ? said(`The order is ${status}: its closed lines stay closed.`, 'Le righe chiuse di questo ordine restano chiuse.') : lines.some((line) => line.closedShort) ? null : said('No line is closed short.', 'Nessuna riga è chiusa prima del tempo.')
   return [
     { action: 'amend', allowed: amendProblem === null, held: amendProblem },
     { action: 'closeLines', allowed: closeHeld === null, held: closeHeld },
@@ -87,24 +87,24 @@ export interface ClosePlan {
  * or not of the order, a line closed already or shipped in full, every line of an order that shipped nothing.
  */
 export function closeShortPlan(status: SalesOrderStatus, lines: readonly ShortLine[], lineIds: readonly string[]): ClosePlan | Issue[] {
-  if (!CLOSE_SHORT_STATUSES.includes(status)) return [{ path: 'body', message: `The order is ${status}: its lines are no longer closed short.` }]
+  if (!CLOSE_SHORT_STATUSES.includes(status)) return [{ path: 'body', ...inWords(`The order is ${status}: its lines are no longer closed short.`, 'In questo stato dell’ordine le righe non si chiudono più con meno pezzi.') }]
   const issues: Issue[] = []
   const byId = new Map(lines.map((line) => [line.id, line]))
   const chosen: ShortLine[] = []
   if (lineIds.length === 0) {
     chosen.push(...lines.filter((line) => !line.closedShort && !isCharge(line) && leftOf(line) > 0))
-    if (chosen.length === 0) issues.push({ path: 'body/lineIds', message: 'Nothing is left to close: every line shipped in full or is closed already.' })
+    if (chosen.length === 0) issues.push({ path: 'body/lineIds', ...inWords('Nothing is left to close: every line shipped in full or is closed already.', 'Non resta niente da chiudere: ogni riga è spedita tutta o già chiusa.') })
   }
   const seen = new Set<string>()
   lineIds.forEach((lineId, index) => {
     const line = byId.get(lineId)
     const at = `body/lineIds/${index}`
-    if (!line) return void issues.push({ path: at, message: 'Not a line of this order.' })
-    if (seen.has(lineId)) return void issues.push({ path: at, message: 'This line is named twice.' })
+    if (!line) return void issues.push({ path: at, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+    if (seen.has(lineId)) return void issues.push({ path: at, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
     seen.add(lineId)
-    if (line.closedShort) return void issues.push({ path: at, message: `${lineWord(line.seq)} is closed short already.` })
-    if (isCharge(line)) return void issues.push({ path: at, message: `${lineWord(line.seq)} is a charge: it ships nothing and is never closed short (it is invoiced with the goods).` })
-    if (leftOf(line) === 0) return void issues.push({ path: at, message: `${lineWord(line.seq)} shipped in full: nothing is left to close.` })
+    if (line.closedShort) return void issues.push({ path: at, ...inWords(`${lineWord(line.seq)} is closed short already.`, `La riga ${line.seq} è già chiusa con meno pezzi.`) })
+    if (isCharge(line)) return void issues.push({ path: at, ...inWords(`${lineWord(line.seq)} is a charge: it ships nothing and is never closed short (it is invoiced with the goods).`, `La riga ${line.seq} è un costo aggiuntivo: non si spedisce e non si chiude con meno pezzi (si fattura con la merce).`) })
+    if (leftOf(line) === 0) return void issues.push({ path: at, ...inWords(`${lineWord(line.seq)} shipped in full: nothing is left to close.`, `La riga ${line.seq} è spedita tutta: non resta niente da chiudere.`) })
     chosen.push(line)
   })
   if (issues.length > 0) return issues
@@ -112,7 +112,7 @@ export function closeShortPlan(status: SalesOrderStatus, lines: readonly ShortLi
   const anyShipped = lines.some((line) => line.shipped > 0)
   // The goods lines decide whether the order is left empty or done: a charge line ships nothing and stays (invoiced with the goods).
   const after = lines.filter((line) => !isCharge(line)).map((line) => ({ ...line, closedShort: line.closedShort || closing.has(line.id) }))
-  if (!anyShipped && after.every((line) => line.closedShort)) return [{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }]
+  if (!anyShipped && after.every((line) => line.closedShort)) return [{ path: 'body/lineIds', ...inWords('Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.', 'Non è partito niente: chiudere tutte le righe lascerebbe un ordine vuoto. Annulla l’ordine.') }]
   return {
     close: chosen.sort((a, b) => a.seq - b.seq).map((line) => ({ id: line.id, seq: line.seq, closedShortQuantity: leftOf(line) })),
     done: anyShipped && after.every((line) => line.closedShort || leftOf(line) === 0),
@@ -121,21 +121,21 @@ export function closeShortPlan(status: SalesOrderStatus, lines: readonly ShortLi
 
 /** What "Reopen lines" reopens: the closed lines named (none: every closed line). */
 export function reopenPlan(status: SalesOrderStatus, lines: readonly ShortLine[], lineIds: readonly string[]): { readonly reopen: readonly string[] } | Issue[] {
-  if (!REOPEN_STATUSES.includes(status)) return [{ path: 'body', message: `The order is ${status}: its closed lines stay closed.` }]
+  if (!REOPEN_STATUSES.includes(status)) return [{ path: 'body', ...inWords(`The order is ${status}: its closed lines stay closed.`, 'In questo stato dell’ordine le righe chiuse restano chiuse.') }]
   const byId = new Map(lines.map((line) => [line.id, line]))
   if (lineIds.length === 0) {
     const closed = lines.filter((line) => line.closedShort).map((line) => line.id)
-    return closed.length > 0 ? { reopen: closed } : [{ path: 'body/lineIds', message: 'No line is closed short.' }]
+    return closed.length > 0 ? { reopen: closed } : [{ path: 'body/lineIds', ...inWords('No line is closed short.', 'Nessuna riga è chiusa con meno pezzi.') }]
   }
   const issues: Issue[] = []
   const seen = new Set<string>()
   lineIds.forEach((lineId, index) => {
     const line = byId.get(lineId)
     const at = `body/lineIds/${index}`
-    if (!line) return void issues.push({ path: at, message: 'Not a line of this order.' })
-    if (seen.has(lineId)) return void issues.push({ path: at, message: 'This line is named twice.' })
+    if (!line) return void issues.push({ path: at, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+    if (seen.has(lineId)) return void issues.push({ path: at, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
     seen.add(lineId)
-    if (!line.closedShort) issues.push({ path: at, message: `${lineWord(line.seq)} is not closed short.` })
+    if (!line.closedShort) issues.push({ path: at, ...inWords(`${lineWord(line.seq)} is not closed short.`, `La riga ${line.seq} non è chiusa con meno pezzi.`) })
   })
   return issues.length > 0 ? issues : { reopen: [...seen] }
 }
@@ -238,22 +238,22 @@ export function cancelImpact(facts: CancelFacts): CancelImpact {
   // B-OO-003 (order overview N3): a waiting order (PENDING_APPROVAL) is one of CANCEL_STATUSES, so it gets no STATE block; the
   // only open states left out of them shipped something (the words below).
   if (!CANCEL_STATUSES.includes(facts.status)) {
-    const why = FINAL_STATUSES.includes(facts.status) ? `The order is ${facts.status}: it never changes.` : `The order is ${facts.status}: goods left, so it is no longer cancelled (a return or a credit note is the way back).`
+    const why = FINAL_STATUSES.includes(facts.status) ? said(`The order is ${facts.status}: it never changes.`, 'Questo ordine non cambia più.') : said(`The order is ${facts.status}: goods left, so it is no longer cancelled (a return or a credit note is the way back).`, 'Questo ordine non si annulla più: la merce è partita. La strada è un reso o una nota di credito.')
     blocks.push(item('STATE', why, []))
   }
   const drafts = facts.workOrders.filter((row) => row.status === 'DRAFT').map((row) => ({ type: 'WorkOrder', id: row.id, number: row.number }))
-  if (drafts.length > 0) blocks.push(item('DRAFT_WORK_ORDERS', `Its draft work orders are cancelled first (${numbers(drafts)}), so none is released for a cancelled order.`, drafts))
+  if (drafts.length > 0) blocks.push(item('DRAFT_WORK_ORDERS', said(`Its draft work orders are cancelled first (${numbers(drafts)}), so none is released for a cancelled order.`, `Prima si annullano i suoi ordini di lavoro in bozza (${numbers(drafts)}), così nessuno parte per un ordine annullato.`), drafts))
   const preparing = facts.shipments.filter((row) => PREPARING.has(row.status)).map((row) => ({ type: 'Shipment', id: row.id, number: row.number }))
-  if (preparing.length > 0) blocks.push(item('SHIPMENT_IN_PREPARATION', `Shipments being packed for it are cancelled first in the warehouse (${numbers(preparing)}).`, preparing))
+  if (preparing.length > 0) blocks.push(item('SHIPMENT_IN_PREPARATION', said(`Shipments being packed for it are cancelled first in the warehouse (${numbers(preparing)}).`, `Prima il magazzino annulla le spedizioni in preparazione (${numbers(preparing)}).`), preparing))
   const left = facts.shipments.filter((row) => LEFT.has(row.status)).map((row) => ({ type: 'Shipment', id: row.id, number: row.number }))
-  if (left.length > 0 && CANCEL_STATUSES.includes(facts.status)) blocks.push(item('SHIPPED', `Goods left with ${numbers(left)}: a shipped order is not cancelled (a return is the way back).`, left))
+  if (left.length > 0 && CANCEL_STATUSES.includes(facts.status)) blocks.push(item('SHIPPED', said(`Goods left with ${numbers(left)}: a shipped order is not cancelled (a return is the way back).`, `La merce è partita con ${numbers(left)}: un ordine spedito non si annulla (la strada è un reso).`), left))
   // A deposit invoice bills the deposit (named below), and a credit note is what takes an invoice back: neither asks for money for
   // the goods. An invoice credited in full asks for nothing any more, so it holds the cancel no longer; one credited in part does.
   const goodsInvoices = facts.invoices.filter((row) => row.docType !== 'TD02' && row.docType !== 'TD04' && !row.creditedInFull)
   const draftInvoices = goodsInvoices.filter((row) => row.status === 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
-  if (draftInvoices.length > 0) blocks.push(item('INVOICE_DRAFT', `Draft invoices of the order are removed first in Finance (${draftInvoices.length}).`, draftInvoices))
+  if (draftInvoices.length > 0) blocks.push(item('INVOICE_DRAFT', said(`Draft invoices of the order are removed first in Finance (${draftInvoices.length}).`, `Prima l’amministrazione toglie le fatture in bozza dell’ordine (${draftInvoices.length}).`), draftInvoices))
   const issued = goodsInvoices.filter((row) => row.status !== 'DRAFT').map((row) => ({ type: 'Invoice', id: row.id, number: row.number }))
-  if (issued.length > 0) blocks.push(item('INVOICE_ISSUED', `Invoices of the order were issued (${numbers(issued)}): a fiscal document is never deleted; Finance credits each in full first.`, issued))
+  if (issued.length > 0) blocks.push(item('INVOICE_ISSUED', said(`Invoices of the order were issued (${numbers(issued)}): a fiscal document is never deleted; Finance credits each in full first.`, `Per l’ordine sono già uscite fatture (${numbers(issued)}): un documento fiscale non si cancella; prima l’amministrazione le storna tutte con una nota di credito.`), issued))
 
   // gh-s1-cancel-money (glitch hunt P0): only a request with nothing paid on it is "not paid yet"; one paid in part is named below.
   const openDeposits = facts.deposits.filter((row) => row.status === 'OPEN' && !((row.paid ?? 0) > 0))

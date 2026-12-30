@@ -1,3 +1,4 @@
+import type { AnswerWay } from './their-answer'
 import { sizeTimes } from '../../product/styles/to-measure'
 import type { CurrencyCode, MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
@@ -171,6 +172,9 @@ const MAIL = {
     link: (until: string) => `Per accettarla o rifiutarla aprite questo link personale (valido fino al ${until}); vi chiederemo di digitare nome e cognome:`,
     confirmSubject: (number: string) => `Conferma di accettazione dell'offerta ${number}`,
     confirmed: (number: string, at: string, name: string) => `grazie: abbiamo ricevuto l'accettazione dell'offerta ${number} il ${at}, a nome di ${name}. In allegato l'offerta accettata con le sue condizioni.`,
+    // A yes they gave to one of us (on the phone, in a mail): it says so, so that a yes nobody gave is noticed.
+    said: { PHONE: 'al telefono', IN_PERSON: 'di persona', MAIL: 'per e-mail', SIGNED: 'con la copia firmata' },
+    writtenDown: (number: string, on: string, name: string, how: string) => `grazie: abbiamo registrato l'accettazione dell'offerta ${number}, data ${how} il ${on} da ${name}. Se non è così, rispondete subito a questa e-mail. In allegato l'offerta accettata con le sue condizioni.`,
   },
   en: {
     subject: (number: string) => `Quotation ${number}`,
@@ -182,6 +186,8 @@ const MAIL = {
     link: (until: string) => `To accept or decline it, open this personal link (valid until ${until}); we will ask you to type your full name:`,
     confirmSubject: (number: string) => `Acceptance of quotation ${number} confirmed`,
     confirmed: (number: string, at: string, name: string) => `thank you: we received the acceptance of quotation ${number} on ${at}, in the name of ${name}. The accepted quotation and its terms are attached.`,
+    said: { PHONE: 'by phone', IN_PERSON: 'in person', MAIL: 'by e-mail', SIGNED: 'with the signed copy' },
+    writtenDown: (number: string, on: string, name: string, how: string) => `thank you: we wrote down the acceptance of quotation ${number}, given ${how} on ${on} by ${name}. If this is not right, please answer this e-mail at once. The accepted quotation and its terms are attached.`,
   },
 } as const
 
@@ -230,11 +236,14 @@ export function acceptanceMail(input: {
   readonly acceptedAt: Date
   readonly timeZone: string
   readonly signerName: string
+  /** They told one of us, who wrote it down: how and on what day; null: through their own link. */
+  readonly said?: { readonly way: AnswerWay; readonly name: string; readonly on: string } | null
   /** The deposit's payment instructions in words (sales/deposits), or null. */
   readonly depositText: string | null
 }): { readonly subject: string; readonly body: string } {
   const words = MAIL[input.language]
-  const at = formatDateTime(input.acceptedAt, input.timeZone, input.language)
-  const body = [words.hello(input.signerName), words.confirmed(input.number, at, input.signerName), ...(input.depositText ? [input.depositText] : [])].join('\n\n')
+  const { said } = input
+  const confirmed = said ? words.writtenDown(input.number, formatDate(said.on, input.language), said.name, words.said[said.way]) : words.confirmed(input.number, formatDateTime(input.acceptedAt, input.timeZone, input.language), input.signerName)
+  const body = [words.hello(input.signerName), confirmed, ...(input.depositText ? [input.depositText] : [])].join('\n\n')
   return { subject: words.confirmSubject(input.number), body }
 }

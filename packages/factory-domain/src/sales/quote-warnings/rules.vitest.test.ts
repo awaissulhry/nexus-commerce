@@ -10,7 +10,7 @@ describe('customer and product warnings (SAL-147; QT1:01, QT1:02)', () => {
     expect(privateLabelFinding(line, style, { id: 'brand', teamPartyId: null }, null)).toBeNull()
     expect(privateLabelFinding(line, style, { id: 'rider', teamPartyId: 'brand' }, null)).toBeNull()
     expect(privateLabelFinding(line, { ...style, brandPartyId: null }, { id: 'other', teamPartyId: null }, null)).toBeNull()
-    expect(privateLabelFinding(line, style, { id: 'other', teamPartyId: null }, null)).toEqual({
+    expect(privateLabelFinding(line, style, { id: 'other', teamPartyId: null }, null)).toMatchObject({
       code: 'PRIVATE_LABEL',
       severity: 'BLOCKS',
       message: "Line 20 (SEED-JKT-01 BLK): SEED-JKT-09 is another customer's private-label style; it is made and sold for that brand only.",
@@ -25,7 +25,7 @@ describe('customer and product warnings (SAL-147; QT1:01, QT1:02)', () => {
     expect(privateColourFinding(line, style, colour, { id: 'rider', teamPartyId: 'brand' })).toBeNull()
     expect(privateColourFinding(line, style, { brandPartyId: null }, { id: 'other', teamPartyId: null })).toBeNull()
     for (const teamPartyId of [null, 'another team'])
-      expect(privateColourFinding(line, style, colour, { id: 'other', teamPartyId })).toEqual({
+      expect(privateColourFinding(line, style, colour, { id: 'other', teamPartyId })).toMatchObject({
         code: 'PRIVATE_LABEL',
         severity: 'BLOCKS',
         message: 'Line 20 (SEED-JKT-01): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.',

@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
+import { inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-OL-033: + NotFoundError
 import { targetStopIssues } from '../line-checks/target-overrides' // owr-s4-ov4b (A20)
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '@nexus/factory-domain/core/money'
 import type { SnapshotHeader, SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
@@ -351,7 +351,7 @@ export async function newLineDraft(
   const offersToFollow = 'override' in ctx
   const toFollow = offersToFollow && !typed && base === null && priceToFollowNamed(ctx.override)
   if (!typed && base === null && !toFollow) {
-    issues.push(offersToFollow ? priceToFollowIssue(target.style.code, target.colourway.name) : { path: `${at}/unitPrice`, message: 'No price list prices this style in this colourway for the customer: type its unit price.' })
+    issues.push(offersToFollow ? priceToFollowIssue(target.style.code, target.colourway.name) : { path: `${at}/unitPrice`, ...inWords('No price list prices this style in this colourway for the customer: type its unit price.', 'Nessun listino ha un prezzo di questo prodotto in questo colore per il cliente: scrivi il prezzo.') })
   }
   const price = toFollow ? { unitPrice: '0', listUnitPrice: null } : base === null && !typed ? null : resolvePrice(typed ? { unitPrice: input.unitPrice, listUnitPrice: base } : discounted ? { listUnitPrice: base!, discountPct: input.discountPct } : { unitPrice: base!, listUnitPrice: base! }, null, at)
   if (price !== null && isIssueList(price)) issues.push(...price)

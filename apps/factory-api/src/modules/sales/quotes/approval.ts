@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { QUOTES_APPROVE, QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
 import { approvalDetails, brokenReasons, piecesOf, STATUS_WORDS, submitBlockers, type ApprovalStatus, type QuoteVersionStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -37,16 +37,16 @@ async function moveTo(tools: CommandTools, quote: QuoteRow, version: VersionRow,
 export async function askApproval(caller: CommandCaller, quoteId: string, body: { version: number; note?: string | null | undefined }, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   return onQuote(caller, quote, { name: 'quotes.askApproval', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
-    if (version.status === 'PENDING_APPROVAL') throw new InvalidStateError('An approval request is already waiting for a decision.')
+    if (version.status === 'PENDING_APPROVAL') throw new InvalidStateError('An approval request is already waiting for a decision.', 'Una richiesta di approvazione aspetta già una risposta.')
     assertDraft(version)
     const { lines } = await refreshVersion(tools, current, version, new Set())
     const facts = await readFacts(tools.tx, current, tools.now, { certificates: false, me: actorIdOf(tools) })
     const { priced } = facts
     const blockers = submitBlockers(facts.issues)
     if (blockers.length > 0) {
-      throw new DomainError('conflict', `The quote cannot go for approval yet. ${blockers.map((issue) => issue.message).join(' ')}`, blockers.map((issue) => ({ path: issue.path, message: issue.message })))
+      throw new DomainError('conflict', `The quote cannot go for approval yet. ${blockers.map((issue) => issue.message).join(' ')}`, blockers.map((issue) => ({ path: issue.path, message: issue.message })), { en: `The quote cannot go for approval yet. ${blockers.map((issue) => issue.message).join(' ')}`, it: 'L’offerta non può ancora andare in approvazione: la sua pagina dice che cosa manca.' })
     }
-    if (!priced.approvalNeeded) throw new DomainError('conflict', 'No rule needs an approval: the quote can be sent as it is.', [{ path: 'approval', message: 'No rule is broken.' }])
+    if (!priced.approvalNeeded) throw new DomainError('conflict', 'No rule needs an approval: the quote can be sent as it is.', [{ path: 'approval', ...inWords('No rule is broken.', 'Tutte le regole sono rispettate.') }], { en: 'No rule needs an approval: the quote can be sent as it is.', it: 'Nessuna regola chiede un’approvazione: l’offerta si può inviare così com’è.' })
     const after = await versionNow(tools.tx, version.id)
     // The costs by hand it asks about, and who wrote each: only those lines that somebody else has not looked at, and somebody else may.
     const me = actorIdOf(tools)
@@ -63,7 +63,8 @@ export async function askApproval(caller: CommandCaller, quoteId: string, body: 
     const special = priced.rules.find((rule) => rule.reason === 'SPECIAL_ITEM' && rule.broken)
     if (special && (blankToNull(body.note)?.length ?? 0) < 3) {
       const words = `Say why ${special.lines.length === 1 ? `line ${special.lines[0]} is` : `lines ${special.lines.join(', ')} are`} priced 0 (a free piece or a replacement): the approver reads it.`
-      throw new ValidationError(words, [{ path: 'body/note', message: words }])
+      const it = `Scrivi perché ${special.lines.length === 1 ? `la riga ${special.lines[0]} ha` : `le righe ${special.lines.join(', ')} hanno`} prezzo 0 (un capo omaggio o una sostituzione): lo legge chi approva.`
+      throw new ValidationError(words, [{ path: 'body/note', ...inWords(words, it) }], it)
     }
     await tools.tx.quoteApproval.create({
       data: { id: approvalId, versionId: version.id, partyId: current.partyId, reasons, details, requestNote: blankToNull(body.note), createdById: actorIdOf(tools) },
@@ -89,16 +90,16 @@ export interface Decision {
 async function decidable(tools: CommandTools, quote: QuoteRow, version: VersionRow) {
   const context = tools.context
   if (context.audience !== 'office') throw new ForbiddenError()
-  if (version.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: no approval request is waiting.`)
+  if (version.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: no approval request is waiting.`, 'Nessuna richiesta di approvazione è in attesa per questa offerta.')
   const pending = await tools.tx.quoteApproval.findFirst({ where: { versionId: version.id, status: 'PENDING' }, select: { id: true, reasons: true, details: true, createdById: true } })
-  if (!pending) throw new InvalidStateError('No approval request is waiting.')
+  if (!pending) throw new InvalidStateError('No approval request is waiting.', 'Nessuna richiesta di approvazione è in attesa.')
   assertNotOwnQuoteApproval(pending, context.actorId)
   // A cost by hand is looked at by somebody else than who wrote it, while there is somebody else.
   if ((await costHeldFor(tools.tx, pending, quote, tools.now)).includes(context.actorId)) throw new ForbiddenError(...OWN_COST_WORDS)
-  if (pending.reasons.includes('MARGIN_FLOOR') && !grainsOf(context).has('margin')) throw new ForbiddenError('This request is about the margin floor: deciding it needs a role that sees margins.')
+  if (pending.reasons.includes('MARGIN_FLOOR') && !grainsOf(context).has('margin')) throw new ForbiddenError('This request is about the margin floor: deciding it needs a role that sees margins.', 'Questa richiesta riguarda il margine: può decidere solo chi vede i margini.')
   const asked = (pending.details as { fingerprint?: unknown } | null)?.fingerprint
   if (asked !== fingerprintOf(version, await readLineRecords(tools.tx, version.id))) {
-    throw new DomainError('conflict', 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.')
+    throw new DomainError('conflict', 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', undefined, { en: 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', it: 'L’offerta è cambiata dopo la richiesta, e si decide solo com’era stata chiesta. Riaprila e chiedi di nuovo.' })
   }
   const mine = (askedCostOf(pending.details) ?? []).filter((line) => line.by === context.actorId).map((line) => line.seq)
   return { ...pending, /** For the history: who decides wrote these costs, and nobody who wrote less of it may decide. */ said: mine.length > 0 ? { costByHand: { lines: mine, said: 'Written by hand by who decides: nobody else may approve a margin.' } } : {} }
@@ -143,7 +144,7 @@ export async function reopen(caller: CommandCaller, quoteId: string, body: { ver
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   return onQuote(caller, quote, { name: 'quotes.reopen', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     if (version.status !== 'PENDING_APPROVAL' && version.status !== 'APPROVED') {
-      throw new InvalidStateError(version.status === 'DRAFT' ? 'The quote is a draft already.' : `The quote is ${STATUS_WORDS[version.status]}: it is not reopened here.`)
+      throw new InvalidStateError(version.status === 'DRAFT' ? 'The quote is a draft already.' : `The quote is ${STATUS_WORDS[version.status]}: it is not reopened here.`, version.status === 'DRAFT' ? 'L’offerta è già una bozza.' : 'In questo stato l’offerta non si riapre da qui.')
     }
     const withdrawn = await withdrawPending(tools, version.id)
     await moveTo(tools, current, version, 'DRAFT')

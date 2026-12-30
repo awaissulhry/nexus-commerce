@@ -79,6 +79,7 @@ export function DesignTotals({ order, figures, pieces }: { order: Order; figures
       <div>
         <dt>{t('lines.design.total')}</dt>
         <dd>{cell(sums.total)}</dd>
+        {sums.paid !== null ? <dd className="nds-summary-sub">{t('lines.design.paid', { price: cell(sums.paid) })}</dd> : null}
       </div>
     </dl>
   )

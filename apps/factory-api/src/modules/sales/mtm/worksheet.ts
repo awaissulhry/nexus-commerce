@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Grant } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -57,7 +57,7 @@ const UNIT_WORDS: Record<string, { it: string; en: string }> = {
 
 const VERSION_COLUMNS = { id: true, recordId: true, version: true, companyId: true, fingerprint: true, language: true, number: true, fileId: true, createdAt: true, createdById: true } as const
 
-const refusal = (issues: readonly { path: string; message: string }[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : "The company's letterhead is not complete: the worksheet cannot be printed.", [...issues])
+const refusal = (issues: readonly { path: string; message: string }[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : "The company's letterhead is not complete: the worksheet cannot be printed.", [...issues], issues.length === 1 ? undefined : { en: "The company's letterhead is not complete: the worksheet cannot be printed.", it: 'I dati di intestazione dell’azienda non sono completi: il foglio delle misure non si può stampare.' })
 
 /** The worksheet's facts for a revision (read with the caller's client). */
 async function worksheetInputOf(db: Reader, row: ProfileRow, company: Awaited<ReturnType<typeof companyLegalOf>>, /** Its clock: the paper's. */ zone: string, language: DocumentLanguage, version: number, now: Date): Promise<WorksheetInput> {
@@ -189,9 +189,9 @@ async function keepInCommand(tools: CommandTools, row: ProfileRow, companyId: st
 export async function makeWorksheet(caller: CommandCaller, profileId: string, body: { readonly companyId: string; readonly language?: DocumentLanguage | undefined }, idempotencyKey?: string) {
   const { context, row } = await readable(caller, profileId)
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))
-  if (!company) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', message: 'Not a company of yours.' }])
+  if (!company) throw new ValidationError('Not a company of yours.', [{ path: 'body/companyId', ...inWords('Not a company of yours.', 'Non è una delle tue aziende.') }])
   assertMayProfile(context, row.partyId, SALES_MTM_RECORD)
-  if (!can(actorOf(context), SALES_MTM_RECORD, { partyId: row.partyId, companyId: company.id })) throw new ValidationError('Your roles do not print for this company.', [{ path: 'body/companyId', message: 'Your roles do not print for this company.' }])
+  if (!can(actorOf(context), SALES_MTM_RECORD, { partyId: row.partyId, companyId: company.id })) throw new ValidationError('Your roles do not print for this company.', [{ path: 'body/companyId', ...inWords('Your roles do not print for this company.', 'Il tuo ruolo non stampa per questa azienda.') }])
   // B-W2b-368 (XF1:05): the PDF of a revision is painted once: two keeps at once share one preparation and its command.
   const result = await oncePerRevision(`${context.tenantId}|${row.id}|${company.id}|${body.language ?? ''}`, async () => {
     const prepared = await prepare(processFiles(), caller, row, company.id, body.language)

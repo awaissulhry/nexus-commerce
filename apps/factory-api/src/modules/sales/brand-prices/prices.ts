@@ -347,7 +347,7 @@ async function saveInCommand(tools: CommandTools, context: OfficeContext, order:
     const named = byKey.get(keyOf(row.lineId))?.sourceFileId !== row.sourceFileId
     if (!file || file.recordType !== 'SalesOrder' || file.recordId !== order.id || file.status === 'DELETED' || (named && file.status === 'REMOVED') || (file.partyId !== null && file.partyId !== order.partyId)) place.push({ path: `body/rows/${index}/sourceFileId`, message: BRAND_PRICE_WORDS.notAFile })
   }
-  if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'The customer\'s prices cannot be saved like this.', place)
+  if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'The customer\'s prices cannot be saved like this.', place, place.length === 1 ? undefined : 'I prezzi del cliente non si possono salvare così.')
   if (stale.length > 0) throw new StaleBrandPricesError(stale)
 
   const priced: PricedOrder = { id: order.id, companyId: order.companyId, partyId: order.partyId }
@@ -392,7 +392,7 @@ async function saveInCommand(tools: CommandTools, context: OfficeContext, order:
 export async function saveBrandPrices(caller: CommandCaller, orderId: string, body: SaveBrandPricesBody, idempotencyKey?: string) {
   const { context, order } = await pricedOrder(caller, orderId, ORDERS_MANAGE)
   const problems = bodyProblems(order, body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The customer\'s prices cannot be saved like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The customer\'s prices cannot be saved like this.', problems, problems.length === 1 ? undefined : 'I prezzi del cliente non si possono salvare così.')
   try {
     await command(caller, { name: 'brandPrices.save', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       await saveInCommand(tools, context, order, body)

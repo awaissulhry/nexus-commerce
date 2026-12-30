@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { OWN_UNDO_MINUTES, undoSecondsLeft } from '@nexus/factory-domain/inventory/stock-now/acts'
@@ -32,7 +32,7 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 export const RETURNS_MOST = 30
 const SAID = 'returns.saidHere'
 
-const refused = (code: 'CHANGED' | 'NOT_YOURS' | 'TOO_LATE', words: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
+const refused = (code: 'CHANGED' | 'NOT_YOURS' | 'TOO_LATE', words: string, it: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, ...inWords(words, it) }], { en: words, it })
 const LINE = { id: true, description: true, size: true, quantity: true, receivedQuantity: true, grade: true, creditWithoutReturn: true, outcomeWanted: true } as const
 
 /** The returns whose goods are waited for here, until everything that came is decided; `code`: those it names (also one that is all here already: the page says so). */
@@ -144,15 +144,15 @@ export async function goodsAreNotHere(caller: CommandCaller, returnId: string, b
     const row = receipt ? await tx.auditLog.findFirst({ where: { recordType: 'ReturnReceipt', recordId: receipt.id, action: SAID }, select: { after: true } }) : null
     if (!receipt || !row) throw new NotFoundError('Arrival not found.')
     const said = row.after as unknown as Said & { readonly pieces: number }
-    if (said.workerId !== context.actorId) throw refused('NOT_YOURS', 'Only who said it takes it back.')
-    if (receipt.back) throw refused('CHANGED', 'It was taken back already.')
-    if (now.getTime() - receipt.receivedAt.getTime() > OWN_UNDO_MINUTES * 60_000) throw refused('TOO_LATE', 'Too late to take it back.')
+    if (said.workerId !== context.actorId) throw refused('NOT_YOURS', 'Only who said it takes it back.', 'Lo ritira solo chi l’ha detto.')
+    if (receipt.back) throw refused('CHANGED', 'It was taken back already.', 'È già stato ritirato.')
+    if (now.getTime() - receipt.receivedAt.getTime() > OWN_UNDO_MINUTES * 60_000) throw refused('TOO_LATE', 'Too late to take it back.', 'È troppo tardi per ritirarlo.')
     const lines = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, quantity: true, receiptId: true, grade: true, disposition: true, parentLineId: true } })
     const mine = lines.filter((line) => line.receiptId === receipt.id)
     const was = new Map(said.was.lines.map((line) => [line.id, line]))
     // Looked at, split, or more of it came: the office has gone on with it.
     if (mine.length !== was.size || mine.some((line) => line.grade !== null || line.disposition !== null || was.get(line.id)?.quantity !== line.quantity || lines.some((other) => other.parentLineId === line.id))) {
-      throw refused('CHANGED', 'Somebody looked at the goods already, or more of them came.')
+      throw refused('CHANGED', 'Somebody looked at the goods already, or more of them came.', 'Qualcuno ha già guardato la merce, o ne è arrivata altra.')
     }
     for (const line of said.was.lines) {
       await tx.returnLine.update({ where: { id: line.id }, data: { receivedQuantity: line.received, receivedAt: line.receivedAt ? new Date(line.receivedAt) : null, receiptId: line.receiptId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })

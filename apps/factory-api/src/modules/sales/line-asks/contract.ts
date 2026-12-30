@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output, overrideField, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { EXTRA_OUTCOMES } from '@nexus/factory-domain/order-apply/rules'
 import { picksBody } from '@nexus/factory-domain/sales/configurator/contracts'
@@ -22,7 +22,7 @@ import { lineShipToView } from '../portal-ordering/grid-schemas'
 const words = output({ it: z.string(), en: z.string() })
 const named = output({ id: id(), code: z.string(), name: z.string() })
 const version = z.number().int().min(1)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 const fileSide = output({ side: z.enum(['CUSTOMER', 'FACTORY']), name: z.string() })
 const askFileFields = {

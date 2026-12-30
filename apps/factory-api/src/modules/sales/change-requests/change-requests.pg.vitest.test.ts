@@ -39,6 +39,8 @@ import { declineChange } from '../../production/work-order-changes/apply'
 import { useServerClock } from '../../../core/time'
 // B-OP-015: the office's own amendment moves the delivery address by the same rule as an accepted request's.
 import { applyAmendment, previewAmendment } from '../orders/amend'
+import { REACCEPTANCE_ADAPTER } from '../orders/reacceptance'
+import { formatMoney } from '@nexus/factory-domain/documents/format'
 
 /**
  * Change and cancel requests from the portal on the local stack (B-W2b-183; SAL-077, SAL-078), the customer through the real
@@ -803,6 +805,17 @@ describe('B-SA-042: Accept runs the change at once; the gap goes to the work ord
     expect(row).toEqual({ feeAmount: Math.round(Number(world.unitPrice) * 100), reacceptanceNeeded: true })
     expect((await outbox('sales_order.change_priced')).some((event) => event.payload.orderId === world.order)).toBe(true)
     expect((await changesOf(world.order))[0]).toMatchObject({ extraOutcome: 'CHARGE' })
+  })
+
+  it('CHARGE on a private customer\'s order: the fee is kept without VAT, for its invoice puts it on; the customer reads what they pay', async () => {
+    const world = await inWork(3, 2)
+    await one(`UPDATE "SalesOrder" SET "taxMode" = 'IT_B2C' WHERE id = $1 RETURNING id`, [world.order])
+    await acceptRequest(office(), world.request, { version: 1, extraOutcome: 'CHARGE' }, undefined, h.clock)
+    const row = await one<{ id: string; feeAmount: number }>('SELECT a.id, a."feeAmount" FROM "SalesOrderAmendment" a JOIN "OrderChangeRequest" r ON r."amendmentId" = a.id WHERE r.id = $1', [world.request])
+    const price = Number(world.unitPrice)
+    expect(row.feeAmount).toBe(Math.round((price / 1.22) * 100))
+    const read = await office().withClient((client) => REACCEPTANCE_ADAPTER.content(client, { id: newId(), recordId: row.id } as never, 'it'))
+    expect(read.priceFacts).toContainEqual({ label: 'Costo della modifica', value: formatMoney(Math.round(price * 100), 'EUR', 'it') })
   })
 
   it('lowers what is not cut without asking an outcome, and keeps the wall: another customer\'s person does not reach the request', async () => {

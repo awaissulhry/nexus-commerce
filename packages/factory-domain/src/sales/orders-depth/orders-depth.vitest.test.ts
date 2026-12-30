@@ -12,10 +12,10 @@ import { discountPctOf, planSplit, priorityOf, salesOrderFacts, SALES_ORDER_FIEL
 describe('priority and the urgent flag (SAL-207)', () => {
   it('URGENT carries its reason, one line; no other level takes one', () => {
     expect(priorityOf({ priorityLevel: 'URGENT', urgentReason: '  Race on Sunday (made-up) ' })).toEqual({ priorityLevel: 'URGENT', urgentReason: 'Race on Sunday (made-up)' })
-    expect(priorityOf({ priorityLevel: 'URGENT' })).toEqual([{ path: 'body/urgentReason', message: 'Say why the order is urgent.' }])
+    expect(priorityOf({ priorityLevel: 'URGENT' })).toMatchObject([{ path: 'body/urgentReason', message: 'Say why the order is urgent.' }])
     expect(priorityOf({ priorityLevel: 'URGENT', urgentReason: 'two\nlines' })).toEqual([expect.objectContaining({ path: 'body/urgentReason' })])
     expect(priorityOf({ priorityLevel: 'URGENT', urgentReason: 'x'.repeat(501) })).toEqual([expect.objectContaining({ path: 'body/urgentReason' })])
-    expect(priorityOf({ priorityLevel: 'HIGH', urgentReason: 'Not with HIGH' })).toEqual([{ path: 'body/urgentReason', message: 'A reason goes with Urgent only: leave it out for this level.' }])
+    expect(priorityOf({ priorityLevel: 'HIGH', urgentReason: 'Not with HIGH' })).toMatchObject([{ path: 'body/urgentReason', message: 'A reason goes with Urgent only: leave it out for this level.' }])
     expect(priorityOf({ priorityLevel: 'LOW', urgentReason: '  ' })).toEqual({ priorityLevel: 'LOW', urgentReason: null })
   })
 })
@@ -38,7 +38,7 @@ describe('several orders from one (SAL-201)', () => {
 
   it('s2-lines-tabs (R6): a line a change took out is no line the order keeps: moving every other one is refused as before', () => {
     const out = line('x', 5, [['50', 3]], { closedShort: true, takenOut: true })
-    expect(planSplit([out, line('a', 10, [['50', 1]])], [{ lines: [{ lineId: 'a' }] }])).toEqual([{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }])
+    expect(planSplit([out, line('a', 10, [['50', 1]])], [{ lines: [{ lineId: 'a' }] }])).toMatchObject([{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }])
     const plan = planSplit([out, ...source], [{ lines: [{ lineId: 'b' }] }])
     if (Array.isArray(plan)) throw new Error(JSON.stringify(plan))
     expect([...plan.remaining.keys()]).toEqual(['x', 'a', 'f'])
@@ -46,13 +46,13 @@ describe('several orders from one (SAL-201)', () => {
 
   it('refuses in words: a line twice, more than the order has, a size it lacks, part of a scheduled line, a fee, everything', () => {
     expect(planSplit(source, [])).toEqual([expect.objectContaining({ path: 'body/parts' })])
-    expect(planSplit(source, [{ lines: [{ lineId: 'a' }, { lineId: 'a' }] }])).toEqual([{ path: 'body/parts/0/lines/1/lineId', message: 'Line 10 is named twice in this part.' }])
-    expect(planSplit(source, [{ lines: [{ lineId: 'a', sizes: [{ size: '52', quantity: 4 }] }] }, { lines: [{ lineId: 'a', sizes: [{ size: '52', quantity: 3 }] }] }])).toEqual([{ path: 'body/parts/1/lines/0/sizes/0/quantity', message: 'Line 10 has 2 of size 52 left to move, not 3.' }])
-    expect(planSplit(source, [{ lines: [{ lineId: 'a', sizes: [{ size: '56', quantity: 1 }] }] }])).toEqual([{ path: 'body/parts/0/lines/0/sizes/0/size', message: 'Line 10 has no size 56.' }])
-    expect(planSplit(source, [{ lines: [{ lineId: 'b', sizes: [{ size: '48', quantity: 1 }] }] }])).toEqual([{ path: 'body/parts/0/lines/0/sizes', message: 'Line 20 has a delivery schedule: it moves whole or stays.' }])
-    expect(planSplit(source, [{ lines: [{ lineId: 'f' }] }])).toEqual([{ path: 'body/parts/0/lines/0/lineId', message: 'Line 30 is a fee: it stays on this order.' }])
-    expect(planSplit([line('a', 10, [['50', 1]])], [{ lines: [{ lineId: 'a' }] }])).toEqual([{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }])
-    expect(planSplit(source, [{ lines: [{ lineId: 'zz' }] }])).toEqual([{ path: 'body/parts/0/lines/0/lineId', message: 'Not a line of this order.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'a' }, { lineId: 'a' }] }])).toMatchObject([{ path: 'body/parts/0/lines/1/lineId', message: 'Line 10 is named twice in this part.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'a', sizes: [{ size: '52', quantity: 4 }] }] }, { lines: [{ lineId: 'a', sizes: [{ size: '52', quantity: 3 }] }] }])).toMatchObject([{ path: 'body/parts/1/lines/0/sizes/0/quantity', message: 'Line 10 has 2 of size 52 left to move, not 3.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'a', sizes: [{ size: '56', quantity: 1 }] }] }])).toMatchObject([{ path: 'body/parts/0/lines/0/sizes/0/size', message: 'Line 10 has no size 56.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'b', sizes: [{ size: '48', quantity: 1 }] }] }])).toMatchObject([{ path: 'body/parts/0/lines/0/sizes', message: 'Line 20 has a delivery schedule: it moves whole or stays.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'f' }] }])).toMatchObject([{ path: 'body/parts/0/lines/0/lineId', message: 'Line 30 is a fee: it stays on this order.' }])
+    expect(planSplit([line('a', 10, [['50', 1]])], [{ lines: [{ lineId: 'a' }] }])).toMatchObject([{ path: 'body/parts', message: 'The order keeps at least one line: move less, or change the order itself.' }])
+    expect(planSplit(source, [{ lines: [{ lineId: 'zz' }] }])).toMatchObject([{ path: 'body/parts/0/lines/0/lineId', message: 'Not a line of this order.' }])
   })
 })
 

@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -65,7 +65,7 @@ export async function saveBankDetails(caller: CommandCaller, companyId: string, 
     const after = plain(checked.value, numbered)
     const before: typeof after = { accountHolder: current.bankAccountHolder, iban: current.iban, ...(numbered ? { accountNumber: current.bankAccountNumber } : {}), bic: current.bic, bankName: current.bankName }
     const fields = (Object.keys(after) as (keyof typeof after)[]).filter((key) => after[key] !== before[key])
-    if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'The bank account is already this.' }])
+    if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('The bank account is already this.', 'Il conto bancario è già questo.') }], 'Non c’è niente da cambiare.')
     const row = await tools.tx.company.update({ where: { id: companyId }, data: { bankAccountHolder: after.accountHolder, iban: after.iban, bankAccountNumber: after.accountNumber ?? null, bic: after.bic, bankName: after.bankName }, select: COLUMNS })
     tools.audit({ action: 'companies.bank.save', recordType: 'Company', recordId: companyId, companyId, before, after: { ...after } })
     tools.emit({ type: 'company.bank_details_changed', subject: companyId, companyId, payload: { companyId, fields, ibanBefore: maskIban(before.iban), ibanAfter: maskIban(after.iban), endsBefore: accountEnds(before), endsAfter: accountEnds(after), byId: context.actorId } })

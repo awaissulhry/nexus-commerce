@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { inScope, sizeWords, type ReleaseScope } from '../../product/release/scope'
 import { partyMaySee } from '../../product/style-texts/private-label'
@@ -69,7 +70,7 @@ export function privateLabelFinding(line: LineLabel, style: PrivateLabelStyle, p
   return {
     code: 'PRIVATE_LABEL',
     severity: 'BLOCKS',
-    message: `${lineWords(line)}: ${style.code} is ${brandName ? `${brandName}'s` : "another customer's"} private-label style; it is made and sold for that brand only.`,
+    ...inWords(`${lineWords(line)}: ${style.code} is ${brandName ? `${brandName}'s` : "another customer's"} private-label style; it is made and sold for that brand only.`, `Riga ${line.seq}: ${style.code} è fatto solo per ${brandName ? brandName : 'un altro cliente'}, e si fa e si vende solo a lui.`),
     open: { recordType: 'Style', recordId: style.id, tab: 'private-label' },
   }
 }
@@ -84,7 +85,7 @@ export function privateColourFinding(line: { readonly seq: number }, style: { re
   return {
     code: 'PRIVATE_LABEL',
     severity: 'BLOCKS',
-    message: `Line ${line.seq} (${style.code}): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.`,
+    ...inWords(`Line ${line.seq} (${style.code}): this colour was made for another customer; it is made and sold for that customer only. Pick another colour.`, `Riga ${line.seq} (${style.code}): questo colore è di un altro cliente, e si fa e si vende solo a lui. Scegli un altro colore.`),
     open: { recordType: 'Style', recordId: style.id, tab: null },
   }
 }
@@ -107,7 +108,7 @@ export function scopeFinding(line: LineLabel & { readonly colourwayId: string; r
   return {
     code: 'OUTSIDE_RELEASED_SCOPE',
     severity: 'WARNING',
-    message: `${lineWords(line)}: ${style.code} version ${revision.revision} is not released for ${what} yet. Its work order waits until the style is released for them (the style's release).`,
+    ...inWords(`${lineWords(line)}: ${style.code} version ${revision.revision} is not released for ${what} yet. Its work order waits until the style is released for them (the style's release).`, `Riga ${line.seq}: la versione ${revision.revision} di ${style.code} non è ancora in uso per questi colori o taglie. Il lavoro aspetta finché lo è.`),
     open: { recordType: 'Style', recordId: style.id, tab: 'release' },
   }
 }
@@ -119,7 +120,7 @@ export function lifecycleFinding(line: LineLabel, style: { readonly id: string; 
     return {
       code: 'STYLE_PHASE_OUT',
       severity: 'WARNING',
-      message: `${lineWords(line)}: ${style.code} is being phased out: made and sold while stock and orders last${replacedByCode ? `; ${replacedByCode} replaces it` : ''}.`,
+      ...inWords(`${lineWords(line)}: ${style.code} is being phased out: made and sold while stock and orders last${replacedByCode ? `; ${replacedByCode} replaces it` : ''}.`, `Riga ${line.seq}: ${style.code} sta uscendo di produzione: si fa e si vende finché ci sono scorte e ordini${replacedByCode ? `; lo sostituisce ${replacedByCode}` : ''}.`),
       open: { recordType: 'Style', recordId: style.id, tab: null },
     }
   }
@@ -127,7 +128,7 @@ export function lifecycleFinding(line: LineLabel, style: { readonly id: string; 
     return {
       code: 'STYLE_PHASE_OUT',
       severity: 'WARNING',
-      message: `${lineWords(line)}: ${style.code} is discontinued${replacedByCode ? `; ${replacedByCode} replaces it` : ''}: check it can still be made before it is promised.`,
+      ...inWords(`${lineWords(line)}: ${style.code} is discontinued${replacedByCode ? `; ${replacedByCode} replaces it` : ''}: check it can still be made before it is promised.`, `Riga ${line.seq}: ${style.code} è fuori produzione${replacedByCode ? `; lo sostituisce ${replacedByCode}` : ''}: prima di prometterlo controlla che si possa ancora fare.`),
       open: { recordType: 'Style', recordId: style.id, tab: null },
     }
   }
@@ -147,7 +148,7 @@ export function marketFinding(line: LineLabel, style: { readonly id: string; rea
   return {
     code: 'NOT_SOLD_IN_MARKET',
     severity: 'WARNING',
-    message: `${lineWords(line)}: ${style.code} is not sold in ${where}, where the goods go (it is sold in ${style.marketCodes.join(', ')}): its labels, declaration and certificates may not cover that market.`,
+    ...inWords(`${lineWords(line)}: ${style.code} is not sold in ${where}, where the goods go (it is sold in ${style.marketCodes.join(', ')}): its labels, declaration and certificates may not cover that market.`, `Riga ${line.seq}: ${style.code} non si vende in ${where}, dove va la merce (si vende in ${style.marketCodes.join(', ')}): etichette, dichiarazione e certificati forse non valgono lì.`),
     open: { recordType: 'Style', recordId: style.id, tab: 'markets' },
   }
 }
@@ -169,7 +170,7 @@ export function materialFindings(line: LineLabel, materials: readonly MaterialFa
   return materials.flatMap((material): RuleFinding[] => {
     const why = material.approval === 'BLOCKED' ? (material.approvalNote ?? 'refused for use') : material.complianceState === 'BLOCKED' ? (material.complianceReason ?? 'its compliance is blocked') : null
     if (why === null) return []
-    return [{ code: 'BLOCKED_MATERIAL', severity: 'WARNING', message: `${lineWords(line)}: material ${material.code} is blocked (${why}): it may not be used until it is approved again or replaced.`, open: { recordType: 'Item', recordId: material.id, tab: null } }]
+    return [{ code: 'BLOCKED_MATERIAL', severity: 'WARNING', ...inWords(`${lineWords(line)}: material ${material.code} is blocked (${why}): it may not be used until it is approved again or replaced.`, `Riga ${line.seq}: il materiale ${material.code} è bloccato: non si usa finché non è approvato di nuovo o sostituito.`), open: { recordType: 'Item', recordId: material.id, tab: null } }]
   })
 }
 
@@ -211,7 +212,7 @@ export function overdueFinding(party: { readonly id: string; readonly legalName:
   return {
     code: 'ACCOUNT_OVERDUE',
     severity: 'WARNING',
-    message: `${party.legalName} has ${summary.invoices === 1 ? 'an invoice' : `${summary.invoices} invoices`} past due with this company, the oldest by ${summary.daysLate} day${summary.daysLate === 1 ? '' : 's'}: ask about the payment before the deal grows.`,
+    ...inWords(`${party.legalName} has ${summary.invoices === 1 ? 'an invoice' : `${summary.invoices} invoices`} past due with this company, the oldest by ${summary.daysLate} day${summary.daysLate === 1 ? '' : 's'}: ask about the payment before the deal grows.`, `${party.legalName} ha ${summary.invoices === 1 ? 'una fattura scaduta' : `${summary.invoices} fatture scadute`} con questa azienda, la più vecchia da ${summary.daysLate} ${summary.daysLate === 1 ? 'giorno' : 'giorni'}: chiedi del pagamento prima di andare avanti.`),
     open: { recordType: 'Party', recordId: party.id, tab: 'receivables' },
   }
 }

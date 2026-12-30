@@ -33,13 +33,13 @@ describe('close remaining lines (SAL-210)', () => {
       ['body/lineIds/2', 'Not a line of this order.'],
       ['body/lineIds/4', 'This line is named twice.'],
     ])
-    expect(closeShortPlan('SHIPPED', lines, [])).toEqual([{ path: 'body', message: 'The order is SHIPPED: its lines are no longer closed short.' }])
+    expect(closeShortPlan('SHIPPED', lines, [])).toMatchObject([{ path: 'body', message: 'The order is SHIPPED: its lines are no longer closed short.' }])
   })
 
   it('an order that shipped nothing is cancelled, not closed line by line to nothing', () => {
     const none = [line('A', 10, 5, 0), line('B', 20, 3, 0)]
     expect(closeShortPlan('IN_PRODUCTION', none, ['A'])).toEqual({ close: [{ id: 'A', seq: 10, closedShortQuantity: 5 }], done: false })
-    expect(closeShortPlan('IN_PRODUCTION', none, [])).toEqual([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
+    expect(closeShortPlan('IN_PRODUCTION', none, [])).toMatchObject([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
   })
 
   // gh-s1-cancel-money (glitch hunt P0): a charge ships nothing, so it was "left" and closed with the rest — and never invoiced.
@@ -52,15 +52,15 @@ describe('close remaining lines (SAL-210)', () => {
       ],
       done: true,
     })
-    expect(closeShortPlan('PARTLY_SHIPPED', [...lines, charge], ['F'])).toEqual([{ path: 'body/lineIds/0', message: 'Line 90 is a charge: it ships nothing and is never closed short (it is invoiced with the goods).' }])
-    expect(closeShortPlan('IN_PRODUCTION', [line('A', 10, 5, 0), charge], ['A'])).toEqual([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
+    expect(closeShortPlan('PARTLY_SHIPPED', [...lines, charge], ['F'])).toMatchObject([{ path: 'body/lineIds/0', message: 'Line 90 is a charge: it ships nothing and is never closed short (it is invoiced with the goods).' }])
+    expect(closeShortPlan('IN_PRODUCTION', [line('A', 10, 5, 0), charge], ['A'])).toMatchObject([{ path: 'body/lineIds', message: 'Nothing has shipped: closing every line would leave an empty order. Cancel the order instead.' }])
   })
 
   it('reopens closed lines while the order is not closed', () => {
     const closed = [line('L1', 10, 50, 48, true), line('L2', 20, 6, 6)]
     expect(reopenPlan('SHIPPED', closed, [])).toEqual({ reopen: ['L1'] })
-    expect(reopenPlan('PARTLY_SHIPPED', closed, ['L2'])).toEqual([{ path: 'body/lineIds/0', message: 'Line 20 is not closed short.' }])
-    expect(reopenPlan('CLOSED', closed, [])).toEqual([{ path: 'body', message: 'The order is CLOSED: its closed lines stay closed.' }])
+    expect(reopenPlan('PARTLY_SHIPPED', closed, ['L2'])).toMatchObject([{ path: 'body/lineIds/0', message: 'Line 20 is not closed short.' }])
+    expect(reopenPlan('CLOSED', closed, [])).toMatchObject([{ path: 'body', message: 'The order is CLOSED: its closed lines stay closed.' }])
   })
 
   it('the daily actions say why they are held', () => {

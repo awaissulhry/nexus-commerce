@@ -65,7 +65,7 @@
     "manual": "Manual change",
     "typedStart": "Typed price",
     "net": "Net unit",
-    "netGross": "Unit price incl. VAT",
+    "netGross": "Unit price without VAT",
     "netOf": "Net unit of line {line}",
     "cost": "Unit cost",
     "source": "Cost source",

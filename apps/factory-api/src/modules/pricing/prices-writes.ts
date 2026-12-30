@@ -10,7 +10,7 @@ import type { BackBody, OfficeLinePriceBody, OwnPriceBody, PriceLineView, TakeFa
 import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requests/permissions'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../core/command'
 import { NothingChanged } from '../../core/nothing-changed'
@@ -21,6 +21,8 @@ import { NOT_A_PRICE_HOLDER } from '../sales/brand-prices/store'
 import { savePortalBrandPrices } from '../sales/brand-prices/portal'
 import { assertSees, officeContextOf } from '../sales/orders/access'
 import { setsPrices } from '../sales/order-price/read'
+import type { TypedPrices } from '@nexus/factory-domain/sales/order-price/typed'
+import { typedPricesOf } from '../sales/order-price/with-vat'
 import { giveLinePrice, priceIsAsked } from '../sales/order-price/write'
 import { applyAmendment } from '../sales/orders/amend'
 import { askAgainStep } from '../sales/orders/ask-again' // s2-lines-tabs
@@ -357,6 +359,13 @@ async function stoodBefore(caller: CommandCaller, orderId: string, lineId: strin
   })
 }
 
+/** An Undo names the price as the page showed it, without VAT: the one that stood on the line before, to the last digit; null: none of them reads like it. */
+async function tookBack(caller: CommandCaller, orderId: string, lineId: string, typed: TypedPrices, shown: string): Promise<string | null> {
+  if (typed.vatOnTop === null) return null
+  const changes = await caller.withClient((client) => client.salesOrderAmendment.findMany({ where: { orderId, createdAt: { gte: new Date(serverClock.now().getTime() - UNDO_MS) } }, orderBy: { revision: 'desc' }, take: 100, select: { before: true } }))
+  return changes.flatMap((change) => (change.before as unknown as OrderSnapshot).lines.filter((line) => line.id === lineId).map((line) => line.unitPrice)).find((price) => samePrice(typed.shown(price), shown)) ?? null
+}
+
 /** The history row of a line that is free from now on, with its words. */
 const FREE_LINE_ACTION = 'pricing.freeLine'
 
@@ -365,10 +374,10 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
   officePriceHolder(caller)
   const typed = body.price === undefined ? '' : body.price.trim()
   if (!/^\d+(\.\d{1,6})?$/.test(typed) || new Dec(typed).greaterThan('999999')) throw new ValidationError(AGREED_WORDS.price.en, [{ path: 'body/price', ...inWords(AGREED_WORDS.price.en, AGREED_WORDS.price.it) }], AGREED_WORDS.price.it)
-  const price = priceText(typed)
+  const typedPrice = priceText(typed)
   /** Free of charge wants its words, unless the line is free already. */
   const wantsWords = (before: string | null): void => {
-    if (samePrice(price, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', ...inWords(PRICES_WRITE_WORDS.free.en, PRICES_WRITE_WORDS.free.it) }], PRICES_WRITE_WORDS.free.it)
+    if (samePrice(typedPrice, '0') && !samePrice(before, '0') && !body.freeReason) throw new ValidationError(PRICES_WRITE_WORDS.free.en, [{ path: 'body/freeReason', ...inWords(PRICES_WRITE_WORDS.free.en, PRICES_WRITE_WORDS.free.it) }], PRICES_WRITE_WORDS.free.it)
   }
   // owb-of-wf4: a DRAFT or SENT request line takes our price as its own column (typed again the same: nothing changes).
   const onRequest = await requestLineFor(caller, body.orderId, lineId)
@@ -376,11 +385,14 @@ export async function setOfficeLinePrice(caller: CommandCaller, lineId: string, 
     if (onRequest.line.version !== body.version) throw new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
     const before = onRequest.line.handUnitPrice?.toString() ?? null
     wantsWords(before)
-    if (!samePrice(before, price)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
+    if (!samePrice(before, typedPrice)) await writeRequestLinePrice(caller, onRequest, { version: body.version, price: typedPrice, ...(body.freeReason ? { freeReason: body.freeReason } : {}) }, idempotencyKey)
     return { line: await officeLineView(caller, body.orderId, lineId) }
   }
   const found = await orderLineFor(caller, body.orderId, lineId)
   assertLineVersion(found, body.version)
+  // Typed without VAT, as the sheet shows it; a private customer's order writes it with theirs.
+  const typedAs = await caller.withClient((client) => typedPricesOf(client, { id: found.order.id, withVat: priceBasisOf(found.order.taxMode) === 'GROSS' }))
+  const price = (body.undo ? await tookBack(caller, found.order.id, lineId, typedAs, typedPrice) : null) ?? typedAs.onOrder(typedPrice, found.line.priceToFollow ? null : found.line.unitPrice.toString())
   // owr-s4-ov4c (A19): a line with its price to follow takes the typed price through the amendment, even 0 (the mark goes).
   const same = !found.line.priceToFollow && samePrice(found.line.unitPrice.toString(), price)
   wantsWords(found.line.priceToFollow ? null : found.line.unitPrice.toString())

@@ -95,9 +95,9 @@ export async function createFromMail(caller: CommandCaller, inboundEmailId: stri
   const context = officeOf(caller)
   const mail = await readMail(caller, context, inboundEmailId)
   refuse(mailRefusal(mail.status))
-  if (mail.companyId !== null && body.companyId !== undefined && body.companyId !== mail.companyId) badBody('companyId', "The inquiry is for the company the mail came to.")
+  if (mail.companyId !== null && body.companyId !== undefined && body.companyId !== mail.companyId) badBody('companyId', "The inquiry is for the company the mail came to.", 'La richiesta è dell’azienda a cui è arrivata la mail.')
   const companyId = mail.companyId ?? body.companyId ?? null
-  if (companyId === null) badBody('companyId', 'This mail came to an address of every company: say which company the inquiry is for.')
+  if (companyId === null) badBody('companyId', 'This mail came to an address of every company: say which company the inquiry is for.', 'Questa mail è arrivata a un indirizzo di tutte le aziende: di’ per quale azienda è la richiesta.')
   const { party, contactId, attachments } = await caller.withClient(async (db) => {
     const made = await db.inquiry.findFirst({ where: { sourceEmailId: mail.id }, select: { number: true } })
     if (made) refuse(mailTakenRefusal(made.number))
@@ -106,7 +106,7 @@ export async function createFromMail(caller: CommandCaller, inboundEmailId: stri
   })
   const techPackFileIds = body.techPackFileIds ?? []
   assertNoProblems(techPackProblems(techPackFileIds, 'body/techPackFileIds'))
-  if (techPackFileIds.some((fileId) => !attachments.some((file) => file.id === fileId))) badBody('techPackFileIds', "The tech pack is files the mail brought (its kept attachments).")
+  if (techPackFileIds.some((fileId) => !attachments.some((file) => file.id === fileId))) badBody('techPackFileIds', "The tech pack is files the mail brought (its kept attachments).", 'La scheda tecnica è fatta dei file arrivati con la mail.')
   const made: NewInquiry = {
     companyId,
     source: 'MAIL',

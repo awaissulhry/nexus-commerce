@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions' // F-CM-S6: + holds
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -47,12 +47,12 @@ export async function readGlance(caller: CommandCaller, partyId: string, query: 
   const context = officeOf(caller)
   const party = await readParty(caller, partyId)
   const companyId = query.companyId ?? context.companyId
-  if (!companyId) throw new ValidationError('Name the company the customer is seen in.', [{ path: 'query/companyId', message: 'Expected one of our companies.' }])
+  if (!companyId) throw new ValidationError('Name the company the customer is seen in.', [{ path: 'query/companyId', ...inWords('Expected one of our companies.', 'Una delle nostre aziende.') }], 'Indica con quale azienda guardi il cliente.')
   const actor = actorOf(context)
   const at = { companyId, partyId: party.id }
-  if (!can(actor, PARTIES_VIEW, at)) throw new ValidationError('Not a company you may see this customer in.', [{ path: 'query/companyId', message: 'Expected a company you see the customer in.' }])
+  if (!can(actor, PARTIES_VIEW, at)) throw new ValidationError('Not a company you may see this customer in.', [{ path: 'query/companyId', ...inWords('Expected a company you see the customer in.', 'Un’azienda con cui vedi il cliente.') }], 'Con questa azienda non puoi vedere questo cliente.')
   if (party.companyId !== null && party.companyId !== companyId) {
-    throw new ValidationError(`${party.code} is a customer of another company.`, [{ path: 'query/companyId', message: "Expected the customer's own company." }])
+    throw new ValidationError(`${party.code} is a customer of another company.`, [{ path: 'query/companyId', ...inWords("Expected the customer's own company.", 'L’azienda di questo cliente.') }], `${party.code} è cliente di un’altra azienda.`)
   }
   const may = (permission: Permission) => can(actor, permission, at)
   const allowed = (part: GlancePart) => PART_PERMISSIONS[part].every(may)

@@ -2,7 +2,7 @@ import { PRICE_YES_OVER_ACTION, SPLIT_OFF_ACTION } from '@nexus/factory-domain/s
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { chooseRules, parseCondition } from '@nexus/factory-domain/approvals/rules'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -245,7 +245,7 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
   const { tx } = tools
   await lockRow(tx, task.recordId)
   const order = await tx.salesOrder.findUnique({ where: { id: task.recordId }, select: { id: true, number: true, status: true, companyId: true, /* B-SA-001 */ partyId: true } })
-  if (!order) throw new InvalidStateError('The order this yes is about does not wait any more: nothing to let go on.')
+  if (!order) throw new InvalidStateError('The order this yes is about does not wait any more: nothing to let go on.', 'L’ordine di questa richiesta non aspetta più: non c’è niente da far andare avanti.')
   // Asked once its price was there: the order went on meanwhile, the yes stands in its history.
   if (order.status !== 'PENDING_APPROVAL') {
     tools.audit({ action: 'orders.priceApprovalYes', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { taskId: task.id, decidedById: task.decidedById } })
@@ -407,16 +407,16 @@ export async function approvalState(caller: CommandCaller, orderId: string) {
 
 const noteOf = (note: string | null | undefined): string | null => {
   const words = note?.trim() ? note.trim() : null
-  if (words && words.length > 4000) throw new ValidationError('At most 4000 characters.', [{ path: 'body/note', message: 'At most 4000 characters.' }])
+  if (words && words.length > 4000) throw new ValidationError('At most 4000 characters.', [{ path: 'body/note', ...inWords('At most 4000 characters.', 'Al massimo 4000 caratteri.') }])
   return words
 }
 
 /** The question about the price of an order that went on, asked again after it was taken back; one that is open still is not asked twice. */
 async function askWhileItGoesOn(tools: CommandTools, input: { readonly id: string; readonly companyId: string; readonly requesterId: string; readonly note: string | null }) {
   const root = (await priceTaskOf(tools.tx, input.id))!.recordId
-  if ((await tools.tx.approvalTask.count({ where: { ...ON_ORDER, recordId: root, status: 'PENDING' } })) > 0) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
+  if ((await tools.tx.approvalTask.count({ where: { ...ON_ORDER, recordId: root, status: 'PENDING' } })) > 0) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', ...inWords('Asked already.', 'Già chiesto.') }], { en: 'A yes is asked on this order already.', it: 'Per questo ordine un sì è già stato chiesto.' })
   const plan = await planOrderApproval(tools, { companyId: input.companyId, shape: await wholeShapeOf(tools.tx, root), requesterId: input.requesterId })
-  if (plan.waits && !plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', message: 'Nobody else to decide.' }])
+  if (plan.waits && !plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', ...inWords('Nobody else to decide.', 'Non c’è nessun altro che decide.') }], { en: 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', it: 'La regola indica te per approvare questo ordine, e nessuno approva la propria richiesta: il sì lo chiede un’altra persona dell’ufficio.' })
   const taskId = await askOrderApproval(tools, root, plan, { goesOn: true, note: input.note })
   tools.audit({ action: 'orders.askApproval', recordType: 'SalesOrder', recordId: input.id, companyId: input.companyId, after: { taskId } })
   return { taskId, confirmed: false, waitsFor: null }
@@ -432,15 +432,15 @@ export async function askAgain(caller: CommandCaller, orderId: string, body: { r
     const fresh = await tools.tx.salesOrder.findUnique({ where: { id: order.id }, select: { status: true, companyId: true, partyId: true, currency: true, netAmount: true, priorityLevel: true, quoteVersionId: true } })
     // An order that went on, whose question was taken back: it is asked again, on what it is today.
     if (fresh && fresh.status !== 'PENDING_APPROVAL' && (await priceYesOpen(tools.tx, order.id)) === 'WAITS') return askWhileItGoesOn(tools, { id: order.id, companyId: fresh.companyId, requesterId: context.actorId, note })
-    if (!fresh || fresh.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for a yes.`)
+    if (!fresh || fresh.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for a yes.`, `${order.number} non aspetta un sì.`)
     // Taken back: the Confirm asks everything again (the customer blocked or on hold, their number, the credit), and asks the second person itself.
     if (await takenBackNoYesSince(tools.tx, order.id)) throw new InvalidStateError(TAKEN_BACK_WORDS.en, TAKEN_BACK_WORDS.it)
     const { pending } = await waitOf(tools.tx, order.id)
-    if (pending) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', message: 'Asked already.' }])
+    if (pending) throw new DomainError('conflict', 'A yes is asked on this order already.', [{ path: 'approval', ...inWords('Asked already.', 'Già chiesto.') }], { en: 'A yes is asked on this order already.', it: 'Per questo ordine un sì è già stato chiesto.' })
     const plan = await planOrderApproval(tools, { companyId: fresh.companyId, shape: await orderShapeOf(tools.tx, { id: order.id, ...fresh }), requesterId: context.actorId })
     // owr-ov-a5 (BLOCKS A28, a bug): no rule asks a yes any more — the order goes on, as the yes would let it.
     if (!plan.waits) return goOnWithoutRule(tools, { ...order, partyId: fresh.partyId })
-    if (!plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', message: 'Nobody else to decide.' }])
+    if (!plan.askable) throw new DomainError('conflict', 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', [{ path: 'approval', ...inWords('Nobody else to decide.', 'Non c’è nessun altro che decide.') }], { en: 'The rule names you to approve this order, and nobody approves their own request: another office person asks for the yes.', it: 'La regola indica te per approvare questo ordine, e nessuno approva la propria richiesta: il sì lo chiede un’altra persona dell’ufficio.' })
     const outcome = await askApproval(tools, { kind: 'SALES_ORDER', recordId: order.id, requester: { userId: context.actorId }, note, changes: SALES_ORDER_CHANGES })
     if (!outcome.asked) return goOnWithoutRule(tools, { ...order, partyId: fresh.partyId })
     tools.audit({ action: 'orders.askApproval', recordType: 'SalesOrder', recordId: order.id, companyId: fresh.companyId, after: { taskId: outcome.taskId } })
@@ -462,7 +462,7 @@ export async function withdrawApproval(caller: CommandCaller, orderId: string, b
     const { pending } = await waitOf(tools.tx, order.id)
     if (!pending) throw new NotFoundError('No request for a yes waits on this order.')
     if (pending.requestedById !== context.actorId) {
-      if (!mayDecide(context, order.companyId)) throw new DomainError('forbidden', 'Only the person who asked for this request takes it back.', [{ path: 'approval', message: 'Not your request.' }])
+      if (!mayDecide(context, order.companyId)) throw new DomainError('forbidden', 'Only the person who asked for this request takes it back.', [{ path: 'approval', ...inWords('Not your request.', 'Non è una tua richiesta.') }], { en: 'Only the person who asked for this request takes it back.', it: 'Questa richiesta la ritira solo chi l’ha fatta.' })
       await passChecks(tools, [othersRequestCheck(await requesterNameOf(tools.tx, pending.requestedById))], body.override)
     }
     const typed = body.words?.trim() ? body.words.trim() : body.override?.reason.trim() || null

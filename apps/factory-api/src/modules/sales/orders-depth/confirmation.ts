@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
@@ -169,11 +169,11 @@ async function refusePaperBeforeYes(db: Reader, orderId: string): Promise<void> 
 
 /** Prepares the order's confirmation OUTSIDE any transaction (the store put); refused in words while it may not have one. */
 async function prepare(files: FilesRuntime, caller: CommandCaller, order: OrderRow, asked: DocumentLanguage | undefined): Promise<Prepared> {
-  if (NOT_NOW.has(order.status)) throw new InvalidStateError(order.status === 'PENDING_APPROVAL' ? `${order.number} waits for a yes: its confirmation is made once it goes on.` : `${order.number} is cancelled: it has no confirmation.`)
+  if (NOT_NOW.has(order.status)) throw new InvalidStateError(order.status === 'PENDING_APPROVAL' ? `${order.number} waits for a yes: its confirmation is made once it goes on.` : `${order.number} is cancelled: it has no confirmation.`, order.status === 'PENDING_APPROVAL' ? `${order.number} aspetta un sì: la sua conferma si fa quando va avanti.` : `${order.number} è annullato: non ha una conferma.`)
   await caller.withClient((db) => refusePaperBeforeYes(db, order.id))
   const company = await companyLegalOf(caller, order.companyId, { partyId: order.partyId })
   const problems = legalProblems(company)
-  if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems)
+  if (problems.length > 0) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : "The company's letterhead is not complete: the confirmation cannot be printed.", problems, problems.length === 1 ? undefined : { en: "The company's letterhead is not complete: the confirmation cannot be printed.", it: 'I dati di intestazione dell’azienda non sono completi: la conferma non si può stampare.' })
   const language = languageOf(order, asked)
   const { versions, draft } = await caller.withClient(async (db) => {
     const today = await companyDay(db, order.companyId, serverClock.now())
@@ -347,12 +347,12 @@ export async function sendConfirmation(files: FilesRuntime, caller: CommandCalle
     return { contact, sender }
   })
   const to = body.to && body.to.length > 0 ? [...body.to] : recipient.contact?.email ? [recipient.contact.email] : []
-  if (to.length === 0) throw new ValidationError("The customer has no orders contact with an e-mail address: give the address to send to.", [{ path: 'body/to', message: 'Give at least one address.' }])
+  if (to.length === 0) throw new ValidationError("The customer has no orders contact with an e-mail address: give the address to send to.", [{ path: 'body/to', ...inWords('Give at least one address.', 'Scrivi almeno un indirizzo.') }], 'Il cliente non ha un contatto per gli ordini con un’e-mail: scrivi l’indirizzo a cui inviarla.')
   if (!recipient.sender) throw new NotFoundError('Your user was not found.')
   const { result } = await command(caller, { name: 'orders.sendConfirmation', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const locked = await tx.$queryRaw<{ status: string }[]>`SELECT status::text AS status FROM "SalesOrder" WHERE id = ${order.id}::uuid FOR UPDATE`
-    if (!locked[0] || NOT_NOW.has(locked[0].status)) throw new InvalidStateError(`${order.number} may not be confirmed now.`)
+    if (!locked[0] || NOT_NOW.has(locked[0].status)) throw new InvalidStateError(`${order.number} may not be confirmed now.`, `Adesso ${order.number} non si può confermare.`)
     await refusePaperBeforeYes(tx, order.id)
     const kept = await keepInCommand(tools, order, prepared)
     // Q2b = A: the mail names the paper as it prints ("#12 v2"), never the office's SO-….

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue, inWords } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -116,7 +116,7 @@ const lockSubject = async (tx: CommandTx, key: string): Promise<void> => {
 async function assertNoTwin(tx: CommandTx, row: Pick<MinimumRecord, 'companyId' | 'priceListId' | 'styleId' | 'productType' | 'itemId' | 'per'>, except: string | null): Promise<void> {
   await lockSubject(tx, subjectKey(row))
   const twin = await tx.moqRule.findFirst({ where: { status: 'ACTIVE', companyId: row.companyId, priceListId: row.priceListId, styleId: row.styleId, productType: row.productType, itemId: row.itemId, per: row.per, ...(except ? { id: { not: except } } : {}) }, select: { id: true, minQuantity: true } })
-  if (twin) throw new ConflictError(`An active minimum of ${twin.minQuantity} already counts this subject the same way for the same customers: change that one, or archive it first.`)
+  if (twin) throw new ConflictError(`An active minimum of ${twin.minQuantity} already counts this subject the same way for the same customers: change that one, or archive it first.`, `Una quantità minima attiva di ${twin.minQuantity} vale già per la stessa cosa e gli stessi clienti: cambia quella, o prima archiviala.`)
 }
 
 /**
@@ -128,16 +128,16 @@ async function subjectIssues(tx: CommandTx, companyId: string | null, body: Pick
   const ofCompany = (owner: string | null) => owner === null || owner === companyId
   if (checkSubject && body.styleId) {
     const style = isUuid(body.styleId) ? await tx.style.findFirst({ where: { AND: [{ id: body.styleId }, styleBrandWhere(actorOf(context), PRICE_LISTS_MANAGE)] }, select: { companyId: true } }) : null
-    if (!style || !ofCompany(style.companyId)) issues.push({ path: 'styleId', message: companyId === null ? 'A minimum of every company is about a style of every company.' : "Not a style of the rule's company." })
+    if (!style || !ofCompany(style.companyId)) issues.push({ path: 'styleId', ...inWords(companyId === null ? 'A minimum of every company is about a style of every company.' : "Not a style of the rule's company.", companyId === null ? 'Una quantità minima di tutte le aziende è per un prodotto di tutte.' : 'Non è un prodotto dell’azienda di questa regola.') })
   }
   if (checkSubject && body.itemId) {
     const item = isUuid(body.itemId) ? await tx.item.findUnique({ where: { id: body.itemId }, select: { companyId: true, kind: true } }) : null
-    if (!item || !ofCompany(item.companyId) || (item.kind as string) === 'FINISHED') issues.push({ path: 'itemId', message: companyId === null ? 'A minimum of every company is about a material of every company.' : "Not a material of the rule's company." })
+    if (!item || !ofCompany(item.companyId) || (item.kind as string) === 'FINISHED') issues.push({ path: 'itemId', ...inWords(companyId === null ? 'A minimum of every company is about a material of every company.' : "Not a material of the rule's company.", companyId === null ? 'Una quantità minima di tutte le aziende è per un materiale di tutte.' : 'Non è un materiale dell’azienda di questa regola.') })
   }
   if (body.priceListId) {
     const list = isUuid(body.priceListId) ? await tx.priceList.findFirst({ where: { AND: [{ id: body.priceListId }, priceListWall(actorOf(context))] }, select: { companyId: true, currency: true, status: true } }) : null
-    if (!list || !ofCompany(list.companyId) || (companyId === null && list.companyId !== null)) issues.push({ path: 'priceListId', message: "Not a price list of the rule's company or of every company." })
-    else if (body.surchargeAmount && body.currency && body.currency !== list.currency) issues.push({ path: 'currency', message: `The surcharge is in the list's currency (${list.currency}).` })
+    if (!list || !ofCompany(list.companyId) || (companyId === null && list.companyId !== null)) issues.push({ path: 'priceListId', ...inWords("Not a price list of the rule's company or of every company.", 'Non è un listino dell’azienda di questa regola, né di tutte.') })
+    else if (body.surchargeAmount && body.currency && body.currency !== list.currency) issues.push({ path: 'currency', ...inWords(`The surcharge is in the list's currency (${list.currency}).`, `Il supplemento è nella valuta del listino (${list.currency}).`) })
   }
   return issues
 }
@@ -164,11 +164,11 @@ export async function createMinimum(caller: CommandCaller, body: MinimumBody, id
   const companyId = body.companyId ?? null
   await assertMayChangeRule(caller, { companyId, priceListId: body.priceListId ?? null, styleId: body.styleId ?? null })
   const problems = minimumProblems(body)
-  if (problems.length > 0) throw invalid(problems, 'The minimum order quantity is not valid.')
+  if (problems.length > 0) throw invalid(problems, 'The minimum order quantity is not valid.', 'La quantità minima non è valida.')
   const { result } = await command(caller, { name: 'minimums.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const issues = await subjectIssues(tx, companyId, body, true, context)
-    if (issues.length > 0) throw invalid(issues, 'The minimum order quantity names what it cannot.')
+    if (issues.length > 0) throw invalid(issues, 'The minimum order quantity names what it cannot.', 'La quantità minima indica qualcosa che non può.')
     const id = newId()
     const data = {
       companyId,
@@ -215,7 +215,7 @@ export async function updateMinimum(caller: CommandCaller, ruleId: string, body:
   const { result } = await command(caller, { name: 'minimums.update', idempotencyKey, input: { ruleId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await claim(tx, ruleId, body.version)
-    if (row.status === 'ARCHIVED') throw new InvalidStateError('The minimum is archived: reactivate it before changing it.')
+    if (row.status === 'ARCHIVED') throw new InvalidStateError('The minimum is archived: reactivate it before changing it.', 'La quantità minima è archiviata: per cambiarla prima riattivala.')
     const action = body.action ?? (row.action as MinimumAction)
     const keepsSurcharge = action === 'SURCHARGE' && body.surchargeAmount === undefined && body.surchargePct === undefined
     const next = {
@@ -231,7 +231,7 @@ export async function updateMinimum(caller: CommandCaller, ruleId: string, body:
     next.currency = next.surchargeAmount === null ? null : keepsSurcharge ? row.currency : (body.currency ?? row.currency)
     const problems = minimumProblems({ ...next, styleId: row.styleId, productType: row.productType as ProductType | null, itemId: row.itemId }, false)
     const issues = [...problems, ...(await subjectIssues(tx, row.companyId, { ...next, styleId: null, itemId: null }, false, officeContextOf(caller)))]
-    if (issues.length > 0) throw invalid(issues, 'The minimum order quantity is not valid.')
+    if (issues.length > 0) throw invalid(issues, 'The minimum order quantity is not valid.', 'La quantità minima non è valida.')
     if (next.per !== row.per || next.priceListId !== row.priceListId) await assertNoTwin(tx, { ...row, per: next.per, priceListId: next.priceListId }, ruleId)
     const fields = Object.keys(body).filter((key) => key !== 'version')
     const updated = await tx.moqRule.update({ where: { id: ruleId }, data: { ...next, version: { increment: 1 }, updatedAt: now }, select: MINIMUM_COLUMNS })
@@ -250,7 +250,7 @@ export async function moveMinimum(caller: CommandCaller, ruleId: string, move: '
     const { tx, now } = tools
     const row = await claim(tx, ruleId, body.version)
     const status = move === 'archive' ? 'ARCHIVED' : 'ACTIVE'
-    if (row.status === status) throw new InvalidStateError(move === 'archive' ? 'The minimum is archived already.' : 'The minimum is active already.')
+    if (row.status === status) throw new InvalidStateError(move === 'archive' ? 'The minimum is archived already.' : 'The minimum is active already.', `La quantità minima è già ${move === 'archive' ? 'archiviata' : 'attiva'}.`)
     if (status === 'ACTIVE') await assertNoTwin(tx, row, ruleId)
     await tx.moqRule.update({ where: { id: ruleId }, data: { status, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: `minimums.${move}`, recordType: 'MoqRule', recordId: ruleId, companyId: row.companyId, before: { status: row.status }, after: { status } })

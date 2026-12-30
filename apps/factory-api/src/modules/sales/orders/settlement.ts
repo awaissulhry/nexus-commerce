@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import type { SettlementAnswer } from '@nexus/factory-domain/sales/orders/orders'
 import { settlementOf } from '../../invoicing/from-shipment/settlement'
 import type { Reader } from './store'
@@ -22,7 +23,7 @@ export interface OrderSettlementPort {
 export const moneySettlementPort: OrderSettlementPort = {
   async settlementOf(db, order) {
     const found = await settlementOf(db, order.id)
-    if (!found) return { settled: false, missing: [{ code: 'NOT_FOUND', message: 'The order is not found.' }], source: 'invoicing' }
+    if (!found) return { settled: false, missing: [{ code: 'NOT_FOUND', ...inWords('The order is not found.', 'Ordine non trovato.') }], source: 'invoicing' }
     return { settled: found.settlement.settled, missing: found.settlement.missing.map((gap) => ({ code: gap.code, message: gap.message })), source: 'invoicing' }
   },
 }

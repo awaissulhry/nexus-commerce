@@ -1,5 +1,5 @@
 import { protects } from '../../product/styles/rules'
-import type { Issue } from '../../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../../core/errors'
 import { toUtcIso } from '../../core/time'
 
 /**
@@ -94,8 +94,8 @@ const either = (words: readonly string[]): string => (words.length <= 1 ? (words
 
 /** "Repair REP-1 is received: from there it goes to estimated, in repair, shipped back or cancelled." */
 export function moveRefusal(number: string, from: RepairStage, to: RepairStage): string {
-  if (isFinalRepair(from)) return `Repair ${number} is ${stageWords(from)}: it changes no more.`
-  return `Repair ${number} is ${stageWords(from)}: it cannot be ${stageWords(to)} from there (it goes on to ${either(REPAIR_MOVES[from].map(stageWords))}).`
+  if (isFinalRepair(from)) return said(`Repair ${number} is ${stageWords(from)}: it changes no more.`, `La riparazione ${number} non cambia più.`)
+  return said(`Repair ${number} is ${stageWords(from)}: it cannot be ${stageWords(to)} from there (it goes on to ${either(REPAIR_MOVES[from].map(stageWords))}).`, `La riparazione ${number} non può passare lì da dove è adesso.`)
 }
 
 // ---- the repair work order (B-W2a-12) ------------------------------------------------------------------------------
@@ -115,8 +115,8 @@ const DONE_WORK_ORDER = ['COMPLETED', 'CLOSED']
 export const WORK_ORDER_STAGES: readonly RepairStage[] = Object.freeze(['AWAITING_GOODS', 'RECEIVED', 'ESTIMATED', 'APPROVED', 'IN_REPAIR'])
 
 export function makeWorkOrderHeld(number: string, stage: RepairStage, workOrder: RepairWorkOrder | null, reworkRound = false): string | null {
-  if (workOrder && !reworkAllowed(stage, workOrder, reworkRound)) return `Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: one live work order per repair.`
-  if (!WORK_ORDER_STAGES.includes(stage)) return stage === 'REPAIRED' ? `Repair ${number} is repaired: back into repair first if it needs more work.` : `Repair ${number} is ${stageWords(stage)}.`
+  if (workOrder && !reworkAllowed(stage, workOrder, reworkRound)) return said(`Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: one live work order per repair.`, `L’ordine di lavoro ${workOrder.number} di questa riparazione è ancora aperto: uno alla volta per riparazione.`)
+  if (!WORK_ORDER_STAGES.includes(stage)) return stage === 'REPAIRED' ? said(`Repair ${number} is repaired: back into repair first if it needs more work.`, `La riparazione ${number} è finita: se serve altro lavoro, prima rimettila in riparazione.`) : `Repair ${number} is ${stageWords(stage)}.`
   return null
 }
 
@@ -153,24 +153,24 @@ export function stageMoveProblems(to: HandMove, facts: StageFacts): string[] {
   if (!canMoveRepair(facts.stage, to)) return [moveRefusal(facts.number, facts.stage, to)]
   const workOrder = facts.workOrder
   if (to === 'IN_REPAIR') {
-    if (!workOrder) return [`Make the repair work order of ${facts.number} first and release it: the repair is done on it (Work › Make repair work order).`]
-    if (workOrder.status === 'DRAFT') return [`Release repair work order ${workOrder.number} first: the floor works only on a released work order.`]
-    if (workOrder.status === 'ON_HOLD') return [`Repair work order ${workOrder.number} is on hold: lift its hold first.`]
-    if (!RELEASED_WORK_ORDER.includes(workOrder.status)) return [`Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase()}.`]
+    if (!workOrder) return [said(`Make the repair work order of ${facts.number} first and release it: the repair is done on it (Work › Make repair work order).`, `Prima fai e rilascia l’ordine di lavoro della riparazione ${facts.number}: la riparazione si lavora su quello.`)]
+    if (workOrder.status === 'DRAFT') return [said(`Release repair work order ${workOrder.number} first: the floor works only on a released work order.`, `Prima rilascia l’ordine di lavoro ${workOrder.number}: il reparto lavora solo su un ordine rilasciato.`)]
+    if (workOrder.status === 'ON_HOLD') return [said(`Repair work order ${workOrder.number} is on hold: lift its hold first.`, `L’ordine di lavoro ${workOrder.number} è bloccato: prima togli il blocco.`)]
+    if (!RELEASED_WORK_ORDER.includes(workOrder.status)) return [said(`Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase()}.`, `L’ordine di lavoro ${workOrder.number} non è più a questo punto.`)]
   }
   if (to === 'REPAIRED') {
-    if (!workOrder) return [`Repair ${facts.number} has no repair work order: make it, release it and complete it first (the repair is done when its work order is).`]
-    if (!DONE_WORK_ORDER.includes(workOrder.status)) return [`Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: complete it first (the repair is done when its work order is).`]
+    if (!workOrder) return [said(`Repair ${facts.number} has no repair work order: make it, release it and complete it first (the repair is done when its work order is).`, `La riparazione ${facts.number} non ha un ordine di lavoro: prima fallo, rilascialo e finiscilo (la riparazione è fatta quando è finito).`)]
+    if (!DONE_WORK_ORDER.includes(workOrder.status)) return [said(`Repair work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: complete it first (the repair is done when its work order is).`, `L’ordine di lavoro ${workOrder.number} non è finito: prima finiscilo (la riparazione è fatta quando è finito).`)]
   }
   return []
 }
 
 /** The note a move needs (400 at body/note), or null. */
 export function noteNeeded(from: RepairStage, to: RepairStage): string | null {
-  if (to === 'ESTIMATED') return 'Say what was estimated (the parts and work, and what the customer was told): the estimate sheet comes later.'
+  if (to === 'ESTIMATED') return said('Say what was estimated (the parts and work, and what the customer was told): the estimate sheet comes later.', 'Scrivi che cosa hai stimato (pezzi e lavoro, e che cosa sa il cliente): il preventivo scritto viene dopo.')
   if (to === 'APPROVED') return 'Say how and when the customer approved the work (phone, e-mail, in person).'
-  if (from === 'REPAIRED' && to === 'IN_REPAIR') return 'Say what still needs doing (the safety check is made again after it).'
-  if (to === 'SHIPPED' && UNREPAIRED_STAGES.includes(from)) return 'Say why the garment goes back unrepaired (the estimate was declined, it cannot be repaired).'
+  if (from === 'REPAIRED' && to === 'IN_REPAIR') return said('Say what still needs doing (the safety check is made again after it).', 'Scrivi che cosa resta da fare (il controllo di sicurezza si rifà dopo).')
+  if (to === 'SHIPPED' && UNREPAIRED_STAGES.includes(from)) return said('Say why the garment goes back unrepaired (the estimate was declined, it cannot be repaired).', 'Scrivi perché il capo torna indietro senza riparazione (il cliente ha detto no, o non si può riparare).')
   return null
 }
 
@@ -200,17 +200,17 @@ export interface SafetyChecklist {
 
 export function safetyChecklistProblems(list: SafetyChecklist, path = 'body/checklist'): Issue[] {
   const problems: Issue[] = []
-  if (list.seams === 'NOT_APPLICABLE') problems.push({ path: `${path}/seams`, message: 'Every garment has seams: PASS or FAIL.' })
+  if (list.seams === 'NOT_APPLICABLE') problems.push({ path: `${path}/seams`, ...inWords('Every garment has seams: PASS or FAIL.', 'Ogni capo ha cuciture: a posto o no.') })
   const protectors = list.protectors
   if (protectors.replaced) {
-    if (protectors.result === 'NOT_APPLICABLE') problems.push({ path: `${path}/protectors/result`, message: 'A replaced protector is checked: PASS or FAIL.' })
-    if (!protectors.lot || protectors.lot.trim() === '') problems.push({ path: `${path}/protectors/lot`, message: 'The lot of the new protector (it traces the garment back to it).' })
-    else if (protectors.lot.trim().length > REPAIR_LIMITS.protectorLot) problems.push({ path: `${path}/protectors/lot`, message: `At most ${REPAIR_LIMITS.protectorLot} characters.` })
-    if (!protectors.level || !(PROTECTOR_LEVELS as readonly string[]).includes(protectors.level)) problems.push({ path: `${path}/protectors/level`, message: 'The level of the new protector: 1 or 2 (EN 1621).' })
+    if (protectors.result === 'NOT_APPLICABLE') problems.push({ path: `${path}/protectors/result`, ...inWords('A replaced protector is checked: PASS or FAIL.', 'Un protettore sostituito si controlla: a posto o no.') })
+    if (!protectors.lot || protectors.lot.trim() === '') problems.push({ path: `${path}/protectors/lot`, ...inWords('The lot of the new protector (it traces the garment back to it).', 'Il lotto del protettore nuovo (da lì si risale al capo).') })
+    else if (protectors.lot.trim().length > REPAIR_LIMITS.protectorLot) problems.push({ path: `${path}/protectors/lot`, ...inWords(`At most ${REPAIR_LIMITS.protectorLot} characters.`, `Al massimo ${REPAIR_LIMITS.protectorLot} caratteri.`) })
+    if (!protectors.level || !(PROTECTOR_LEVELS as readonly string[]).includes(protectors.level)) problems.push({ path: `${path}/protectors/level`, ...inWords('The level of the new protector: 1 or 2 (EN 1621).', 'Il livello del protettore nuovo: 1 o 2 (EN 1621).') })
   } else if (protectors.lot || protectors.level) {
-    problems.push({ path: `${path}/protectors/replaced`, message: 'A lot and a level are given only for a replaced protector.' })
+    problems.push({ path: `${path}/protectors/replaced`, ...inWords('A lot and a level are given only for a replaced protector.', 'Lotto e livello si scrivono solo per un protettore sostituito.') })
   }
-  if ((list.note ?? '').trim().length > REPAIR_LIMITS.note) problems.push({ path: `${path}/note`, message: `At most ${REPAIR_LIMITS.note} characters.` })
+  if ((list.note ?? '').trim().length > REPAIR_LIMITS.note) problems.push({ path: `${path}/note`, ...inWords(`At most ${REPAIR_LIMITS.note} characters.`, `Al massimo ${REPAIR_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -272,13 +272,13 @@ export function unsafeWords(number: string, facts: SafetyFacts): string | null {
   if (safeToShip(facts)) return null
   const state = safetyStateOf(facts)
   const why = state === 'NOT_REQUIRED' || state === 'PASSED' ? SAFETY_HELD.NOT_CHECKED : SAFETY_HELD[state]
-  return `Repair ${number} is a protective garment: it goes back only after a passed safety check made after the repair (${why}).`
+  return said(`Repair ${number} is a protective garment: it goes back only after a passed safety check made after the repair (${why}).`, `La riparazione ${number} è di un capo che protegge: torna indietro solo dopo un controllo di sicurezza superato, fatto dopo la riparazione.`)
 }
 
 /** Whether the check may be signed now (409 in words), or null. */
 export function safetyCheckHeld(number: string, stage: RepairStage, required: boolean): string | null {
-  if (!required) return `Repair ${number} is not a protective garment: it needs no safety check.`
-  if (stage !== 'REPAIRED') return `The safety check is made after the repair: repair ${number} is ${stageWords(stage)}.`
+  if (!required) return said(`Repair ${number} is not a protective garment: it needs no safety check.`, `La riparazione ${number} non è di un capo che protegge: non serve il controllo di sicurezza.`)
+  if (stage !== 'REPAIRED') return said(`The safety check is made after the repair: repair ${number} is ${stageWords(stage)}.`, `Il controllo di sicurezza si fa dopo la riparazione: la riparazione ${number} non è ancora finita.`)
   return null
 }
 
@@ -304,13 +304,13 @@ const SHIP_HELD: Partial<Record<RepairStage, string>> = Object.freeze({
 
 /** What stops the garment going back now (409, in words), the DDT apart. */
 export function shipStateProblems(facts: Omit<ShipFacts, 'liveDdt' | 'ddtAsked'>): string[] {
-  if (!SHIP_FROM_STAGES.includes(facts.stage)) return [`Repair ${facts.number} is ${stageWords(facts.stage)}: ${SHIP_HELD[facts.stage] ?? 'it goes back from received, estimated or repaired'}.`]
+  if (!SHIP_FROM_STAGES.includes(facts.stage)) return [said(`Repair ${facts.number} is ${stageWords(facts.stage)}: ${SHIP_HELD[facts.stage] ?? 'it goes back from received, estimated or repaired'}.`, `La riparazione ${facts.number} non è a un punto da cui il capo può tornare indietro.`)]
   const problems: string[] = []
   if (facts.stage === 'REPAIRED') {
     const unsafe = unsafeWords(facts.number, facts)
     if (unsafe) problems.push(unsafe)
   } else if (facts.workOrder && !DONE_WORK_ORDER.includes(facts.workOrder.status)) {
-    problems.push(`Cancel repair work order ${facts.workOrder.number} first: the garment goes back unrepaired.`)
+    problems.push(said(`Cancel repair work order ${facts.workOrder.number} first: the garment goes back unrepaired.`, `Prima annulla l’ordine di lavoro ${facts.workOrder.number}: il capo torna indietro senza riparazione.`))
   }
   return problems
 }
@@ -319,21 +319,21 @@ export function shipStateProblems(facts: Omit<ShipFacts, 'liveDdt' | 'ddtAsked'>
 export function shipProblems(facts: ShipFacts): { state: string[]; fields: Issue[] } {
   const state = shipStateProblems(facts)
   const fields: Issue[] = []
-  if (facts.liveDdt && facts.ddtAsked) state.push(`DDT ${facts.liveDdt.number} is live for this repair: send the garment back without a new DDT, or cancel that DDT first.`)
-  if (!facts.liveDdt && !facts.ddtAsked) fields.push({ path: 'body/ddt', message: 'The garment travels back with a DDT (DPR 472/1996): say who carries it, the packages and the weight, or issue the DDT first under Shipping.' })
+  if (facts.liveDdt && facts.ddtAsked) state.push(said(`DDT ${facts.liveDdt.number} is live for this repair: send the garment back without a new DDT, or cancel that DDT first.`, `Per questa riparazione c’è già il DDT ${facts.liveDdt.number}: rimanda il capo senza un DDT nuovo, o prima annulla quello.`))
+  if (!facts.liveDdt && !facts.ddtAsked) fields.push({ path: 'body/ddt', ...inWords('The garment travels back with a DDT (DPR 472/1996): say who carries it, the packages and the weight, or issue the DDT first under Shipping.', 'Il capo torna con un DDT (DPR 472/1996): scrivi chi lo porta, i colli e il peso, o prima emetti il DDT in Spedizioni.') })
   return { state, fields }
 }
 
 /** A protective garment that goes back unrepaired was not checked: say so (a warning, not a refusal). */
 export function unrepairedWarning(facts: { readonly stage: RepairStage; readonly required: boolean }): string | null {
-  return facts.required && UNREPAIRED_STAGES.includes(facts.stage) ? 'A protective garment goes back unrepaired and unchecked: tell the customer in writing that it may no longer protect.' : null
+  return facts.required && UNREPAIRED_STAGES.includes(facts.stage) ? said('A protective garment goes back unrepaired and unchecked: tell the customer in writing that it may no longer protect.', 'Un capo che protegge torna indietro senza riparazione e senza controllo: scrivi al cliente che forse non protegge più.') : null
 }
 
 /** "Send back" is taken back (the garment did not leave) only while it is said to be on its way. */
-export const takeBackHeld = (number: string, stage: RepairStage): string | null => (stage === 'SHIPPED' ? null : `Repair ${number} is ${stageWords(stage)}: only a garment that was sent back is taken back.`)
+export const takeBackHeld = (number: string, stage: RepairStage): string | null => (stage === 'SHIPPED' ? null : said(`Repair ${number} is ${stageWords(stage)}: only a garment that was sent back is taken back.`, `Riparazione ${number}: si riprende solo un capo che è stato rimandato.`))
 
 /** An invoice bills the goods of its transport document: that sending stands. */
-export const takeBackBilledWords = (number: string, invoices: readonly string[]): string => `Invoice ${invoices.join(', ')} bills the sending of repair ${number}, so it is not taken back any more. If the garment is still here, send it now; about the invoice, ask Finance.`
+export const takeBackBilledWords = (number: string, invoices: readonly string[]): string => said(`Invoice ${invoices.join(', ')} bills the sending of repair ${number}, so it is not taken back any more. If the garment is still here, send it now; about the invoice, ask Finance.`, `La fattura ${invoices.join(', ')} conta la spedizione della riparazione ${number}, quindi non si riprende più. Se il capo è ancora qui, spediscilo adesso; per la fattura chiedi all’amministrazione.`)
 
 // ---- cancel -----------------------------------------------------------------------------------------------------------
 
@@ -346,24 +346,24 @@ export interface CancelFacts {
 
 /** What stops the cancel (409, in words). */
 export function cancelProblems(facts: CancelFacts): string[] {
-  if (isFinalRepair(facts.stage)) return [`Repair ${facts.number} is ${stageWords(facts.stage)}.`]
-  if (facts.stage === 'REPAIRED') return [`Repair ${facts.number} is repaired: the garment goes back to the customer (send it back).`]
-  if (UNREPAIRED_STAGES.includes(facts.stage)) return [`The garment of repair ${facts.number} is here: send it back unrepaired instead of cancelling.`]
+  if (isFinalRepair(facts.stage)) return [said(`Repair ${facts.number} is ${stageWords(facts.stage)}.`, `La riparazione ${facts.number} non è più a questo punto.`)]
+  if (facts.stage === 'REPAIRED') return [said(`Repair ${facts.number} is repaired: the garment goes back to the customer (send it back).`, `La riparazione ${facts.number} è finita: il capo torna al cliente (rimandalo).`)]
+  if (UNREPAIRED_STAGES.includes(facts.stage)) return [said(`The garment of repair ${facts.number} is here: send it back unrepaired instead of cancelling.`, `Il capo della riparazione ${facts.number} è qui: rimandalo senza riparazione, invece di annullare.`)]
   const problems: string[] = []
   if (facts.workOrder) {
     problems.push(
       DONE_WORK_ORDER.includes(facts.workOrder.status)
-        ? `Repair work order ${facts.workOrder.number} is ${facts.workOrder.status.toLowerCase()}: move the repair to repaired and send the garment back.`
-        : `Cancel repair work order ${facts.workOrder.number} first (Production › Work orders).`,
+        ? said(`Repair work order ${facts.workOrder.number} is ${facts.workOrder.status.toLowerCase()}: move the repair to repaired and send the garment back.`, `L’ordine di lavoro ${facts.workOrder.number} è già finito: segna la riparazione come finita e rimanda il capo.`)
+        : said(`Cancel repair work order ${facts.workOrder.number} first (Production › Work orders).`, `Prima annulla l’ordine di lavoro ${facts.workOrder.number} (Produzione › Ordini di lavoro).`),
     )
   }
-  if (facts.liveDdt) problems.push(`DDT ${facts.liveDdt.number} is live for this repair: cancel it first.`)
+  if (facts.liveDdt) problems.push(said(`DDT ${facts.liveDdt.number} is live for this repair: cancel it first.`, `Per questa riparazione c’è il DDT ${facts.liveDdt.number}: prima annullalo.`))
   return problems
 }
 
 /** The garment arrived and the repair is cancelled: it stays at the site (a cancelled repair takes no DDT). */
 export function cancelWarning(receivedAt: Date | null, siteCode: string): string | null {
-  return receivedAt ? `The garment arrived on ${toUtcIso(receivedAt).slice(0, 10)}: it stays at ${siteCode} until the customer collects it (a cancelled repair takes no DDT).` : null
+  return receivedAt ? said(`The garment arrived on ${toUtcIso(receivedAt).slice(0, 10)}: it stays at ${siteCode} until the customer collects it (a cancelled repair takes no DDT).`, `Il capo è arrivato il ${toUtcIso(receivedAt).slice(0, 10)}: resta a ${siteCode} finché il cliente lo ritira (una riparazione annullata non prende un DDT).`) : null
 }
 
 // ---- B-W2b-GF5 (G513): a protective garment that fails its check after the repair is scrapped ----------------------------
@@ -382,13 +382,13 @@ export interface ScrapFacts extends SafetyFacts {
 
 /** What stops the scrap (409, in words); empty: it may be scrapped. */
 export function scrapProblems(facts: ScrapFacts): string[] {
-  if (isFinalRepair(facts.stage)) return [`Repair ${facts.number} is ${stageWords(facts.stage)}.`]
-  if (facts.stage !== 'REPAIRED') return [`Only a repaired protective garment whose safety check failed is scrapped: repair ${facts.number} is ${stageWords(facts.stage)}.`]
+  if (isFinalRepair(facts.stage)) return [said(`Repair ${facts.number} is ${stageWords(facts.stage)}.`, `La riparazione ${facts.number} non è più a questo punto.`)]
+  if (facts.stage !== 'REPAIRED') return [said(`Only a repaired protective garment whose safety check failed is scrapped: repair ${facts.number} is ${stageWords(facts.stage)}.`, `Si scarta solo un capo che protegge, già riparato, che non ha superato il controllo di sicurezza: la riparazione ${facts.number} non è a questo punto.`)]
   const state = safetyStateOf(facts)
-  if (state === 'NOT_REQUIRED') return [`Repair ${facts.number} is not a protective garment: it goes back to the customer.`]
-  if (state === 'PASSED') return [`Repair ${facts.number} passed its safety check after the repair: it goes back to the customer.`]
-  if (state !== 'FAILED') return [`Repair ${facts.number} has no safety check after its repair yet: check it first; it is scrapped only when the check fails.`]
-  if (facts.liveDdt) return [`DDT ${facts.liveDdt.number} is live for this repair: cancel it first (a scrapped garment does not travel).`]
+  if (state === 'NOT_REQUIRED') return [said(`Repair ${facts.number} is not a protective garment: it goes back to the customer.`, `La riparazione ${facts.number} non è di un capo che protegge: il capo torna al cliente.`)]
+  if (state === 'PASSED') return [said(`Repair ${facts.number} passed its safety check after the repair: it goes back to the customer.`, `La riparazione ${facts.number} ha superato il controllo di sicurezza: il capo torna al cliente.`)]
+  if (state !== 'FAILED') return [said(`Repair ${facts.number} has no safety check after its repair yet: check it first; it is scrapped only when the check fails.`, `La riparazione ${facts.number} non ha ancora il controllo di sicurezza: prima fallo; il capo si scarta solo se non lo supera.`)]
+  if (facts.liveDdt) return [said(`DDT ${facts.liveDdt.number} is live for this repair: cancel it first (a scrapped garment does not travel).`, `Per questa riparazione c’è il DDT ${facts.liveDdt.number}: prima annullalo (un capo scartato non viaggia).`)]
   return []
 }
 
@@ -399,7 +399,7 @@ export function scrapReasonOf(failures: readonly string[], reason: string): stri
 }
 
 /** The scrap's warning: the customer is told in writing; the garment stays at the site and is destroyed. */
-export const SCRAP_WARNING = 'Tell the customer in writing that the garment was scrapped: after the repair it no longer protects (its safety check failed), so it is not returned.'
+export const SCRAP_WARNING = saidAlways('Tell the customer in writing that the garment was scrapped: after the repair it no longer protects (its safety check failed), so it is not returned.', 'Scrivi al cliente che il capo è stato scartato: dopo la riparazione non protegge più (non ha superato il controllo di sicurezza), quindi non torna.')
 
 /** A repair that ended in a scrap: cancelled after its repair, its last check failed. */
 export const isScrappedRepair = (facts: { readonly stage: RepairStage } & SafetyFacts): boolean => facts.stage === 'CANCELLED' && facts.repairedAt !== null && safetyStateOf(facts) === 'FAILED'
@@ -407,18 +407,18 @@ export const isScrappedRepair = (facts: { readonly stage: RepairStage } & Safety
 // ---- the arrival (AWAITING_GOODS → RECEIVED) --------------------------------------------------------------------------
 
 export function receiveHeld(number: string, stage: RepairStage): string | null {
-  return stage === 'AWAITING_GOODS' ? null : stage === 'CANCELLED' ? `Repair ${number} is cancelled.` : `The garment of repair ${number} is here already (${stageWords(stage)}).`
+  return stage === 'AWAITING_GOODS' ? null : stage === 'CANCELLED' ? said(`Repair ${number} is cancelled.`, `La riparazione ${number} è annullata.`) : said(`The garment of repair ${number} is here already (${stageWords(stage)}).`, `Il capo della riparazione ${number} è già qui.`)
 }
 
 /** No customer DDT with the garment: a warning (it may come by hand). */
-export const NO_INBOUND_DDT_WORDS = "No customer DDT: goods sent in for repair travel with one (DPR 472/1996); add its number when it turns up."
+export const NO_INBOUND_DDT_WORDS = saidAlways("No customer DDT: goods sent in for repair travel with one (DPR 472/1996); add its number when it turns up.", 'Manca il DDT del cliente: la merce mandata a riparare viaggia con un DDT (DPR 472/1996). Aggiungi il numero quando lo trovi.')
 
 // ---- the garment --------------------------------------------------------------------------------------------------------
 
 /** A protective garment needs the check: its style is PPE, or its style is not known (treated as one, to be safe). */
 export const safetyRequiredFor = (style: { readonly ppeCategory: string; readonly protectionSaid: boolean } | null): boolean => style === null || protects(style)
 
-export const UNKNOWN_STYLE_WORDS = "The garment's style is not known: it is treated as a protective garment, so it goes back only after a passed safety check (name the style or read its serial to change that)."
+export const UNKNOWN_STYLE_WORDS = saidAlways("The garment's style is not known: it is treated as a protective garment, so it goes back only after a passed safety check (name the style or read its serial to change that).", 'Non si sa che prodotto è: vale come capo che protegge, quindi torna indietro solo dopo un controllo di sicurezza superato (per cambiarlo indica il prodotto o leggi il numero del capo).')
 
 // ---- the record's stepper and actions ---------------------------------------------------------------------------------
 
@@ -478,14 +478,14 @@ export function repairActions(facts: ActionFacts): ActionState[] {
   const cancel = cancelProblems(facts)[0] ?? null
   const ship = shipStateProblems(facts)[0] ?? null
   return [
-    held('edit', isFinalRepair(facts.stage) ? `The repair is ${stageWords(facts.stage)}.` : null),
+    held('edit', isFinalRepair(facts.stage) ? said(`The repair is ${stageWords(facts.stage)}.`, 'La riparazione non è più a questo punto.') : null),
     held('receive', receiveHeld(facts.number, facts.stage)),
     held('estimate', move('ESTIMATED')),
     held('approve', move('APPROVED')),
     held('makeWorkOrder', makeWorkOrderHeld(facts.number, facts.stage, facts.workOrder, facts.reworkRound ?? false)),
-    held('startRepair', facts.stage === 'REPAIRED' ? `Repair ${facts.number} is repaired: put it back into repair instead.` : move('IN_REPAIR')),
+    held('startRepair', facts.stage === 'REPAIRED' ? said(`Repair ${facts.number} is repaired: put it back into repair instead.`, `La riparazione ${facts.number} è finita: rimettila in riparazione.`) : move('IN_REPAIR')),
     held('finishRepair', move('REPAIRED')),
-    held('reopenRepair', facts.stage === 'REPAIRED' ? null : `Repair ${facts.number} is ${stageWords(facts.stage)}: only a repaired garment goes back into repair.`),
+    held('reopenRepair', facts.stage === 'REPAIRED' ? null : said(`Repair ${facts.number} is ${stageWords(facts.stage)}: only a repaired garment goes back into repair.`, `La riparazione ${facts.number} non è finita: solo un capo riparato torna in riparazione.`)),
     held('safetyCheck', safetyCheckHeld(facts.number, facts.stage, facts.required)),
     held('ship', ship),
     held('takeBack', takeBackHeld(facts.number, facts.stage)),

@@ -61,7 +61,10 @@ export const orderPriceView = output({
   partyId: id(),
   customer: z.string(),
   currency: z.string(),
+  /** Each price without VAT, as it is typed. */
   lines: z.array(orderPriceLine),
+  /** A private customer pays this VAT (percent) on top of each; null: a business. */
+  vatOnTop: notMoney(z.string().nullable()),
   state: orderPriceStateView,
   /** Somebody of the customer reads prices in the portal and is asked there; false: nobody does, the yes is asked by hand. */
   heard: z.boolean(),

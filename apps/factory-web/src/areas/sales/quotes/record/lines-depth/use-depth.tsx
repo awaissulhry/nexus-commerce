@@ -15,6 +15,7 @@ import { type PartyDetail, getQuote, removeLine, updateQuote, type QuoteDetail, 
 import { parsePercent, parsePrice, readOnlyReason, type Grains, type QuoteAbilities, type QuoteTab } from '../../model'
 import { readProblem, writeProblem } from '../../problems'
 import { pasteLines, type PasteAnswer } from '../../paste/api'
+import { goalWithoutVat, offerPrices } from '../../without-vat'
 import { goalSeek, quoteSource, type GoalAnswer, type QuoteSource } from '../goalseek/api'
 import type { TargetOf } from '../goalseek/view/TargetPrice'
 import { saveTerms, sendPayLink, type PayLinkAnswer } from '../terms-depth/api'
@@ -278,10 +279,12 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
       if (!current) return null
       const preview = !write
       switch (state.kind) {
-        case 'price':
-          return goalSeek(api, current, { lineIds: state.lineIds, target: { kind: 'UNIT_PRICE', unitPrice: parsePrice(state.value) ?? '' } }, preview, state.key)
+        case 'price': {
+          const typed = parsePrice(state.value)
+          return goalWithoutVat(await goalSeek(api, current, { lineIds: state.lineIds, target: { kind: 'UNIT_PRICE', unitPrice: typed === null ? '' : offerPrices(current).onOrder(typed) } }, preview, state.key), offerPrices(current))
+        }
         case 'discount':
-          return goalSeek(api, current, { lineIds: state.lineIds, target: { kind: 'DISCOUNT', pct: parsePercent(state.value) ?? '' } }, preview, state.key)
+          return goalWithoutVat(await goalSeek(api, current, { lineIds: state.lineIds, target: { kind: 'DISCOUNT', pct: parsePercent(state.value) ?? '' } }, preview, state.key), offerPrices(current))
         case 'sizes': {
           const value = state.value.trim().replace(',', '.')
           const change = state.sizeKind === 'PERCENT' ? { kind: state.sizeKind, pct: value } : { kind: state.sizeKind, pieces: Number.parseInt(value, 10) }
@@ -423,8 +426,8 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     const timer = setTimeout(() => {
       const current = quoteRef.current
       if (!current) return
-      goalSeek(api, current, goal.target === 'line' ? { lineIds: [goalLine], target: { kind: 'UNIT_PRICE', unitPrice: value } } : { target: { kind: 'TOTAL', amount: value } }, true)
-        .then((answer) => mine === goalSeq.current && setGoal((state) => ({ ...state, preview: answer, state: 'ready' })))
+      goalSeek(api, current, goal.target === 'line' ? { lineIds: [goalLine], target: { kind: 'UNIT_PRICE', unitPrice: offerPrices(current).onOrder(value) } } : { target: { kind: 'TOTAL', amount: value } }, true)
+        .then((answer) => mine === goalSeq.current && setGoal((state) => ({ ...state, preview: goalWithoutVat(answer, offerPrices(current)), state: 'ready' })))
         .catch((error: unknown) => mine === goalSeq.current && setGoal((state) => ({ ...state, preview: null, state: 'failed', problem: say(writeProblem(error)) })))
     }, PREVIEW_DELAY_MS)
     return () => clearTimeout(timer)
@@ -437,7 +440,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
     if (!current || value === null || !goal.preview || goal.preview.held.length > 0) return
     setGoal((state) => ({ ...state, state: 'saving' }))
     try {
-      const answer = await goalSeek(api, current, goal.target === 'line' ? { lineIds: [goalLine], target: { kind: 'UNIT_PRICE', unitPrice: value } } : { target: { kind: 'TOTAL', amount: value } }, false)
+      const answer = await goalSeek(api, current, goal.target === 'line' ? { lineIds: [goalLine], target: { kind: 'UNIT_PRICE', unitPrice: offerPrices(current).onOrder(value) } } : { target: { kind: 'TOTAL', amount: value } }, false)
       if (answer.quote) inputRef.current.onQuote(answer.quote)
       setGoal((state) => ({ ...state, value: '', preview: null, state: 'idle' }))
       tell({ key: 'notice.goalApplied', params: { count: answer.lines.length } }, 'success')
@@ -555,7 +558,7 @@ export function useQuoteDepth(input: DepthInput): QuoteDepthSlots {
             state: goal.state,
             problem: goal.problem,
             readOnly: readOnly ?? (sizeGrid.length === 0 ? { key: 'goal.held.noLines' } : null),
-            inquiry: source ? { number: source.number, targetUnitPrice: source.targetUnitPrice ?? null } : null,
+            inquiry: source ? { number: source.number, targetUnitPrice: source.targetUnitPrice ? offerPrices(quote).shown(source.targetUnitPrice) : null } : null,
             open: goal.value !== '',
           }
         : null,

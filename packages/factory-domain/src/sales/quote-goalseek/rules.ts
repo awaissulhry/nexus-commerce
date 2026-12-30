@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, parseDecimal, type Decimal } from '../../tax/decimal'
@@ -50,15 +50,15 @@ export function goalProblems(target: GoalTarget, at = 'body/target'): Issue[] {
     const parsed = PCT(value)
     return parsed !== null && parsed.gt(0) && fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale)
   }
-  if (target.kind === 'UNIT_PRICE' && !price(target.unitPrice)) return [{ path: `${at}/unitPrice`, message: 'A target unit price above 0, at most 6 decimals.' }]
-  if (target.kind === 'TOTAL' && !price(target.amount)) return [{ path: `${at}/amount`, message: 'A target total above 0, at most 6 decimals.' }]
+  if (target.kind === 'UNIT_PRICE' && !price(target.unitPrice)) return [{ path: `${at}/unitPrice`, ...inWords('A target unit price above 0, at most 6 decimals.', 'Un prezzo obiettivo sopra 0, con al massimo 6 decimali.') }]
+  if (target.kind === 'TOTAL' && !price(target.amount)) return [{ path: `${at}/amount`, ...inWords('A target total above 0, at most 6 decimals.', 'Un totale obiettivo sopra 0, con al massimo 6 decimali.') }]
   if (target.kind === 'DISCOUNT') {
     const pct = PCT(target.pct)
-    if (pct === null || pct.lte(0) || pct.gte(100) || !fitsDecimal(target.pct, 7, 4)) return [{ path: `${at}/pct`, message: 'A discount above 0 and below 100 percent, at most 4 decimals.' }]
+    if (pct === null || pct.lte(0) || pct.gte(100) || !fitsDecimal(target.pct, 7, 4)) return [{ path: `${at}/pct`, ...inWords('A discount above 0 and below 100 percent, at most 4 decimals.', 'Uno sconto sopra 0 e sotto 100 %, con al massimo 4 decimali.') }]
   }
   if (target.kind === 'MARGIN') {
     const pct = PCT(target.marginPct)
-    if (pct === null || pct.lt(0) || pct.gte(100) || !fitsDecimal(target.marginPct, 7, 4)) return [{ path: `${at}/marginPct`, message: 'A margin from 0 to below 100 percent of the net, at most 4 decimals.' }]
+    if (pct === null || pct.lt(0) || pct.gte(100) || !fitsDecimal(target.marginPct, 7, 4)) return [{ path: `${at}/marginPct`, ...inWords('A margin from 0 to below 100 percent of the net, at most 4 decimals.', 'Un margine da 0 a meno di 100 % del netto, con al massimo 4 decimali.') }]
   }
   return []
 }
