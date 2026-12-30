@@ -461,7 +461,7 @@ describe('nobody accepts a change request they raised (B-W2b-GF5, G282)', () => 
     const held = (await ok('comanager', 'GET', `/product/change-requests/${raised.id}`)).changeRequest
     expect(held.moves).toEqual([
       { to: 'IN_REVIEW', allowed: true, refusal: null },
-      { to: 'ACCEPTED', allowed: false, refusal: { code: 'ACCEPT_OWN_REQUEST', message: `You raised change request ${raised.number}: a person who did not ask for the change accepts it (four eyes).`, words: { en: 'You raised change request CR-2026-0004: a person who did not ask for the change accepts it (four eyes).', it: 'La richiesta di modifica CR-2026-0004 l’hai fatta tu: la accetta una persona che non l’ha chiesta.' } } },
+      { to: 'ACCEPTED', allowed: false, refusal: { code: 'ACCEPT_OWN_REQUEST', message: `You raised change request ${raised.number}: a person who did not ask for the change accepts it (four eyes).`, words: { en: `You raised change request ${raised.number}: a person who did not ask for the change accepts it (four eyes).`, it: `La richiesta di modifica ${raised.number} l’hai fatta tu: la accetta una persona che non l’ha chiesta.` } } },
       { to: 'REJECTED', allowed: true, refusal: null },
     ])
     const own = await no('comanager', 'POST', `/product/change-requests/${raised.id}/move`, { version: held.version, to: 'ACCEPTED' }, 409)
