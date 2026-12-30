@@ -92,6 +92,8 @@ export interface AdsManagerLow {
   floorCents?: number | null
   /** The stop is over, the old bids are on their way back. */
   goingBack?: true
+  /** A keyword or target that no stop holds any more: Amazon refused the old bid twice in the last day, for this reason. A person sets another one. */
+  refused?: string
 }
 
 /**
@@ -241,12 +243,17 @@ interface LineInCampaign extends LineBase {
 /** `status` is the line's own; a line that is on in a paused campaign shows nothing. */
 interface LineBelowCampaign extends LineInCampaign { kind: AdsManagerKind; campaignStatus: AdsManagerStatus }
 
+/** `backOn`: `2027-01-01`, the day it comes back by itself. `coming`: that has begun, and the shop does not have it on yet. */
+/** `asks`: nobody knows who switched it off, so it stays off until a person chooses. */
+export interface AdsManagerLimitPause { since: string; backOn: string; coming?: true; asks?: true }
 export interface AdsManagerCampaignLine extends LineInCampaign {
   level: 'campaigns'
   kind: AdsManagerKind
   /** The id of the campaign at the shop. */
   shopId: string | null
   portfolio: AdsManagerRef | null
+  /** Nexus paused it at the month limit of its market, because very low bids do not stop it. Only there while Nexus holds it off. */
+  limitPause?: AdsManagerLimitPause
   /** The products it advertises; at most three are named. */
   products: { count: number; first: AdsManagerRef[] }
   settings?: AdsManagerSettings

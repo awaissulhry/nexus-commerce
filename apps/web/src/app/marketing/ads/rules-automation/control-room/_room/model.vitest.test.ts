@@ -13,6 +13,8 @@ const on = { step: 'AUTO' as const, stopped: false, why: null, by: null, since: 
 describe('what stands in the list', () => {
   it('reach and limit under the name; no campaign is said in red, and never as "all"', () => {
     expect(underName(h(), 174)).toEqual({ words: '21 of 174 campaigns', more: 'at most 10 a day' }); expect(underName(h({ reach: { n: 0, of: 174 } }), 174)).toEqual({ words: '0 campaigns. It can do nothing', bad: true }); expect(underName(h({ reach: null, perDay: null }), 174)).toEqual({ words: 'All campaigns' })
+    // What the budget guard holds off at a month limit, and what brings it back.
+    const guard = h({ kind: 'nexus', key: 'budget-enforce', reach: null, perDay: null, holds: { n: 2, until: '2027-01-01' } }); expect([underName(guard, 174).words, underName(guard, 174, true).words]).toEqual(['It paused 2 campaigns at the month limit, until 1 Jan', 'It paused 2 campaigns at the month limit, and brings them back only after you press Start'])
     expect(underName(h({ kind: 'nexus', key: 'auto-bid', reach: null, perDay: null }), 174).words).toBe(ENGINE['auto-bid']!.says); expect(underName(h({ kind: 'seen', reach: null }), 174).words).toMatch(/no switch/)
   })
   it('a helper of Nexus has a plain name; one that nobody named here keeps its own', () => { expect(nameOf(h({ key: 'budget-enforce', name: 'Budget enforcement' }))).toBe('Month budget'); expect(nameOf(h({ key: 'new-one', name: 'New one' }))).toBe('New one') })
@@ -64,6 +66,12 @@ describe('the card on top', () => {
     expect(headOf({ amazon: a, ebay: on }, n, null)).toMatchObject({ tone: 'on', title: 'Nexus is on' }); expect(headOf({ amazon: a, ebay: { ...on, step: 'ASK' } }, n, null)).toMatchObject({ tone: 'held', title: 'Nexus is on. eBay asks you first' })
     expect(headOf({ amazon: null, ebay: on }, n, null)).toMatchObject({ tone: 'unread', title: 'Not sure if Amazon is on' }); expect(headOf(null, null, null).tone).toBe('unread'); expect(headOf({ amazon: { ...a, serverStop: true }, ebay: on }, n, null).tone).toBe('stopped')
     const s = { stopped: true, by: 'Bea', why: 'too much' }; expect(headOf({ amazon: { ...a, ...s }, ebay: { ...on, ...s } }, n, 'today 10:42')).toMatchObject({ tone: 'stopped', title: 'Everything is stopped' }); expect(headOf({ amazon: { ...a, ...s }, ebay: on }, n, 'today 10:42')).toMatchObject({ tone: 'held', title: 'Amazon is stopped, eBay is on', says: expect.stringMatching(/^By Bea, today 10:42: too much\./) })
+  })
+  it('one shop stopped: its own words. On eBay nothing changes until Start; on Amazon a bid may still go down', () => {
+    const s = { stopped: true, by: 'Bea', why: 'too much' }, says = (amazon: object, ebay: object) => headOf({ amazon: { ...a, ...amazon }, ebay: { ...on, ...ebay } }, n, 'today 10:42').says, AMAZON = /[Bb]ids may still go down.*[Ll]ow bids come back after you press Start/
+    const ebay = says({}, s); expect(ebay).toMatch(/^By Bea, today 10:42: too much\. Nothing changes on eBay until you press Start, not even by you\. The ads go on\.$/); expect(ebay).not.toMatch(/[Bb]ids/)
+    const amazon = says(s, {}); expect(amazon).toMatch(AMAZON); expect(amazon).not.toContain('eBay')
+    const both = says(s, s); expect(both).toMatch(AMAZON); expect(both).toMatch(/On eBay nothing changes until then, not even by you/)
   })
 })
 it('where the change log shows what one of them did, and where it cannot say which', () => { expect(logOf(h())).toEqual({ query: 'by=a', exact: true }); expect(logOf(h({ channel: 'ebay', id: 'ebay:x' }))).toMatchObject({ exact: false }); expect(logOf(h({ kind: 'nexus', key: 'tos-defense', id: 'engine:tos-defense' }))).toEqual({ query: 'by=tos%20defense', exact: true }); expect(logOf(h({ kind: 'brain', key: 'bid-brain' }))).toEqual({ query: 'maker=brain', exact: false }) })

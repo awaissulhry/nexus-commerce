@@ -10,9 +10,11 @@
  *     they followed (`tax_rate_moved`, ads-core/tax-rate-moves.ts);
  *   - the audit log rows of an engine's level for this business (`set_engine_switch`, engine-switch.service.ts) and of
  *     "Automation may change it" on a campaign (`set_live_writes`, campaign-settings.service.ts);
- *   - eBay's own log: how far eBay may go, its stop and its start (ebay-ads-rule-crud.service.ts).
+ *   - eBay's own log: how far eBay may go, its stop and its start (ebay-ads-rule-crud.service.ts), and a market that its month limit stopped or
+ *     that started again by itself (ebay-month-limit.ts).
  * All logs are scoped to the business by row-level security, like every read here.
  */
+import { ebayMarketName } from '@nexus/shared/ads-ebay-stop'
 import { adsMarketName } from '@nexus/shared/ads-places'
 import { channelLabel } from '@nexus/shared/channel-label'
 import prisma from '../../db.js'
@@ -84,11 +86,22 @@ export function actionLogChange(row: {
   return { ...base, kind: 'other', what: note ?? row.actionType, from: null, to: null }
 }
 
+/** Short: "eBay United Kingdom: limit removed" must fit the column. */
+const LIMIT_WHY: Record<string, string> = { used_up: 'limit reached', new_month: 'new month', raised: 'limit raised', removed: 'limit removed', corrected: 'sum corrected' }
+/** A market that its month limit stopped, or that started again by itself; null: the line is about something else. Pure. */
+export function ebayLimitSaid(row: { actionType: string; entityId?: string | null; payloadAfter: unknown }): Pick<ControlChange, 'kind' | 'what' | 'from' | 'to'> | null {
+  const stop = row.actionType === 'limit_stop'
+  if (!stop && row.actionType !== 'limit_start') return null
+  return { kind: stop ? 'stop' : 'start', what: `eBay ${ebayMarketName(row.entityId ?? '')}: ${LIMIT_WHY[String(obj(row.payloadAfter).reason)] ?? 'month limit'}`, from: stop ? 'Running' : 'Stopped', to: stop ? 'Stopped' : 'Running' }
+}
+
 /** One line of eBay's own log about eBay's switch, in plain words. Pure. */
-export function ebaySwitchChange(row: { id: string; createdAt: Date; userId: string | null; actionType: string; payloadBefore: unknown; payloadAfter: unknown }): Omit<ControlChange, 'by'> {
+export function ebaySwitchChange(row: { id: string; createdAt: Date; userId: string | null; actionType: string; entityId?: string; payloadBefore: unknown; payloadAfter: unknown }): Omit<ControlChange, 'by'> & { by?: string } {
   const base = { id: `e:${row.id}`, at: row.createdAt.toISOString(), userId: row.userId }
   if (row.actionType === 'halt_automation') return { ...base, kind: 'stop', what: 'Stop eBay', from: 'Running', to: 'Stopped' }
   if (row.actionType === 'resume_automation') return { ...base, kind: 'start', what: 'Start eBay again', from: 'Stopped', to: 'Running' }
+  const limit = ebayLimitSaid(row)
+  if (limit) return { ...base, ...limit, by: 'Nexus' }
   return { ...base, kind: 'account-level', what: 'How far eBay may go', from: levelWord(obj(row.payloadBefore).globalMode), to: levelWord(obj(row.payloadAfter).globalMode) }
 }
 
@@ -142,10 +155,10 @@ export async function listControlChanges(opts: { days?: number; limit?: number }
       select: { id: true, createdAt: true, userId: true, action: true, entityId: true, before: true, after: true, metadata: true },
     }),
     prisma.campaignAction.findMany({
-      where: { createdAt: { gte: since }, channel: 'EBAY', entityType: 'AUTOMATION', actionType: { in: ['set_automation_mode', 'halt_automation', 'resume_automation'] } },
+      where: { createdAt: { gte: since }, channel: 'EBAY', entityType: 'AUTOMATION', actionType: { in: ['set_automation_mode', 'halt_automation', 'resume_automation', 'limit_stop', 'limit_start'] } },
       orderBy: { createdAt: 'desc' },
       take: limit,
-      select: { id: true, createdAt: true, userId: true, actionType: true, payloadBefore: true, payloadAfter: true },
+      select: { id: true, createdAt: true, userId: true, actionType: true, entityId: true, payloadBefore: true, payloadAfter: true },
     }),
   ])
   const { ENGINES } = await import('../automation/engine-switch.service.js')
@@ -163,6 +176,6 @@ export async function listControlChanges(opts: { days?: number; limit?: number }
   const nameOf = new Map(people.map((p) => [p.id, p.displayName?.trim() || p.email || p.id]))
   return {
     from: since.toISOString(),
-    rows: merged.map((r) => ({ ...r, by: r.userId ? nameOf.get(r.userId) ?? 'A person' : 'Nexus (no person recorded)' })),
+    rows: merged.map((r) => ({ ...r, by: (r as { by?: string }).by ?? (r.userId ? nameOf.get(r.userId) ?? 'A person' : 'Nexus (no person recorded)') })),
   }
 }

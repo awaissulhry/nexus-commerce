@@ -141,7 +141,7 @@ describe('engineActorWhere', () => {
       NOT: { userId: { in: ['automation:dayparting-disable', 'automation:dayparting-delete'] } },
     })
     expect(engineActorWhere('budget-enforce')).toEqual({
-      OR: [{ userId: { in: ['automation:budget-manager-cron', 'automation:budget-manager'] } }],
+      OR: [{ userId: { in: ['automation:budget-manager-cron', 'automation:budget-manager', 'automation:budget-manager-pause'] } }],
     })
   })
 })

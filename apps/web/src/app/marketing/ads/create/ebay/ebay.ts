@@ -89,6 +89,8 @@ export const comesAlong = (f: Pick<EbayForm, 'moves'>, l: Listing): boolean => !
 export const leavesOf = (l: Pick<Listing, 'breakEvenPct' | 'breakEvenTax'>): Limits | null => limitsFrom(l.breakEvenPct, l.breakEvenTax)
 /** It has its cost, but there is no exchange rate for the money of the listing: to add a cost would not help. */
 export const noRate = (l: Pick<Listing, 'breakEvenPct' | 'economicsStatus'>): boolean => l.breakEvenPct == null && l.economicsStatus === 'MISSING_RATE'
+/** Its rate may still be held back: the server keeps a limit for a listing without an exchange rate, and asks for a reason over it. */
+export const mayNeedWhy = (s: Pick<Sum, 'over' | 'blind'>): boolean => s.over.length > 0 || s.blind.some(noRate)
 /** The rate of a listing whose limit Nexus does not know. */
 const plainRate = (f: Pick<EbayForm, 'tpl'>): number => (f.tpl ? TPL[f.tpl].noCost : 5)
 /**
@@ -173,8 +175,8 @@ export function readyOf(kind: Kind, f: EbayForm, picked: readonly Listing[], sto
 
 export const ruleBody = (r: RuleLine) => { const brands = r.brands.split(',').map((b) => b.trim()).filter(Boolean), from = readNumber(r.from), to = readNumber(r.to); return { ...(brands.length ? { brands } : {}), ...(r.kind ? { categoryIds: [r.kind] } : {}), ...(from != null ? { minPrice: from } : {}), ...(to != null ? { maxPrice: to } : {}) } }
 export function ebayBody(kind: Kind, f: EbayForm, picked: readonly Listing[]) {
-  const cents = (v: string) => Math.round((amount(v) ?? 0) * unitsOf(currencyAt(f.market))), why = f.why.trim(), over = kind === 'general' && f.by === 'hand' && sumOf(f, picked).over.length > 0
-  const base = { goal: f.tpl ? TPL[f.tpl].goal : kind === 'general' ? 'catch_all' : 'hero', name: f.name.trim(), marketplace: siteOf(f.market), startDate: f.from || null, endDate: f.to || null, rulePacks: f.packs.filter((k) => PACKS[kind].some((p) => p.key === k)), ...(over && why ? { override: { reason: why } } : {}) }
+  const cents = (v: string) => Math.round((amount(v) ?? 0) * unitsOf(currencyAt(f.market))), why = f.why.trim(), asks = kind === 'general' && f.by === 'hand' && mayNeedWhy(sumOf(f, picked))
+  const base = { goal: f.tpl ? TPL[f.tpl].goal : kind === 'general' ? 'catch_all' : 'hero', name: f.name.trim(), marketplace: siteOf(f.market), startDate: f.from || null, endDate: f.to || null, rulePacks: f.packs.filter((k) => PACKS[kind].some((p) => p.key === k)), ...(asks && why ? { override: { reason: why } } : {}) }
   const go = (l: Listing) => ({ listingId: l.itemId, resolution: l.conflict ? (f.moves.includes(l.itemId) ? 'move' as const : 'skip' as const) : 'include' as const }), dyn = { adRateStrategy: 'DYNAMIC' as const, dynamicCapPct: readNumber(f.cap) }
   if (kind === 'general' && f.by === 'rule') return { ...base, ...(f.way === 'dyn' ? dyn : { adRateStrategy: 'FIXED' as const }), ratePct: readNumber(f.one), items: [], criterion: { autoSelectFutureInventory: f.join, selectionRules: f.rules.map((r) => { const b = ruleBody(r); return { ...b, ...(b.categoryIds ? { categoryScope: 'ITEM' } : {}) } }) } }
   if (kind === 'general') return f.way === 'dyn' ? { ...base, ...dyn, items: picked.map(go) } : { ...base, items: picked.map((l) => ({ ...go(l), ratePct: readNumber(rateText(f, l)) })), ...(f.find ? { rateDiscovery: { floorPct: readNumber(f.ladder.from), capPct: readNumber(f.ladder.to), stepPct: readNumber(f.ladder.step), dwellDays: readNumber(f.ladder.days) } } : {}) }

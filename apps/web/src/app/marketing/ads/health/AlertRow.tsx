@@ -12,7 +12,7 @@ import { canStop, canTakeBack } from '../campaigns/_manager/send'
 import { outcomeWords, PastLimits, stopLine, useFlow } from '../campaigns/_manager/windows/flow'
 import { useStopClock } from '../_parts/stopChange'
 import { inBusiness } from '../_shared/inBusiness'
-import { atOnce, blockHref, moneyOf, pageOf, repairWords, sinceOf, textOf, titleOf, TROUBLE, whereOf, whyHref, writes } from './alert'
+import { atOnce, blockHref, moneyOf, pageOf, repairWords, sinceOf, textOf, titleOf, troubleOf, whereOf, whyHref, writes } from './alert'
 import { stepsOf } from './repair'
 import { ALERT_ICON, markOf, type Mark } from './mark'
 import { chartFormat, chartWords } from './windows'
@@ -28,7 +28,7 @@ export function AlertRow({ a, days, held, test, onOpen, onMark, onLimits }: { a:
         <div className="top">
           <h3><Button variant="link" inline wrap onClick={() => onOpen(null)}>{title}</Button></h3>
           <p>{done ? <><b>{outcomeWords(o)}.</b> {test ? 'Test mode: nothing went to the shop.' : stopLine(o, now)}{bad.length > 0 && ` ${bad[0]!.why ?? ''}`}{flow.no && <b className="ads-t-bad"> {flow.no}</b>}</> : told === 'fixed' ? 'Repaired. It stays away for 3 days, until the numbers can show it.' : told ? 'On quiet now. You find it under “Quiet”.' : textOf(a)}</p>
-          <div className="meta"><Tag tone={a.serious ? 'danger' : 'warning'}>{a.serious ? 'Serious' : 'To look at'}</Tag><span>{TROUBLE[a.trouble]}</span><span className="ads-row tight"><ChannelMark channel={a.channel} size={14} />{whereOf(a)}</span><span>{sinceOf(a, days)}</span>{seen && <span>Seen by {a.mark!.by ?? 'somebody'}</span>}</div>
+          <div className="meta"><Tag tone={a.serious ? 'danger' : 'warning'}>{a.serious ? 'Serious' : 'To look at'}</Tag><span>{troubleOf(a)}</span><span className="ads-row tight"><ChannelMark channel={a.channel} size={14} />{whereOf(a)}</span><span>{sinceOf(a, days)}</span>{seen && <span>Seen by {a.mark!.by ?? 'somebody'}</span>}</div>
         </div>
         <div className="fix">
           {done || phase === 'sending' ? <>

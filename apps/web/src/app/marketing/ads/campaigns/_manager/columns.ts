@@ -15,7 +15,7 @@ import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy
 import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, losesCell, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { NO_RATE } from './ebayListings'
-import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, lowShort, matchOf, shopTone } from './levels'
+import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, limitPauseWhy, limitPauseWords, lowShort, matchOf, refusedLow, refusedSays, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { searchUse } from './searchUse'
 import { stamp } from './stamps'
@@ -149,11 +149,12 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
   const warn = l.delivery && !SHOWS.has(l.delivery.shop) ? SHOP_WORDS[l.delivery.shop] : null
   const kind = `${kindWords(l)}${l.status === 'archived' || l.status === 'ended' || l.status === 'draft' ? ` · ${STATUS_WORDS[l.status]}` : ''}`
   // What needs a look keeps its place; what kind it is gives way, in whole words (they are ours: they never end in dots).
-  const beside = (warn ? warn.length + 4 : 0) + (l.low ? lowShort(l.low).length + 4 : 0), parts = kind.split(' · ')
+  const beside = (warn ? warn.length + 4 : 0) + (l.low ? lowShort(l.low).length + 4 : 0) + (l.limitPause ? limitPauseWords(l.limitPause).length + 4 : 0), parts = kind.split(' · ')
   while (parts.length > 1 && parts.join(' · ').length + beside > (w.inside === 'portfolio' ? FEW_LETTERS : LETTERS)) parts.shift()
   const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', parts.join(' · ')), { title: kind }))
   if (warn) sub.append(h('span', 'am-warnword', '· ', icon('warn'), ` ${warn}`))
   if (l.low) sub.append('· ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
+  if (l.limitPause) sub.append('· ', attrs(h('span', 'am-low', icon(l.limitPause.coming ? 'clock' : 'moon'), ` ${limitPauseWords(l.limitPause)}`), { title: limitPauseWhy(l.limitPause) }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 
@@ -173,8 +174,8 @@ export function campaignColumns(set: SetId | 'own', own: readonly string[] | nul
   }
   const m = (v: number, c: string | null) => money(v, c), whole = (v: number, c: string | null) => money(v, c, true)
   const look: Record<string, Partial<ColumnIn> & Pick<ColumnIn, 'value' | 'draw'>> = {
-    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? lowShort(l.low) : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
-    on: { value: campValue((l) => l.status), draw: camp((l) => runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : shopHeldWhy(l), name: l.name, word: l.status === 'sleeping' ? 'Sleeps' : l.status === 'archived' || l.status === 'ended' ? STATUS_WORDS[l.status] : undefined })) },
+    name: { value: (r) => (r.kind === 'total' ? `${r.name}${r.lines}` : campValue((l) => `${l.name}|${l.status}|${l.delivery?.shop ?? ''}|${l.low ? lowShort(l.low) : ''}|${l.limitPause ? limitPauseWords(l.limitPause) : ''}`)(r)), draw: (r) => total(r) ?? (isLine(r) && r.line.level === 'campaigns' ? campaignName(r.line, world.current) : r.name) },
+    on: { value: campValue((l) => `${l.status}|${l.limitPause ? 1 : ''}`), draw: camp((l) => runs({ on: l.status === 'on' || l.status === 'sleeping', held: l.status === 'archived' || l.status === 'ended' ? `${STATUS_WORDS[l.status]} for ever` : l.limitPause ? heldWhy(l) : shopHeldWhy(l), name: l.name, word: o.phone && l.limitPause ? limitPauseWords(l.limitPause) : l.status === 'sleeping' ? 'Sleeps' : l.status === 'archived' || l.status === 'ended' ? STATUS_WORDS[l.status] : undefined })) },
     budget: {
       right: true, value: (r) => (r.kind === 'total' ? r.total.budgetsCents ?? null : campValue((l) => `${l.settings?.budgetCents ?? ''}|${l.settings?.ratePct ?? ''}|${world.current.draft[l.key]?.budget ?? ''}|${l.delivery?.budgetUsed?.pct ?? ''}`)(r)),
       draw: (r) => {
@@ -292,6 +293,7 @@ const runsCol = <L extends Below>(level: L['level'], word?: (l: L) => string | u
  *   as usual            €0.72
  *   a stop holds it     €0.02 · moon, back to €0.72      (`lowNowCents`; the change is kept until the stop ends)
  *   the stop is over    €0.02 · clock, €0.72 on its way  (`low.goingBack`: the shop is asked for the old bid already)
+ *   Amazon refuses it   €0.02 · warning, €0.72 refused   (`low.refused`: it does not come back by itself, a person sets another one)
  * A new bid is always the normal one, so while it is low the typed number stands in the small line.
  */
 const bidCell = (b: AdsManagerBid | null, l: Below, label: string, w: World): Drawn => {
@@ -299,7 +301,8 @@ const bidCell = (b: AdsManagerBid | null, l: Below, label: string, w: World): Dr
   if (b.bidCents === undefined) return notForYou()
   const now = money(b.bidCents, l.currency), typed = w.current.draft[l.key]?.bid, idea = w.current.ideas?.get(l.id)
   if (b.lowNowCents != null) {
-    const over = isGoingBack(l.low), low = money(b.lowNowCents, l.currency), next = typed != null ? [h('s', '', now), ` ${money(typed, l.currency)}`] : [now]
+    const over = isGoingBack(l.low), low = money(b.lowNowCents, l.currency), next = typed != null ? [h('s', '', now), ` ${money(typed, l.currency)}`] : [now], no = refusedLow(l.low)
+    if (no) return editable(low, attrs(h('span', 'am-warnword', icon('warn'), ' ', ...next, typed != null ? '' : ' refused'), { title: refusedSays(no, l.kind) }), { act: 'bid', label: `${label}: ${low} now, Amazon refuses ${now}`, held: shopHeldWhy(l) })
     const back = attrs(h('span', 'am-low', icon(over ? 'clock' : 'moon'), over ? '' : ' back to', ' ', ...next, over ? ' on its way' : ''), { title: over ? 'The stop is over. The shop gets the old bid now' : 'A stop holds the bid very low. This bid comes back when it ends' })
     return editable(low, back, { act: 'bid', label: `${label}: ${low} now, ${now} ${over ? 'is on its way' : 'comes back'}`, held: shopHeldWhy(l) })
   }
@@ -341,7 +344,7 @@ export function keywordColumns(w: World, o: { phone: boolean; sort: { sort: AdsM
     firstCol('Keyword', own ? 184 : 236, of<K>('keywords', (l) => own ? nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)) : h('span', 'am-rn', mark(l.channel), h('span', '', nameButton('open', `Open ${keywordWords(l.name)}`, keywordWords(l.name)), h('em', '', campaignOf(l, w)))))),
     { id: 'match', head: 'Match', width: own ? 82 : 96, value: val<K>('keywords', (l) => l.match), draw: of<K>('keywords', (l) => matchOf(l)) }, { id: 'g', head: 'Ad group', width: own ? 104 : 150, hide: w.current.inside !== 'campaign', value: val<K>('keywords', (l) => l.group.name), draw: of<K>('keywords', (l) => link(w.current.groupHref({ channel: l.channel, campaign: l.campaign, id: l.group.id }), l.group.name, 'am-name am-small')) },
     runsCol<K>('keywords', (l) => (l.keptOff ? 'Kept off' : undefined)),
-    { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
+    { id: 'bid', head: 'Bid', width: 126, right: true, sort: 'bid', value: val<K>('keywords', (l) => `${l.bid?.bidCents ?? ''}|${l.bid?.lowNowCents ?? ''}|${refusedLow(l.low) ?? ''}|${w.current.draft[l.key]?.bid ?? ''}|${w.current.ideas?.get(l.id) ?? ''}`), draw: of<K>('keywords', (l) => bidCell(l.bid, l, `Bid of ${keywordWords(l.name)}`, w)) },
     { id: 'who', head: 'Who sets it', width: own ? 118 : 124, value: val<K>('keywords', (l) => setterWords(l.setBy)), draw: of<K>('keywords', (l) => whoCell(l.setBy)) },
     MONEY.spend(own ? { width: 94 } : {}), MONEY.sales(own ? { width: 96 } : {}), acosCol((r) => (isLine(r) && r.line.level === 'keywords' ? r.line.targetAcosPct : null), undefined, own ? 92 : 96), MONEY.orders(own ? { width: 74 } : {}), MONEY.clicks(own ? { width: 76 } : {}), ...MORE(), ...SOLD_COLUMNS(), menuCol,
   ], o.phone, o.sort)

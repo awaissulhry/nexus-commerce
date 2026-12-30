@@ -12,6 +12,7 @@ const change = (c: NonNullable<AdsRoomNextLine['change']>): string => (c.how ===
 /** What happens, in one line. */
 export function whatWords(l: AdsRoomNextLine): string {
   if (l.kind === 'rules') return `${plural(l.n, 'rule')} ${l.n === 1 ? 'looks' : 'look'}`
+  if (l.kind === 'limit') return `Paused at the month limit: ${plural(l.n, 'campaign')} ${l.n === 1 ? 'comes' : 'come'} back`
   if (l.kind === 'budget') return l.back ? `${l.name}: the old budgets come back` : `${l.name}: ${l.change ? change(l.change) : 'another budget'}`
   return l.back ? `${l.name}: the old bids come back${l.to ? `, ${l.to}` : ''}` : l.to ? `${l.name}: ${l.to} begins` : `${l.name}: nothing is held any more`
 }

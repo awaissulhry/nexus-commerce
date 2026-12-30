@@ -23,7 +23,7 @@ const WHAT: Record<AdsOneKind, (c: AdsOneChange) => string> = {
   kept_off: (c) => `${c.about ? `“${c.about}”` : 'It'} is kept off by you`, kept_off_over: (c) => `${c.about ? `“${c.about}”` : 'It'} is not kept off any more`, kept_off_no: (c) => `${c.about ? `“${c.about}”` : 'It'} stays off: you keep it off`,
   page_one_saw: () => 'The guard of page one looked', checked: () => 'Nexus checked it at the shop', harvest_place: () => 'Where new keywords go', picture: () => 'Picture of the ad', note: () => 'A note',
   rate: (c) => (c.count > 1 ? `Rate of ${c.count} listings` : of(c, 'Rate')), rate_cap: () => 'How the rate is set', keywords: (c) => n(c, 'A keyword', 'keywords'), listings_in: (c) => (c.about ? `“${c.about}” added` : `${n(c, 'A listing', 'listings')} added`), listings_out: (c) => (c.about ? `“${c.about}” taken out` : `${n(c, 'A listing', 'listings')} taken out`),
-  may: () => 'May Nexus change it', stop_start: () => 'Stop and start', rule_level: () => 'What the rule may do', helper: () => 'Setting of a helper', rule: () => 'Rule', schedule: () => 'Schedule', limit: () => 'Limit', protected: () => 'Protected word',
+  may: () => 'May Nexus change it', stop_start: (c) => (c.about?.startsWith('eBay ') ? c.about : 'Stop and start'), rule_level: () => 'What the rule may do', helper: () => 'Setting of a helper', rule: () => 'Rule', schedule: () => 'Schedule', limit: () => 'Limit', protected: () => 'Protected word',
   copied: () => 'Copy of a campaign', accepted: () => 'Taken over from eBay', matched: () => 'Listing matched to a product', rule_switch: () => 'What Nexus may do', cost: () => 'Cost of the product', other: () => 'Another setting',
 }
 export const whatWords = (c: AdsOneChange): string => (WHAT[c.what] ?? WHAT.other)(c)

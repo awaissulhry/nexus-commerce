@@ -27,6 +27,7 @@ import {
   updateAdTargetWithSync,
   type AdsActor,
 } from './ads-mutation.service.js'
+import { LIMIT_PAUSE_ACTOR } from './limit-pause.js'
 import { NOT_SAVED_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { NON_CHANGE_ACTION_TYPES } from './ads-engine-actors.js'
 import type { AdWriteEvidence } from './ads-evidence.js'
@@ -453,6 +454,13 @@ async function reverseOne(
       // P2b — a Sponsored Display campaign's start date, recorded only by a write that moved it.
       if (typeof before.startDate === 'string' && after.startDate !== before.startDate) patch.startDate = new Date(before.startDate)
       if (Object.keys(patch).length === 0) return { ok: true, skipped: true, reason: NO_DIFF }
+      // The pause at the month limit goes back by its own note, and only when a person says so (limit-pause.service.ts).
+      if (log.userId === LIMIT_PAUSE_ACTOR && patch.status === 'ENABLED') {
+        if (!manual) return { ok: false, skipped: true, reason: 'the month limit holds it off: only a person takes that back' }
+        const { bringBack } = await import('./limit-pause.service.js')
+        const [did] = await bringBack({ campaignIds: [log.entityId], actor: actor as AdsActor })
+        return !did ? { ok: true, skipped: true, reason: 'Nexus does not hold it off any more' } : did.ok ? { ok: true } : { ok: false, reason: did.why ?? 'not sent' }
+      }
       const result = await updateCampaignWithSync({
         campaignId: log.entityId,
         patch,

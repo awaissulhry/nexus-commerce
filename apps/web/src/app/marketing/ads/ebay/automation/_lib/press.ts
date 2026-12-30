@@ -5,7 +5,7 @@
 import { modeRank, type BidMode } from '../../../rules-automation/bid/rules/bidRulesModel'
 import { setMode } from '../../../rules-automation/_rules/ebayRules'
 import type { Said } from '../../../rules-automation/_rules/inOrder'
-import { spentMarkets, stillStopped, type MonthOf } from '../../../_shared/ebayMonth'
+import { heldMarkets, heldOf, heldToo, stillStopped, type MonthOf } from '../../../_shared/ebayMonth'
 import { lostWords } from '../../../_shared/lostWords'
 import { getEbayAds, postEbayAds } from '../../_lib/fetch'
 import type { AutomationRule } from './rules'
@@ -30,13 +30,13 @@ export async function pressRule(id: string, change: { enabled?: boolean; mode?: 
 const LETS: Readonly<Record<string, string>> = { OFF: 'eBay stands on Off, so no rule works until you put it higher', SUGGEST: 'eBay stands on Suggest, so rules only ask' }
 /** Before eBay is started again: why it stopped, and what the rules do then. Null: it is not stopped any more. */
 export async function haltNow(): Promise<{ reason: string | null; note: string } | null> {
-  const { state: s, ceilings } = await readAll(), over = spentMarkets(ceilings)
+  const { state: s, ceilings } = await readAll(), held = heldMarkets(ceilings)
   if (!s.halted) return null
   const rules = await getEbayAds<{ rules: AutomationRule[] }>('/automation/rules').then((a) => a.rules, () => null), auto = rules?.filter((r) => setMode(r) === 'AUTO').length ?? null
   const one = auto === 1, does = LETS[s.globalMode] ?? (auto === 0 ? 'They only ask' : `${one ? 'It changes' : 'They change'} your eBay ads by ${one ? 'itself' : 'themselves'} again, from ${one ? 'its' : 'their'} next check`)
-  return { reason: s.haltReason, note: `${over ? `The money of the month for eBay ${over} is used up, so it stops again at once: raise the limit first. ` : ''}${auto === null ? 'Nexus could not read how many rules are on Auto' : `${auto} of ${rules!.length} ${rules!.length === 1 ? 'rule' : 'rules'} ${one ? 'is' : 'are'} on Auto`}. ${does}` }
+  return { reason: s.haltReason, note: `${held ? `${heldToo(held, heldOf(ceilings).length)}, and this does not lift it. ` : ''}${auto === null ? 'Nexus could not read how many rules are on Auto' : `${auto} of ${rules!.length} ${rules!.length === 1 ? 'rule' : 'rules'} ${one ? 'is' : 'are'} on Auto`}. ${does}` }
 }
-/** Start eBay again. Over a month limit the server stops it again at once and answers so: then it is not started. */
+/** Start eBay again. Its answer says if it runs; a market that its month limit holds still waits. */
 export const startEbay = (): Promise<Said> => ebayWrite('/automation/state', { halted: false }, stillStopped)
 /** One write, as an answer for the look: null, why not, or that nobody knows. `reads`: what the answer itself says against it. */
 export async function ebayWrite(path: string, body: unknown, reads: (answer: { halted?: boolean; haltReason?: string | null }) => string | null = () => null): Promise<Said> {

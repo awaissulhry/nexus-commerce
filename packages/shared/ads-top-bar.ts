@@ -30,6 +30,8 @@ export interface AdsTopBarChannel {
   nexus: AdsNexusState
   /** Only with `stopped`. `since`: an ISO time, or null when it is not known. */
   why: { cause: AdsStopCause; since: string | null; words: string | null } | null
+  /** eBay: the markets (IT, DE) that their own month limit holds, while the others go on. Not there: none. */
+  marketsStopped?: string[]
   /** Nothing reaches the shop: every change stays in Nexus. */
   testMode: boolean
   /** Changes of today that the shop has, or that are on their way to it. */

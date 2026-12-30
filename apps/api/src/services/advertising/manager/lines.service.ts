@@ -89,7 +89,7 @@ export async function managerLines(q: ManagerQuery & { fresh?: boolean }, rights
   const { rows, totals, hidden } = await askLines({ scope, level, filters: q.filters, narrowed, wide, fresh: q.fresh, within: withinOf(q.filters) }, scope.window, { sort: sorted.by, dir: sorted.dir, limit: q.size, offset: (q.page - 1) * q.size })
   const lines: AdsManagerLine[] = !rows ? []
     : level === 'campaigns' ? await campaignLines(rows, scope, q.sets) : level === 'groups' ? await groupLines(rows, scope)
-    : level === 'keywords' ? await keywordLines(rows, scope, q.sets) : level === 'searches' ? await searchLines(rows, scope) : await adLines(rows, scope)
+    : level === 'keywords' ? await keywordLines(rows, scope, q.sets, rights.adSpend) : level === 'searches' ? await searchLines(rows, scope) : await adLines(rows, scope)
   const all = totalsOf(totals, q, rights)
   const count = all.reduce((n, t) => n + t.lines, 0)
   const newest = level === 'searches' && scope.places.some((p) => p.channel === 'EBAY') ? await newestEbaySearches(scope) : null

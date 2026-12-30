@@ -13,6 +13,7 @@
 import type { EbayAdsRule } from '@prisma/client'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
+import { LIMIT_STOP } from './ebay-month-limit.js'
 import { done, refused, type ServiceOutcome } from '../automation/service-outcome.js'
 import type { RuleAction, RuleBody, RuleTrigger } from './ebay-ads-automation.service.js'
 
@@ -225,10 +226,10 @@ export async function setEbayMode(mode: EbayMode, actorUserId: string | null): P
 
 // ── R12 — the eBay ads dial's halt, for stop-automation / resume-automation ────────────────────────────
 
-/** The eBay dial's halt now, read without creating the row. */
-export async function ebayHaltState(): Promise<{ halted: boolean; haltReason: string | null; basis: string | null }> {
+/** The eBay dial's halt now, read without creating the row. `byLimit`: the month limit put it there in the version before; no person did. */
+export async function ebayHaltState(): Promise<{ halted: boolean; haltReason: string | null; basis: string | null; byLimit: boolean }> {
   const row = await prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' } })
-  return { halted: row?.halted ?? false, haltReason: row?.haltReason ?? null, basis: row?.updatedAt.toISOString() ?? null }
+  return { halted: row?.halted ?? false, haltReason: row?.haltReason ?? null, basis: row?.updatedAt.toISOString() ?? null, byLimit: row?.halted === true && row.haltedBy === LIMIT_STOP }
 }
 
 /** Halt or resume eBay ads automation, as `POST /ebay-ads/automation/state` does, with a CampaignAction audit row. */
@@ -240,7 +241,7 @@ export async function setEbayHalt(halted: boolean, reason: string | null, actorU
     create: { channel: 'EBAY', globalMode: 'OFF', halted, haltReason: halted ? reason ?? 'operator halt' : null, haltedBy: halted ? actorUserId ?? 'operator' : null },
     update: { halted, haltReason: halted ? reason ?? 'operator halt' : null, haltedBy: halted ? actorUserId ?? 'operator' : null },
   })
-  // Started again while a market is still over its month limit: it stops again at once, with that reason.
+  // The month limit holds its own market beside this switch. A stop that the version before made for it is settled here too.
   if (!halted) await (await import('./ebay-ads-automation.service.js')).checkSpendCeilings()
   await prisma.campaignAction.create({
     data: {

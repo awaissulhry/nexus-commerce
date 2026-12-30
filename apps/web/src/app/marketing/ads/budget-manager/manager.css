@@ -103,3 +103,6 @@
 }
 .ads-m-parts-form { display: flex; flex-direction: column; gap: var(--nds-space-8); }
 .ads-m-parts-form b { min-width: 0; overflow-wrap: anywhere; }
+/* "Keep it off after 1 January too": beside "Bring back", or under it from the same edge; on a phone it may take two lines. Held, it stands inside its reason (a Tooltip). */
+.ads-m-choice > * { max-width: 100%; }
+.ads-m-choice .nds-btn.link { max-width: 100%; height: auto; padding-inline: 0; white-space: normal; text-align: start; }

@@ -80,6 +80,8 @@ parked. SG.7 put both views on the family anatomy (tabs → filter bar → grid)
 found them inconsistent; the four top strips were removed by operator decision and
 `AccountPlanPanel` was parked.
 
+**Retired 2026-12-29** (operator decision): `RecommendationsClient`. Its ideas stand on the Suggestions page. `AccountPlanPanel` stays parked.
+
 ### SG.5 — Bid Settings
 A shared `AdsBidSettingsModal`, mapped to **real** enforcement rather than a settings store:
 market bid limits (`AdBidPolicy` — the write gate refuses out-of-band writes and names the policy),

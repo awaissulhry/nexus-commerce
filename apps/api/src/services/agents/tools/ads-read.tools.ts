@@ -1068,7 +1068,7 @@ async function ebayOverview(args: { market?: string; days: number }) {
       ...(r.type === 'rates_above_breakeven' ? { rateSamples: r.samples } : { samples: r.samples }),
     })),
     pacing: {
-      ceilings: dashboard.pacing.ceilings.map((c) => ({ market: c.marketplace, monthToDateCents: c.mtdCents, capCents: c.capCents, usedPct: c.pct, projectedCents: c.projectedCents })),
+      ceilings: dashboard.pacing.ceilings.map((c) => ({ market: c.marketplace, monthToDateCents: c.mtdCents, capCents: c.capCents, usedPct: c.pct, projectedCents: c.projectedCents, stoppedByLimitSince: c.since })),
       costPerClick: {
         campaigns: dashboard.pacing.cpc.campaigns,
         dailyBudgetCents: dashboard.pacing.cpc.dailyBudgetCents,

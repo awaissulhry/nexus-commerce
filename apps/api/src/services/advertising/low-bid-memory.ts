@@ -20,6 +20,7 @@ import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { isBelievablyPending } from '../ads-core/ad-mutation-state.js'
 import { backToOf } from './normal-bid.js'
+import { AIM, aimWords } from './refused-bid-words.js'
 import { isRetryableSyncError } from './ads-write-reconcile.service.js'
 
 /**
@@ -174,7 +175,7 @@ export const liftedBy = (by: string, at: Date = new Date()) => ({ ...NO_MARK, bi
 const NOT_LIFTING = { bidsGiveBackAt: null, bidsGiveBackBy: null }
 
 /** One bid whose old value Amazon refuses for good: which, and in Amazon's words why. */
-export interface RefusedBid { entity: BidEntity; id: string; name: string; bidCents: number; wantCents: number; why: string; /** Nexus knows no older bid of it either (refused-wish.ts lastBidsAtAmazon). */ unknown?: true }
+export interface RefusedBid { entity: BidEntity; id: string; name: string; bidCents: number; wantCents: number; why: string; /** The ad group it stands in; not at the bid of an ad group itself. */ group?: string; /** Nexus knows no older bid of it either (refused-wish.ts lastBidsAtAmazon). */ unknown?: true }
 
 /**
  * A lift is over with its last remembered bid (`stop`: a campaign's, or an ad group's own). False while a bid is still to
@@ -190,12 +191,12 @@ export async function closeGiveBack(stop: { campaignId: string } | { adGroupId: 
   // An ad group stopped on its own keeps its memory for its own owner (its mark is on the ad group).
   const remembered = { suppressedFromBidCents: { not: null }, ...STILL_THERE }
   const groups = await prisma.adGroup.findMany({ where: own ? { id: stop.adGroupId, ...remembered } : { campaignId: stop.campaignId, bidsSuppressedAt: null, ...remembered }, select: { id: true, name: true, defaultBidCents: true, suppressedFromBidCents: true } })
-  const targets = await prisma.adTarget.findMany({ where: { adGroup: own ? { id: stop.adGroupId } : { campaignId: stop.campaignId, bidsSuppressedAt: null }, ...remembered }, select: { id: true, expressionValue: true, bidCents: true, suppressedFromBidCents: true } })
+  const targets = await prisma.adTarget.findMany({ where: { adGroup: own ? { id: stop.adGroupId } : { campaignId: stop.campaignId, bidsSuppressedAt: null }, ...remembered }, select: { id: true, ...AIM, bidCents: true, suppressedFromBidCents: true, adGroup: { select: { name: true } } } })
   if (groups.length + targets.length) {
     if (!opts.refused) return false
     const left = [
       ...groups.map((g) => ({ entity: 'AD_GROUP' as const, id: g.id, name: `the default bid of ${g.name}`, bidCents: g.defaultBidCents, wantCents: g.suppressedFromBidCents as number })),
-      ...targets.map((t) => ({ entity: 'AD_TARGET' as const, id: t.id, name: t.expressionValue, bidCents: t.bidCents, wantCents: t.suppressedFromBidCents as number })),
+      ...targets.map((t) => ({ entity: 'AD_TARGET' as const, id: t.id, name: aimWords(t), group: t.adGroup.name, bidCents: t.bidCents, wantCents: t.suppressedFromBidCents as number })),
     ]
     const refused = await refusedBids(left, opts.now).then((r) => (r.length && opts.older ? opts.older(r) : r))
     if (refused.length < left.length) return false

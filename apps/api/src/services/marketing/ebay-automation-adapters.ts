@@ -9,6 +9,7 @@
 import { FEATURES } from '@nexus/shared/permissions'
 import prisma from '../../db.js'
 import { settingsBasis } from '../automation/row-basis.js'
+import { marketsHeld } from './ebay-month-limit.js'
 import {
   envVerdict, flagOn, isOne, iso, lowest, summarise,
   evidenceGate, gateOfCounts,
@@ -49,9 +50,10 @@ export const E1: AutomationAdapter = {
     }
   },
   async state() {
-    const [rows, dial, ceilings] = await Promise.all([
+    const [rows, dial, held, ceilings] = await Promise.all([
       this.rows!(),
       prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' } }),
+      marketsHeld(),
       prisma.marketingSpendCeiling.findMany({ where: { channel: 'EBAY' }, select: { marketplace: true, monthlyCapCents: true, killSwitch: true } }),
     ])
     const s = summarise(rows)
@@ -62,7 +64,8 @@ export const E1: AutomationAdapter = {
       : dial?.halted ? `eBay ads automation is halted${dial.haltReason ? `: ${dial.haltReason}` : ''}.`
         : level !== s.level ? `The eBay dial is ${mode}${dial ? '' : ' (never set)'}.`
           : s.level === 'OFF' ? 'Every one is switched off.' : `The most active is at ${s.level}.`
-    return { level, reason, rows: s.rows, sample: s.sample, caps: { spendCeilings: ceilings.map((c) => ({ marketplace: c.marketplace, monthlyCapCents: c.monthlyCapCents, killSwitch: c.killSwitch })) } }
+    const waits = held.size ? ` Stopped by its month limit: ${[...held.keys()].sort().join(', ')}. There nothing changes until the 1st, or until the limit is raised; the other markets go on.` : ''
+    return { level, reason: `${reason}${waits}`, rows: s.rows, sample: s.sample, caps: { spendCeilings: ceilings.map((c) => ({ marketplace: c.marketplace, monthlyCapCents: c.monthlyCapCents, killSwitch: c.killSwitch, stoppedByLimitSince: iso(held.get(c.marketplace) ?? null) })) } }
   },
   async explain(opts: ExplainOptions) {
     const rule = opts.rowId ? await prisma.ebayAdsRule.findUnique({ where: { id: opts.rowId }, select: { id: true, name: true, enabled: true, mode: true } }) : null

@@ -90,7 +90,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
   const [rateHow, setRateHow] = useState<BudgetMode>('incPct'), [rate, setRate] = useState('10')
   const [acos, setAcos] = useState<string | null>(s?.targetAcosPct == null ? (one ? null : '25') : String(s.targetAcosPct))
   const [bids, setBids] = useState<Array<string | null>>([text(s?.minBidCents), text(s?.maxBidCents)]), [limits, setLimits] = useState<Array<string | null>>([text(s?.minBudgetCents), text(s?.maxBudgetCents)]), [rates, setRates] = useState<Array<string | null>>([null, null])
-  const [onoff, setOnoff] = useState<OnOff>(start ?? (eb ? 'pause' : 'sleep'))
+  const [onoff, setOnoff] = useState<OnOff>(start ?? (lines.every((l) => l.limitPause) ? 'on' : eb ? 'pause' : 'sleep'))
   const [places, setPlaces] = useState<Partial<Record<Lane, number>>>({})
   const [type, setType] = useState<BiddingType>('LEGACY_FOR_SALES')
   const [may, setMay] = useState(true), [lowFirst, setLowFirst] = useState(true)
@@ -133,7 +133,7 @@ function Change({ lines, what: asked0, start, onClose, onChanged, onKeep }: Chan
   const put = <T,>(set: (x: T) => void, k: Kind) => (x: T) => { set(x); touch(k) }
   const labelOf = (k: Kind) => (k === 'onoff' && eb ? 'On, pause, end' : WHATS.find((w) => w.id === k)!.label)
   const yes = danger ? (eb ? 'End for ever' : 'Archive for ever') : one ? 'Save' : `Save ${moved}`
-  const wait = goesSays(now.filter(goesToShop).map((kind) => ({ to: 'shop', kind, stops: kind === 'onoff' && onoff !== 'on', line: first }))) || 'It stays in Nexus.'
+  const wait = goesSays(now.filter(goesToShop).map((kind) => ({ to: 'shop', kind, stops: kind === 'onoff' && onoff !== 'on', ...(kind === 'onoff' && onoff === 'on' && lines.every((l) => l.limitPause) ? { atOnce: true as const } : {}), line: first }))) || 'It stays in Nexus.'
 
   return (
     <BoxesOf boxes={boxes}>

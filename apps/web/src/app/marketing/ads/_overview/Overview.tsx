@@ -28,6 +28,7 @@ import { AdsLink, AdsPage, useWhere } from '../_frame'
 import { HeadDates } from '../campaigns/_manager/HeadDates'
 import { Tiles } from '../_parts/money/Fit'
 import { NotRead } from '../_parts/states'
+import { HeldByLimit } from '../_parts/HeldByLimit'
 import { useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useRead } from '../rules-automation/dayparting/_data/api'
 import { DaysCard } from './Days'
@@ -81,6 +82,7 @@ export function Overview() {
     <AdsPage {...page}>
       {noFile && <Banner tone="danger" title={noFile} onDismiss={() => setNoFile(null)} />}
       {tested && <Banner tone="warning" title={`Test mode: nothing goes to ${tested}`} action={<Button size="sm" asChild><AdsLink href="/settings/advertising">Ads settings</AdsLink></Button>}>You can press every button. Nexus writes down what it would do, and sends nothing.</Banner>}
+      {s.ebay && !stopped.includes('eBay') && <HeldByLimit markets={channels?.ebay?.marketsStopped?.filter((m) => where.has('EBAY', m))} />}
       {stopped.length > 0 && <Banner tone="danger" title={`Nexus is stopped for ${stopped.join(' and ')}`}>Your own changes on Amazon still work. A yes to a question needs Start first{stopped.includes('eBay') ? ', and on eBay nothing can change, not even by you' : ''}. You start it again in the <AdsLink className="ads-link" href="/marketing/ads/rules-automation/control-room">Control room</AdsLink>.</Banner>}
       <Plan {...part} reads={{ month, gaps, bar }} waste={waste} held={held} />
       {!sum ? summary.error ? <NotRead what="The numbers of the ads" onRetry={() => void summary.again()} /> : <Tiles metrics={Array.from({ length: 5 }, (_, i) => ({ label: ['Ads cost', 'Sales from ads', 'Ads cost out of all sales', 'Profit after ads', 'Clicks'][i]!, value: '…', hint: 'Reading' }))} />

@@ -75,6 +75,8 @@ describe('an eBay rule in the same list', () => {
     expect(ebayRow(rule, 2, { globalMode: 'AUTO' })).toMatchObject({ id: 'ebay:e1', market: 'IT', waiting: 2, mode: { set: 'AUTO', acts: 'AUTO', heldBy: null } })
     expect(ebayRow(rule, 0, { globalMode: 'SUGGEST' }).mode).toMatchObject({ set: 'AUTO', acts: 'ASK', heldBy: { label: 'eBay: Ask me' } })
     expect(ebayRow(rule, 0, { globalMode: 'AUTO', halted: true }).mode.acts).toBe('OFF')
+    expect(ebayRow(rule, 0, { globalMode: 'AUTO', held: ['IT'] }).mode).toMatchObject({ set: 'AUTO', acts: 'OFF', heldBy: { kind: 'stopped', label: 'Italy stopped' } }); expect(ebayRow(rule, 0, { globalMode: 'AUTO', held: ['DE'] }).mode.acts).toBe('AUTO')
+    expect(ebayRow({ ...rule, marketplace: null }, 0, { globalMode: 'AUTO', held: ['IT'] }).mode.acts).toBe('AUTO')
     expect(ebayRow({ ...rule, enabled: false }, 0, { globalMode: 'OFF' }).mode).toMatchObject({ set: 'OFF', acts: 'OFF', heldBy: null })
   })
   it('a step is what the route of eBay takes', () => {

@@ -26,7 +26,15 @@ describe('the things to do', () => {
   it('a market that is stopped or will be: Brands and Display do not stop, with what they cost and what a person can do', () => {
     const goesOn = { campaigns: 3, dayCents: 420 }, stop = plan({ stop: true }), of = (x: Partial<AdsMonthRow>) => needsOf({ month: month(row({ plan: stop, ...x })) }, all)[0]!.text
     expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn })).toBe('9 campaigns have very low bids until 1 April. Nothing is paused. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, pause them at Amazon.')
+    // What somebody keeps off is named, and nobody reads "Nothing is paused" beside it.
+    expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, brands: { on: true, campaigns: 0, paused: null, keptOff: [{ id: 'k', name: 'Lamp', since: '2026-03-20T09:00:00Z' }] } })).toBe('9 campaigns have very low bids until 1 April. “Lamp” stays off: somebody chose that. To switch it on again, go to Amazon.')
     expect([of({ goesOn }), of({})]).toEqual(['Then Nexus puts its bids very low until 1 April. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day.', 'Then Nexus puts its bids very low until 1 April.'])
+  })
+  it('a market whose Brands are paused at the limit says so, also when nothing else of it is stopped', () => {
+    const paused = { since: '2026-03-20T09:00:00Z', backOn: '2026-04-01', campaigns: ['a', 'b'].map((id) => ({ id, name: id, since: '2026-03-20T09:00:00Z', arrived: true, coming: false, late: false })) }, stop = plan({ stop: true }), of = (x: Partial<AdsMonthRow>) => needsOf({ month: month(row({ plan: stop, ...x })) }, all)[0]!
+    expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, brands: { on: true, campaigns: 0, paused } }).text).toBe('9 campaigns have very low bids, and 2 are paused until 1 April.')
+    expect(of({ brands: { on: true, campaigns: 0, paused } })).toMatchObject({ id: 'stopped-amazon-IT', text: '2 campaigns are paused until 1 April.' })
+    expect(of({ brands: { on: true, campaigns: 1, paused: null } }).text).toBe('Then Nexus puts its bids very low until 1 April, and 1 campaign of Sponsored Brands and Display is paused.')
   })
   it('the alert about the same campaigns is left out while the market itself says it', () => {
     const a = (trouble: string, market: string) => ({ trouble, market, channel: 'amazon' }) as AdsTodayAlert, said = needsOf({ month: month(row({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn: { campaigns: 3, dayCents: 420 } })) }, all)
@@ -35,6 +43,10 @@ describe('the things to do', () => {
   it('what the alerts say themselves is not said twice; a limit of eBay is not in them', () => {
     const p = { month: month(row(), row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }) })), gaps: gaps({ rates: { over: 2, worst: null, highest: null } as never }), empty: 1 }
     expect(ids(needsOf({ ...p, alerts: true }, all))).toEqual(['month-ebay-IT', 'cost', 'no_ad']); expect(ids(needsOf(p, all))).toEqual(['month-amazon-IT', 'month-ebay-IT', 'rates', 'empty', 'cost', 'no_ad'])
+  })
+  it('🔴 an eBay market that its month limit holds is no "goes over" any more: its own banner says it, once', () => {
+    const r = (x: Partial<AdsMonthRow>) => row({ id: 'ebay-IT', channel: 'EBAY', standing: true, plan: plan({ pace: null, stop: true }), ...x })
+    expect([{}, { heldSince: '2026-03-20T09:00:00Z' }].map((x) => ids(needsOf({ month: month(r(x)) }, all)))).toEqual([['month-ebay-IT'], []])
   })
   it('a limit of the settings under the budget is said here: the alerts look at the month budget only', () => {
     const r = row({ settingsLimitCents: 85_000, plan: plan({ budgetCents: 900_000 }) }); expect(ids(needsOf({ month: month(r), alerts: true }, all))).toEqual(['month-amazon-IT'])

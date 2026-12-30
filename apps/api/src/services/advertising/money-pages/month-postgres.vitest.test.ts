@@ -20,7 +20,7 @@ vi.mock('../../../db.js', async () => {
   return { default: new Proxy({} as Record<string, unknown>, { get: (_t, property) => (wrapped ??= contextualDatabase(database.client as never) as unknown as Record<string, unknown>)[property as string] }) }
 })
 
-const { monthBoard, monthLimits, nextLook, pastMonths } = await import('./month.js')
+const { monthBoard, monthLimits, nextLook, pastMonths } = await import('./month.js'), { setLimitPause } = await import('../limit-pause.service.js'), { limitPauseSwitch } = await import('../limit-pause.js')
 const { poolBoard, poolHistory, poolLook, removePool, savePool, setPoolMode } = await import('./pools.js')
 
 const hex = randomBytes(4).toString('hex'), [ONE, TWO] = [`month_one_${hex}`, `month_two_${hex}`]
@@ -140,6 +140,10 @@ describe.skipIf(!concurrentDatabaseUrl())('the money of a month, on PostgreSQL',
       // Six of the seven days were read: 12 + 6 euros. The day before them, today, and the numbers of the live stream do not count.
       await cost(brand.id, 'EXT-brand', '2026-03-05', 12); await cost(views.id, 'EXT-views', '2026-03-09', 6); await cost(brand.id, 'EXT-brand', '2026-03-02', 500); await cost(brand.id, 'EXT-brand', '2026-03-10', 500); await cost(brand.id, 'EXT-brand', '2026-03-08', 500, 'ams-stream')
     })
+    // "Pause Brands at the limit" is on: the one that Nexus may change would be paused, and costs nothing more; the other one is closed for Nexus, and goes on.
+    const on = await inside(ONE, () => monthBoard({}, NOW)); expect(Object.fromEntries(on.rows.map((r) => [r.id, [r.goesOn, r.brands]]))).toEqual({ 'amazon-IT': [{ campaigns: 1, dayCents: 200, closed: 1 }, { on: true, campaigns: 1, paused: null }], 'amazon-IT#gifts': [null, null], 'amazon-UK': [null, { on: true, campaigns: 0, paused: null }], 'ebay-IT': [null, undefined] })
+    expect(await inside(ONE, () => setLimitPause('IT', false, 'user:u'))).toEqual({ market: 'IT', on: false, changed: true }); expect(await inside(ONE, () => setLimitPause('IT', false, 'user:u'))).toMatchObject({ changed: false })
+    expect((await inside(TWO, () => limitPauseSwitch()))('IT')).toBe(true) // of this business alone
     const m = await inside(ONE, () => monthBoard({}, NOW)); expect(Object.fromEntries(m.rows.map((r) => [r.id, r.goesOn]))).toEqual({ 'amazon-IT': { campaigns: 2, dayCents: 300 }, 'amazon-IT#gifts': null, 'amazon-UK': null, 'ebay-IT': null })
     // "N campaigns are closed for Nexus: they go on" counts neither one that is paused nor one that is said here already.
     expect(m.rows.find((r) => r.id === 'amazon-IT')!.closed).toBe(1)

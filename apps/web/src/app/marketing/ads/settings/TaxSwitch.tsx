@@ -8,7 +8,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Percent } from 'lucide-react'
 import { adsMarketName } from '@nexus/shared/ads-places'
-import { taxLookHead, taxNeedsSays, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch, type AdsTaxSwitches } from '@nexus/shared/ads-tax-switch'
+import { taxLookHead, taxNeedsSays, taxSaysNow, type AdsTaxLookAnswer, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch, type AdsTaxSwitches } from '@nexus/shared/ads-tax-switch'
 import { Banner, Modal } from '@/design-system/components'
 import { Button, Checkbox, Skeleton, Tag } from '@/design-system/primitives'
 import { IconTile, SetRow } from '../_insight/parts'
@@ -21,7 +21,7 @@ import { serverWords } from '../_shared/serverWords'
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 import { noteChange, useRead } from '../campaigns/_manager/read'
 import { post } from '../campaigns/_manager/send'
-import { FIRST_LINES, doneTitle, groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
+import { FIRST_LINES, doneSays, doneTitle, groupName, lineRow, losesNames, lossNote, lossTitle, loweredTitle, marketRows, mostTitle, moverRow, shopName, sinceWords } from './taxWords'
 
 const PATH = '/advertising/automation/tax-out'
 type To = 'on' | 'off'
@@ -35,7 +35,7 @@ export function TaxSwitchCard() {
       {said && <Banner tone="success" title={said.title} onDismiss={() => setSaid(null)}>{said.says.length > 0 && <Lines list={said.says} />}</Banner>}
       {read.error && !read.data ? <NotRead what="The two switches" onRetry={() => read.again()}>They stand as before. {read.error}</NotRead> : !read.data ? <Skeleton height={130} />
         : <div><RatesNote rates={read.data.rates} />{read.data.shops.map((s) => <SwitchRow key={s.shop} s={s} onPress={(to) => { pressed.current = document.activeElement as HTMLElement | null; setOpen({ shop: s.shop, to, more: s.on && to === 'on' }) }} />)}</div>}
-      {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: doneTitle(p.switch), says: p.says }) }} onUnsure={() => read.again(true)} />}
+      {open && <TaxWindow {...open} backTo={() => pressed.current} onClose={() => setOpen(null)} onDone={(p) => { setOpen(null); noteChange(); read.again(true); setSaid({ title: doneTitle(p.switch), says: doneSays(p) }) }} onUnsure={() => read.again(true)} />}
     </Card>
   )
 }
@@ -82,7 +82,7 @@ export function TaxLook({ answer: first, backTo, onAgain, onClose, onDone, onUns
       footer={<><Button heldReason={busy ? 'One moment…' : null} onClick={onClose}>Not now</Button><span className="ads-grow" /><Button variant="primary" heldReason={busy ? 'One moment…' : closed ?? (look.raises && !sure ? 'Tick the box first' : null)} onClick={() => void press()}>{busy ? 'Switching…' : to === 'on' ? 'Yes, take the tax out' : 'Yes, put the tax back in'}</Button></>}>
       <div className="ads-col ads-gap">
         {no && <NotDone title="Not switched" words={no} />}
-        <Banner tone={to === 'off' ? 'warning' : 'info'} title={taxLookHead(look)} action={look.unread ? <Button size="sm" onClick={onAgain}>Try again</Button> : undefined}><Lines list={look.says} /></Banner>
+        <Banner tone={to === 'off' ? 'warning' : 'info'} title={taxLookHead(look)} action={look.unread ? <Button size="sm" onClick={onAgain}>Try again</Button> : undefined}><Lines list={taxSaysNow(look.says, look.markets)} /></Banner>
         {closed && <Banner tone="info" title="You cannot press this">{closed}</Banner>}
         {look.markets.length > 0 && <Block title="Each market" note={ebay ? 'How many listings with an ad get another number.' : 'How many products with an ad get another number.'}><Table label="Each market" columns={['Market', 'Down', 'Up', 'The same']} widths={['61%', '13%', '13%', '13%']} align={[undefined, 'right', 'right', 'right']} rows={marketRows(look).map((m) => ({ id: m.id, cells: [<span key="m" className="ads-two-line ads-i-long"><b>{m.market}</b><em>{m.holds}</em></span>, count(m.down), count(m.up), count(m.same)] }))} /></Block>}
         {losses.length > 0 && <Block title={lossTitle(look, look.losses!)} note={lossNote(to)}>

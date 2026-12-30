@@ -21,7 +21,7 @@ import { Table } from '../_parts/Table'
 import { Planned } from '../_parts/Planned'
 import { campaignHref } from '../_today/ChangeWindow'
 import { valueWords } from '../_today/values'
-import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, outWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, TROUBLE, whereOf, whyHref, writes, type healthOf } from './alert'
+import { atOnce, blockHref, HOLD, inAll, MORE_HEAD, moneyOf, nextWords, outWords, pageOf, repairWords, sinceOf, stockWords, textOf, titleOf, troubleOf, whereOf, whyHref, writes, type healthOf } from './alert'
 import { markOf, type Mark } from './mark'
 import { stepsOf } from './repair'
 import { useWarn, WarnLines } from './WarnLines'
@@ -54,7 +54,7 @@ export function AlertWindow({ a, days, ids, pick, held, test, onGo, onClose, onM
   const say = async (state: 'seen' | 'quiet', d: number | null) => { setBusy(true); const why = await onMark(state, [a], d); setBusy(false); if (why) setNo(why); else onClose() }
   return (<>
     <DetailModal open onClose={onClose} title={titleOf(a)} subtitle={textOf(a)} nav={done || flow.phase === 'sending' ? undefined : { ids, current: a.id, onGo, noun: 'alert' }} activeTab={done ? undefined : tab} onTabChange={setTab}
-      meta={<><Tag tone={a.serious ? 'danger' : 'warning'}>{a.serious ? 'Serious' : 'To look at'}</Tag><Tag>{TROUBLE[a.trouble]}</Tag><Tag>{channelName(a.channel, [])} · {whereOf(a)}</Tag><Tag>{sinceOf(a, days)}</Tag></>}
+      meta={<><Tag tone={a.serious ? 'danger' : 'warning'}>{a.serious ? 'Serious' : 'To look at'}</Tag><Tag>{troubleOf(a)}</Tag><Tag>{channelName(a.channel, [])} · {whereOf(a)}</Tag><Tag>{sinceOf(a, days)}</Tag></>}
       actions={<>{(a.trouble === 'sales_drop' || a.trouble === 'spend_jump') && <Button size="sm" asChild><AdsLink href={whyHref(a)}>Why did it change?</AdsLink></Button>}<Button size="sm" asChild><AdsLink href={pageOf(a)}>Open the page <ArrowUpRight size={13} aria-hidden /></AdsLink></Button></>}
       tabs={done ? undefined : [{ id: 'do', label: 'What to do' }, { id: 'what', label: 'What happened' }, { id: 'before', label: 'Earlier' }]}
       footer={done ? <DoneFoot flow={flow} onClose={onClose} test={test} /> : <>

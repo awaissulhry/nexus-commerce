@@ -39,8 +39,8 @@ describe('start eBay again', () => {
     server({ globalMode: 'AUTO', halted: true }, [], true); expect((await haltNow())!.note).toBe('Nexus could not read how many rules are on Auto. They change your eBay ads by themselves again, from their next check')
   })
   it('a market over its month limit is told before the press', async () => {
-    server({ globalMode: 'AUTO', halted: true, haltReason: 'spend ceiling breached for EBAY_DE' }, rules, false, [{ marketplace: 'EBAY_DE', mtdCents: 7, capCents: 7 }])
-    expect((await haltNow())!.note).toMatch(/^The money of the month for eBay Germany is used up, so it stops again at once: raise the limit first\. 1 of 3 rules/)
+    server({ globalMode: 'AUTO', halted: true, haltReason: 'spend ceiling breached for EBAY_DE' }, rules, false, [{ marketplace: 'EBAY_DE', mtdCents: 7, capCents: 7, halted: true }])
+    expect((await haltNow())!.note).toMatch(/^Germany waits: it reached its month limit, and this does not lift it\. 1 of 3 rules/)
   })
   it('it is started only when the answer says that it runs', async () => {
     const sent = server({ globalMode: 'AUTO', halted: true }, rules, false, [], { halted: false, haltReason: null }); expect(await startEbay()).toBeNull(); expect(sent).toEqual([['/automation/state', { halted: false }]])
