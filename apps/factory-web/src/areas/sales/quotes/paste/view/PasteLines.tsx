@@ -8,7 +8,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { DEPTH_NS, reviewStateOf, sizesText, type DepthReviewState } from '../../record/lines-depth/model'
 import { useDepthWords } from '../../record/lines-depth/words'
 import type { PasteAnswer } from '../api'
-import { leftOutWords, pasteColumns, pasteParts, PASTE_SAMPLE } from '../model'
+import { leftOutWords, pasteColumns, pasteParts, pasteSample } from '../model'
 // B-W2b-374: the paste's Options column.
 import { pasteOptionWords } from '../../../_shared/options-entry/model'
 import { FOLLOWUPS_NS, useFollowupsWords } from '../../../../../lib/options-followups/words'
@@ -67,7 +67,7 @@ function Paste({ model, actions }: { model: PasteLinesModel; actions?: PasteLine
   const lead = (
     <div className="fw-qd-lead">
       <Field label={t('paste.area')} hint={t('paste.areaHint')}>
-        <Textarea value={model.text} onChange={(event) => actions?.onText?.(event.target.value)} rows={6} placeholder={PASTE_SAMPLE} autoFocus spellCheck={false} className="fw-qd-paste" />
+        <Textarea value={model.text} onChange={(event) => actions?.onText?.(event.target.value)} rows={6} placeholder={pasteSample(t('table.col.style'), t('table.col.colourway'))} autoFocus spellCheck={false} className="fw-qd-paste" />
       </Field>
       {columns &&
         (columns.problem ? (

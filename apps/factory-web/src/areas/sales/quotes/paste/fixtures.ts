@@ -1,6 +1,6 @@
 import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { PasteAnswer } from './api'
-import { PASTE_SAMPLE } from './model'
+import { pasteSample } from './model'
 import { PasteLines, type PasteLinesModel } from './view/PasteLines'
 
 /**
@@ -30,7 +30,7 @@ export const designScreen = defineDesignScreen<PasteLinesModel>({
     { id: 'review', label: 'A paste read: 1 change, 1 new line, a row and a cell left out', model: model(), note: 'Each row that lands old → new; what could not land counted and said in words; a price lands on a new line only.' },
     { id: 'reading', label: 'Checking the paste', model: model({ preview: null, state: { phase: 'reading' } }) },
     { id: 'bad-head', label: 'A first row that cannot be read', model: model({ text: 'Codice\t50\t52\nDEMO-JKT-01\t1\t2', preview: null }) },
-    { id: 'sample', label: 'The sample shape pasted', model: model({ text: PASTE_SAMPLE, preview: { ...PREVIEW, rows: [PREVIEW.rows[0]!], counts: { rows: 1, added: 0, changed: 1, skipped: 0, cellsLanded: 3, cellsLeftOut: 0 } } }) },
+    { id: 'sample', label: 'The sample shape pasted', model: model({ text: pasteSample('Style', 'Colourway'), preview: { ...PREVIEW, rows: [PREVIEW.rows[0]!], counts: { rows: 1, added: 0, changed: 1, skipped: 0, cellsLanded: 3, cellsLeftOut: 0 } } }) },
     { id: 'done', label: 'Written: 1 added, 1 changed', model: model({ state: { phase: 'done', results: { '2': { ok: true, words: { key: 'review.result.saved' } }, '3': { ok: true, words: { key: 'review.result.added' } } } } }) },
     // B-W2b-374 (XF3:01): an Options column — a new line takes the values it names; what cannot be read is said.
     {

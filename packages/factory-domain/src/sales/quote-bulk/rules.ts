@@ -3,6 +3,7 @@ import { fitsDecimal, UNIT_PRICE } from '../../core/money'
 import { Dec, HUNDRED, parseDecimal } from '../../tax/decimal'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY } from '../quotes/quotes'
 import { sizeShown } from '../../product/sizes/shown'
+import { normaliseHeader } from '../../imports/headers'
 
 /**
  * Pasting lines from a sheet and changing a size run in bulk (B-W2b-302; SAL-160 "Bulk size-run editing matters for big brand
@@ -38,41 +39,59 @@ export interface PastedRow {
 export interface PastedSheet {
   readonly sizes: string[]
   readonly rows: PastedRow[]
+  /** The columns beside the sizes that the first row names. */
+  readonly names: { readonly price: boolean; readonly options: boolean }
   readonly problems: Issue[]
 }
 
-const STYLE_HEADS = new Set(['style', 'stile', 'style code', 'codice', 'code'])
-const COLOUR_HEADS = new Set(['colourway', 'colorway', 'colour', 'color', 'colore', 'variante'])
-const PRICE_HEADS = new Set(['price', 'unit price', 'prezzo', 'prezzo unitario'])
+/**
+ * The names a first row may give a column, in both languages, compared without case, accents and signs. `first`: whichever of them the sheet has first.
+ * `otherwise`: only where none of those is there, in this order (a code before a name). "Prodotto" beside "Codice" is the product's name, alone it is the product.
+ */
+interface Heads {
+  readonly first: readonly string[]
+  readonly otherwise: readonly string[]
+}
+const STYLE_HEADS: Heads = { first: ['style', 'stile', 'style code', 'codice', 'code'], otherwise: ['product code', 'codice prodotto', 'codice modello', 'codice articolo', 'product', 'prodotto', 'modello', 'articolo'] }
+const COLOUR_HEADS: Heads = { first: ['colourway', 'colorway', 'colour', 'color', 'colore', 'variante'], otherwise: ['colour code', 'codice colore', 'variante colore'] }
+const PRICE_HEADS: Heads = { first: ['price', 'unit price', 'prezzo', 'prezzo unitario'], otherwise: [] }
 // B-W2b-374: an optional "Options" column (the codes of the values a new line takes).
-export const OPTION_HEADS = new Set(['options', 'opzioni'])
+const OPTION_HEADS: Heads = { first: ['options', 'opzioni'], otherwise: [] }
+const NO_NAMES = { price: false, options: false }
+
+const isHead = (heads: Heads, name: string): boolean => heads.first.includes(name) || heads.otherwise.includes(name)
+/** The place of the column these names mean; -1: none. */
+function columnAt(head: readonly string[], heads: Heads): number {
+  const at = head.findIndex((name) => heads.first.includes(name))
+  return at >= 0 ? at : head.findIndex((name) => name === heads.otherwise.find((entry) => head.includes(entry)))
+}
 
 const splitRow = (line: string): string[] => (line.includes('\t') ? line.split('\t') : line.split(';')).map((cell) => cell.trim())
 
 /** The sheet's cells read (no database): the columns, the rows, and what is wrong with its shape. */
 export function parsePastedSheet(text: string, at = 'body/text'): PastedSheet {
-  if (text.length > PASTE_LIMITS.text) return { sizes: [], rows: [], problems: [{ path: at, ...inWords(`A paste of at most ${PASTE_LIMITS.text} characters.`, `Si incollano al massimo ${PASTE_LIMITS.text} caratteri.`) }] }
+  if (text.length > PASTE_LIMITS.text) return { sizes: [], rows: [], names: NO_NAMES, problems: [{ path: at, ...inWords(`A paste of at most ${PASTE_LIMITS.text} characters.`, `Si incollano al massimo ${PASTE_LIMITS.text} caratteri.`) }] }
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim().length > 0)
-  if (lines.length < 2) return { sizes: [], rows: [], problems: [{ path: at, ...inWords('Paste the column names (Style, Colourway, the sizes) and at least one row.', 'Incolla i nomi delle colonne (prodotto, colore, le taglie) e almeno una riga.') }] }
+  if (lines.length < 2) return { sizes: [], rows: [], names: NO_NAMES, problems: [{ path: at, ...inWords('Paste the column names (Style, Colourway, the sizes) and at least one row.', 'Incolla i nomi delle colonne (prodotto, colore, le taglie) e almeno una riga.') }] }
   const head = splitRow(lines[0]!)
-  const lower = head.map((cell) => cell.toLowerCase())
-  const styleAt = lower.findIndex((cell) => STYLE_HEADS.has(cell))
-  const colourAt = lower.findIndex((cell) => COLOUR_HEADS.has(cell))
-  const priceAt = lower.findIndex((cell) => PRICE_HEADS.has(cell))
-  const optionsAt = lower.findIndex((cell) => OPTION_HEADS.has(cell))
+  const names = head.map(normaliseHeader)
+  const styleAt = columnAt(names, STYLE_HEADS)
+  const colourAt = columnAt(names, COLOUR_HEADS)
+  const priceAt = columnAt(names, PRICE_HEADS)
+  const optionsAt = columnAt(names, OPTION_HEADS)
   const problems: Issue[] = []
-  if (styleAt < 0) problems.push({ path: `${at}/1`, ...inWords('The first row names a "Style" column.', 'Nella prima riga manca la colonna del prodotto (“Modello”).') })
+  if (styleAt < 0) problems.push({ path: `${at}/1`, ...inWords('The first row names a "Style" column.', 'Nella prima riga manca la colonna del prodotto (“Prodotto”).') })
   if (colourAt < 0) problems.push({ path: `${at}/1`, ...inWords('The first row names a "Colourway" column.', 'Nella prima riga manca la colonna del colore (“Variante colore”).') })
   if (head.length > PASTE_LIMITS.columns) problems.push({ path: `${at}/1`, ...inWords(`At most ${PASTE_LIMITS.columns} columns.`, `Al massimo ${PASTE_LIMITS.columns} colonne.`) })
   if (lines.length - 1 > PASTE_LIMITS.rows) problems.push({ path: at, ...inWords(`At most ${PASTE_LIMITS.rows} rows a paste.`, `Al massimo ${PASTE_LIMITS.rows} righe alla volta.`) })
-  const sizeAt = head.map((cell, index) => ({ cell, index })).filter(({ cell, index }) => index !== styleAt && index !== colourAt && index !== priceAt && index !== optionsAt && cell.length > 0)
+  const sizeAt = head.map((cell, index) => ({ cell, index })).filter(({ cell, index }) => index !== priceAt && index !== optionsAt && !isHead(STYLE_HEADS, names[index]!) && !isHead(COLOUR_HEADS, names[index]!) && cell.length > 0)
   if (sizeAt.length === 0) problems.push({ path: `${at}/1`, ...inWords('The other columns of the first row are the size codes.', 'Le altre colonne della prima riga sono le taglie.') })
   const seen = new Set<string>()
   for (const { cell } of sizeAt) {
     if (seen.has(cell)) problems.push({ path: `${at}/1`, ...inWords(`Size ${cell} is a column twice.`, `La taglia ${cell} è una colonna due volte.`) })
     seen.add(cell)
   }
-  if (problems.length > 0) return { sizes: [], rows: [], problems }
+  if (problems.length > 0) return { sizes: [], rows: [], names: NO_NAMES, problems }
   const rows = lines.slice(1).map((line, index): PastedRow => {
     const cells = splitRow(line)
     return {
@@ -84,7 +103,7 @@ export function parsePastedSheet(text: string, at = 'body/text'): PastedSheet {
       ...(optionsAt >= 0 ? { options: cells[optionsAt] ? cells[optionsAt]! : null } : {}),
     }
   })
-  return { sizes: sizeAt.map(({ cell }) => cell), rows, problems: [] }
+  return { sizes: sizeAt.map(({ cell }) => cell), rows, names: { price: priceAt >= 0, options: optionsAt >= 0 }, problems: [] }
 }
 
 /** A cell's pieces: a whole number from 0 to the most a size takes, or null (with the problem). */

@@ -46,6 +46,8 @@ export interface ImportColumn {
   readonly label: string
   /** Other headers that mean this column (Italian and English, any case or accents). */
   readonly aliases?: readonly string[]
+  /** Names that mean it only in a sheet where no other header does (./headers). */
+  readonly otherwise?: readonly string[]
   readonly required?: boolean
   readonly type: ColumnType
   /** The money grain of a column that carries money (price, cost, margin, wages). */

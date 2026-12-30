@@ -7,6 +7,7 @@ import { Banner, Card, EmptyState, KeyValue, Menu, SummaryTable, Tabs, type Menu
 import { actionsColumn, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Select, Spinner } from '@nexus/ui/primitives'
 import { noFaultOpens } from '@nexus/factory-domain/sales/returns/rules'
+import { returnReasonIn } from '@nexus/factory-domain/sales/returns/said'
 import { CellSaveMark } from '../../../../../lib/i18n/ds-parts'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import { ListFrame } from '../../../../../list-frame/ListFrame'
@@ -86,6 +87,7 @@ export function RmaRecordView({ model, actions, thread, returnLabels }: { model:
 
 function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; actions?: RmaActions; thread?: ReactNode; returnLabels?: ReactNode }) {
   const t = useWords()
+  const locale = useLocale()
   const dayWords = useDayWords()
   const { rma, prefix, can } = model
   const tab: RmaTab = model.tab
@@ -233,7 +235,7 @@ function RmaRecord({ model, actions, thread, returnLabels }: { model: RmaModel; 
           {model.depth && <DepthNotices model={model} depthModel={model.depth} />}
           {(rma.status === 'CANCELLED' || rma.status === 'REJECTED' || rma.status === 'CLOSED') && (
             <Banner tone="info" title={t(`record.final.${rma.status}`)}>
-              {rma.statusReason ?? null}
+              {rma.statusReason ? returnReasonIn(rma.statusReason, locale) : null}
             </Banner>
           )}
           </RecordNotices>

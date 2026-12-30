@@ -8,6 +8,9 @@ import { foldWord } from './cells'
  * person can override the match per header (`overrides`: header → column, or null to ignore that header): the import
  * screen offers that when a header is not recognised.
  *
+ * A name of `otherwise` means its column only in a sheet where no other header does: "Prodotto" beside "Codice" is the product's name, alone it is
+ * the product. So a sheet that is read keeps being read the same way.
+ *
  * The result lists every sheet column once: mapped or ignored. Problems that stop the dry run: a required column with
  * no header, two headers for one column, an override naming a column the importer does not have. An unknown header
  * is ignored, and said (the screen shows it).
@@ -39,6 +42,8 @@ export interface HeaderMapping {
 export interface MappableColumn {
   readonly label: string
   readonly aliases?: readonly string[]
+  /** Names that mean this column only where no other header does, the first one that is there. */
+  readonly otherwise?: readonly string[]
   readonly required?: boolean
 }
 
@@ -58,13 +63,15 @@ export function namesOf(name: string, column: MappableColumn): string[] {
 /** The lookup from normalised name to column. Two columns answering to one name is an error (defineImporter). */
 export function headerLookup(columns: Readonly<Record<string, MappableColumn>>): { lookup: Map<string, string>; clashes: string[] } {
   const lookup = new Map<string, string>()
+  const owner = new Map<string, string>()
   const clashes: string[] = []
   for (const [name, column] of Object.entries(columns)) {
-    for (const key of namesOf(name, column)) {
-      const other = lookup.get(key)
+    for (const key of new Set([...namesOf(name, column), ...(column.otherwise ?? []).map(normaliseHeader)])) {
+      const other = owner.get(key)
       if (other !== undefined && other !== name) clashes.push(`"${key}" names both ${other} and ${name}`)
-      else lookup.set(key, name)
+      else owner.set(key, name)
     }
+    for (const key of namesOf(name, column)) if (owner.get(key) === name) lookup.set(key, name)
   }
   return { lookup, clashes }
 }
@@ -107,6 +114,15 @@ export function mapHeaders(
     }
     mapped.push({ index, header, column: chosen })
   })
+
+  for (const [name, { otherwise = [] }] of Object.entries(columns)) {
+    if (mapped.some((entry) => entry.column === name)) continue
+    const spare = otherwise.map(normaliseHeader).flatMap((key) => ignored.filter((entry) => entry.reason === 'unknown' && normaliseHeader(entry.header) === key))[0]
+    if (!spare) continue
+    ignored.splice(ignored.indexOf(spare), 1)
+    mapped.push({ index: spare.index, header: spare.header, column: name })
+  }
+  mapped.sort((one, other) => one.index - other.index)
 
   for (const name of Object.keys(columns)) {
     const feeding = mapped.filter((entry) => entry.column === name)

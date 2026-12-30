@@ -6,6 +6,7 @@ import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { cancelHeld, complaintTakesPhotos, OUTCOMES_WANTED, OUTCOME_WANTED_WORDS, returnTakesPhotos, sentWords } from '@nexus/factory-domain/sales/portal-returns/rules'
 import type { ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
+import { cancelledByCustomer } from '@nexus/factory-domain/sales/returns/said'
 import type { ComplaintStatus } from '@nexus/factory-domain/quality/complaints/rules'
 import { StaleVersionError, type CommandSpec, type CommandTools } from '../../../core/command'
 import { portalOf } from '../../../platform/auth/portal/service'
@@ -109,7 +110,7 @@ export async function portalCancelReturn(app: FastifyInstance, request: FastifyR
     const again = cancelHeld(locked.status)
     if (again) throw new InvalidStateError(again.en, again.it)
     if (locked.version !== body.version) throw new StaleVersionError(RETURN_RECORD, seen.id, locked.version, body.version)
-    const statusReason = `Cancelled by the customer${reason ? `: ${reason.slice(0, 400)}` : '.'}`
+    const statusReason = cancelledByCustomer(reason.slice(0, 400))
     await tools.tx.returnAuthorisation.update({ where: { id: seen.id }, data: { status: 'CANCELLED', closedAt: tools.now, statusReason, updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ action: 'portalReturns.cancel', recordType: RETURN_RECORD, recordId: seen.id, companyId: seen.companyId, siteId: seen.siteId, before: { status: locked.status }, after: { status: 'CANCELLED', statusReason, byPartner: true } })
     tools.emit({ type: 'return.status_changed', subject: seen.id, companyId: seen.companyId, siteId: seen.siteId, payload: { returnId: seen.id, number: seen.number, from: locked.status, to: 'CANCELLED', partyId: seen.partyId /* B-SA-004b */ } })
