@@ -369,6 +369,15 @@ export function emptiesAfterUse(empties: readonly string[], used: readonly strin
   return left.length > 0 ? left : [mint()]
 }
 
+/**
+ * How many empty cards a phone draws after `gone` of them became lines: one always waits. A paste shows them all (none is hidden with what was pasted in
+ * it) while one of its rows is no line yet (`waits`); after the last one it is one card again.
+ */
+export function cardsAfterUse(before: number, gone: number, waits: boolean): number {
+  if (before === Number.POSITIVE_INFINITY) return waits ? before : 1
+  return Math.max(1, before - gone)
+}
+
 /** The grid's rows: the lines, then the empty rows. An empty row whose line has come back is that line now (never two rows with one key). */
 export function gridRowsOf<R>(lines: readonly R[], idOf: (line: R) => string, empties: readonly string[]): GridRow<R>[] {
   const taken = new Set(lines.map(idOf))
