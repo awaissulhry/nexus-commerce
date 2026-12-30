@@ -32,6 +32,7 @@ import {
   GRID_KEYS,
   LINES_GRID_NS,
   addEmpties,
+  cardsAfterUse,
   emptiesAfterUse,
   gridRowsOf,
   inputOfEdit,
@@ -183,6 +184,8 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   // A phone draws a card for each row, as high as half a screen: one empty card waits there, and "Add lines" gives one more.
   const [cards, setCards] = useState(false)
   const [askedCards, setAskedCards] = useState(1)
+  /** The rows of a paste that are no lines yet: until the last of them is one, every card stands. */
+  const pastedRef = useRef<ReadonlySet<string>>(new Set())
   const rows = useMemo(() => gridRowsOf(lines, idOf, withEmpties ? (cards ? empties.slice(0, askedCards) : empties) : []), [lines, idOf, empties, withEmpties, cards, askedCards])
   const emptiesRef = useRef(empties)
   emptiesRef.current = empties
@@ -193,7 +196,9 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
   useEffect(() => {
     const used = lines.map(idOf)
     const gone = emptiesRef.current.filter((key) => used.includes(key)).length
-    if (gone > 0) setAskedCards((before) => Math.max(1, before - gone))
+    pastedRef.current = new Set([...pastedRef.current].filter((key) => !used.includes(key)))
+    const waits = pastedRef.current.size > 0
+    if (gone > 0) setAskedCards((before) => cardsAfterUse(before, gone, waits))
     setEmpties((before) => (before.some((key) => used.includes(key)) ? emptiesAfterUse(before, used, mint) : before))
   }, [lines, idOf])
 
@@ -441,6 +446,7 @@ function Grid<R>(props: LinesGridProps<R>): ReactElement {
       const first = writesOfPaste(plan, rowsNow, allowedNow, mint, cellsOf)
       if (first.added.length > 0) {
         setEmpties((before) => [...before, ...first.added])
+        pastedRef.current = new Set([...pastedRef.current, ...first.writes.map((entry) => entry.key)].filter((key) => emptiesRef.current.includes(key) || first.added.includes(key)))
         setAskedCards(Number.POSITIVE_INFINITY) // what was pasted is seen, wherever it stands
       }
       const write = ({ writes: batch, leftOut }: Pick<typeof first, 'writes' | 'leftOut'>) => {

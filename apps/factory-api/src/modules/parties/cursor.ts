@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 
 /**
  * The VIES history's cursor (newest first): the last row's request time and id, as base64url JSON. An opaque value for
@@ -23,7 +23,7 @@ export function decodeInstantCursor(value: string | undefined): InstantCursor | 
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
 }
 
 /** The party list's cursor (by code): the last row's code and id. */
@@ -42,7 +42,7 @@ export function decodeCodeCursor(value: string | undefined): CodeCursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
 }
 
 /** The rows after the cursor, in (code, id) order. */
@@ -72,6 +72,6 @@ export function decodeKeyCursor(value: string | undefined, sort: KeySort): reado
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
 }
 // ── end B-CL-002 ──

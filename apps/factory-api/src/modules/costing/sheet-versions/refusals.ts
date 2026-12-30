@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { databaseVersionRefusal, VERSION_REFUSAL_WORDS, type VersionRefusal } from '@nexus/factory-domain/costing/sheet-versions/rules'
 import { componentRefusalOf } from '../sheet-components/refusals'
 
@@ -10,7 +10,7 @@ import { componentRefusalOf } from '../sheet-components/refusals'
  */
 
 export const refused = (code: VersionRefusal, message: string = VERSION_REFUSAL_WORDS[code], more: readonly Issue[] = []): DomainError =>
-  new DomainError('conflict', message, [{ path: `refusal/${code}`, message }, ...more])
+  new DomainError('conflict', message, [{ path: `refusal/${code}`, ...asSaid(message) }, ...more])
 
 type DriverCause = { originalCode?: unknown; originalMessage?: unknown }
 
@@ -24,6 +24,6 @@ export function versionRefusalOf(error: unknown): unknown {
     return componentRefusalOf(error)
   }
   if (code === '23503' && message.includes('CostSheet')) return refused('COPIED_FROM')
-  if (code === '23505' && message.includes('CostSheet')) return new DomainError('conflict', 'Another version of this series was made or approved at the same time: look again.', [{ path: 'refusal/DATABASE', message: 'Another version of this series was made or approved at the same time: look again.' }])
+  if (code === '23505' && message.includes('CostSheet')) return new DomainError('conflict', 'Another version of this series was made or approved at the same time: look again.', [{ path: 'refusal/DATABASE', ...inWords('Another version of this series was made or approved at the same time: look again.', 'Nello stesso momento è stata fatta o approvata un’altra versione di questa serie: guarda di nuovo.') }])
   return error
 }

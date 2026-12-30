@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { PlanOrderLine, PlanWorkOrderCell } from '../explode'
 // B-W2b-318 (PLN-008): plan by style, colour or size.
@@ -310,13 +311,13 @@ export function workOrderLinesOf(demand: readonly PeggedDemand[]): { salesOrderL
 /** Why a planned order cannot be made real now (null: it can), in words. */
 export function convertProblem(row: { readonly status: PlannedOrderStatus; readonly demand: readonly PeggedDemand[]; readonly workOrderNumber?: string | null }): string | null {
   if (row.status === 'CONVERTED') return `It was made real already${row.workOrderNumber ? ` (work order ${row.workOrderNumber})` : ''}.`
-  if (row.demand.length === 0) return 'It pegs no order line (stock): a work order is made from order lines.'
+  if (row.demand.length === 0) return said('It pegs no order line (stock): a work order is made from order lines.', 'Non serve nessuna riga d’ordine (è per il magazzino): un ordine di lavoro nasce da righe d’ordine.')
   return null
 }
 
 /** Why a planned order cannot be made firm or planned again now (null: it can), in words. */
 export function firmProblem(row: { readonly status: PlannedOrderStatus; readonly firm: boolean }, firm: boolean): string | null {
-  if (row.status === 'CONVERTED') return 'It was made real already: its work order says the rest.'
-  if (row.firm === firm) return firm ? 'It is firm already.' : 'It is not firm.'
+  if (row.status === 'CONVERTED') return said('It was made real already: its work order says the rest.', 'È già diventato un ordine vero: il resto lo dice il suo ordine di lavoro.')
+  if (row.firm === firm) return firm ? said('It is firm already.', 'È già confermato.') : said('It is not firm.', 'Non è confermato.')
   return null
 }

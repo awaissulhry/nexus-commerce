@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { roleDefaultFor, type ViewFacts, type ViewReader } from '../rules'
 
 /**
@@ -19,8 +20,8 @@ export interface PersonalDefaultFacts extends ViewFacts {
 
 /** Why the reader may not make this view their default (null: they may). */
 export function personalDefaultRefusal(view: ViewFacts, reader: Pick<ViewReader, 'userId' | 'save'>): string | null {
-  if (view.ownerId !== reader.userId) return 'Only a view of your own can be your default: save this one as your own view first.'
-  return reader.save ? null : 'Making a view your default needs the right to save views.'
+  if (view.ownerId !== reader.userId) return said('Only a view of your own can be your default: save this one as your own view first.', 'Solo una tua vista può essere la tua predefinita: prima salva questa come tua.')
+  return reader.save ? null : said('Making a view your default needs the right to save views.', 'Per fare di una vista la tua predefinita ti serve il permesso di salvare viste.')
 }
 
 /** The reader's own default view of the list, if they marked one. */

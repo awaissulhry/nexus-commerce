@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -133,7 +133,7 @@ export async function listStrategy(caller: CommandCaller, query: ListStrategyQue
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW)
   const itemIds = query.itemIds ? [...new Set(query.itemIds.split(',').map((value) => value.trim()).filter(Boolean))] : undefined
   if (itemIds && (itemIds.length > STRATEGY_LIMITS.bulk || itemIds.some((value) => !isUuid(value)))) {
-    throw new ValidationError('Name at most 200 items by their ids.', [{ path: 'querystring/itemIds', message: `Comma-separated item ids, at most ${STRATEGY_LIMITS.bulk}.` }])
+    throw new ValidationError('Name at most 200 items by their ids.', [{ path: 'querystring/itemIds', ...inWords(`Comma-separated item ids, at most ${STRATEGY_LIMITS.bulk}.`, `Al massimo ${STRATEGY_LIMITS.bulk} articoli.`) }], 'Scegli al massimo 200 articoli.')
   }
   const asks = asksOf(actorOf(officeContextOf(caller)), STRATEGY_FILTERS, query.f) // N33
   const limit = query.limit ?? STRATEGY_LIMITS.page.default
@@ -193,7 +193,7 @@ interface Planned {
 async function planOne(tx: Reader, site: SiteRow, asked: Asked, prefix: string, problems: Issue[]): Promise<Planned | null> {
   const item = await tx.item.findUnique({ where: { id: asked.itemId }, select: ITEM_COLUMNS })
   if (!item || (item.companyId !== null && item.companyId !== site.companyId)) {
-    problems.push({ path: `${prefix}itemId`, message: 'No such item for this site: choose an item of the site’s company.' })
+    problems.push({ path: `${prefix}itemId`, ...inWords('No such item for this site: choose an item of the site’s company.', 'Questo articolo non è di questo stabilimento: scegline uno della sua società.') })
     return null
   }
   const itemProblem = strategyItemProblem(item, `${prefix}itemId`)
@@ -202,12 +202,12 @@ async function planOne(tx: Reader, site: SiteRow, asked: Asked, prefix: string, 
     return null
   }
   if (asked.itemColourId !== null && !item.colours.some((colour) => colour.id === asked.itemColourId)) {
-    problems.push({ path: `${prefix}itemColourId`, message: `No such colour of ${item.code}: choose one of its active colours, or none for every colour.` })
+    problems.push({ path: `${prefix}itemColourId`, ...inWords(`No such colour of ${item.code}: choose one of its active colours, or none for every colour.`, `${item.code} non ha questo colore: scegli uno dei suoi colori attivi, o nessuno per tutti.`) })
     return null
   }
   const row = await tx.itemPlanning.findFirst({ where: { siteId: site.id, itemId: item.id, itemColourId: asked.itemColourId }, select: ROW_COLUMNS })
-  if (row && asked.version === undefined) throw new ConflictError(`${item.code} got its planning at this site since you looked (version ${row.version}): read it again.`)
-  if (!row && asked.version !== undefined) throw new ConflictError(`The planning of ${item.code} at this site was removed since you looked: read it again.`)
+  if (row && asked.version === undefined) throw new ConflictError(`${item.code} got its planning at this site since you looked (version ${row.version}): read it again.`, `La pianificazione di ${item.code} in questo stabilimento è nata dopo che hai guardato: ricarica la pagina.`)
+  if (!row && asked.version !== undefined) throw new ConflictError(`The planning of ${item.code} at this site was removed since you looked: read it again.`, `La pianificazione di ${item.code} in questo stabilimento è stata tolta dopo che hai guardato: ricarica la pagina.`)
   if (row && row.version !== asked.version) throw new StaleVersionError('ItemPlanning', row.id, row.version, asked.version!)
   return { asked, item, row, from: effectiveStrategy(row?.strategy) }
 }
@@ -233,12 +233,12 @@ async function writeOne(tools: CommandTools, site: SiteRow, actorId: string, pla
 }
 
 function refuseAll(problems: readonly Issue[], what: string): void {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `${what}: ${problems.length} problems; nothing was saved.`, problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : `${what}: ${problems.length} problems; nothing was saved.`, problems, problems.length === 1 ? undefined : `Ci sono ${problems.length} problemi: non è stato salvato niente.`)
 }
 
 async function writableSite(caller: CommandCaller, siteId: string): Promise<SiteRow> {
   const site = await everyPartySiteFor(caller, siteId, PLANNING_STRATEGY_MANAGE) // B-PR-10: as the screen
-  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.')
+  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.', 'Questo stabilimento è archiviato: la sua pianificazione non cambia.')
   return site
 }
 
@@ -294,7 +294,7 @@ export async function bulkStrategy(caller: CommandCaller, body: BulkStrategyBody
   const reasonIssue = reasonProblem(body.reason)
   if (reasonIssue) shape.push(reasonIssue)
   const keys = body.items.map((item) => `${item.itemId}|${item.itemColourId ?? '*'}`)
-  if (new Set(keys).size !== keys.length) shape.push({ path: 'body/items', message: 'An item (and colour) is named twice: name each once.' })
+  if (new Set(keys).size !== keys.length) shape.push({ path: 'body/items', ...inWords('An item (and colour) is named twice: name each once.', 'Un articolo (con il suo colore) c’è due volte: mettilo una volta sola.') })
   refuseAll(shape, 'The bulk change is not valid')
   const reason = body.reason?.trim()
   const { result, replayed } = await command(caller, { name: 'planning.bulkProductionStrategy', idempotencyKey, input: body }, async (tools) => {

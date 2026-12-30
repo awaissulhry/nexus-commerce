@@ -18,10 +18,10 @@ describe('reminders (B-W2b-388; COL-041)', () => {
 
   it('comes back at a moment after now and within a year, or when the record changes (no moment)', () => {
     expect(whenProblems({ kind: 'AT_TIME', remindAt: '2026-11-13T15:00:00.000Z' }, NOW)).toEqual([])
-    expect(whenProblems({ kind: 'AT_TIME', remindAt: '2026-11-13T08:00:00.000Z' }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Choose a moment after now.' }])
+    expect(whenProblems({ kind: 'AT_TIME', remindAt: '2026-11-13T08:00:00.000Z' }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Choose a moment after now.', words: { en: 'Choose a moment after now.', it: 'Scegli un momento dopo adesso.' } }])
     expect(whenProblems({ kind: 'AT_TIME', remindAt: '2027-12-01T08:00:00.000Z' }, NOW)[0]?.path).toBe('body/remindAt')
-    expect(whenProblems({ kind: 'AT_TIME', remindAt: null }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Choose when it comes back.' }])
-    expect(whenProblems({ kind: 'AT_TIME', remindAt: 'tomorrow' }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Not a moment.' }])
+    expect(whenProblems({ kind: 'AT_TIME', remindAt: null }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Choose when it comes back.', words: { en: 'Choose when it comes back.', it: 'Scegli quando torna.' } }])
+    expect(whenProblems({ kind: 'AT_TIME', remindAt: 'tomorrow' }, NOW)).toEqual([{ path: 'body/remindAt', message: 'Not a moment.', words: { en: 'Not a moment.', it: 'Non è un momento giusto.' } }])
     expect(whenProblems({ kind: 'ON_CHANGE' }, NOW)).toEqual([])
     expect(whenProblems({ kind: 'ON_CHANGE', remindAt: '2026-11-14T08:00:00.000Z' }, NOW)[0]?.path).toBe('body/remindAt')
   })
@@ -30,7 +30,7 @@ describe('reminders (B-W2b-388; COL-041)', () => {
     expect(cleanNote('  Supplier   promised\r\na date  ')).toBe('Supplier promised\na date')
     expect(cleanNote('   ')).toBeNull()
     expect(cleanNote(undefined)).toBeNull()
-    expect(noteProblems('x'.repeat(501))).toEqual([{ path: 'body/note', message: 'At most 500 characters.' }])
+    expect(noteProblems('x'.repeat(501))).toEqual([{ path: 'body/note', message: 'At most 500 characters.', words: { en: 'At most 500 characters.', it: 'Al massimo 500 caratteri.' } }])
     expect(noteProblems('x'.repeat(500))).toEqual([])
     expect(cleanLabel(' PO-2026-0031\n')).toBe('PO-2026-0031')
     expect(cleanLabel('y'.repeat(260))).toHaveLength(200)

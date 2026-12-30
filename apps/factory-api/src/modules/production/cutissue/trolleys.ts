@@ -307,7 +307,7 @@ async function loadInCommand(tools: CommandTools, context: OfficeContext | Floor
   const wantedLine = lineOfLoad(lineId, issue ? issue.lineId : order.lineId)
   const lines = await readLines(tx, [wantedLine ?? '', order.lineId ?? ''].filter((value) => value !== ''))
   const line = wantedLine ? lines.get(wantedLine) : undefined
-  if (wantedLine && !line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'Linea non trovata.')
+  if (wantedLine && !line) throw new ValidationError('Production line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'La linea non si trova.')
   const lineStop = lineRefusal(line ? { code: line.code, status: line.status, sameSite: line.siteId === siteId } : null)
   if (lineStop) refuse(lineStop)
   const scope = { companyId: order.companyId, siteId }
@@ -390,7 +390,7 @@ export async function sendTrolley(caller: CommandCaller, body: { readonly trolle
     if (refusal) refuse(refusal)
     const lineId = body.lineId ?? issue!.lineId
     const line = (await readLines(tx, [lineId])).get(lineId)
-    if (!line) throw new ValidationError('Line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'Linea non trovata.')
+    if (!line) throw new ValidationError('Production line not found.', [{ path: 'body/lineId', ...inWords('Name a line of the site.', 'Scegli una linea dello stabilimento.') }], 'La linea non si trova.')
     const lineStop = lineRefusal({ code: line.code, status: line.status, sameSite: line.siteId === siteId })
     if (lineStop) refuse(lineStop)
     // Every bundle on it is still live and past its processes (one may have been voided or given a process since it was loaded).

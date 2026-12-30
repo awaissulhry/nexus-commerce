@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { APPROVALS_DECIDE, APPROVALS_REQUEST, APPROVALS_VIEW } from '@nexus/factory-domain/approvals/permissions'
 import { APPROVAL_REFUSALS, APPROVAL_TILES, ownRequestWords, staleWords, type ApprovalTaskKind, type ApprovalTile } from '@nexus/factory-domain/approvals/rules'
-import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../core/command'
@@ -88,7 +88,7 @@ function tileWhere(tile: ApprovalTile, context: OfficeContext, roles: readonly H
 const offsetOf = (cursor: string | undefined): number => {
   if (!cursor) return 0
   const match = /^o:(\d{1,6})$/.exec(cursor)
-  if (!match) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Not a cursor of this list.' }])
+  if (!match) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Not a cursor of this list.', 'Ricarica l’elenco.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
   return Number(match[1])
 }
 
@@ -223,7 +223,7 @@ export async function approveTask(caller: CommandCaller, taskId: string, body: {
       await kind.lock?.(tools.tx, task.recordId)
       const state = await recheck(tools.tx, task)
       if (state.state === 'GONE') {
-        await markWithdrawn(tools, task, null, 'The record of this request went away.')
+        await markWithdrawn(tools, task, null, said('The record of this request went away.', 'La scheda di questa richiesta non c’è più.'))
         return { outcome: 'GONE' }
       }
       if (state.state === 'CHANGED') {
@@ -296,7 +296,7 @@ export async function askForApproval(caller: CommandCaller, body: { kind: Approv
       return outcome
     }),
   )
-  if (!result.asked) return { status: 200 as const, body: { asked: false as const, why: 'No approval rule asks for a yes on it: it goes on as it is.' } }
+  if (!result.asked) return { status: 200 as const, body: { asked: false as const, why: said('No approval rule asks for a yes on it: it goes on as it is.', 'Nessuna regola di approvazione chiede un sì: va avanti così com’è.') } }
   return { status: 201 as const, body: { asked: true as const, task: (await getTask(caller, result.taskId)).task } }
 }
 

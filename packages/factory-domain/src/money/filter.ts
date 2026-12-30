@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 import type { z } from 'zod'
 import { GRAINS, type Grain } from '../auth/grains/grains'
 import type { Issue } from '../core/errors'
@@ -162,7 +163,7 @@ export function unheldMoneyInput(schema: z.ZodType, value: unknown, held: Readon
   const issues: Issue[] = []
   walk(schema, value, '', {
     hidden: (grain, path) => {
-      if (!held.has(grain)) issues.push({ path: path.replace(/^\//, '') || '(body)', message: `Needs the ${grain} grain.` })
+      if (!held.has(grain)) issues.push({ path: path.replace(/^\//, '') || '(body)', ...inWords(`Needs the ${grain} grain.`, 'Serve il permesso di vedere questi importi.') })
       return undefined
     },
     json: (json) => json,

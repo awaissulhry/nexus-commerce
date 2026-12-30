@@ -1,4 +1,4 @@
-import { InvalidStateError, type Issue } from '../core/errors'
+import { asSaid, InvalidStateError, type Issue } from '../core/errors'
 
 /**
  * State machines (plan A1 §2.1 "Status", §2.5; features PLT-033, PLT-097). Every status column of the factory changes
@@ -145,8 +145,9 @@ export class TransitionError extends InvalidStateError {
   override name = 'TransitionError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusal: Extract<TransitionCheck<string>, { ok: false }>) {
-    super(refusal.message)
-    this.issues = refusal.missing.map((message) => ({ path: 'state', message }))
+    // A machine speaks of its states by their codes: an Italian reader hears that this step cannot be taken now.
+    super(refusal.message, refusal.reason === 'guard' ? 'Questo passo non si può ancora fare: manca qualcosa.' : 'Da qui questo passo non si può fare: forse nel frattempo qualcosa è cambiato.')
+    this.issues = refusal.missing.map((message) => ({ path: 'state', ...asSaid(message) }))
   }
 }
 

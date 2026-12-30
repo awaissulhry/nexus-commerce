@@ -16,7 +16,7 @@ describe('the production strategy per item', () => {
     expect(takesStrategy('FINISHED')).toBe(true)
     expect(takesStrategy('COMPONENT')).toBe(true)
     expect(takesStrategy('LEATHER')).toBe(false)
-    expect(strategyItemProblem({ code: 'SEED-LEA-01', kind: 'LEATHER', status: 'ACTIVE' })).toEqual({ path: 'body/itemId', message: 'SEED-LEA-01 is a leather material: only finished garments and components we make have a production strategy.' })
+    expect(strategyItemProblem({ code: 'SEED-LEA-01', kind: 'LEATHER', status: 'ACTIVE' })).toEqual({ path: 'body/itemId', message: 'SEED-LEA-01 is a leather material: only finished garments and components we make have a production strategy.', words: { en: 'SEED-LEA-01 is a leather material: only finished garments and components we make have a production strategy.', it: 'SEED-LEA-01 è un materiale: hanno una strategia di produzione solo i capi finiti e i componenti che facciamo noi.' } })
     expect(strategyItemProblem({ code: 'SEED-JKT-02-BLK-52', kind: 'FINISHED', status: 'ARCHIVED' }, 'body/items/0/itemId')).toMatchObject({ path: 'body/items/0/itemId' })
     expect(strategyItemProblem({ code: 'SEED-JKT-02-BLK-52', kind: 'FINISHED', status: 'ACTIVE' })).toBeNull()
   })

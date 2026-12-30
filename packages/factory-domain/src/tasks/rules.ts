@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, said, inWords, type Issue } from '../core/errors'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { defineMachine } from '../state/machine'
 
@@ -71,24 +71,24 @@ export function taskFieldProblems(fields: TaskFieldsInput, creating: boolean): I
   const problems: Issue[] = []
   if (fields.title !== undefined || creating) {
     const title = cleanTitle(fields.title ?? '')
-    if (title.length === 0) problems.push({ path: 'body/title', message: 'Give the task a title.' })
-    else if (title.length > TITLE_MAX) problems.push({ path: 'body/title', message: `Keep the title to ${TITLE_MAX} characters.` })
+    if (title.length === 0) problems.push({ path: 'body/title', ...inWords('Give the task a title.', 'Da’ un titolo all’attività.') })
+    else if (title.length > TITLE_MAX) problems.push({ path: 'body/title', ...inWords(`Keep the title to ${TITLE_MAX} characters.`, `Il titolo ha al massimo ${TITLE_MAX} caratteri.`) })
   }
-  if (typeof fields.description === 'string' && cleanText(fields.description).length > DESCRIPTION_MAX) problems.push({ path: 'body/description', message: `Keep the description to ${DESCRIPTION_MAX} characters.` })
-  if (fields.dueDate !== undefined && fields.dueDate !== null && !isBusinessDate(fields.dueDate)) problems.push({ path: 'body/dueDate', message: 'A due day is YYYY-MM-DD.' })
+  if (typeof fields.description === 'string' && cleanText(fields.description).length > DESCRIPTION_MAX) problems.push({ path: 'body/description', ...inWords(`Keep the description to ${DESCRIPTION_MAX} characters.`, `La descrizione ha al massimo ${DESCRIPTION_MAX} caratteri.`) })
+  if (fields.dueDate !== undefined && fields.dueDate !== null && !isBusinessDate(fields.dueDate)) problems.push({ path: 'body/dueDate', ...inWords('A due day is YYYY-MM-DD.', 'Scegli il giorno di scadenza.') })
   if (fields.dueTime !== undefined && fields.dueTime !== null) {
-    if (!DUE_TIME.test(fields.dueTime)) problems.push({ path: 'body/dueTime', message: 'A due time is HH:MM.' })
-    else if (fields.dueDate === null) problems.push({ path: 'body/dueTime', message: 'A due time needs its day.' })
+    if (!DUE_TIME.test(fields.dueTime)) problems.push({ path: 'body/dueTime', ...inWords('A due time is HH:MM.', 'Scrivi l’ora di scadenza con ore e minuti.') })
+    else if (fields.dueDate === null) problems.push({ path: 'body/dueTime', ...inWords('A due time needs its day.', 'Un’ora di scadenza ha bisogno del suo giorno.') })
   }
   if (fields.checklist !== undefined) {
-    if (fields.checklist.length > CHECKLIST_MAX) problems.push({ path: 'body/checklist', message: `At most ${CHECKLIST_MAX} items.` })
+    if (fields.checklist.length > CHECKLIST_MAX) problems.push({ path: 'body/checklist', ...inWords(`At most ${CHECKLIST_MAX} items.`, `Al massimo ${CHECKLIST_MAX} voci.`) })
     fields.checklist.forEach((item, index) => {
       const text = cleanTitle(item.text)
-      if (text.length === 0) problems.push({ path: `body/checklist/${index}/text`, message: 'Say what the item is.' })
-      else if (text.length > CHECKLIST_TEXT_MAX) problems.push({ path: `body/checklist/${index}/text`, message: `Keep an item to ${CHECKLIST_TEXT_MAX} characters.` })
+      if (text.length === 0) problems.push({ path: `body/checklist/${index}/text`, ...inWords('Say what the item is.', 'Scrivi che cos’è la voce.') })
+      else if (text.length > CHECKLIST_TEXT_MAX) problems.push({ path: `body/checklist/${index}/text`, ...inWords(`Keep an item to ${CHECKLIST_TEXT_MAX} characters.`, `Una voce ha al massimo ${CHECKLIST_TEXT_MAX} caratteri.`) })
     })
     const ids = fields.checklist.flatMap((item) => (item.id ? [item.id] : []))
-    if (new Set(ids).size !== ids.length) problems.push({ path: 'body/checklist', message: 'An item is listed twice.' })
+    if (new Set(ids).size !== ids.length) problems.push({ path: 'body/checklist', ...inWords('An item is listed twice.', 'Una voce c’è due volte.') })
   }
   return problems
 }
@@ -130,8 +130,8 @@ export function checklistProgress(items: readonly ChecklistItem[]): { readonly d
 
 /** What is wrong with a snooze until a time (null: nothing). Null `until` is no snooze on a task. */
 export function snoozeProblem(until: Date, now: Date): string | null {
-  if (until.getTime() <= now.getTime()) return 'Snooze until a later time.'
-  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * DAY_MS) return `Snooze for at most ${SNOOZE_MAX_DAYS} days.`
+  if (until.getTime() <= now.getTime()) return said('Snooze until a later time.', 'Rimanda a un’ora più tardi.')
+  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * DAY_MS) return said(`Snooze for at most ${SNOOZE_MAX_DAYS} days.`, `Rimanda al massimo di ${SNOOZE_MAX_DAYS} giorni.`)
   return null
 }
 
@@ -182,11 +182,11 @@ export function relationOf(task: { readonly createdById: string | null; readonly
 
 /** The refusal codes of a task change, in words (the API answers 409 with them). */
 export const TASK_REFUSALS = {
-  CLOSED: 'This task is done or cancelled: reopen it first.',
-  ALREADY_IN_STATE: 'The task is in that state already.',
-  ALREADY_ASSIGNED: 'The task is assigned to this person already.',
-  NOT_ASSIGNED: 'The task is not assigned to anyone.',
-  NOT_SNOOZED: 'The task is not snoozed.',
+  CLOSED: saidAlways('This task is done or cancelled: reopen it first.', 'Questa attività è fatta o annullata: prima riaprila.'),
+  ALREADY_IN_STATE: saidAlways('The task is in that state already.', 'L’attività è già così.'),
+  ALREADY_ASSIGNED: saidAlways('The task is assigned to this person already.', 'L’attività è già di questa persona.'),
+  NOT_ASSIGNED: saidAlways('The task is not assigned to anyone.', 'L’attività non è di nessuno.'),
+  NOT_SNOOZED: saidAlways('The task is not snoozed.', 'L’attività non è rimandata.'),
 } as const
 export type TaskRefusal = keyof typeof TASK_REFUSALS
 
@@ -222,8 +222,8 @@ export const batchSkipWords = (code: BatchSkip, name: string | null): { readonly
 
 /** What is wrong with the records of a batch (empty: nothing): 1 to BATCH_MAX, each once. */
 export function batchRecordProblems(records: readonly { readonly type: string; readonly id: string }[]): Issue[] {
-  if (records.length === 0 || records.length > BATCH_MAX) return [{ path: 'body/records', message: `Choose 1 to ${BATCH_MAX} records.` }]
+  if (records.length === 0 || records.length > BATCH_MAX) return [{ path: 'body/records', ...inWords(`Choose 1 to ${BATCH_MAX} records.`, `Scegli da 1 a ${BATCH_MAX} schede.`) }]
   const keys = records.map((record) => `${record.type}:${record.id}`)
-  return new Set(keys).size === keys.length ? [] : [{ path: 'body/records', message: 'A record is listed twice.' }]
+  return new Set(keys).size === keys.length ? [] : [{ path: 'body/records', ...inWords('A record is listed twice.', 'Una scheda c’è due volte.') }]
 }
 // ── end B-SA-071 ──

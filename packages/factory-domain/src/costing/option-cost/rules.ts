@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { BomLineData } from '../../product/bom/rules'
 import type { EffectFacts } from '../../product/options/rules'
@@ -142,7 +143,7 @@ export function configured(garment: GarmentWithOptions, chosen: ReadonlySet<stri
     }
     const operation = effect.operationId === null ? undefined : operations.get(effect.operationId)
     if (!operation) {
-      problems.push('An option names an operation that could not be read: its minutes are not costed.')
+      problems.push(said('An option names an operation that could not be read: its minutes are not costed.', 'Un’opzione ha un’operazione che non si è potuta leggere: i suoi minuti non hanno un costo.'))
       return
     }
     if (effect.kind === 'MINUTES') {
@@ -150,20 +151,20 @@ export function configured(garment: GarmentWithOptions, chosen: ReadonlySet<stri
       if (at) {
         const minutes = new Decimal(at.standardMinutes).plus(effect.minutes ?? '0')
         if (minutes.lt(0)) {
-          problems.push(`An option takes more minutes from ${operation.code} than the routing gives it.`)
+          problems.push(said(`An option takes more minutes from ${operation.code} than the routing gives it.`, `Un’opzione toglie a ${operation.code} più minuti di quelli del ciclo.`))
           return
         }
         steps = steps.map((step) => (step.id === at.id ? { ...step, standardMinutes: minutes.toString() } : step))
         return
       }
       if (new Decimal(effect.minutes ?? '0').lte(0)) {
-        problems.push(`An option takes minutes from ${operation.code}, which the routing does not have.`)
+        problems.push(said(`An option takes minutes from ${operation.code}, which the routing does not have.`, `Un’opzione toglie minuti a ${operation.code}, che nel ciclo non c’è.`))
         return
       }
     }
     const minutes = effect.kind === 'MINUTES' ? effect.minutes : (effect.minutes ?? operation.standardMinutes)
     if (minutes === null) {
-      problems.push(`${operation.code} has no standard minutes: the operation the option adds is not costed.`)
+      problems.push(said(`${operation.code} has no standard minutes: the operation the option adds is not costed.`, `${operation.code} non ha minuti standard: l’operazione aggiunta dall’opzione non ha un costo.`))
       return
     }
     steps.push({ id: `option:${effect.id}`, seq: 90000 + index, operationId: operation.id, code: operation.code, name: operation.name, workCentreKind: operation.workCentreKind, standardMinutes: minutes })
@@ -211,8 +212,8 @@ export interface OptionCosts {
   readonly values: readonly OptionCost[]
 }
 
-const CURRENCY_WORDS = (code: string, currency: string, sheet: string): string => `Option ${code}'s material delta is in ${currency}; this cost is in ${sheet} and has no exchange rate.`
-const RATE_WORDS = (code: string, size: string): string => `Option ${code} adds minutes to the garment, but the garment has no labour costed by time in size ${sizeShown(size)} to price them.`
+const CURRENCY_WORDS = (code: string, currency: string, sheet: string): string => said(`Option ${code}'s material delta is in ${currency}; this cost is in ${sheet} and has no exchange rate.`, `La differenza di materiale dell’opzione ${code} è in ${currency}; questo costo è in ${sheet} e non c’è un cambio.`)
+const RATE_WORDS = (code: string, size: string): string => said(`Option ${code} adds minutes to the garment, but the garment has no labour costed by time in size ${sizeShown(size)} to price them.`, `L’opzione ${code} aggiunge minuti al capo, ma nella taglia ${sizeShown(size)} il capo non ha manodopera a tempo per dar loro un prezzo.`)
 
 /** What each value adds to one garment of each size of the range, against the garment without options. */
 export function optionCosts(garment: GarmentWithOptions, values: readonly OptionValueCostFacts[]): OptionCosts {
@@ -291,16 +292,16 @@ export function chosenTotal(costs: readonly OptionCost[], chosen: readonly strin
 /** The typed figures an option value may carry (B-W2b-378's OptionValue_cost_delta_check, said in words first). */
 export function typedDeltaProblems(body: { readonly materialDelta: string | null; readonly materialDeltaCurrency: string | null; readonly minutesDelta: string | null }): { readonly path: string; readonly message: string }[] {
   const issues: { path: string; message: string }[] = []
-  if ((body.materialDelta === null) !== (body.materialDeltaCurrency === null)) issues.push({ path: body.materialDelta === null ? 'materialDelta' : 'materialDeltaCurrency', message: 'A material delta comes with its currency, and a currency only with an amount.' })
+  if ((body.materialDelta === null) !== (body.materialDeltaCurrency === null)) issues.push({ path: body.materialDelta === null ? 'materialDelta' : 'materialDeltaCurrency', ...inWords('A material delta comes with its currency, and a currency only with an amount.', 'Una differenza di materiale ha la sua valuta, e una valuta c’è solo con un importo.') })
   if (body.materialDelta !== null) {
-    if (!/^-?\d{1,12}(\.\d{1,6})?$/.test(body.materialDelta)) issues.push({ path: 'materialDelta', message: 'An amount with at most 12 digits and 6 decimals (below 0 when the option takes cost off).' })
-    else if (new Decimal(body.materialDelta).isZero()) issues.push({ path: 'materialDelta', message: 'Never 0: leave it out when the option adds no material cost.' })
+    if (!/^-?\d{1,12}(\.\d{1,6})?$/.test(body.materialDelta)) issues.push({ path: 'materialDelta', ...inWords('An amount with at most 12 digits and 6 decimals (below 0 when the option takes cost off).', 'Un importo con al massimo 12 cifre e 6 decimali (sotto 0 quando l’opzione toglie costo).') })
+    else if (new Decimal(body.materialDelta).isZero()) issues.push({ path: 'materialDelta', ...inWords('Never 0: leave it out when the option adds no material cost.', 'Mai 0: lascialo vuoto quando l’opzione non aggiunge materiale.') })
   }
-  if (body.materialDeltaCurrency !== null && !/^[A-Z]{3}$/.test(body.materialDeltaCurrency)) issues.push({ path: 'materialDeltaCurrency', message: 'The currency of the amount (ISO 4217: EUR).' })
+  if (body.materialDeltaCurrency !== null && !/^[A-Z]{3}$/.test(body.materialDeltaCurrency)) issues.push({ path: 'materialDeltaCurrency', ...inWords('The currency of the amount (ISO 4217: EUR).', 'La valuta dell’importo (per esempio EUR).') })
   if (body.minutesDelta !== null) {
-    if (!/^-?\d{1,5}(\.\d{1,3})?$/.test(body.minutesDelta)) issues.push({ path: 'minutesDelta', message: 'Minutes with at most 3 decimals (below 0 when the option takes minutes off).' })
-    else if (new Decimal(body.minutesDelta).isZero()) issues.push({ path: 'minutesDelta', message: 'Never 0: leave it out when the option adds no minutes.' })
-    else if (new Decimal(body.minutesDelta).abs().gt(10000)) issues.push({ path: 'minutesDelta', message: 'At most 10000 minutes either way.' })
+    if (!/^-?\d{1,5}(\.\d{1,3})?$/.test(body.minutesDelta)) issues.push({ path: 'minutesDelta', ...inWords('Minutes with at most 3 decimals (below 0 when the option takes minutes off).', 'Minuti con al massimo 3 decimali (sotto 0 quando l’opzione toglie minuti).') })
+    else if (new Decimal(body.minutesDelta).isZero()) issues.push({ path: 'minutesDelta', ...inWords('Never 0: leave it out when the option adds no minutes.', 'Mai 0: lascialo vuoto quando l’opzione non aggiunge minuti.') })
+    else if (new Decimal(body.minutesDelta).abs().gt(10000)) issues.push({ path: 'minutesDelta', ...inWords('At most 10000 minutes either way.', 'Al massimo 10000 minuti in più o in meno.') })
   }
   return issues
 }

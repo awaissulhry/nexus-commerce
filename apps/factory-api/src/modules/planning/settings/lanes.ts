@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { workingTimeOf } from '@nexus/factory-domain/calendars/working-time'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { actualWeek, earnedByLine } from '@nexus/factory-domain/planning/capacity/actual'
@@ -234,11 +234,11 @@ const sameNote = (a: string | null, b: string | null): boolean => (a ?? '') === 
 async function editLane(caller: CommandCaller, kind: LaneKind, laneId: string, body: LaneBody, input: unknown, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const { lane, site } = await laneFor(caller, kind, laneId)
-  if (lane.status !== 'ACTIVE') throw new InvalidStateError(`This ${kind === 'LINE' ? 'line' : 'work centre'} is archived: its capacity no longer changes.`)
+  if (lane.status !== 'ACTIVE') throw new InvalidStateError(`This ${kind === 'LINE' ? 'line' : 'work centre'} is archived: its capacity no longer changes.`, kind === 'LINE' ? 'Questa linea è archiviata: la sua capacità non cambia più.' : 'Questo centro di lavoro è archiviato: la sua capacità non cambia più.')
   if (!lane.row && body.version !== undefined) throw new NotFoundError('This lane has no capacity of its own yet; save it without a version.')
   const settings = await caller.withClient((client) => readSettings(client, site.id))
   const efficiency = body.plannedEfficiencyPct === undefined ? undefined : efficiencyPctOf(body.plannedEfficiencyPct)
-  if (efficiency === null) throw new ValidationError('The planned efficiency is above 0 and at most 200 %.', [{ path: 'body/plannedEfficiencyPct', message: 'Give a percent above 0 and at most 200, with at most two decimals (85 or 92.5).' }])
+  if (efficiency === null) throw new ValidationError('The planned efficiency is above 0 and at most 200 %.', [{ path: 'body/plannedEfficiencyPct', ...inWords('Give a percent above 0 and at most 200, with at most two decimals (85 or 92.5).', 'Scrivi una percentuale sopra 0 e al massimo 200, con al massimo due decimali (85 o 92.5).') }], 'L’efficienza pianificata è sopra 0 e al massimo 200 %.')
   const peopleField = kind === 'LINE' ? 'operators' : 'units'
   const next = (row: CapacityRow | null) => ({
     plannedEfficiencyPct: efficiency ?? row?.plannedEfficiencyPct ?? defaultEfficiencyOf(settings).efficiencyPct,
@@ -264,7 +264,7 @@ async function editLane(caller: CommandCaller, kind: LaneKind, laneId: string, b
     async (tools) => {
       const fresh = (await readLanes(tools.tx, site.id, { kind, id: lane.id }))
       const current = (kind === 'LINE' ? fresh.lines : fresh.workCentres)[0]!
-      if (!lane.row && current.row) throw new ConflictError('The capacity of this lane was just saved by someone else; reload it and save again.')
+      if (!lane.row && current.row) throw new ConflictError('The capacity of this lane was just saved by someone else; reload it and save again.', 'Qualcun altro ha appena salvato la capacità di questa corsia: ricarica la pagina e salva di nuovo.')
       const values = next(current.row)
       const changed = changedOf(current.row, values)
       const data = { plannedEfficiencyPct: values.plannedEfficiencyPct, [peopleField]: values.people, note: values.note }
@@ -277,7 +277,7 @@ async function editLane(caller: CommandCaller, kind: LaneKind, laneId: string, b
           kind === 'LINE'
             ? await tools.tx.lineCapacity.createMany({ data: [{ ...row, lineId: lane.id }], skipDuplicates: true })
             : await tools.tx.workCentreCapacity.createMany({ data: [{ ...row, workCentreId: lane.id }], skipDuplicates: true })
-        if (count !== 1) throw new ConflictError('The capacity of this lane was just saved by someone else; reload it and save again.')
+        if (count !== 1) throw new ConflictError('The capacity of this lane was just saved by someone else; reload it and save again.', 'Qualcun altro ha appena salvato la capacità di questa corsia: ricarica la pagina e salva di nuovo.')
       }
       const after = (await readLanes(tools.tx, site.id, { kind, id: lane.id }))
       const saved = (kind === 'LINE' ? after.lines : after.workCentres)[0]!

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, inWords, type Issue } from '../core/errors'
 
 /**
  * "Remind me about this" (B-W2b-388; COL-041; design shell.panels popup remind-me "Later today 16:00 · Tomorrow 08:00 · Monday
@@ -83,27 +83,27 @@ export interface ReminderWhen {
 /** What is wrong with when a reminder comes back (AT_TIME: a moment after now, at most a year on; ON_CHANGE: no moment). */
 export function whenProblems(when: ReminderWhen, now: Date, path = 'body'): Issue[] {
   if (when.kind === 'ON_CHANGE') {
-    return when.remindAt ? [{ path: `${path}/remindAt`, message: 'A reminder that comes back when the record changes has no time.' }] : []
+    return when.remindAt ? [{ path: `${path}/remindAt`, ...inWords('A reminder that comes back when the record changes has no time.', 'Un promemoria che torna quando la scheda cambia non ha un’ora.') }] : []
   }
-  if (!when.remindAt) return [{ path: `${path}/remindAt`, message: 'Choose when it comes back.' }]
+  if (!when.remindAt) return [{ path: `${path}/remindAt`, ...inWords('Choose when it comes back.', 'Scegli quando torna.') }]
   const at = Date.parse(when.remindAt)
-  if (Number.isNaN(at)) return [{ path: `${path}/remindAt`, message: 'Not a moment.' }]
-  if (at <= now.getTime()) return [{ path: `${path}/remindAt`, message: 'Choose a moment after now.' }]
-  if (at - now.getTime() > REMINDER_LIMITS.maxDays * DAY_MS) return [{ path: `${path}/remindAt`, message: `At most ${REMINDER_LIMITS.maxDays} days ahead.` }]
+  if (Number.isNaN(at)) return [{ path: `${path}/remindAt`, ...inWords('Not a moment.', 'Non è un momento giusto.') }]
+  if (at <= now.getTime()) return [{ path: `${path}/remindAt`, ...inWords('Choose a moment after now.', 'Scegli un momento dopo adesso.') }]
+  if (at - now.getTime() > REMINDER_LIMITS.maxDays * DAY_MS) return [{ path: `${path}/remindAt`, ...inWords(`At most ${REMINDER_LIMITS.maxDays} days ahead.`, `Al massimo tra ${REMINDER_LIMITS.maxDays} giorni.`) }]
   return []
 }
 
 /** What is wrong with a reminder's note (at most 500 characters). */
 export function noteProblems(note: string | null | undefined, path = 'body'): Issue[] {
   const text = cleanNote(note)
-  return text !== null && text.length > REMINDER_LIMITS.note ? [{ path: `${path}/note`, message: `At most ${REMINDER_LIMITS.note} characters.` }] : []
+  return text !== null && text.length > REMINDER_LIMITS.note ? [{ path: `${path}/note`, ...inWords(`At most ${REMINDER_LIMITS.note} characters.`, `Al massimo ${REMINDER_LIMITS.note} caratteri.`) }] : []
 }
 
 /** The refusals of a reminder's change (409 `reminder/<CODE>`), in words. */
 export const REMINDER_REFUSALS = {
-  DONE: 'This reminder is done: undo it first.',
-  NOT_DONE: 'This reminder is not done.',
-  TOO_MANY: `You keep ${REMINDER_LIMITS.open} open reminders already: finish some first.`,
+  DONE: saidAlways('This reminder is done: undo it first.', 'Questo promemoria è fatto: prima annulla «fatto».'),
+  NOT_DONE: saidAlways('This reminder is not done.', 'Questo promemoria non è fatto.'),
+  TOO_MANY: saidAlways(`You keep ${REMINDER_LIMITS.open} open reminders already: finish some first.`, `Hai già ${REMINDER_LIMITS.open} promemoria aperti: prima finiscine qualcuno.`),
 } as const
 export type ReminderRefusal = keyof typeof REMINDER_REFUSALS
 
@@ -137,9 +137,9 @@ const SHAPE = /^tasks: (reminder \S+ (starts waiting|gets a new time|put off wai
  */
 export function databaseReminderRefusal(message: string): { readonly path: string; readonly message: string } | null {
   if (DONE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.done, message: REMINDER_REFUSALS.DONE }
-  if (MESSAGE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.message, message: 'This message is not on the record’s conversation.' }
-  if (OFFICE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.office, message: 'Reminders are for office people only.' }
-  if (SHAPE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.shape, message: 'This reminder changed meanwhile: read it again.' }
+  if (MESSAGE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.message, ...inWords('This message is not on the record’s conversation.', 'Questo messaggio non è nella chat della scheda.') }
+  if (OFFICE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.office, ...inWords('Reminders are for office people only.', 'I promemoria sono solo per le persone dell’ufficio.') }
+  if (SHAPE.test(message)) return { path: REMINDER_REFUSAL_ISSUES.shape, ...inWords('This reminder changed meanwhile: read it again.', 'Questo promemoria è cambiato nel frattempo: ricarica la pagina.') }
   return null
 }
 

@@ -2,7 +2,7 @@ import type { OkWord } from '@nexus/factory-domain/threads/chat/oks'
 import { oksOf, type OksView } from '../chat/ok-reads'
 import { OK_ROW, sayInCommand } from '../chat/oks'
 import type { FastifyRequest } from 'fastify'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { CALL_LIMITS } from '@nexus/factory-domain/production/calls/rules'
@@ -236,7 +236,7 @@ export async function postFloorChat(caller: CommandCaller, rawKey: string, input
             ...(await attachmentProblems(tools.tx, tools.context, thread, fileIds.filter((fileId) => !waiting.has(fileId)), bridge ? 'PARTNER' : 'OFFICE')),
             ...(await attachmentProblems(tools.tx, tools.context, thread, [...waiting], 'OFFICE')),
           ]
-          if (issues.length > 0) throw new ValidationError('The message is not valid.', issues)
+          if (issues.length > 0) throw new ValidationError('The message is not valid.', issues, 'Il messaggio non va bene.')
         }
         if (input.replyToMessageId) {
           const quoted = isUuid(input.replyToMessageId) ? await tools.tx.message.count({ where: { AND: [chatMessagesWhere(place, thread.id), { id: input.replyToMessageId }] } }) : 0
@@ -358,7 +358,7 @@ export async function announceChatFile(request: FastifyRequest, rawKey: string, 
   const kind = chatFileKindOf(body.contentType)
   if (!kind) refuse(FLOOR_CHAT_REFUSALS.NOT_A_CHAT_FILE)
   if (kind === 'AUDIO' && body.durationSeconds === undefined) {
-    throw new ValidationError("Say the voice message's length.", [{ path: 'body/durationSeconds', message: `Say the voice message's length: at most ${FLOOR_CHAT_LIMITS.voiceSeconds} seconds.` }])
+    throw new ValidationError("Say the voice message's length.", [{ path: 'body/durationSeconds', ...inWords(`Say the voice message's length: at most ${FLOOR_CHAT_LIMITS.voiceSeconds} seconds.`, `Il messaggio vocale dura al massimo ${FLOOR_CHAT_LIMITS.voiceSeconds} secondi.`) }], 'Manca la durata del messaggio vocale: registralo di nuovo.')
   }
   if (kind === 'AUDIO' && body.durationSeconds! > FLOOR_CHAT_LIMITS.voiceSeconds) {
     const refusal = FLOOR_CHAT_REFUSALS.VOICE_TOO_LONG

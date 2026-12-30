@@ -6,6 +6,7 @@
  */
 
 import { BUSY_WORDS, SAID_BY_CODE, wordsOfRefusal, type BothWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidToOutside } from '@nexus/factory-domain/core/said-to-outside'
 import { DOES_NOT_OPEN_PATH } from '@nexus/factory-domain/files/opens'
 import { holdsAmount, pageLanguage, plainShape } from './shape-sentence'
 
@@ -44,10 +45,18 @@ export interface ApiIssue {
   raw?: string
 }
 
+/** The pages of a customer, a supplier and whoever opens a link: there the app says "voi". */
+const OUTSIDE = /^\/(p|l|t|doc|privacy)(\/|$)/
+/** A sentence as the reader of this page reads it: in the page's language, and with "voi" where an outsider reads what our own people read with "tu". */
+const inPage = (words: BothWords): string => {
+  const said = words[pageLanguage()]
+  return pageLanguage() === 'it' && typeof window !== 'undefined' && OUTSIDE.test(window.location.pathname) ? saidToOutside(said) : said
+}
+
 /** What the server says of a shape it does not take, in small words; every other issue as it came. */
 function readable(issue: ApiIssue): ApiIssue {
   const plain = issue.message ? plainShape(issue.message, holdsAmount(issuePath(issue))) : null
-  return plain ? { ...issue, message: plain[pageLanguage()], words: issue.words ?? plain, raw: issue.message } : issue
+  return plain ? { ...issue, message: inPage(plain), words: issue.words ?? plain, raw: issue.message } : issue
 }
 /** The sentence over the issues when only a shape was refused: it says nothing, so the first issue speaks. */
 const NOT_VALID = 'The request is not valid.'
@@ -60,7 +69,7 @@ export function issuePath(issue: ApiIssue): string {
 }
 
 /** What an issue says to a person: in the language of the page where the server has it in both, else as it came. `issue.message` stays the English one. */
-export const issueSaid = (issue: Pick<ApiIssue, 'message' | 'words'>): string => issue.words?.[pageLanguage()] ?? issue.message ?? ''
+export const issueSaid = (issue: Pick<ApiIssue, 'message' | 'words'>): string => (issue.words ? inPage(issue.words) : undefined) ?? issue.message ?? ''
 
 /**
  * Glitch hunt C5–C8: the API closed uploads from outside here (503 with the issue `refusal/UPLOADS_CLOSED`: no virus scanner
@@ -135,8 +144,9 @@ export function apiErrorFrom(status: number, body: unknown, headers?: Pick<Heade
   const said = bothOf(fields.words) ?? wordsOfRefusal(sent, undefined, issues as readonly Issue[]) ?? FIXED.find((words) => words.en === sent)
   // A file that nobody can open: said in the page's language wherever the message is shown (lib/file-refused).
   const unreadable = issues.find((issue) => issuePath(issue) === DOES_NOT_OPEN_PATH)?.words
-  const shape = sent === NOT_VALID ? issues.find((issue) => issue.raw)?.message : (issues.find((issue) => issue.raw === sent)?.message ?? plainShape(sent)?.[pageLanguage()])
-  const message = unreadable?.[pageLanguage()] ?? shape ?? said?.[pageLanguage()] ?? sent
+  const sentShape = plainShape(sent)
+  const shape = sent === NOT_VALID ? issues.find((issue) => issue.raw)?.message : (issues.find((issue) => issue.raw === sent)?.message ?? (sentShape ? inPage(sentShape) : undefined))
+  const message = (unreadable ? inPage(unreadable) : undefined) ?? shape ?? (said ? inPage(said) : undefined) ?? sent
   const requestId = typeof fields.requestId === 'string' ? fields.requestId : null
   return new ApiError(errorKindFor(status, issues), status, code, message, requestId, issues, retryAfterMsOf(headers?.get('retry-after')), sent)
 }

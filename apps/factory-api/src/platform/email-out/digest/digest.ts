@@ -1,7 +1,7 @@
 import type { FactoryClient, FactoryDatabase } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
@@ -116,13 +116,13 @@ export async function readDigest(caller: CommandCaller, context: OfficeContext) 
 /** PUT /notifications/digest: turn my digest on or off, its time, weekdays and kinds; the version as read (0: none yet). */
 export async function saveDigest(caller: CommandCaller, context: OfficeContext, body: DigestSettings & { readonly version: number }, idempotencyKey?: string) {
   const problems = digestProblems(body)
-  if (problems.length > 0) throw new ValidationError('The digest settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The digest settings are not valid.', problems, 'Le impostazioni del riepilogo non vanno bene.')
   await command(caller, { name: 'notifications.saveDigest', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     await tx.$queryRaw`SELECT id FROM "ReportSubscription" WHERE "userId" = ${context.actorId}::uuid AND "reportKey" = ${DIGEST_REPORT_KEY} FOR UPDATE`
     const existing = await tx.reportSubscription.findFirst({ where: { userId: context.actorId, reportKey: DIGEST_REPORT_KEY }, orderBy: { createdAt: 'asc' }, select: SUBSCRIPTION })
     if ((existing?.version ?? 0) !== body.version) {
-      const message = `Your digest settings changed since you read them (now version ${existing?.version ?? 0}). Read them again.`
+      const message = said(`Your digest settings changed since you read them (now version ${existing?.version ?? 0}). Read them again.`, `Le impostazioni del tuo riepilogo sono cambiate dopo che le hai lette (ora versione ${existing?.version ?? 0}). Ricarica la pagina.`)
       throw new ValidationError(message, [{ path: 'body/version', message }])
     }
     const user = await tx.user.findUnique({ where: { id: context.actorId }, select: { locale: true } })

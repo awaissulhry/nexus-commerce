@@ -1,5 +1,5 @@
 import { FILES_DELETE, FILES_MANAGE, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { isCurrentVersion, nextVersionNo, seriesRootOf, uploadingRefusal } from '@nexus/factory-domain/files/versions/rules'
@@ -36,7 +36,7 @@ import { lockSeries } from './versions'
  * Each file is reached first (readOfficeReached: the record's own scope, a priced file only with the price grain; else not found).
  */
 
-const FISCAL_WORDS = Object.freeze({ delete: 'A fiscal paper is kept by law: it is never deleted.', rename: 'A fiscal file keeps its name.' })
+const FISCAL_WORDS = Object.freeze({ delete: saidAlways('A fiscal paper is kept by law: it is never deleted.', 'La legge vuole che un documento fiscale si tenga: non si elimina mai.'), rename: saidAlways('A fiscal file keeps its name.', 'Un file fiscale tiene il suo nome.') })
 
 type Reader = FactoryClient | CommandTx
 
@@ -55,7 +55,7 @@ async function refuseWhole(db: Reader, versions: readonly OfficeRow[], now: Date
 /** POST /files/:fileId/delete-document — the whole document, with a reason. */
 export async function deleteDocument(runtime: FilesRuntime, caller: CommandCaller, fileId: string, input: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ file: FileView; removed: number }> {
   const reason = input.reason.trim()
-  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why (3 to 500 characters): the audit keeps it.', [{ path: 'body/reason', message: 'Say why (3 to 500 characters).' }])
+  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why (3 to 500 characters): the audit keeps it.', [{ path: 'body/reason', ...inWords('Say why (3 to 500 characters).', 'Scrivi perché (da 3 a 500 caratteri).') }], 'Scrivi perché (da 3 a 500 caratteri): resta nella storia.')
   const before = await readOfficeReached(caller, fileId)
   mayWrite(caller, FILES_DELETE, { companyId: before.companyId, floorSiteId: null, partyId: null })
   questionFileStays(before)
@@ -107,10 +107,10 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
   assertGenericPath(old.recordType, old.kind, {})
   questionFileStays(old)
   const name = cleanFileName(input.name)
-  if (name === null) throw new ValidationError('The file needs a name.', [{ path: 'body/name', message: 'The file needs a name.' }])
-  if (name === old.originalName) throw new ValidationError('The name is the same: nothing changes.', [{ path: 'body/name', message: 'Type another name.' }])
+  if (name === null) throw new ValidationError('The file needs a name.', [{ path: 'body/name', ...inWords('The file needs a name.', 'Il file ha bisogno di un nome.') }])
+  if (name === old.originalName) throw new ValidationError('The name is the same: nothing changes.', [{ path: 'body/name', ...inWords('Type another name.', 'Scrivi un altro nome.') }], 'Il nome è lo stesso: non cambia niente.')
   if (old.kind === 'FISCAL_ARCHIVE') throw new ConflictError(FISCAL_WORDS.rename)
-  if (!isCurrentVersion(old)) throw new ConflictError('Rename the current version: this one was replaced by a later one.')
+  if (!isCurrentVersion(old)) throw new ConflictError('Rename the current version: this one was replaced by a later one.', 'Rinomina la versione di adesso: questa è stata sostituita.')
   if (old.version !== input.version) throw new StaleVersionError('StoredFile', old.id, old.version, input.version)
   const root = seriesRootOf(old)
   const series = await caller.withClient((client) => seriesOf(client, root))
@@ -119,7 +119,7 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
   if (uploading) throw new ConflictError(uploading)
   // A copy reads the bytes into the API: only a file within its kind's own limit and types (a large one is uploaded again).
   if (uploadProblems({ kind: old.kind as FileKind, contentType: old.contentType, sizeBytes: old.sizeBytes, sha256: old.sha256 }).length > 0) {
-    throw new ConflictError('This version was sent in parts and is too large to copy here: download it and upload it as a new version with the new name.')
+    throw new ConflictError('This version was sent in parts and is too large to copy here: download it and upload it as a new version with the new name.', 'Questa versione è troppo grande per copiarla qui: scaricala e caricala come versione nuova, con il nome nuovo.')
   }
   const sharing: Sharing = { visibility: normaliseVisibility(old.visibility as FileAudience[]), companyId: old.companyId, floorSiteId: old.floorSiteId, partyId: old.partyId }
   if (sharing.visibility.length > 1) mayWrite(caller, FILES_MANAGE, sharing)
@@ -138,7 +138,7 @@ export async function renameFile(runtime: FilesRuntime, caller: CommandCaller, f
     await lockSeries(tx, root)
     const fresh = await seriesOf(tx, root)
     const again = fresh.find((file) => file.id === old.id)
-    if (!again || !isCurrentVersion(again)) throw new ConflictError('Rename the current version: this one was replaced by a later one.')
+    if (!again || !isCurrentVersion(again)) throw new ConflictError('Rename the current version: this one was replaced by a later one.', 'Rinomina la versione di adesso: questa è stata sostituita.')
     const lock = await tx.storedFile.findUniqueOrThrow({ where: { id: old.id }, select: { version: true } })
     if (lock.version !== input.version) throw new StaleVersionError('StoredFile', old.id, lock.version, input.version)
     const stillUploading = uploadingRefusal(fresh)

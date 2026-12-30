@@ -45,7 +45,7 @@ async function paperFacts(caller: CommandCaller, query: PrintQuery): Promise<Pap
     const station = query.stationId ? await stationOf(db, query.stationId) : null
     const siteId = line?.siteId ?? station?.siteId
     const site = siteId ? await siteRowOf(db, siteId) : null
-    if (!site || !may(context, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError(query.lineId ? 'Line not found.' : 'Station not found.')
+    if (!site || !may(context, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError(query.lineId ? 'Production line not found.' : 'Station not found.')
     assertEveryCustomer(context, PRODUCTION_DISPATCH_VIEW, { companyId: site.companyId, siteId: site.id }) // B-PR-07
     const day = query.date ?? businessDate(now, site.timezone)
     const world = await dispatchWorld(db, site, day, now)

@@ -1,5 +1,5 @@
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { capacityTiles } from '@nexus/factory-domain/planning/capacity/load'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -40,13 +40,13 @@ export async function capacity(caller: CommandCaller, query: CapacityQuery) {
 /** planning.view: the work orders' operations booked on one lane between two days (the cell's DetailModal). */
 export async function capacityCell(caller: CommandCaller, query: CapacityCellQuery) {
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-07: mixes customers
-  if (query.to < query.from) throw new ValidationError('The days end before they start.', [{ path: 'querystring/to', message: 'Give a last day on or after the first.' }])
-  if (daysFrom(query.from, query.to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', message: `At most ${CAPACITY_MAX_DAYS} days from the first.` }])
+  if (query.to < query.from) throw new ValidationError('The days end before they start.', [{ path: 'querystring/to', ...inWords('Give a last day on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') }], 'I giorni finiscono prima di iniziare.')
+  if (daysFrom(query.from, query.to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`A capacity question covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', ...inWords(`At most ${CAPACITY_MAX_DAYS} days from the first.`, `Al massimo ${CAPACITY_MAX_DAYS} giorni dal primo.`) }], `La capacità si legge per al massimo ${CAPACITY_MAX_DAYS} giorni.`)
   const today = businessDate(serverClock.now(), site.timezone)
   return caller.withClient(async (client) => {
     const world = await capacityWorld(client, site, { from: query.from, to: query.to }, today)
     const state = world.lanes.find((lane) => lane.lane.kind === query.laneKind && lane.lane.id === query.laneId)
-    if (!state) throw new NotFoundError(`${query.laneKind === 'LINE' ? 'Line' : 'Work centre'} not found on this site.`)
+    if (!state) throw new NotFoundError(`${query.laneKind === 'LINE' ? 'Line' : 'Work centre'} not found on this site.`, query.laneKind === 'LINE' ? 'Questa linea non si trova in questo stabilimento.' : 'Questo centro di lavoro non si trova in questo stabilimento.')
     return cellAnswer(world, state, query.from, query.to)
   })
 }

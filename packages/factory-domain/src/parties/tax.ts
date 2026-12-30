@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { isBusinessDate, type BusinessDate } from '../core/time'
 import { isEuMemberState } from '../tax/eu'
 import { isValidCodiceFiscale, isValidForeignTaxId, isValidPartitaIva, normalizeTaxId } from '../tax/tax-ids'
@@ -113,11 +113,11 @@ export function canonicalVatNumber(value: string | null | undefined, country: st
 export function euVatNumberProblem(vatNumber: string, country: string): string | null {
   const expected = vatPrefixOf(country)
   const split = splitEuVatNumber(vatNumber)
-  if (!split || split.prefix !== expected) return `A VAT number of ${country} starts with ${expected}.`
+  if (!split || split.prefix !== expected) return said(`A VAT number of ${country} starts with ${expected}.`, `Un numero IVA di ${country} inizia con ${expected}.`)
   const format = EU_VAT_FORMATS[expected]
-  if (!format) return `${country} is not an EU member state.`
-  if (!format.pattern.test(split.number)) return `A VAT number of ${country} is ${expected} and ${format.shape}.`
-  if (expected === 'IT' && !isValidPartitaIva(split.number)) return 'This Partita IVA has a wrong check digit: compare it with the customer\'s invoices or visura.'
+  if (!format) return said(`${country} is not an EU member state.`, `${country} non è un paese dell’UE.`)
+  if (!format.pattern.test(split.number)) return said(`A VAT number of ${country} is ${expected} and ${format.shape}.`, `Il numero IVA di ${country} non è giusto: inizia con ${expected}.`)
+  if (expected === 'IT' && !isValidPartitaIva(split.number)) return said('This Partita IVA has a wrong check digit: compare it with the customer\'s invoices or visura.', 'L’ultima cifra di questa partita IVA è sbagliata: confrontala con le fatture del cliente o la visura.')
   return null
 }
 
@@ -162,48 +162,48 @@ export const isEmailAddress = (value: string): boolean => value.length <= 254 &&
 export function taxIdentityProblems(identity: TaxIdentityFields): Issue[] {
   const issues: Issue[] = []
   const { country, taxMode, vatNumber, fiscalCode, sdiRecipientCode, pec } = identity
-  if (!(PARTY_TAX_MODES as readonly string[]).includes(taxMode)) return [{ path: 'taxMode', message: `Expected one of ${PARTY_TAX_MODES.join(', ')}.` }]
-  if (!isCountryCode(country)) issues.push({ path: 'country', message: 'Expected an ISO 3166-1 country code (IT, DE, FR…).' })
+  if (!(PARTY_TAX_MODES as readonly string[]).includes(taxMode)) return [{ path: 'taxMode', ...inWords(`Expected one of ${PARTY_TAX_MODES.join(', ')}.`, 'Scegli il regime fiscale dall’elenco.') }]
+  if (!isCountryCode(country)) issues.push({ path: 'country', ...inWords('Expected an ISO 3166-1 country code (IT, DE, FR…).', 'Scegli il paese dall’elenco (IT, DE, FR…).') })
   else if (!countryFitsTaxMode(taxMode, country)) {
     const fits = taxMode.startsWith('IT_') ? 'IT' : taxMode.startsWith('EU_') ? 'an EU member state other than Italy' : 'a country outside the EU'
-    issues.push({ path: 'country', message: `Tax mode ${taxMode} is for ${fits}.` })
+    issues.push({ path: 'country', ...inWords(`Tax mode ${taxMode} is for ${fits}.`, taxMode.startsWith('IT_') ? 'Questo regime è per l’Italia.' : taxMode.startsWith('EU_') ? 'Questo regime è per un paese UE che non è l’Italia.' : 'Questo regime è per un paese fuori dall’UE.') })
   }
-  if (!isBusinessDate(identity.validFrom)) issues.push({ path: 'validFrom', message: 'Expected a calendar day written YYYY-MM-DD.' })
+  if (!isBusinessDate(identity.validFrom)) issues.push({ path: 'validFrom', ...inWords('Expected a calendar day written YYYY-MM-DD.', 'Qui va un giorno.') })
 
   const italian = taxMode === 'IT_B2B' || taxMode === 'IT_B2C'
   const countryFits = isCountryCode(country) && countryFitsTaxMode(taxMode, country)
   // The VAT number (its shape only once the country fits the mode: one mistake, one message).
   if (taxMode === 'IT_B2B' || taxMode === 'EU_B2B') {
-    if (vatNumber === null) issues.push({ path: 'vatNumber', message: taxMode === 'IT_B2B' ? 'An Italian business has a Partita IVA.' : 'A business in another EU state has a VAT number (VIES checks it).' })
+    if (vatNumber === null) issues.push({ path: 'vatNumber', ...inWords(taxMode === 'IT_B2B' ? 'An Italian business has a Partita IVA.' : 'A business in another EU state has a VAT number (VIES checks it).', taxMode === 'IT_B2B' ? 'Un’azienda italiana ha la partita IVA.' : 'Un’azienda di un altro paese UE ha il numero IVA (lo controlla il VIES).') })
     else if (countryFits && isEuMemberState(country)) {
       const problem = euVatNumberProblem(vatNumber, country)
       if (problem) issues.push({ path: 'vatNumber', message: problem })
     }
   } else if (taxMode === 'EXTRA_EU') {
-    if (vatNumber !== null && !isValidForeignTaxId(vatNumber)) issues.push({ path: 'vatNumber', message: 'A foreign tax id is 1 to 28 letters or digits.' })
+    if (vatNumber !== null && !isValidForeignTaxId(vatNumber)) issues.push({ path: 'vatNumber', ...inWords('A foreign tax id is 1 to 28 letters or digits.', 'Un codice fiscale estero ha da 1 a 28 lettere o cifre.') })
   } else if (vatNumber !== null) {
-    issues.push({ path: 'vatNumber', message: taxMode === 'IT_B2C' ? 'A party with a Partita IVA is an Italian business (IT_B2B).' : 'A party with a VAT number is a business (EU_B2B).' })
+    issues.push({ path: 'vatNumber', ...inWords(taxMode === 'IT_B2C' ? 'A party with a Partita IVA is an Italian business (IT_B2B).' : 'A party with a VAT number is a business (EU_B2B).', taxMode === 'IT_B2C' ? 'Chi ha la partita IVA è un’azienda italiana: scegli quel regime.' : 'Chi ha il numero IVA è un’azienda UE: scegli quel regime.') })
   }
   // The codice fiscale.
   if (italian) {
     if (fiscalCode === null) {
-      if (taxMode === 'IT_B2C') issues.push({ path: 'fiscalCode', message: 'An Italian consumer is invoiced with the codice fiscale.' })
+      if (taxMode === 'IT_B2C') issues.push({ path: 'fiscalCode', ...inWords('An Italian consumer is invoiced with the codice fiscale.', 'Un consumatore italiano si fattura con il codice fiscale.') })
     } else if (!isValidCodiceFiscale(fiscalCode)) {
-      issues.push({ path: 'fiscalCode', message: 'Expected a codice fiscale: 16 characters for a person, 11 digits for a company, with its check character.' })
+      issues.push({ path: 'fiscalCode', ...inWords('Expected a codice fiscale: 16 characters for a person, 11 digits for a company, with its check character.', 'Il codice fiscale non è giusto: 16 caratteri per una persona, 11 cifre per un’azienda, con il carattere di controllo.') })
     }
   } else if (fiscalCode !== null) {
-    issues.push({ path: 'fiscalCode', message: 'A codice fiscale is for an Italian party.' })
+    issues.push({ path: 'fiscalCode', ...inWords('A codice fiscale is for an Italian party.', 'Il codice fiscale è per chi è in Italia.') })
   }
   // Where SDI delivers.
   if (italian) {
     if (sdiRecipientCode !== null) {
-      if (/^[A-Z0-9]{6}$/.test(sdiRecipientCode)) issues.push({ path: 'sdiRecipientCode', message: 'A 6-character code is a public administration office: invoicing the public administration is not built.' })
-      else if (!/^[A-Z0-9]{7}$/.test(sdiRecipientCode) || sdiRecipientCode === 'XXXXXXX') issues.push({ path: 'sdiRecipientCode', message: 'Expected the 7-character SDI recipient code (codice destinatario), or 0000000.' })
+      if (/^[A-Z0-9]{6}$/.test(sdiRecipientCode)) issues.push({ path: 'sdiRecipientCode', ...inWords('A 6-character code is a public administration office: invoicing the public administration is not built.', 'Un codice di 6 caratteri è di un ufficio pubblico: qui non si fattura ancora alla pubblica amministrazione.') })
+      else if (!/^[A-Z0-9]{7}$/.test(sdiRecipientCode) || sdiRecipientCode === 'XXXXXXX') issues.push({ path: 'sdiRecipientCode', ...inWords('Expected the 7-character SDI recipient code (codice destinatario), or 0000000.', 'Scrivi il codice destinatario SDI di 7 caratteri, o 0000000.') })
     }
-    if (pec !== null && !isEmailAddress(pec)) issues.push({ path: 'pec', message: 'Expected a PEC address.' })
+    if (pec !== null && !isEmailAddress(pec)) issues.push({ path: 'pec', ...inWords('Expected a PEC address.', 'Scrivi un indirizzo PEC.') })
   } else {
-    if (sdiRecipientCode !== null && sdiRecipientCode !== 'XXXXXXX') issues.push({ path: 'sdiRecipientCode', message: 'An SDI recipient code is for an Italian party; a foreign invoice carries XXXXXXX.' })
-    if (pec !== null) issues.push({ path: 'pec', message: 'A PEC address is for an Italian party.' })
+    if (sdiRecipientCode !== null && sdiRecipientCode !== 'XXXXXXX') issues.push({ path: 'sdiRecipientCode', ...inWords('An SDI recipient code is for an Italian party; a foreign invoice carries XXXXXXX.', 'Il codice destinatario SDI è per chi è in Italia; una fattura estera porta XXXXXXX.') })
+    if (pec !== null) issues.push({ path: 'pec', ...inWords('A PEC address is for an Italian party.', 'L’indirizzo PEC è per chi è in Italia.') })
   }
   return issues
 }

@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 /**
  * Scannable ids (feature PLT-126; PLT-155 scans them): a short code for a physical thing — a hide, a bundle, a lot, a
  * carton — that a scanner reads from its label (Code 128 or QR) and a person can type when the label is torn.
@@ -120,7 +121,7 @@ export interface ParseScanIdOptions {
   readonly types?: readonly ScanType[]
 }
 
-const refuse = (problem: ScanIdProblem, message: string): ScanIdResult => ({ ok: false, problem, message })
+const refuse = (problem: ScanIdProblem, message: string, it: string): ScanIdResult => ({ ok: false, problem, message: said(message, it) })
 
 /** The four parts as a label prints them: type, tenant tag, reference, check symbol. */
 const PRINTED_PARTS = /^[A-Z]{2}-[0-9A-Z]{2}-[0-9A-Z]{6,8}-[0-9A-Z]$/
@@ -134,29 +135,29 @@ export const splitAsPrinted = (text: string): boolean => !text.includes('-') || 
 
 /** Reads a scanned or typed code. Never throws; a refusal says what is wrong, for the person at the scanner. */
 export function parseScanId(input: unknown, options: ParseScanIdOptions = {}): ScanIdResult {
-  if (typeof input !== 'string') return refuse('format', 'This is not a label code.')
+  if (typeof input !== 'string') return refuse('format', 'This is not a label code.', 'Questo non è il codice di un’etichetta.')
   const text = input.toUpperCase().replace(/\s+/g, '')
-  if (!splitAsPrinted(text)) return refuse('format', 'This is not a label code: its hyphens stand elsewhere.')
+  if (!splitAsPrinted(text)) return refuse('format', 'This is not a label code: its hyphens stand elsewhere.', 'Questo non è il codice di un’etichetta: i suoi trattini stanno in altri posti.')
   const compact = text.replace(/-/g, '')
   if (compact.length < 2 + 2 + REF_MIN_SYMBOLS + 1 || compact.length > 2 + 2 + REF_MAX_SYMBOLS + 1) {
-    return refuse('format', 'This code is too short or too long for a label code.')
+    return refuse('format', 'This code is too short or too long for a label code.', 'Questo codice è troppo corto o troppo lungo per un’etichetta.')
   }
   const code = compact.slice(0, 2)
   const type = TYPE_OF_CODE.get(code)
-  if (type === undefined) return refuse('type', `"${code}" is not a kind of label this factory prints.`)
+  if (type === undefined) return refuse('type', `"${code}" is not a kind of label this factory prints.`, `«${code}» non è un tipo di etichetta che stampiamo.`)
   const rest = [...compact.slice(2)].map((symbol) => SAME_AS[symbol] ?? symbol).join('')
-  if ([...rest].some((symbol) => !VALUE_OF.has(symbol))) return refuse('format', 'This code holds a character no label code has.')
+  if ([...rest].some((symbol) => !VALUE_OF.has(symbol))) return refuse('format', 'This code holds a character no label code has.', 'In questo codice c’è un carattere che le etichette non hanno.')
   if (fold([...typeValues(code), ...symbolValues(rest)]) !== 0) {
-    return refuse('check', 'This code has a typo: its check symbol does not match. Scan it again or type it again.')
+    return refuse('check', 'This code has a typo: its check symbol does not match. Scan it again or type it again.', 'In questo codice c’è un errore di battitura. Scansiona o scrivi di nuovo.')
   }
   const tag = rest.slice(0, 2)
   const reference = rest.slice(2, -1)
   // Only the form formatScanId prints: zeros in front only up to 6 symbols.
-  if (reference.length > REF_MIN_SYMBOLS && reference.startsWith('0')) return refuse('format', 'This code is not written the way labels print it.')
+  if (reference.length > REF_MIN_SYMBOLS && reference.startsWith('0')) return refuse('format', 'This code is not written the way labels print it.', 'Questo codice non è scritto come sulle etichette.')
   const ref = symbolValues(reference).reduce((total, value) => total * 32 + value, 0)
-  if (ref < 1) return refuse('format', 'This code points at nothing.')
-  if (options.tenantTag !== undefined && tag !== options.tenantTag) return refuse('tenant', 'This label belongs to another factory.')
+  if (ref < 1) return refuse('format', 'This code points at nothing.', 'Questo codice non porta a niente.')
+  if (options.tenantTag !== undefined && tag !== options.tenantTag) return refuse('tenant', 'This label belongs to another factory.', 'Questa etichetta è di un’altra fabbrica.')
   const standsFor = STANDS_FOR[type]
-  if (options.types !== undefined && !options.types.includes(type) && !(standsFor && options.types.includes(standsFor))) return refuse('type', `This is a ${type.toLowerCase().replace('_', ' ')} label, not one this screen takes.`)
+  if (options.types !== undefined && !options.types.includes(type) && !(standsFor && options.types.includes(standsFor))) return refuse('type', `This is a ${type.toLowerCase().replace('_', ' ')} label, not one this screen takes.`, 'Questa etichetta è di un altro tipo: questa schermata non la prende.')
   return { ok: true, type, tenantTag: tag, ref, text: `${code}-${tag}-${reference}-${rest.slice(-1)}` }
 }

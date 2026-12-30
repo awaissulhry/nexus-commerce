@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { isCurrencyCode, minorPlaces } from '../../core/money'
 
 /**
@@ -58,15 +59,15 @@ export const isOfferedCurrency = (code: string): boolean => OFFERED_CURRENCIES.i
 
 /** Why a currency cannot be added to a company, or null. */
 export function addCurrencyProblem(code: string, existing: readonly { readonly code: string; readonly active: boolean }[]): string | null {
-  if (!isCurrencyCode(code)) return 'A currency is its ISO 4217 code: three capital letters (USD).'
-  if (!isOfferedCurrency(code)) return `${code} has no ECB reference rate: the currencies offered are the euro and the ECB's (${ECB_CURRENCIES.join(', ')}).`
-  if (existing.some((row) => row.code === code && row.active)) return `${code} is one of the company's currencies already.`
+  if (!isCurrencyCode(code)) return said('A currency is its ISO 4217 code: three capital letters (USD).', 'Una valuta ha tre lettere maiuscole (USD).')
+  if (!isOfferedCurrency(code)) return said(`${code} has no ECB reference rate: the currencies offered are the euro and the ECB's (${ECB_CURRENCIES.join(', ')}).`, `${code} non ha un cambio della BCE: si offrono l’euro e quelle della BCE (${ECB_CURRENCIES.join(', ')}).`)
+  if (existing.some((row) => row.code === code && row.active)) return said(`${code} is one of the company's currencies already.`, `${code} è già tra le valute della società.`)
   return null
 }
 
 /** Why a document currency cannot be switched off, or null: the company's base currency always stays. */
 export function switchOffProblem(code: string, baseCurrency: string): string | null {
-  return code === baseCurrency ? `${code} is the company's own currency: it is never switched off.` : null
+  return code === baseCurrency ? said(`${code} is the company's own currency: it is never switched off.`, `${code} è la valuta della società: non si spegne mai.`) : null
 }
 
 /** The minor units a new Currency row keeps (ISO 4217). */

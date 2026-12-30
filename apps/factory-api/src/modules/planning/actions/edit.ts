@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import {
   applyChanges,
@@ -65,7 +65,7 @@ async function editFactsOf(db: Reader, row: PlannedRow, next: PlanFields, today:
     styleSizes: style?.sizes ?? [],
     routingSeqs: steps.map((step) => step.seq),
     line,
-    workshop: party ? { id: party.id, usable: party.status === 'ACTIVE' && party.roles.includes('SUBCONTRACTOR'), why: !party.roles.includes('SUBCONTRACTOR') ? `${party.code} has no SUBCONTRACTOR role.` : party.status !== 'ACTIVE' ? `${party.code} is ${party.status.toLowerCase()}.` : null } : null,
+    workshop: party ? { id: party.id, usable: party.status === 'ACTIVE' && party.roles.includes('SUBCONTRACTOR'), why: !party.roles.includes('SUBCONTRACTOR') ? said(`${party.code} has no SUBCONTRACTOR role.`, `${party.code} non ha il ruolo di terzista.`) : party.status !== 'ACTIVE' ? said(`${party.code} is ${party.status.toLowerCase()}.`, `${party.code} non è attivo.`) : null } : null,
     revision: revision ? { id: revision.id, ofStyle: revision.styleId === row.styleId, usable: revision.status === 'RELEASED' || revision.id === row.styleRevisionId } : null,
   }
 }
@@ -77,12 +77,12 @@ const valueOf = (fields: PlanFields, field: ProtectableField): unknown => fields
 
 /** One row's edit inside a command: checked, written at its version (compare-and-set), audited; null when nothing changes. */
 async function writeEdit(tx: CommandTx, row: PlannedRow, changes: PlannedChanges, note: string | null | undefined, facts: { readonly today: string; readonly actorId: string | null; readonly now: Date; readonly version: number; readonly bumped: boolean }, prefix: string, audit: (entry: { recordId: string; companyId: string; siteId: string; before: unknown; after: unknown }) => void) {
-  if (row.status !== 'PLANNED') throw new ConflictError('It was made real already: its work order says the rest.')
+  if (row.status !== 'PLANNED') throw new ConflictError('It was made real already: its work order says the rest.', 'È già diventato un ordine vero: il resto lo dice il suo ordine di lavoro.')
   const current = fieldsOfRow(row)
   const next = applyChanges(current, changes)
   const changed = changedFields(current, next)
   const noteChanges = note !== undefined && (note === null ? row.note !== null : note !== row.note)
-  if (changed.length === 0 && !noteChanges) throw new ValidationError('Nothing changes: name at least one field with a new value.', [{ path: `${prefix}`, message: 'Name at least one field with a new value.' }])
+  if (changed.length === 0 && !noteChanges) throw new ValidationError('Nothing changes: name at least one field with a new value.', [{ path: `${prefix}`, ...inWords('Name at least one field with a new value.', 'Scegli almeno un campo con un valore nuovo.') }], 'Non cambia niente: scegli almeno un campo con un valore nuovo.')
   if (changed.length > 0) {
     const problems = editProblems(next, changed, await editFactsOf(tx, row, next, facts.today))
     if (problems.length > 0) throw issuesError(problems, prefix)
@@ -168,10 +168,10 @@ export async function resetPlannedOrder(caller: CommandCaller, id: string, body:
     async (tools) => {
       const { tx, now } = tools
       const current = (await readPlanned(tx, id))!
-      if (current.status !== 'PLANNED') throw new ConflictError('It was made real already: its work order says the rest.')
-      if (current.protectedFields.length === 0) throw new ConflictError('Nothing of it is protected: it follows the plan already.')
+      if (current.status !== 'PLANNED') throw new ConflictError('It was made real already: its work order says the rest.', 'È già diventato un ordine vero: il resto lo dice il suo ordine di lavoro.')
+      if (current.protectedFields.length === 0) throw new ConflictError('Nothing of it is protected: it follows the plan already.', 'Qui niente è protetto: segue già la pianificazione.')
       const asked = body.fields && body.fields.length > 0 ? body.fields.filter((field) => current.protectedFields.includes(field)) : (current.protectedFields as ProtectableField[])
-      if (asked.length === 0) throw new ConflictError(`None of those fields is protected (protected: ${current.protectedFields.join(', ')}).`)
+      if (asked.length === 0) throw new ConflictError(`None of those fields is protected (protected: ${current.protectedFields.join(', ')}).`, `Nessuno di quei campi è protetto (protetti: ${current.protectedFields.join(', ')}).`)
       const remaining = protectedAfterReset(current.protectedFields, asked)
       const stored = fieldsOfRow(current)
       const values = await planValuesFor(tx, current.siteId, id)
@@ -214,7 +214,7 @@ export async function bulkEditPlannedOrders(caller: CommandCaller, body: BulkBod
   const office = officeContextOf(caller)
   const site = await siteFor(caller, body.siteId, PLANNING_PLANNED_EDIT)
   const ids = body.rows.map((row) => row.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A planned order is named twice.', [{ path: 'body/rows', message: 'Name each planned order once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A planned order is named twice.', [{ path: 'body/rows', ...inWords('Name each planned order once.', 'Ogni ordine pianificato una volta sola.') }], 'Un ordine pianificato c’è due volte.')
   const today = todayAt(site.timezone)
   const changesFor = (row: PlannedRow, entry: BulkBody['rows'][number]): PlannedChanges => ({ ...(body.shiftDays ? shiftedBy(fieldsOfRow(row), body.shiftDays) : {}), ...changesOf(body.set ?? {}), ...changesOf(entry.changes ?? {}) })
   /** Every row checked at once (nothing written): its changes from → to and its problems. */
@@ -227,16 +227,16 @@ export async function bulkEditPlannedOrders(caller: CommandCaller, body: BulkBod
       const row = rows.find((candidate) => candidate.id === entry.id) ?? null
       const at = `body/rows/${index}`
       if (!row || row.siteId !== site.id || !mayAt(office, PLANNING_PLANNED_EDIT, row) || !reached.has(row.id)) {
-        out.push({ id: entry.id, row: null, changes: [], problems: [{ field: `${at}/id`, message: 'This planned order is not found at the site.' }] })
+        out.push({ id: entry.id, row: null, changes: [], problems: [{ field: `${at}/id`, message: said('This planned order is not found at the site.', 'Questo ordine pianificato non si trova in questo stabilimento.') }] })
         continue
       }
       const problems: { field: string; message: string }[] = []
-      if (row.status !== 'PLANNED') problems.push({ field: `${at}/id`, message: 'It was made real already: its work order says the rest.' })
-      if (row.version !== entry.version) problems.push({ field: `${at}/version`, message: `It changed since you read it (version ${row.version}, you sent ${entry.version}): read it again.` })
+      if (row.status !== 'PLANNED') problems.push({ field: `${at}/id`, message: said('It was made real already: its work order says the rest.', 'È già diventato un ordine vero: il resto lo dice il suo ordine di lavoro.') })
+      if (row.version !== entry.version) problems.push({ field: `${at}/version`, message: said(`It changed since you read it (version ${row.version}, you sent ${entry.version}): read it again.`, `È cambiato dopo che l’hai letto (versione ${row.version}, tu avevi la ${entry.version}): ricarica la pagina.`) })
       const current = fieldsOfRow(row)
       const next = applyChanges(current, changesFor(row, entry))
       const changed = changedFields(current, next)
-      if (changed.length === 0) problems.push({ field: `${at}/changes`, message: 'Nothing changes on this row.' })
+      if (changed.length === 0) problems.push({ field: `${at}/changes`, message: said('Nothing changes on this row.', 'Su questa riga non cambia niente.') })
       else for (const issue of editProblems(next, changed, await editFactsOf(db, row, next, today))) problems.push({ field: `${at}/${issue.field}`, message: issue.message })
       out.push({ id: entry.id, row, changes: changed.map((field) => ({ field, from: current[field], to: next[field] })), problems })
     }

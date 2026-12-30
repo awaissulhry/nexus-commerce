@@ -127,21 +127,52 @@ export async function agreedOrListPriceOf(db: Reader, ask: Omit<PriceLinesAsk, '
   return prices.get(ask.line.id) ?? null
 }
 
-/** The leather of each line's picks (in order): its first picked value of a MATERIAL option group; null: none picked. */
-export async function leathersOfPicks(db: Reader, picks: readonly (readonly { readonly valueId: string }[] | undefined | null)[]): Promise<(string | null)[]> {
-  const valueIds = [...new Set(picks.flatMap((line) => (line ?? []).map((pick) => pick.valueId)).filter((valueId) => isUuid(valueId)))]
-  if (valueIds.length === 0) return picks.map(() => null)
-  const materials = new Set((await db.optionValue.findMany({ where: { id: { in: valueIds }, group: { is: { takes: 'MATERIAL' } } }, select: { id: true } })).map((row) => row.id))
-  return picks.map((line) => (line ?? []).find((pick) => materials.has(pick.valueId))?.valueId ?? null)
+/** A chosen option of a MATERIAL group, with the product of its line. */
+interface MaterialPick {
+  readonly styleId: string
+  readonly groupId: string
+  readonly valueId: string
 }
 
-/** The leather of each order line: its chosen option of a MATERIAL group (the first by value id when, wrongly, several). */
+/**
+ * A product may want two materials (the leather, and the hide of its panels): THE leather of a line is the one of the material group that stands first on
+ * its product, for the price, the office and the customer alike. The other stays an option of the line, under the name of its own group.
+ */
+async function leatherOfMany(db: Reader, lines: readonly (readonly MaterialPick[])[]): Promise<(string | null)[]> {
+  const several = lines.filter((picks) => picks.length > 1).flat()
+  const offers =
+    several.length === 0
+      ? []
+      : await db.styleOptionGroup.findMany({
+          where: { styleId: { in: [...new Set(several.map((pick) => pick.styleId))] }, groupId: { in: [...new Set(several.map((pick) => pick.groupId))] } },
+          select: { styleId: true, groupId: true },
+          orderBy: [{ seq: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        })
+  const placeOf = (pick: MaterialPick): number => {
+    const place = offers.findIndex((offer) => offer.styleId === pick.styleId && offer.groupId === pick.groupId)
+    return place < 0 ? offers.length : place
+  }
+  return lines.map((picks) => [...picks].sort((a, b) => placeOf(a) - placeOf(b) || a.valueId.localeCompare(b.valueId))[0]?.valueId ?? null)
+}
+
+/** The leather of each typed line's picks, in order; null: none picked. */
+export async function leathersOfPicks(db: Reader, lines: readonly { readonly styleId: string; readonly picks: readonly { readonly valueId: string }[] | undefined | null }[]): Promise<(string | null)[]> {
+  const valueIds = [...new Set(lines.flatMap((line) => (line.picks ?? []).map((pick) => pick.valueId)).filter((valueId) => isUuid(valueId)))]
+  if (valueIds.length === 0) return lines.map(() => null)
+  const groupOf = new Map((await db.optionValue.findMany({ where: { id: { in: valueIds }, group: { is: { takes: 'MATERIAL' } } }, select: { id: true, groupId: true } })).map((row) => [row.id, row.groupId]))
+  return leatherOfMany(db, lines.map((line) => (line.picks ?? []).flatMap((pick) => (groupOf.has(pick.valueId) ? [{ styleId: line.styleId, groupId: groupOf.get(pick.valueId)!, valueId: pick.valueId }] : []))))
+}
+
+/** The leather of each order line: its chosen option of a MATERIAL group; of two, the product's first. */
 export async function orderLineLeathers(db: Reader, lineIds: readonly string[]): Promise<Map<string, string | null>> {
   const out = new Map<string, string | null>(lineIds.map((lineId) => [lineId, null]))
   const ids = [...new Set(lineIds.filter((lineId) => isUuid(lineId)))]
   if (ids.length === 0) return out
-  const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: ids }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
-  for (const row of rows) if (out.get(row.lineId) === null) out.set(row.lineId, row.valueId)
+  const rows = await db.salesOrderLineOption.findMany({ where: { lineId: { in: ids }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, groupId: true, valueId: true, line: { select: { styleId: true } } } })
+  const byLine = new Map<string, MaterialPick[]>()
+  for (const { lineId, groupId, valueId, line } of rows) byLine.set(lineId, [...(byLine.get(lineId) ?? []), { styleId: line.styleId, groupId, valueId }])
+  const leathers = await leatherOfMany(db, [...byLine.values()])
+  for (const [place, lineId] of [...byLine.keys()].entries()) out.set(lineId, leathers[place] ?? null)
   return out
 }
 

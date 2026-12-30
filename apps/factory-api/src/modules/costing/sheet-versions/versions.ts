@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { Decimal } from 'decimal.js'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -246,17 +246,17 @@ export async function createVersion(caller: CommandCaller, body: CreateVersionBo
   const company = await companyFor(caller, style, asked, 'body/companyId')
   const companyId = company.id!
   assertManage(caller, companyId)
-  if (body.from === 'COPY' && !basedOn) throw new ValidationError('Say which version to copy.', [{ path: 'body/basedOnId', message: 'Say which version to copy.' }])
+  if (body.from === 'COPY' && !basedOn) throw new ValidationError('Say which version to copy.', [{ path: 'body/basedOnId', ...inWords('Say which version to copy.', 'Scegli quale versione copiare.') }])
   const seasonId = body.seasonId !== undefined ? body.seasonId : (basedOn?.seasonId ?? null)
   if (basedOn && basedOn.key !== costSheetKey(style.id, companyId, seasonId)) throw refused('OTHER_SERIES')
   const revisionId = body.from === 'COPY' ? basedOn!.revisionId : body.revisionId
   if (body.from === 'COPY' && body.revisionId && body.revisionId !== basedOn!.revisionId) throw refused('OTHER_REVISION')
-  if (!revisionId) throw new ValidationError('Say which revision the version costs.', [{ path: 'body/revisionId', message: 'Say which revision the version costs.' }])
+  if (!revisionId) throw new ValidationError('Say which revision the version costs.', [{ path: 'body/revisionId', ...inWords('Say which revision the version costs.', 'Scegli di quale versione del modello è il costo.') }])
   const baseSize = body.baseSize ?? basedOn?.baseSize ?? style.baseSize ?? style.sizes[0] ?? ''
   if (!style.sizes.includes(baseSize)) throw new ValidationError(VERSION_REFUSAL_WORDS.BASE_SIZE, [{ path: 'body/baseSize', message: VERSION_REFUSAL_WORDS.BASE_SIZE }])
   if (seasonId) {
     const season = await caller.withClient((db) => db.season.findUnique({ where: { id: seasonId }, select: { companyId: true, status: true } }))
-    if (!season || season.companyId !== companyId) throw new ValidationError('Not a season of this company.', [{ path: 'body/seasonId', message: 'Expected a season of the company.' }])
+    if (!season || season.companyId !== companyId) throw new ValidationError('Not a season of this company.', [{ path: 'body/seasonId', ...inWords('Expected a season of the company.', 'Scegli una stagione della società.') }], 'Questa stagione non è di questa società.')
     if (season.status !== 'OPEN') throw refused('SEASON_CLOSED')
   }
   const { result } = await command(caller, { name: 'costing.createCostSheetVersion', idempotencyKey, input: body }, async (tools) => {

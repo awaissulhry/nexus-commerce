@@ -1,7 +1,7 @@
 import { inflateRawSync } from 'node:zlib'
 import { parse } from 'csv-parse/sync'
 import ExcelJS from 'exceljs'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { said, type Issue } from '@nexus/factory-domain/core/errors'
 import { foldWord, type RawCell } from '@nexus/factory-domain/imports/cells'
 import { IMPORT_LIMITS, SHEET_TYPES, type CsvEncoding } from '@nexus/factory-domain/imports/job'
 import type { ImportFile } from '@nexus/factory-domain/imports/importer'
@@ -61,7 +61,7 @@ export class SheetError extends Error {
 const problem = (message: string, path = 'file'): SheetError => new SheetError([{ path, message }])
 
 export async function readSheet(bytes: Buffer, options: SheetOptions): Promise<ReadSheet> {
-  if (bytes.length > IMPORT_LIMITS.maxBytes) throw problem(`The sheet is larger than ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB; split it into smaller sheets.`)
+  if (bytes.length > IMPORT_LIMITS.maxBytes) throw problem(said(`The sheet is larger than ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB; split it into smaller sheets.`, `Il foglio è più grande di ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB: dividilo in fogli più piccoli.`))
   const type = options.contentType.split(';')[0]!.trim().toLowerCase()
   const read = ZIP_TYPES.includes(type) && options.file?.zip ? await readParts(bytes, options) : type === SHEET_TYPES.xlsx ? await readWorkbook(bytes, options) : readCsv(bytes, options)
   return finish(read, options)
@@ -71,16 +71,16 @@ export async function readSheet(bytes: Buffer, options: SheetOptions): Promise<R
 function finish(read: Omit<ReadSheet, 'headers' | 'rows'> & { readonly all: readonly SheetRow[] }, options: SheetOptions): ReadSheet {
   const { all, ...rest } = read
   const start = all.findIndex((row) => !isBlankRow(row))
-  if (start === -1) throw problem('The sheet is empty: it needs a header row and at least one row of data.')
+  if (start === -1) throw problem(said('The sheet is empty: it needs a header row and at least one row of data.', 'Il foglio è vuoto: servono la riga dei titoli e almeno una riga di dati.'))
   const header = all[start]!
   const headers = header.cells.map(headerText)
   while (headers.length > 0 && headers[headers.length - 1] === '') headers.pop()
   const most = options.file?.maxColumns ?? IMPORT_LIMITS.maxColumns
-  if (headers.length > most) throw problem(`The sheet has more than ${most} columns.`)
+  if (headers.length > most) throw problem(said(`The sheet has more than ${most} columns.`, `Il foglio ha più di ${most} colonne.`))
   const rows = all.slice(start + 1).filter((row) => !isBlankRow(row))
-  if (rows.length === 0) throw problem('The sheet has a header row but no rows of data.')
-  if (rows.length > options.maxRows) throw problem(`The sheet has ${rows.length} rows of data; this import takes at most ${options.maxRows}. Split it into smaller sheets.`)
-  if (rows.some((row) => row.cells.length > most)) throw problem(`The sheet has more than ${most} columns.`)
+  if (rows.length === 0) throw problem(said('The sheet has a header row but no rows of data.', 'Il foglio ha la riga dei titoli, ma nessuna riga di dati.'))
+  if (rows.length > options.maxRows) throw problem(said(`The sheet has ${rows.length} rows of data; this import takes at most ${options.maxRows}. Split it into smaller sheets.`, `Il foglio ha ${rows.length} righe di dati; questa importazione ne prende al massimo ${options.maxRows}. Dividilo in fogli più piccoli.`))
+  if (rows.some((row) => row.cells.length > most)) throw problem(said(`The sheet has more than ${most} columns.`, `Il foglio ha più di ${most} colonne.`))
   return { ...rest, headers, rows }
 }
 
@@ -102,7 +102,7 @@ export function decodeCsv(bytes: Buffer, asked: CsvEncoding | null | undefined):
   try {
     return { text: new TextDecoder('utf-8', { fatal: true }).decode(body), encoding: 'utf-8' }
   } catch {
-    if (asked === 'utf-8') throw problem('The file is not valid UTF-8 text; choose Windows-1252 (what Excel on Windows saves) and try again.', 'encoding')
+    if (asked === 'utf-8') throw problem(said('The file is not valid UTF-8 text; choose Windows-1252 (what Excel on Windows saves) and try again.', 'Il file non è un testo UTF-8: scegli Windows-1252 (quello che salva Excel su Windows) e riprova.'), 'encoding')
     return { text: new TextDecoder('windows-1252').decode(body), encoding: 'windows-1252' }
   }
 }
@@ -135,7 +135,7 @@ function readCsv(bytes: Buffer, options: SheetOptions) {
     records = parse(text, { delimiter, relax_column_count: true, skip_empty_lines: false }) as string[][]
   } catch (error) {
     const line = (error as { lines?: number }).lines
-    throw problem(`The CSV file is not valid${typeof line === 'number' ? ` near line ${line}` : ''}: check its quotes ("…") and save it again.`)
+    throw problem(said(`The CSV file is not valid${typeof line === 'number' ? ` near line ${line}` : ''}: check its quotes ("…") and save it again.`, typeof line === 'number' ? `Il file CSV non va bene vicino alla riga ${line}: controlla le virgolette ("…") e salvalo di nuovo.` : 'Il file CSV non va bene: controlla le virgolette ("…") e salvalo di nuovo.'))
   }
   const all: SheetRow[] = records.map((cells, index) => ({ rowNumber: index + 1, cells }))
   return { format: 'csv' as const, sheet: null, sheets: [], encoding, delimiter, all }
@@ -185,13 +185,13 @@ export function zipEntries(bytes: Buffer): ZipEntry[] | null {
 /** Why a workbook is refused before it is opened, or null. */
 export function workbookProblem(bytes: Buffer): string | null {
   const entries = zipEntries(bytes)
-  if (!entries) return 'The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.'
+  if (!entries) return said('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.', 'Il file non è una cartella di Excel (.xlsx). Salvalo di nuovo da Excel come .xlsx, o come .csv.')
   if (entries.some((entry) => /(^|\/)vbaProject\.bin$/i.test(entry.name))) {
-    return 'The workbook contains macros: save it as .xlsx (Excel Workbook, without macros) or .csv and upload that.'
+    return said('The workbook contains macros: save it as .xlsx (Excel Workbook, without macros) or .csv and upload that.', 'La cartella di Excel contiene macro: salvala come .xlsx (senza macro) o .csv e carica quella.')
   }
   const unpacked = entries.reduce((sum, entry) => sum + entry.unpackedBytes, 0)
-  if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) return 'The workbook is too large once unpacked; split it into smaller sheets.'
-  if (!entries.some((entry) => entry.name === 'xl/workbook.xml')) return 'The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.'
+  if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) return said('The workbook is too large once unpacked; split it into smaller sheets.', 'La cartella di Excel, una volta aperta, è troppo grande: dividila in fogli più piccoli.')
+  if (!entries.some((entry) => entry.name === 'xl/workbook.xml')) return said('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.', 'Il file non è una cartella di Excel (.xlsx). Salvalo di nuovo da Excel come .xlsx, o come .csv.')
   return null
 }
 
@@ -216,12 +216,12 @@ async function readWorkbook(bytes: Buffer, options: SheetOptions) {
   const refused = workbookProblem(bytes)
   if (refused) throw problem(refused)
   // Each part is as long as the ZIP says: the whole was weighed by those numbers.
-  if (!zipEntries(bytes)!.every((entry) => entry.name.endsWith('/') || unzipEntry(bytes, entry) !== null)) throw problem('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.')
+  if (!zipEntries(bytes)!.every((entry) => entry.name.endsWith('/') || unzipEntry(bytes, entry) !== null)) throw problem(said('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.', 'Il file non è una cartella di Excel (.xlsx). Salvalo di nuovo da Excel come .xlsx, o come .csv.'))
   const workbook = new ExcelJS.Workbook()
   try {
     await workbook.xlsx.load(bytes as unknown as ArrayBuffer)
   } catch {
-    throw problem('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.')
+    throw problem(said('The file is not a valid Excel workbook (.xlsx). Save it again from Excel as .xlsx, or as .csv.', 'Il file non è una cartella di Excel (.xlsx). Salvalo di nuovo da Excel come .xlsx, o come .csv.'))
   }
   const sheets = workbook.worksheets.map((worksheet) => worksheet.name)
   const named = options.sheetName?.trim()
@@ -229,7 +229,7 @@ async function readWorkbook(bytes: Buffer, options: SheetOptions) {
   const wanted = named || usual
   const worksheet = wanted ? workbook.worksheets.find((entry) => foldWord(entry.name) === foldWord(wanted)) : workbook.worksheets[0]
   if (!worksheet) {
-    throw problem(wanted ? `The workbook has no sheet named "${wanted}"; its sheets are ${sheets.map((name) => `"${name}"`).join(', ')}.` : 'The workbook has no sheet.', 'sheetName')
+    throw problem(wanted ? said(`The workbook has no sheet named "${wanted}"; its sheets are ${sheets.map((name) => `"${name}"`).join(', ')}.`, `La cartella di Excel non ha un foglio «${wanted}»; i suoi fogli sono ${sheets.map((name) => `«${name}»`).join(', ')}.`) : said('The workbook has no sheet.', 'La cartella di Excel non ha fogli.'), 'sheetName')
   }
   const all: SheetRow[] = []
   let tooWide = false
@@ -241,7 +241,7 @@ async function readWorkbook(bytes: Buffer, options: SheetOptions) {
     for (let column = 1; column < Math.min(values.length, most + 2); column++) cells.push(excelCell(values[column]))
     all.push({ rowNumber, cells })
   })
-  if (tooWide) throw problem(`The sheet has more than ${most} columns.`)
+  if (tooWide) throw problem(said(`The sheet has more than ${most} columns.`, `Il foglio ha più di ${most} colonne.`))
   return { format: 'xlsx' as const, sheet: worksheet.name, sheets, encoding: null, delimiter: null, all }
 }
 
@@ -271,13 +271,13 @@ const MAX_PARTS = 50
  * after them. The row numbers go on from part to part.
  */
 async function readParts(bytes: Buffer, options: SheetOptions) {
-  const broken = () => problem('The ZIP cannot be opened: export the file again and bring it as it comes.')
+  const broken = () => problem(said('The ZIP cannot be opened: export the file again and bring it as it comes.', 'Lo ZIP non si apre: esporta di nuovo il file e portalo così com’è.'))
   const entries = zipEntries(bytes)
   if (!entries) throw broken()
   const parts = entries.filter((entry) => /\.xlsx$/i.test(entry.name) && !/(^|\/)(\.|__MACOSX)/.test(entry.name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
-  if (parts.length === 0) throw problem('There is no Excel workbook (.xlsx) in this ZIP.')
-  if (parts.length > MAX_PARTS) throw problem(`The ZIP has ${parts.length} workbooks; at most ${MAX_PARTS} are read at once.`)
-  if (parts.reduce((sum, part) => sum + part.unpackedBytes, 0) > IMPORT_LIMITS.maxUnpackedBytes) throw problem('The ZIP is too large once unpacked: export fewer products at a time.')
+  if (parts.length === 0) throw problem(said('There is no Excel workbook (.xlsx) in this ZIP.', 'In questo ZIP non c’è una cartella di Excel (.xlsx).'))
+  if (parts.length > MAX_PARTS) throw problem(said(`The ZIP has ${parts.length} workbooks; at most ${MAX_PARTS} are read at once.`, `Lo ZIP ha ${parts.length} cartelle di Excel; se ne leggono al massimo ${MAX_PARTS} insieme.`))
+  if (parts.reduce((sum, part) => sum + part.unpackedBytes, 0) > IMPORT_LIMITS.maxUnpackedBytes) throw problem(said('The ZIP is too large once unpacked: export fewer products at a time.', 'Lo ZIP, una volta aperto, è troppo grande: esporta meno prodotti per volta.'))
   const headers: RawCell[] = []
   const place = new Map<string, number>()
   const all: SheetRow[] = []
@@ -290,8 +290,8 @@ async function readParts(bytes: Buffer, options: SheetOptions) {
     if (!content) throw broken()
     // Each part unpacks once more: all of them together have the room of one workbook, and the rows that of one sheet.
     unpacked += (zipEntries(content) ?? []).reduce((sum, entry) => sum + entry.unpackedBytes, 0)
-    if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) throw problem('The ZIP is too large once unpacked: export fewer products at a time.')
-    if (all.length > options.maxRows + parts.length) throw problem(`The ZIP has more than ${options.maxRows} rows of data; this import takes at most ${options.maxRows}. Export fewer products at a time.`)
+    if (unpacked > IMPORT_LIMITS.maxUnpackedBytes) throw problem(said('The ZIP is too large once unpacked: export fewer products at a time.', 'Lo ZIP, una volta aperto, è troppo grande: esporta meno prodotti per volta.'))
+    if (all.length > options.maxRows + parts.length) throw problem(said(`The ZIP has more than ${options.maxRows} rows of data; this import takes at most ${options.maxRows}. Export fewer products at a time.`, `Lo ZIP ha più di ${options.maxRows} righe di dati, il massimo di questa importazione. Esporta meno prodotti per volta.`))
     const read = await readWorkbook(content, options)
     const start = read.all.findIndex((row) => !isBlankRow(row))
     if (start === -1) continue

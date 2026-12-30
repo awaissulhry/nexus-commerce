@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -167,13 +167,13 @@ export interface PlaceHoldBody {
 export async function placeHold(caller: CommandCaller, partyId: string, body: PlaceHoldBody, idempotencyKey?: string): Promise<{ holds: PartyHoldsView }> {
   const context = officeOf(caller)
   const party = await readParty(caller, partyId)
-  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: an account hold stops a customer's new orders.`)
-  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it before putting it on hold.`)
+  if (!isCustomer(party.roles as PartyRole[])) throw new InvalidStateError(`${party.code} is not a customer: an account hold stops a customer's new orders.`, `${party.code} non è un cliente: il blocco ferma i nuovi ordini di un cliente.`)
+  if (party.status === 'ARCHIVED') throw new InvalidStateError(`${party.code} is archived: reactivate it before putting it on hold.`, `${party.code} è archiviato: riattivalo prima di bloccarlo.`)
   const companyId = body.companyId ?? null
   if (companyId !== null) {
     const company = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
-    if (!company || !can(actorOf(context), PARTIES_VIEW, { companyId, partyId })) throw new ValidationError('Not a company you may see.', [{ path: 'body/companyId', message: 'Expected one of our companies, or none for every company.' }])
-    if (party.companyId !== null && party.companyId !== companyId) throw new ValidationError(`${party.code} is a customer of one company only: put it on hold there.`, [{ path: 'body/companyId', message: "Its own company, or none." }])
+    if (!company || !can(actorOf(context), PARTIES_VIEW, { companyId, partyId })) throw new ValidationError('Not a company you may see.', [{ path: 'body/companyId', ...inWords('Expected one of our companies, or none for every company.', 'Scegli una delle nostre aziende, o nessuna per tutte.') }], 'Non è un’azienda che puoi vedere.')
+    if (party.companyId !== null && party.companyId !== companyId) throw new ValidationError(`${party.code} is a customer of one company only: put it on hold there.`, [{ path: 'body/companyId', ...inWords("Its own company, or none.", 'La sua azienda, o nessuna.') }], `${party.code} è cliente di una sola azienda: bloccalo lì.`)
   }
   assertMayHold(context, party, companyId)
   const problem = holdWordsProblem(body.words, 'place')
@@ -198,7 +198,7 @@ export async function placeHold(caller: CommandCaller, partyId: string, body: Pl
 }
 
 const sameHold = (code: string, reason: HoldReason) =>
-  new DomainError('conflict', `${code} is on hold for ${REASON_WORDS[reason].en} there already: release that hold, or add your words to it by placing one for another reason.`, [{ path: 'body/reason', message: 'One hold in force per company and reason.' }])
+  new DomainError('conflict', `${code} is on hold for ${REASON_WORDS[reason].en} there already: release that hold, or add your words to it by placing one for another reason.`, [{ path: 'body/reason', ...inWords('One hold in force per company and reason.', 'Un solo blocco attivo per azienda e motivo.') }], { en: `${code} is on hold for ${REASON_WORDS[reason].en} there already: release that hold, or add your words to it by placing one for another reason.`, it: `${code} è già bloccato lì per «${REASON_WORDS[reason].it}»: togli quel blocco, o fanne un altro con un altro motivo.` })
 
 /** POST /parties/:partyId/holds/:holdId/release (parties.hold): the hold released with words; the row stays as history. */
 export async function releaseHold(caller: CommandCaller, partyId: string, holdId: string, body: { readonly version: number; readonly words: string }, idempotencyKey?: string): Promise<{ holds: PartyHoldsView }> {
@@ -206,7 +206,7 @@ export async function releaseHold(caller: CommandCaller, partyId: string, holdId
   const party = await readParty(caller, partyId)
   const hold = isUuid(holdId) ? await caller.withClient((client) => client.partyHold.findUnique({ where: { id: holdId }, select: HOLD_COLUMNS })) : null
   if (!hold || hold.partyId !== partyId || (hold.companyId !== null && !can(actorOf(context), PARTIES_VIEW, { companyId: hold.companyId, partyId }))) throw new NotFoundError('Hold not found.')
-  if (hold.releasedAt !== null) throw new InvalidStateError('This hold was released already; the row stays as history.')
+  if (hold.releasedAt !== null) throw new InvalidStateError('This hold was released already; the row stays as history.', 'Questo blocco è già stato tolto: la riga resta nella storia.')
   assertMayHold(context, party, hold.companyId)
   const problem = holdWordsProblem(body.words, 'release')
   if (problem) throw new ValidationError(problem.message, [{ path: `body/${problem.path}`, message: problem.message }])

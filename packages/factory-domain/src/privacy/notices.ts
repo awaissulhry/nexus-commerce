@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidAlways, inWords, type Issue } from '../core/errors'
 
 /**
  * Privacy notices (B-W1-36; A2 SCR-025, SCR-086; PLAN §2.8; GDPR art. 13 and 14; Statuto dei Lavoratori, L. 300/1970,
@@ -70,18 +70,18 @@ export function nextVersionNo(existing: readonly number[]): number {
 
 export function labelProblems(label: string, at = 'body/label'): Issue[] {
   const trimmed = label.trim()
-  if (trimmed === '') return [{ path: at, message: 'Give the version a label, for example 2026-10.' }]
-  if (trimmed.length > LABEL_MAX) return [{ path: at, message: `At most ${LABEL_MAX} characters.` }]
+  if (trimmed === '') return [{ path: at, ...inWords('Give the version a label, for example 2026-10.', 'Da’ un nome alla versione, per esempio 2026-10.') }]
+  if (trimmed.length > LABEL_MAX) return [{ path: at, ...inWords(`At most ${LABEL_MAX} characters.`, `Al massimo ${LABEL_MAX} caratteri.`) }]
   return []
 }
 
 /** Problems of one language's text (the body sent). */
 export function textProblems(input: { readonly locale: string; readonly body: string }, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (!isLocale(input.locale)) problems.push({ path: 'params/locale', message: 'A language is its two-letter ISO 639-1 code, for example it, en or ro.' })
+  if (!isLocale(input.locale)) problems.push({ path: 'params/locale', ...inWords('A language is its two-letter ISO 639-1 code, for example it, en or ro.', 'Scegli la lingua dall’elenco, per esempio it, en o ro.') })
   const body = normaliseNoticeBody(input.body)
-  if (body.trim() === '') problems.push({ path: `${at}/body`, message: 'The text is empty.' })
-  else if (body.length > BODY_MAX) problems.push({ path: `${at}/body`, message: `At most ${BODY_MAX} characters.` })
+  if (body.trim() === '') problems.push({ path: `${at}/body`, ...inWords('The text is empty.', 'Il testo è vuoto.') })
+  else if (body.length > BODY_MAX) problems.push({ path: `${at}/body`, ...inWords(`At most ${BODY_MAX} characters.`, `Al massimo ${BODY_MAX} caratteri.`) })
   return problems
 }
 
@@ -94,11 +94,11 @@ export interface NoticeLanguage {
 
 /** What stops a DRAFT from being published, in words (empty: it may be). */
 export function publishProblems(input: { readonly kind: NoticeKind; readonly status: NoticeStatus; readonly languages: readonly NoticeLanguage[] }): Issue[] {
-  if (input.status !== 'DRAFT') return [{ path: 'state', message: `This version is ${input.status.toLowerCase()}: only a draft is published.` }]
+  if (input.status !== 'DRAFT') return [{ path: 'state', ...inWords(`This version is ${input.status.toLowerCase()}: only a draft is published.`, 'Questa versione non è più una bozza: si pubblica solo una bozza.') }]
   const problems: Issue[] = []
   for (const locale of requiredLanguages(input.kind)) {
     if (!input.languages.some((language) => language.locale === locale && language.hasBody)) {
-      problems.push({ path: `texts/${locale}`, message: `Write the ${locale === 'it' ? 'Italian' : 'English'} text first: ${NOTICE_KIND_WORDS[input.kind]} is shown in it on screen.` })
+      problems.push({ path: `texts/${locale}`, ...inWords(`Write the ${locale === 'it' ? 'Italian' : 'English'} text first: ${NOTICE_KIND_WORDS[input.kind]} is shown in it on screen.`, `Prima scrivi il testo ${locale === 'it' ? 'italiano' : 'inglese'}: l’informativa si mostra sullo schermo in quella lingua.`) })
     }
   }
   return problems
@@ -122,4 +122,4 @@ export function noticeAckState(input: { readonly inForceId: string | null; reado
 }
 
 /** The words an acknowledgement means, shown beside the button (design floor.notice). */
-export const ACKNOWLEDGE_MEANS = 'This records that you saw this notice. It does not sign anything else.'
+export const ACKNOWLEDGE_MEANS = saidAlways('This records that you saw this notice. It does not sign anything else.', 'Questo registra che hai visto l’informativa. Non firma nient’altro.')

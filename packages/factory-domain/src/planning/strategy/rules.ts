@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The production strategy per item (B-W2b-319; PLN-061; design planning.mps sec:strategy "Production strategy per item": item,
@@ -45,8 +45,8 @@ export const takesStrategy = (kind: string): boolean => (STRATEGY_ITEM_KINDS as 
 
 /** Why an item cannot take a strategy (null: it can), in words, at `path`. */
 export function strategyItemProblem(item: { readonly code: string; readonly kind: string; readonly status: string }, path = 'body/itemId'): Issue | null {
-  if (!takesStrategy(item.kind)) return { path, message: `${item.code} is a ${item.kind.toLowerCase().replace(/_/g, ' ')} material: only finished garments and components we make have a production strategy.` }
-  if (item.status !== 'ACTIVE') return { path, message: `${item.code} is archived: archived items are not planned.` }
+  if (!takesStrategy(item.kind)) return { path, ...inWords(`${item.code} is a ${item.kind.toLowerCase().replace(/_/g, ' ')} material: only finished garments and components we make have a production strategy.`, `${item.code} è un materiale: hanno una strategia di produzione solo i capi finiti e i componenti che facciamo noi.`) }
+  if (item.status !== 'ACTIVE') return { path, ...inWords(`${item.code} is archived: archived items are not planned.`, `${item.code} è archiviato: un articolo archiviato non si pianifica.`) }
   return null
 }
 
@@ -54,8 +54,8 @@ export function strategyItemProblem(item: { readonly code: string; readonly kind
 export function reasonProblem(reason: string | null | undefined, path = 'body/reason'): Issue | null {
   if (reason === undefined || reason === null) return null
   const trimmed = reason.trim()
-  if (trimmed.length === 0) return { path, message: 'Leave the reason out, or say why in a few words.' }
-  if (trimmed.length > STRATEGY_LIMITS.reason) return { path, message: `Keep the reason within ${STRATEGY_LIMITS.reason} characters.` }
+  if (trimmed.length === 0) return { path, ...inWords('Leave the reason out, or say why in a few words.', 'Lascia vuoto il motivo, o scrivilo in poche parole.') }
+  if (trimmed.length > STRATEGY_LIMITS.reason) return { path, ...inWords(`Keep the reason within ${STRATEGY_LIMITS.reason} characters.`, `Il motivo ha al massimo ${STRATEGY_LIMITS.reason} caratteri.`) }
   return null
 }
 

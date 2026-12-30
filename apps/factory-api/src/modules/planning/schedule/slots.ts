@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { trayOrder } from '@nexus/factory-domain/planning/schedule/backward'
@@ -87,7 +87,7 @@ async function slotFor(caller: CommandCaller, slotId: string, permission: Permis
 /** The open work order on the world read inside the command (else 409 in words). */
 function openWorkOrder(world: ScheduleWorld, workOrderId: string): BoardWorkOrder {
   const workOrder = world.workOrders.find((candidate) => candidate.id === workOrderId)
-  if (!workOrder) throw new ScheduleRefusal('NOT_OPEN', 'The work order is not open any more (completed, closed or cancelled): it is not placed on the board.')
+  if (!workOrder) throw new ScheduleRefusal('NOT_OPEN', said('The work order is not open any more (completed, closed or cancelled): it is not placed on the board.', 'L’ordine di lavoro non è più aperto: non si mette sul tabellone.'))
   return workOrder
 }
 
@@ -96,7 +96,7 @@ const centreName = (world: ScheduleWorld, id: string): string => world.lanes.get
 /** A bar fits a lane when the lane does its operation; a whole-order slot goes to a line or a workshop. (B-W2b-312: exported for the what-if.) */
 export function assertFits(world: ScheduleWorld, operation: BoardOperation | null, lane: LaneRef, laneName: string): void {
   if (operation === null) {
-    if (lane.kind === 'WORK_CENTRE') throw new ScheduleRefusal('PART_LANE', 'A part of an order goes to a line or a workshop; an operation goes to a work centre.')
+    if (lane.kind === 'WORK_CENTRE') throw new ScheduleRefusal('PART_LANE', said('A part of an order goes to a line or a workshop; an operation goes to a work centre.', 'Una parte di un ordine va a una linea o a un terzista; un’operazione va a un centro di lavoro.'))
     return
   }
   if (lane.kind === 'LINE') {
@@ -107,7 +107,7 @@ export function assertFits(world: ScheduleWorld, operation: BoardOperation | nul
     }
   }
   if (lane.kind === 'WORK_CENTRE' && lane.id !== operation.workCentreId) {
-    throw new ScheduleRefusal('LANE_DOES_NOT', `Op ${operation.seq} ${operation.name} is done at ${centreName(world, operation.workCentreId)}: change its work centre on the work order to move it to ${laneName}.`)
+    throw new ScheduleRefusal('LANE_DOES_NOT', said(`Op ${operation.seq} ${operation.name} is done at ${centreName(world, operation.workCentreId)}: change its work centre on the work order to move it to ${laneName}.`, `L’operazione ${operation.seq} ${operation.name} si fa in ${centreName(world, operation.workCentreId)}: per spostarla su ${laneName} cambia il suo centro nell’ordine di lavoro.`))
   }
 }
 
@@ -134,7 +134,7 @@ export function endFor(world: ScheduleWorld, workOrder: BoardWorkOrder, operatio
     duration = { kind: 'WORKING' as const, minutes: workingMinutesFor(minutes, info?.rate ?? { people: 1, efficiencyPct: '100' }), spans: info?.spans ?? world.siteSpans }
   }
   const times = endOf(duration, start.getTime())
-  if (!times) throw new ScheduleRefusal('NO_WORKING_TIME', `${workOrder.number} does not fit in the working time loaded from ${toUtcIso(start)}: give an end.`)
+  if (!times) throw new ScheduleRefusal('NO_WORKING_TIME', said(`${workOrder.number} does not fit in the working time loaded from ${toUtcIso(start)}: give an end.`, `${workOrder.number} non entra nelle ore di lavoro dal ${toUtcIso(start)}: scegli una fine.`))
   return new Date(times.end)
 }
 
@@ -148,8 +148,8 @@ class OverloadedError extends DomainError {
   override name = 'OverloadedError'
   constructor(laneName: string, over: readonly OverDay[]) {
     super('conflict', overWords(laneName, over), [
-      { path: 'body/overloadReason', message: 'Say why it stays on the overbooked lane.' },
-      ...over.map((day) => ({ path: `over/${day.date}`, message: `${day.bookedMinutes} of ${day.availableMinutes} min (${day.loadPct ?? '—'}%), +${day.overMinutes} over.` })),
+      { path: 'body/overloadReason', ...inWords('Say why it stays on the overbooked lane.', 'Scrivi perché resta sulla corsia sovraccarica.') },
+      ...over.map((day) => ({ path: `over/${day.date}`, ...inWords(`${day.bookedMinutes} of ${day.availableMinutes} min (${day.loadPct ?? '—'}%), +${day.overMinutes} over.`, `${day.bookedMinutes} min su ${day.availableMinutes} (${day.loadPct ?? '—'}%), ${day.overMinutes} in più.`) })),
       refusalIssue('OVERLOAD'),
     ])
   }
@@ -212,10 +212,10 @@ export async function placeSlot(caller: CommandCaller, body: PlaceSlotBody, idem
     const lane = await laneFacts(tx, target.site, body.lane)
     assertFits(world, operation ?? null, lane.ref, lane.name)
     if (operation) {
-      if (operation.remaining === 0) throw new ScheduleRefusal('OPERATION_DONE', `Op ${operation.seq} ${operation.name} of ${workOrder.number} is done: nothing to place.`)
-      if (world.slots.some((slot) => slot.workOrderId === workOrder.id && slot.workOrderOperationId === operation.id)) throw new ScheduleRefusal('ALREADY_ON_BOARD', `Op ${operation.seq} ${operation.name} of ${workOrder.number} already has a bar on the board: move that one.`)
+      if (operation.remaining === 0) throw new ScheduleRefusal('OPERATION_DONE', said(`Op ${operation.seq} ${operation.name} of ${workOrder.number} is done: nothing to place.`, `L’operazione ${operation.seq} ${operation.name} di ${workOrder.number} è finita: non c’è niente da mettere.`))
+      if (world.slots.some((slot) => slot.workOrderId === workOrder.id && slot.workOrderOperationId === operation.id)) throw new ScheduleRefusal('ALREADY_ON_BOARD', said(`Op ${operation.seq} ${operation.name} of ${workOrder.number} already has a bar on the board: move that one.`, `L’operazione ${operation.seq} ${operation.name} di ${workOrder.number} ha già una barra sul tabellone: sposta quella.`))
     } else if (world.slots.some((slot) => slot.workOrderId === workOrder.id && slot.workOrderOperationId === null && laneKey(laneOfSlot(slot)) === laneKey(lane.ref))) {
-      throw new ScheduleRefusal('PART_THERE', `${workOrder.number} already has a part on ${lane.name}: change it on the allocation board.`)
+      throw new ScheduleRefusal('PART_THERE', said(`${workOrder.number} already has a part on ${lane.name}: change it on the allocation board.`, `${workOrder.number} ha già una parte su ${lane.name}: cambiala nella divisione del lavoro.`))
     }
     const garments = operation ? operation.remaining : (body.pieces ?? workOrder.garments)
     const minutes = slotMinutes(world, workOrder, operation ?? null, lane.ref, garments)
@@ -272,7 +272,7 @@ export async function moveSlot(caller: CommandCaller, slotId: string, body: Move
     const lane = body.lane ? await laneFacts(tx, target.site, body.lane) : await laneFacts(tx, target.site, laneOfSlot(current))
     assertFits(world, operation, lane.ref, lane.name)
     if (body.lane && !operation && laneKey(body.lane) !== laneKey(laneOfSlot(current)) && world.slots.some((slot) => slot.id !== current.id && slot.workOrderId === workOrder.id && slot.workOrderOperationId === null && laneKey(laneOfSlot(slot)) === laneKey(lane.ref))) {
-      throw new ScheduleRefusal('PART_THERE', `${workOrder.number} already has a part on ${lane.name}: change it on the allocation board.`)
+      throw new ScheduleRefusal('PART_THERE', said(`${workOrder.number} already has a part on ${lane.name}: change it on the allocation board.`, `${workOrder.number} ha già una parte su ${lane.name}: cambiala nella divisione del lavoro.`))
     }
     const pieces = operation ? null : body.pieces !== undefined ? body.pieces : current.pieces
     const minutes = slotMinutes(world, workOrder, operation, lane.ref, operation ? 0 : (pieces ?? workOrder.garments))
@@ -300,7 +300,7 @@ export async function moveSlot(caller: CommandCaller, slotId: string, body: Move
       updatedById: context.actorId,
     }
     const { count } = await tx.scheduleSlot.updateMany({ where: { id: current.id, version: current.version }, data })
-    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'The slot moved meanwhile: reload the board.')
+    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('The slot moved meanwhile: reload the board.', 'Nel frattempo la barra si è spostata: ricarica il tabellone.'))
     // B-W2b-329 (PLN-149): a move of its lane or times is logged from → to (garments, a reason or a note alone are not a move).
     if (laneKey(lane.ref) !== laneKey(laneOfSlot(current)) || start.getTime() !== current.startAt.getTime() || end.getTime() !== current.endAt.getTime()) {
       await logChanges(tx, target.site, plan.id, [{ kind: 'MOVE', slotId: current.id, workOrderId: current.workOrderId, operationId: current.workOrderOperationId, from: { lane: laneOfSlot(current), startAt: current.startAt, endAt: current.endAt }, to: { lane: lane.ref, startAt: start, endAt: end }, reason: data.overloadReason }], context.actorId, now)
@@ -323,7 +323,7 @@ export async function removeSlot(caller: CommandCaller, slotId: string, body: { 
     const current = await lockedSlot(tx, slotId, body.version, target.site.timezone)
     if (current.pinned) throw await pinnedRefusal(tx, current, 'remove', target.site.timezone) // B-W2b-312 (PLN-139)
     const { count } = await tx.scheduleSlot.deleteMany({ where: { id: current.id, version: current.version } })
-    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'The slot moved meanwhile: reload the board.')
+    if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('The slot moved meanwhile: reload the board.', 'Nel frattempo la barra si è spostata: ricarica il tabellone.'))
     await logChanges(tx, target.site, plan.id, [{ kind: 'REMOVE', slotId: current.id, workOrderId: current.workOrderId, operationId: current.workOrderOperationId, from: { lane: laneOfSlot(current), startAt: current.startAt, endAt: current.endAt } }], context.actorId, now) // B-W2b-329
     tools.audit({ action: 'planning.schedule.remove', recordType: 'ScheduleSlot', recordId: current.id, companyId: target.companyId, siteId: target.siteId, before: { workOrderId: current.workOrderId, operationId: current.workOrderOperationId, ...slotAudit(current) }, after: null })
     emitChange(tools, target.site, plan, 'REMOVED', [current.id], [current.workOrderId])
@@ -425,16 +425,16 @@ export async function placeByDueDate(caller: CommandCaller, body: PlaceByDueDate
     const today = businessDate(now, site.timezone)
     const world = await scheduleWorld(tx, site, { from: today, to: plusDays(today, 1) }, now)
     const { proposals, skipped } = proposalsOf(world, body.workOrderIds, await gateHoldsOf(tx, world.workOrders.map((workOrder) => workOrder.id)))
-    if (proposals.length === 0) throw new ScheduleRefusal('NOTHING_TO_PLACE', skipped.length ? `Nothing to place: ${skipped[0]!.words}` : 'Nothing to place: every operation with work left is on the board.')
+    if (proposals.length === 0) throw new ScheduleRefusal('NOTHING_TO_PLACE', skipped.length ? `Nothing to place: ${skipped[0]!.words}` : said('Nothing to place: every operation with work left is on the board.', 'Non c’è niente da mettere: ogni operazione con del lavoro è già sul tabellone.'))
     const over = proposals.filter((proposal) => proposal.over.length > 0)
     const reason = reasonOf(body.overloadReason)
     if (over.length > 0 && reason === null) {
       throw new DomainError('conflict', `${over.length} of the ${proposals.length} placements would overbook their lanes (${overWords(over[0]!.laneName, over[0]!.over)}) Give a reason to keep them, or place them by hand.`, [
-        { path: 'body/overloadReason', message: 'Say why they stay on the overbooked lanes.' },
+        { path: 'body/overloadReason', ...inWords('Say why they stay on the overbooked lanes.', 'Scrivi perché restano sulle corsie sovraccariche.') },
         refusalIssue('OVERLOAD'),
       ])
     }
-    if (reason !== null && reason.length < 3) invalid([{ path: 'body/overloadReason', message: 'Say in a few words why they stay on the overbooked lanes.' }])
+    if (reason !== null && reason.length < 3) invalid([{ path: 'body/overloadReason', ...inWords('Say in a few words why they stay on the overbooked lanes.', 'Scrivi in poche parole perché restano sulle corsie sovraccariche.') }])
     await tx.scheduleSlot.createMany({
       data: proposals.map((proposal) => ({
         id: proposal.row.id,

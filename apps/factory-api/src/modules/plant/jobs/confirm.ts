@@ -25,7 +25,7 @@ export async function confirmJob(caller: CommandCaller, jobId: string, body: { r
   const context = contextOf(caller)
   const permission = permissionOf(context)
   const known = isUuid(jobId) ? await caller.withClient((client) => readJob(client, jobId)) : null
-  if (!known || (!may(context, permission, known) && (context.audience === 'floor' || !may(context, PLANT_VIEW, known)))) throw new NotFoundError('Job not found.')
+  if (!known || (!may(context, permission, known) && (context.audience === 'floor' || !may(context, PLANT_VIEW, known)))) throw new NotFoundError('Maintenance job not found.')
   if (!may(context, permission, known)) throw new ForbiddenError(context.audience === 'floor' ? 'The team leader confirms the machine works.' : 'The machine is confirmed working by a role that triages the machine requests.', context.audience === 'floor' ? 'Che la macchina funziona lo conferma il capo squadra.' : 'Che la macchina funziona lo conferma chi smista le richieste delle macchine.')
   const { result, replayed } = await command(caller, { name: 'plant.confirmJob', idempotencyKey, input: { jobId, ...body } }, async (tools) => {
     const { tx, now } = tools

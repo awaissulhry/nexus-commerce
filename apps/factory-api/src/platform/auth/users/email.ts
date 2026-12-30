@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 
 /**
  * Email addresses as sign-in names: trimmed and lower case, so `Ada@Example.com ` and `ada@example.com` are one
@@ -13,6 +13,6 @@ export const normalizeEmail = (value: string): string => value.trim().toLowerCas
 /** The normalized address, or a 400 at `path`. */
 export function emailOrThrow(value: string, path = 'email'): string {
   const email = normalizeEmail(value)
-  if (email.length > 254 || !EMAIL.test(email)) throw new ValidationError('The email address is not valid.', [{ path, message: 'Expected an email address.' }])
+  if (email.length > 254 || !EMAIL.test(email)) throw new ValidationError('The email address is not valid.', [{ path, ...inWords('Expected an email address.', 'Scrivi un indirizzo e-mail.') }], 'L’indirizzo e-mail non va bene.')
   return email
 }

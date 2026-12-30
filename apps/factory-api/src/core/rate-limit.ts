@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import type { FastifyReply, FastifyRequest } from 'fastify'
 import type { Redis } from 'ioredis'
 import { failoverStore, memoryAbuseStore, redisAbuseStore, type AbuseStore, type WindowCount } from '../platform/abuse/store'
@@ -82,8 +83,8 @@ export function budgetKeyOf(request: FastifyRequest): string {
 }
 
 export const LIMIT_WORDS = Object.freeze({
-  person: 'You sent too many requests in a minute. Try again shortly.',
-  house: 'Many people here at once: try again in a minute.',
+  person: saidAlways('You sent too many requests in a minute. Try again shortly.', 'Hai mandato troppe richieste in un minuto. Riprova tra poco.'),
+  house: saidAlways('Many people here at once: try again in a minute.', 'Qui ci sono molte persone insieme: riprova tra un minuto.'),
 })
 
 /** The number of a whole network is used up: said as that, with a path the page knows (it is not this person's doing). */

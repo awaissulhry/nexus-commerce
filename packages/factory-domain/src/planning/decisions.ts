@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 
 /**
  * Deciding the lines of a plan (design 02 "What to buy & make": Set aside, Undo, Draft PO; MaterialRequirement's
@@ -53,21 +53,21 @@ export function readDecisionNote(stored: string | null): { readonly reason: SetA
 export function setAsideProblems(input: { readonly reason: SetAsideReason; readonly note?: string | null | undefined }): Issue[] {
   const note = input.note?.trim() ?? ''
   const problems: Issue[] = []
-  if (input.reason === 'OTHER' && note === '') problems.push({ path: 'body/note', message: 'Say why the lines are set aside.' })
-  if (note.length > MAX_NOTE) problems.push({ path: 'body/note', message: `At most ${MAX_NOTE} characters.` })
+  if (input.reason === 'OTHER' && note === '') problems.push({ path: 'body/note', ...inWords('Say why the lines are set aside.', 'Scrivi perché le righe si mettono da parte.') })
+  if (note.length > MAX_NOTE) problems.push({ path: 'body/note', ...inWords(`At most ${MAX_NOTE} characters.`, `Al massimo ${MAX_NOTE} caratteri.`) })
   return problems
 }
 
 /** What a line's decision may move to now; null when it may, else why not (a 409 for the caller). */
 export function decisionProblem(line: { readonly decision: Decision; readonly action: 'BUY' | 'MAKE' }, runStatus: RunStatus, to: Decision): string | null {
-  if (runStatus === 'SUPERSEDED') return 'A newer plan replaced this one: decide the lines of the latest plan.'
+  if (runStatus === 'SUPERSEDED') return said('A newer plan replaced this one: decide the lines of the latest plan.', 'C’è una pianificazione più nuova: decidi le righe dell’ultima.')
   if (runStatus !== 'DONE') return `The plan is ${runStatus === 'RUNNING' ? 'still running' : 'a failed run'}; its lines cannot be decided.`
   if (to === 'IGNORED') {
-    if (line.decision === 'IGNORED') return 'The line is set aside already.'
-    if (line.decision === 'ORDERED') return 'The line is ordered already; take it off its purchase order first.'
+    if (line.decision === 'IGNORED') return said('The line is set aside already.', 'La riga è già messa da parte.')
+    if (line.decision === 'ORDERED') return said('The line is ordered already; take it off its purchase order first.', 'La riga è già ordinata: prima toglila dal suo ordine d’acquisto.')
     return null
   }
-  if (to === 'OPEN') return line.decision === 'IGNORED' ? null : line.decision === 'OPEN' ? 'The line is open already.' : 'An ordered line opens again only when its purchase order line is removed.'
-  if (line.action !== 'BUY') return 'Only a line to buy is ordered with a purchase order line.'
-  return line.decision === 'OPEN' ? null : line.decision === 'ORDERED' ? 'The line is ordered already.' : 'The line is set aside: open it again first.'
+  if (to === 'OPEN') return line.decision === 'IGNORED' ? null : line.decision === 'OPEN' ? said('The line is open already.', 'La riga è già aperta.') : said('An ordered line opens again only when its purchase order line is removed.', 'Una riga ordinata si riapre solo quando si toglie la riga del suo ordine d’acquisto.')
+  if (line.action !== 'BUY') return said('Only a line to buy is ordered with a purchase order line.', 'Solo una riga da comprare si ordina con una riga di ordine d’acquisto.')
+  return line.decision === 'OPEN' ? null : line.decision === 'ORDERED' ? said('The line is ordered already.', 'La riga è già ordinata.') : said('The line is set aside: open it again first.', 'La riga è messa da parte: prima riaprila.')
 }

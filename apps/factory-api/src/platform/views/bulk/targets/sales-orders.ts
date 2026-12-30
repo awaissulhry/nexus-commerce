@@ -146,7 +146,7 @@ export const salesOrders = defineBulkTarget<Row>({
         if (changed) {
           // The row's version moves with every cell write, so the list's next edit of this row checks against it.
           const { count } = await tools.tx.salesOrder.updateMany({ where: { id: order.id, version }, data: { ...(noteChanged ? { internalNote: note } : {}), version: version + 1, updatedAt: tools.now } })
-          if (count !== 1) throw new ConflictError(`Sales order ${order.number} changed since it was read: reload it and try again.`)
+          if (count !== 1) throw new ConflictError(`Sales order ${order.number} changed since it was read: reload it and try again.`, `L’ordine ${order.number} è cambiato dopo che l’hai letto: ricarica la pagina e riprova.`)
         }
         tools.audit({
           action: 'sales.orders.editCells',

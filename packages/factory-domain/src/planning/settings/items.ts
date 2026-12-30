@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { Dec, type Decimal } from '../../tax/decimal'
 
@@ -127,8 +127,8 @@ const FIELD_WORDS: Readonly<Record<QuantityField | LeadTimeField, string>> = Obj
 export function itemPlanningProblems(values: ItemPlanningValues, base = 'body'): Issue[] {
   const problems: Issue[] = []
   const at = (field: string, message: string) => problems.push({ path: `${base}/${field}`, message })
-  if (!(ITEM_PLANNING_METHODS as readonly string[]).includes(values.method)) at('method', `Plan the item by ${ITEM_PLANNING_METHODS.join(', ')}.`)
-  if (values.source !== null && !(ITEM_PLANNING_SOURCES as readonly string[]).includes(values.source)) at('source', 'The item is bought (BUY) or made (MAKE) here, or follows its own sourcing (none).')
+  if (!(ITEM_PLANNING_METHODS as readonly string[]).includes(values.method)) at('method', said(`Plan the item by ${ITEM_PLANNING_METHODS.join(', ')}.`, 'Scegli dall’elenco come si pianifica l’articolo.'))
+  if (values.source !== null && !(ITEM_PLANNING_SOURCES as readonly string[]).includes(values.source)) at('source', said('The item is bought (BUY) or made (MAKE) here, or follows its own sourcing (none).', 'L’articolo qui si compra o si fa, o segue la sua scelta (nessuna).'))
   const { min, max } = ITEM_PLANNING_LIMITS.days
   for (const field of LEAD_TIME_FIELDS) {
     const value = values[field]
@@ -148,23 +148,23 @@ export function itemPlanningProblems(values: ItemPlanningValues, base = 'body'):
   }
   const minStock = amounts.get('minStock')
   const maxStock = amounts.get('maxStock')
-  if (minStock && maxStock && maxStock.lte(minStock)) at('maxStock', `The maximum stock (${values.maxStock}) is above the minimum (${values.minStock}).`)
+  if (minStock && maxStock && maxStock.lte(minStock)) at('maxStock', said(`The maximum stock (${values.maxStock}) is above the minimum (${values.minStock}).`, `La scorta massima (${values.maxStock}) è sopra la minima (${values.minStock}).`))
   const minOrder = amounts.get('minOrderQty')
   const maxOrder = amounts.get('maxOrderQty')
-  if (minOrder && maxOrder && maxOrder.lt(minOrder)) at('maxOrderQty', `The order maximum (${values.maxOrderQty}) is not below the order minimum (${values.minOrderQty}).`)
+  if (minOrder && maxOrder && maxOrder.lt(minOrder)) at('maxOrderQty', said(`The order maximum (${values.maxOrderQty}) is not below the order minimum (${values.minOrderQty}).`, `L’ordine massimo (${values.maxOrderQty}) non è sotto il minimo (${values.minOrderQty}).`))
   const rop = values.method === 'REORDER_POINT'
-  if (rop && values.reorderPoint === null) at('reorderPoint', 'A reorder-point rule needs the reorder point: the stock at which to order.')
-  if (rop && values.lotSize === null) at('lotSize', 'A reorder-point rule needs the lot size: how much to order each time.')
-  if (!rop && values.reorderPoint !== null) at('reorderPoint', 'A reorder point belongs to the reorder-point method; clear it or plan the item by REORDER_POINT.')
-  if (!rop && values.lotSize !== null) at('lotSize', 'A lot size belongs to the reorder-point method; clear it or plan the item by REORDER_POINT.')
+  if (rop && values.reorderPoint === null) at('reorderPoint', said('A reorder-point rule needs the reorder point: the stock at which to order.', 'Al «punto di riordino» serve il suo punto: la giacenza a cui ordinare.'))
+  if (rop && values.lotSize === null) at('lotSize', said('A reorder-point rule needs the lot size: how much to order each time.', 'Al «punto di riordino» serve il lotto: quanto ordinare ogni volta.'))
+  if (!rop && values.reorderPoint !== null) at('reorderPoint', said('A reorder point belongs to the reorder-point method; clear it or plan the item by REORDER_POINT.', 'Un punto di riordino va con quel metodo: toglilo, o scegli «punto di riordino».'))
+  if (!rop && values.lotSize !== null) at('lotSize', said('A lot size belongs to the reorder-point method; clear it or plan the item by REORDER_POINT.', 'Un lotto va con il metodo «punto di riordino»: toglilo, o scegli quel metodo.'))
   const minMax = values.method === 'MIN_MAX'
-  if (minMax && values.minStock === null) at('minStock', 'A min/max rule needs the minimum stock: below it, the plan orders.')
-  if (minMax && values.maxStock === null) at('maxStock', 'A min/max rule needs the maximum stock: the plan orders up to it.')
-  if (!minMax && values.minStock !== null) at('minStock', 'A minimum stock belongs to the min/max method; clear it or plan the item by MIN_MAX.')
-  if (!minMax && values.maxStock !== null) at('maxStock', 'A maximum stock belongs to the min/max method; clear it or plan the item by MIN_MAX.')
-  if (values.supplierId !== null && values.source !== 'BUY') at('supplierId', 'A preferred supplier goes with an item bought here (source BUY).')
-  if (values.makeSiteId !== null && values.source !== 'MAKE') at('makeSiteId', 'A make site goes with an item made (source MAKE).')
-  if (values.note !== null && values.note.length > ITEM_PLANNING_LIMITS.note) at('note', `A note has at most ${ITEM_PLANNING_LIMITS.note} characters.`)
+  if (minMax && values.minStock === null) at('minStock', said('A min/max rule needs the minimum stock: below it, the plan orders.', 'A «minimo e massimo» serve la scorta minima: sotto quella, il piano ordina.'))
+  if (minMax && values.maxStock === null) at('maxStock', said('A min/max rule needs the maximum stock: the plan orders up to it.', 'A «minimo e massimo» serve la scorta massima: il piano ordina fino a lì.'))
+  if (!minMax && values.minStock !== null) at('minStock', said('A minimum stock belongs to the min/max method; clear it or plan the item by MIN_MAX.', 'Una scorta minima va con «minimo e massimo»: toglila, o scegli quel metodo.'))
+  if (!minMax && values.maxStock !== null) at('maxStock', said('A maximum stock belongs to the min/max method; clear it or plan the item by MIN_MAX.', 'Una scorta massima va con «minimo e massimo»: toglila, o scegli quel metodo.'))
+  if (values.supplierId !== null && values.source !== 'BUY') at('supplierId', said('A preferred supplier goes with an item bought here (source BUY).', 'Un fornitore preferito va con un articolo che qui si compra.'))
+  if (values.makeSiteId !== null && values.source !== 'MAKE') at('makeSiteId', said('A make site goes with an item made (source MAKE).', 'Uno stabilimento che lo fa va con un articolo che si fa.'))
+  if (values.note !== null && values.note.length > ITEM_PLANNING_LIMITS.note) at('note', said(`A note has at most ${ITEM_PLANNING_LIMITS.note} characters.`, `Una nota ha al massimo ${ITEM_PLANNING_LIMITS.note} caratteri.`))
   return problems
 }
 

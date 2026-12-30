@@ -63,6 +63,8 @@ export interface LineDraft {
   readonly agreedUnitPrice?: string | null
   /** The price taken is the year's price with this customer for the product in its leather: agreed, or our offer that waits for their yes. */
   readonly yearPrice?: 'AGREED' | 'OFFER'
+  /** The price is of the whole garment (a person typed it, or it was agreed or offered; a discount on such a one too): no option adds to it by itself. */
+  readonly wholePrice?: true
   /** The line's leather (its pick of a MATERIAL option group): the agreed price's key; an agreed price holds that option's own effect. */
   readonly materialValueId?: string | null
   /** owr-s4-ov4c (BLOCKS A19): saved with its price to follow (unit price 0; a price holder sets it later; the invoice waits). */
@@ -385,6 +387,7 @@ export async function newLineDraft(
     priceSource: toFollow ? null : typed || discounted ? 'HAND' : agreedPrice !== null ? (saidYes ? 'AGREED' : 'HAND') : null, // owr-s4-ov4c: none while to follow
     agreedUnitPrice: agreedPrice === null || !saidYes ? null : priceText(agreedPrice),
     ...(toFollow || typed || discounted || agreedPrice === null ? {} : { yearPrice: saidYes ? ('AGREED' as const) : ('OFFER' as const) }),
+    ...(!toFollow && (typed || agreedPrice !== null) ? { wholePrice: true as const } : {}),
     materialValueId: agreed?.materialValueId ?? null,
     ...(toFollow ? { priceToFollow: true } : {}), // owr-s4-ov4c (A19)
     ...(rest > 0 ? { pieces: count } : {}), // owr-s2-ov2b: its count, the rest of its sizes to follow

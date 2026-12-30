@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -112,7 +112,7 @@ export async function groupOptionCosts(caller: CommandCaller, groupId: string, q
   const group = isUuid(groupId) ? await caller.withClient((db) => db.optionGroup.findUnique({ where: { id: groupId }, select: GROUP_COLUMNS })) : null
   if (!group || !can(actor, COSTING_VIEW, { companyId: group.companyId })) throw new NotFoundError('Option group not found.')
   if (group.companyId !== null && query.companyId !== undefined && query.companyId !== group.companyId) {
-    throw new ValidationError('The group belongs to one company.', [{ path: 'querystring/companyId', message: "This group belongs to one company: its options are costed with that company's rates." }])
+    throw new ValidationError('The group belongs to one company.', [{ path: 'querystring/companyId', ...inWords("This group belongs to one company: its options are costed with that company's rates.", 'Questo gruppo è di una società sola: i costi delle sue opzioni usano le tariffe di quella società.') }], 'Il gruppo è di una società sola.')
   }
   const companyId = group.companyId ?? query.companyId ?? null
   if (companyId !== null && !can(actor, COSTING_VIEW, { companyId })) throw new NotFoundError('Company not found.')
@@ -199,17 +199,17 @@ export async function setValueDelta(caller: CommandCaller, groupId: string, valu
   const actor = actorOf(contextOf(caller))
   const seen = isUuid(groupId) ? await caller.withClient((db) => db.optionGroup.findUnique({ where: { id: groupId }, select: GROUP_COLUMNS })) : null
   if (!seen || !can(actor, COSTING_VIEW, { companyId: seen.companyId })) throw new NotFoundError('Option group not found.')
-  if (!mayWrite(actor, COSTING_SHEETS_MANAGE, seen.companyId)) throw new ForbiddenError(seen.companyId === null ? "An option of every company's library is costed only by a role over every company." : undefined)
-  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A cost delta is a cost: it needs the cost grain.')
+  if (!mayWrite(actor, COSTING_SHEETS_MANAGE, seen.companyId)) throw new ForbiddenError(seen.companyId === null ? "An option of every company's library is costed only by a role over every company." : undefined, seen.companyId === null ? 'Il costo di un’opzione di tutte le società lo scrive solo chi ha un ruolo su tutte.' : undefined)
+  if (!heldGrains(actor).has('cost')) throw new ForbiddenError('A cost delta is a cost: it needs the cost grain.', 'Una differenza di costo è un costo: ti serve il permesso di vedere i costi.')
   const materialDelta = body.materialDelta === null || body.materialDelta === undefined ? null : decimalText(body.materialDelta)
   const minutesDelta = body.minutesDelta === null ? null : decimalText(body.minutesDelta)
   const problems = typedDeltaProblems({ materialDelta, materialDeltaCurrency: body.materialDeltaCurrency, minutesDelta })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The cost delta is not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The cost delta is not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), problems.length === 1 ? undefined : 'La differenza di costo non va bene.')
   const { result } = await command(caller, { name: 'costing.setOptionValueDelta', idempotencyKey, input: { groupId, valueId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const group = await lockGroupShared(tx, groupId)
     const value = await valueIn(tx, groupId, valueId)
-    if (group.status === 'ARCHIVED' || value.status === 'ARCHIVED') throw refused('ARCHIVED', `Option ${value.code} (or its group) is archived: restore it before costing it.`)
+    if (group.status === 'ARCHIVED' || value.status === 'ARCHIVED') throw refused('ARCHIVED', `Option ${value.code} (or its group) is archived: restore it before costing it.`, `L’opzione ${value.code} (o il suo gruppo) è archiviata: prima ripristinala, poi scrivi il costo.`)
     const before = await tx.optionValue.findUniqueOrThrow({ where: { id: valueId }, select: VALUE_COST_COLUMNS })
     const was = { materialDelta: before.materialDelta === null ? null : text(before.materialDelta), materialDeltaCurrency: before.materialDeltaCurrency, minutesDelta: before.minutesDelta === null ? null : text(before.minutesDelta) }
     const parts: ('material' | 'minutes')[] = []

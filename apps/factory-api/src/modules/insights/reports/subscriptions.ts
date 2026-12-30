@@ -1,5 +1,5 @@
 import type { FactoryDatabase, Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -84,10 +84,10 @@ function viewOf(row: Row, timeZone: string, now: Date) {
 function reportFor(actor: Actor, key: string): ReportDefinition {
   const found = subscribableReport(key)
   if (found === 'UNKNOWN') throw new NotFoundError('There is no such report.')
-  if (found === 'OWN_MAIL') throw new DomainError('conflict', 'This report is e-mailed by its own page: subscribe there (Production › Reports).', [{ path: 'subscription/OWN_MAIL', message: 'Its module sends it.' }])
+  if (found === 'OWN_MAIL') throw new DomainError('conflict', 'This report is e-mailed by its own page: subscribe there (Production › Reports).', [{ path: 'subscription/OWN_MAIL', ...inWords('Its module sends it.', 'Lo manda la sua pagina.') }], { en: 'This report is e-mailed by its own page: subscribe there (Production › Reports).', it: 'Questo report si riceve per e-mail dalla sua pagina: attivalo lì (Produzione › Report).' })
   const { state, grain } = libraryState(actor, found)
-  if (state === 'NO_ACCESS') throw new DomainError('forbidden', 'This report reads a list you cannot read.', [{ path: `permission/${found.permission}`, message: 'You cannot read the list this report reads.' }])
-  if (state === 'NEEDS_GRAIN') throw new DomainError('forbidden', `This report needs ${grain} rights.`, [{ path: `grain/${grain}`, message: `This report needs ${grain} rights.` }])
+  if (state === 'NO_ACCESS') throw new DomainError('forbidden', 'This report reads a list you cannot read.', [{ path: `permission/${found.permission}`, ...inWords('You cannot read the list this report reads.', 'Non puoi leggere l’elenco di questo report.') }], { en: 'This report reads a list you cannot read.', it: 'Questo report legge un elenco che non puoi leggere.' })
+  if (state === 'NEEDS_GRAIN') throw new DomainError('forbidden', `This report needs ${grain} rights.`, [{ path: `grain/${grain}`, ...inWords(`This report needs ${grain} rights.`, 'Per questo report ti serve il permesso di vedere quegli importi.') }])
   return found
 }
 
@@ -120,7 +120,7 @@ export interface SubscribeReportBody {
 /** The run's filters as stored: the report's own keys with a value; a site the person reaches (its company with it). */
 async function checkedFilters(caller: CommandCaller, actor: Actor, report: ReportDefinition, asked: Readonly<Record<string, string | null>>) {
   const unknown = Object.keys(asked).filter((key) => !report.filters.some((filter) => filter.key === key))
-  if (unknown.length > 0) throw new ValidationError('This report has no such filter.', unknown.map((key) => ({ path: `body/filters/${key}`, message: 'Not a filter of this report.' })))
+  if (unknown.length > 0) throw new ValidationError('This report has no such filter.', unknown.map((key) => ({ path: `body/filters/${key}`, ...inWords('Not a filter of this report.', 'Non è un filtro di questo report.') })), 'Questo report non ha questo filtro.')
   const applied = appliedFilters(report, Object.fromEntries(Object.entries(asked).map(([key, value]) => [key, value ?? undefined])))
   if (applied.problems.length > 0) throw new ValidationError(applied.problems[0]!.message, applied.problems.map((problem) => ({ ...problem, path: problem.path.replace('querystring/', 'body/filters/') })))
   const siteFilter = report.filters.find((filter) => filter.kind === 'site')
@@ -128,7 +128,7 @@ async function checkedFilters(caller: CommandCaller, actor: Actor, report: Repor
   let companyId: string | null = null
   if (siteId) {
     const site = (await sitesReached(caller, actor, report.permission)).find((entry) => entry.id === siteId)
-    if (!site) throw new ValidationError('Choose a site you work at.', [{ path: `body/filters/${siteFilter!.key}`, message: 'Not a site you reach.' }])
+    if (!site) throw new ValidationError('Choose a site you work at.', [{ path: `body/filters/${siteFilter!.key}`, ...inWords('Not a site you reach.', 'Non arrivi a questo stabilimento.') }], 'Scegli uno stabilimento in cui lavori.')
     companyId = site.companyId
   }
   const filters = Object.fromEntries(Object.entries(asked).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1] !== ''))
@@ -141,7 +141,7 @@ export async function subscribeReport(caller: CommandCaller, key: string, body: 
   const actor = actorOf(context)
   const report = reportFor(actor, key)
   const problems: Issue[] = [...subscriptionProblems({ sendTime: body.sendTime, weekdays: body.weekdays })]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The e-mail settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The e-mail settings are not valid.', problems, problems.length === 1 ? undefined : 'Le impostazioni dell’e-mail non vanno bene.')
   const { filters, siteId, companyId } = await checkedFilters(caller, actor, report, body.filters)
   // A report without a site filter keeps the clock of my session's company.
   const company = companyId ?? (context.companyId && (await caller.withClient((db) => companiesReached(db, actor))).some((entry) => entry.id === context.companyId) ? context.companyId : null)

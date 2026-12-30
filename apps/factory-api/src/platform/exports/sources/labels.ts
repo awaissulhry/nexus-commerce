@@ -47,7 +47,7 @@ export const labels = defineExportSource<Query, Row>({
   permission: LABELS_VIEW,
   query(address) {
     const view = address.get('view') ?? ''
-    if (view === 'translations') throw new ValidationError('This view has no file yet: export the labels themselves.', [{ path: 'query/view', message: view }])
+    if (view === 'translations') throw new ValidationError('This view has no file yet: export the labels themselves.', [{ path: 'query/view', message: view }], 'Questa vista non ha ancora un file: esporta invece le etichette.')
     return { view: (VIEWS as readonly string[]).includes(view) ? (view as View) : 'all', f: barTerm(address, LABEL_FILTERS), q: address.get('q') ?? '' }
   },
   async read(caller, query) {

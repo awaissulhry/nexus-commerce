@@ -378,7 +378,7 @@ describe('deciding lines (set aside, open again, ordered)', () => {
     expect(decisionNoteOf('OTHER', 'Sample stock')).toBe('OTHER: Sample stock')
     expect(readDecisionNote('SUBSTITUTE: lining B')).toEqual({ reason: 'SUBSTITUTE', note: 'lining B' })
     expect(readDecisionNote('typed by hand')).toEqual({ reason: 'OTHER', note: 'typed by hand' })
-    expect(setAsideProblems({ reason: 'OTHER', note: ' ' })).toEqual([{ path: 'body/note', message: 'Say why the lines are set aside.' }])
+    expect(setAsideProblems({ reason: 'OTHER', note: ' ' })).toEqual([{ path: 'body/note', message: 'Say why the lines are set aside.', words: { en: 'Say why the lines are set aside.', it: 'Scrivi perché le righe si mettono da parte.' } }])
     expect(setAsideProblems({ reason: 'CUSTOMER_SUPPLIES' })).toEqual([])
   })
 

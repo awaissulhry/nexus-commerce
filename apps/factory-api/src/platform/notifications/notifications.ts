@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { heldGrains, type Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   BULK_MAX,
@@ -72,7 +72,7 @@ function parseCursor(cursor: string | undefined): { at: Date; id: string } | nul
   } catch {
     // fall through
   }
-  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
 }
 
 /**
@@ -205,8 +205,8 @@ type Change = { readonly readAt?: Date | null; readonly doneAt?: Date | null; re
 /** One command over the person's own rows: those of the ids sent, of a whole tab, or read in one press at `readAt`; unknown ids are listed back. */
 async function change(caller: CommandCaller, name: 'notifications.read' | 'notifications.done' | 'notifications.snooze' | 'notifications.wake', input: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined; readonly readAt?: string | undefined }, value: (row: NotificationRow, now: Date) => Change | null, idempotencyKey?: string) {
   const context = officeOf(caller)
-  if (!input.ids && !input.tab && !input.readAt) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', message: 'Send ids, or a tab for all of it.' }])
-  if (input.ids && input.ids.length > BULK_MAX) throw new ValidationError(`At most ${BULK_MAX} at once.`, [{ path: 'body/ids', message: `At most ${BULK_MAX} at once.` }])
+  if (!input.ids && !input.tab && !input.readAt) throw new ValidationError('Name the notifications.', [{ path: 'body/ids', ...inWords('Send ids, or a tab for all of it.', 'Scegli le notifiche, o una scheda intera.') }], 'Scegli le notifiche.')
+  if (input.ids && input.ids.length > BULK_MAX) throw new ValidationError(`At most ${BULK_MAX} at once.`, [{ path: 'body/ids', ...inWords(`At most ${BULK_MAX} at once.`, `Al massimo ${BULK_MAX} insieme.`) }])
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const { tx, now } = tools
     const rows = input.ids
@@ -232,7 +232,7 @@ async function change(caller: CommandCaller, name: 'notifications.read' | 'notif
 
 /** POST /notifications/read: these, a whole tab, or (Undo) back to unread exactly what one press marked. */
 export function markRead(caller: CommandCaller, body: { readonly ids?: readonly string[] | undefined; readonly tab?: NotificationTab | undefined; readonly readAt?: string | undefined; readonly read: boolean }, key?: string) {
-  if (body.readAt && body.read) throw new ValidationError('Only an Undo names the press it takes back.', [{ path: 'body/readAt', message: 'Send it with read: false.' }])
+  if (body.readAt && body.read) throw new ValidationError('Only an Undo names the press it takes back.', [{ path: 'body/readAt', ...inWords('Send it with read: false.', 'Ricarica la pagina.') }], 'Questa pressione non si può annullare: ricarica la pagina.')
   return change(caller, 'notifications.read', body, (row, now) => (body.read ? (row.readAt ? null : { readAt: now }) : row.readAt ? { readAt: null } : null), key)
 }
 

@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { defineMachine } from '../state/machine'
 
 /**
@@ -152,11 +152,11 @@ export function allRecipients(recipients: Recipients): string[] {
 /** What is wrong with a mail's recipients (empty: none). Paths are `<at>/to/0` … */
 export function recipientProblems(recipients: Recipients, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (recipients.to.length === 0) problems.push({ path: `${at}/to`, message: 'Name at least one recipient.' })
-  if (allRecipients(recipients).length > MAX_RECIPIENTS) problems.push({ path: `${at}/to`, message: `A mail goes to at most ${MAX_RECIPIENTS} addresses.` })
+  if (recipients.to.length === 0) problems.push({ path: `${at}/to`, ...inWords('Name at least one recipient.', 'Scegli almeno un destinatario.') })
+  if (allRecipients(recipients).length > MAX_RECIPIENTS) problems.push({ path: `${at}/to`, ...inWords(`A mail goes to at most ${MAX_RECIPIENTS} addresses.`, `Una e-mail va al massimo a ${MAX_RECIPIENTS} indirizzi.`) })
   for (const field of ['to', 'cc', 'bcc'] as const) {
     recipients[field].forEach((address, index) => {
-      if (!isAddress(address)) problems.push({ path: `${at}/${field}/${index}`, message: 'Not an email address.' })
+      if (!isAddress(address)) problems.push({ path: `${at}/${field}/${index}`, ...inWords('Not an email address.', 'Non è un indirizzo e-mail.') })
     })
   }
   return problems
@@ -171,8 +171,8 @@ export function cleanSubject(value: string): string {
 }
 
 export function subjectProblems(subject: string, at = 'body'): Issue[] {
-  if (subject.length === 0) return [{ path: `${at}/subject`, message: 'Write a subject.' }]
-  if (subject.length > MAX_SUBJECT_LENGTH) return [{ path: `${at}/subject`, message: `A subject holds at most ${MAX_SUBJECT_LENGTH} characters.` }]
+  if (subject.length === 0) return [{ path: `${at}/subject`, ...inWords('Write a subject.', 'Scrivi un oggetto.') }]
+  if (subject.length > MAX_SUBJECT_LENGTH) return [{ path: `${at}/subject`, ...inWords(`A subject holds at most ${MAX_SUBJECT_LENGTH} characters.`, `Un oggetto ha al massimo ${MAX_SUBJECT_LENGTH} caratteri.`) }]
   return []
 }
 
@@ -190,7 +190,7 @@ export function suppressionProblems(recipients: Recipients, suppressed: Readonly
   const problems: Issue[] = []
   for (const field of ['to', 'cc', 'bcc'] as const) {
     recipients[field].forEach((address, index) => {
-      if (suppressed.has(address)) problems.push({ path: `${at}/${field}/${index}`, message: 'This address bounced or complained before; no mail goes to it.' })
+      if (suppressed.has(address)) problems.push({ path: `${at}/${field}/${index}`, ...inWords('This address bounced or complained before; no mail goes to it.', 'Questo indirizzo prima ha rifiutato le nostre e-mail: non gli mandiamo niente.') })
     })
   }
   return problems
@@ -219,7 +219,7 @@ export function attachmentSizeProblems(sizes: readonly number[], at = 'body'): I
   const total = sizes.reduce((sum, size) => sum + size, 0)
   if (total <= MAX_ATTACHMENT_BYTES) return []
   const mib = (bytes: number) => `${Math.ceil((bytes / (1024 * 1024)) * 10) / 10} MB`
-  return [{ path: `${at}/attachments`, message: `The attachments hold ${mib(total)} together; a mail carries at most ${mib(MAX_ATTACHMENT_BYTES)}. Share the larger files by link instead.` }]
+  return [{ path: `${at}/attachments`, ...inWords(`The attachments hold ${mib(total)} together; a mail carries at most ${mib(MAX_ATTACHMENT_BYTES)}. Share the larger files by link instead.`, `Gli allegati insieme sono ${mib(total)}; una e-mail porta al massimo ${mib(MAX_ATTACHMENT_BYTES)}. I file più grandi condividili con un link.`) }]
 }
 
 /** The text of a failure as stored on the mail: one line, no address, at most 500 characters. */

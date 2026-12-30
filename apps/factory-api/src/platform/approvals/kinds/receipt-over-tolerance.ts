@@ -1,3 +1,4 @@
+import { saidAlways, said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import type { ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -27,12 +28,12 @@ export const KIND = 'RECEIPT_OVER_TOLERANCE' as const
 const [, releasedEvent] = followupEvents
 
 export const HOLD_WORDS = Object.freeze({
-  held: (count: number) => `${count === 1 ? 'A line waits' : `${count} lines wait`} for a yes: the receipt is posted once ${count === 1 ? 'it is' : 'they are'} approved, or cancel it and receive within the tolerance.`,
-  notOpen: 'This receipt is not waiting any more: it was posted or cancelled.',
-  notHeld: 'This line is not held for a yes.',
-  noDecider: 'Nobody decides a receipt beyond its tolerance: give an office role the right to make purchase orders and the right to decide approvals, or switch on an approval rule for it.',
-  noBody: 'This receipt was not held for a yes: it is posted as it is recorded.',
-  refused: 'A yes was refused for a line of this receipt: cancel it and receive within the tolerance.',
+  held: (count: number) => said(`${count === 1 ? 'A line waits' : `${count} lines wait`} for a yes: the receipt is posted once ${count === 1 ? 'it is' : 'they are'} approved, or cancel it and receive within the tolerance.`, count === 1 ? 'Una riga aspetta un sì: il ricevimento si registra quando è approvata; oppure annullalo e ricevi entro la tolleranza.' : `${count} righe aspettano un sì: il ricevimento si registra quando sono approvate; oppure annullalo e ricevi entro la tolleranza.`),
+  notOpen: saidAlways('This receipt is not waiting any more: it was posted or cancelled.', 'Questo ricevimento non aspetta più: è stato registrato o annullato.'),
+  notHeld: saidAlways('This line is not held for a yes.', 'Questa riga non aspetta un sì.'),
+  noDecider: saidAlways('Nobody decides a receipt beyond its tolerance: give an office role the right to make purchase orders and the right to decide approvals, or switch on an approval rule for it.', 'Nessuno decide un ricevimento oltre la tolleranza: da’ a un ruolo d’ufficio il permesso di fare ordini d’acquisto e quello di decidere le approvazioni, o accendi una regola di approvazione.'),
+  noBody: saidAlways('This receipt was not held for a yes: it is posted as it is recorded.', 'Questo ricevimento non aspettava un sì: si registra così com’è.'),
+  refused: saidAlways('A yes was refused for a line of this receipt: cancel it and receive within the tolerance.', 'Per una riga di questo ricevimento il sì è stato rifiutato: annullalo e ricevi entro la tolleranza.'),
 })
 
 const LINE_SELECT = {

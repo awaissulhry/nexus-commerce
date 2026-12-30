@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import type { ApprovalField } from '@nexus/factory-domain/approvals/rules'
 import { decimalOf, QUANTITY_SCALE, toBase, type Uom } from '@nexus/factory-domain/product/units/units'
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
@@ -23,8 +24,8 @@ import { withUnit } from '@nexus/factory-domain/product/units/words'
  *              the module took it back itself in the same command (then nothing more)
  */
 
-const HELD_NOT_OPEN = 'This request is not waiting for the buyer: a yes is asked only before the buyer sees it.'
-const WITHDRAWN_WORDS = 'The request for a yes was taken back.'
+const HELD_NOT_OPEN = saidAlways('This request is not waiting for the buyer: a yes is asked only before the buyer sees it.', 'Questa richiesta non aspetta chi compra: il sì si chiede solo prima che la veda.')
+const WITHDRAWN_WORDS = saidAlways('The request for a yes was taken back.', 'La richiesta di un sì è stata ritirata.')
 
 const REQUEST_SELECT = {
   id: true,

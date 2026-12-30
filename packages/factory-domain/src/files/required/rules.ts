@@ -1,5 +1,4 @@
-import { said, saidInOne } from '../../core/errors'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said, saidInOne } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { dayOf, validOn } from '../expiry/rules'
 
@@ -85,13 +84,13 @@ export interface RuleDraft {
 /** What is wrong with a rule, by field; none: it may be kept. */
 export function ruleDraftProblems(draft: RuleDraft): Issue[] {
   const issues: Issue[] = []
-  if (!isRequiredRecordType(draft.recordType)) issues.push({ path: 'body/recordType', message: 'Rules can be set for purchase orders, goods receipts, ship notices, subcontract orders, shipments and parties.' })
+  if (!isRequiredRecordType(draft.recordType)) issues.push({ path: 'body/recordType', ...inWords('Rules can be set for purchase orders, goods receipts, ship notices, subcontract orders, shipments and parties.', 'Le regole valgono per ordini d’acquisto, ricevimenti, avvisi di spedizione, ordini ai terzisti, spedizioni, clienti e fornitori.') })
   else if (!(REQUIRED_RECORD_TYPES[draft.recordType].statuses as readonly string[]).includes(draft.beforeStatus)) {
-    issues.push({ path: 'body/beforeStatus', message: `A ${recordWords(draft.recordType)} rule names one of its statuses: ${REQUIRED_RECORD_TYPES[draft.recordType].statuses.map(statusWords).join(', ')}.` })
+    issues.push({ path: 'body/beforeStatus', ...inWords(`A ${recordWords(draft.recordType)} rule names one of its statuses: ${REQUIRED_RECORD_TYPES[draft.recordType].statuses.map(statusWords).join(', ')}.`, 'Scegli uno degli stati di questo tipo di scheda.') })
   }
-  if (!isRequiredCategory(draft.category)) issues.push({ path: 'body/category', message: 'This kind of file is not a document a rule can ask for.' })
-  if (draft.partyRole !== null && !(PARTY_ROLES as readonly string[]).includes(draft.partyRole)) issues.push({ path: 'body/partyRole', message: 'The party role is not one of customer, brand, supplier, subcontractor, carrier or consultant.' })
-  if (!(REQUIRED_LEVELS as readonly string[]).includes(draft.level)) issues.push({ path: 'body/level', message: 'A rule blocks the move or warns.' })
+  if (!isRequiredCategory(draft.category)) issues.push({ path: 'body/category', ...inWords('This kind of file is not a document a rule can ask for.', 'Una regola non può chiedere questo tipo di file.') })
+  if (draft.partyRole !== null && !(PARTY_ROLES as readonly string[]).includes(draft.partyRole)) issues.push({ path: 'body/partyRole', ...inWords('The party role is not one of customer, brand, supplier, subcontractor, carrier or consultant.', 'Scegli il ruolo: cliente, marchio, fornitore, terzista, corriere o consulente.') })
+  if (!(REQUIRED_LEVELS as readonly string[]).includes(draft.level)) issues.push({ path: 'body/level', ...inWords('A rule blocks the move or warns.', 'Una regola blocca il passo o avvisa.') })
   return issues
 }
 

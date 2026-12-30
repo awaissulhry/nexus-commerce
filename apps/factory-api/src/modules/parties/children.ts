@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { changeAddress, checkAddress, defaultProblems } from '@nexus/factory-domain/parties/addresses'
 import { changeContact, checkContact } from '@nexus/factory-domain/parties/contacts'
@@ -60,8 +60,8 @@ async function lockWritable(tools: CommandTools, partyId: string): Promise<void>
  * archived for good); one that waits for the check stays a delivery address (factory-db's guard; these are its words).
  */
 function checkedAddressProblem(row: { readonly approvalStatus: string | null }, kinds: readonly string[]): void {
-  if (row.approvalStatus === 'REFUSED') throw new InvalidStateError('This address was refused after our check: it never changes again. Add a new one instead.')
-  if (row.approvalStatus === 'WAITING' && !kinds.includes('SHIP_TO')) throw new ValidationError('The address is not valid.', [{ path: 'body/kinds', message: 'This address waits for our check as a delivery address: it keeps SHIP_TO until checked.' }])
+  if (row.approvalStatus === 'REFUSED') throw new InvalidStateError('This address was refused after our check: it never changes again. Add a new one instead.', 'Questo indirizzo è stato rifiutato dopo il nostro controllo: non cambia più. Aggiungine uno nuovo.')
+  if (row.approvalStatus === 'WAITING' && !kinds.includes('SHIP_TO')) throw new ValidationError('The address is not valid.', [{ path: 'body/kinds', ...inWords('This address waits for our check as a delivery address: it keeps SHIP_TO until checked.', 'Questo indirizzo aspetta il nostro controllo come indirizzo di consegna: fino ad allora resta di consegna.') }], 'L’indirizzo non va bene.')
 }
 
 /**
@@ -71,10 +71,10 @@ function checkedAddressProblem(row: { readonly approvalStatus: string | null }, 
 export async function addAddress(caller: CommandCaller, partyId: string, body: AddressBody, idempotencyKey?: string): Promise<PartyView> {
   const party = await writableParty(caller, partyId)
   const outcome = checkAddress(body)
-  if (!outcome.ok) throw new ValidationError('The address is not valid.', prefixed(outcome.issues))
+  if (!outcome.ok) throw new ValidationError('The address is not valid.', prefixed(outcome.issues), 'L’indirizzo non va bene.')
   const asked = { isDefaultBillTo: body.isDefaultBillTo === true, isDefaultShipTo: body.isDefaultShipTo === true }
   const problems = defaultProblems(outcome.address.kinds, asked)
-  if (problems.length > 0) throw new ValidationError('The address is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The address is not valid.', prefixed(problems), 'L’indirizzo non va bene.')
 
   const { result } = await command(caller, { name: 'parties.addAddress', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     const { tx } = tools
@@ -103,7 +103,7 @@ export async function updateAddress(caller: CommandCaller, partyId: string, addr
   if (!seen || seen.partyId !== partyId) throw new NotFoundError('Address not found.')
   const { version, status, ...patch } = body
   const preview = changeAddress(addressFieldsOf(seen), patch)
-  if (!preview.ok) throw new ValidationError('The address is not valid.', prefixed(preview.issues))
+  if (!preview.ok) throw new ValidationError('The address is not valid.', prefixed(preview.issues), 'L’indirizzo non va bene.')
   if (preview.changed.length === 0 && (status === undefined || status === seen.status)) return getParty(caller, partyId)
   checkedAddressProblem(seen, preview.address.kinds)
 
@@ -113,7 +113,7 @@ export async function updateAddress(caller: CommandCaller, partyId: string, addr
     await bumpVersion(tx, 'address', addressId, version)
     const row = await tx.partyAddress.findUniqueOrThrow({ where: { id: addressId }, select: ADDRESS_COLUMNS })
     const change = changeAddress(addressFieldsOf(row), patch)
-    if (!change.ok) throw new ValidationError('The address is not valid.', prefixed(change.issues))
+    if (!change.ok) throw new ValidationError('The address is not valid.', prefixed(change.issues), 'L’indirizzo non va bene.')
     checkedAddressProblem(row, change.address.kinds)
     const next = { ...change.address, status: status ?? row.status }
     const archived = next.status === 'ARCHIVED'
@@ -154,10 +154,10 @@ export async function setDefaultAddresses(caller: CommandCaller, partyId: string
         if (target === undefined) return
         if (target !== null) {
           const address = addresses.find((row) => row.id === target)
-          if (!address || address.status !== 'ACTIVE') return void issues.push({ path, message: 'Expected an active address of this party.' })
-          if (!address.kinds.includes(kind)) return void issues.push({ path, message: `The address is not a ${kind} address.` })
+          if (!address || address.status !== 'ACTIVE') return void issues.push({ path, ...inWords('Expected an active address of this party.', 'Scegli un indirizzo attivo di questa anagrafica.') })
+          if (!address.kinds.includes(kind)) return void issues.push({ path, ...inWords(`The address is not a ${kind} address.`, kind === 'SHIP_TO' ? 'Questo non è un indirizzo di consegna.' : 'Questo non è un indirizzo di fatturazione.') })
           // B-W2b-F13b: an address the customer added waits for our check: never a default until approved.
-          if (address.approvalStatus === 'WAITING') return void issues.push({ path, message: 'The customer added this address in the portal and it waits for our check: approve it first.' })
+          if (address.approvalStatus === 'WAITING') return void issues.push({ path, ...inWords('The customer added this address in the portal and it waits for our check: approve it first.', 'Il cliente ha aggiunto questo indirizzo nel portale e aspetta il nostro controllo: prima approvalo.') })
         }
         for (const id of await clearDefault(tx, partyId, which, target)) changed.add(id)
         if (target !== null && !addresses.find((row) => row.id === target)![which]) {
@@ -167,7 +167,7 @@ export async function setDefaultAddresses(caller: CommandCaller, partyId: string
       }
       await set(body.billToAddressId, 'isDefaultBillTo', 'BILL_TO', 'body/billToAddressId')
       await set(body.shipToAddressId, 'isDefaultShipTo', 'SHIP_TO', 'body/shipToAddressId')
-      if (issues.length > 0) throw new ValidationError('The default addresses are not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The default addresses are not valid.', issues, 'Gli indirizzi predefiniti non vanno bene.')
       const after = {
         billToAddressId: body.billToAddressId === undefined ? before.billToAddressId : body.billToAddressId,
         shipToAddressId: body.shipToAddressId === undefined ? before.shipToAddressId : body.shipToAddressId,
@@ -185,14 +185,14 @@ export async function setDefaultAddresses(caller: CommandCaller, partyId: string
 async function emailTaken(tools: CommandTools, partyId: string, email: string | null, except: string | null): Promise<void> {
   if (email === null) return
   const other = await tools.tx.partyContact.findFirst({ where: { partyId, email, status: 'ACTIVE', ...(except ? { id: { not: except } } : {}) }, select: { id: true } })
-  if (other) throw new ConflictError(`Another contact of this party has ${email}: change that one, or give this one another address.`)
+  if (other) throw new ConflictError(`Another contact of this party has ${email}: change that one, or give this one another address.`, `Un altro contatto di questa anagrafica ha già ${email}: cambia quello, o da’ a questo un’altra e-mail.`)
 }
 
 /** parties.addContact: a person at the party, with what they deal with (SAL-004, SCM-004). */
 export async function addContact(caller: CommandCaller, partyId: string, body: ContactBody, idempotencyKey?: string): Promise<PartyView> {
   const party = await writableParty(caller, partyId)
   const outcome = checkContact(body)
-  if (!outcome.ok) throw new ValidationError('The contact is not valid.', prefixed(outcome.issues))
+  if (!outcome.ok) throw new ValidationError('The contact is not valid.', prefixed(outcome.issues), 'Il contatto non va bene.')
   const { result } = await command(caller, { name: 'parties.addContact', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     await lockWritable(tools, partyId)
     await emailTaken(tools, partyId, outcome.contact.email, null)
@@ -215,7 +215,7 @@ export async function updateContact(caller: CommandCaller, partyId: string, cont
   if (seen.erasedAt !== null) throw erasedRefusal()
   const { version, status, ...patch } = body
   const preview = changeContact(contactFieldsOf(seen), patch)
-  if (!preview.ok) throw new ValidationError('The contact is not valid.', prefixed(preview.issues))
+  if (!preview.ok) throw new ValidationError('The contact is not valid.', prefixed(preview.issues), 'Il contatto non va bene.')
   if (preview.changed.length === 0 && (status === undefined || status === seen.status)) return getParty(caller, partyId)
 
   const { result } = await command(caller, { name: 'parties.updateContact', idempotencyKey, input: { partyId, contactId, ...body } }, async (tools) => {
@@ -225,7 +225,7 @@ export async function updateContact(caller: CommandCaller, partyId: string, cont
     const row = await tx.partyContact.findUniqueOrThrow({ where: { id: contactId }, select: { ...CONTACT_COLUMNS, erasedAt: true } })
     if (row.erasedAt !== null) throw erasedRefusal() // F-CA-S2: erased while this change waited for the lock
     const change = changeContact(contactFieldsOf(row), patch)
-    if (!change.ok) throw new ValidationError('The contact is not valid.', prefixed(change.issues))
+    if (!change.ok) throw new ValidationError('The contact is not valid.', prefixed(change.issues), 'Il contatto non va bene.')
     const nextStatus = status ?? row.status
     if (nextStatus === 'ACTIVE') await emailTaken(tools, partyId, change.contact.email, contactId)
     const before = { ...contactFieldsOf(row), status: row.status }

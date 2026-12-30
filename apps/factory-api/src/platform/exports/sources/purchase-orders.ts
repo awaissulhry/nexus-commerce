@@ -1,6 +1,6 @@
 import { PURCHASING_VIEW } from '@nexus/factory-domain/purchasing/permissions'
 import { listOrders, type ListOrdersQuery } from '../../../modules/purchasing/orders'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PURCHASE_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/purchasing'
 import { barTerm, defineExportSource } from '../source'
 
@@ -44,7 +44,7 @@ export const purchaseOrders = defineExportSource<Omit<ListOrdersQuery, 'cursor' 
     const q = address.get('q')?.trim().slice(0, 60) || undefined
     const f = barTerm(address, PURCHASE_ORDER_FILTERS)
     const view = address.get('view') ?? ''
-    if (view === 'confirmedLate') throw new ValidationError('"Confirmed later than needed" shows lines, not orders: pick its rows on the page and export them there.', [{ path: 'query/view', message: 'This view has no file of its own.' }])
+    if (view === 'confirmedLate') throw new ValidationError('"Confirmed later than needed" shows lines, not orders: pick its rows on the page and export them there.', [{ path: 'query/view', ...inWords('This view has no file of its own.', 'Questa vista non ha un file suo.') }], '«Confermato più tardi del necessario» mostra righe, non ordini: scegli le righe nella pagina ed esportale da lì.')
     if (Object.hasOwn(BESIDE, view)) return { ...BESIDE[view as keyof typeof BESIDE], q, f }
     if (Object.hasOwn(VIEW_STATUS, view)) return { status: VIEW_STATUS[view], q, f }
     if (view !== '') return { q, f }

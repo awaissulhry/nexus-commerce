@@ -302,7 +302,7 @@ export async function floorStart(request: FastifyRequest) {
 /** GET /safety/floor/incidents/:id: "Seen by safety at …" for a report this tablet sent in the last days (or one without a name, by its id). */
 export async function floorIncident(request: FastifyRequest, incidentId: string) {
   const context = floorOf(request)
-  if (!isUuid(incidentId)) throw new NotFoundError('Report not found.')
+  if (!isUuid(incidentId)) throw new NotFoundError('Accident report not found.')
   const since = new Date(Date.now() - INCIDENT_LIMITS.floorReadDays * 86_400_000)
   const row = await asTenantSystem(request).withClient((db) =>
     db.incident.findFirst({
@@ -310,6 +310,6 @@ export async function floorIncident(request: FastifyRequest, incidentId: string)
       select: { id: true, number: true, kind: true, seenAt: true, status: true },
     }),
   )
-  if (!row) throw new NotFoundError('Report not found.')
+  if (!row) throw new NotFoundError('Accident report not found.')
   return { incident: { id: row.id, number: row.number, kind: row.kind as IncidentKind, seenAt: isoOrNull(row.seenAt), closed: row.status === 'CLOSED' } }
 }

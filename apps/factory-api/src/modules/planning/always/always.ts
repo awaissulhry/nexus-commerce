@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
 import { alwaysOf, alwaysPatch, alwaysProblem } from '@nexus/factory-domain/planning/settings/always'
@@ -42,8 +42,8 @@ export async function setAlways(caller: CommandCaller, body: { readonly siteId: 
   const site = await siteFor(caller, body.siteId, PLANNING_ITEMS_MANAGE)
   const next = body.always === null ? null : { always: body.always, upTo: body.upTo ?? null }
   const problem = next ? alwaysProblem(next) : null
-  if (problem === 'NUMBER') throw new ValidationError('Give a number above 0.', [{ path: 'body/always', message: 'Above 0.' }])
-  if (problem === 'UP_TO') throw new ValidationError('"Up to" is more than the number you want always.', [{ path: 'body/upTo', message: 'More than the number you want always.' }])
+  if (problem === 'NUMBER') throw new ValidationError('Give a number above 0.', [{ path: 'body/always', ...inWords('Above 0.', 'Sopra 0.') }], 'Scrivi un numero sopra 0.')
+  if (problem === 'UP_TO') throw new ValidationError('"Up to" is more than the number you want always.', [{ path: 'body/upTo', ...inWords('More than the number you want always.', 'Più del numero che vuoi avere sempre.') }], '«Fino a» è più del numero che vuoi avere sempre.')
   const { rows } = await rowsOf(caller, site, body.itemId)
   const row = rows.find((entry) => (entry.itemColour?.id ?? null) === body.itemColourId)
   const patch = alwaysPatch(row ? itemPlanningValuesOf(row) : null, next)

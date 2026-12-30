@@ -79,7 +79,7 @@ export async function startStepUp(app: FastifyInstance, request: FastifyRequest,
 
 class DeadCode extends Error {
   constructor(readonly state: PortalCodeState) {
-    super(`The code is ${state}.`)
+    super(said(`The code is ${state}.`, 'Il codice non va bene: è scaduto o già usato.'))
   }
 }
 

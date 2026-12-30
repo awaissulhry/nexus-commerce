@@ -43,7 +43,7 @@ async function customRoleOf(tx: CommandTx, roleId: string) {
   return role
 }
 
-const stale = () => new ConflictError('The role changed meanwhile. Reload it, then try again.')
+const stale = () => new ConflictError('The role changed meanwhile. Reload it, then try again.', 'Il ruolo è cambiato nel frattempo. Ricarica la pagina, poi riprova.')
 
 export async function archiveRole(auth: OfficeAuth, request: FastifyRequest, roleId: string, body: ArchiveRoleBody) {
   const context = officeContextOf(request)

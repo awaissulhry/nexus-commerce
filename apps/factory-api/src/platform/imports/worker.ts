@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
-import { DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { OVERRIDE_REASON, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { events as fileEvents } from '@nexus/factory-domain/files/events'
@@ -204,14 +204,14 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
   const causationId = work.causationId
   const fail = (failure: { error: string; issues?: readonly Issue[] }) => failJob(caller, jobId, failure, causationId)
   const adapter = processImporters().get(job.importerKey)
-  if (!adapter) return fail({ error: `The importer ${job.importerKey} is not available in this version of the factory.` })
+  if (!adapter) return fail({ error: said(`The importer ${job.importerKey} is not available in this version of the factory.`, 'In questa versione dell’app questa importazione non c’è.') })
   const importer = adapter.importer
   const scope: ImportScope = { companyId: job.companyId }
 
   try {
     const files = work.files ?? processFiles()
     const bytes = await files.storage.read(caller, job.file.storeAccountId, job.file.storageKey, IMPORT_LIMITS.maxBytes)
-    if (!bytes) return await fail({ error: 'The sheet is not in the file store: upload it again in a new import.' })
+    if (!bytes) return await fail({ error: said('The sheet is not in the file store: upload it again in a new import.', 'Il foglio non è più nell’archivio: caricalo di nuovo in una nuova importazione.') })
     const read = await readSheet(bytes, {
       contentType: job.file.contentType,
       sheetName: job.sheetName,
@@ -221,7 +221,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     })
     // Another program's file becomes our sheet first, unless the person said which header is which.
     const shaped = importer.file && Object.keys(job.mapping ?? {}).length === 0 ? importer.file.shape(read) : read
-    if ('issues' in shaped && shaped.issues && shaped.issues.length > 0) return await fail({ error: 'The sheet cannot be imported as it is: see the issues.', issues: shaped.issues })
+    if ('issues' in shaped && shaped.issues && shaped.issues.length > 0) return await fail({ error: said('The sheet cannot be imported as it is: see the issues.', 'Il foglio così non si può importare: guarda i punti segnati.'), issues: shaped.issues })
     const sheet = { ...read, headers: shaped.headers, rows: shaped.rows }
     const mapping = mapHeaders(importer.columns, sheet.headers, (job.mapping ?? {}) as Record<string, string | null>)
     const layout: Layout = {
@@ -240,7 +240,7 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     if (adapter.authorize) issues.push(...adapterRefusals(adapter, starter!, job.companyId, mappedColumns(layout)))
     if (issues.length > 0) {
       await saveLayout(caller, jobId, layout, causationId)
-      return await fail({ error: 'The sheet cannot be imported as it is: see the issues.', issues })
+      return await fail({ error: said('The sheet cannot be imported as it is: see the issues.', 'Il foglio così non si può importare: guarda i punti segnati.'), issues })
     }
 
     const run = planner(importer)
@@ -334,8 +334,8 @@ export async function planImport(caller: CommandCaller, jobId: string, work: Imp
     return 'planned'
   } catch (error) {
     if (error instanceof Settled || error instanceof InvalidStateError) return 'settled'
-    if (error instanceof SheetError) return fail({ error: 'The sheet could not be read: see the issues.', issues: error.issues })
-    if (error instanceof TooLargeObjectError) return fail({ error: `The sheet is larger than ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB.` })
+    if (error instanceof SheetError) return fail({ error: said('The sheet could not be read: see the issues.', 'Il foglio non si è potuto leggere: guarda i punti segnati.'), issues: error.issues })
+    if (error instanceof TooLargeObjectError) return fail({ error: said(`The sheet is larger than ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB.`, `Il foglio è più grande di ${IMPORT_LIMITS.maxBytes / 1_048_576} MiB.`) })
     if (error instanceof DryRunWriteError) {
       await fail({ error: `The dry run failed: ${error.message}` })
       throw error
@@ -362,7 +362,7 @@ export async function applyPlan(caller: CommandCaller, jobId: string, work: Impo
   if (!job || job.status !== 'APPLYING') return 'settled'
   const causationId = work.causationId
   const adapter = processImporters().get(job.importerKey)
-  if (!adapter) return failJob(caller, jobId, { error: `The importer ${job.importerKey} is not available in this version of the factory.` }, causationId)
+  if (!adapter) return failJob(caller, jobId, { error: said(`The importer ${job.importerKey} is not available in this version of the factory.`, 'In questa versione dell’app questa importazione non c’è.') }, causationId)
   const importer = adapter.importer
   const scope: ImportScope = { companyId: job.companyId, applying: true }
   // The person who applies (the starter, for a job started in mode APPLY): the adapter's row check judges for them.

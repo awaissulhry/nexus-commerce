@@ -1,7 +1,7 @@
 import type { PassRow } from '@nexus/factory-domain/production/baskets/pass'
 import { firstPieceHold, firstPieceRefusal, heldOperations, OUTCOME_WORDS, type FirstPieceRefusal, type InProcessStatus } from '@nexus/factory-domain/quality/inprocess/rules'
 import type { CommandTx } from '../../../core/command'
-import { firstPieceRows } from '../../quality/inprocess/store'
+import { begunOperations, firstPieceRows } from '../../quality/inprocess/store'
 
 /**
  * The first-piece hold on the operation screen (B-W2b-99; QHS-039; design floor.operation "Waiting first-piece approval
@@ -18,7 +18,7 @@ import { firstPieceRows } from '../../quality/inprocess/store'
  * Read in the caller's scope (a floor device at its own site, the office): the work order's in-process checks.
  */
 
-type Reader = Pick<CommandTx, 'inProcessCheck' | 'workOrder' | 'bundle' | 'holdPass'>
+type Reader = Pick<CommandTx, 'inProcessCheck' | 'workOrder' | 'bundle' | 'holdPass' | 'operationScan'>
 
 /**
  * owr-s5-c15-fold (BLOCKS.md C19): the FIRST_PIECE passes of a work order ("Run on, first piece pending", factory-db HoldPass with no
@@ -51,7 +51,8 @@ export async function firstPieceAt(db: Reader, scan: HeldScan, options: { readon
   if (rows.length === 0) return { refusal: null, covering: [] }
   // `passes: false` (an act no pass is for: the office's outside report): the run waits, as before the passes.
   const passes = options.passes === false ? [] : await firstPiecePassesOf(db, scan.workOrderId)
-  const hold = firstPieceHold(rows, scan, new Set(passes.map((pass) => pass.recordId)))
+  const begun = (await begunOperations(db, scan.bundleId)).has(scan.workOrderOperationId)
+  const hold = firstPieceHold(rows, { ...scan, begun }, new Set(passes.map((pass) => pass.recordId)))
   if (hold.passed) return { refusal: null, covering: passes.filter((pass) => hold.holdingIds.includes(pass.recordId)) }
   if (!hold.held) return { refusal: null, covering: [] }
   const workOrder = await db.workOrder.findUnique({ where: { id: scan.workOrderId }, select: { number: true } })
@@ -60,7 +61,7 @@ export async function firstPieceAt(db: Reader, scan: HeldScan, options: { readon
 }
 
 export interface FirstPieceCard {
-  /** Operations of the work order waiting for a first piece (for any bundle but a first piece's own). */
+  /** Operations of the work order where this bundle waits for a first piece (its own, and one begun there before, do not). */
   readonly heldOperationIds: string[]
   /** This bundle is a first piece's own: it is worked to be checked. */
   readonly firstBundle: boolean
@@ -79,7 +80,7 @@ export async function firstPieceCardOf(db: Reader, bundle: { readonly id: string
   const firstBundle = standing.some((row) => row.bundleId === bundle.id)
   // owr-s5-c15-fold (C19): a run passed ("Run on, first piece pending") does not wait.
   const passedIds = new Set((await firstPiecePassesOf(db, bundle.workOrderId)).map((pass) => pass.recordId))
-  const held = firstBundle ? [] : heldOperations(rows, operationIds, passedIds)
+  const held = firstBundle ? [] : heldOperations(rows, operationIds, passedIds, await begunOperations(db, bundle.id))
   // The first piece the screen shows: the newest that holds one of this bundle's operations, else the newest of all.
   const holding = standing.filter((row) => row.outcome !== 'APPROVED' && (row.workOrderOperationId === null ? held.length > 0 : held.includes(row.workOrderOperationId)))
   const newest = [...(holding.length > 0 ? holding : standing)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0]!

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -244,17 +244,17 @@ export const audited = (row: { listKey: string; name: string; audience: string; 
   query: stateOf(row.state).query,
 })
 
-function refuse(message: string, problems: readonly Issue[]): never {
-  throw new ValidationError(message, [...problems])
+function refuse(message: string, it: string | undefined, problems: readonly Issue[]): never {
+  throw new ValidationError(message, [...problems], it)
 }
 
 /** The sharing asked: checked against the reader's rights, the role an office role of the tenant. */
 async function checkSharing(client: Client, sharing: ViewSharing, reader: ViewReader): Promise<void> {
   const problems = sharingProblems(sharing, reader)
-  if (problems.length > 0) refuse(problems[0]!.message, problems)
+  if (problems.length > 0) refuse(problems[0]!.message, undefined, problems)
   if (sharing.roleId) {
     const role = await client.role.findUnique({ where: { id: sharing.roleId }, select: { audience: true } })
-    if (!role || role.audience !== 'OFFICE') refuse('The role was not found.', [{ path: 'body/roleId', message: 'Not an office role of this tenant.' }])
+    if (!role || role.audience !== 'OFFICE') refuse('The role was not found.', 'Il ruolo non si trova.', [{ path: 'body/roleId', ...inWords('Not an office role of this tenant.', 'Scegli un ruolo d’ufficio.') }])
   }
 }
 
@@ -282,8 +282,8 @@ export async function createView(caller: CommandCaller, body: CreateViewBody, id
       const { tx, now } = tools
       // Inside the work: a repeated Idempotency-Key gets its stored answer before these checks.
       const count = await tx.savedView.count({ where: { ownerId: reader.userId, listKey: body.listKey } })
-      if (count >= VIEW_LIMITS.perList) throw new ConflictError(`You keep ${VIEW_LIMITS.perList} views of this list already: remove one first.`)
-      if (await nameTaken(tx, reader.userId, body.listKey, body.name)) throw new ConflictError(`You already have a view named “${body.name}” on this list.`)
+      if (count >= VIEW_LIMITS.perList) throw new ConflictError(`You keep ${VIEW_LIMITS.perList} views of this list already: remove one first.`, `Hai già ${VIEW_LIMITS.perList} viste di questo elenco: prima togline una.`)
+      if (await nameTaken(tx, reader.userId, body.listKey, body.name)) throw new ConflictError(`You already have a view named “${body.name}” on this list.`, `Hai già una vista «${body.name}» in questo elenco.`)
       const id = newId()
       if (sharing.roleDefault && sharing.roleId) await takeDefault(tools, body.listKey, sharing.roleId, id)
       const row = await tx.savedView.create({
@@ -295,7 +295,7 @@ export async function createView(caller: CommandCaller, body: CreateViewBody, id
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`You already have a view named “${body.name}” on this list.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`You already have a view named “${body.name}” on this list.`, `Hai già una vista «${body.name}» in questo elenco.`)
     throw error
   }
 }
@@ -325,7 +325,7 @@ export async function updateView(caller: CommandCaller, viewId: string, body: Up
       { name: 'views.update', idempotencyKey, input: { viewId, ...body }, record: { type: 'SavedView', id: viewId, expectedVersion: body.version } },
       async (tools) => {
         const { tx, now } = tools
-        if (body.name && (await nameTaken(tx, before.ownerId, before.listKey, body.name, viewId))) throw new ConflictError(`There is already a view named “${body.name}” on this list.`)
+        if (body.name && (await nameTaken(tx, before.ownerId, before.listKey, body.name, viewId))) throw new ConflictError(`There is already a view named “${body.name}” on this list.`, `C’è già una vista «${body.name}» in questo elenco.`)
         if (sharing.roleDefault && sharing.roleId && !(facts.roleDefault && facts.roleId === sharing.roleId)) await takeDefault(tools, before.listKey, sharing.roleId, viewId)
         const row = await tx.savedView.update({
           where: { id: viewId },
@@ -343,7 +343,7 @@ export async function updateView(caller: CommandCaller, viewId: string, body: Up
     )
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`There is already a view named “${body.name ?? before.name}” on this list.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`There is already a view named “${body.name ?? before.name}” on this list.`, `C’è già una vista «${body.name ?? before.name}» in questo elenco.`)
     throw error
   }
 }

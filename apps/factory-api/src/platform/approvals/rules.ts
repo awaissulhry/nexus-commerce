@@ -20,7 +20,7 @@ import {
   type RuleCondition,
   type Words,
 } from '@nexus/factory-domain/approvals/rules'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -142,7 +142,7 @@ async function ruleViews(db: Reader, actor: Actor, me: string, rules: readonly R
       changedBy: rule.updatedById ? { id: rule.updatedById, name: people.get(rule.updatedById) ?? '', me: rule.updatedById === me } : null,
       updatedAt: toUtcIso(rule.updatedAt),
       canChange,
-      heldReason: !canChange ? 'Your roles do not keep the approval rules of this company.' : held ? APPROVAL_REFUSALS.CHANGE_GRAIN : null,
+      heldReason: !canChange ? said('Your roles do not keep the approval rules of this company.', 'I tuoi ruoli non gestiscono le regole di approvazione di questa società.') : held ? APPROVAL_REFUSALS.CHANGE_GRAIN : null,
       version: rule.version,
     }
   })
@@ -171,7 +171,7 @@ export function listKinds(caller: CommandCaller) {
       options: [...(field.options ?? [])],
       min: field.min ?? null,
       max: field.max ?? null,
-      heldReason: heldGrain(field.grain, grains) ? 'A money figure your roles do not show.' : null,
+      heldReason: heldGrain(field.grain, grains) ? said('A money figure your roles do not show.', 'Un importo che i tuoi ruoli non mostrano.') : null,
     })),
   }))
   const registered = new Set(kinds.map((kind) => kind.kind))
@@ -267,7 +267,7 @@ export async function createRule(caller: CommandCaller, body: RuleBody & { kind:
   if (retiredRuleWords(body.kind)) throw refused('RULE_RETIRED', 'refusal/RULE_RETIRED')
   const id = newId()
   await caller.withClient(async (db) => {
-    if (body.companyId && !(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'No such company.' }])
+    if (body.companyId && !(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', ...inWords('No such company.', 'Questa azienda non c’è.') }])
     const issues = await contentProblems(db, context, body, serverClock.now())
     if (issues.length) throw new ValidationError(issues[0]!.message, issues)
   })

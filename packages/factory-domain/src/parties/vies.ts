@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { isEuMemberState } from '../tax/eu'
 import { viesErrorMeaning } from '../ports/vies'
 import { countryOfVatPrefix, splitEuVatNumber, type TaxIdentityFields } from './tax'
@@ -57,10 +58,10 @@ export function viesTargetOf(identity: Pick<TaxIdentityFields, 'country' | 'vatN
 
 /** Why an identity is not checked with VIES, in words for the person; null when it is. */
 export function viesNotApplicableReason(identity: Pick<TaxIdentityFields, 'country' | 'vatNumber'> | null): string | null {
-  if (identity === null) return 'The party has no tax identity in force.'
-  if (identity.vatNumber === null) return 'The tax identity has no VAT number.'
-  if (identity.country === 'IT') return 'VIES checks EU VAT numbers outside Italy; an Italian Partita IVA is checked by SDI and the tax register.'
-  if (viesTargetOf(identity) === null) return 'VIES checks VAT numbers of EU member states only.'
+  if (identity === null) return said('The party has no tax identity in force.', 'Non c’è un’identità fiscale in vigore.')
+  if (identity.vatNumber === null) return said('The tax identity has no VAT number.', 'L’identità fiscale non ha un numero IVA.')
+  if (identity.country === 'IT') return said('VIES checks EU VAT numbers outside Italy; an Italian Partita IVA is checked by SDI and the tax register.', 'Il VIES controlla i numeri IVA dell’UE fuori dall’Italia; una partita IVA italiana la controllano lo SDI e l’anagrafe tributaria.')
+  if (viesTargetOf(identity) === null) return said('VIES checks VAT numbers of EU member states only.', 'Il VIES controlla solo i numeri IVA dei paesi UE.')
   return null
 }
 
@@ -99,25 +100,25 @@ export function viesStanding(
 ): ViesStanding {
   const base = { maxAgeDays }
   const target = viesTargetOf(identity)
-  if (target === null) return { ...base, state: 'NOT_APPLICABLE', proof: null, latest: null, validUntil: null, message: viesNotApplicableReason(identity) ?? 'VIES does not apply.' }
+  if (target === null) return { ...base, state: 'NOT_APPLICABLE', proof: null, latest: null, validUntil: null, message: viesNotApplicableReason(identity) ?? said('VIES does not apply.', 'Il VIES qui non serve.') }
   const relevant = checks
     .filter((check) => check.countryCode === target.countryCode && check.vatNumber === target.vatNumber && check.requestedAt.getTime() <= at.getTime())
     .sort((a, b) => b.requestedAt.getTime() - a.requestedAt.getTime() || (a.id < b.id ? 1 : -1))
   const latest = relevant[0] ?? null
-  if (latest === null) return { ...base, state: 'UNCHECKED', proof: null, latest, validUntil: null, message: 'Not checked with VIES yet: a sale is not zero-rated until a check answers valid.' }
+  if (latest === null) return { ...base, state: 'UNCHECKED', proof: null, latest, validUntil: null, message: said('Not checked with VIES yet: a sale is not zero-rated until a check answers valid.', 'Non ancora controllato con il VIES: una vendita non è senza IVA finché un controllo non dice che è valido.') }
   const decisive = relevant.find(decides) ?? null
   if (decisive?.result === 'INVALID') {
-    return { ...base, state: 'INVALID', proof: null, latest, validUntil: null, message: 'VIES answered that this VAT number is not valid: no zero-rated sale; Italian VAT applies until a new check answers valid.' }
+    return { ...base, state: 'INVALID', proof: null, latest, validUntil: null, message: said('VIES answered that this VAT number is not valid: no zero-rated sale; Italian VAT applies until a new check answers valid.', 'Il VIES ha risposto che questo numero IVA non è valido: niente vendita senza IVA; vale l’IVA italiana finché un nuovo controllo non dice che è valido.') }
   }
   if (decisive !== null) {
     const validUntil = new Date(decisive.requestedAt.getTime() + maxAgeDays * DAY_MS)
     if (at.getTime() <= validUntil.getTime()) {
-      return { ...base, state: 'VALID', proof: decisive, latest, validUntil, message: `Valid in VIES (consultation ${decisive.consultationNumber}); the proof counts for ${maxAgeDays} days after the check.` }
+      return { ...base, state: 'VALID', proof: decisive, latest, validUntil, message: said(`Valid in VIES (consultation ${decisive.consultationNumber}); the proof counts for ${maxAgeDays} days after the check.`, `Valido per il VIES (consultazione ${decisive.consultationNumber}); la prova vale ${maxAgeDays} giorni dopo il controllo.`) }
     }
     if (latest.result === 'ERROR') {
       return { ...base, state: 'HELD', proof: decisive, latest, validUntil: null, message: `The last valid check is older than ${maxAgeDays} days and the newest one gave no answer (${viesErrorMeaning(latest.errorCode ?? '')}): held, check again.` }
     }
-    return { ...base, state: 'EXPIRED', proof: decisive, latest, validUntil: null, message: `The last valid check is older than ${maxAgeDays} days: check again before a zero-rated sale.` }
+    return { ...base, state: 'EXPIRED', proof: decisive, latest, validUntil: null, message: said(`The last valid check is older than ${maxAgeDays} days: check again before a zero-rated sale.`, `L’ultimo controllo valido ha più di ${maxAgeDays} giorni: controlla di nuovo prima di una vendita senza IVA.`) }
   }
   const why = latest.result === 'VALID' ? 'VIES answered valid without a consultation number (an anonymous check), which is no proof' : viesErrorMeaning(latest.errorCode ?? '')
   return { ...base, state: 'HELD', proof: null, latest, validUntil: null, message: `No proof yet: ${why}. Held: a sale is not zero-rated until a check answers valid.` }

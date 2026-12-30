@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../core/errors'
 import type { BusinessDate } from '../core/time'
 import { oneDay } from './one-day'
 import { ALERT_CHANNELS, KINDS, thresholdOf, type AlertChannel, type AlertSeverity, type RuleKind, type Words } from './kinds'
@@ -43,17 +44,17 @@ export const NOTE_MAX = 1000
 export const BULK_MAX = 200
 
 export const ALERT_REFUSALS = {
-  RESOLVED: 'This alert is resolved: it changes no more.',
-  ALREADY_ACKNOWLEDGED: 'This alert is acknowledged already.',
-  ALREADY_ASSIGNED: 'This alert is assigned to this person already.',
-  NOT_ASSIGNED: 'This alert is not assigned to anyone.',
+  RESOLVED: saidAlways('This alert is resolved: it changes no more.', 'Questo avviso è risolto: non cambia più.'),
+  ALREADY_ACKNOWLEDGED: saidAlways('This alert is acknowledged already.', 'Questo avviso è già preso in carico.'),
+  ALREADY_ASSIGNED: saidAlways('This alert is assigned to this person already.', 'Questo avviso è già di questa persona.'),
+  NOT_ASSIGNED: saidAlways('This alert is not assigned to anyone.', 'Questo avviso non è di nessuno.'),
 } as const
 export type AlertRefusal = keyof typeof ALERT_REFUSALS
 
 export const RULE_REFUSALS = {
-  BUILT_IN_KIND: 'A built-in rule keeps its kind; add a rule to watch something else.',
-  NO_BELL: 'An alert rule tells through the bell (IN_APP): e-mail alone is not sent before the notification preferences (W2b); people get alerts by e-mail only in the daily digest they turn on.',
-  SITE_NEEDS_COMPANY: 'A site is named only with its company.',
+  BUILT_IN_KIND: saidAlways('A built-in rule keeps its kind; add a rule to watch something else.', 'Una regola già pronta tiene il suo tipo: per controllare altro aggiungi una regola.'),
+  NO_BELL: saidAlways('An alert rule tells through the bell (IN_APP): e-mail alone is not sent before the notification preferences (W2b); people get alerts by e-mail only in the daily digest they turn on.', 'Una regola avvisa nell’app: la sola e-mail non basta. Per e-mail gli avvisi arrivano solo nel riepilogo giornaliero, per chi lo accende.'),
+  SITE_NEEDS_COMPANY: saidAlways('A site is named only with its company.', 'Uno stabilimento si sceglie solo con la sua società.'),
 } as const
 export type RuleRefusal = keyof typeof RULE_REFUSALS
 
@@ -62,16 +63,16 @@ export const isSnoozedNow = (alert: { readonly snoozedUntil: Date | null }, now:
 
 /** Why a snooze time is refused, or null: it must be later than now and at most 30 days ahead. */
 export function snoozeProblem(until: Date, now: Date): string | null {
-  if (Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) return 'Snooze until a time later than now.'
-  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * 86_400_000) return `Snooze for at most ${SNOOZE_MAX_DAYS} days.`
+  if (Number.isNaN(until.getTime()) || until.getTime() <= now.getTime()) return said('Snooze until a time later than now.', 'Rimanda a un’ora più tardi di adesso.')
+  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * 86_400_000) return said(`Snooze for at most ${SNOOZE_MAX_DAYS} days.`, `Rimanda al massimo di ${SNOOZE_MAX_DAYS} giorni.`)
   return null
 }
 
 /** A resolution's note, trimmed, or the problem: it says what was done. */
 export function resolveNote(note: string): { readonly note: string } | { readonly problem: string } {
   const text = note.trim()
-  if (text === '') return { problem: 'Say what was done: a resolution needs a note.' }
-  if (text.length > NOTE_MAX) return { problem: `A note has at most ${NOTE_MAX} characters.` }
+  if (text === '') return { problem: said('Say what was done: a resolution needs a note.', 'Scrivi che cosa è stato fatto: per risolvere serve una nota.') }
+  if (text.length > NOTE_MAX) return { problem: said(`A note has at most ${NOTE_MAX} characters.`, `Una nota ha al massimo ${NOTE_MAX} caratteri.`) }
   return { note: text }
 }
 

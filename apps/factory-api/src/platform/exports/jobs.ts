@@ -156,9 +156,9 @@ export async function requestExport(caller: CommandCaller, body: RequestExportBo
   const actor = actorOf(context)
   const companyId = context.companyId ?? null
   const source = sourceOf(body.listKey)
-  if (!exportFormatsFor(body.listKey).includes(body.format)) throw new ValidationError('This list does not export to that format.', [{ path: 'body/format', message: body.format }])
-  if (!can(actor, VIEWS_EXPORT, companyId ? { companyId } : {})) throw new ForbiddenError('Exporting a list needs the right to export lists.')
-  if (!can(actor, source.permission, companyId ? { companyId } : {})) throw new ForbiddenError('You may not see this list.')
+  if (!exportFormatsFor(body.listKey).includes(body.format)) throw new ValidationError('This list does not export to that format.', [{ path: 'body/format', message: body.format }], 'Questo elenco non si esporta in quel formato.')
+  if (!can(actor, VIEWS_EXPORT, companyId ? { companyId } : {})) throw new ForbiddenError('Exporting a list needs the right to export lists.', 'Per esportare un elenco ti serve il permesso di esportare elenchi.')
+  if (!can(actor, source.permission, companyId ? { companyId } : {})) throw new ForbiddenError('You may not see this list.', 'Non puoi vedere questo elenco.')
   // B-SA-021: the refusal reads the view's query too (a term only some may use), so the terms are read first.
   const address = viewQuery(body.query)
   const params = paramsOf(source, address)
@@ -179,14 +179,14 @@ export async function requestExport(caller: CommandCaller, body: RequestExportBo
     asked.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
   }
   if (picked.columns.length === 0) {
-    throw new ValidationError(picked.omitted.length > 0 ? 'Every column of this view needs a right you do not hold: nothing to write.' : 'No column of this view can be written to a file.', [{ path: 'body/columns', message: 'no column' }])
+    throw new ValidationError(picked.omitted.length > 0 ? 'Every column of this view needs a right you do not hold: nothing to write.' : 'No column of this view can be written to a file.', [{ path: 'body/columns', message: 'no column' }], picked.omitted.length > 0 ? 'Ogni colonna di questa vista chiede un permesso che non hai: non c’è niente da scrivere.' : 'Nessuna colonna di questa vista si può scrivere in un file.')
   }
   const query: ExportQuery = { address, params, columns: asked, title: body.title, locale: body.locale, viewName: body.viewName ?? null, ids: body.ids ?? null }
   const { result } = await command(caller, { name: 'exports.request', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     // Inside the work: a repeated Idempotency-Key answers before this check.
     const active = await tx.exportJob.count({ where: { requestedById: context.actorId, status: { in: ['QUEUED', 'RUNNING'] } } })
-    if (active >= ACTIVE_EXPORTS) throw new ConflictError(`You have ${active} exports running: wait for one to finish.`)
+    if (active >= ACTIVE_EXPORTS) throw new ConflictError(`You have ${active} exports running: wait for one to finish.`, `Hai già ${active} esportazioni in corso: aspetta che una finisca.`)
     const id = newId()
     const row = await tx.exportJob.create({
       data: {
@@ -240,7 +240,7 @@ export async function listExports(caller: CommandCaller, listKey?: string): Prom
 /** The file of a finished job: a presigned GET (60 s, an attachment), for its owner only. */
 export async function downloadExport(request: FastifyRequest, exportId: string) {
   const row = await ownJob(request, exportId)
-  if (row.status === 'EXPIRED') throw new InvalidStateError(`This export's file was deleted after ${EXPORT_LIMITS.keepDays} days: export the list again.`)
-  if (row.status !== 'DONE' || !row.fileId) throw new InvalidStateError('This export has no file yet.')
+  if (row.status === 'EXPIRED') throw new InvalidStateError(`This export's file was deleted after ${EXPORT_LIMITS.keepDays} days: export the list again.`, `Il file di questa esportazione è stato eliminato dopo ${EXPORT_LIMITS.keepDays} giorni: esporta di nuovo l’elenco.`)
+  if (row.status !== 'DONE' || !row.fileId) throw new InvalidStateError('This export has no file yet.', 'Questa esportazione non ha ancora un file.')
   return downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, row.fileId)
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { defaultLabel, isLocale, labelProblems, nextVersionNo, normaliseNoticeBody, publishProblems, textProblems, NOTICE_KIND_WORDS, type NoticeKind } from '@nexus/factory-domain/privacy/notices'
@@ -98,7 +98,7 @@ export async function readNotice(caller: CommandCaller, noticeId: string, permis
 }
 
 const assertDraft = (row: Pick<NoticeRow, 'status' | 'label'>): void => {
-  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: its texts never change. Make a new version.`)
+  if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.label} is ${row.status.toLowerCase()}: its texts never change. Make a new version.`, `La versione ${row.label} non è più una bozza: i suoi testi non cambiano. Fai una versione nuova.`)
 }
 
 const answer = async (tx: CommandTx, noticeId: string) => ({ notice: await noticeViewOf(tx, (await readRow(tx, noticeId))!, true) })
@@ -123,15 +123,15 @@ export async function getNotice(caller: CommandCaller, noticeId: string) {
 /** privacy.manage: a new DRAFT version, numbered next, from the texts of the version in force unless told otherwise. */
 export async function createNotice(caller: CommandCaller, body: { companyId: string; kind: NoticeKind; label?: string | undefined; copyTexts?: boolean | undefined; sample?: boolean | undefined }, idempotencyKey?: string) {
   const { context, company } = await companyFor(caller, body.companyId, PRIVACY_MANAGE)
-  if (body.label !== undefined) refuse(labelProblems(body.label), 'The label is not valid.')
+  if (body.label !== undefined) refuse(labelProblems(body.label), 'The label is not valid.', 'Il nome della versione non va bene.')
   const { result } = await command(caller, { name: 'privacy.createNotice', idempotencyKey, input: body }, async (tools) => {
     await lockPrivacy(tools, `notice:${body.kind}`, company.id)
     const existing = await tools.tx.privacyNotice.findMany({ where: { companyId: company.id, kind: body.kind }, select: { id: true, versionNo: true, label: true, status: true } })
     const draft = existing.find((row) => row.status === 'DRAFT')
-    if (draft) throw new ConflictError(`Version ${draft.label} of ${NOTICE_KIND_WORDS[body.kind]} is still a draft: edit it, publish it or delete it first.`)
+    if (draft) throw new ConflictError(`Version ${draft.label} of ${NOTICE_KIND_WORDS[body.kind]} is still a draft: edit it, publish it or delete it first.`, `La versione ${draft.label} è ancora una bozza: prima cambiala, pubblicala o eliminala.`)
     const versionNo = nextVersionNo(existing.map((row) => row.versionNo))
     const label = body.label?.trim() || defaultLabel(versionNo)
-    if (existing.some((row) => row.label === label)) throw new ConflictError(`${NOTICE_KIND_WORDS[body.kind]} already has a version ${label}; choose another label.`)
+    if (existing.some((row) => row.label === label)) throw new ConflictError(`${NOTICE_KIND_WORDS[body.kind]} already has a version ${label}; choose another label.`, `C’è già una versione ${label}: scegli un altro nome.`)
     const id = newId()
     await tools.tx.privacyNotice.create({ data: { id, companyId: company.id, kind: body.kind, versionNo, label, createdById: context.actorId }, select: { id: true } })
     const inForce = existing.find((row) => row.status === 'PUBLISHED')
@@ -168,7 +168,7 @@ async function draftCommand<T>(caller: CommandCaller, row: NoticeRow, spec: { na
 
 /** privacy.manage: the text of one language of a DRAFT (replaces it; its PDF stays). */
 export async function putText(caller: CommandCaller, noticeId: string, locale: string, body: { body: string; version: number }, idempotencyKey?: string) {
-  refuse(textProblems({ locale, body: body.body }), 'The text is not valid.')
+  refuse(textProblems({ locale, body: body.body }), 'The text is not valid.', 'Il testo non va bene.')
   const { context, row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
   const text = normaliseNoticeBody(body.body)
   const sha256 = noticeFingerprint(text)
@@ -184,10 +184,10 @@ export async function putText(caller: CommandCaller, noticeId: string, locale: s
 /** privacy.manage: removes one language (its text and PDF) from a DRAFT. */
 export async function deleteText(caller: CommandCaller, noticeId: string, locale: string, version: number, idempotencyKey?: string) {
   const { row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
-  if (!isLocale(locale) || !row.texts.some((text) => text.locale === locale)) throw new NotFoundError(`Version ${row.label} has no language ${locale}.`)
+  if (!isLocale(locale) || !row.texts.some((text) => text.locale === locale)) throw new NotFoundError(`Version ${row.label} has no language ${locale}.`, `La versione ${row.label} non ha questa lingua.`)
   return draftCommand(caller, row, { name: 'privacy.deleteNoticeText', input: { noticeId, locale }, version, idempotencyKey }, async (tools) => {
     const { count } = await tools.tx.privacyNoticeText.deleteMany({ where: { noticeId, locale } })
-    if (count !== 1) throw new ConflictError('This language was just removed; reload the notice.')
+    if (count !== 1) throw new ConflictError('This language was just removed; reload the notice.', 'Questa lingua è appena stata tolta: ricarica l’informativa.')
     tools.audit({ recordType: 'PrivacyNotice', recordId: noticeId, companyId: row.companyId, before: { locale }, after: null })
     return answer(tools.tx, noticeId)
   })
@@ -204,7 +204,7 @@ export async function deleteNotice(caller: CommandCaller, noticeId: string, vers
   })
 }
 
-export const SAMPLE_QUESTION = 'This is a sample. Did an adviser read it?'
+export const SAMPLE_QUESTION = saidAlways('This is a sample. Did an adviser read it?', 'Questo è un esempio. L’ha letto un consulente?')
 
 const publishWords = (kind: NoticeKind, label: string): string[] => {
   if (kind === 'WORKER_FLOOR') return [`Version ${label} is in force. Every worker reads and acknowledges it on the tablet at their next sign-in; until then no scan or cut log names them (L. 300/1970 art. 4 c.3).`]
@@ -223,7 +223,7 @@ export async function publishNotice(caller: CommandCaller, noticeId: string, bod
   const { context, row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
   const problems = publishProblems({ kind: row.kind, status: row.status, languages: row.texts.map((text) => ({ locale: text.locale, hasBody: text.body !== null, hasPdf: text.fileId !== null })) })
   if (row.status !== 'DRAFT') throw new InvalidStateError(problems[0]!.message)
-  if (problems.length > 0) throw new DomainError('invalid_state', `Version ${row.label} cannot be published yet.`, problems)
+  if (problems.length > 0) throw new DomainError('invalid_state', `Version ${row.label} cannot be published yet.`, problems, { en: `Version ${row.label} cannot be published yet.`, it: `La versione ${row.label} non si può ancora pubblicare.` })
   const sample = row.texts.some((text) => stillSample(row.kind, text.body))
   if (sample && body.sample === undefined) throw new DomainError('conflict', SAMPLE_QUESTION, [{ path: 'sample', message: SAMPLE_QUESTION }])
   options.stepUp()
@@ -235,7 +235,7 @@ export async function publishNotice(caller: CommandCaller, noticeId: string, bod
       const now = (await readRow(tools.tx, noticeId))!
       assertDraft(now)
       const previous = await tools.tx.privacyNotice.findFirst({ where: { companyId: row.companyId, kind: row.kind, status: 'PUBLISHED' }, select: { id: true, label: true, versionNo: true } })
-      if (previous && previous.versionNo > now.versionNo) throw new ConflictError(`A later version (${previous.label}) is already in force.`)
+      if (previous && previous.versionNo > now.versionNo) throw new ConflictError(`A later version (${previous.label}) is already in force.`, `C’è già una versione più nuova in vigore (${previous.label}).`)
       if (previous) {
         await tools.tx.privacyNotice.update({ where: { id: previous.id }, data: { status: 'SUPERSEDED', supersededAt: tools.now, version: { increment: 1 } }, select: { id: true } })
         tools.audit({ action: 'privacy.supersedeNotice', recordType: 'PrivacyNotice', recordId: previous.id, companyId: row.companyId, before: { status: 'PUBLISHED' }, after: { status: 'SUPERSEDED', supersededBy: noticeId } })
@@ -310,14 +310,14 @@ export async function noticeAcks(caller: CommandCaller, noticeId: string) {
  */
 export async function paperAck(caller: CommandCaller, noticeId: string, body: { workerId: string; locale: string }, idempotencyKey?: string) {
   const { context, row } = await readNotice(caller, noticeId, PRIVACY_MANAGE)
-  if (row.kind !== 'WORKER_FLOOR') throw new InvalidStateError('Only the worker notice is acknowledged on paper here.')
-  if (row.status !== 'PUBLISHED') throw new InvalidStateError(`Version ${row.label} is not in force: a signed copy is recorded for the version in force.`)
+  if (row.kind !== 'WORKER_FLOOR') throw new InvalidStateError('Only the worker notice is acknowledged on paper here.', 'Qui si firma su carta solo l’informativa per i lavoratori.')
+  if (row.status !== 'PUBLISHED') throw new InvalidStateError(`Version ${row.label} is not in force: a signed copy is recorded for the version in force.`, `La versione ${row.label} non è in vigore: la copia firmata si registra per quella in vigore.`)
   const text = row.texts.find((entry) => entry.locale === body.locale)
-  if (!text) throw new DomainError('validation_failed', `Version ${row.label} has no language ${body.locale}.`, [{ path: 'body/locale', message: `Languages: ${row.texts.map((entry) => entry.locale).join(', ')}.` }])
+  if (!text) throw new DomainError('validation_failed', `Version ${row.label} has no language ${body.locale}.`, [{ path: 'body/locale', message: `Languages: ${row.texts.map((entry) => entry.locale).join(', ')}.` }], { en: `Version ${row.label} has no language ${body.locale}.`, it: `La versione ${row.label} non ha questa lingua.` })
   const worker = await caller.withClient((client) => client.worker.findUnique({ where: { id: body.workerId }, select: { id: true, siteId: true, companyId: true, status: true } }))
   if (!worker || worker.companyId !== row.companyId || !mayOn(context, PRIVACY_VIEW, worker.companyId, worker.siteId)) throw new NotFoundError('Worker not found.')
   if (!mayOn(context, PRIVACY_MANAGE, worker.companyId, worker.siteId)) throw new ForbiddenError()
-  if (worker.status !== 'ACTIVE') throw new InvalidStateError('This worker is not active.')
+  if (worker.status !== 'ACTIVE') throw new InvalidStateError('This worker is not active.', 'Questo lavoratore non è attivo.')
   const { result } = await command(caller, { name: 'privacy.recordPaperAck', idempotencyKey, input: { noticeId, ...body } }, async (tools) => {
     const existing = await tools.tx.workerNoticeAck.findFirst({ where: { workerId: worker.id, noticeId }, select: { id: true } })
     if (existing) {
@@ -325,7 +325,7 @@ export async function paperAck(caller: CommandCaller, noticeId: string, body: { 
       return { acknowledgementId: existing.id, changed: false }
     }
     const inForce = await tools.tx.privacyNotice.findUnique({ where: { id: noticeId }, select: { status: true } })
-    if (inForce?.status !== 'PUBLISHED') throw new ConflictError('A later version came into force meanwhile; record the copy of that one.')
+    if (inForce?.status !== 'PUBLISHED') throw new ConflictError('A later version came into force meanwhile; record the copy of that one.', 'Nel frattempo è entrata in vigore una versione più nuova: registra la copia di quella.')
     const id = newId()
     await tools.tx.workerNoticeAck.create({
       data: { id, siteId: worker.siteId, workerId: worker.id, noticeId, noticeVersion: row.label, locale: body.locale, noticeSha256: text.sha256, channel: 'PAPER', createdById: context.actorId },

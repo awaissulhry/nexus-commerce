@@ -439,7 +439,7 @@ export const SKIP_REASONS = [
 export type SkipReason = (typeof SKIP_REASONS)[number]
 
 /** Why nothing was opened, in words (the subject's words come from the caller). */
-export function skipWords(reason: SkipReason, facts: { readonly subject: string; readonly plan?: string; readonly count?: number; readonly uom?: string }): Words {
+export function skipWords(reason: SkipReason, facts: { readonly subject: string; readonly plan?: string; readonly uom?: string }): Words {
   switch (reason) {
     case 'ALREADY_OPEN':
       return w(`${facts.subject}: c'è già un controllo aperto dello stesso tipo; non se ne apre un secondo.`, `${facts.subject}: a check of the same kind is open already; a second one is never opened.`)
@@ -447,8 +447,8 @@ export function skipWords(reason: SkipReason, facts: { readonly subject: string;
       return w(`${facts.subject}: il primo capo ha già il suo controllo (in attesa o approvato); la produzione non si ferma di nuovo.`, `${facts.subject}: its first piece has a check already (waiting or approved); the run is not held again.`)
     case 'FIRST_PIECE_LATE':
       return w(
-        `${facts.subject}: la produzione era andata avanti (${facts.count ?? 0} pacchi scansionati all'operazione) prima che la regola potesse fermarla; il primo capo si controlla prima, quindi non è stato aperto.`,
-        `${facts.subject}: the run had gone on (${facts.count ?? 0} bundles scanned at the operation) before the rule could hold it; a first piece is checked before the run, so none was opened.`,
+        `${facts.subject}: l'ordine di lavoro era già finito prima che la regola potesse chiedere il primo capo; non c'è più niente da fermare, quindi non è stato aperto.`,
+        `${facts.subject}: the work order was finished before the rule could ask for a first piece; there is nothing left to hold, so none was opened.`,
       )
     case 'FIRST_PIECE_PASSED':
       return w(

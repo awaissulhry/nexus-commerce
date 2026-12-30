@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { catalogueFor, createTranslator, messagesFor } from '../i18n/messages'
 import type { Locale } from '../i18n/locales'
-import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
+import { ADD_ROWS, START_ROWS, addEmpties, afterAnswers, cardsAfterUse, emptiesAfterUse, gridRowsOf, inputOfEdit, keepValue, newRowKey, newValue, pickValue, startEmpties, typedInto, withRefused, wordsValue, writesSomething, type GridRow, type GridRowActions, type LinesGridColumn, type RowWrite, type Unsaved } from './model'
 import { enterTakes, filterChoices, isCurrent, matchChoice, takesRow } from './choices'
 import { parseTsv, pastePlan, writesOfPaste, type PasteColumn } from './paste'
 import { plainNumber, unclearIn } from './numbers'
@@ -36,6 +36,9 @@ describe('the empty rows (N3)', () => {
     const mint = minter()
     expect(emptiesAfterUse(['new:a', 'new:b'], ['new:a'], mint)).toEqual(['new:b'])
     expect(emptiesAfterUse(['new:b'], ['new:b'], mint)).toEqual(['new:1'])
+    // A phone: one empty card waits; after a paste all stand until its last row is a line, then one again.
+    expect([cardsAfterUse(1, 1, false), cardsAfterUse(3, 1, false)]).toEqual([1, 2])
+    expect([cardsAfterUse(Number.POSITIVE_INFINITY, 1, true), cardsAfterUse(Number.POSITIVE_INFINITY, 1, false)]).toEqual([Number.POSITIVE_INFINITY, 1])
   })
   it('Add lines adds 6', () => {
     expect(addEmpties(['new:a'], minter())).toHaveLength(1 + ADD_ROWS)

@@ -1,5 +1,5 @@
 import { plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY, UNIT_PRICE } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { WorkCentreKind } from '../../product/routing/operations'
@@ -47,19 +47,19 @@ export const monthsOf = (periodStart: BusinessDate, periodEnd: BusinessDate): nu
 export function monthsProblems(periodStart: string, periodEnd: string | null, options: { readonly open?: boolean; readonly maxMonths?: number; readonly prefix?: string } = {}): Issue[] {
   const prefix = options.prefix ?? 'body/'
   const issues: Issue[] = []
-  if (!isBusinessDate(periodStart) || dayOfMonth(periodStart) !== 1) issues.push({ path: `${prefix}periodStart`, message: 'Expected the first day of a month, written YYYY-MM-01.' })
+  if (!isBusinessDate(periodStart) || dayOfMonth(periodStart) !== 1) issues.push({ path: `${prefix}periodStart`, ...inWords('Expected the first day of a month, written YYYY-MM-01.', 'Scegli il primo giorno di un mese.') })
   if (periodEnd === null) {
-    if (!options.open) issues.push({ path: `${prefix}periodEnd`, message: 'Send the last day of a month.' })
+    if (!options.open) issues.push({ path: `${prefix}periodEnd`, ...inWords('Send the last day of a month.', 'Scegli l’ultimo giorno di un mese.') })
     return issues
   }
   if (!isBusinessDate(periodEnd) || monthEnd(periodEnd) !== periodEnd) {
-    issues.push({ path: `${prefix}periodEnd`, message: 'Expected the last day of a month, written YYYY-MM-DD.' })
+    issues.push({ path: `${prefix}periodEnd`, ...inWords('Expected the last day of a month, written YYYY-MM-DD.', 'Scegli l’ultimo giorno di un mese.') })
     return issues
   }
   if (issues.length > 0) return issues
-  if (periodEnd < periodStart) return [{ path: `${prefix}periodEnd`, message: `The last day is not before the first day (${periodStart}).` }]
+  if (periodEnd < periodStart) return [{ path: `${prefix}periodEnd`, ...inWords(`The last day is not before the first day (${periodStart}).`, `L’ultimo giorno non è prima del primo (${periodStart}).`) }]
   if (options.maxMonths !== undefined && monthsOf(periodStart, periodEnd) > options.maxMonths) {
-    return [{ path: `${prefix}periodEnd`, message: `At most ${options.maxMonths} months.` }]
+    return [{ path: `${prefix}periodEnd`, ...inWords(`At most ${options.maxMonths} months.`, `Al massimo ${options.maxMonths} mesi.`) }]
   }
   return []
 }
@@ -80,11 +80,11 @@ export function figuresProblems(figures: Partial<CalcFigures>): Issue[] {
   const issues: Issue[] = []
   for (const field of ['directLabourCost', 'indirectPerMinute', 'overheadPerMinute'] as const) {
     const value = figures[field]
-    if (value !== undefined && !costOk(value)) issues.push({ path: `body/${field}`, message: 'Expected 0 or more, with at most 12 digits and 6 decimals.' })
+    if (value !== undefined && !costOk(value)) issues.push({ path: `body/${field}`, ...inWords('Expected 0 or more, with at most 12 digits and 6 decimals.', 'Qui va 0 o più, con al massimo 12 cifre e 6 decimali.') })
   }
   const minutes = figures.availableMinutes
   if (minutes !== undefined && !(PLAIN.test(minutes) && fitsDecimal(minutes, QUANTITY.precision, QUANTITY.scale) && new Dec(minutes).gt(0))) {
-    issues.push({ path: 'body/availableMinutes', message: 'Expected more than 0 minutes, with at most 14 digits and 4 decimals.' })
+    issues.push({ path: 'body/availableMinutes', ...inWords('Expected more than 0 minutes, with at most 14 digits and 4 decimals.', 'Qui vanno più di 0 minuti, con al massimo 14 cifre e 4 decimali.') })
   }
   return issues
 }
@@ -140,11 +140,11 @@ function personalKeys(value: unknown, path: string, found: string[]): void {
 /** What is wrong with how the minutes were counted: an object of at most 64 KiB, with no headcount, person or pay in it. */
 export function minutesBasisProblems(basis: unknown, path = 'body/minutesBasis'): Issue[] {
   if (basis === null || basis === undefined) return []
-  if (typeof basis !== 'object' || Array.isArray(basis)) return [{ path, message: 'Expected an object.' }]
-  if (new TextEncoder().encode(JSON.stringify(basis)).length > MAX_BASIS_BYTES) return [{ path, message: 'At most 64 KiB.' }]
+  if (typeof basis !== 'object' || Array.isArray(basis)) return [{ path, ...inWords('Expected an object.', 'Qui i dati non vanno bene: ricarica la pagina e riprova.') }]
+  if (new TextEncoder().encode(JSON.stringify(basis)).length > MAX_BASIS_BYTES) return [{ path, ...inWords('At most 64 KiB.', 'Al massimo 64 KiB.') }]
   const found: string[] = []
   personalKeys(basis, path, found)
-  return found.map((at) => ({ path: at, message: "How the minutes were counted holds no headcount, no person and no pay: the department's totals only." }))
+  return found.map((at) => ({ path: at, ...inWords("How the minutes were counted holds no headcount, no person and no pay: the department's totals only.", 'Il conto dei minuti non ha numero di persone, nomi o paghe: solo i totali del reparto.') }))
 }
 
 /** Why a calculation write is refused, as the issue path `refusal/<code>`. */
@@ -153,13 +153,13 @@ export type CpmRefusal = (typeof CPM_REFUSALS)[number]
 
 /** The words of each refusal (a screen shows them from the code). */
 export const CPM_REFUSAL_WORDS: Readonly<Record<Exclude<CpmRefusal, 'DATABASE'>, string>> = Object.freeze({
-  APPLIED: 'This calculation was applied as a labour rate: it changes no more and is kept. Make a new calculation instead.',
-  ANOTHER_APPLIED: 'Another calculation of this department and period was applied already: one labour rate per department and period.',
-  PAST_DAY: 'A labour rate from a past day would price work already costed at another rate: choose today or a later day.',
-  CURRENCY: "A calculation is in its company's currency: a labour rate in another one is listed as missing on every cost sheet.",
-  ONE_SEAT: "One planned seat: its cost per minute would be one person's pay (no figure about a single person). Calculate the whole department, or plan its seats on Planning settings.",
-  NOT_OF_KIND: 'The work centre is not an active one of this company and department.',
-  TOO_BIG: 'The cost per minute is too big to keep (at most 12 digits before the dot): check the labour cost and the minutes.',
+  APPLIED: saidAlways('This calculation was applied as a labour rate: it changes no more and is kept. Make a new calculation instead.', 'Questo calcolo è già stato usato come tariffa: non cambia più e resta. Fanne uno nuovo.'),
+  ANOTHER_APPLIED: saidAlways('Another calculation of this department and period was applied already: one labour rate per department and period.', 'Per questo reparto e periodo è già stato usato un altro calcolo: una tariffa sola per reparto e periodo.'),
+  PAST_DAY: saidAlways('A labour rate from a past day would price work already costed at another rate: choose today or a later day.', 'Una tariffa da un giorno passato cambierebbe lavoro già calcolato: scegli oggi o un giorno dopo.'),
+  CURRENCY: saidAlways("A calculation is in its company's currency: a labour rate in another one is listed as missing on every cost sheet.", 'Un calcolo è nella valuta della sua società: in un’altra valuta la tariffa mancherebbe in ogni scheda costo.'),
+  ONE_SEAT: saidAlways("One planned seat: its cost per minute would be one person's pay (no figure about a single person). Calculate the whole department, or plan its seats on Planning settings.", 'C’è un posto solo: il suo costo al minuto sarebbe la paga di una persona (niente numeri su una persona sola). Calcola tutto il reparto, o metti i suoi posti nelle impostazioni della pianificazione.'),
+  NOT_OF_KIND: saidAlways('The work centre is not an active one of this company and department.', 'Il centro di lavoro non è attivo in questa società e in questo reparto.'),
+  TOO_BIG: saidAlways('The cost per minute is too big to keep (at most 12 digits before the dot): check the labour cost and the minutes.', 'Il costo al minuto è troppo grande (al massimo 12 cifre prima della virgola): controlla il costo della manodopera e i minuti.'),
 })
 
 /** The calculation in words, without a figure (a caller without the cost grain reads them too); `validFrom`: its rate's first day. */

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The planning board's slots (B-W2a-34; PLN-129, PLN-131, PLN-132, PLN-147, PLN-160; Owner answer P3), pure: what a slot
@@ -55,19 +55,19 @@ export interface SlotInput {
 /** A place or move's own problems (400, issues at `body/<field>`); `whole`: a whole-order slot; `garments`: the work order's. */
 export function slotInputProblems(input: SlotInput, facts: { readonly whole: boolean; readonly garments: number }): Issue[] {
   const problems: Issue[] = []
-  if (!(input.endAt > input.startAt)) problems.push({ path: 'body/endAt', message: 'A slot ends after it starts.' })
-  else if (input.endAt - input.startAt > SLOT_LIMITS.maxDays * 86_400_000) problems.push({ path: 'body/endAt', message: `A slot spans at most ${SLOT_LIMITS.maxDays} days.` })
+  if (!(input.endAt > input.startAt)) problems.push({ path: 'body/endAt', ...inWords('A slot ends after it starts.', 'La fine viene dopo l’inizio.') })
+  else if (input.endAt - input.startAt > SLOT_LIMITS.maxDays * 86_400_000) problems.push({ path: 'body/endAt', ...inWords(`A slot spans at most ${SLOT_LIMITS.maxDays} days.`, `Una barra dura al massimo ${SLOT_LIMITS.maxDays} giorni.`) })
   if (input.pieces !== undefined && input.pieces !== null) {
-    if (!facts.whole) problems.push({ path: 'body/pieces', message: 'A bar books its whole operation; only a part of a work order (no operation) names garments.' })
-    else if (!Number.isInteger(input.pieces) || input.pieces < 1) problems.push({ path: 'body/pieces', message: 'Give whole garments, from 1.' })
-    else if (input.pieces > facts.garments) problems.push({ path: 'body/pieces', message: `The work order has ${facts.garments} garments.` })
+    if (!facts.whole) problems.push({ path: 'body/pieces', ...inWords('A bar books its whole operation; only a part of a work order (no operation) names garments.', 'Una barra prende tutta la sua operazione; i capi si dicono solo per una parte di un ordine di lavoro senza operazione.') })
+    else if (!Number.isInteger(input.pieces) || input.pieces < 1) problems.push({ path: 'body/pieces', ...inWords('Give whole garments, from 1.', 'Scrivi capi interi, da 1.') })
+    else if (input.pieces > facts.garments) problems.push({ path: 'body/pieces', ...inWords(`The work order has ${facts.garments} garments.`, `L’ordine di lavoro ha ${facts.garments} capi.`) })
   }
   if (input.overloadReason !== undefined && input.overloadReason !== null) {
     const reason = input.overloadReason.trim()
-    if (reason.length < 3) problems.push({ path: 'body/overloadReason', message: 'Say in a few words why it stays on the overbooked lane.' })
-    else if (reason.length > SLOT_LIMITS.reason) problems.push({ path: 'body/overloadReason', message: `At most ${SLOT_LIMITS.reason} characters.` })
+    if (reason.length < 3) problems.push({ path: 'body/overloadReason', ...inWords('Say in a few words why it stays on the overbooked lane.', 'Scrivi in poche parole perché resta sulla corsia sovraccarica.') })
+    else if (reason.length > SLOT_LIMITS.reason) problems.push({ path: 'body/overloadReason', ...inWords(`At most ${SLOT_LIMITS.reason} characters.`, `Al massimo ${SLOT_LIMITS.reason} caratteri.`) })
   }
-  if (input.note !== undefined && input.note !== null && input.note.length > SLOT_LIMITS.note) problems.push({ path: 'body/note', message: `At most ${SLOT_LIMITS.note} characters.` })
+  if (input.note !== undefined && input.note !== null && input.note.length > SLOT_LIMITS.note) problems.push({ path: 'body/note', ...inWords(`At most ${SLOT_LIMITS.note} characters.`, `Al massimo ${SLOT_LIMITS.note} caratteri.`) })
   return problems
 }
 

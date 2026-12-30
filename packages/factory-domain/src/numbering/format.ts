@@ -1,3 +1,4 @@
+import { said } from '../core/errors'
 import { isNumberValue, MAX_NUMBER, MAX_YEAR, MIN_YEAR, type NumberReset } from './kinds'
 
 /**
@@ -48,8 +49,8 @@ const TOKEN = /\{([^{}]*)\}/g
 
 /** Reads a pattern. Throws a PatternError that says what is wrong, for the person who typed it. */
 export function parsePattern(source: string): Pattern {
-  if (typeof source !== 'string' || source.length === 0) throw new PatternError('The pattern is empty.')
-  if (source.length > MAX_PATTERN_LENGTH) throw new PatternError(`The pattern is longer than ${MAX_PATTERN_LENGTH} characters.`)
+  if (typeof source !== 'string' || source.length === 0) throw new PatternError(said('The pattern is empty.', 'Il formato è vuoto.'))
+  if (source.length > MAX_PATTERN_LENGTH) throw new PatternError(said(`The pattern is longer than ${MAX_PATTERN_LENGTH} characters.`, `Il formato ha più di ${MAX_PATTERN_LENGTH} caratteri.`))
   const parts: Part[] = []
   let at = 0
   let numbers = 0
@@ -59,25 +60,25 @@ export function parsePattern(source: string): Pattern {
     const counted = /^([NR])(?::(\d{1,2}))?$/.exec(token)
     if (counted) {
       const pad = counted[2] ? Number.parseInt(counted[2], 10) : 1
-      if (pad < 1 || pad > MAX_PAD) throw new PatternError(`{${token}}: the width is 1 to ${MAX_PAD} digits.`)
+      if (pad < 1 || pad > MAX_PAD) throw new PatternError(said(`{${token}}: the width is 1 to ${MAX_PAD} digits.`, `{${token}}: la larghezza va da 1 a ${MAX_PAD} cifre.`))
       parts.push({ token: counted[1] as 'N' | 'R', pad })
       numbers++
     } else if (token === 'YYYY' || token === 'YY') {
       parts.push({ token })
     } else {
-      throw new PatternError(`{${token}} is not a token; use {N}, {N:5}, {R:5}, {YYYY} or {YY}.`)
+      throw new PatternError(said(`{${token}} is not a token; use {N}, {N:5}, {R:5}, {YYYY} or {YY}.`, `{${token}} non va bene: usa {N}, {N:5}, {R:5}, {YYYY} o {YY}.`))
     }
     at = match.index + match[0].length
   }
   if (at < source.length) parts.push(literal(source.slice(at)))
-  if (numbers !== 1) throw new PatternError(numbers === 0 ? 'The pattern needs {N} or {R:5}, the place of the number.' : 'The pattern may hold the number, {N} or {R}, only once.')
+  if (numbers !== 1) throw new PatternError(numbers === 0 ? said('The pattern needs {N} or {R:5}, the place of the number.', 'Nel formato manca {N} o {R:5}: è il posto del numero.') : said('The pattern may hold the number, {N} or {R}, only once.', 'Nel formato il numero, {N} o {R}, c’è una volta sola.'))
   const random = parts.find((part) => 'pad' in part && part.token === 'R') as { readonly pad: number } | undefined
   return Object.freeze({ source, parts: Object.freeze(parts), usesYear: parts.some((part) => 'token' in part && !('pad' in part)), randomDigits: random?.pad ?? null })
 }
 
 function literal(text: string): Part {
   if (!LITERAL.test(text)) {
-    throw new PatternError(`"${text}": fixed text may hold letters, digits and - / . _ only (and { } only around a token).`)
+    throw new PatternError(said(`"${text}": fixed text may hold letters, digits and - / . _ only (and { } only around a token).`, `«${text}»: il testo fisso ha solo lettere, cifre e - / . _ (e { } solo intorno al posto del numero o dell’anno).`))
   }
   return { text }
 }
@@ -91,12 +92,12 @@ export function patternProblem(source: string, reset: NumberReset, fiscal: boole
     if (error instanceof PatternError) return error.message
     throw error
   }
-  if (pattern.usesYear && reset !== 'YEARLY') return 'The year tokens fit only a series that starts again every year.'
+  if (pattern.usesYear && reset !== 'YEARLY') return said('The year tokens fit only a series that starts again every year.', 'L’anno va solo in una serie che riparte ogni anno.')
   if (fiscal) {
-    if (pattern.randomDigits !== null) return 'A fiscal series counts 1, 2, 3 without a gap: use {N}, never {R}.'
+    if (pattern.randomDigits !== null) return said('A fiscal series counts 1, 2, 3 without a gap: use {N}, never {R}.', 'Una serie fiscale conta 1, 2, 3 senza buchi: usa {N}, mai {R}.')
     // The shortest number decides whether the pattern can fit at all; each issued number is checked again.
     const first = renderParts(pattern, 1, 2026)
-    if (first.length > MAX_FISCAL_NUMBER_LENGTH) return `A fiscal number has at most ${MAX_FISCAL_NUMBER_LENGTH} characters; this pattern prints ${first} (${first.length}).`
+    if (first.length > MAX_FISCAL_NUMBER_LENGTH) return said(`A fiscal number has at most ${MAX_FISCAL_NUMBER_LENGTH} characters; this pattern prints ${first} (${first.length}).`, `Un numero fiscale ha al massimo ${MAX_FISCAL_NUMBER_LENGTH} caratteri; questo formato stampa ${first} (${first.length}).`)
   }
   return null
 }
@@ -107,10 +108,10 @@ function renderParts(pattern: Pattern, value: number, year: number | null, digit
       if ('text' in part) return part.text
       if (part.token === 'N') return String(value).padStart(part.pad, '0')
       if (part.token === 'R') {
-        if (digits === null) throw new PatternError('This pattern prints random digits: they are drawn when the number is issued.')
+        if (digits === null) throw new PatternError(said('This pattern prints random digits: they are drawn when the number is issued.', 'Questo formato ha cifre a caso: si scelgono quando il numero nasce.'))
         return digits
       }
-      if (year === null) throw new PatternError('This pattern prints the year, but the series has none.')
+      if (year === null) throw new PatternError(said('This pattern prints the year, but the series has none.', 'Questo formato ha l’anno, ma la serie no.'))
       return part.token === 'YYYY' ? String(year) : String(year % 100).padStart(2, '0')
     })
     .join('')
@@ -166,7 +167,7 @@ export function parseNumber(pattern: string | Pattern, text: string, year: numbe
   const parsed = typeof pattern === 'string' ? parsePattern(pattern) : pattern
   if (typeof text !== 'string') return null
   if (parsed.randomDigits !== null) return null
-  if (parsed.usesYear && year === null) throw new PatternError('This pattern prints the year: name the series\' year.')
+  if (parsed.usesYear && year === null) throw new PatternError(said('This pattern prints the year: name the series\' year.', 'Questo formato ha l’anno: scrivi l’anno della serie.'))
   let pad = 1
   const source = parsed.parts
     .map((part) => {

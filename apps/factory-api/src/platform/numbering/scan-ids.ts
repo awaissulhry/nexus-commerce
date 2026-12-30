@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -91,7 +91,7 @@ export async function drawFreeRange(tx: Pick<CommandTx, 'numberBlock'>, kind: Sc
     const taken = await tx.numberBlock.findFirst({ where: { kind, fromRef: { lte: range.toRef }, toRef: { gte: range.fromRef } }, select: { id: true } })
     if (!taken) return range
   }
-  throw new ConflictError(`No free place for ${count} ${SCAN_KIND_WORDS[kind]} numbers was found in ${MAX_DRAWS} tries. Try again.`)
+  throw new ConflictError(`No free place for ${count} ${SCAN_KIND_WORDS[kind]} numbers was found in ${MAX_DRAWS} tries. Try again.`, `In ${MAX_DRAWS} tentativi non si sono trovati ${count} numeri liberi. Riprova.`)
 }
 
 /** Under the kind's lock: the next `count` references after the tenant's highest block of the kind; a scattered kind's at a random free place. */
@@ -102,7 +102,7 @@ async function takeRange(tools: ScanIdTools, tenantId: string, kind: ScanIdKind,
   try {
     return nextRange(row?.highest ?? null, count)
   } catch (error) {
-    if (error instanceof RangeError && error.message.includes('used up')) throw new ConflictError(`This factory has used up its ${SCAN_KIND_WORDS[kind]} numbers.`)
+    if (error instanceof RangeError && error.message.includes('used up')) throw new ConflictError(`This factory has used up its ${SCAN_KIND_WORDS[kind]} numbers.`, 'Questi numeri sono finiti in tutta la fabbrica.')
     throw error
   }
 }
@@ -239,7 +239,7 @@ async function readDevice(db: Pick<FactoryClient, 'device'> | Pick<CommandTx, 'd
  */
 async function reserveInCommand(tools: Pick<CommandTools, 'tx' | 'context' | 'now' | 'audit'>, device: DeviceFacts, kind: ScanIdKind, size: number): Promise<BlockRow> {
   const tenantId = tenantOf(tools)
-  if (device.status !== 'ACTIVE') throw new ConflictError(`Tablet ${device.name} is ${device.status.toLowerCase()}; only an enrolled, active tablet gets numbers.`)
+  if (device.status !== 'ACTIVE') throw new ConflictError(`Tablet ${device.name} is ${device.status.toLowerCase()}; only an enrolled, active tablet gets numbers.`, `Il tablet ${device.name} non è attivo: solo un tablet attivo riceve numeri.`)
   const range = await takeRange(tools, tenantId, kind, size)
   const id = newId()
   const row = await tools.tx.numberBlock.create({
@@ -300,7 +300,7 @@ export async function closeBlock(caller: CommandCaller, blockId: string, input: 
     { name: 'numbering.closeBlock', idempotencyKey, input, record: { type: 'NumberBlock', id: blockId, expectedVersion: input.version } },
     async ({ tx, audit, now }) => {
       const before = await tx.numberBlock.findUniqueOrThrow({ where: { id: blockId }, select: BLOCK_SELECT })
-      if (before.status === 'CLOSED') throw new ConflictError('This block of numbers is closed already.')
+      if (before.status === 'CLOSED') throw new ConflictError('This block of numbers is closed already.', 'Questo blocco di numeri è già chiuso.')
       const after = await tx.numberBlock.update({ where: { id: blockId }, data: { status: 'CLOSED', closedAt: now, closedReason: reason }, select: BLOCK_SELECT })
       audit({ recordType: 'NumberBlock', recordId: blockId, companyId: device.companyId, siteId: device.siteId, before: { status: before.status }, after: { status: 'CLOSED' }, reason })
       return (await viewsOf(tx, context.tenantId, [after]))[0]!
@@ -355,7 +355,7 @@ export async function topUpBlocks(caller: CommandCaller, asks: readonly TopUpAsk
   const context = floorOf(caller)
   const wanted: readonly TopUpAsk[] = asks && asks.length > 0 ? asks : SCAN_ID_KINDS.map((kind) => ({ kind }))
   const kinds = new Set(wanted.map((ask) => ask.kind))
-  if (kinds.size !== wanted.length) throw new ValidationError('Name each kind once.', [{ path: 'body/kinds', message: 'A kind is named twice.' }])
+  if (kinds.size !== wanted.length) throw new ValidationError('Name each kind once.', [{ path: 'body/kinds', ...inWords('A kind is named twice.', 'Un tipo c’è due volte.') }], 'Ogni tipo una volta sola.')
   const { result } = await command(caller, { name: 'numbering.topUpBlocks', idempotencyKey, input: { kinds: wanted } }, async (tools) => {
     const device = await readDevice(tools.tx, context.deviceId)
     if (!device) throw new NotFoundError('Tablet not found.')
@@ -386,7 +386,7 @@ export class ScanIdsRefusedError extends ConflictError {
   override name = 'ScanIdsRefusedError'
   override readonly issues: readonly Issue[]
   constructor(readonly refusals: readonly (BlockUseRefusal & { readonly index: number })[]) {
-    super(refusals.length === 1 ? `${refusals[0]!.message} ${refusals[0]!.fix}` : `${refusals.length} labels cannot be used: ${refusals.map((refusal) => refusal.scanned).join(', ')}.`)
+    super(refusals.length === 1 ? `${refusals[0]!.message} ${refusals[0]!.fix}` : said(`${refusals.length} labels cannot be used: ${refusals.map((refusal) => refusal.scanned).join(', ')}.`, `${refusals.length} etichette non si possono usare: ${refusals.map((refusal) => refusal.scanned).join(', ')}.`))
     this.issues = refusals.map((refusal) => ({ path: `scanIds/${refusal.index}/${refusal.code}`, message: `${refusal.message} ${refusal.fix}` }))
   }
 }
@@ -421,7 +421,7 @@ export async function useScanIds(tools: ScanIdTools, kind: ScanIdKind, uses: rea
   const { tx, context } = tools
   let deviceId: string
   if (context.audience === 'floor') {
-    if (options.deviceId !== undefined && options.deviceId !== context.deviceId) throw new ForbiddenError('A tablet uses only its own numbers.')
+    if (options.deviceId !== undefined && options.deviceId !== context.deviceId) throw new ForbiddenError('A tablet uses only its own numbers.', 'Un tablet usa solo i suoi numeri.')
     deviceId = context.deviceId
   } else {
     if (options.deviceId === undefined) throw new ApiError('internal_error', 'useScanIds(): an office or system command names the tablet whose numbers it records.')

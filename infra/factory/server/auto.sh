@@ -164,6 +164,10 @@ tools_of() { # tools_of COMMIT
   done
   grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" 2>/dev/null
 }
+say_once() { # say_once WHY WORDS: the same WHY is not said again at every look (auto/said keeps the last one)
+  grep -qxF "$1" "$place/said" 2>/dev/null || say "$(date -u '+%Y-%m-%d %H:%M UTC'): $2"
+  echo "$1" >"$place/said"
+}
 # After a build went in well the machine's own helpers follow it: this script, and the scripts beside repo/compose.yml. They come from the same whole
 # commit as the build and its update.sh (LIVE names it, and it is on main), never from a branch or a tag. Each must arrive whole and be what it says; a new
 # auto.sh must also be able to say how it stands (`status` only reads). The one before stays beside it as NAME.before. A helper that does not come stops
@@ -176,6 +180,7 @@ renew() { # renew COMMIT
     else target="$home/repo/$name"; mark='FACTORY_BACKUP_REPOSITORY'; fi
     [ -f "$target" ] || continue
     new="$target.new"
+    if ! : 2>/dev/null >"$new"; then say "this user may not write in ${target%/*}: the old $name works on"; all=no; continue; fi
     if ! get "$files/$1/infra/factory/server/$name" -o "$new" 2>/dev/null || ! bash -n "$new" 2>/dev/null || ! grep -q "$mark" "$new"; then
       rm -f "$new"; say "the new $name did not arrive whole: the old one works on"; all=no; continue
     fi
@@ -226,8 +231,7 @@ look() {
     0) ;;
     2) return 0 ;;
     *) # said once for each state of main, not at every look
-      grep -qx "$head" "$place/said" 2>/dev/null || say "$(date -u '+%Y-%m-%d %H:%M UTC'): the file LIVE on GitHub is not as it must be: nothing goes in"
-      echo "$head" >"$place/said"; return 1 ;;
+      say_once "$head" "the file LIVE on GitHub is not as it must be: nothing goes in"; return 1 ;;
   esac
   tag="sha-${commit:0:10}"
   old=$(running)
@@ -243,9 +247,9 @@ look() {
   if [ -d "$home/.update.lock" ]; then return 0; fi # an update by hand runs
   if [ -n "$(find "$place/full" -mmin -60 2>/dev/null)" ]; then return 0; fi # the disk was too full: asked again each hour
   # These two can change (GitHub is slow, a merge is on its way): they are asked again at the next look, not written down.
-  case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say "$tag is not on the main branch: it does not go in"; return 1 ;; esac
+  case "$(stands "$head" "$commit")" in identical|behind) ;; '') return 0 ;; *) say_once "$head main" "$tag is not on the main branch: it does not go in"; return 1 ;; esac
   before=$(whole_name "${old#sha-}"); [ -n "$before" ] || return 0
-  case "$(stands "$before" "$commit")" in ahead) ;; '') return 0 ;; *) say "$tag is not newer than $old: it does not go in"; return 1 ;; esac
+  case "$(stands "$before" "$commit")" in ahead) ;; '') return 0 ;; *) say_once "$head newer" "$tag is not newer than $old: it does not go in"; return 1 ;; esac
   tools_of "$commit" || { say "there is no update.sh here that works alone"; return 1; }
 
   say "$(date -u '+%Y-%m-%d %H:%M UTC'): a finished build waits: $tag. It goes in now"

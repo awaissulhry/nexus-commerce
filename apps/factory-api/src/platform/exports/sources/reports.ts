@@ -177,8 +177,8 @@ const addsUpEveryCustomer = (report: Pick<ReportDefinition, 'permission'>): bool
 /** Why the person may not export this report (the library's held states), or null. */
 function refusalOf(report: ReportDefinition, actor: Actor): string | null {
   const { state, grain } = libraryState(actor, report)
-  if (state === 'NO_ACCESS') return 'This report reads a list you cannot read.'
-  if (state === 'NEEDS_GRAIN') return `This report needs ${grain} rights.`
+  if (state === 'NO_ACCESS') return said('This report reads a list you cannot read.', 'Questo report legge un elenco che non puoi leggere.')
+  if (state === 'NEEDS_GRAIN') return said(`This report needs ${grain} rights.`, 'Per questo report ti serve il permesso di vedere quegli importi.')
   if (addsUpEveryCustomer(report) && !reachesEveryParty(actor, report.permission)) return said(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it) // B-PR-09
   return null
 }

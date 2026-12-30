@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { isCurrencyCode } from '../core/money'
 import { countryOfCompany, taxNumberName } from '../tax/abroad'
 import { parseDecimal } from '../tax/decimal'
@@ -61,23 +61,23 @@ function filled(value: string | null | undefined): value is string {
 /** What the company's row lacks for a printed document (art. 2250 in Italy), as issues for the person who keeps the company. */
 export function legalProblems(company: CompanyLegal, at = 'company'): Issue[] {
   const problems: Issue[] = []
-  if (!filled(company.legalName)) problems.push({ path: `${at}/legalName`, message: 'The company needs its legal name (ragione sociale).' })
+  if (!filled(company.legalName)) problems.push({ path: `${at}/legalName`, ...inWords('The company needs its legal name (ragione sociale).', 'Manca la ragione sociale della società.') })
   if (inItaly(company)) {
-    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, message: 'The company needs its registered office: street, postal code, city and country (c.c. art. 2250).' })
-    if (!filled(company.vatNumber)) problems.push({ path: `${at}/vatNumber`, message: 'The company needs its VAT number (partita IVA).' })
-    if (!filled(company.fiscalCode)) problems.push({ path: `${at}/fiscalCode`, message: 'The company needs its codice fiscale: it is its number in the Registro delle imprese (c.c. art. 2250).' })
+    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, ...inWords('The company needs its registered office: street, postal code, city and country (c.c. art. 2250).', 'Manca la sede legale della società: via, codice postale, città e paese (c.c. art. 2250).') })
+    if (!filled(company.vatNumber)) problems.push({ path: `${at}/vatNumber`, ...inWords('The company needs its VAT number (partita IVA).', 'Manca la partita IVA della società.') })
+    if (!filled(company.fiscalCode)) problems.push({ path: `${at}/fiscalCode`, ...inWords('The company needs its codice fiscale: it is its number in the Registro delle imprese (c.c. art. 2250).', 'Manca il codice fiscale della società: è il suo numero nel Registro delle imprese (c.c. art. 2250).') })
     if (!filled(company.reaOffice) || !filled(company.reaNumber)) {
-      problems.push({ path: `${at}/rea`, message: 'The company needs its Registro delle imprese office and REA number (c.c. art. 2250).' })
+      problems.push({ path: `${at}/rea`, ...inWords('The company needs its Registro delle imprese office and REA number (c.c. art. 2250).', 'Mancano l’ufficio del Registro delle imprese e il numero REA della società (c.c. art. 2250).') })
     }
   } else {
-    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, message: 'The company needs its address: street, city and country.' })
-    if (!filled(company.vatNumber) && !filled(company.fiscalCode)) problems.push({ path: `${at}/vatNumber`, message: 'The company needs its tax number (its VAT number, or its tax number at home).' })
+    if (!addressComplete(company.address)) problems.push({ path: `${at}/address`, ...inWords('The company needs its address: street, city and country.', 'Manca l’indirizzo della società: via, città e paese.') })
+    if (!filled(company.vatNumber) && !filled(company.fiscalCode)) problems.push({ path: `${at}/vatNumber`, ...inWords('The company needs its tax number (its VAT number, or its tax number at home).', 'Manca il numero fiscale della società (il numero IVA, o quello del suo paese).') })
   }
   if (company.shareCapital !== null && company.shareCapital !== undefined) {
     const capital = parseDecimal(company.shareCapital)
-    if (capital === null || capital.isNegative()) problems.push({ path: `${at}/shareCapital`, message: 'The share capital is a positive amount.' })
+    if (capital === null || capital.isNegative()) problems.push({ path: `${at}/shareCapital`, ...inWords('The share capital is a positive amount.', 'Il capitale sociale è un importo sopra zero.') })
   }
-  if (!isCurrencyCode(company.currency)) problems.push({ path: `${at}/currency`, message: 'The company needs its currency (ISO 4217).' })
+  if (!isCurrencyCode(company.currency)) problems.push({ path: `${at}/currency`, ...inWords('The company needs its currency (ISO 4217).', 'Manca la valuta della società (EUR, USD…).') })
   return problems
 }
 

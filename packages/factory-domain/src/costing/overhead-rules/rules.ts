@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode, UNIT_PRICE } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { WorkCentreKind } from '../../product/routing/operations'
@@ -49,12 +49,12 @@ export function figureProblems(rule: RuleFigure): Issue[] {
   const issues: Issue[] = []
   const plain = /^\d+(?:\.\d+)?$/.test(rule.value) && fitsDecimal(rule.value, UNIT_PRICE.precision, UNIT_PRICE.scale)
   if (rule.basis === 'PERCENT_OF_LABOUR') {
-    if (!plain || !new Dec(rule.value).gt(0) || new Dec(rule.value).gt(MAX_LABOUR_PCT)) issues.push({ path: 'body/value', message: `Expected a percent above 0 and at most ${MAX_LABOUR_PCT}, with at most 6 decimals.` })
-    if (rule.currency !== null) issues.push({ path: 'body/currency', message: 'A percent of labour has no currency.' })
+    if (!plain || !new Dec(rule.value).gt(0) || new Dec(rule.value).gt(MAX_LABOUR_PCT)) issues.push({ path: 'body/value', ...inWords(`Expected a percent above 0 and at most ${MAX_LABOUR_PCT}, with at most 6 decimals.`, `Qui va una percentuale sopra 0 e al massimo ${MAX_LABOUR_PCT}, con al massimo 6 decimali.`) })
+    if (rule.currency !== null) issues.push({ path: 'body/currency', ...inWords('A percent of labour has no currency.', 'Una percentuale sulla manodopera non ha una valuta.') })
     return issues
   }
-  if (!plain || !new Dec(rule.value).gt(0)) issues.push({ path: 'body/value', message: 'Expected an amount above 0, with at most 12 digits and 6 decimals.' })
-  if (rule.currency === null || !isCurrencyCode(rule.currency)) issues.push({ path: 'body/currency', message: 'An amount per minute, garment or machine hour has its ISO 4217 currency, such as EUR.' })
+  if (!plain || !new Dec(rule.value).gt(0)) issues.push({ path: 'body/value', ...inWords('Expected an amount above 0, with at most 12 digits and 6 decimals.', 'Qui va un importo sopra 0, con al massimo 12 cifre e 6 decimali.') })
+  if (rule.currency === null || !isCurrencyCode(rule.currency)) issues.push({ path: 'body/currency', ...inWords('An amount per minute, garment or machine hour has its ISO 4217 currency, such as EUR.', 'Un importo per minuto, per capo o per ora macchina ha la sua valuta, per esempio EUR.') })
   return issues
 }
 
@@ -116,11 +116,11 @@ export const ABSORPTION_MISSING = ['LABOUR_COST', 'MINUTES', 'UNITS', 'MACHINE_H
 export type AbsorptionMissing = (typeof ABSORPTION_MISSING)[number]
 
 export const MISSING_WORDS: Readonly<Record<AbsorptionMissing, string>> = Object.freeze({
-  LABOUR_COST: 'Give the labour cost: this rule is a percent of it.',
-  MINUTES: 'Give the standard minutes: this rule is a cost per minute.',
-  UNITS: 'Give the garments: this rule is a cost per garment.',
-  MACHINE_HOURS: 'Give the machine hours: this rule is a cost per machine hour.',
-  CURRENCY: "This rule is in another currency than the company's: it is listed as missing, never converted here.",
+  LABOUR_COST: saidAlways('Give the labour cost: this rule is a percent of it.', 'Scrivi il costo della manodopera: questa regola ne prende una percentuale.'),
+  MINUTES: saidAlways('Give the standard minutes: this rule is a cost per minute.', 'Scrivi i minuti standard: questa regola è un costo al minuto.'),
+  UNITS: saidAlways('Give the garments: this rule is a cost per garment.', 'Scrivi i capi: questa regola è un costo per capo.'),
+  MACHINE_HOURS: saidAlways('Give the machine hours: this rule is a cost per machine hour.', 'Scrivi le ore macchina: questa regola è un costo per ora macchina.'),
+  CURRENCY: saidAlways("This rule is in another currency than the company's: it is listed as missing, never converted here.", 'Questa regola è in una valuta diversa da quella della società: qui non si converte.'),
 })
 
 /**
@@ -180,10 +180,10 @@ export const OVERHEAD_REFUSALS = ['OVERLAPS', 'START_TAKEN', 'ARCHIVED', 'NOTHIN
 export type OverheadRefusal = (typeof OVERHEAD_REFUSALS)[number]
 
 export const OVERHEAD_REFUSAL_WORDS: Readonly<Record<Exclude<OverheadRefusal, 'DATABASE'>, string>> = Object.freeze({
-  OVERLAPS: 'Another active rule of the same company, basis and kind of work centre covers part of this period: end that one first (or send endPrevious when it starts earlier).',
-  START_TAKEN: 'A rule of the same company, basis and kind of work centre starts that month already (perhaps archived): correct that one, or start the new one in another month.',
-  ARCHIVED: 'This rule is archived: add a new rule instead.',
-  NOTHING_CHANGES: 'Nothing changes: the rule is already so.',
+  OVERLAPS: saidAlways('Another active rule of the same company, basis and kind of work centre covers part of this period: end that one first (or send endPrevious when it starts earlier).', 'Un’altra regola attiva della stessa società, base e tipo di centro copre una parte di questo periodo: prima chiudi quella.'),
+  START_TAKEN: saidAlways('A rule of the same company, basis and kind of work centre starts that month already (perhaps archived): correct that one, or start the new one in another month.', 'In quel mese inizia già una regola della stessa società, base e tipo di centro (forse archiviata): correggi quella, o inizia in un altro mese.'),
+  ARCHIVED: saidAlways('This rule is archived: add a new rule instead.', 'Questa regola è archiviata: aggiungine una nuova.'),
+  NOTHING_CHANGES: saidAlways('Nothing changes: the rule is already so.', 'Non cambia niente: la regola è già così.'),
 })
 
 /** The words of every rule while the accountant has not confirmed the bases and rates. */

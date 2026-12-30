@@ -3,7 +3,7 @@ import type { FactoryClient } from '@nexus/factory-db'
 import { countryOfCompany } from '@nexus/factory-domain/tax/abroad'
 import { isLocked } from '@nexus/factory-domain/auth/lockout/lockout'
 import { hashPassword, passwordProblems } from '@nexus/factory-domain/auth/password/password'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Locale } from '@nexus/factory-domain/email/rules'
 import { requireContext, type OfficeContext } from '../../../core/context'
@@ -37,7 +37,7 @@ const officeContextOf = (request: FastifyRequest): OfficeContext => requireConte
 export class StepUpRequiredError extends DomainError {
   override name = 'StepUpRequiredError'
   constructor() {
-    super('forbidden', 'Confirm with a fresh code from your authenticator app first (step-up).', [{ path: 'stepUp', message: 'Required.' }])
+    super('forbidden', said('Confirm with a fresh code from your authenticator app first (step-up).', 'Prima conferma con un codice nuovo della tua app di autenticazione.'), [{ path: 'stepUp', message: 'Required.' }])
   }
 }
 
@@ -157,7 +157,7 @@ export async function startTotpSetup(auth: OfficeAuth, request: FastifyRequest):
   const context = officeContextOf(request)
   const session = officeSessionOf(request)
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
-  if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on. Switch it off first to set up another device.')
+  if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on. Switch it off first to set up another device.', 'Il doppio fattore è già acceso. Per usare un altro dispositivo prima spegnilo.')
   const secret = newTotpSecret()
   await auth.command(context, { name: 'auth.totpSetup', input: null }, async ({ tx, now, audit }) => {
     await tx.user.update({ where: { id: context.actorId }, data: { totpPendingSecretEnc: sealWaitingKey(auth.secrets, secret, now) } })
@@ -183,14 +183,14 @@ export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, cod
   const session = officeSessionOf(request)
   const now = auth.clock.now()
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
-  if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on.')
+  if (user.totpConfirmedAt !== null) throw new ConflictError('Two-factor is already on.', 'Il doppio fattore è già acceso.')
   const pending = user.totpPendingSecretEnc
   const secret = openWaitingKey(auth.secrets, pending, now)
-  if (secret === null) throw new InvalidStateError('Start the two-factor set-up first.')
+  if (secret === null) throw new InvalidStateError('Start the two-factor set-up first.', 'Prima inizia a impostare il doppio fattore.')
   const sealed = auth.secrets.seal(secret)
   const result = checkSecondFactor(auth.secrets, { totpSecretEnc: sealed, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
   if (!result.ok || result.proof.kind !== 'totp') {
-    throw new ValidationError('The code does not match. Check the time on your phone and enter the current code.', [{ path: 'code', message: 'Does not match.' }])
+    throw new ValidationError('The code does not match. Check the time on your phone and enter the current code.', [{ path: 'code', ...inWords('Does not match.', 'Non corrisponde.') }], 'Il codice non corrisponde. Controlla l’ora del telefono e scrivi il codice di adesso.')
   }
   const step = result.proof.step
   const codes = newRecoveryCodes(auth.secrets)
@@ -199,7 +199,7 @@ export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, cod
       where: { id: context.actorId, totpPendingSecretEnc: pending, totpConfirmedAt: null },
       data: { totpSecretEnc: sealed, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
     })
-    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start the set-up again.')
+    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start the set-up again.', 'Il doppio fattore è cambiato nel frattempo. Ricomincia dall’inizio.')
     // The code just proved the second factor on this session: its permissions apply from the next request.
     await markSession(tx, session.id, { mfaAt: at })
     audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'on', recoveryCodes: codes.hashes.length } })
@@ -211,13 +211,13 @@ export async function confirmTotp(auth: OfficeAuth, request: FastifyRequest, cod
 export async function disableTotp(auth: OfficeAuth, request: FastifyRequest, password: string): Promise<{ status: 'off' }> {
   const context = officeContextOf(request)
   const session = officeSessionOf(request)
-  if (mfaRequired(session.user)) throw new InvalidStateError('Two-factor is required for your account; it cannot be switched off.')
+  if (mfaRequired(session.user)) throw new InvalidStateError('Two-factor is required for your account; it cannot be switched off.', 'Per il tuo accesso il doppio fattore è obbligatorio: non si può spegnere.')
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
-  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on.')
-  if (isLocked(user, auth.clock.now())) throw new ForbiddenError('Too many wrong attempts. Wait a few minutes, then try again.')
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on.', 'Il doppio fattore non è acceso.')
+  if (isLocked(user, auth.clock.now())) throw new ForbiddenError('Too many wrong attempts. Wait a few minutes, then try again.', 'Troppi tentativi sbagliati. Aspetta qualche minuto, poi riprova.')
   if (!(await verifyPassword(password, user.passwordHash)).ok) {
     await recordWrongSecret(auth, context, 'auth.passwordCheckFailed', 'password')
-    throw new ValidationError('The password is wrong.', [{ path: 'password', message: 'Wrong password.' }])
+    throw new ValidationError('The password is wrong.', [{ path: 'password', ...inWords('Wrong password.', 'Password sbagliata.') }], 'La password è sbagliata.')
   }
   await auth.command(context, { name: 'auth.totpDisable', input: null }, async ({ tx, now, audit }) => {
     await tx.user.update({
@@ -244,7 +244,7 @@ export async function startTotpReplace(auth: OfficeAuth, request: FastifyRequest
   const context = officeContextOf(request)
   const session = officeSessionOf(request)
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
-  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.', 'Il doppio fattore non è acceso: prima impostalo.')
   requireFreshStepUp(auth, request)
   const secret = newTotpSecret()
   await auth.command(context, { name: 'auth.totpReplaceStart', input: null }, async ({ tx, now, audit }) => {
@@ -259,14 +259,14 @@ export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyReque
   const context = officeContextOf(request)
   const now = auth.clock.now()
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: TOTP_STATE }))
-  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.', 'Il doppio fattore non è acceso: prima impostalo.')
   const pending = user.totpPendingSecretEnc
   const secret = openWaitingKey(auth.secrets, pending, now)
-  if (secret === null) throw new InvalidStateError('Start "Replace authenticator" first.')
+  if (secret === null) throw new InvalidStateError('Start "Replace authenticator" first.', 'Prima premi «Sostituisci l’app di autenticazione».')
   const sealed = auth.secrets.seal(secret)
   const result = checkSecondFactor(auth.secrets, { totpSecretEnc: sealed, totpLastStep: null, recoveryCodeHashes: [] }, code, now, { recovery: false })
   if (!result.ok || result.proof.kind !== 'totp') {
-    throw new ValidationError('The code does not match. Enter the current code of the NEW app; check the time on that phone.', [{ path: 'code', message: 'Does not match.' }])
+    throw new ValidationError('The code does not match. Enter the current code of the NEW app; check the time on that phone.', [{ path: 'code', ...inWords('Does not match.', 'Non corrisponde.') }], 'Il codice non corrisponde. Scrivi il codice di adesso della NUOVA app; controlla l’ora di quel telefono.')
   }
   const step = result.proof.step
   const codes = newRecoveryCodes(auth.secrets)
@@ -275,7 +275,7 @@ export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyReque
       where: { id: context.actorId, totpPendingSecretEnc: pending, totpConfirmedAt: { not: null } },
       data: { totpSecretEnc: sealed, totpPendingSecretEnc: null, totpConfirmedAt: at, totpLastStep: step, recoveryCodeHashes: { set: codes.hashes } },
     })
-    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start "Replace authenticator" again.')
+    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Start "Replace authenticator" again.', 'Il doppio fattore è cambiato nel frattempo. Ricomincia da «Sostituisci l’app di autenticazione».')
     audit({ recordType: 'User', recordId: context.actorId, after: { totp: 'replaced', recoveryCodes: codes.hashes.length } })
     return null
   })
@@ -285,12 +285,12 @@ export async function confirmTotpReplace(auth: OfficeAuth, request: FastifyReque
 export async function renewRecoveryCodes(auth: OfficeAuth, request: FastifyRequest): Promise<{ recoveryCodes: string[] }> {
   const context = officeContextOf(request)
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { totpConfirmedAt: true } }))
-  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.')
+  if (user.totpConfirmedAt === null) throw new InvalidStateError('Two-factor is not on: set it up first.', 'Il doppio fattore non è acceso: prima impostalo.')
   requireFreshStepUp(auth, request)
   const codes = newRecoveryCodes(auth.secrets)
   await auth.command(context, { name: 'auth.recoveryCodesRenew', input: null }, async ({ tx, audit }) => {
     const { count } = await tx.user.updateMany({ where: { id: context.actorId, totpConfirmedAt: { not: null } }, data: { recoveryCodeHashes: { set: codes.hashes } } })
-    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Try again.')
+    if (count !== 1) throw new ConflictError('Two-factor changed meanwhile. Try again.', 'Il doppio fattore è cambiato nel frattempo. Riprova.')
     audit({ recordType: 'User', recordId: context.actorId, after: { recoveryCodes: codes.hashes.length } })
     return null
   })
@@ -311,20 +311,20 @@ export async function changePassword(
   const context = officeContextOf(request)
   const session = officeSessionOf(request)
   const user = await request.withClient((client) => client.user.findUniqueOrThrow({ where: { id: context.actorId }, select: { passwordHash: true, lockedUntil: true } }))
-  if (isLocked(user, auth.clock.now())) throw new ForbiddenError('Too many wrong attempts. Wait a few minutes, then try again.')
+  if (isLocked(user, auth.clock.now())) throw new ForbiddenError('Too many wrong attempts. Wait a few minutes, then try again.', 'Troppi tentativi sbagliati. Aspetta qualche minuto, poi riprova.')
   if (!(await verifyPassword(body.currentPassword, user.passwordHash)).ok) {
     await recordWrongSecret(auth, context, 'auth.passwordCheckFailed', 'password')
-    throw new ValidationError('The current password is wrong.', [{ path: 'currentPassword', message: 'Wrong password.' }])
+    throw new ValidationError('The current password is wrong.', [{ path: 'currentPassword', ...inWords('Wrong password.', 'Password sbagliata.') }], 'La password di adesso è sbagliata.')
   }
   const problems = passwordProblems(body.password, { email: session.user.email, displayName: session.user.displayName })
-  if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
+  if (problems.length > 0) throw new ValidationError('Choose another password.', problems, 'Scegli un’altra password.')
   const passwordHash = await hashPassword(body.password)
   const { result } = await auth.command(context, { name: 'auth.passwordChange', input: null }, async ({ tx, now, audit }) => {
     const { count } = await tx.user.updateMany({
       where: { id: context.actorId, status: 'ACTIVE', passwordHash: user.passwordHash },
       data: { passwordHash, passwordChangedAt: now, mustChangePassword: false, failedAttempts: 0, lockedUntil: null },
     })
-    if (count !== 1) throw new ConflictError('The password changed meanwhile. Sign in again.')
+    if (count !== 1) throw new ConflictError('The password changed meanwhile. Sign in again.', 'La password è cambiata nel frattempo. Entra di nuovo.')
     await tx.passwordReset.updateMany({ where: { userId: context.actorId, usedAt: null }, data: { usedAt: now } })
     const sessionsEnded = await endSessions(tx, { userId: context.actorId, now, reason: 'PASSWORD_CHANGED', exceptSessionId: session.id })
     audit({ recordType: 'User', recordId: context.actorId, after: { passwordChangedAt: toUtcIso(now), sessionsEnded } })

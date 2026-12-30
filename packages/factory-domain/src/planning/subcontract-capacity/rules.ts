@@ -1,5 +1,5 @@
 import { plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, type Decimal } from '../../tax/decimal'
 
@@ -61,9 +61,9 @@ export interface CapacityRow {
 /** What is wrong with a row's fields as given (paths under body/). */
 export function capacityProblems(row: { readonly perWeek?: number | undefined; readonly validFrom?: BusinessDate | undefined; readonly validTo?: BusinessDate | null | undefined; readonly note?: string | null | undefined }): Issue[] {
   const issues: Issue[] = []
-  if (row.perWeek !== undefined && (!Number.isSafeInteger(row.perWeek) || row.perWeek < 1 || row.perWeek > PER_WEEK_MAX)) issues.push({ path: 'body/perWeek', message: `A whole number from 1 to ${PER_WEEK_MAX.toLocaleString('en-GB')} a week.` })
-  if (row.validFrom !== undefined && row.validTo !== undefined && row.validTo !== null && row.validTo < row.validFrom) issues.push({ path: 'body/validTo', message: 'The last day is on or after the first.' })
-  if (row.note !== undefined && row.note !== null && row.note.length > NOTE_MAX) issues.push({ path: 'body/note', message: `At most ${NOTE_MAX} characters.` })
+  if (row.perWeek !== undefined && (!Number.isSafeInteger(row.perWeek) || row.perWeek < 1 || row.perWeek > PER_WEEK_MAX)) issues.push({ path: 'body/perWeek', ...inWords(`A whole number from 1 to ${PER_WEEK_MAX.toLocaleString('en-GB')} a week.`, `Un numero intero da 1 a ${PER_WEEK_MAX.toLocaleString('it-IT')} alla settimana.`) })
+  if (row.validFrom !== undefined && row.validTo !== undefined && row.validTo !== null && row.validTo < row.validFrom) issues.push({ path: 'body/validTo', ...inWords('The last day is on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') })
+  if (row.note !== undefined && row.note !== null && row.note.length > NOTE_MAX) issues.push({ path: 'body/note', ...inWords(`At most ${NOTE_MAX} characters.`, `Al massimo ${NOTE_MAX} caratteri.`) })
   return issues
 }
 
@@ -74,9 +74,9 @@ const overlap = (a: Pick<CapacityRow, 'validFrom' | 'validTo'>, b: Pick<Capacity
 export function conflictProblem(others: readonly CapacityRow[], row: Omit<CapacityRow, 'id'> & { readonly id: string | null }): Issue | null {
   const same = others.filter((other) => other.id !== row.id && other.partyId === row.partyId && other.workCentreKind === row.workCentreKind)
   const unit = same.find((other) => other.unit !== row.unit)
-  if (unit) return { path: 'body/unit', message: `The capacity for ${kindWords(row.workCentreKind)} is counted in ${unitWords(unit.unit)}: keep ${unitWords(unit.unit)}, or remove those rows first.` }
+  if (unit) return { path: 'body/unit', ...inWords(`The capacity for ${kindWords(row.workCentreKind)} is counted in ${unitWords(unit.unit)}: keep ${unitWords(unit.unit)}, or remove those rows first.`, 'Questa capacità si conta già in un’altra unità: tieni quella, o prima togli quelle righe.') }
   const clash = same.find((other) => overlap(other, row))
-  if (clash) return { path: 'body/validFrom', message: `It overlaps the capacity for ${kindWords(row.workCentreKind)} from ${clash.validFrom}${clash.validTo ? ` to ${clash.validTo}` : ''}: end that one first, or start after it.` }
+  if (clash) return { path: 'body/validFrom', ...inWords(`It overlaps the capacity for ${kindWords(row.workCentreKind)} from ${clash.validFrom}${clash.validTo ? ` to ${clash.validTo}` : ''}: end that one first, or start after it.`, clash.validTo ? `Si sovrappone alla capacità dal ${clash.validFrom} al ${clash.validTo}: prima chiudi quella, o inizia dopo.` : `Si sovrappone alla capacità dal ${clash.validFrom}: prima chiudi quella, o inizia dopo.`) }
   return null
 }
 
@@ -263,17 +263,17 @@ export const needLabel = (operation: Pick<OperationFacts, 'seq' | 'name' | 'work
 
 /** Why an operation cannot go outside now (empty: it can). */
 export function outsideProblems(workOrder: { readonly number: string; readonly status: string }, operation: Pick<OperationFacts, 'seq' | 'name' | 'outsourced' | 'remaining'>): string[] {
-  if (!SWITCH_STATES.includes(workOrder.status)) return [`${workOrder.number} is ${workOrder.status.toLowerCase()}: its operations stay where they are.`]
-  if (operation.outsourced) return [`Op ${operation.seq} ${operation.name} is outside already: bring it back in first to send it elsewhere.`]
-  if (operation.remaining <= 0) return [`Op ${operation.seq} ${operation.name} has no work left.`]
+  if (!SWITCH_STATES.includes(workOrder.status)) return [said(`${workOrder.number} is ${workOrder.status.toLowerCase()}: its operations stay where they are.`, `${workOrder.number} non è più aperto: le sue operazioni restano dove sono.`)]
+  if (operation.outsourced) return [said(`Op ${operation.seq} ${operation.name} is outside already: bring it back in first to send it elsewhere.`, `L’operazione ${operation.seq} ${operation.name} è già fuori: per mandarla altrove prima riportala dentro.`)]
+  if (operation.remaining <= 0) return [said(`Op ${operation.seq} ${operation.name} has no work left.`, `L’operazione ${operation.seq} ${operation.name} non ha più lavoro.`)]
   return []
 }
 
 /** Why an outside operation cannot come back in now (empty: it can). */
 export function inHouseProblems(workOrder: { readonly number: string; readonly status: string }, operation: Pick<OperationFacts, 'seq' | 'name' | 'outsourced'>, order: { readonly number: string; readonly status: string; readonly somethingOut: boolean } | null): string[] {
-  if (!SWITCH_STATES.includes(workOrder.status)) return [`${workOrder.number} is ${workOrder.status.toLowerCase()}: its operations stay where they are.`]
-  if (!operation.outsourced) return [`Op ${operation.seq} ${operation.name} is done in-house already.`]
-  if (order && (order.somethingOut || !['DRAFT', 'ISSUED', 'CANCELLED', 'CLOSED'].includes(order.status))) return [`The kit or pieces of ${order.number} are at the workshop: take them back on the order first.`]
+  if (!SWITCH_STATES.includes(workOrder.status)) return [said(`${workOrder.number} is ${workOrder.status.toLowerCase()}: its operations stay where they are.`, `${workOrder.number} non è più aperto: le sue operazioni restano dove sono.`)]
+  if (!operation.outsourced) return [said(`Op ${operation.seq} ${operation.name} is done in-house already.`, `L’operazione ${operation.seq} ${operation.name} si fa già in casa.`)]
+  if (order && (order.somethingOut || !['DRAFT', 'ISSUED', 'CANCELLED', 'CLOSED'].includes(order.status))) return [said(`The kit or pieces of ${order.number} are at the workshop: take them back on the order first.`, `Il kit o i pezzi di ${order.number} sono dal terzista: prima riprendili sull’ordine.`)]
   return []
 }
 

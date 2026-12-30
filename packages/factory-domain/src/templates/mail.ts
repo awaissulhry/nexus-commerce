@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { TemplateLanguage } from './language'
 import { fillPlaceholders, placeholderProblems, type PlaceholderValues } from './placeholders'
 // ---- B-TH-098: the fixed mail texts in German, French and Spanish (drafted by Claude, read once before they go on their own).
@@ -192,15 +192,15 @@ export const EMAIL_TEMPLATE_LIMITS = Object.freeze({ subject: 200, body: 20000 }
 /** Every problem of a mail template's words for its event and language (empty when it can be saved). */
 export function emailTemplateProblems(event: string, language: string, words: MailWords): Issue[] {
   const problems: Issue[] = []
-  if (!isMailEvent(event)) return [{ path: 'body/event', message: 'No mail of the code takes a template for this event.' }]
+  if (!isMailEvent(event)) return [{ path: 'body/event', ...inWords('No mail of the code takes a template for this event.', 'Nessuna e-mail usa un modello per questo evento.') }]
   // B-TH-098: a template a person writes may be in any of the five message languages (a person's words need no reading).
-  if (!isMessageLanguage(language)) problems.push({ path: 'body/language', message: 'Mail is written in Italian, English, German, French or Spanish.' })
+  if (!isMessageLanguage(language)) problems.push({ path: 'body/language', ...inWords('Mail is written in Italian, English, German, French or Spanish.', 'Le e-mail si scrivono in italiano, inglese, tedesco, francese o spagnolo.') })
   const offered = MAIL_EVENT_DEFINITIONS[event].placeholders
   const subject = words.subject.trim()
-  if (subject === '' || subject.length > EMAIL_TEMPLATE_LIMITS.subject || /[\r\n]/.test(subject)) problems.push({ path: 'body/subject', message: `One line of 1 to ${EMAIL_TEMPLATE_LIMITS.subject} characters.` })
+  if (subject === '' || subject.length > EMAIL_TEMPLATE_LIMITS.subject || /[\r\n]/.test(subject)) problems.push({ path: 'body/subject', ...inWords(`One line of 1 to ${EMAIL_TEMPLATE_LIMITS.subject} characters.`, `Una riga da 1 a ${EMAIL_TEMPLATE_LIMITS.subject} caratteri.`) })
   else problems.push(...placeholderProblems(subject, 'body/subject', offered))
   const body = words.body.trim()
-  if (body === '' || body.length > EMAIL_TEMPLATE_LIMITS.body) problems.push({ path: 'body/body', message: `1 to ${EMAIL_TEMPLATE_LIMITS.body} characters.` })
+  if (body === '' || body.length > EMAIL_TEMPLATE_LIMITS.body) problems.push({ path: 'body/body', ...inWords(`1 to ${EMAIL_TEMPLATE_LIMITS.body} characters.`, `Da 1 a ${EMAIL_TEMPLATE_LIMITS.body} caratteri.`) })
   else problems.push(...placeholderProblems(body, 'body/body', offered))
   return problems
 }

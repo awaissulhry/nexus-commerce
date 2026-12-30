@@ -1,4 +1,4 @@
-import { inWords, DomainError, type Issue } from '../../core/errors'
+import { saidAlways, inWords, DomainError, type Issue } from '../../core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '../../core/time'
 
 /**
@@ -174,7 +174,7 @@ export function idleSlide(
  * the idle words ("signed out after a time without use"), not "shift end, or the office". The API's own words are for logs.
  */
 export const FLOOR_IDLE_ISSUE = 'session/IDLE'
-const IDLE_WORDS = 'Your sign-in ended after a time without use. Sign in again.'
+const IDLE_WORDS = saidAlways('Your sign-in ended after a time without use. Sign in again.', 'Il tuo accesso è finito dopo un po’ di tempo senza uso. Entra di nuovo.')
 
 /** FR-8: the 401 of a request whose floor session ran out by idle time (the authenticator throws it). */
 export const floorIdleEnded = (): DomainError => new DomainError('unauthenticated', IDLE_WORDS, [{ path: FLOOR_IDLE_ISSUE, message: IDLE_WORDS }])

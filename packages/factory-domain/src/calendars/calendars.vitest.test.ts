@@ -99,7 +99,7 @@ describe('shift patterns', () => {
   })
 
   it('refuses what would count time twice or lies outside a shift, every problem at its path', () => {
-    expect(segmentProblems([])).toEqual([{ path: 'segments', message: 'A shift pattern has at least one shift.' }])
+    expect(segmentProblems([])).toEqual([{ path: 'segments', message: 'A shift pattern has at least one shift.', words: { en: 'A shift pattern has at least one shift.', it: 'Uno schema di turni ha almeno un turno.' } }])
     expect(segmentProblems([shift(1, 360, 840), shift(1, 800, 1200)]).map((issue) => issue.path)).toEqual(['segments/1'])
     expect(segmentProblems([shift(1, 360, 840), pause(1, 900, 915)])[0]?.message).toMatch(/not inside a shift of Monday/)
     expect(segmentProblems([shift(1, 360, 840), pause(1, 600, 630), pause(1, 620, 640)]).map((issue) => issue.path)).toEqual(['segments/2'])

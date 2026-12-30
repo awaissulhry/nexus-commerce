@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, isDomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -90,8 +90,8 @@ export interface OutsideBody {
 /** Whether the caller can make the order now, and why not in words. */
 function orderHeld(caller: CommandCaller, workOrder: WorkOrderOperations): string | null {
   const context = officeContextOf(caller)
-  if (!mayAt(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId })) return 'No subcontract order yet: drafting it needs the right to manage subcontract orders (the buyer makes it from Purchasing › Subcontracting).'
-  if (!(WORK_ORDER_STATES as readonly string[]).includes(workOrder.status)) return `No subcontract order yet: ${workOrder.number} is ${workOrder.status.toLowerCase()}; its order is made once it is released.`
+  if (!mayAt(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId })) return said('No subcontract order yet: drafting it needs the right to manage subcontract orders (the buyer makes it from Purchasing › Subcontracting).', 'Non c’è ancora un ordine al terzista: per prepararlo ti serve il permesso di gestire gli ordini ai terzisti (lo fa chi compra, da Acquisti › Ordini ai terzisti).')
+  if (!(WORK_ORDER_STATES as readonly string[]).includes(workOrder.status)) return said(`No subcontract order yet: ${workOrder.number} is ${workOrder.status.toLowerCase()}; its order is made once it is released.`, `Non c’è ancora un ordine al terzista: quello di ${workOrder.number} si fa quando è rilasciato.`)
   return null
 }
 
@@ -111,7 +111,7 @@ export async function sendOutside(caller: CommandCaller, workOrderId: string, op
   const problems = outsideProblems(workOrder, operation)
   if (problems.length > 0) throw new ConflictError(problems[0]!)
   const pieces = body.pieces ?? workOrder.garments
-  if (!Number.isSafeInteger(pieces) || pieces < 1 || pieces > workOrder.garments) throw new ValidationError(`From 1 to ${workOrder.garments} garments go out.`, [{ path: 'body/pieces', message: `At most the work order's ${workOrder.garments}.` }])
+  if (!Number.isSafeInteger(pieces) || pieces < 1 || pieces > workOrder.garments) throw new ValidationError(`From 1 to ${workOrder.garments} garments go out.`, [{ path: 'body/pieces', ...inWords(`At most the work order's ${workOrder.garments}.`, `Al massimo i ${workOrder.garments} dell’ordine di lavoro.`) }], `Fuori vanno da 1 a ${workOrder.garments} capi.`)
   const facts = await caller.withClient(async (db) => {
     const { workshop, verdict } = await verdictNow(db, site, workOrder, [operation], body.partyId, pieces)
     const party = await db.party.findUniqueOrThrow({ where: { id: body.partyId }, select: { leadTimeDays: true } })
@@ -119,7 +119,7 @@ export async function sendOutside(caller: CommandCaller, workOrderId: string, op
     return { workshop, verdict, timing }
   })
   if (!facts.verdict.offered) throw refusalOf(facts.verdict, facts.workshop.name, `Op ${operation.seq} ${operation.name}`)
-  const held = body.order === false ? 'No subcontract order yet: it was sent outside without one.' : orderHeld(caller, workOrder)
+  const held = body.order === false ? said('No subcontract order yet: it was sent outside without one.', 'Non c’è ancora un ordine al terzista: è andato fuori senza.') : orderHeld(caller, workOrder)
   if (held && body.order === true) throw (held.includes('purchasing.subcontract.manage') ? new ForbiddenError(held) : new ConflictError(held))
   const order = held ? null : await draftOrder(caller, site, workOrder, [operation], body.partyId, pieces, facts.timing, body, idempotencyKey)
   await command(caller, { name: 'planning.subcontractOperations.outside', idempotencyKey: sub(idempotencyKey, 'outside'), input: { workOrderId, operationId, ...body, orderId: order?.id ?? null }, record: { type: 'WorkOrderOperation', id: operation.id, expectedVersion: body.version } }, async (tools) => {
@@ -154,13 +154,13 @@ export async function bringInHouse(caller: CommandCaller, workOrderId: string, o
   let orderChange: 'CANCELLED' | 'OPERATION_REMOVED' | null = null
   if (order && (order.status === 'DRAFT' || order.status === 'ISSUED')) {
     const context = officeContextOf(caller)
-    if (!mayAt(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId })) throw new ForbiddenError(`Bringing it back changes ${order.number}: that needs the right to manage subcontract orders.`)
+    if (!mayAt(context, PURCHASING_SUBCONTRACT_MANAGE, { companyId: workOrder.companyId, siteId: workOrder.siteId })) throw new ForbiddenError(`Bringing it back changes ${order.number}: that needs the right to manage subcontract orders.`, `Per riportarlo dentro cambia ${order.number}: ti serve il permesso di gestire gli ordini ai terzisti.`)
     const own = order.operations.filter((entry) => entry.workOrderOperationId === operation.id)
     if (own.length === order.operations.length) {
       await cancelOrder(caller, order.id, { version: order.version, reason: body.reason }, sub(idempotencyKey, 'cancel'))
       orderChange = 'CANCELLED'
     } else {
-      if (order.status !== 'DRAFT') throw new ConflictError(`${order.number} is issued with other operations too: reopen it to take this one off.`)
+      if (order.status !== 'DRAFT') throw new ConflictError(`${order.number} is issued with other operations too: reopen it to take this one off.`, `${order.number} è già stato mandato anche con altre operazioni: per togliere questa riaprilo.`)
       let version = order.version
       for (const entry of own) {
         const answer = await removeOperation(caller, order.id, entry.id, { version }, sub(idempotencyKey, `remove:${entry.id}`))
@@ -198,7 +198,7 @@ async function partFacts(db: Reader, site: SiteRow, slotIds: readonly string[]):
   for (const slotId of slotIds) {
     const slot = slots.find((candidate) => candidate.id === slotId)
     if (!slot || slot.partyId === null || slot.workOrderOperationId !== null) {
-      out.set(slotId, 'Not a part of a work order at a workshop on this site’s board.')
+      out.set(slotId, said('Not a part of a work order at a workshop on this site’s board.', 'Non è una parte di un ordine di lavoro da un terzista, sul tabellone di questo stabilimento.'))
       continue
     }
     const workOrder = workOrders.get(slot.workOrderId)!
@@ -206,8 +206,8 @@ async function partFacts(db: Reader, site: SiteRow, slotIds: readonly string[]):
     const done = Math.max(0, ...ordered.map((row) => row._sum.pieces ?? 0))
     const pieces = Math.max(0, (slot.pieces ?? workOrder.garments) - done)
     const operations = outsideWorkOf(workOrder.operations).filter((operation) => !operation.outsourced || operation.subcontractOrderId === null)
-    if (pieces === 0) out.set(slotId, `${workOrder.number}'s garments at this workshop are on a subcontract order already.`)
-    else if (operations.length === 0) out.set(slotId, `${workOrder.number} has no work left to send out.`)
+    if (pieces === 0) out.set(slotId, said(`${workOrder.number}'s garments at this workshop are on a subcontract order already.`, `I capi di ${workOrder.number} da questo terzista sono già su un ordine al terzista.`))
+    else if (operations.length === 0) out.set(slotId, said(`${workOrder.number} has no work left to send out.`, `${workOrder.number} non ha più lavoro da mandare fuori.`))
     else out.set(slotId, { slotId, workOrder, partyId: slot.partyId, operations, pieces })
   }
   return out

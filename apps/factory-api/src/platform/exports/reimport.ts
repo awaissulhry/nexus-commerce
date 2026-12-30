@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { cellMetaOf } from '@nexus/factory-domain/imports/cells'
 import type { ImportColumn } from '@nexus/factory-domain/imports/importer'
 import type { ExportLocale } from '@nexus/factory-domain/views/exports'
@@ -23,7 +23,7 @@ const TEXT_KINDS = new Set(['text', 'code', 'oneOf', 'email', 'date'])
 class NoImporter extends DomainError {
   override name = 'NoImporter'
   constructor() {
-    super('invalid_state', 'This list has no importer to read a re-import file back.')
+    super('invalid_state', said('This list has no importer to read a re-import file back.', 'Questo elenco non ha un’importazione che rilegge il file.'))
   }
 }
 

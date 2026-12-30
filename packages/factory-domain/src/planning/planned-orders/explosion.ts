@@ -1,3 +1,4 @@
+import { bothOf, inWords } from '../../core/errors'
 import type { Decimal } from 'decimal.js'
 import { explodeExact, type ExplodeInput, type ExplodeLine, type ExplodeProblem, type ExplodeRevision } from '../../product/bom-structure/explode'
 import { bomChanges, type EffectFacts } from '../../product/options/rules'
@@ -175,7 +176,7 @@ export function garmentNeeds(source: GarmentSource, at: { readonly orderLineId: 
 export function problemWarning(problem: ExplodeProblem, line: { readonly orderId: string; readonly orderNumber: string; readonly orderLineId: string; readonly lineSeq: number }, size: string): PlanWarning {
   return {
     code: 'SUB_ASSEMBLY',
-    message: `${line.orderNumber} line ${line.lineSeq}, size ${sizeShown(size)}: ${problem.message} What is below it is not planned.`,
+    ...inWords(`${line.orderNumber} line ${line.lineSeq}, size ${sizeShown(size)}: ${problem.message} What is below it is not planned.`, `${line.orderNumber} riga ${line.lineSeq}, taglia ${sizeShown(size)}: ${bothOf(problem.message)?.it ?? problem.message} Ciò che c’è sotto non è pianificato.`),
     orderId: line.orderId,
     orderLineId: line.orderLineId,
     size,

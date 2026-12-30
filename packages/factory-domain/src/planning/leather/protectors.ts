@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, type DecimalInput } from '../../tax/decimal'
 
@@ -38,4 +39,4 @@ export function protectorState(facts: ProtectorFacts): ProtectorState {
 export const withoutValidCertificate = (state: ProtectorState): boolean => state === 'NO_CERTIFICATE' || state === 'EXPIRES_BEFORE_DUE'
 
 /** Why another protector is never used instead (held, in words; the screen says its own words for the same reason). */
-export const substituteRefusal = (styleCode: string): string => `Not certified for style ${styleCode} — the DoC would be wrong.`
+export const substituteRefusal = (styleCode: string): string => said(`Not certified for style ${styleCode} — the DoC would be wrong.`, `Non certificato per il modello ${styleCode}: la dichiarazione di conformità sarebbe sbagliata.`)

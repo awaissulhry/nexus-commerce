@@ -400,7 +400,7 @@ export async function voidAllLabels(carrier: CarrierRuntime, caller: CommandCall
     // B-W2b-390 (LOG-035): a TEST label was never sent to a carrier: cleared here (NOT_SENT).
     if (row.carrierParcelId !== null && !isTestLabel(row.carrierParcelId)) {
       if (!shipment.integrationAccountId) {
-        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: said('The shipment names no Sendcloud connection: its label cannot be voided from here.', 'La spedizione non indica un collegamento Sendcloud: da qui la sua etichetta non si può annullare.') })
+        outcomes.push({ parcelId: row.id, seq: row.seq, ok: false, carrier: null, problem: said('The shipment names no Sendcloud connection: its label cannot be voided from here.', 'La spedizione non ha un collegamento Sendcloud: da qui la sua etichetta non si può annullare.') })
         continue
       }
       try {

@@ -33,7 +33,7 @@ case "$url" in
   */git/ref/heads/main) echo '{"object":{"sha":"${'c'.repeat(40)}"}}' ;;
   */LIVE) cat "${at('LIVE')}" ;;
   */compare/cccc*) echo '{"status":"behind"}' ;;
-  */compare/*) echo '{"status":"ahead"}' ;;
+  */compare/*) if [ -e "${at('older')}" ]; then echo '{"status":"behind"}'; else echo '{"status":"ahead"}'; fi ;;
   */commits/*) echo '{"sha":"${OLD}"}' ;;
   */update.sh) cp "${at('update.sh')}" "$out" ;;
   */${NEW}/*/auto.sh|*/${NEW}/*/backup.sh|*/${NEW}/*/restore-test.sh) [ -e "${at('new')}/$(basename "$url")" ] || exit 22; cp "${at('new')}/$(basename "$url")" "$out" ;;
@@ -169,6 +169,7 @@ test('a renewal that was cut before the move leaves the old one; one that may no
   mkdirSync(at('repo', 'backup.sh.new')) // its place is taken: as a folder that this user may not write in
   writeFileSync(at('new', 'backup.sh'), `${COPY}# newer\n`)
   const note = look('well')
+  assert.ok(read('auto', 'auto.log').includes(`this user may not write in ${at('repo')}: the old backup.sh works on`))
   rmSync(at('repo', 'backup.sh.new'), { recursive: true, force: true })
   assert.deepEqual([note.status, note.build, note.trouble, read('repo', 'backup.sh')], [0, `sha-${NEW.slice(0, 10)}`, null, `${COPY}# new\n`])
 })
@@ -228,6 +229,28 @@ test('`on` with tools that do not arrive changes nothing', { skip: !canOn }, () 
   assert.match(run.stdout, /STOP: update\.sh cannot be fetched: nothing was changed/)
   assert.equal(read('auto', 'auto.sh'), stood)
   writeFileSync(at('auto', 'auto.sh'), REAL)
+})
+
+test('a LIVE that names an older build is said once, not at every look', () => {
+  start()
+  writeFileSync(at('older'), '')
+  writeFileSync(at('auto', 'auto.log'), '')
+  const looks = [look('well'), look('well'), look('well')]
+  rmSync(at('older'))
+  assert.deepEqual(looks.map((each) => each.build), Array(3).fill(`sha-${OLD.slice(0, 10)}`))
+  assert.equal(read('auto', 'auto.log').match(/is not newer than/g).length, 1)
+  assert.equal(look('well').build, `sha-${NEW.slice(0, 10)}`) // and what is newer goes in as before
+})
+
+test('after a way back repo/compose.yml is the file that runs, where auto.sh works', () => {
+  const text = readFileSync(fileURLToPath(new URL('../../infra/factory/server/update.sh', import.meta.url)), 'utf8')
+  const line = text.match(/^ {2}if \[ -d "\$home\/auto" \] && \[ -f "\$home\/repo\/compose\.yml" \].*$/m)?.[0]
+  assert.ok(line && text.indexOf(line) > text.indexOf('mv "$running_compose.new" "$running_compose"'))
+  writeFileSync(at('compose.running.yml'), 'the old one\n')
+  writeFileSync(at('repo', 'compose.yml'), 'the newer one\n')
+  const run = spawnSync('bash', ['-c', `home="${home}"; running_compose="$home/compose.running.yml"; left=x; say() { echo "$*"; }\n${line}`], { encoding: 'utf8' })
+  assert.deepEqual([run.status, run.stdout, read('repo', 'compose.yml')], [0, '', 'the old one\n'])
+  for (const name of ['compose.running.yml', 'repo/compose.yml']) rmSync(at(name))
 })
 
 test('a build that a person went back from is not put in again: the next look waits for a newer one', () => {

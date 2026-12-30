@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { DOCUMENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -200,7 +200,7 @@ export async function createEmailTemplate(
   const start = await caller.withClient(async (db) => {
     if (body.companyId && !(await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
     const source = body.from ? await db.emailTemplate.findFirst({ where: { id: body.from, ...series }, select: COLUMNS }) : await db.emailTemplate.findFirst({ where: { ...series, status: 'ACTIVE' }, select: COLUMNS })
-    if (body.from && !source) refuseProblems([{ path: 'body/from', message: 'Start from a version of the same mail, company and language.' }], '')
+    if (body.from && !source) refuseProblems([{ path: 'body/from', ...inWords('Start from a version of the same mail, company and language.', 'Parti da una versione della stessa e-mail, società e lingua.') }], '')
     // th-backend-g step 3: a German, French or Spanish version starts from Claude's draft of the code's words (the person reads it).
     return source ? { id: source.id, words: { subject: source.subject, body: source.body } } : { id: null, words: isDraftedLanguage(body.language) ? MAIL_DRAFTS[body.event][body.language] : MAIL_EVENT_DEFINITIONS[body.event].words[body.language] }
   })
@@ -210,7 +210,7 @@ export async function createEmailTemplate(
     const { tx, now } = tools
     await lockSeries(tx, seriesKey(series))
     const draft = await tx.emailTemplate.findFirst({ where: { ...seriesWhere(series), status: 'DRAFT' }, select: { revision: true } })
-    if (draft) throw refused('DRAFT_OPEN', `A draft of this template is already open (version ${draft.revision}): change that one, or delete it first.`)
+    if (draft) throw refused('DRAFT_OPEN', `A draft of this template is already open (version ${draft.revision}): change that one, or delete it first.`, `C’è già una bozza aperta di questo modello (versione ${draft.revision}): cambia quella, o prima eliminala.`)
     const last = await tx.emailTemplate.aggregate({ where: seriesWhere(series), _max: { revision: true } })
     const revision = (last._max.revision ?? 0) + 1
     const id = newId()

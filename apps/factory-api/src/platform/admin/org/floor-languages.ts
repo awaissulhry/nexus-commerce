@@ -104,7 +104,7 @@ export async function setFloorLanguages(caller: CommandCaller, siteId: string, i
     return found
   })
   if (!can(actor, SITES_MANAGE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError()
-  if (site.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The site is archived.', [{ path: 'params/siteId', message: 'archived' }])
+  if (site.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The site is archived.', [{ path: 'params/siteId', message: 'archived' }], { en: 'The site is archived.', it: 'Lo stabilimento è archiviato.' })
   const { result } = await command(
     caller,
     { name: 'org.setFloorLanguages', idempotencyKey, input: { siteId, ...input }, record: { type: 'Site', id: site.id, expectedVersion: input.version } },

@@ -160,7 +160,7 @@ export async function sayCustoms(caller: CommandCaller, supplierInvoiceId: strin
   const context = officeContextOf(caller)
   const bill = await caller.withClient(async (db) => (isUuid(supplierInvoiceId) ? await db.supplierInvoice.findUnique({ where: { id: supplierInvoiceId }, select: { id: true, companyId: true, partyId: true, status: true, matchStatus: true, party: { select: { country: true } } } }) : null))
   const scope = bill ? { companyId: bill.companyId, partyId: bill.partyId } : null
-  if (!bill || !scope || !can(actorOf(context), PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.', 'Fattura non trovata.')
+  if (!bill || !scope || !can(actorOf(context), PAYABLES_VIEW, scope)) throw new NotFoundError('Supplier invoice not found.')
   if (!can(actorOf(context), INVOICES_MANAGE, scope)) throw new ForbiddenError()
   if (customs && !throughCustoms(bill.party.country)) throw new InvalidStateError('Goods from this country come without customs.', 'La merce da questo paese arriva senza dogana.')
   const { result } = await command(caller, { name: CUSTOMS_ACTION, idempotencyKey, input: { supplierInvoiceId, customs } }, async (tools) => {

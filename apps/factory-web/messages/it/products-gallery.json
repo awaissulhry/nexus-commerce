@@ -10,7 +10,7 @@
     "add": {
       "button": "Aggiungi immagini",
       "title": "Aggiungi immagini",
-      "subtitle": "Allo prodotto {code}: JPEG, PNG o WebP, fino a 15 MB ciascuna",
+      "subtitle": "Al prodotto {code}: JPEG, PNG o WebP, fino a 15 MB ciascuna",
       "send_one": "Aggiungi {count} immagine",
       "send_other": "Aggiungi {count} immagini",
       "pickFirst": "Scegli prima un’immagine",
@@ -26,16 +26,16 @@
     "held": {
       "noRight": "Il tuo ruolo può vedere le immagini, non modificarle",
       "noUpload": "Il tuo ruolo non può inviare file: scegline uno già tra i file del prodotto",
-      "archived": "Lo prodotto è archiviato: riattivalo prima",
+      "archived": "Il prodotto è archiviato: riattivalo prima",
       "rule": "La regola di modifica del prodotto non lo consente in questo stato",
       "offline": "Offline: le immagini si modificano quando torna la connessione",
       "busy": "Attendi: si sta salvando una modifica",
-      "full": "Lo prodotto tiene al massimo {max} immagini: rimuovine una prima"
+      "full": "Il prodotto tiene al massimo {max} immagini: rimuovine una prima"
     },
     "banner": {
       "noRight": "Puoi vedere le immagini, non modificarle.",
       "noUpload": "Il tuo ruolo non può inviare file: puoi ordinare le immagini e aggiungere i file immagine del prodotto.",
-      "archived": "Lo prodotto è archiviato: le sue immagini sono in sola lettura finché non viene riattivato.",
+      "archived": "Il prodotto è archiviato: le sue immagini sono in sola lettura finché non viene riattivato.",
       "rule": "La regola di modifica del prodotto non consente modifiche nel suo stato: sposta il prodotto o avvia prima una versione."
     },
     "empty": {
@@ -84,7 +84,7 @@
       "noColourway": "Nessuna variante in particolare",
       "revision": "Versione",
       "revisionHint": "Un’immagine di una versione in bozza si blocca con essa al rilascio.",
-      "noRevision": "Lo prodotto, qualunque versione",
+      "noRevision": "Il prodotto, qualunque versione",
       "draftRevision": "Versione {revision} (bozza)",
       "caption": "Didascalia",
       "captionHint": "Cosa mostra, fino a {max} caratteri.",
@@ -113,7 +113,7 @@
       "confirm": "Rimuovi l’immagine",
       "body": "{name} esce dalla galleria; il suo file resta tra i file del prodotto.",
       "heir": "{name} diventa l’immagine principale.",
-      "noHeir": "Lo prodotto non avrà un’immagine principale."
+      "noHeir": "Il prodotto non avrà un’immagine principale."
     },
     "notice": {
       "held_one": "{count} immagine attende il controllo: aggiungila dai file del prodotto quando è pronta.",
@@ -230,14 +230,14 @@
     "banner": {
       "noRight": "Puoi vedere i file dei cartamodelli, non modificarli.",
       "noUpload": "Il tuo ruolo non può inviare file: puoi modificare e rimuovere i file dei cartamodelli.",
-      "archived": "Lo prodotto è archiviato: i suoi file sono in sola lettura finché non viene riattivato.",
+      "archived": "Il prodotto è archiviato: i suoi file sono in sola lettura finché non viene riattivato.",
       "rule": "La regola di modifica del prodotto non consente modifiche nel suo stato."
     },
     "frozenKinds": "La versione {revision} è rilasciata: i cartamodelli e i file CAD restano come sono; si possono ancora aggiungere piazzamenti e altri file.",
     "held": {
       "noRight": "Il tuo ruolo può vedere i file, non modificarli",
       "noUpload": "Il tuo ruolo non può inviare file",
-      "archived": "Lo prodotto è archiviato: riattivalo prima",
+      "archived": "Il prodotto è archiviato: riattivalo prima",
       "rule": "La regola di modifica del prodotto non lo consente in questo stato",
       "offline": "Offline: i file si modificano quando torna la connessione",
       "frozen": "La versione {revision} è rilasciata: nessun nuovo cartamodello o file CAD"

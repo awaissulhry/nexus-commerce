@@ -39,7 +39,7 @@ export async function setShareNotify(request: FastifyRequest, body: { readonly o
     const share = await requireLiveShare(request, tools.tx)
     if (share.notifyByEmail === body.on) return { notifyByEmail: share.notifyByEmail, version: share.version }
     const { count } = await tools.tx.recordShare.updateMany({ where: { id: share.id, version: share.version }, data: { notifyByEmail: body.on, version: share.version + 1, updatedAt: tools.now } })
-    if (count !== 1) throw new DomainError('conflict', 'Your invitation changed a moment ago: read the page again.', [{ path: 'refusal/STALE', message: 'STALE' }])
+    if (count !== 1) throw new DomainError('conflict', 'Your invitation changed a moment ago: read the page again.', [{ path: 'refusal/STALE', message: 'STALE' }], { en: 'Your invitation changed a moment ago: read the page again.', it: 'Il vostro invito è appena cambiato: ricaricate la pagina.' })
     tools.audit({ recordType: 'RecordShare', recordId: share.id, companyId: share.companyId, before: { notifyByEmail: share.notifyByEmail }, after: { notifyByEmail: body.on } })
     tools.emit({ type: 'record_share.changed', subject: share.id, companyId: share.companyId, payload: { shareId: share.id, recordType: share.recordType, recordId: share.recordId, partyId: share.partyId, permissions: sharePermissionsOf(share.permissions), notifyByEmail: body.on, by: 'PARTNER' } })
     return { notifyByEmail: body.on, version: share.version + 1 }

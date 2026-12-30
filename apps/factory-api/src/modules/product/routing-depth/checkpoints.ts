@@ -7,7 +7,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } f
 import { defineHandler, type EventHandler } from '../../../platform/outbox/dispatch'
 import { aqlPlanFor } from '../../quality/aql/chain'
 import { bundleSubject, type BundleSubject } from '../../quality/triggers/facts'
-import { letOnWithoutFirstPiece, lockWorkOrderChecks } from '../../quality/triggers/open'
+import { letOnWithoutFirstPiece, lockWorkOrderChecks, runIsOver } from '../../quality/triggers/open'
 import type { Db as TriggerDb } from '../../quality/triggers/store'
 import { readPlans, variantsOfRow, type Db, type PlanRow } from './store'
 
@@ -26,8 +26,8 @@ import { readPlans, variantsOfRow, type Db, type PlanRow } from './store'
  *   one open     ONE system command per bundle and operation, under the work order's check lock that the rules and the
  *                in-process step take too (quality/triggers open.ts `lockWorkOrderChecks`): never a second OPEN check of
  *                the kind at that bundle and operation (every lot: at the operation), whoever opened the first — a rule or
- *                the checkpoint; a first piece only while its bundle is the only one at the operation and none is there
- *                yet, and none once somebody let the work order go on without its first piece (as the rules). The check
+ *                the checkpoint; a first piece only while none is there yet and the work order is not finished, and none
+ *                once somebody let the work order go on without its first piece (as the rules). The check
  *                names no operator.
  *
  * Read first, as the tenant's system caller: an operation whose step names no plan costs three reads and writes nothing.
@@ -76,8 +76,8 @@ export async function plannedCheckpoint(db: Db, event: Pick<EventEnvelope, 'type
 
 type Outcome = { readonly opened: { readonly id: string; readonly kind: InProcessKind } } | { readonly skipped: SkipReason }
 
-function skip(tools: CommandTools, planned: Planned, reason: SkipReason, count?: number): Outcome {
-  const words = skipWords(reason, { subject: planned.subject.label, plan: planned.plan.code, ...(count === undefined ? {} : { count }) })
+function skip(tools: CommandTools, planned: Planned, reason: SkipReason): Outcome {
+  const words = skipWords(reason, { subject: planned.subject.label, plan: planned.plan.code })
   tools.audit({ action: SKIPPED_ACTION, recordType: 'RoutingOperation', recordId: planned.step.id, companyId: planned.subject.companyId, siteId: planned.subject.siteId, after: { subject: planned.subject.key, kind: planned.kind, reason, words: { ...words } } })
   return { skipped: reason }
 }
@@ -91,8 +91,7 @@ export async function openCheckpointInCommand(tools: CommandTools, planned: Plan
     const held = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind: 'FIRST_PIECE', status: { not: 'CANCELLED' }, OR: [{ workOrderOperationId: subject.workOrderOperationId }, { workOrderOperationId: null }] } })
     if (held > 0) return skip(tools, planned, 'FIRST_PIECE_DONE')
     if (await letOnWithoutFirstPiece(tx, subject.workOrderId)) return skip(tools, planned, 'FIRST_PIECE_PASSED')
-    const others = new Set((await tx.operationScan.findMany({ where: { workOrderId: subject.workOrderId, workOrderOperationId: subject.workOrderOperationId, bundleId: { not: subject.bundleId }, kind: { notIn: ['UNDO', 'CORRECTION'] } }, select: { bundleId: true } })).map((row) => row.bundleId)).size
-    if (others > 0) return skip(tools, planned, 'FIRST_PIECE_LATE', others + 1)
+    if (await runIsOver(tx, subject.workOrderId)) return skip(tools, planned, 'FIRST_PIECE_LATE')
   } else {
     const everyLot = (planned.plan.approved.frequency ?? 'EVERY_LOT') === 'EVERY_LOT'
     const open = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind, status: 'OPEN', workOrderOperationId: subject.workOrderOperationId, ...(everyLot ? {} : { bundleId: subject.bundleId }) } })

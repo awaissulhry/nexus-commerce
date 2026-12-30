@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -37,7 +37,7 @@ export async function readiness(caller: CommandCaller, query: { readonly siteId:
   const context = officeContextOf(caller)
   const site = await siteFor(caller, query.siteId, PLANNING_VIEW)
   const ids = query.workOrderIds ? [...new Set(query.workOrderIds.split(',').map((value) => value.trim()).filter((value) => value !== ''))] : null
-  if (ids && (ids.length > 100 || ids.some((value) => !isUuid(value)))) throw new ValidationError('Name at most 100 work orders by their ids.', [{ path: 'querystring/workOrderIds', message: 'Comma-separated work order ids, at most 100.' }])
+  if (ids && (ids.length > 100 || ids.some((value) => !isUuid(value)))) throw new ValidationError('Name at most 100 work orders by their ids.', [{ path: 'querystring/workOrderIds', ...inWords('Comma-separated work order ids, at most 100.', 'Al massimo 100 ordini di lavoro.') }], 'Scegli al massimo 100 ordini di lavoro.')
   return caller.withClient(async (db) => {
     const asked = ids
       ? await db.workOrder.findMany({ where: { siteId: site.id, id: { in: ids } }, select: { id: true, number: true, status: true, kind: true, dueDate: true, startedAt: true, style: { select: { id: true, code: true, name: true } } }, orderBy: { number: 'asc' } })

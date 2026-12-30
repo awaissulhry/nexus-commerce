@@ -52,7 +52,7 @@ export async function lookAtWaiting(caller: CommandCaller, orderId: string) {
     const { questions } = questionsOf(await customerChecksOf(client, context, order))
     const waits = await otherWaitWordsOf(client, order.id)
     const held = waits?.en ?? null
-    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, heldIt: waits?.it ?? null, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
+    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], choices: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, heldIt: waits?.it ?? null, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
   })
 }
 

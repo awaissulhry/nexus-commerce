@@ -3,7 +3,7 @@ import { CALENDARS_VIEW } from '@nexus/factory-domain/calendars/permissions'
 import { MAX_RANGE_DAYS, rangeProblems } from '@nexus/factory-domain/calendars/rules'
 import { closedSpansOf, weeklyDaysOffOf } from '@nexus/factory-domain/calendars/suppliers'
 import type { WorkingDay } from '@nexus/factory-domain/calendars/working-time'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
@@ -36,11 +36,15 @@ function ownerFrom(query: OwnerQuery): CalendarOwner {
     ...(query.lineId ? [{ scope: 'LINE' as const, id: query.lineId }] : []),
     ...(query.workCentreId ? [{ scope: 'WORK_CENTRE' as const, id: query.workCentreId }] : []),
   ]
-  if (given.length !== 1) throw new ValidationError('Ask for one owner.', [{ path: 'querystring', message: 'Give exactly one of companyId, siteId, lineId or workCentreId.' }])
+  if (given.length !== 1) throw new ValidationError('Ask for one owner.', [{ path: 'querystring', ...inWords('Give exactly one of companyId, siteId, lineId or workCentreId.', 'Scegli una società, uno stabilimento, una linea o un centro di lavoro: uno solo.') }], 'Scegli di chi è il calendario.')
   return given[0]!
 }
 
-const notFound = (owner: CalendarOwner) => new NotFoundError(`${{ COMPANY: 'Company', SITE: 'Site', LINE: 'Line', WORK_CENTRE: 'Work centre' }[owner.scope]} not found.`)
+const OWNER_NAMES = { COMPANY: 'Company', SITE: 'Site', LINE: 'Line', WORK_CENTRE: 'Work centre' } as const
+const notFound = (owner: CalendarOwner) => {
+  const what = OWNER_NAMES[owner.scope]
+  return new NotFoundError(`${what} not found.`)
+}
 
 function visible(caller: CommandCaller, loaded: LoadedCalendar, owner: CalendarOwner): void {
   if (!can(actor(caller), CALENDARS_VIEW, { companyId: loaded.owner.companyId, siteId: loaded.owner.siteId })) throw notFound(owner)
@@ -97,7 +101,7 @@ export function workingDayView(day: WorkingDay): WorkingDayView {
 
 function checkRange(from: BusinessDate, to: BusinessDate): void {
   const problems = rangeProblems(from, to, 'querystring/to')
-  if (problems.length > 0) throw new ValidationError('The dates are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The dates are not valid.', problems, 'Le date non vanno bene.')
 }
 
 export async function workingTime(caller: CommandCaller, query: OwnerQuery & { from: BusinessDate; to: BusinessDate }) {
@@ -114,9 +118,9 @@ export async function workingMinutes(caller: CommandCaller, query: OwnerQuery & 
   const owner = ownerFrom(query)
   const from = parseInstant(query.from)!
   const to = parseInstant(query.to)!
-  if (to.getTime() < from.getTime()) throw new ValidationError('The times are not valid.', [{ path: 'querystring/to', message: 'The end is before the start.' }])
+  if (to.getTime() < from.getTime()) throw new ValidationError('The times are not valid.', [{ path: 'querystring/to', ...inWords('The end is before the start.', 'La fine è prima dell’inizio.') }], 'Le ore non vanno bene.')
   if (daysFrom(from.toISOString().slice(0, 10), to.toISOString().slice(0, 10)) > MAX_MINUTES_RANGE_DAYS) {
-    throw new ValidationError('The times are not valid.', [{ path: 'querystring/to', message: `Ask for at most ${MAX_MINUTES_RANGE_DAYS} days.` }])
+    throw new ValidationError('The times are not valid.', [{ path: 'querystring/to', ...inWords(`Ask for at most ${MAX_MINUTES_RANGE_DAYS} days.`, `Chiedi al massimo ${MAX_MINUTES_RANGE_DAYS} giorni.`) }], 'Le ore non vanno bene.')
   }
   const loaded = await caller.withClient((client) => load(caller, owner, () => workingMinutesFor(client, owner, from, to)))
   return { owner: ownerView(loaded), from: toUtcIso(from), to: toUtcIso(to), minutes: loaded.minutes }
@@ -148,7 +152,7 @@ export async function supplierClosedDays(caller: CommandCaller, query: { partyId
 }
 
 export async function supplierOrderBy(caller: CommandCaller, query: { partyId: string; needDate: BusinessDate; leadTimeDays: number }) {
-  if (query.leadTimeDays > 10 * MAX_RANGE_DAYS) throw new ValidationError('The lead time is not valid.', [{ path: 'querystring/leadTimeDays', message: 'At most ten years.' }])
+  if (query.leadTimeDays > 10 * MAX_RANGE_DAYS) throw new ValidationError('The lead time is not valid.', [{ path: 'querystring/leadTimeDays', ...inWords('At most ten years.', 'Al massimo dieci anni.') }], 'Il tempo di consegna non va bene.')
   const loaded = await caller.withClient((client) => supplierOrderByFor(client, query.partyId, query.needDate, query.leadTimeDays))
   supplierVisible(caller, loaded)
   return {

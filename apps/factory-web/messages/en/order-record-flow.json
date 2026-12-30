@@ -208,6 +208,11 @@
       "measured": "Made to measure",
       "later": "No size yet"
     },
+    "choice": {
+      "title": "Line {line} · {name}",
+      "words_one": "Choose one: this product is not made without it.",
+      "words_other": "Choose at least {count}: this product is not made without them."
+    },
     "q": {
       "thisCustomer": "This customer",
       "goOn": "Go on",

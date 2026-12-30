@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, type Issue } from '../../core/errors'
 
 /**
  * What a new floor PIN must be (plan A1 §3.10 "Floor"; PLT-058) — the rules alone, with no crypto, so the floor app runs the SAME rules
@@ -64,12 +64,12 @@ export function pinRuleBroken(pin: unknown, context: PinContext = {}): PinRule |
 
 /** The API's words for each rule (the floor app says its own, in the floor's language). */
 const RULE_WORDS: Readonly<Record<PinRule, string>> = {
-  length: `Enter exactly ${PIN_LENGTH} digits.`,
-  repeat: 'Do not repeat the same digits; choose another PIN.',
-  run: 'Do not use digits in a row (like 123456); choose another PIN.',
-  mirror: 'Do not use a PIN that reads the same both ways; choose another.',
-  common: 'This PIN is too common; choose another.',
-  employee: 'Do not use your employee number as your PIN.',
+  length: saidAlways(`Enter exactly ${PIN_LENGTH} digits.`, `Scrivi esattamente ${PIN_LENGTH} cifre.`),
+  repeat: saidAlways('Do not repeat the same digits; choose another PIN.', 'Non ripetere le stesse cifre: scegli un altro PIN.'),
+  run: saidAlways('Do not use digits in a row (like 123456); choose another PIN.', 'Non usare cifre in fila (come 123456): scegli un altro PIN.'),
+  mirror: saidAlways('Do not use a PIN that reads the same both ways; choose another.', 'Non usare un PIN uguale letto al contrario: scegline un altro.'),
+  common: saidAlways('This PIN is too common; choose another.', 'Questo PIN è troppo comune: scegline un altro.'),
+  employee: saidAlways('Do not use your employee number as your PIN.', 'Non usare il tuo numero di matricola come PIN.'),
 }
 
 /** What is wrong with a new PIN, as issues at `pin` (empty: it is accepted). The message is for the person. */

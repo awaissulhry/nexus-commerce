@@ -25,8 +25,9 @@ import { plansOf, ruleFactsOf, TRIGGER_COLUMNS, type Db } from './store'
  * each kind of record (factory-domain quality/triggers `decide`), the frequency picks or not (`selects`), and ONE system
  * command per subject opens what was picked (./open.ts: never a second OPEN one; a reason on the rule's trail when
  * nothing opens), keyed by the event and the subject: a repeated job answers from its receipt. The event's own command
- * is not slowed or failed by a rule: the record opens a moment after the receipt or the scan (a first piece is opened
- * only while its bundle is the only one at the operation, so the hold never stops work in hand).
+ * is not slowed or failed by a rule: the record opens a moment after the receipt or the scan. A first piece is always asked, also
+ * when other bundles reached the operation meanwhile (a tablet that was away sends several at once): the hold lets what was begun
+ * there be finished, and stops what comes after.
  */
 
 const EVENTS = ['inventory.receipt_posted', 'subcontract_order.received', 'production.scan_recorded', 'production.operation_timed'] as const

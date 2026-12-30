@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { fieldOnRecord, fieldPartySeenBy, fieldSeenBy } from '@nexus/factory-domain/fields/access'
@@ -246,13 +246,13 @@ export async function customFilter(client: Client, model: string, term: string |
   const fields = new Map(fieldsSeen(actor, await fieldsOfModel(client, model)).map((field) => [field.code, field]))
   for (const clause of clauses) {
     const field = fields.get(clause.code)
-    if (!field) issues.push({ path: 'query/cf', message: `No custom field ${clause.code} here.` })
+    if (!field) issues.push({ path: 'query/cf', ...inWords(`No custom field ${clause.code} here.`, `Qui non c’è il campo personalizzato ${clause.code}.`) })
     else {
       const problem = clauseProblem(field.type, clause)
       if (problem) issues.push({ path: 'query/cf', message: problem })
     }
   }
-  if (issues.length > 0) throw new ValidationError('The custom field filter is not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('The custom field filter is not valid.', issues, 'Il filtro sui campi personalizzati non va bene.')
   let include = null as Set<string> | null
   const exclude = new Set<string>()
   for (const clause of clauses) {
@@ -311,17 +311,17 @@ export async function saidInWords<T>(work: () => Promise<T>): Promise<T> {
 async function referenceProblem(client: Client, field: FieldRow, value: string, record: RecordFacts, model: string): Promise<string | null> {
   if (field.type === 'PERSON') {
     const user = await client.user.findUnique({ where: { id: value }, select: { audience: true } })
-    return user?.audience === 'OFFICE' ? null : 'Pick a person of the office.'
+    return user?.audience === 'OFFICE' ? null : said('Pick a person of the office.', 'Scegli una persona dell’ufficio.')
   }
   if (field.type === 'FILE') {
     const file = await client.storedFile.findUnique({ where: { id: value }, select: { recordType: true, recordId: true, status: true } })
-    return file && file.recordType === model && file.recordId === record.id && file.status === 'AVAILABLE' ? null : 'Pick a file of this record that has finished uploading.'
+    return file && file.recordType === model && file.recordId === record.id && file.status === 'AVAILABLE' ? null : said('Pick a file of this record that has finished uploading.', 'Scegli un file di questa scheda già caricato.')
   }
   if (field.type === 'LINK') {
-    if (!field.linkTo || !isCustomModel(field.linkTo)) return 'This link field links to a kind of record that cannot be picked here.'
+    if (!field.linkTo || !isCustomModel(field.linkTo)) return said('This link field links to a kind of record that cannot be picked here.', 'Questo campo porta a un tipo di scheda che qui non si può scegliere.')
     const target = (await recordFactsOf(client, field.linkTo, [value])).get(value)
-    if (!target) return 'The linked record was not found.'
-    if (target.companyId !== null && record.companyId !== null && target.companyId !== record.companyId) return 'The linked record belongs to another company.'
+    if (!target) return said('The linked record was not found.', 'La scheda collegata non si trova.')
+    if (target.companyId !== null && record.companyId !== null && target.companyId !== record.companyId) return said('The linked record belongs to another company.', 'La scheda collegata è di un’altra società.')
   }
   return null
 }
@@ -345,20 +345,20 @@ export async function writeValuesInCommand(tools: CommandTools, record: CustomRe
     const at = `body/values/${index}`
     const field = fields.get(entry.code)
     if (!field) {
-      issues.push({ path: `${at}/code`, message: `No custom field ${entry.code} on this ${record.labelEn.toLowerCase()}.` })
+      issues.push({ path: `${at}/code`, ...inWords(`No custom field ${entry.code} on this ${record.labelEn.toLowerCase()}.`, `Su questa scheda non c’è il campo personalizzato ${entry.code}.`) })
       continue
     }
     if (seen.has(field.code)) {
-      issues.push({ path: `${at}/code`, message: 'Each field once.' })
+      issues.push({ path: `${at}/code`, ...inWords('Each field once.', 'Ogni campo una volta sola.') })
       continue
     }
     seen.add(field.code)
     const before = current.get(field.id) ?? null
     if ((before?.version ?? null) !== entry.version) {
-      throw new DomainError('conflict', `The value of ${field.labelEn} changed since it was read: reload it and try again.`, [{ path: `${at}/version`, message: before ? `The current version is ${before.version}.` : 'It has no value now.' }])
+      throw new DomainError('conflict', `The value of ${field.labelEn} changed since it was read: reload it and try again.`, [{ path: `${at}/version`, ...inWords(before ? `The current version is ${before.version}.` : 'It has no value now.', before ? `La versione di adesso è ${before.version}.` : 'Adesso non ha un valore.') }], { en: `The value of ${field.labelEn} changed since it was read: reload it and try again.`, it: 'Il valore di un campo personalizzato è cambiato dopo che l’hai letto: ricarica la pagina e riprova.' })
     }
     if (entry.value === null) {
-      if (field.required) issues.push({ path: `${at}/value`, message: `${field.labelEn} is required.` })
+      if (field.required) issues.push({ path: `${at}/value`, ...inWords(`${field.labelEn} is required.`, 'Un campo personalizzato obbligatorio è vuoto.') })
       else if (before) planned.push({ field, before, value: null })
       continue
     }
@@ -376,7 +376,7 @@ export async function writeValuesInCommand(tools: CommandTools, record: CustomRe
     }
     if (!sameStored(before?.value ?? null, checked.value)) planned.push({ field, before, value: checked.value })
   }
-  if (issues.length > 0) throw new ValidationError('Some custom values are not valid.', issues)
+  if (issues.length > 0) throw new ValidationError('Some custom values are not valid.', issues, 'Alcuni valori dei campi personalizzati non vanno bene.')
   const set: string[] = []
   const cleared: string[] = []
   for (const { field, before, value } of planned) {
@@ -392,7 +392,7 @@ export async function writeValuesInCommand(tools: CommandTools, record: CustomRe
     const json = value as Prisma.InputJsonValue
     if (before) {
       const { count } = await tools.tx.customFieldValue.updateMany({ where: { id: before.id, version: before.version }, data: { value: json, changedAt, changedById: actorId, version: { increment: 1 } } })
-      if (count !== 1) throw new DomainError('conflict', `The value of ${field.labelEn} changed since it was read: reload it and try again.`, [{ path: 'body/values', message: 'changed meanwhile' }])
+      if (count !== 1) throw new DomainError('conflict', `The value of ${field.labelEn} changed since it was read: reload it and try again.`, [{ path: 'body/values', message: 'changed meanwhile' }], { en: `The value of ${field.labelEn} changed since it was read: reload it and try again.`, it: 'Il valore di un campo personalizzato è cambiato dopo che l’hai letto: ricarica la pagina e riprova.' })
     } else {
       await tools.tx.customFieldValue.create({ data: { id: newId(), fieldId: field.id, recordType: model, recordId: facts.id, key: `value:${field.id}:${facts.id}`, value: json, changedAt, changedById: actorId, createdById: actorId } })
     }

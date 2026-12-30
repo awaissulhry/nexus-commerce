@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { cadenceIn, EVENT_KINDS } from '@nexus/factory-domain/notifications/preferences/preferences'
@@ -117,7 +117,7 @@ export async function addDevice(caller: CommandCaller, body: DeviceBody, idempot
     if (live) await turnOffInCommand(tools, live, 'TAKEN_OVER')
     const mine = await tx.pushSubscription.count({ where: { userId: context.actorId, revokedAt: null } })
     if (mine >= PUSH_LIMITS.devicesPerPerson) {
-      const message = `You have push on ${PUSH_LIMITS.devicesPerPerson} devices already: turn one off first.`
+      const message = said(`You have push on ${PUSH_LIMITS.devicesPerPerson} devices already: turn one off first.`, `Hai già il push su ${PUSH_LIMITS.devicesPerPerson} dispositivi: prima spegnilo su uno.`)
       throw new DomainError('conflict', message, [{ path: 'push/TOO_MANY', message }])
     }
     // The keys sealed first: a live subscription without its keys is refused by the database.
@@ -203,7 +203,7 @@ export async function testPush(caller: CommandCaller, body: { readonly deviceId?
     const live = await client.pushSubscription.count({ where: { userId: context.actorId, revokedAt: null, ...(body.deviceId ? { id: body.deviceId } : {}) } })
     return { locale: user?.locale === 'en' ? ('en' as const) : ('it' as const), live, code: await companyCodeOf(client, context.companyId ?? null) }
   })
-  if (facts.live === 0) throw body.deviceId ? new NotFoundError('Device not found.') : new ConflictError('Push is not on for any of your devices yet: turn it on on the device first.')
+  if (facts.live === 0) throw body.deviceId ? new NotFoundError('Device not found.') : new ConflictError('Push is not on for any of your devices yet: turn it on on the device first.', 'Il push non è ancora attivo su nessun tuo dispositivo: prima attivalo lì.')
   const outcomes = await pushToPerson(caller, { tenantId: context.tenantId, userId: context.actorId, message: testPushOf(facts.locale, `/w/${encodeURIComponent(facts.code)}/home/notifications`), urgency: 'normal', ...(body.deviceId ? { deviceId: body.deviceId } : {}) }, runtime)
   return { results: outcomes.map((entry) => ({ deviceId: entry.deviceId, outcome: entry.outcome })), ...(await readPush(caller)) }
 }
