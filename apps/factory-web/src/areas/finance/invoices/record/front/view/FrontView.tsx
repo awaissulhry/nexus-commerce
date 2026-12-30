@@ -85,6 +85,8 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
   const f = useT('finance')
   const words = (phrase: Phrase) => (phrase.key.startsWith('finance:') ? f(phrase.key.slice(8), phrase.params) : t(phrase.key, phrase.params))
   const draft = model.invoice.status === 'DRAFT'
+  // Our own document about a supplier's bill (TD16 to TD19): nobody pays it, and nobody is paid back.
+  const own = isSelfInvoiceDocType(model.invoice.docType)
   return (
     <>
       {model.problem && !model.window && <Banner tone="danger" title={words(model.problem)} />}
@@ -95,7 +97,7 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
           {model.paper ? (
             <PaperBeside frame={model.paper.frame} paper={{ document: model.paper.document, language: model.paper.language, lookId: null }} docType={model.invoice.docType} label={t('side.paper', { customer: model.invoice.party.legalName })} />
           ) : (
-            <p className="fw-fin-hint">{model.paperHidden ? t('side.noPrice') : t(isSelfInvoiceDocType(model.invoice.docType) ? 'front.ownPaper' : 'front.noPaper')}</p>
+            <p className="fw-fin-hint">{model.paperHidden ? t('side.noPrice') : t(own ? 'front.ownPaper' : 'front.noPaper')}</p>
           )}
           {draft && model.can.manageInvoices && (
             <div className="fw-ivd-acts">
@@ -115,17 +117,17 @@ export function FrontView({ model, actions, slots, said }: { readonly model: Fro
               {model.look && model.before && model.can.issueInvoices && (
                 <Card header={t('front.goesTo')} headingLevel={2} className="fw-ivf-card">
                   <GoesTo look={model.look} before={model.before} noPrices={model.noPrices} onBefore={actions?.onBefore} />
-                  <p className="fw-fin-hint">{t(model.invoice.docType === 'TD04' ? 'go.finalCredit' : 'go.final')}</p>
+                  <p className="fw-fin-hint">{t(own ? 'go.finalOwn' : model.invoice.docType === 'TD04' ? 'go.finalCredit' : 'go.final')}</p>
                 </Card>
               )}
-              <DraftMoney model={model} actions={actions} />
+              {!own && <DraftMoney model={model} actions={actions} />}
               {slots?.look}
             </>
           ) : (
             <>
               <Happened model={model} />
-              <Money model={model} actions={actions} />
-              <Wrong model={model} actions={actions} />
+              {!own && <Money model={model} actions={actions} />}
+              {!own && <Wrong model={model} actions={actions} />}
             </>
           )}
         </div>

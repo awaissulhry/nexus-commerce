@@ -19,7 +19,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
-import { freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
+import { addPartner, freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -565,6 +565,8 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await admin(`UPDATE "Party" SET roles = '{CUSTOMER}', "legalName" = 'Cliente di Prova' WHERE id = $1`, [supplier])
     await ok(give({ email: 'fabio@cliente-prova.example', displayName: 'Fabio Prova', firmName: 'Cliente di Prova' }), 201)
     expect((await rolesOf('Cliente di Prova')).map((row) => row.roles)).toEqual([['CUSTOMER'], ['CONSULTANT']])
+    // Told apart in our lists.
+    expect(await admin(`SELECT "tradeName" FROM "Party" WHERE "legalName" = 'Cliente di Prova' AND roles::text[] = '{CONSULTANT}'`)).toEqual([{ tradeName: 'Cliente di Prova (commercialista)' }])
     // And nobody makes one of a customer by its record: who has its portal would read what the accountant asks.
     await admin(`UPDATE "Party" SET roles = '{CUSTOMER,CONSULTANT}' WHERE id = $1`, [supplier])
     expect(await problem(give({ email: 'ida@cliente-prova.example', displayName: 'Ida Prova', partyId: supplier }), 409)).toEqual(['roleKey'])
@@ -594,6 +596,31 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     } finally {
       await mail(true)
       h.clock.set(at)
+      freshGuard(h)
+    }
+  })
+
+  it('somebody who never came in gets a new link from their row; told rightly when they are invited twice', async () => {
+    // A code of this minute may be used already.
+    h.clock.advance(5 * 60_000)
+    await admin(`UPDATE "EmailIdentity" SET "isDefault" = false WHERE "tenantId" = $1`, [T])
+    try {
+      // Somebody who never came in and lost the link: a new one from their row, by the Owner alone, and the old one stops.
+      const lost = await ok(asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: firmId, email: 'lina.prova@studio-prova.example', displayName: 'Lina Prova', locale: 'it', accessUntil: inAYear() }), 201)
+      const twice = await asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: firmId, email: 'lina.prova@studio-prova.example', displayName: 'Lina Prova', locale: 'it', accessUntil: inAYear() })
+      expect([twice.status, twice.body.error.issues[0].path]).toEqual([409, 'refusal/STILL_INVITED'])
+      expect((await ok(owner.get(`/accounting/accountants?companyId=${companyA}`))).mailReady).toBe(false)
+      const place = `/accounting/accountants/${lost.invitation.userId}/invitation`
+      expect((await asFinance('POST', place, { companyId: companyA })).status).toBe(403)
+      const anew = await ok(asOwner('POST', place, { companyId: companyA }))
+      expect(anew).toMatchObject({ delivery: 'link', invitation: { accessUntil: lost.invitation.accessUntil } })
+      expect(anew.link).not.toBe(lost.link)
+      freshGuard(h)
+      expect((await startByLink(await portalBrowser(h), lost.link.split('#token=')[1]!)).status).toBe(404)
+      freshGuard(h)
+      expect((await startByLink(await portalBrowser(h), anew.link.split('#token=')[1]!)).status).toBe(200)
+    } finally {
+      await admin(`UPDATE "EmailIdentity" SET "isDefault" = true WHERE "tenantId" = $1`, [T])
       freshGuard(h)
     }
   })
@@ -635,6 +662,22 @@ describe('a customer or a supplier that was written down as an adviser too', { t
     const own = await ok((await givenOnly('only.books@example.com', 'finance', supplier!.id)).get(`/accounting/accountants?companyId=${companyA}`))
     expect(own.firms.map((firm: Json) => firm.party.id)).toEqual([supplier!.id])
     expect(own.downloads).toEqual([])
+  })
+
+  it('where an accountant came in, nobody is invited as a customer or a supplier, also after their access ended', async () => {
+    const invite = (kind: string, roleKey: string, email: string) => asOwner('POST', `/partners/${firmId}/people`, { companyId: companyA, kind, roleKey, email, displayName: 'Made-up Person', locale: 'it' })
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT,SUPPLIER,CUSTOMER}' WHERE id = $1`, [firmId])
+    for (const [kind, roleKey] of [['SUPPLIER', 'supplier-orders'], ['CUSTOMER', 'customer-viewer']] as const) expect(await problem(invite(kind, roleKey, `${roleKey}@studio-prova.example`), 409), kind).toEqual(['kind'])
+    const people = await admin<{ id: string }>(`UPDATE "User" SET status = 'DEACTIVATED' WHERE "partyId" = $1 RETURNING id`, [firmId])
+    expect(people.length).toBeGreaterThan(0)
+    expect(await problem(invite('SUPPLIER', 'supplier-orders', 'orders@studio-prova.example'), 409)).toEqual(['kind'])
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT}' WHERE id = $1`, [firmId])
+    // And no accountant where a customer's person can still sign in, though the record says adviser now.
+    const [customer] = await admin<{ roles: string[] }>(`SELECT roles::text[] AS roles FROM "Party" WHERE id = $1`, [world.partyId])
+    await addPartner(h, world, 'berta.buyer@brand-alpha.example')
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT}' WHERE id = $1`, [world.partyId])
+    expect(await problem(asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: world.partyId, email: 'late@brand-alpha.example', displayName: 'Made-up Person', locale: 'it', accessUntil: inAYear() }), 409)).toEqual(['kind'])
+    await admin(`UPDATE "Party" SET roles = $2::"PartyRole"[] WHERE id = $1`, [world.partyId, customer!.roles])
   })
 
   it('the accountant of a brand’s name gets a firm of its own; the brand stays as it is', async () => {

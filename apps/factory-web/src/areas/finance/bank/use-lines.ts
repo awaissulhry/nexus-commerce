@@ -26,7 +26,7 @@ const SLOW_MS = 1000
  * all or none), take back (`POST …/matches/:id/reverse`), look again (`POST …/suggestions/refresh`). After an acceptance the
  * next line opens (J / K order).
  */
-export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void, sayDay: (day: string) => string, onAccepted?: (answers: readonly Accepted[], said: readonly Phrase[]) => void) {
+export function useLines(api: ApiClient, can: BankCan, companyId: string | null, address: BankAddress, go: (next: Partial<BankAddress>) => void, sayDay: (day: string) => string, onAccepted?: (answers: readonly Accepted[], said: readonly Phrase[]) => boolean) {
   const [counts, setCounts] = useState<Part<LineCounts>>({ value: null, problem: null })
   const [rows, setRows] = useState<BankLine[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
@@ -157,10 +157,13 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   }
 
   /** What a press did, said on the page; and the page offers its one Undo. */
-  const saidAccepted = (answers: readonly Accepted[], left: readonly LeftOut[] = []) => {
-    const phrases = acceptedPhrases(answers, left, sayDay)
-    setNotice({ tone: left.length > 0 || answers.some((answer) => answer.suppliers.some((invoice) => invoice.did !== 'PAID' && invoice.did !== 'PAID_BEFORE')) ? 'warning' : 'success', phrases })
-    onAccepted?.(answers, phrases)
+  /** `creditOf`: nothing was open, and the money stays as this customer's credit: it is placed nowhere. */
+  const saidAccepted = (answers: readonly Accepted[], left: readonly LeftOut[] = [], creditOf: string | null = null) => {
+    const phrases = creditOf === null ? acceptedPhrases(answers, left, sayDay) : [{ key: 'acceptedNow.credit', params: { name: creditOf } }]
+    const warns = left.length > 0 || answers.some((answer) => answer.suppliers.some((invoice) => invoice.did !== 'PAID' && invoice.did !== 'PAID_BEFORE'))
+    // Said once: where the way back says it, the page does not say it again.
+    const said = onAccepted?.(answers, phrases) === true
+    setNotice(said && !warns ? null : { tone: warns ? 'warning' : 'success', phrases })
   }
 
   const accept = async () => {
@@ -268,8 +271,8 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
       })
       const lineId = choose.line.id
       setChoose(null)
-      setMatch({ ...MATCH_IDLE, accepted: { lineId, paymentId: answer.paymentId, recorded: answer.recorded } })
-      saidAccepted([answer])
+      setMatch({ ...MATCH_IDLE, accepted: { lineId, paymentId: answer.paymentId, recorded: answer.recorded, ...(credit ? { credit: true } : {}) } })
+      saidAccepted([answer], [], credit ? choose.customer.name : null)
       await afterWrite(lineId)
     } catch (error) {
       setChoose((state) => (state ? { ...state, busy: false, problems: writeProblem(error), lockAsked: state.lockAsked || softLocked(error) } : state))

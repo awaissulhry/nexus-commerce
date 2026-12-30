@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
+import { cancelSelfInvoice, listSelfInvoices } from '../../payables/self-invoices/api'
 import { newIdempotencyKey } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
@@ -101,6 +102,7 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
   const [changed, setChanged] = useState<{ at: string } | null>(null)
   const { stepUp, guard, ensureFresh, submitStepUp, cancelStepUp } = useStepUp(api)
   const w = useT(DEPTH)
+  const fin = useT('finance')
   const [debitOpen, setDebitOpen] = useState(false)
 
   const loadParts = useCallback(
@@ -377,6 +379,13 @@ function RecordContainer({ invoiceId }: { invoiceId: string }) {
         },
         onDelete: () =>
           void write(async () => {
+            const own = current.current && isSelfInvoiceDocType(current.current.docType) ? (await listSelfInvoices(api, { companyId: current.current.companyId, status: 'PENDING', f: '' })).selfInvoices.find((row) => row.invoice?.id === invoiceId) : null
+            // Our own document about a supplier's bill goes with its record; the bill asks for one again.
+            if (own) {
+              await cancelSelfInvoice(api, own, fin('delete.ownWhy'), newIdempotencyKey())
+              router.push(`${prefix}/finance/payables/${encodeURIComponent(own.supplierInvoice.id)}`)
+              return null
+            }
             await deleteDraft(api, invoiceId, version())
             router.push(`${prefix}/finance/invoices`)
             return null

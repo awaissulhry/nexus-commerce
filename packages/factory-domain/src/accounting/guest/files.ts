@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '../../invoicing/self-invoices/self-invoices'
 import type { AccountingPackage } from '../packages'
 
 /**
@@ -26,13 +27,15 @@ export const isJournal = (pkg: AccountingPackage): boolean => (JOURNAL_PACKAGES 
 
 export const INVOICE_SIDES = ['SALES', 'PURCHASE'] as const
 export type InvoiceSide = (typeof INVOICE_SIDES)[number]
-export const INVOICE_KINDS = ['INVOICE', 'DEPOSIT', 'CREDIT_NOTE'] as const
+/** OWN: our own document about a supplier's bill (TD16 to TD19). */
+export const INVOICE_KINDS = ['INVOICE', 'DEPOSIT', 'CREDIT_NOTE', 'OWN'] as const
 export type GuestInvoiceKind = (typeof INVOICE_KINDS)[number]
 
 /** A sales invoice's kind from its FatturaPA document type. */
 export function salesKindOf(docType: string): GuestInvoiceKind {
   if (docType === 'TD04') return 'CREDIT_NOTE'
   if (docType === 'TD02') return 'DEPOSIT'
+  if (isSelfInvoiceDocType(docType)) return 'OWN'
   return 'INVOICE'
 }
 
@@ -133,6 +136,14 @@ export function batchStanding(batches: readonly BatchFacts[]): Map<string, { rea
     if (before && before.amendedBy === null) standing.set(batch.supersedesId, { ...before, amendedBy: batch.number })
   }
   return standing
+}
+
+/** The first later batch that carries this journal again (its number): an amendment of the purchases leaves the sales final. Null: it is final. */
+export function journalAmendedBy(batches: readonly BatchFacts[], id: string, journal: AccountingPackage): string | null {
+  const next = new Map<string, BatchFacts>()
+  for (const batch of [...batches].sort((a, b) => a.exportedAt.localeCompare(b.exportedAt) || a.number.localeCompare(b.number))) if (batch.supersedesId && !next.has(batch.supersedesId)) next.set(batch.supersedesId, batch)
+  for (let batch = next.get(id), steps = 0; batch && steps < batches.length; batch = next.get(batch.id), steps += 1) if (batch.packages.includes(journal)) return batch.number
+  return null
 }
 
 /**

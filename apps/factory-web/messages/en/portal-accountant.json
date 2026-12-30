@@ -93,10 +93,11 @@
     "download": "Download",
     "downloadOf": "Download {name}",
     "downloading": "Downloading…",
-    "fileFacts": "{format} · {size} · {rows} rows",
     "fileSize": "{format} · {size}",
     "xmlOf": "Download the XML of {number}",
-    "pdfOf": "Download the PDF of {number}"
+    "pdfOf": "Download the PDF of {number}",
+    "fileFacts_one": "{format} · {size} · {count} row",
+    "fileFacts_other": "{format} · {size} · {count} rows"
   },
   "file": {
     "xml": "XML",
@@ -140,7 +141,8 @@
   "kind": {
     "INVOICE": "Invoice",
     "DEPOSIT": "Deposit invoice",
-    "CREDIT_NOTE": "Credit note"
+    "CREDIT_NOTE": "Credit note",
+    "OWN": "Our document for a bill from abroad"
   },
   "side": {
     "SALES": "Sales",
@@ -226,7 +228,9 @@
       "never": "Not yet",
       "change": "Change the end…",
       "end": "End access…",
-      "menu": "Actions for {name}"
+      "menu": "Actions for {name}",
+      "again": "Send the invitation again…",
+      "newLink": "New link…"
     },
     "keys": {
       "change": "Change the end of access"
@@ -238,7 +242,8 @@
       "expired": "The invitation expired: give access again.",
       "choose": "Choose the people first.",
       "someLeft": "Some of the chosen people have no access any more.",
-      "busy": "Wait: a change is on its way."
+      "busy": "Wait: a change is on its way.",
+      "cameIn": "They came in already: they ask for a code on the sign-in page."
     },
     "invite": {
       "title": "Give the accountant access",
@@ -247,7 +252,7 @@
       "chooseFirm": "Choose the firm",
       "otherFirm": "Another firm…",
       "firmName": "Name of the firm",
-      "firmHint": "The firm's own name. If it is here already, as a supplier for example, it is used.",
+      "firmHint": "The firm’s own name. If it is our customer or supplier too, the accountant gets a firm of its own: nobody of theirs reads what you write with the accountant.",
       "everyCompany": "{firm} works for every company of the group: the person can open the files of any company whose portal they sign in to.",
       "name": "Name",
       "email": "E-mail",
@@ -266,7 +271,8 @@
         "until": "Choose the last day of access.",
         "past": "The last day of access cannot be in the past.",
         "firmName": "Write the name of the accounting firm."
-      }
+      },
+      "bodyByHand": "No mail can go from here yet: after \"Give access\" you get a link to give by hand. It works once, for 7 days."
     },
     "change": {
       "title": "Change the end of access of {name}",
@@ -301,7 +307,10 @@
       "invalid": "Something in the form is not valid: check the fields.",
       "unavailable": "The factory is not answering. Try again in a moment.",
       "generic": "The change did not go through. Try again.",
-      "customerToo": "This name is a customer here already. Press again, and it becomes your accounting firm too; it stays a customer."
+      "stillInvited": "This person was invited already, and their link still works. Send it again from the menu of their row, or end the access and give it anew.",
+      "alreadyIn": "This person has the access already: they stand in the list below. To change it, use the menu of their row.",
+      "elsewhere": "This address has an access already: with another organisation, or for another of our companies. One address opens one of them: ask for another address of theirs.",
+      "notAlone": "This firm is our customer or supplier too. Choose \"Another firm…\" and write its name: the accountant gets a firm of its own."
     },
     "downloads": {
       "title": "Downloads",

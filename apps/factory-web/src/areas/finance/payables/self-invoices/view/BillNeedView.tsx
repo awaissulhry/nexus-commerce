@@ -19,14 +19,24 @@ export interface BillNeedModel {
  * On a bill from abroad: it needs a document of our own with the Italian VAT, by which day, and the one next step. Or who else makes it: then one
  * quiet line. A bill that needs none, or has it at the tax office, says nothing. Draws its model; reads nothing.
  */
-export function BillNeedView({ model, onMake, onSay }: { readonly model: BillNeedModel; readonly onMake?: (kind: SelfInvoiceKind) => void; readonly onSay?: (by: MadeBy) => void }) {
+export function BillNeedView({ model, onMake, onSay, onCustoms }: { readonly model: BillNeedModel; readonly onMake?: (kind: SelfInvoiceKind) => void; readonly onSay?: (by: MadeBy) => void; readonly onCustoms?: (customs: boolean) => void }) {
   const t = useT('self-invoice-need')
   const w = useT('finance-invoices-depth')
   const f = useT('finance')
   const said = ({ key, params }: Phrase) => (key.startsWith('finance-invoices-depth:') ? w(key.slice('finance-invoices-depth:'.length), params) : f(key, params))
   const locale = useLocale()
   const { need, madeBy, may } = model.value
-  if (!need) return null
+  if (!need)
+    return model.value.customs ? (
+      <p className="fw-fin-hint">
+        {t('customs.said')}{' '}
+        {may.say && (
+          <Button size="sm" variant="link" disabled={model.busy} onClick={() => onCustoms?.(false)}>
+            {t('customs.not')}
+          </Button>
+        )}
+      </p>
+    ) : null
   const day = formatDate(dayInstant(need.deadline), { locale })
   if (madeBy === 'ACCOUNTANT' && need.stands === 'NONE')
     return (
@@ -41,9 +51,9 @@ export function BillNeedView({ model, onMake, onSay }: { readonly model: BillNee
     )
   const kinds: readonly SelfInvoiceKind[] = need.kind ? [need.kind] : need.eu ? ['TD18', 'TD17'] : ['TD17']
   return (
-    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.state === 'LATE' ? 'late' : 'title', { day })}>
+    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.stands === 'NONE' && !need.kind && !need.eu ? 'customs.ask' : need.state === 'LATE' ? 'late' : 'title', { day })}>
       <p>{t(`stands.${need.stands}`)}</p>
-      {need.stands === 'NONE' && !need.kind && !need.eu && <p>{t('customs')}</p>}
+      {need.stands === 'NONE' && !need.kind && !need.eu && <p>{t('customs.why')}</p>}
       {model.problem && <p role="alert">{said(model.problem)}</p>}
       <span className="fw-fin-inline">
         {need.stands !== 'NONE' && need.invoiceId && may.make ? (
@@ -58,6 +68,11 @@ export function BillNeedView({ model, onMake, onSay }: { readonly model: BillNee
               </Button>
             ))
           : null}
+        {need.stands === 'NONE' && !need.kind && !need.eu && may.say && (
+          <Button size="sm" disabled={model.busy} onClick={() => onCustoms?.(true)}>
+            {t('customs.go')}
+          </Button>
+        )}
         {need.stands === 'NONE' && may.say && (
           <Button size="sm" disabled={model.busy} onClick={() => onSay?.('ACCOUNTANT')}>
             {t('accountant')}

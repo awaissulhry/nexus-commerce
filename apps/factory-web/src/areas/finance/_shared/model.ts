@@ -1,3 +1,4 @@
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { isApiError, issuePath, namesAnotherAccount, accountSaid } from '../../../lib/api/errors'
 import { formatLegalMoney, formatNumber, plainBlanks } from '../../../lib/i18n/format'
 import type { Locale } from '../../../lib/i18n/locales'
@@ -201,7 +202,8 @@ export const PAY_TONE: Record<PayState, Tone> = { NONE: 'neutral', BY_DEPOSIT: '
  * grain (the column is not drawn). A draft is nothing yet; a TD02 is paid by its deposit; a TD04 asks nothing.
  */
 export function payStateOf(invoice: Pick<InvoiceRow, 'docType' | 'status' | 'paidAmount' | 'openAmount' | 'dueDate'> & Partial<Pick<InvoiceRow, 'issueDate'>>, today: string): { state: PayState; days: number } | null {
-  if (invoice.status === 'DRAFT') return { state: 'NONE', days: 0 }
+  // Our own document about a supplier's bill (TD16 to TD19): nobody pays it.
+  if (invoice.status === 'DRAFT' || isSelfInvoiceDocType(invoice.docType)) return { state: 'NONE', days: 0 }
   if (invoice.docType === 'TD02') return { state: 'BY_DEPOSIT', days: 0 }
   if (invoice.docType === 'TD04') return { state: 'CREDIT', days: 0 }
   if (invoice.openAmount === undefined) return null
@@ -380,7 +382,7 @@ export function nextStepOf(invoice: Pick<Invoice, 'status' | 'docType' | 'openAm
 }
 
 /** Where a failed check is fixed (the check list's Fix link). */
-export type CheckFix = 'party' | 'partyAddress' | 'partyTax' | 'company' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
+export type CheckFix = 'party' | 'partyAddress' | 'partyTax' | 'company' | 'tax' | 'lines' | 'text' | 'deduction' | 'series' | 'none' | 'bank' | 'companyPage' | 'terms' | 'late' | 'paper'
 
 /** The check codes this app has words for (factory-domain invoicing/checks, from-shipment/checks, issue.ts). */
 export const CHECK_CODES = [
@@ -489,7 +491,7 @@ export function checkOf(problem: { code: string; path: string; message?: string 
   if (code === 'SERIES') fix = 'series'
   else if (code === 'COLLECTIVE_LATE') fix = 'late'
   // B-W2b-417: a code not in force and the accountant's switches are fixed in Finance settings; the stamp duty line by "Decide again".
-  else if (code === 'TAX_CODE' || code === 'DEBIT_NOTE_OFF' || code === 'SELF_INVOICE_OFF') fix = 'company'
+  else if (code === 'TAX_CODE' || code === 'DEBIT_NOTE_OFF' || code === 'SELF_INVOICE_OFF') fix = 'tax'
   // The draft is made again: nothing on it is repaired.
   else if (code === 'DEPOSIT_NOT_OFF' || code === 'STAMP_DUTY' || code.startsWith('INTENT_') || code.startsWith('SELF_INVOICE_') || code === 'DEBIT_NOTE_TARGET') fix = 'none'
   else if (code.startsWith('DEDUCTION_') || code.startsWith('DEPOSIT_')) fix = 'deduction'
@@ -508,6 +510,7 @@ export function fixLink(fix: ReturnType<typeof checkOf>['fix'], to: { readonly p
   // The card of the paper stands on the invoice's own page.
   if (fix === 'paper') return { href: `${to.draft ?? ''}#paper`, key: 'fix.paper' }
   if (fix === 'terms') return { href: `${to.prefix}/finance/settings?topic=terms`, key: 'fix.terms' }
+  if (fix === 'tax') return { href: `${to.prefix}/finance/settings?topic=tax`, key: 'fix.tax' }
   if (fix === 'bank') return { href: `${to.prefix}/finance/settings?topic=bank`, key: 'fix.bank' }
   if (fix === 'companyPage' && to.can.manageCompanies) return { href: `${to.prefix}/admin/companies/${to.companyId}`, key: 'fix.companyPage' }
   if (fix === 'company' || fix === 'companyPage' || fix === 'series') return { href: `${to.prefix}/finance/settings`, key: 'fix.company' }
