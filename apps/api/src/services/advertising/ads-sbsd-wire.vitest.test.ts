@@ -35,7 +35,8 @@ vi.mock('../outbound-api-call-log.service.js', async (original) => ({
 
 import { gatewayLedger } from '../../test-support/gateway-stubs.js'
 import { __rateTest } from '../gateway/rate.js'
-import { createNegativeProductTarget, createSdTarget } from './ads-api-client.js'
+import { createNegativeProductTarget, createSdTarget, listSbCampaigns, listSdCampaigns, sendSbSdUpdate } from './ads-api-client.js'
+import { surelyNotTaken } from './limit-pause.js'
 import { sdTargetExpression } from './sd-target-expression.js'
 
 const ctx = { profileId: '123', region: 'EU' as const }
@@ -88,4 +89,24 @@ describe('CC-18 — POST /sp/negativeTargets on the wire', () => {
     expect(JSON.stringify(sent)).not.toContain('asinSameAs')
     expect(r.externalId).toBe('nt-1')
   })
+})
+
+describe('whether a campaign of Brands or Display is on: every state is named in the call, and what came back says if Amazon said no', () => {
+  it('the lists name the paused ones only for a caller that asks for them', async () => {
+    h.answers.push(() => new Response('[{"campaignId":900,"state":"paused"}]', { status: 200 }), () => new Response('{"campaigns":[{"campaignId":"910","state":"PAUSED"}]}', { status: 200 }), () => new Response('[]', { status: 200 }), () => new Response('{}', { status: 200 }))
+    expect([await listSdCampaigns(ctx, { externalCampaignIds: ['900'], allStates: true }), await listSbCampaigns(ctx, { externalCampaignIds: ['910'], allStates: true })].map((x) => x.map((c) => [c.campaignId, c.state]))).toEqual([[['900', 'paused']], [['910', 'PAUSED']]])
+    await listSdCampaigns(ctx, { externalCampaignIds: ['900'] }); await listSbCampaigns(ctx, { externalCampaignIds: ['910'] })
+    expect(h.calls.map((c) => new URL(c.url).search)).toEqual(['?campaignIdFilter=900&stateFilter=enabled%2Cpaused%2Carchived', '', '?campaignIdFilter=900', ''])
+    expect([1, 3].map((i) => JSON.parse(String(h.calls[i]!.init.body)))).toEqual([{ maxResults: 100, campaignIdFilter: { include: ['910'] }, stateFilter: { include: ['ENABLED', 'PAUSED', 'ARCHIVED'] } }, { maxResults: 100, campaignIdFilter: { include: ['910'] } }])
+  })
+  const no = () => new Response('{"message":"bad"}', { status: 400 }), busy = () => new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }), lock = () => new Response('locked', { status: 423, headers: { 'retry-after': '0' } })
+  const fault = (after = '0') => () => new Response('oops', { status: 504, headers: { 'retry-after': after } }), silence = () => { throw new TypeError('fetch failed') }, yes = () => new Response('[{"code":"SUCCESS","campaignId":900}]', { status: 207 })
+  const put = (keepFault: boolean) => sendSbSdUpdate(ctx, { method: 'PUT', path: '/sd/campaigns', body: [{ campaignId: 900, state: 'paused' }], contentType: 'application/json', acceptHeader: 'application/json', answer: 'items' }, 'test', { keepFault }).then((r) => (r.ok ? 'yes' : r.error ?? null), (e: Error) => e.message)
+  it.each([
+    ['no', [no], true, 1], ['too busy, three times', [busy, busy, busy], true, 3], ['too busy, and then no', [busy, no], true, 2], ['a fault of its server, three times', [fault(), fault(), fault()], false, 3], ['no answer at all', [silence], false, 1],
+    // The first one may be there: what a repeat hears says nothing about it.
+    ['a fault, and then no', [fault(), no], false, 2], ['a fault, and then too busy', [fault(), busy, busy], false, 3], ['a fault, and then a lock', [fault(), lock, lock, lock, lock, lock], false, 6], ['a fault, and then no answer', [fault(), silence], false, 2], ['a fault, and the repeat would come a minute later', [fault('90'), yes], false, 1],
+  ] as const)('🔴 %s', async (_what, answers, surely, calls) => { h.answers.push(...answers); const said = await put(true); expect([said, surelyNotTaken(said), h.calls.length]).toEqual([expect.any(String), surely, calls]) })
+  it('a fault, and then yes: it is there', async () => { h.answers.push(fault(), yes); expect(await put(true)).toBe('yes') })
+  it('every other write hears the last answer, as before', async () => { h.answers.push(fault(), no); expect(await put(false)).toMatch(/→ 400:/); expect(h.calls).toHaveLength(2) })
 })

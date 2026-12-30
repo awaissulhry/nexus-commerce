@@ -34,26 +34,30 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))('🔴 story %i', asyn
   const limits = new Map<string, number | null>([[month, one([10, 20, 40])], [first.toISOString().slice(0, 7), one([5, 20, 60, null])]]); for (const [m, euros] of limits) await limitOf(db(), m, euros)
   const report = async (when: Date) => cost(db(), when, one([0, 3, 8, 15])), reported = new Set<string>(); await report(new Date(Date.now() - DAY)); reported.add(new Date(Date.now() - DAY).toISOString().slice(0, 10))
   const send = () => inside(() => drainAdsSyncOnce(200)), read = (old: number) => inside(() => ingestCampaigns('P-IT', listAsOf(old) as never)), open = () => inside(() => db().adsLimitPause.findMany({ where: { endedAt: null } }))
-  /** Left off by a person, or paused by one: the last note says so, and Nexus does not switch it on. */
-  const leftOff = async (key: Key) => (await inside(() => db().adsLimitPause.findMany({ where: { campaignId: key }, orderBy: { pausedAt: 'desc' }, take: 1 })))[0]?.endedWhy === 'stays_paused'
   /**
-   * What a person did at Amazon, and Nexus has not looked at yet: they do not change their mind before that, or nobody could tell. Nor do they act in the
-   * minutes in which a write of Nexus for that campaign is on its way: Amazon keeps one state, and does not say whose it is.
+   * What a person left off in Nexus. The story remembers it by itself and never asks the note: a note that lets go of a campaign by mistake is a fault here.
+   * It is over when somebody switches the campaign after that.
    */
-  const unread = new Set<Key>(), readNow = new Set<Key>()
-  const seen = async (old = 0) => { await read(old); if (!old) for (const key of unread) readNow.add(key) }
-  const looked = async (work: () => Promise<unknown>) => { await inside(work); if (shop.mode === 'ok') for (const key of readNow) unread.delete(key); readNow.clear() }
+  const left = new Map<Key, number>(), leftOff = (key: Key) => left.has(key) && !shop.was.slice(left.get(key)).some((w) => w.key === key)
+  /** When somebody pressed "bring back" for it. */
+  const pressed = new Map<Key, number[]>(), back = async (key: Key) => { pressed.set(key, [...(pressed.get(key) ?? []), Date.now()]); await inside(() => bringBack({ campaignIds: [key], actor: KIM })) }
   const DO: Array<[number, () => Promise<unknown>]> = [
-    [22, async () => { say('guard'); await looked(() => job()) }], [14, async () => { say('watch'); await looked(() => runLowBidWatchOnce()) }], [30, async () => { say('send'); await send() }],
-    [9, async () => { const old = one([0, 0, HOUR, 3 * HOUR]); say(`list, ${old / HOUR} h old`); await seen(old) }],
+    [26, async () => { const now = p(0.6); say(`guard${now ? ', and sent' : ''}`); await inside(() => job()); if (now) await send() }], [18, async () => { const now = p(0.6); say(`watch${now ? ', and sent' : ''}`); await inside(() => runLowBidWatchOnce()); if (now) await send() }], [30, async () => { say('send'); await send() }],
+    [9, async () => { const old = one([0, 0, HOUR, 3 * HOUR]); say(`list, ${old / HOUR} h old`); await read(old) }],
     [4, async () => { const m = monthNow(), euros = one([5, 20, 60, 100, null]); say(`limit ${euros}`); limits.set(m, euros); await limitOf(db(), m, euros) }],
     [2, async () => { const on = p(0.6); say(`switch ${on}`); await inside(() => setLimitPause('IT', on, KIM)) }], [2, async () => { const v = p(0.6) ? '1' : '0'; say(`guard works ${v}`); vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', v) }],
     [2, async () => { const a = one(['AUTO', 'AUTO', 'SUGGEST'] as const); say(a); await inside(() => setAutonomy(a, KIM)) }], [2, async () => { const on = p(0.5); say(on ? 'stop all' : 'start'); await inside(() => (on ? haltAutomation('test', KIM) : resumeAutomation(KIM))) }],
-    [6, async () => { shop.mode = one(['ok', 'ok', 'busy', 'lost', 'no', 'deaf'] as const); say(`Amazon ${shop.mode}`) }],
-    [4, async () => { const key = one(BRANDS); if (unread.has(key) || shop.state.get(key) === 'ARCHIVED' || (await inside(() => db().adMutation.count({ where: { entityId: key, field: 'status', state: { in: ['PENDING', 'IN_FLIGHT'] } } })))) return; const to = p(0.12) ? 'ARCHIVED' : shop.state.get(key) === 'ENABLED' ? 'PAUSED' : 'ENABLED'; say(`a person at Amazon: ${key} ${to}`); set(key, to, 'person'); unread.add(key) }],
-    [4, async () => { const key = one(BRANDS); say(`bring back ${key}`); await inside(() => bringBack({ campaignIds: [key], actor: KIM })) }], [2, async () => { const key = one(BRANDS); say(`leave off ${key}`); await inside(() => keepOff({ campaignIds: [key], actor: KIM })) }],
+    [6, async () => { shop.mode = one(['ok', 'ok', 'busy', 'lost', 'gone', 'no', 'deaf'] as const); say(`Amazon ${shop.mode}`) }],
+    // A person at Amazon, at every moment: also while a write of Nexus is on its way, or its answer is lost.
+    [9, async () => { const key = one(BRANDS); if (shop.state.get(key) === 'ARCHIVED') return; const to = p(0.05) ? 'ARCHIVED' : shop.state.get(key) === 'ENABLED' ? 'PAUSED' : 'ENABLED'; say(`a person at Amazon: ${key} ${to}`); set(key, to, 'person') }],
+    [4, async () => { const key = one(BRANDS); say(`bring back ${key}`); await back(key); if (p(0.6)) await send() }], [2, async () => { const key = one(BRANDS); say(`leave off ${key}`); const [done] = await inside(() => keepOff({ campaignIds: [key], actor: KIM })); if (done?.ok) left.set(key, shop.was.length) }],
     // A press within minutes of the pause, before any look, and Amazon does not take it at once.
-    [4, async () => { const key = one(BRANDS), mode = one(['no', 'lost', 'busy', 'ok'] as const); say(`guard, sent, and at once: ${mode}, bring back ${key}`); shop.mode = 'ok'; await looked(() => job()); await send(); pass(n(1, 4) * MINUTE); shop.mode = mode; await inside(() => bringBack({ campaignIds: [key], actor: KIM })); await send(); shop.mode = 'ok' }],
+    [4, async () => { const key = one(BRANDS), mode = one(['no', 'lost', 'gone', 'busy', 'ok'] as const); say(`guard, sent, and at once: ${mode}, bring back ${key}`); shop.mode = 'ok'; await inside(() => job()); await send(); pass(n(1, 4) * MINUTE); shop.mode = mode; await back(key); await send(); shop.mode = 'ok' }],
+    // Everything within minutes or hours: the limit is reached, or it goes; Nexus asks, and hears no, "too busy" or nothing; and a person switches it at Amazon.
+    [16, async () => {
+      const key = one(BRANDS), mode = one(['no', 'lost', 'gone', 'busy', 'busy', 'ok'] as const), m = monthNow(), held = (await open()).some((q: { campaignId: string }) => q.campaignId === key), euros = held ? null : 5; if (shop.state.get(key) === 'ARCHIVED') return
+      say(`limit ${euros}, a look, sent: ${mode}, and a person at Amazon switches ${key}`); shop.mode = 'ok'; limits.set(m, euros); await limitOf(db(), m, euros); if (!held) await report(new Date(Date.now() - DAY)); await inside(() => job()); shop.mode = mode; await send(); pass(p(0.7) ? n(0, 12) * MINUTE : n(1, 9) * HOUR); if (p(0.4)) await send(); set(key, shop.state.get(key) === 'ENABLED' ? 'PAUSED' : 'ENABLED', 'person'); if (p(0.5)) await send(); if (p(0.7)) shop.mode = 'ok'
+    }],
   ]
   const all = DO.reduce((sum, [w]) => sum + w, 0), pick = () => { let at = r() * all; for (const [w, what] of DO) { at -= w; if (at <= 0) return what } return DO[0]![1] }
   const step = async (ms: number) => { pass(ms); for (let d = new Date(Date.now() - DAY); d >= new Date(Date.now() - 3 * DAY); d = new Date(d.getTime() - DAY)) { const key = d.toISOString().slice(0, 10); if (!reported.has(key) && new Date().getUTCHours() >= 3) { reported.add(key); await report(d) } } }
@@ -62,7 +66,18 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))('🔴 story %i', asyn
 
   // ── quiet: the guard works, Amazon answers, and nobody presses ──
   shop.mode = 'ok'; vi.stubEnv('NEXUS_BUDGET_ENFORCE_APPLY', '1'); await inside(() => setAutonomy('AUTO', KIM)); await inside(() => resumeAutomation(KIM)); say('quiet')
-  const quiet = async () => { for (let i = 0; i < 12; i++) { await step(10 * MINUTE); await seen(); await inside(() => (i % 2 ? runLowBidWatchOnce() : job())); await send() } }
+  // Longer than the six hours after which a bid that Amazon refused for good is asked for the last time (low-bid-memory.ts).
+  const quiet = async () => { for (let i = 0; i < 12; i++) { await step((i > 3 && i < 8 ? 100 : 10) * MINUTE); await read(0); await inside(() => (i % 2 ? runLowBidWatchOnce() : job())); await send() } }
+  /** A person switched it off while a pause of Nexus was in the queue (ten minutes at most), and Amazon said yes to that one: it reads as the pause of Nexus. */
+  const underWay = async (key: Key, off: number) => (await inside(() => db().adMutation.count({ where: { entityId: key, field: 'status', intendedValue: 'PAUSED', state: 'APPLIED', createdAt: { lte: new Date(off), gte: new Date(off - 10 * MINUTE) }, settledAt: { gte: new Date(off) } } }))) > 0
+  /**
+   * Nobody can know it: somebody switched it on and off again after a pause of Nexus, and no look in between could read the "on" (for ten minutes after a pause
+   * Amazon may still tell the old state, so Nexus does not believe an "on" then).
+   */
+  const unseen = (off: (typeof shop.was)[number]): boolean => {
+    const own = shop.was.slice(0, shop.was.indexOf(off)).filter((q) => q.key === off.key), on = own.at(-1), before = own.at(-2), nexus = own.filter((q) => q.by === 'nexus' && q.to === 'PAUSED').at(-1)
+    return on?.by === 'person' && before?.to === 'PAUSED' && nexus != null && !shop.reads.some((q) => q.keys.includes(off.key) && q.at >= Math.max(on.at, nexus.at + 10 * MINUTE) && q.at < off.at)
+  }
   const right = async () => {
     const m = monthNow(), cap = limits.get(m) ?? null, on = !(await inside(() => db().adsAutomationState.findFirst({}))).goOnAtLimitMarkets.includes('IT'), held = await open()
     const spent = (await inside(() => db().amazonAdsDailyPerformance.findMany({ where: { marketplace: 'IT', date: { gte: new Date(`${m}-01T00:00:00Z`), lte: new Date() } } }))).reduce((sum: number, row: { costMicros: bigint }) => sum + Number(row.costMicros) / 1e6, 0), over = cap != null && spent >= cap, sc = await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'sc' }, select: { bidsSuppressedBy: true, bidsGiveBackAt: true, bidsGiveBackBy: true } })), why = `over ${over}, on ${on}, sc ${JSON.stringify(sc)}\n${said.slice(-60).join('\n')}`
@@ -73,13 +88,32 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))('🔴 story %i', asyn
      * stop holds them; the way back is.
      */
     const lost = async (key: 'sp' | 'sc') => { const [last] = await inside(() => db().adMutation.findMany({ where: { entityId: { in: [`${key}-g`, `${key}-t`] }, field: { in: ['bid', 'defaultBid'] } }, orderBy: { createdAt: 'desc' }, take: 1 })); return !!last && last.state !== 'APPLIED' && Number(last.intendedValue) > 2 }
-    for (const [key, low, own] of [['sp', over, [40, 60]], ['sc', over && on, [80, 70]]] as const) if (!low || !(await lost(key))) expect(bidsOf(key), `${key}\n${why}`).toEqual(low ? [2, 2] : own)
+    /**
+     * Amazon refused a bid of the way back for good, twice and hours apart: Nexus asks no more, keeps the old bid in its memory and tells a person
+     * (low-bid-memory.ts, for every kind of ad, older than this pause). Then the low bid stands, and the memory has to be the old bid.
+     */
+    const refused = async (key: 'sp' | 'sc') => {
+      const [c, g, t] = await inside(() => Promise.all([db().campaign.findUniqueOrThrow({ where: { id: key } }), db().adGroup.findUniqueOrThrow({ where: { id: `${key}-g` } }), db().adTarget.findUniqueOrThrow({ where: { id: `${key}-t` } })])), open = c.bidsSuppressedAt != null || c.bidsGiveBackAt != null
+      return Promise.all([[g.id, g.suppressedFromBidCents], [t.id, t.suppressedFromBidCents]].map(async ([id, memory]) => {
+        const no = open ? [] : (await inside(() => db().adMutation.findMany({ where: { entityId: id, field: { in: ['bid', 'defaultBid'] } }, orderBy: { createdAt: 'desc' }, take: 40 }))) as Array<{ state: string; intendedValue: string; lastError: string | null; createdAt: Date }>
+        const since = no.slice(0, Math.max(0, no.findIndex((q) => q.state === 'APPLIED'))).filter((q) => Number(q.intendedValue) > 2 && q.lastError?.includes('INVALID_ARGUMENT'))
+        return since.length > 1 && since[0]!.createdAt.getTime() - since.at(-1)!.createdAt.getTime() >= 6 * HOUR ? memory as number : null
+      }))
+    }
+    for (const [key, low, own] of [['sp', over, [40, 60]], ['sc', over && on, [80, 70]]] as const) {
+      if (low) { if (!(await lost(key))) expect(bidsOf(key), `${key}\n${why}`).toEqual([2, 2]); continue }
+      const no = await refused(key), at = bidsOf(key); expect(at.map((cents, i) => (cents === 2 && no[i] != null ? no[i] : cents)), `${key}, refused for good ${JSON.stringify(no)}\n${why}`).toEqual(own)
+    }
+    const tops = new Set<Key>(); for (const key of BRANDS) { const last = shop.was.filter((w) => w.key === key).at(-1)!; if (last.by === 'person' && last.to === 'PAUSED' && ((await underWay(key, last.at)) || unseen(last))) tops.add(key) }
+    const onTop = (key: Key) => tops.has(key)
     for (const key of BRANDS) {
       const state = shop.state.get(key), last = shop.was.filter((w) => w.key === key).at(-1)!, note = held.filter((q: { campaignId: string }) => q.campaignId === key), at = `${key} ${state}, over ${over}, on ${on}\n${why}`
       expect((await inside(() => db().campaign.findUniqueOrThrow({ where: { id: key } }))).status, at).toBe(state)
-      expect(note.length, at).toBe(state === 'PAUSED' && last.by === 'nexus' && !(await leftOff(key)) ? 1 : 0)
+      // It waits for a person: only after a write of Nexus that got no answer.
+      const asks = note.some((q: { backWhy: string | null }) => q.backWhy === 'not_sure'), unanswered = shop.sent.some((q) => q.key === key && !q.answered); expect(!asks || (state === 'PAUSED' && unanswered), `waits for a person: ${at}`).toBe(true)
+      if (state !== 'PAUSED') expect(note.length, at).toBe(0); else if (last.by === 'nexus') expect(note.length, at).toBe(leftOff(key) ? 0 : 1); else if (!asks && !onTop(key)) expect(note.length, at).toBe(0)
       if (state === 'ARCHIVED') continue
-      if (over && on) { if (!kept.has(key)) expect(state, at).toBe('PAUSED') } else if (last.by === 'nexus' && !(await leftOff(key))) expect(state, at).toBe('ENABLED')
+      if (over && on) { if (!kept.has(key)) expect(state, at).toBe('PAUSED') } else if (last.by === 'nexus' && !leftOff(key) && !asks) expect(state, at).toBe('ENABLED')
     }
   }
   await quiet(); await right()
@@ -87,10 +121,18 @@ it.each(Array.from({ length: SEEDS }, (_, i) => FROM + i))('🔴 story %i', asyn
   expect(shop.sent.filter((q) => !(BRANDS as readonly string[]).includes(q.key) || !['PAUSED', 'ENABLED'].includes(q.to))).toEqual([]); expect(shop.state.get('man')).toBe('PAUSED')
   const notes = await inside(() => db().adsLimitPause.findMany({})) as Array<{ campaignId: string; month: string; pausedAt: Date; endedAt: Date | null; endedWhy: string | null; backWhy: string | null }>
   for (const q of notes.filter((a) => a.endedAt && (a.endedWhy === 'somebody_on' || a.endedWhy === 'stays_paused' || a.backWhy === 'person'))) expect(notes.filter((b) => b.campaignId === q.campaignId && b.month === q.month && b.pausedAt >= q.endedAt!), said.join('\n')).toEqual([])
-  // What a person switched off is never switched on by Nexus, only by a press of a person in Nexus.
-  const presses = (await inside(() => db().adMutation.findMany({ where: { field: 'status', actor: KIM, intendedValue: 'ENABLED' } }))) as Array<{ entityId: string; createdAt: Date }>
-  for (const s of shop.sent.filter((q) => q.to === 'ENABLED' && q.took && !presses.some((m) => m.entityId === q.key && m.createdAt <= q.at && q.at.getTime() - m.createdAt.getTime() < DAY))) { const before = shop.was.filter((w) => w.key === s.key && w.at < s.at.getTime()).at(-1)!; expect([before.by, before.to], `${s.key} ${s.at.toISOString()}\n${said.join('\n')}`).not.toEqual(['person', 'PAUSED']) }
+  // What a person switched off is never switched on by Nexus, only by a press of a person after it.
+  const against = async () => {
+    for (const [i, w] of shop.was.entries()) {
+      if (w.by !== 'nexus' || w.to !== 'ENABLED') continue
+      const off = shop.was.slice(0, i).filter((q) => q.key === w.key).at(-1)!; if (off.by !== 'person' || pressed.get(w.key)?.some((t) => t >= off.at && t <= w.at)) continue
+      expect(unseen(off) || (await underWay(w.key, off.at)), `${w.key}: a person switched it off ${new Date(off.at).toISOString()}, Nexus on ${new Date(w.at).toISOString()}\n${said.join('\n')}`).toBe(true)
+    }
+  }
+  await against()
 
   // ── the next 1st: everything that Nexus paused is on again ──
-  clock(next(monthNow())); const m = monthNow(); limits.set(m, 100); await limitOf(db(), m, 100); await quiet(); await right(); expect(await open()).toEqual([])
+  clock(next(monthNow())); const m = monthNow(); limits.set(m, 100); await limitOf(db(), m, 100); await quiet(); await right(); await against()
+  // What waits for a person comes with their press.
+  const rest = await open(); expect(rest.filter((q: { backWhy: string | null }) => q.backWhy !== 'not_sure')).toEqual([]); for (const q of rest) await back(q.campaignId); await send(); await quiet(); await right(); await against(); expect(await open()).toEqual([])
 })

@@ -13,7 +13,7 @@ const row = (x: Partial<AdsMonthRow>): AdsMonthRow => ({
   settingsLimitCents: null, spendCents: 104_000, dailySpendCents: Array(20).fill(5_200), campaigns: 4, withBudget: 4, withLimit: 1, closed: 0, noWrite: null, stopped: null, goesOn: null, ...x,
 })
 const low = { stopped: { since, campaigns: 9 } }, ebay = { id: 'ebay-DE', place: 'ebay-DE', channel: 'EBAY', market: 'DE', name: 'Germany', standing: true, plan: { ...plan, pace: null } } as const
-const paused = (coming: boolean) => ({ brands: { on: true, campaigns: 0, paused: { since, backOn: '2026-04-01', campaigns: [{ id: 'a', name: 'Lamp', since, arrived: true, coming, late: false }] } } })
+const paused = (coming: boolean, more: { asks?: true } = {}) => ({ brands: { on: true, campaigns: 0, paused: { since, backOn: '2026-04-01', campaigns: [{ id: 'a', name: 'Lamp', since, arrived: true, coming, late: false, ...more }] } } })
 const said = (r: AdsMonthRow) => {
   const m = { month: '2026-03', days: 31, done: 20, engine: { state: 'on' }, rows: [r] } as unknown as AdsMonthAnswer, l = lineOf(r, {}, m)
   return { over: !l.fits, stops: !!haltOf(r), doesNotFit: notFitting([l]).length > 0, tag: laneTag(l, '2026-03')?.word, needs: needsOf({ month: m }, () => true).map((n) => n.id) }
@@ -36,8 +36,8 @@ it('🔴 while a person has stopped everything, nothing comes back by itself on 
     expect(text(x, 'stopped')).toBe(`${words} ${start}`); expect(text(x, 'on')).toContain('until 1 April'); expect(text(x, 'on')).not.toContain('Start')
   }
 })
-it('a market that nothing holds yet, or not any more, says once that it goes over', () => {
-  for (const x of [{}, paused(true)]) expect(said(row(x))).toMatchObject({ over: true, stops: false, doesNotFit: true, tag: expect.stringMatching(/^Stops/), needs: ['month-amazon-IT'] })
+it('a market that nothing holds yet, or not any more, or where a campaign only waits for a person, says once that it goes over', () => {
+  for (const x of [{}, paused(true), paused(false, { asks: true })]) expect(said(row(x))).toMatchObject({ over: true, stops: false, doesNotFit: true, tag: expect.stringMatching(/^Stops/), needs: ['month-amazon-IT'] })
   // On eBay nothing stops the ads, so the word is by how much, never "Stops".
   expect(said(row(ebay))).toMatchObject({ over: true, stops: false, doesNotFit: true, tag: expect.stringMatching(/ over$/), needs: ['month-ebay-DE'] })
 })

@@ -21,10 +21,12 @@ const clock = (m: number | null): string => (m == null ? '' : `${String(Math.flo
 const inCampaigns = (a: AdsTodayAlert) => (a.campaigns.length === 1 ? `the campaign “${a.campaigns[0]!.name}”` : `${a.campaigns.length} campaigns`)
 const KIND_THERE: Readonly<Record<string, [string, string]>> = { budget: ['a budget', 'budgets'], ad_rate: ['a rate', 'rates'], ad_removed: ['an ad', 'ads'] }
 
+/** The name of the trouble beside one alert. A campaign that waits for a choice is not "still paused by Nexus": nobody knows who did it. */
+export const troubleOf = (a: AdsTodayAlert): string => (a.trouble === 'still_paused' && num(a, 'asks') ? 'Waits for you' : TROUBLE[a.trouble])
 export function titleOf(a: AdsTodayAlert): string {
   const p = aboutOf(a), n = num(a, 'n') ?? a.campaigns.length
   // Money hidden from this person: the trouble by its name alone.
-  if (a.choices.length === 0) return `${TROUBLE[a.trouble]}: ${p}`
+  if (a.choices.length === 0) return `${troubleOf(a)}: ${p}`
   switch (a.trouble) {
     case 'no_sale': return `${p}: ${eur(a, 'cost')} spent, no sale`
     case 'too_expensive': { const s = num(a, 'sales'), c = num(a, 'cost'); return `${p} costs too much${s && c ? `: ACoS ${percent((c / s) * 100, 0)}` : ''}${num(a, 'goal') != null ? `, the goal is ${percent(num(a, 'goal'), 0)}` : ''}` }
@@ -32,7 +34,7 @@ export function titleOf(a: AdsTodayAlert): string {
     case 'sales_drop': { const s = num(a, 'sales') ?? 0, b = num(a, 'beforeSales') ?? 0; return s ? `${p}: sales from ads fell by ${percent(100 - (s / (b || 1)) * 100, 0)}` : `${p}: no sale from ads any more` }
     case 'month_budget': return `${p} uses up its month budget on ${dayWords(`${a.facts.month}-${String(num(a, 'endDay') ?? 1).padStart(2, '0')}`)}`
     case 'month_goes_on': return `${p} is at its month limit, but Brands and Display go on`
-    case 'still_paused': return n === 1 ? `“${a.campaigns[0]?.name ?? p}” is still paused by Nexus` : `${n} campaigns in ${a.market ? marketName(a.market) : 'Amazon'} are still paused by Nexus`
+    case 'still_paused': return num(a, 'asks') ? (n === 1 ? `“${a.campaigns[0]?.name ?? p}” is off and waits for you` : `${n} campaigns in ${a.market ? marketName(a.market) : 'Amazon'} are off and wait for you`) : n === 1 ? `“${a.campaigns[0]?.name ?? p}” is still paused by Nexus` : `${n} campaigns in ${a.market ? marketName(a.market) : 'Amazon'} are still paused by Nexus`
     case 'out_of_budget': return n === 1 ? `A campaign that sells in ${p} runs out of money` : `${n} campaigns that sell in ${p} run out of money`
     case 'sold_out': return `${p} is sold out, but its ads still cost money`
     case 'still_low': return `${p} is back in stock, but its bids are still low`
@@ -61,7 +63,7 @@ export function textOf(a: AdsTodayAlert): string {
       if (num(a, 'pauses') === 1) return `${head} Nexus pauses Brands and Display there, but ${they}: somebody switched ${them} on again, or Nexus may not change ${them}. Pause ${them} at Amazon if the money must stop.`
       return `${head} Very low bids do not stop Sponsored Brands and Display: ${they}. ${num(a, 'pauses') === 0 ? 'Switch on “Pause Brands at the limit” in the Budget Manager' : `Pause ${them} at Amazon`} if the money must stop.`
     }
-    case 'still_paused': return `Nexus paused ${n === 1 ? 'it' : 'them'} at the month limit. That is over for more than a day, but Amazon does not have ${n === 1 ? 'it' : 'them'} on again. Nexus asks on by itself.`
+    case 'still_paused': return num(a, 'asks') ? `Amazon gave no answer when Nexus switched ${n === 1 ? 'it' : 'them'} at the month limit, so Nexus does not know if a person switched ${n === 1 ? 'it' : 'them'} off. ${n === 1 ? 'It stays' : 'They stay'} off until you choose: switch ${n === 1 ? 'it' : 'them'} on, or leave ${n === 1 ? 'it' : 'them'} off.` : `Nexus paused ${n === 1 ? 'it' : 'them'} at the month limit. That is over for more than a day, but Amazon does not have ${n === 1 ? 'it' : 'them'} on again. Nexus asks on by itself.`
     case 'out_of_budget': return `Their day budget was used up ${num(a, 'most') == null ? 'on more days than one' : `on up to ${num(a, 'most')} of the last ${num(a, 'of') ?? 14} days`}${num(a, 'first') != null ? `, the first one at ${clock(num(a, 'first'))}` : ''}. After that nobody sees them until midnight.`
     case 'sold_out': return `${inCampaigns(a).replace(/^./, (x) => x.toUpperCase())} ${a.campaigns.length === 1 ? 'has' : 'have'} nothing else to sell. ${a.facts.next ? `The next delivery is planned for ${dayWords(String(a.facts.next))}.` : 'Nexus knows of no delivery on its way.'}`
     case 'still_low': return `${count(num(a, 'units'))} pieces are there. ${inCampaigns(a).replace(/^./, (x) => x.toUpperCase())} ${a.campaigns.length === 1 ? 'was' : 'were'} put low${a.facts.by ? ` by “${a.facts.by}”` : ''}, and nobody gave the old bids back.`
@@ -97,7 +99,7 @@ export function repairWords(a: AdsTodayAlert, c: AdsTodayChoice): { label: strin
     case 'block': return { label: 'Block searches that only cost…', says: 'Negative targeting lists the searches of these campaigns that never sold. You choose there.' }
     case 'drift_back': return { label: n === 1 ? (one!.next?.v === 'ad' ? 'Put the ad back' : `Back to ${valueWords(one!.next, a.currency)}`) : `Put ${n} values back`, says: 'eBay gets the value of Nexus again.' }
     case 'drift_keep': return { label: n === 1 ? (one!.now?.v === 'gone' ? 'Leave it without an ad' : `Keep ${valueWords(one!.now, a.currency)}`) : `Keep ${n} values of eBay`, says: 'It becomes your wish, and Nexus works on from there. Nothing is sent.' }
-    case 'look': return { label: 'Look at it…', says: a.trouble === 'month_goes_on' ? goesOnRepair(num(a, 'n') === 1, num(a, 'pauses') === 0) : a.trouble === 'still_paused' ? '“Open the page” shows them. Press “Bring back” there, or switch them on at Amazon.' : outWords(c, a.trouble) || 'Nexus cannot repair this alone: it needs you.' }
+    case 'look': return { label: 'Look at it…', says: a.trouble === 'month_goes_on' ? goesOnRepair(num(a, 'n') === 1, num(a, 'pauses') === 0) : a.trouble === 'still_paused' ? num(a, 'asks') ? '“Open the page” shows them. Press “Switch it on” or “Leave it off” there.' : '“Open the page” shows them. Press “Bring back” there, or switch them on at Amazon.' : outWords(c, a.trouble) || 'Nexus cannot repair this alone: it needs you.' }
   }
 }
 /** What is not in the list of a repair, and why. '' when nothing is missing. */
@@ -180,7 +182,7 @@ export const LIMITS: readonly LimitWords[] = [
   { trouble: 'sales_drop', group: 'Money', say: ['Sales are under', 'n', 'of the days before'], unit: { after: '%' }, min: 1, max: 99 },
   { trouble: 'month_budget', group: 'Money', say: ['A market will be over its month budget by', 'n', 'or more'], unit: { after: '%' }, min: 0, max: 500 },
   { trouble: 'month_goes_on', group: 'Money', say: ['A market is at its month limit, and Brands or Display go on'], min: 0, max: 0 },
-  { trouble: 'still_paused', group: 'Money', say: ['Nexus paused a campaign at the month limit, and it is not on again a day after'], min: 0, max: 0 },
+  { trouble: 'still_paused', group: 'Money', say: ['Nexus paused a campaign at the month limit, and it is not on again a day after, or it waits for your choice'], min: 0, max: 0 },
   { trouble: 'out_of_budget', group: 'Money', say: ['A campaign that sells is empty on', 'n', 'of 14 days'], min: 1, max: 14 },
   { trouble: 'sold_out', group: 'Products', say: ['A product is sold out, and its ads go on'], min: 0, max: 0 }, { trouble: 'still_low', group: 'Products', say: ['A product is back, and its bids are still low'], min: 0, max: 0 },
   { trouble: 'buy_box', group: 'Products', say: ['Another seller has the buy box'], min: 0, max: 0 }, { trouble: 'old_stock', group: 'Products', say: ['Pieces lie at Amazon longer than', 'n', 'days'], min: 90, max: 730 },

@@ -244,7 +244,8 @@ interface LineInCampaign extends LineBase {
 interface LineBelowCampaign extends LineInCampaign { kind: AdsManagerKind; campaignStatus: AdsManagerStatus }
 
 /** `backOn`: `2027-01-01`, the day it comes back by itself. `coming`: that has begun, and the shop does not have it on yet. */
-export interface AdsManagerLimitPause { since: string; backOn: string; coming?: true }
+/** `asks`: nobody knows who switched it off, so it stays off until a person chooses. */
+export interface AdsManagerLimitPause { since: string; backOn: string; coming?: true; asks?: true }
 export interface AdsManagerCampaignLine extends LineInCampaign {
   level: 'campaigns'
   kind: AdsManagerKind

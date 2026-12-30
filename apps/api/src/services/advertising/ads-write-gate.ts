@@ -21,7 +21,7 @@
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
-import { LIMIT_PAUSE_ACTOR, limitPauseRefusal } from './limit-pause.js'
+import { ASKED_TOO_LONG_AGO, LIMIT_PAUSE_ACTOR, askedTooLongAgo, limitPauseRefusal } from './limit-pause.js'
 import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { logger } from '../../utils/logger.js'
 import { adsMode } from './ads-api-client.js'
@@ -243,6 +243,8 @@ export interface GateContext {
   previousValueCents?: number | null
   /** The OutboundSyncQueue row this write is. Its own action-log row is not part of its history (nor of the spend ceiling's ledger). */
   queueId?: string | null
+  /** When a write that is sent once was asked (EnqueueArgs.oneTry): it was judged on what Amazon said then. Absent: every other write. */
+  askedAt?: Date | null
 
   // ── 1e (CM-10) — a person's own edit ──────────────────────────────────────
   /**
@@ -890,6 +892,8 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
       const refusal = await brainStateNotOwnedRefusal({ campaignId: ctx.campaignId, name: campaign.name })
       if (refusal) return refusal
     }
+    // The pause at the month limit and its way back, whoever asked: too long in the queue, and it stays here. Nexus reads Amazon again first.
+    if (ctx.askedAt && askedTooLongAgo(ctx.askedAt)) return { allowed: false, reason: ASKED_TOO_LONG_AGO, deniedAt: 'limit_pause' }
     // The writer of the month limit's pause: its own note decides, now and once more as the write leaves the queue.
     if (ctx.actor === LIMIT_PAUSE_ACTOR) {
       const no = await limitPauseRefusal(ctx.campaignId, ctx.write)

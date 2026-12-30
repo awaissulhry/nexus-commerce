@@ -29,7 +29,7 @@ import { Review } from '../../_parts/money/Review'
 import { useRead, type Read } from '../../rules-automation/dayparting/_data/api'
 import { BarNum, Curve, LowTag, Unsaved } from '../_parts'
 import { sendSaves } from '../_data/save'
-import { guardWords,
+import { asksWords, guardWords,
   campaignWords, curveOf, dayWords, endAt, firstFault, goesOnWords, haltOf, haltWords, backWords, lineOf, listWords, monthFault, monthLong, monthName, pausedWhy, placeWords, reviewOf, savesOf, shopOf, sums, sumWords, TAG_HELD, notFitting, troubleWords, willGoOver, withChange, withoutPlan,
   type MonthDraft, type MonthField, type MonthLine, type MonthSave,
 } from '../_model/month'
@@ -113,7 +113,7 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
   const users = useRead<AdsManagerAnswer<AdsManagerCampaignLine>>(m.done > 0 ? `manager/lines?${new URLSearchParams({ ...where.query, level: 'campaigns', from, to, sort: 'spend', size: '25', status: 'on,sleeping,paused,archived,ended' })}` : null)
 
   // ── the words on top ──
-  const bad = notFitting(whole), stopped = whole.filter((l) => haltOf(l.row)), late = whole.filter((l) => l.row.brands?.paused?.campaigns.some((c) => c.late)), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
+  const bad = notFitting(whole), stopped = whole.filter((l) => haltOf(l.row)), late = whole.filter((l) => l.row.brands?.paused?.campaigns.some((c) => c.late)), asks = whole.filter((l) => l.row.brands?.paused?.campaigns.some((c) => c.asks)), begun = withoutPlan(whole, (l) => l.budget).filter((l) => l.row.last.budgetCents != null), names = (ls: MonthLine[]) => listWords(ls.map((l) => placeWords(l.row)))
   const sum = (f: (l: MonthLine) => number | null | undefined) => sums(whole, f), spent = sum((l) => l.row.spendCents), caps = sum((l) => (l.budget != null && l.budget > 0 ? l.budget : null)), ends = sum((l) => l.look.endsCents), free = sum((l) => l.look.lineCents), one = caps.length === 1 && spent.length <= 1 ? { cap: caps[0]!.cents, spent: spent[0]?.cents ?? 0, end: ends[0]?.cents ?? null, currency: caps[0]!.currency } : null
   const withCap = sum((l) => (l.cap ? l.look.leftPerDayCents : null)), rate = sum((l) => l.look.perDayCents), days = whole[0] ? whole.reduce<number[]>((a, l) => (l.row.dailySpendCents ?? []).map((v, i) => (a[i] ?? 0) + (v ?? 0)), []) : []
   /** Counted in "Left for each day", and no budget of this month. */
@@ -142,7 +142,8 @@ export function MonthTab({ answer: m, read, q, put, held, onDirty, say }: TabPro
 
   return (<>
     {begun.length > 0 && <Banner tone="warning" title={`${name} has begun: ${names(begun)} ${begun.length === 1 ? 'has' : 'have'} no budget`} action={<Button size="sm" heldReason={held} onClick={() => setDraft((d) => begun.reduce((x, l) => withChange(x, l.row, 'budget', l.row.last.budgetCents ?? null), d))}>Copy {monthName(adsMonthPlus(m.month, -1), m.month)}…</Button>}>{guardWords(begun)} The numbers of last month come into the boxes. Set the helpers beside them, then look and save.</Banner>}
-    {late.length > 0 && <Banner tone="danger" title={`${names(late)}: still paused by Nexus`} action={<Button size="sm" onClick={() => put({ win: 'paused', market: late.map((l) => l.id).join(',') })}>See them…</Button>}>The limit does not hold them any more, for longer than a day, but Amazon does not have them on again. Nexus asks on by itself.</Banner>}
+    {late.length > 0 && <Banner tone="danger" title={`${names(late)}: still paused by Nexus`} action={<Button size="sm" onClick={() => put({ win: 'paused', market: late.map((l) => l.id).join(',') })}>{late.reduce((n, l) => n + l.row.brands!.paused!.campaigns.length, 0) === 1 ? 'See it…' : 'See them…'}</Button>}>The limit does not hold them any more, for longer than a day, but Amazon does not have them on again. Nexus asks on by itself.</Banner>}
+    {asks.length > 0 && <Banner tone="danger" title={`${names(asks)}: ${asksWords(asks.map((l) => l.row))}`} action={<Button size="sm" onClick={() => put({ win: 'paused', market: asks.map((l) => l.id).join(',') })}>{asks.reduce((n, l) => n + l.row.brands!.paused!.campaigns.length, 0) === 1 ? 'See it…' : 'See them…'}</Button>}>Amazon gave no answer, so Nexus does not know if it was Nexus or a person who switched {asks.reduce((n, l) => n + l.row.brands!.paused!.campaigns.filter((c) => c.asks).length, 0) === 1 ? 'it off. It stays' : 'them off. They stay'} off until you choose.</Banner>}
     {banner}
     {waits.length > 0 && <Banner tone="warning" title={heldTitle(listWords(waits.map((l) => l.row.name)), waits.length)} action={<Button size="sm" onClick={() => openRow(waits[0]!.id)}>Raise the limit…</Button>}>{heldSays(waits.length, waits.some((l) => l.row.shopStopped))}</Banner>}
     <EngineLine m={m} where={where} held={held} open={q.get('win') === 'next'} market={q.get('market')} onLook={(on) => put({ win: on ? 'next' : null, market: null })} />

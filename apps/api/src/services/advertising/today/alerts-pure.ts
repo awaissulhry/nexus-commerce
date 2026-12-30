@@ -100,15 +100,15 @@ export function goesOnAlerts(rows: readonly AdsMonthRow[], month: string, now: D
 
 /**
  * Nexus paused them at the month limit, the reason is over for longer than a day, and Amazon does not have them on again (limit-pause.service.ts): it asks on by
- * itself, and a person has to look why. One alert for each market; `rows` of this month.
+ * itself, and a person has to look why. And those that wait for a person's choice, because nobody knows who switched them off. One alert of each for a market;
+ * `rows` of this month.
  */
 export function stillPausedAlerts(rows: readonly AdsMonthRow[]): Array<Omit<AdsTodayAlert, 'mark'>> {
   return rows.flatMap((r): Array<Omit<AdsTodayAlert, 'mark'>> => {
-    const late = r.tag ? [] : r.brands?.paused?.campaigns.filter((c) => c.late) ?? []
-    if (!late.length) return []
-    return [{
-      id: `still_paused|${r.market}`, trouble: 'still_paused', serious: true, channel: 'amazon', market: r.market, currency: r.currency ?? 'EUR', product: null, campaigns: late.map((c) => ({ id: c.id, name: c.name })), moneyCents: null,
-      since: late.map((c) => c.since).sort()[0]!, facts: { n: late.length }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
-    }]
+    const all = r.tag ? [] : r.brands?.paused?.campaigns ?? []
+    return ([['', all.filter((c) => c.late)], ['|asks', all.filter((c) => c.asks)]] as const).filter(([, late]) => late.length > 0).map(([kind, late]) => ({
+      id: `still_paused|${r.market}${kind}`, trouble: 'still_paused', serious: true, channel: 'amazon', market: r.market, currency: r.currency ?? 'EUR', product: null, campaigns: late.map((c) => ({ id: c.id, name: c.name })), moneyCents: null,
+      since: late.map((c) => c.since).sort()[0]!, facts: { n: late.length, ...(kind ? { asks: 1 } : {}) }, chart: null, choices: [{ repair: 'look', more: null, lines: [], held: null }],
+    }))
   })
 }

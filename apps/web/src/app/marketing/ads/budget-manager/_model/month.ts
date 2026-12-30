@@ -57,17 +57,27 @@ export function goesOnWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'goesOn' | 'cu
   }
   return [say(on.filter((g) => !g.brands?.on), false), say(on.filter((g) => g.brands?.on), true)].filter(Boolean).join(' ')
 }
-/** The campaigns that Nexus holds off now, and those that are on their way back. */
-const pausedOf = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>) => { const all = rows.flatMap((r) => r.brands?.paused?.campaigns ?? []); return { off: all.filter((c) => !c.coming).length, coming: all.filter((c) => c.coming).length } }
+/** The campaigns that Nexus holds off now, those that are on their way back, and those that wait for a person. */
+const pausedOf = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>) => { const all = rows.flatMap((r) => r.brands?.paused?.campaigns ?? []); return { off: all.filter((c) => !c.coming && !c.asks).length, coming: all.filter((c) => c.coming).length, asks: all.filter((c) => c.asks).length } }
+/** "2 campaigns wait for you: switch them on, or leave them off." Nobody knows who switched them off. '' when there is none. */
+export const asksWords = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string => { const n = pausedOf(rows).asks; return n ? `${many(n, 'campaign')} ${n === 1 ? 'waits' : 'wait'} for you: switch ${n === 1 ? 'it' : 'them'} on, or leave ${n === 1 ? 'it' : 'them'} off.` : '' }
 /** "Nexus paused 3 campaigns of Sponsored Brands and Display, because very low bids do not stop them." '' when there is none. */
 export function pausedWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
   const { off, coming } = pausedOf(rows)
-  return [off ? `Nexus paused ${many(off, 'campaign')} of Sponsored Brands and Display, because very low bids do not stop ${off === 1 ? 'it' : 'them'}.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
+  return [off ? `Nexus paused ${many(off, 'campaign')} of Sponsored Brands and Display, because very low bids do not stop ${off === 1 ? 'it' : 'them'}.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : '', asksWords(rows)].filter(Boolean).join(' ')
 }
 /** Behind "… and 3 are paused": why, and what is on its way back. '' when there is nothing of it. */
 export function pausedWhy(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
   const { off, coming } = pausedOf(rows)
   return [off ? `Very low bids do not stop Sponsored Brands, and Display that pays for views: ${off === 1 ? 'that one is' : 'those are'} paused.` : '', coming ? `${many(coming, 'campaign')} ${coming === 1 ? 'is' : 'are'} on the way back.` : ''].filter(Boolean).join(' ')
+}
+/** Under the title of the window that lists them: why they are off, and when they come back. `waits`: everything is stopped, so nothing comes back by itself. */
+export function pausedLine(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>, first: string, waits: boolean): string {
+  const { off, coming, asks } = pausedOf(rows), one = off === 1
+  if (off) return `Very low bids do not stop Sponsored Brands, and Display that pays for views. So Nexus paused ${one ? 'it' : 'them'}. ${waits ? `Everything is stopped now: ${one ? 'it comes' : 'they come'} back only after you press Start, on ${first} or when you raise the limit. “Bring back” works all the same.`
+    : `${one ? 'It comes back by itself' : 'They come back by themselves'} on ${first}, or when you raise the limit.`}`
+  if (coming) return `Nexus asks Amazon to switch ${coming === 1 ? 'it' : 'them'} on again.${asks ? ` ${asksWords(rows)}` : ''}`
+  return asks ? `${asks === 1 ? 'It stays' : 'They stay'} off until you choose.` : 'Nexus holds no campaign off now.'
 }
 /** When everything that the limit holds comes back. While everything is stopped nothing goes up by itself. */
 export const backWords = (first: string, engine: AdsMonthEngineState, soon = false): string => engine === 'stopped'
@@ -77,7 +87,7 @@ export const willPause = (r: Pick<AdsMonthRow, 'brands'>): string => { const n =
 /** The market is at its limit: what is held, and since when. */
 export interface MonthHalt { since: string; low: number; paused: number }
 export function haltOf(r: Pick<AdsMonthRow, 'stopped' | 'brands'>): MonthHalt | null {
-  const off = r.brands?.paused?.campaigns.filter((c) => !c.coming) ?? [], since = [r.stopped?.since, ...off.map((c) => c.since)].filter((x): x is string => !!x).sort()[0] ?? ''
+  const off = r.brands?.paused?.campaigns.filter((c) => !c.coming && !c.asks) ?? [], since = [r.stopped?.since, ...off.map((c) => c.since)].filter((x): x is string => !!x).sort()[0] ?? ''
   return r.stopped || off.length ? { since, low: r.stopped?.campaigns ?? 0, paused: off.length } : null
 }
 /** "9 campaigns have very low bids, and 3 are paused", "9 campaigns have very low bids until 1 January. Nothing is paused". */

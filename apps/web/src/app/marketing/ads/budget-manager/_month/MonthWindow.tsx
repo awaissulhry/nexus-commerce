@@ -23,7 +23,7 @@ import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { Curve, Held } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
-import { backWords, curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, laneTag, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWhy, placeWords, saveBrands, savePlan, storedOf, willGoOver, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
+import { asksWords, backWords, curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, laneTag, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWhy, placeWords, saveBrands, savePlan, storedOf, willGoOver, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { dayLong, STEPS, type Said } from './MonthTab'
 import { BoxesOf, useBoxes } from '../../_parts/boxes'
@@ -93,7 +93,8 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}
         {now && halt && <Banner tone="warning" icon={<Moon size={18} aria-hidden />} title={`At its limit since ${dayLong(halt.since)}: Nexus stopped it`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{haltWords([r])}. {backWords(first, m.engine.state, true)} <b>{goesOnWords([r], true)}</b></Banner>}
-        {now && r.brands?.paused && <p className="ads-sub">{pausedWhy([r])} {onPaused && <Button size="sm" variant="link" onClick={onPaused}>See them, and bring them back…</Button>}</p>}
+        {now && asksWords([r]) && <Banner tone="danger" title={asksWords([r])} action={onPaused && <Button size="sm" onClick={onPaused}>{r.brands!.paused!.campaigns.length === 1 ? 'See it…' : 'See them…'}</Button>}>Amazon gave no answer, so Nexus does not know if a person switched {r.brands!.paused!.campaigns.filter((c) => c.asks).length === 1 ? 'it' : 'them'} off.</Banner>}
+        {now && pausedWhy([r]) && <p className="ads-sub">{pausedWhy([r])} {onPaused && <Button size="sm" variant="link" onClick={onPaused}>{r.brands!.paused!.campaigns.length === 1 ? 'See it, and bring it back…' : 'See them, and bring them back…'}</Button>}</p>}
         {!past && shut && <Banner tone="info" title="Only read" action={r.noWrite ? <Button size="sm" asChild><AdsLink href="/settings/advertising">Let Nexus write…</AdsLink></Button> : undefined}>{r.noWrite ? `You see the plan and the spend. Nexus cannot slow it down or stop it. ${r.noWrite}` : shut}</Banner>}
         {now && r.heldSince && <Banner tone="warning" title={`${heldTitle(r.name, 1)} since ${dayLong(r.heldSince)}`} action={more && !shut ? <Button size="sm" onClick={() => { setBudget(text(more)); onTab(null) }}>Raise to {euro0(more, r.currency)}</Button> : undefined}>{heldSays(1, !!r.shopStopped)}</Banner>}
         {tab === 'month' && <Held on={!past && !!shut}><div className="ads-m-win2">

@@ -23,27 +23,31 @@ const KIND: Record<Key, object> = {
   off: { ...B, liveBidWritesEnabled: false }, man: { ...B, status: 'PAUSED' }, old: B, de: { ...B, marketplace: 'DE' },
 }
 
-export interface Sent { at: Date; key: Key; to: string; took: boolean }
+/** `answered`: Amazon said yes or no to it. */
+export interface Sent { at: Date; key: Key; to: string; took: boolean; answered: boolean }
 export const shop = {
   /** Whether Amazon has the campaign on, and what it was before, the oldest first: an old list of Amazon says how it was then. */
   state: new Map<Key, string>(), was: [] as Array<{ at: number; key: Key; to: string; by: 'nexus' | 'person' }>,
   bids: new Map<string, number>(),
   /** Every write of a state that reached Amazon, taken or not. */
   sent: [] as Sent[],
-  /** ok · busy: it does not take the write · lost: it takes the write, and the answer never comes · no: it never takes it · deaf: nobody can read it either. */
-  mode: 'ok' as 'ok' | 'busy' | 'lost' | 'no' | 'deaf', lists: 0,
+  /** ok · busy: it does not take the write · lost: it takes the write, and the answer never comes · gone: it does not take it, and no answer comes · no: it never takes it · deaf: nobody can read it either. */
+  mode: 'ok' as 'ok' | 'busy' | 'lost' | 'gone' | 'no' | 'deaf', lists: 0,
+  /** When Nexus could read which campaigns are on. */
+  reads: [] as Array<{ at: number; keys: Key[] }>,
   /** The last day of `old`. */
   over: new Date(0),
 }
 export const set = (key: Key, to: string, by: 'nexus' | 'person') => { shop.state.set(key, to); shop.was.push({ at: Date.now(), key, to, by }) }
 const answer = (does: () => void) => {
   if (shop.mode === 'no') return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT' }
-  if (shop.mode !== 'busy' && shop.mode !== 'deaf') does()
-  return shop.mode === 'ok' ? { ok: true, mode: 'live', rawResponse: {}, error: null } : { ok: false, mode: 'live', rawResponse: null, error: shop.mode === 'lost' ? 'fetch failed: timeout' : 'HTTP 429 Too Many Requests' }
+  if (shop.mode !== 'busy' && shop.mode !== 'deaf' && shop.mode !== 'gone') does()
+  return shop.mode === 'ok' ? { ok: true, mode: 'live', rawResponse: {}, error: null } : { ok: false, mode: 'live', rawResponse: null, error: shop.mode === 'lost' || shop.mode === 'gone' ? 'Amazon Ads did not answer (campaigns.update): timed out' : 'HTTP 429 Too Many Requests' }
 }
 const list = async (_ctx: unknown, q: { externalCampaignIds?: string[] }) => {
   shop.lists++
   if (shop.mode === 'busy' || shop.mode === 'deaf') throw new Error('HTTP 429 Too Many Requests')
+  shop.reads.push({ at: Date.now(), keys: (q.externalCampaignIds ?? []).flatMap((id) => KEY.get(id) ?? []) })
   return (q.externalCampaignIds ?? []).flatMap((id) => { const key = KEY.get(id); return key ? [{ campaignId: id, name: key, state: shop.state.get(key)! }] : [] })
 }
 export const amazonMock = async (original: () => Promise<object>) => {
@@ -56,8 +60,8 @@ export const amazonMock = async (original: () => Promise<object>) => {
       if (id && eur) return answer(() => { shop.bids.set(id, Math.round(Number(eur) * 100)) })
       if (!key || !state) throw new Error(`not expected at Amazon: ${said}`)
       // What is archived stays archived, also at Amazon.
-      if (shop.state.get(key) === 'ARCHIVED') { shop.sent.push({ at: new Date(), key, to: state, took: false }); return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT archived' } }
-      const out = answer(() => { if (shop.state.get(key) !== state) set(key, state, 'nexus') }); shop.sent.push({ at: new Date(), key, to: state, took: out.ok })
+      if (shop.state.get(key) === 'ARCHIVED') { shop.sent.push({ at: new Date(), key, to: state, took: false, answered: true }); return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT archived' } }
+      const out = answer(() => { if (shop.state.get(key) !== state) set(key, state, 'nexus') }); shop.sent.push({ at: new Date(), key, to: state, took: out.ok, answered: shop.mode !== 'lost' && shop.mode !== 'gone' })
       return out
     },
   }
@@ -71,7 +75,7 @@ const day = (d: Date) => new Date(`${d.toISOString().slice(0, 10)}T00:00:00Z`)
 /** The account as it stands at `now`: every campaign that is not `man` is on. No limit yet. */
 export async function openAccount(d: Db, now: string): Promise<void> {
   clock(now)
-  Object.assign(shop, { sent: [], was: [], mode: 'ok', lists: 0, over: new Date(day(new Date()).getTime() - 3 * DAY) }); shop.state.clear(); shop.bids.clear()
+  Object.assign(shop, { sent: [], was: [], reads: [], mode: 'ok', lists: 0, over: new Date(day(new Date()).getTime() - 3 * DAY) }); shop.state.clear(); shop.bids.clear()
   await inside(async () => {
     for (const t of ['adsLimitPause', 'adPress', 'adMutation', 'outboundSyncQueue', 'advertisingActionLog', 'campaignBidHistory', 'bidHold', 'adSchedule', 'adBudgetPlan', 'amazonAdsDailyPerformance', 'cronRun', 'automationRule', 'automationSwitch', 'adTarget', 'adProductAd', 'adGroup', 'campaign', 'amazonAdsConnection', 'adsStrategy', 'notification']) await d[t]?.deleteMany({})
     await d.adsAutomationState.upsert({ where: { id: 'singleton' }, create: { id: 'singleton', autonomy: 'AUTO' }, update: { autonomy: 'AUTO', halted: false, haltReason: null, goOnAtLimitMarkets: [] } })

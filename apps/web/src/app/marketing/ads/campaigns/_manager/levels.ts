@@ -118,8 +118,9 @@ export const matchOf = (l: { name: string; match: string }): string => (keywordW
 /** A stop is over, and the old bids are still on their way to the shop. (`goingBack` comes from the server when it knows it.) */
 export const isGoingBack = (low: object | null | undefined): boolean => !!low && (low as { goingBack?: boolean }).goingBack === true
 /** "Paused by Nexus until 1 January": the month limit holds it off. */
-export const limitPauseWords = (p: { backOn: string; coming?: true }): string => (p.coming ? 'Nexus brings it back' : `Paused by Nexus until ${dayWords(p.backOn)}`)
-export const LIMIT_PAUSE_WHY = 'Its market is at its month limit, and very low bids do not stop it. It comes back by itself. Turn it on, and it stays on for the rest of the month'
+export const limitPauseWords = (p: { backOn: string; coming?: true; asks?: true }): string => (p.asks ? 'Off, waits for your choice' : p.coming ? 'Nexus brings it back' : `Paused by Nexus until ${dayWords(p.backOn)}`)
+export const limitPauseWhy = (p: { asks?: true }): string => p.asks ? 'Amazon gave no answer when Nexus switched it at the month limit, so nobody knows if Nexus or a person switched it off. Turn it on here, or press “Leave it off” in the Budget Manager'
+  : 'Its market is at its month limit, and very low bids do not stop it. It comes back by itself. Turn it on, and it stays on for the rest of the month'
 /** No stop holds it, and Amazon does not take the old bid: its reason. A person sets another one; of Display only at Amazon. */
 export const refusedLow = (low: object | null | undefined): string | null => (low as { refused?: string } | null | undefined)?.refused ?? null
 export const refusedSays = (why: string, kind: AdsManagerKind): string => `The stop is over, but Amazon refuses the old bid: “${why.replace(/\.$/, '')}”. It stays low until you set ${kind === 'sd' ? 'another bid at Amazon' : 'a bid that Amazon takes'}`
