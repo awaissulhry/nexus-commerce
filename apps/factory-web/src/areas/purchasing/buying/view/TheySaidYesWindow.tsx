@@ -10,10 +10,11 @@ import { useLocale } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { dayAt } from '../../../_shared/buying/model'
 import type { OrderedRow } from '../api'
-import { typedQuantity } from '../model'
+import { badQuantity, typedQuantity, wrongQuantity } from '../model'
 import { useBuyingWords } from '../words'
 import { twoWaysPhrase } from '../../../../lib/typed-quantity'
 import { Doubt } from '../../../../lib/doubt/Doubt'
+import { Wrong } from './Wrong'
 import '../buying-now.css'
 
 export interface SaidLine {
@@ -39,9 +40,9 @@ export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClos
   const { selectableCard } = useDsWords()
   const t = useBuyingWords()
   const locale = useLocale()
-  const wrong = model.mode === 'OTHER' ? model.lines?.find((line) => typedQuantity(line.quantity) === null || line.day === '') : undefined
+  const wrong = model.mode === 'OTHER' ? model.lines?.find((line) => typedQuantity(line.quantity) === null || wrongQuantity(line) !== null || line.day === '') : undefined
   const doubt = wrong ? twoWaysPhrase(wrong.quantity) : null
-  const held = model.lines === null ? t('window.reading') : wrong ? (doubt ? t(doubt.key, doubt.params) : t('window.held.quantity', { thing: wrong.name })) : null
+  const held = model.lines === null ? t('window.reading') : wrong ? (doubt ? t(doubt.key, doubt.params) : t(typedQuantity(wrong.quantity) === null ? 'window.held.quantity' : wrongQuantity(wrong) !== null ? 'window.held.whole' : 'yes.dayMissing', { thing: wrong.name })) : null
   return (
     <WindowShell open onClose={onClose} width={model.mode === 'OTHER' ? 760 : 520} icon={Check} tone="emerald" title={t('yes.title')} subtitle={`${model.row.supplier.name} · ${model.row.number}`} act={{ words: t('yes.write'), onAct: onSend, held, busy: model.busy }}>
       <div className="fw-bn-stack">
@@ -76,8 +77,10 @@ export function TheySaidYesWindow({ model, onMode, onLine, onWho, onSend, onClos
                         <b>{line.name}</b>
                       </td>
                       <td className="fw-bn-num" data-label={t('col.howMany')}>
-                        <Input size="sm" inputMode="decimal" suffix={t(`uom.${line.uom}`)} aria-label={t('window.howManyOf', { thing: line.name })} value={line.quantity} onChange={(event) => onLine(line.id, { quantity: event.target.value })} />
+                        <Input size="sm" inputMode="decimal" suffix={t(`uom.${line.uom}`)} aria-label={t('window.howManyOf', { thing: line.name })} aria-invalid={badQuantity(line)} value={line.quantity} onChange={(event) => onLine(line.id, { quantity: event.target.value })} />
                         <Doubt text={line.quantity} />
+                        <Wrong said={wrongQuantity(line)} />
+                        {Number(typedQuantity(line.quantity)) !== Number(typedQuantity(line.ordered.quantity)) ? <span className="fw-bn-hint">{t('yes.ordered', { quantity: line.ordered.quantity })}</span> : null}
                       </td>
                       <td data-label={t('yes.day')}>
                         <DateField size="sm" ariaLabel={t('yes.dayOf', { thing: line.name })} clearable={false} value={line.day} onChange={(day) => onLine(line.id, { day })} />

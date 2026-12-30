@@ -419,7 +419,9 @@
     "whoExample": "per esempio: Zoe, per telefono",
     "write": "Registra",
     "later": "Il loro sì resta. Se poi un giorno si sposta, cambia il giorno nell’ordine.",
-    "done": "{supplier} ha detto sì a {number}. È registrato."
+    "done": "{supplier} ha detto sì a {number}. È registrato.",
+    "ordered": "Ordinato: {quantity}",
+    "dayMissing": "Indica il giorno di {thing}."
   },
   "uom": {
     "PCS": "pz",

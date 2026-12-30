@@ -7,7 +7,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { dayAt, quantity } from '../../../../_shared/buying/model'
 import type { PurchaseOrder, SupplierAnswer } from '../../api'
-import { confirmationDraftOf, placedOutside, type OrderRecordActions, type OrderRecordModel } from '../../model'
+import { confirmationDraftOf, confirmedOtherwise, placedOutside, type OrderRecordActions, type OrderRecordModel } from '../../model'
 import { RemindersCard, RevisionsCard } from './ChangesSections'
 import { PartState } from './OrderRecordView'
 import { counted } from '@nexus/factory-domain/product/units/words'
@@ -151,7 +151,7 @@ function Answer({ answer, order, model, actions }: { answer: SupplierAnswer; ord
                   : '—',
                 line.confirmed ? `${counted(q(line.confirmed.quantity), t(`uom.${line.asked.uom}`))} · ${line.confirmed.date ? formatDate(dayAt(line.confirmed.date), place) : '—'}` : '—',
                 <span key="what" className="fw-by-cell">
-                  <span>{line.proposed ? changeWords(line.proposed.changes) : line.confirmed ? t('po.answer.asAsked') : '—'}</span>
+                  <span>{line.proposed ? changeWords(line.proposed.changes) : line.confirmed ? changeWords(confirmedOtherwise(line.asked, line.confirmed)) : '—'}</span>
                   {line.proposed?.reason && <span className="fw-by-cell-sub">{t('po.answer.reason', { reason: line.proposed.reason })}</span>}
                 </span>,
               ],

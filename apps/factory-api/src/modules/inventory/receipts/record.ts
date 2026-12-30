@@ -69,7 +69,7 @@ import { lotNumber, receiptNumber } from './numbers'
 // B-W2b-182: a receipt prefilled from a ship notice names it; posted, the notice is RECEIVED in the same command.
 import { markNoticeReceived, noticeForReceipt } from '../receiving/from-ship-notice'
 import { receiptDetail } from './read'
-import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineCame, type OrderLineRow, expectedOf } from './store'
+import { readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, type ItemRow, type OrderLineCame, type OrderLineRow, expectedOf, hidesExpected } from './store'
 // B-W2b-289 (SCM-179): the site's default receiving place when none is named.
 import { defaultPlaceFor } from '../locations-depth/defaults'
 // B-W2b-377 (SCM-061): a line beyond a tolerance that "needs a yes" holds the receipt OPEN until its RECEIPT_OVER_TOLERANCE yes.
@@ -396,7 +396,8 @@ export async function recordReceiptInCommand(tools: CommandTools, body: ReceiptB
     const before = earlier.get(line.orderLine.id)
     if (line.item.tracking === 'HIDE') {
       const hides = line.lots.reduce((sum, lot) => sum + lot.hides.length, 0)
-      const estimate = line.orderLine.estimatedHides === null ? null : Math.max(0, line.orderLine.estimatedHides - (before?.hides ?? 0))
+      const expects = hidesExpected(line.orderLine)
+      const estimate = expects === null ? null : Math.max(0, expects - (before?.hides ?? 0))
       const count = hideCountNote(line.label, hides, estimate)
       if (count) notes.push({ code: 'HIDE_COUNT', seq: line.seq, message: count })
       const thickness = thicknessNote(

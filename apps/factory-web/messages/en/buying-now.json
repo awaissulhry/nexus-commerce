@@ -419,7 +419,9 @@
     "whoExample": "for example: Zoe, by phone",
     "write": "Write it down",
     "later": "Their yes stays. When a day moves later, change the day on the order.",
-    "done": "{supplier} said yes to {number}. It is written down."
+    "done": "{supplier} said yes to {number}. It is written down.",
+    "ordered": "Ordered: {quantity}",
+    "dayMissing": "Say the day of {thing}."
   },
   "uom": {
     "PCS": "pcs",

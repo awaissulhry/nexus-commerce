@@ -228,6 +228,13 @@ export function linesFrom(facts: OrderWindowFacts, typed: Readonly<Record<string
   })
 }
 
+/** The first day something still on the order is needed: a thing taken off no longer asks for its day. */
+export const neededOnOf = (facts: Pick<OrderWindowFacts, 'lines'>, lines: readonly Pick<WindowLine, 'request'>[]): string | null =>
+  facts.lines
+    .filter((line) => lines.some((kept) => kept.request?.kind === line.request.kind && kept.request.id === line.request.id))
+    .map((line) => line.needDate)
+    .sort()[0] ?? null
+
 /** What a line comes to, in minor units; null: a number is missing. */
 export function lineSum(line: Pick<WindowLine, 'quantity' | 'price'>, currency: string): number | null {
   const quantity = typedQuantity(line.quantity)
@@ -248,13 +255,15 @@ export function pricesFrom(lines: readonly Pick<WindowLine, 'priceFrom'>[]): 'AG
 }
 
 /** What stands under a number that cannot go, in a few words; an empty one is asked for by the press. */
-export function wrongQuantity(line: Pick<WindowLine, 'quantity' | 'uom'>): Phrase | null {
+export function wrongQuantity(line: { readonly quantity: string; readonly uom: string }): Phrase | null {
   if (line.quantity.trim() === '') return null
   const read = typedQuantity(line.quantity)
   if (read === null) return twoWaysPhrase(line.quantity) ? null : phrase('window.wrong.quantity')
   const whole = wholeAround(read, line.uom)
   return whole === null ? null : whole.less === 0 ? phrase('window.wrong.wholeOne') : phrase('window.wrong.whole', { less: whole.less, more: whole.more })
 }
+/** A number typed that cannot go, also one that could be two; an empty one is not wrong yet. */
+export const badQuantity = (line: { readonly quantity: string; readonly uom: string }): boolean => line.quantity.trim() !== '' && (typedQuantity(line.quantity) === null || wrongQuantity(line) !== null)
 /** A price typed that is no price; an empty one is "as agreed". */
 export const badPrice = (line: Pick<WindowLine, 'price'>): boolean => line.price.trim() !== '' && parsePrice(line.price) === null
 /** Things that go without a price: the paper says "price as agreed". */

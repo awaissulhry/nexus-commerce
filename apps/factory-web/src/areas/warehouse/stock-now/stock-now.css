@@ -106,6 +106,13 @@
   text-align: end;
 }
 
+/* what is wrong with a typed number, under it */
+.fw-sn-wrong {
+  display: block;
+  color: var(--nds-danger-strong);
+  font-size: var(--nds-font-size-xs);
+}
+
 /* The photo of their paper, read beside the fields it is copied into. */
 .fw-sn-paper {
   display: block;

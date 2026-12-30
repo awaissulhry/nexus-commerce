@@ -167,7 +167,9 @@
       "other": "Non è stato possibile mettere a magazzino. Controlla i numeri e riprova."
     },
     "within": "{quantity} {uom} in meno: entro il {pct} %, quindi è completo.",
-    "withinChange": "Cambia quanto può differire"
+    "withinChange": "Cambia quanto può differire",
+    "wrongNumber": "Scrivi un numero, oppure 0.",
+    "filledHides": "La pelle si scrive una per una, o solo la somma."
   },
   "leather": {
     "EACH": "Sì, pelle per pelle",
@@ -196,7 +198,9 @@
     "NONE": "No, niente",
     "NONEhint": "resta sull’ordine",
     "odd": "Una pelle sarebbe di {area} {uom}. È giusto?",
-    "oddYes": "Sì, è giusto"
+    "oddYes": "Sì, è giusto",
+    "wrongArea": "Scrivi quanti {uom}, per esempio 24,5.",
+    "wrongHides": "Scrivi un numero intero: 1 o più."
   },
   "bad": {
     "title": "Non buono: {thing}",

@@ -167,7 +167,9 @@
       "other": "It could not be put in stock. Look at the numbers and try again."
     },
     "within": "{quantity} {uom} less: within {pct} %, so it is complete.",
-    "withinChange": "Change what may differ"
+    "withinChange": "Change what may differ",
+    "wrongNumber": "Write a number, or 0.",
+    "filledHides": "Leather is written hide by hide, or only the sum."
   },
   "leather": {
     "EACH": "Yes, hide by hide",
@@ -196,7 +198,9 @@
     "NONE": "No, none of it",
     "NONEhint": "it stays on the order",
     "odd": "One hide would be {area} {uom}. Is that right?",
-    "oddYes": "Yes, that is right"
+    "oddYes": "Yes, that is right",
+    "wrongArea": "Write how many {uom}, for example 24.5.",
+    "wrongHides": "Write a whole number: 1 or more."
   },
   "bad": {
     "title": "Not good: {thing}",

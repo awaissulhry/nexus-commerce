@@ -9,7 +9,7 @@ import type { BuyRequest } from '../requests/api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
 import { opensLongList } from './long-list'
-import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, canPick, comesToday, countedAt, countIsOld, groupsOf, hurryOf, joined, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine, wrongQuantity } from './model'
+import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, canPick, comesToday, countedAt, countIsOld, groupsOf, hurryOf, joined, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine, wrongQuantity, neededOnOf, badQuantity } from './model'
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
@@ -130,6 +130,8 @@ describe('the order window', () => {
     expect(wrongQuantity({ quantity: '0,5', uom: 'PCS' })?.key).toBe('window.wrong.wholeOne')
     expect(wrongQuantity({ quantity: '0', uom: 'M' })?.key).toBe('window.wrong.quantity')
     for (const quantity of ['', '3,5']) expect(wrongQuantity({ quantity, uom: 'M' })).toBeNull()
+    // An empty field is not wrong yet; what was typed is.
+    expect(['', '3,5', '0', '1.234'].map((quantity) => badQuantity({ quantity, uom: 'M' }))).toEqual([false, false, true, true])
   })
 
   it('sends each thing at the version read; a person without the cost right sends no price at all', () => {
@@ -361,8 +363,14 @@ describe('the window on the screen', () => {
     for (const text of ['Zip black, 60 cm: from whom do you buy it?', 'New supplier…', '/w/SCA/purchasing/suppliers?new=1']) expect(html).toContain(text)
   })
   it('says when the orders need it, when the supplier cannot be that quick', () => {
-    const html = render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...FACTS, neededOn: '2026-12-23', needDate: '2026-12-28' } } }), actions }))
+    const soon = { ...FACTS, neededOn: '2026-12-23', needDate: '2026-12-28', lines: FACTS.lines.map((line, index) => (index === 0 ? { ...line, needDate: '2026-12-23' } : line)) }
+    const html = render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: soon } }), actions }))
     expect(html).toContain('Your orders need it on 23')
+    // The thing that is needed first left the order: its day is not asked for any more. No day at all: why, and when it is needed.
+    expect(neededOnOf(soon, draftOf().lines)).toBe('2026-12-23')
+    expect(neededOnOf(soon, draftOf().lines.slice(1))).toBe(FACTS.lines[1]!.needDate)
+    const empty = render(createElement(OrderWindow, { model: model({ facts: { status: 'ready', value: { ...soon, usualDays: null, needDate: null } }, draft: draftOf({ needDate: '' }) }), actions }))
+    for (const words of ['Your orders need it on 23', 'We do not know how long this supplier takes']) expect(empty).toContain(words)
     expect(render(createElement(OrderWindow, { model: model(), actions }))).not.toContain('Your orders need it on')
     // New ones were asked for already: said beside the thing, by name only to who may read it.
     const twice = (supplier: string | null) => render(createElement(OrderWindow, { model: model({ draft: draftOf({ lines: draftOf().lines.map((line) => ({ ...line, replacement: { supplier } })) }) }), actions }))
