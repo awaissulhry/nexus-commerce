@@ -153,7 +153,7 @@
     "invalid": "The request was not valid: nothing changed.",
     "forbidden": "Your role cannot work this exception.",
     "gone": "This exception no longer exists here.",
-    "offline": "No connection: nothing was sent."
+    "offline": "Nexus Factory did not answer. Check the connection and try again."
   },
   "status": {
     "NEW": "New",

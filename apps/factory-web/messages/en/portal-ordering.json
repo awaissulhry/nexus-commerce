@@ -339,7 +339,7 @@
       "conflict": "Not sent: orders by portal are not open now. Your text is still here.",
       "forbidden": "Not sent: your access does not let you send orders. Your text is still here.",
       "invalid": "Not sent: check what is marked. Your text is still here.",
-      "unavailable": "Not sent: no connection. Your text is still here; send it again.",
+      "unavailable": "No answer came. Your text is still here: send it again.",
       "rate_limited": "Not sent: too many tries. Wait a moment and send again.",
       "other": "Not sent. Your text is still here; send it again."
     },

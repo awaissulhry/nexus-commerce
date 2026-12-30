@@ -207,7 +207,7 @@ function Container({ inspectionId }: { inspectionId: string }) {
       if (liveMatches(change, SHEET_EVENTS)) void depthFinal.loadSheet()
       if (liveMatches(change, AMEND_EVENTS)) void amendments.load()
       if (!liveMatches(change, DECISION_EVENTS)) return
-      if (dialog) setStale(formatTime(new Date(), { locale })) // owr-b-6b: the record's keys are the frame's (no keys dialog of its own)
+      if (dialog) void (change.own || setStale(formatTime(new Date(), { locale }))) // owr-b-6b: the record's keys are the frame's (no keys dialog of its own)
       else void load()
     },
     () => {

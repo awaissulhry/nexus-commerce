@@ -130,7 +130,7 @@ export function MailTemplateEditorPage({ templateId }: { templateId: string }) {
       if (!template) return
       const sameSeries = (change.fields.companyId ?? null) === template.companyId && change.fields.event === template.event && change.fields.language === template.language
       if (!sameSeries || Date.now() - lastWrite.current < OWN_ECHO_MS) return
-      if (current.current.draft && mailChanges(template, current.current.draft).length > 0) setChangedElsewhere(true)
+      if (current.current.draft && mailChanges(template, current.current.draft).length > 0) void (change.own || setChangedElsewhere(true))
       else void load()
     },
     onReconnect: () => {

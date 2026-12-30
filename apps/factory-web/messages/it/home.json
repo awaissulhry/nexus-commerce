@@ -1357,7 +1357,7 @@
       "invalid": "La risposta è stata rifiutata così com'è. Controlla quello che hai scritto.",
       "signedOut": "La sessione è scaduta. Accedi di nuovo per continuare.",
       "rateLimited": "Troppi tentativi in poco tempo. Aspetta un minuto e riprova.",
-      "unavailable": "Il server della fabbrica non ha risposto. Non è cambiato nulla; riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "failed": "Non ha funzionato. Non è cambiato nulla; riprova.",
       "passed": "Passata. Chi segue questo cliente la vede tutta."
     },

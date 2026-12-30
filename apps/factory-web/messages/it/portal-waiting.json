@@ -73,7 +73,7 @@
     "forbidden": "Il vostro accesso non vi consente di rispondere a questa richiesta.",
     "changed": "Nel frattempo questa richiesta è cambiata: apritela di nuovo.",
     "invalid": "La vostra risposta non è completa: apritela di nuovo.",
-    "unavailable": "Non siamo riusciti a raggiungere il server: la vostra risposta non è stata inviata. Riprovate.",
+    "unavailable": "Nessuna risposta. Controllate la connessione e inviate di nuovo la vostra risposta.",
     "internal": "Qualcosa è andato storto: la vostra risposta non è stata inviata. Riprovate."
   }
 }

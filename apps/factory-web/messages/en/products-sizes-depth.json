@@ -97,7 +97,7 @@
       "signed_out": "You were signed out: sign in again.",
       "not_found": "It no longer exists.",
       "rate_limited": "Too many requests: wait a moment.",
-      "unavailable": "The server cannot be reached: nothing was saved."
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again."
     }
   },
   "poms": {

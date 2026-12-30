@@ -1041,7 +1041,7 @@
       "forbidden": "Your role may not do this.",
       "not_found": "It is not there any more.",
       "rate_limited": "Too many requests: wait a moment.",
-      "unavailable": "The factory server is not answering: nothing was changed.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "step_up": "Your authenticator code is needed.",
       "internal": "Something went wrong on the server: nothing was changed.",
       "second": {

@@ -398,7 +398,7 @@
       "problem": {
         "forbidden": "Il tuo ruolo non può chiedere una correzione.",
         "gone": "Questo rapporto non c'è più, o è di un sito che non puoi raggiungere.",
-        "offline": "Nessuna connessione: non è stato inviato nulla.",
+        "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
         "write": "Non è andato a buon fine. Riprova."
       }
     }

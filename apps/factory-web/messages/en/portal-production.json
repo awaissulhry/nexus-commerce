@@ -204,7 +204,7 @@
       "long": "At most {max} characters."
     },
     "failed": {
-      "unavailable": "The message was not sent: we could not be reached.",
+      "unavailable": "The server did not answer. Check the connection and try again.",
       "notFound": "We could not find the orders you picked.",
       "forbidden": "Your role may not write to us on these orders.",
       "refused": "We could not take this message on these orders: write in each order's conversation.",
@@ -330,7 +330,7 @@
       "nothing": "Nothing was done."
     },
     "failed": {
-      "unavailable": "Not sent: we could not be reached. Send again: nothing is done twice.",
+      "unavailable": "No answer came. Send again: nothing is done twice.",
       "other": "Not sent. Try again in a moment."
     },
     "undo": {

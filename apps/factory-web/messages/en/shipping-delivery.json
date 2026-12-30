@@ -56,7 +56,7 @@
       "read": "The return labels could not be read.",
       "forbidden": "You may not make or withdraw return labels for this return.",
       "refused": "The return label was refused as it is: read the return again.",
-      "offline": "The factory could not be reached: nothing was booked.",
+      "offline": "Nexus Factory did not answer. Check the connection and try again.",
       "error": "Something went wrong: nothing was booked."
     },
     "held": {

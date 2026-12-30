@@ -204,7 +204,7 @@
     "FORBIDDEN": "You may not change the working plan at this site.",
     "NOT_FOUND": "It is no longer on the working plan: the board was read again.",
     "INVALID": "The board could not send this change as it is.",
-    "OFFLINE": "No connection to the server: nothing was saved.",
+    "OFFLINE": "Nexus Factory did not answer. Check the connection and try again.",
     "SIGNED_OUT": "Your session ended: sign in again.",
     "FAILED": "The server did not save it. Try again."
   },

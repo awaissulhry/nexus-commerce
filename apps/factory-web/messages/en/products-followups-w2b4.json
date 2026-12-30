@@ -50,7 +50,7 @@
       "market": "A market can no longer be added (archived, removed or another company's): the markets were read again.",
       "invalid": "The list was not accepted: the markets were read again. Pick again.",
       "forbidden": "Your role cannot change where this product is sold.",
-      "offline": "No connection: nothing was saved.",
+      "offline": "Nexus Factory did not answer. Check the connection and try again.",
       "gone": "This product is no longer there.",
       "failed": "The markets were not saved: try again.",
       "readForbidden": "Your role does not read where this product is sold.",

@@ -120,7 +120,7 @@ export function CapaRecord({ capaId }: { capaId: string }) {
   const live = useLive(
     (change) => {
       if (!change.type.startsWith('capa.') || change.fields.capaId !== capaId) return
-      if (holding.current) setStale(formatTime(new Date(), { locale }))
+      if (holding.current) void (change.own || setStale(formatTime(new Date(), { locale })))
       else void load()
     },
     () => void load(),

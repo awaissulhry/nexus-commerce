@@ -108,7 +108,7 @@ function Container({ templateId }: { templateId: string }) {
       if (change.type.startsWith('measurement_template.') && change.fields.templateId === templateId) {
         // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
         const at = new Date().toISOString()
-        getTemplate(api, templateId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+        getTemplate(api, templateId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? (change.own || setChanged({ at })) : undefined), () => undefined)
       }
     },
   })

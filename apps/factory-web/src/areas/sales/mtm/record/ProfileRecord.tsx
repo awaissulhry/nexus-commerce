@@ -235,7 +235,7 @@ function Container({ profileId }: { profileId: string }) {
       const ours = (typeof fields.profileId === 'string' && ids.has(fields.profileId)) || fields.partyId === now.partyId
       if (!ours) return
       if (change.type === 'measurements.submitted') setNotice({ key: 'live.linkAnsweredHere', tone: 'info' })
-      if (dialogRef.current) setStale(formatTime(new Date().toISOString(), { locale }))
+      if (dialogRef.current) void (change.own || setStale(formatTime(new Date().toISOString(), { locale })))
       else {
         void load()
         void loadFittings()

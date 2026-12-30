@@ -109,9 +109,9 @@ export function OptionGroupRecord({ groupId }: { groupId: string }) {
       if (change.type === 'option_group.changed' && change.fields.optionGroupId === groupId) {
         // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
         const at = new Date().toISOString()
-        getGroup(api, groupId).then((now) => (writing.current === 0 && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+        getGroup(api, groupId).then((now) => (writing.current === 0 && newerThanShown(now, latest.current) ? (change.own || setChanged({ at })) : undefined), () => undefined)
       }
-      if (change.type === 'style.updated' && latest.current?.styles.some((offer) => offer.style.id === change.fields.styleId)) setChanged({ at: new Date().toISOString() })
+      if (change.type === 'style.updated' && latest.current?.styles.some((offer) => offer.style.id === change.fields.styleId)) void (change.own || setChanged({ at: new Date().toISOString() }))
     },
   })
 

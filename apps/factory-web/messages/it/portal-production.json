@@ -204,7 +204,7 @@
       "long": "Al massimo {max} caratteri."
     },
     "failed": {
-      "unavailable": "Il messaggio non è stato inviato: non siamo raggiungibili.",
+      "unavailable": "Il server non ha risposto. Controllate la connessione e riprovate.",
       "notFound": "Non troviamo gli ordini che avete scelto.",
       "forbidden": "Il vostro ruolo non può scriverci su questi ordini.",
       "refused": "Non possiamo ricevere questo messaggio su questi ordini: scrivete nella conversazione di ciascun ordine.",
@@ -330,7 +330,7 @@
       "nothing": "Non è stato fatto nulla."
     },
     "failed": {
-      "unavailable": "Non inviato: non siamo raggiungibili. Inviate di nuovo: nulla viene fatto due volte.",
+      "unavailable": "Nessuna risposta. Inviate di nuovo: nulla viene fatto due volte.",
       "other": "Non inviato. Riprovate tra un momento."
     },
     "undo": {

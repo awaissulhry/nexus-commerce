@@ -188,7 +188,7 @@
     "invalid": "La regola è stata rifiutata così com'è.",
     "forbidden": "Non puoi tenere le regole di quel luogo.",
     "gone": "Questa regola non c'è più.",
-    "offline": "Nessuna risposta da Nexus: non è stato salvato nulla. Riprova.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "failed": "Non è stato possibile salvare la regola. Riprova."
   },
   "retry": "Riprova",

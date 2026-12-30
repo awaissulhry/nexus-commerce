@@ -229,7 +229,7 @@ export function SampleRecord({ roundId }: { roundId: string }) {
         if (!LIVE_TYPES.some((type) => change.type.startsWith(type))) return
         const fields = change.fields as Record<string, unknown>
         if (fields.sampleRoundId !== roundId && fields.roundId !== roundId) return
-        if (draft) setStale(formatTime(new Date().toISOString(), { locale }))
+        if (draft) void (change.own || setStale(formatTime(new Date().toISOString(), { locale })))
         else void load()
         void readApprovalNow()
         if (tab === 'fit' && change.type === 'sample_round.fit_changed') void readFitNow()
