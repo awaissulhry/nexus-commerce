@@ -754,7 +754,7 @@ export default defineRoutes('purchasing', manifest, async (app) => {
 
   app.post('/purchasing/suppliers/:partyId/bank', { schema: bankContracts.proposeBankContract }, async (request, reply) => reply.code(201).send(await bank.proposeBank(request, request.params.partyId, request.body, freshStepUp(request), idempotencyKeyFrom(request))))
 
-  app.post('/purchasing/suppliers/:partyId/bank/:accountId/call-back', { schema: bankContracts.callBackContract }, async (request) => bank.callBack(request, request.params.partyId, request.params.accountId, request.body, idempotencyKeyFrom(request)))
+  app.post('/purchasing/suppliers/:partyId/bank/:accountId/call-back', { schema: bankContracts.callBackContract }, async (request) => bank.callBack(request, request.params.partyId, request.params.accountId, request.body, freshStepUp(request), idempotencyKeyFrom(request)))
 
   app.post('/purchasing/suppliers/:partyId/bank/:accountId/verify', { schema: bankContracts.verifyContract }, async (request, reply) => {
     const answer = await bank.verify(request, request.params.partyId, request.params.accountId, request.body, freshStepUp(request), idempotencyKeyFrom(request))

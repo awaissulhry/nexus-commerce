@@ -7,7 +7,7 @@ import { StepUpModal, Timeline } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { BankAccount, BankView } from '../api'
-import { callBackHeld, newestFirst, nextStep, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
+import { callBackHeld, newestFirst, newNumberDay, nextStep, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
 import { BankDialogs, type BankDialog, type BankDialogActions } from './BankDialogs'
 import { DepthCard, ReadOr, useSay } from './parts'
 import { ActLine } from '../../../../../lib/undo/ActLine'
@@ -168,6 +168,7 @@ function WaitingChange({ account, replaces, model, actions }: { account: BankAcc
   const callHeld = callBackHeld(model.can, account, model.me)
   const checkHeld = verifyHeld(model.can, account, model.me)
   const refuseHeld = model.can.bankVerify ? null : t('held.bankVerify')
+  const newDay = newNumberDay(account)
   return (
     <div className="fw-spd-account fw-spd-account-waiting">
       <div className="fw-spd-account-head">
@@ -211,7 +212,7 @@ function WaitingChange({ account, replaces, model, actions }: { account: BankAcc
         ]}
       />
       {account.approval && account.approval.status === 'PENDING' ? <Banner tone="info" title={t('bank.waitingYes', { date: account.approval.dueAt ? formatDate(account.approval.dueAt, { locale }) : '—' })} /> : null}
-      <p className="fw-spd-hint">{t(nextStep(account, model.me))}</p>
+      {newDay ? <Banner tone="warning" title={t('bank.held.newNumber', { date: formatDate(newDay, { locale }) })} /> : <p className="fw-spd-hint">{t(nextStep(account, model.me))}</p>}
     </div>
   )
 }

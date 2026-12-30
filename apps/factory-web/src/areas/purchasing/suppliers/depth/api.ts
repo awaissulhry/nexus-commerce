@@ -307,7 +307,7 @@ const accountSchema = z.object({
   retired: z.object({ at: z.string(), reason: z.string().nullable() }).nullable(),
   files: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() })),
   approval: z.object({ taskId: z.string(), status: z.string(), requestedAt: z.string(), dueAt: z.string().nullable() }).nullable(),
-  callBackCandidates: z.object({ usable: z.array(onFile), held: z.array(onFile.extend({ hold: z.string() })) }).nullable(),
+  callBackCandidates: z.object({ usable: z.array(onFile), held: z.array(onFile.extend({ hold: z.string(), /** NEW_NUMBER: the day from which a new proposal of their own may be called back on it. */ from: z.string().nullish() })) }).nullable(),
   may: z.object({ callBack: z.boolean(), verify: z.boolean(), refuse: z.boolean(), retire: z.boolean(), reveal: z.boolean() }),
   /** Read only for WHETHER the step is held for this person (the API's English is not drawn). */
   heldWhy: z.object({ callBack: z.string().nullable(), verify: z.string().nullable() }),

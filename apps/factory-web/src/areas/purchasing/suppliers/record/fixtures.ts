@@ -10,7 +10,7 @@ import { say, type ApprovedSourcesModel } from '../sources/model'
 import { WithMessages } from '../../../../record-panels/i18n'
 import type { SupplierDepth } from '../../../parties/_shared/view/PartyRecordView'
 import { DEPTH_NAMESPACES } from '../depth/SupplierDepth'
-import { ACTIVE_ACCOUNT, ALL_CAN, bankOf, CHANGES, CLAIMS, ME, profileOf, qualificationsOf, READ_CAN, RECEIPTS, REFUSED_ACCOUNT, REVEALED, TODAY, UPLOAD, vaultOf, WAITING_CALL, WAITING_CHECK } from '../depth/demo'
+import { ACTIVE_ACCOUNT, ALL_CAN, bankOf, CHANGES, CLAIMS, ME, profileOf, qualificationsOf, READ_CAN, RECEIPTS, REFUSED_ACCOUNT, REVEALED, TODAY, UPLOAD, vaultOf, WAITING_CALL, WAITING_CHECK, WAITING_NEW_NUMBER } from '../depth/demo'
 import { acceptDraftOf, draftOf, EMPTY_PROPOSAL, failedRead, LOADING, profileHeld, ready, statusHeld, type DepthCan } from '../depth/model'
 import { BankTab, type BankTabModel } from '../depth/view/BankTab'
 import { DocumentsTab, type DocumentsTabModel } from '../depth/view/DocumentsTab'
@@ -181,6 +181,8 @@ const W2B_334: ReadonlyArray<{ id: string; label: string; model: SupplierCase; n
   { id: 'w2b-334-bank-review', label: 'W2b Bank details: Change IBAN, the review old → new (masked)', model: bank({ read: ready(bankOf(CONCERIA, [ACTIVE_ACCOUNT])), dialog: { kind: 'propose', draft: { ...EMPTY_PROPOSAL, iban: TYPED_IBAN, holder: 'Conceria Demo S.p.A.', bankName: 'Banca Prova' }, review: true, ...idle } }) },
   { id: 'w2b-334-bank-step-up', label: 'W2b Bank details: a fresh code before the proposal', model: bank({ stepUp: { open: true, busy: false, sentence: 'bank.stepUp.propose', problem: null } }) },
   { id: 'w2b-334-bank-call-back', label: 'W2b Bank details: record the call-back (numbers on file, one left out)', model: bank({ dialog: { kind: 'callBack', account: WAITING_CALL, pick: WAITING_CALL.callBackCandidates!.usable[0]!.id, phone: '+39 000 000 0003', ...idle } }) },
+  { id: 'w2b-334-bank-new-number', label: 'W2b Bank details: alone, and the only number is too new to call for the own change', model: bank({ read: ready(bankOf(CONCERIA, [ACTIVE_ACCOUNT, WAITING_NEW_NUMBER])) }) },
+  { id: 'w2b-334-bank-call-back-new-number', label: 'W2b Bank details: the same in the call-back window', model: bank({ read: ready(bankOf(CONCERIA, [ACTIVE_ACCOUNT, WAITING_NEW_NUMBER])), dialog: { kind: 'callBack', account: WAITING_NEW_NUMBER, pick: null, phone: '', ...idle } }) },
   { id: 'w2b-334-bank-verify', label: 'W2b Bank details: the second check', model: bank({ read: ready(bankOf(CONCERIA, [ACTIVE_ACCOUNT, WAITING_CHECK])), dialog: { kind: 'verify', account: WAITING_CHECK, ...idle } }) },
   { id: 'w2b-334-bank-refuse', label: 'W2b Bank details: refuse the change (why)', model: bank({ dialog: { kind: 'refuse', account: WAITING_CALL, reason: 'Il fornitore non ha confermato al telefono.', ...idle } }) },
   { id: 'w2b-334-bank-reveal', label: 'W2b Bank details: the whole IBAN once, recorded', model: bank({ dialog: { kind: 'reveal', account: ACTIVE_ACCOUNT, grouped: REVEALED, ...idle } }) },

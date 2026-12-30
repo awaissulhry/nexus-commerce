@@ -52,7 +52,7 @@ const accountView = output({
   /** The request for a second approval a SUPPLIER_BANK_CHANGE rule asked, the newest. */
   approval: approvalView,
   /** While it waits for its call-back: the numbers on file before the proposal it may dial, and the ones left out with why. */
-  callBackCandidates: output({ usable: z.array(onFileView), held: z.array(onFileView.extend({ hold: z.string(), words: z.string() })) }).nullable(),
+  callBackCandidates: output({ usable: z.array(onFileView), held: z.array(onFileView.extend({ hold: z.string(), words: z.string(), /** NEW_NUMBER: the day from which a new proposal may be called back on it by who makes it. */ from: z.string().nullable() })) }).nullable(),
   may: output({ callBack: z.boolean(), verify: z.boolean(), refuse: z.boolean(), retire: z.boolean(), reveal: z.boolean() }),
   /** Why the step is held for this person, in words (null: it may). */
   heldWhy: output({ callBack: z.string().nullable(), verify: z.string().nullable() }),

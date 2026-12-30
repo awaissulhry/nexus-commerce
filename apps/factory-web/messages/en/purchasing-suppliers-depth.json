@@ -656,7 +656,8 @@
       "noNumber": "No number on file from before the change: add one on the supplier's contacts.",
       "notYou": "Not for you on this change.",
       "callBackFirst": "Record the call-back first.",
-      "waitingYes": "A second approval waits in Today › Approvals."
+      "waitingYes": "A second approval waits in Today › Approvals.",
+      "newNumber": "Each number was added or changed less than 7 days before you proposed this account. Nobody else checks it, so call a number that was there before. Or refuse this account and propose it again from {date}."
     },
     "propose": {
       "title": "New IBAN",
@@ -681,7 +682,8 @@
       "holder": "Type the account holder.",
       "bic": "A BIC has 8 or 11 letters and digits.",
       "currency": "Three letters, e.g. EUR.",
-      "own": "You proposed this change: someone else must do this step."
+      "own": "You proposed this change: someone else must do this step.",
+      "newNumber": "This number was added or changed less than 7 days before you proposed the account. Call a number that was there before."
     },
     "callBackDialog": {
       "title": "Call-back for {iban}",
@@ -702,7 +704,8 @@
       "NO_PHONE": "No phone number on file.",
       "ADDED_AFTER": "Added after the change was proposed: it may have come with the change.",
       "CHANGED_AFTER": "Changed after the change was proposed: it may have come with the change.",
-      "NOT_ACTIVE": "No longer active."
+      "NOT_ACTIVE": "No longer active.",
+      "NEW_NUMBER": "Added or changed less than 7 days before you proposed the account."
     },
     "verifyDialog": {
       "title": "Second check of {iban}",
@@ -733,7 +736,8 @@
       "confirm": "Confirm",
       "propose": "The code lets you propose new bank details for 5 minutes.",
       "verify": "The code lets you check bank details for 5 minutes.",
-      "reveal": "The code lets you see the whole IBAN for 5 minutes."
+      "reveal": "The code lets you see the whole IBAN for 5 minutes.",
+      "callBack": "The code lets you record your call for 5 minutes."
     },
     "done": {
       "proposed": "Proposed: it waits for the call-back.",

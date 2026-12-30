@@ -1,4 +1,6 @@
 import { saidAlways, said, inWords, type Issue } from '../../core/errors'
+import { BUSINESS_TIME_ZONE, businessDate, businessDayRange, type BusinessDate } from '../../core/time'
+import { formatDate } from '../../documents/format'
 import { cleanNote, cleanText } from '../../parties/rules'
 
 /**
@@ -18,6 +20,8 @@ import { cleanNote, cleanText } from '../../parties/rules'
  *              after the call-back — by an approval when a switched-on SUPPLIER_BANK_CHANGE rule asks for one, else
  *              directly — and it becomes ACTIVE in the same command, the account it replaces RETIRED first (one ACTIVE per
  *              party and currency); or REFUSED with why.
+ *   alone      who is alone (approvals/alone, door BANK_ACCOUNTS) calls and checks their own proposal too: with a fresh
+ *              code for each, and only on a number that stood unchanged for ALONE_NUMBER_DAYS before the proposal.
  *
  * Payments use only the ACTIVE account (`payableAccount`). Nothing about an account goes by mail; lists and the portal
  * show the masked IBAN (`IT** **** **** 3456`), the full IBAN only to finance behind a step-up (and to the supplier for its
@@ -182,14 +186,37 @@ export interface OnFile {
   readonly active: boolean
 }
 
-export type CandidateHold = 'NO_PHONE' | 'CHANGED_AFTER' | 'ADDED_AFTER' | 'NOT_ACTIVE'
+export type CandidateHold = 'NO_PHONE' | 'CHANGED_AFTER' | 'ADDED_AFTER' | 'NOT_ACTIVE' | 'NEW_NUMBER'
+
+/**
+ * When one person proposes an account and calls back on it too (they are alone: approvals/alone, door BANK_ACCOUNTS), the number stood on the
+ * supplier unchanged for this many days before the proposal. The days count to THIS proposal: one that is refused and made again counts anew, from
+ * the same last change of the number. The database's guard of the accounts asks the same.
+ */
+export const ALONE_NUMBER_DAYS = 7
+const DAY_MS = 86_400_000
+/** The first moment a proposal may be made that who made it calls back on this number: the days after its contact or address was made or last changed. */
+export const aloneNumberFrom = (row: Pick<OnFile, 'createdAt' | 'updatedAt'>): Date => new Date(Math.max(row.createdAt.getTime(), row.updatedAt.getTime()) + ALONE_NUMBER_DAYS * DAY_MS)
+/** The day to say for it: the first one that is open from its morning to its evening. */
+export function aloneNumberDay(row: Pick<OnFile, 'createdAt' | 'updatedAt'>, timeZone: string = BUSINESS_TIME_ZONE): BusinessDate {
+  const from = aloneNumberFrom(row)
+  const range = businessDayRange(businessDate(from, timeZone), timeZone)
+  return businessDate(range.start.getTime() === from.getTime() ? from : range.end, timeZone)
+}
+/** Why it may not be this number, and what helps. */
+export const aloneNumberSaid = (day: BusinessDate): ReturnType<typeof inWords> =>
+  inWords(
+    `This number was added or changed less than ${ALONE_NUMBER_DAYS} days before the account was proposed. Nobody else checks it, so call a number that was there before. Or refuse this account and propose it again from ${formatDate(day, 'en')}.`,
+    `Questo numero è stato aggiunto o cambiato meno di ${ALONE_NUMBER_DAYS} giorni prima della proposta del conto. Nessun altro lo controlla, quindi chiama un numero che c’era già. Oppure rifiuta questo conto e proponilo di nuovo dal ${formatDate(day, 'it')}.`,
+  )
 
 /**
  * Where the call-back may dial: a contact or an address of the party with a phone (at least six digits), created AND last
  * changed before the proposal (the database's rule: a number that came with the change, or was changed since, is never
- * "on file"). The others are listed with why not, so the person sees what was left out.
+ * "on file"). The others are listed with why not, so the person sees what was left out. `alone`: it is their own proposal, which
+ * nobody else could call back on: then a number of the last days before it is left out too.
  */
-export function callBackCandidates(onFile: readonly OnFile[], proposedAt: Date): { readonly usable: OnFile[]; readonly held: (OnFile & { readonly hold: CandidateHold })[] } {
+export function callBackCandidates(onFile: readonly OnFile[], proposedAt: Date, alone = false): { readonly usable: OnFile[]; readonly held: (OnFile & { readonly hold: CandidateHold })[] } {
   const usable: OnFile[] = []
   const held: (OnFile & { readonly hold: CandidateHold })[] = []
   for (const row of onFile) {
@@ -202,7 +229,9 @@ export function callBackCandidates(onFile: readonly OnFile[], proposedAt: Date):
             ? 'CHANGED_AFTER'
             : !row.active
               ? 'NOT_ACTIVE'
-              : null
+              : alone && aloneNumberFrom(row).getTime() > proposedAt.getTime()
+                ? 'NEW_NUMBER'
+                : null
     if (hold === null) usable.push(row)
     else held.push({ ...row, hold })
   }
@@ -214,6 +243,7 @@ export const CANDIDATE_HOLD_WORDS: Readonly<Record<CandidateHold, string>> = Obj
   ADDED_AFTER: saidAlways('Added after the change was proposed: it may have come with the change.', 'Aggiunto dopo la proposta: può essere arrivato insieme al cambio.'),
   CHANGED_AFTER: saidAlways('Changed after the change was proposed: it may have come with the change.', 'Cambiato dopo la proposta: può essere arrivato insieme al cambio.'),
   NOT_ACTIVE: saidAlways('No longer active.', 'Non più attivo.'),
+  NEW_NUMBER: saidAlways(`Added or changed less than ${ALONE_NUMBER_DAYS} days before the change was proposed.`, `Aggiunto o cambiato meno di ${ALONE_NUMBER_DAYS} giorni prima della proposta.`),
 })
 
 /** The people who may not call back or check an account: who proposed it and who wrote it. */
@@ -232,13 +262,15 @@ export const BANK_REFUSALS = Object.freeze({
 })
 
 /** The call-back's problems (who, where, what was dialled), before the database says the same. */
-export function callBackProblems(input: { readonly account: AccountFacts; readonly byId: string; readonly candidate: OnFile | null; readonly phone: string; /** They are alone, and may do both (approvals/alone, door BANK_ACCOUNTS). */ readonly alone?: boolean }): Issue[] {
+export function callBackProblems(input: { readonly account: AccountFacts; readonly byId: string; readonly candidate: OnFile | null; readonly phone: string; /** They are alone, and may do both (approvals/alone, door BANK_ACCOUNTS). */ readonly alone?: boolean; /** The clock their day is read on. */ readonly timeZone?: string }): Issue[] {
   const { account } = input
   if (account.status !== 'PROPOSED') return [{ path: 'accountId', message: BANK_REFUSALS.notOpen }]
   if (account.callBackAt !== null) return [{ path: 'accountId', message: BANK_REFUSALS.calledBack }]
-  if (!input.alone && askersOfAccount(account).includes(input.byId)) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCallBack }]
+  const own = askersOfAccount(account).includes(input.byId)
+  if (!input.alone && own) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCallBack }]
   if (input.candidate === null) return [{ path: 'body/onFile', message: BANK_REFUSALS.notOnFile }]
-  const { usable } = callBackCandidates([input.candidate], account.proposedAt)
+  const { usable, held } = callBackCandidates([input.candidate], account.proposedAt, own)
+  if (held[0]?.hold === 'NEW_NUMBER') return [{ path: 'refusal/NEW_NUMBER', ...aloneNumberSaid(aloneNumberDay(input.candidate, input.timeZone)) }]
   if (usable.length === 0) return [{ path: 'body/onFile', message: BANK_REFUSALS.notOnFile }]
   const phone = cleanText(input.phone)
   if (phone === null || phone.length > BANK_LIMITS.phone || phoneDigits(phone) !== phoneDigits(input.candidate.phone)) return [{ path: 'body/phone', message: BANK_REFUSALS.phoneNotOnFile }]

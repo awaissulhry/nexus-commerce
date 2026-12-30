@@ -467,6 +467,16 @@ const isMine = (account: BankAccount, me: string) => account.proposedBy?.id === 
 export const nextStep = (account: BankAccount, me: string): string =>
   account.callBack ? (isMine(account, me) && account.may.verify ? 'bank.nextCheckYou' : 'bank.nextCheck') : isMine(account, me) && account.may.callBack ? 'bank.nextCallYou' : 'bank.nextCall'
 
+/**
+ * Their own change, which nobody else could call back on, and every number on file is too new for it: the day from which a new proposal could be
+ * called back on one of them (the earliest); null: there is a number to call, or another reason why there is none.
+ */
+export function newNumberDay(account: Pick<BankAccount, 'callBackCandidates'>): string | null {
+  const numbers = account.callBackCandidates
+  if (!numbers || numbers.usable.length > 0) return null
+  return numbers.held.flatMap((entry) => (entry.hold === 'NEW_NUMBER' && entry.from ? [entry.from] : [])).sort()[0] ?? null
+}
+
 /** Why the call-back is held for this person, or null. */
 export function callBackHeld(can: DepthCan, account: BankAccount, me: string): Words | null {
   if (!can.bankCallBack) return w('held.bankCallBack')

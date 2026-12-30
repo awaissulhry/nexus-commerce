@@ -1105,7 +1105,8 @@ BEGIN
         RAISE EXCEPTION 'suppliers: the call-back of bank account % is after its proposal and not in the future', NEW."id"
           USING ERRCODE = 'check_violation';
       END IF;
-      -- alone: who is alone calls and checks too. The call itself is asked of everybody, always to a number on file before the change.
+      -- alone: who is alone calls and checks too. The call itself is asked of everybody, always to a number on file before the change; of who calls on
+      -- their own proposal, to one that stood there for days before it (below).
       IF NOT "factory_supplier_office_person_ok"(NEW."tenantId", NEW."callBackById")
          OR ((NEW."callBackById" = NEW."proposedById" OR NEW."callBackById" IS NOT DISTINCT FROM NEW."createdById")
              AND NOT "factory_alone_says_all"(NEW."tenantId", (SELECT p."companyId" FROM "Party" p WHERE p."tenantId" = NEW."tenantId" AND p."id" = NEW."partyId"), 2, 'purchasing.bank.callBack', NEW."callBackById")) THEN
@@ -1121,6 +1122,12 @@ BEGIN
       END IF;
       IF NOT FOUND OR on_file_created >= NEW."proposedAt" OR on_file_changed >= NEW."proposedAt" THEN
         RAISE EXCEPTION 'suppliers: the call-back of bank account % goes to a number we had on file before the proposal: a contact or address of the supplier made and last changed before it', NEW."id"
+          USING ERRCODE = 'check_violation';
+      END IF;
+      -- alone: 7 days of 24 hours (factory-domain purchasing/bank ALONE_NUMBER_DAYS) from the number's last change to this proposal.
+      IF (NEW."callBackById" = NEW."proposedById" OR NEW."callBackById" IS NOT DISTINCT FROM NEW."createdById")
+         AND greatest(on_file_created, on_file_changed) > NEW."proposedAt" - interval '168 hours' THEN
+        RAISE EXCEPTION 'suppliers: the call-back of bank account % by who proposed it goes to a number that stood on the supplier unchanged for 7 days before the proposal', NEW."id"
           USING ERRCODE = 'check_violation';
       END IF;
       IF NOT "factory_recall_words_ok"(NEW."callBackPhone", 40, false) OR length("factory_supplier_phone_digits"(NEW."callBackPhone")) < 6
