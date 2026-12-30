@@ -376,7 +376,8 @@ export async function applyQuoteLinePicks(
   const { restart, frozen } = await quoteSurcharges(tx, version, line, ctx, check.check.chosen)
   if (!frozen.ok) throw new DomainError('conflict', frozen.message.en, [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }], { en: frozen.message.en, it: frozen.message.it })
   const before = await quoteOptions(tx, line.id)
-  const surcharges = kept && (keepPrice || restart.kind === 'HELD') ? orderSurcharges(kept, frozen.rows) : frozen.rows
+  // A price that holds its options already holds the ones the product brings by itself too: none of them adds to it, today or later.
+  const surcharges = keepPrice ? new Map([...frozen.rows].map(([valueId, row]) => [valueId, { ...row, amount: null, pct: null }])) : kept && restart.kind === 'HELD' ? orderSurcharges(kept, frozen.rows) : frozen.rows
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const actorId = actorIdOf(tools)
   await tx.quoteLineOption.deleteMany({ where: { lineId: line.id } })

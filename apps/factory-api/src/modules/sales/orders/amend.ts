@@ -34,6 +34,8 @@ import type { OrderView } from './views'
 // B-W2b-303 (SO1:02): the line rules on an amendment's lines.
 import { amendedLineProblems } from '../orders-depth/line-rules'
 // B-W2b-309 (SAL-218, SAL-219, SAL-221, SAL-190, SAL-306): the freeze rules, the priced change, its extra deposit (B-OP-010: no yes).
+import type { TypedPrices } from '@nexus/factory-domain/sales/order-price/typed'
+import { typedPricesOf } from '../order-price/with-vat'
 import { feeMinorOf, type PricedInput } from '@nexus/factory-domain/sales/order-changes/priced' // B-OL-005: + feeMinorOf
 import { afterAmendment, amendmentExtras, beforeAmendmentWrites, type ChangeOptions } from '../order-changes/apply'
 import { previewFrozen } from '../order-changes/freeze'
@@ -170,8 +172,10 @@ function gapLinesAfter(after: OrderSnapshot, stored: readonly LineRecord[], clos
 /** The sizes of the snapshot's lines (before the amendment), by line. */
 const sizesOf = (snapshot: OrderSnapshot): Map<string, Map<string, number>> => new Map(snapshot.lines.map((line) => [line.id, new Map(line.sizes.map((size) => [size.size, size.quantity]))]))
 
-/** Each size's unit price after the amendment (its own, else the line's): what CHARGE asks for an extra piece. */
-const pricesOf = (after: OrderSnapshot): PricedSize[] => after.lines.flatMap((line) => line.sizes.map((size) => ({ lineId: line.id, size: size.size, unitPrice: size.unitPrice ?? line.unitPrice })))
+/** Each size's unit price after the amendment (its own, else the line's): what CHARGE asks for an extra piece, without VAT as every change fee: its invoice puts it on top. */
+const pricesOf = (after: OrderSnapshot, prices: TypedPrices): PricedSize[] => after.lines.flatMap((line) => line.sizes.map((size) => ({ lineId: line.id, size: size.size, unitPrice: prices.shown(size.unitPrice ?? line.unitPrice) })))
+
+const pricesTypedOn = (db: Reader, order: Pick<OrderRow, 'id' | 'taxMode'>): Promise<TypedPrices> => typedPricesOf(db, { id: order.id, withVat: priceBasisOf(order.taxMode) === 'GROSS' })
 
 /** The extra pieces an amendment's plan would leave (cut beyond the new figures), with the order's work orders as they are. */
 export async function plannedExtra(db: Reader, tenantId: string, order: Pick<OrderRow, 'id' | 'status'>, plan: Pick<AmendmentPlan, 'before' | 'after' | 'diff' | 'closing'>, stored: readonly LineRecord[]): Promise<ExtraPieces[]> {
@@ -705,7 +709,7 @@ export async function previewAmendment(caller: CommandCaller, orderId: string, b
     const gap = await plannedGap(client, context.tenantId, order, plan, facts.lines)
     const workOrders = await workOrderPreviewOf(client, context, order, gap, { requireOutcome: true, outcomeChosen: Boolean(body.extraOutcome), /* owr-s1-s7-2: an amendment carries a charge */ charges: true })
     // B-OL-005: B-SA-042's CHARGE charges the extra pieces as a fee (each at its size's price), as the apply does.
-    const chargeFee = body.extraOutcome === 'CHARGE' ? chargeFeeOf(extraOfPlanned(gap.changes), pricesOf(plan.after)) : null
+    const chargeFee = body.extraOutcome === 'CHARGE' ? chargeFeeOf(extraOfPlanned(gap.changes), pricesOf(plan.after, await pricesTypedOn(client, order))) : null
     const money = { netBefore: plan.diff.netBefore, netAfter: plan.diff.netAfter, feeAmount: feeMinorOf(chargeFee, order.currency) }
     const moves = { amountChanges: amountMoves(money), totalUp: asMoney('price', totalGoesUp(money)) }
     if (frozen.length > 0 || addressProblems.length > 0) return { ok: false, ...(frozenPassable && addressProblems.length === 0 ? { frozenPassable: true } : {}), revision, version: order.version, problems: [...frozen, ...addressProblems], diff: diffView(plan.diff), workOrders, shipTo: shipTo(true), ...moves }
@@ -870,7 +874,7 @@ export async function amendInCommand(
   // a priced change (its fee: each extra piece at its size's price). The outcome is checked when the gap is proposed.
   let priced = options.priced ?? null
   if (body.extraOutcome === 'CHARGE' && options.reacceptance !== false && options.putBack !== true) {
-    const fee = chargeFeeOf(await plannedExtra(tx, tenantId, { id: fresh.id, status: locked.status }, plan, facts.lines), pricesOf(plan.after))
+    const fee = chargeFeeOf(await plannedExtra(tx, tenantId, { id: fresh.id, status: locked.status }, plan, facts.lines), pricesOf(plan.after, await pricesTypedOn(tx, fresh)))
     if (fee) priced = { ...(priced ?? {}), fee: addFee(priced?.fee, fee) }
   }
   // B-W2b-309: one change at a time, the freeze rules, the customer's materials of removed lines (before any write).

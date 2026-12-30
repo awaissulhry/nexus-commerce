@@ -846,19 +846,19 @@ const sizesToFollowPassed = (body: AcceptBody): boolean => overrideOutcome([{ co
  */
 async function acceptPlanIn(db: Reader, current: RequestRow, body: AcceptBody, asking: boolean, now: Date) {
   const read = await readLines(db, [current.id])
-  const all = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
-  // An offer names the leather once: as the option of its line, not in the line's words too (a line made into another product keeps the words).
-  const named = body.as === 'QUOTE' ? await requestLineLeathersOf(db, read) : new Map<string, unknown>()
-  const facts = all.map((line) => (named.has(line.id) && (body.map ?? []).every((entry) => entry.lineId !== line.id || entry.into.every((into) => into.styleId === line.styleId)) ? { ...line, choices: withoutLeather(line.choices ?? null) } : line))
+  const facts = acceptFactsOf(read, await readPeople(db, [current.id]), body.madeColours)
   const sizesToFollow = asking || sizesToFollowPassed(body) // owr-s2-ov2b
   const hand = handPricesOf(read, facts, body, body.as === 'ORDER' && sizesToFollow) // our typed prices: an order takes them, and so does an offer
   const mtm = body.as === 'ORDER' ? mtmAsOrderCheck(facts) : null
-  const planned = planOf({ number: current.number, as: body.as, lines: facts, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow, language: body.as === 'QUOTE' ? await languageOfParty(db, current.partyId) : await houseLanguage(db, current) })
-  const scaled = await onItsScale(db, planned, body.as, body.sizePicks ?? [])
+  const language = body.as === 'QUOTE' ? await languageOfParty(db, current.partyId) : await houseLanguage(db, current)
+  const planWith = (lines: typeof facts) => planOf({ number: current.number, as: body.as, lines, map: hand.map, prices: [...(body.lines ?? []), ...hand.lines], madeToMeasureOrder: mtm !== null && (asking || mtmAsOrderPassed(body)), sizesToFollow, language })
+  const scaled = await onItsScale(db, planWith(facts), body.as, body.sizePicks ?? [])
+  // An offer names the leather once. When it is written as the option of its line, the line's words are these, without it; until then they keep it.
+  const spoken = body.as === 'QUOTE' ? (await onItsScale(db, planWith(facts.map((line) => ({ ...line, choices: withoutLeather(line.choices ?? null) }))), body.as, body.sizePicks ?? [])).plan.lines.map((line) => line.note) : []
   // A price typed in the draft or in the window is without VAT, like every price beside it: a private customer's order and offer take it with VAT.
   const basis = await basisOf(db, current, now)
   const lines = scaled.plan.lines.map((line) => (line.unitPrice === undefined ? line : { ...line, unitPrice: basis.of(line.unitPrice) }))
-  return { read, hand, ...scaled, plan: { ...scaled.plan, lines }, mtm, basis }
+  return { read, hand, ...scaled, plan: { ...scaled.plan, lines }, mtm, basis, spoken }
 }
 
 /**
@@ -887,7 +887,7 @@ async function basisOf(db: Reader, row: Pick<RequestRow, 'partyId' | 'companyId'
 }
 
 /** Each planned line's leather of its product (null: none), in the plan's order: its row's own, else its row's material choice. */
-async function leathersOf(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, read: readonly LineRow[]): Promise<(string | null)[]> {
+async function leathersOf(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }>, read: readonly LineRow[], /** an offer: a suit to measure made with the product it was asked for has its leather too */ measured = false): Promise<(string | null)[]> {
   const byId = new Map(read.map((line) => [line.id, line]))
   // owr-b-78 (the lead's B, 12-05): a line written before owr-b-78 keeps its leather only in its material choice — resolved here with the
   // office's own reader, for that line's ONE style (the order's own checks follow in planManualOrder); a written leather always wins.
@@ -895,7 +895,7 @@ async function leathersOf(db: Reader, plan: Extract<AcceptPlan, { kind: 'PLAN' }
   // as it is, or mapped into it); a line mapped into another style takes none of it (its leather is of its own style).
   const ownLeatherOf = (line: (typeof plan.lines)[number]) => {
     const own = byId.get(line.requestLineId)
-    return own && (line.kind === 'CATALOGUE' || (line.kind === 'DESCRIBED' && own.styleId === line.styleId)) ? own : undefined
+    return own && (line.kind === 'CATALOGUE' || ((line.kind === 'DESCRIBED' || (measured && line.kind === 'MADE_TO_MEASURE')) && own.styleId === line.styleId)) ? own : undefined
   }
   const choiceLeathers = new Map<string, string>()
   for (const line of plan.lines) {
@@ -947,7 +947,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
   await dropEmptyRowsInCommand(tools, current, actorId, filledByMap(body)) // s2-grid (N3): a row with no value never becomes an order line (the accept too); one the map fills has its value
   // B-CP-077: the lines as they are now (a sent request's lines never change; read again inside the command), every kind by the map.
   // owr-s2-ov2a (A12): a made-to-measure row made an order only with its MTM_AS_ORDER passed (else held as before), in the audit.
-  const { read, hand, plan, mtm, sizes, basis } = await acceptPlanIn(tx, current, body, false, now)
+  const { read, hand, plan, mtm, sizes, basis, spoken } = await acceptPlanIn(tx, current, body, false, now)
   await passChecks(tools, [mtm, sizes].filter((check) => check !== null), body.override) // s2-lines-tabs: + a size in words that names none
   await checkMapped(tx, current, plan.lines, body.as)
   const byId = new Map(read.map((line) => [line.id, line]))
@@ -1020,7 +1020,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
     // S4-B2 (od-s s.4): the quote keeps the customer's note and the date they want in its internal note (the office promises).
     const house = await houseLanguage(tx, current)
     const quoteNote = [cameFromWords(current, house), ...(requested !== null ? [house === 'it' ? `Lo vuole entro il ${requested.split('-').reverse().join('/')}` : `Wanted by ${requested}`] : [])].join(' · ').slice(0, 4000)
-    const leathers = await leathersOf(tx, plan, read)
+    const leathers = await leathersOf(tx, plan, read, true)
     const agreed = await agreedOrListPrices(tx, {
       companyId: current.companyId,
       partyId: current.partyId,
@@ -1056,7 +1056,7 @@ export async function acceptInCommand(tools: CommandTools, current: RequestRow, 
           const own = line.unitPrice ?? (agreedNow ? basis.of(agreedNow.unitPrice) : undefined)
           const leather = leathers[place]
           const shown = priceText(basis.of((line.kind === 'CATALOGUE' ? priceOrNull(byId.get(line.requestLineId)!.unitPriceShown) : null) ?? '0'))
-          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), ...(leather ? { leather: { valueId: leather, inPrice: own !== undefined } } : {}), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
+          return { seq: place + 1, kind: 'SIZE_GRID' as const, styleId: line.styleId, colourwayId: line.colourwayId, description: line.description, note: line.note, ...(own === undefined ? { unitPrice: shown, listUnitPrice: shown } : { unitPrice: priceText(own), listUnitPrice: null }), ...(leather ? { leather: { valueId: leather, inPrice: own !== undefined, note: spoken[place] ?? null, line: line.requestSeq } } : {}), sizes: line.sizes.map((size) => ({ size: size.size, quantity: size.quantity, unitPrice: null })) }
         }),
       },
       { customerRef: current.customerRef, internalNote: quoteNote },

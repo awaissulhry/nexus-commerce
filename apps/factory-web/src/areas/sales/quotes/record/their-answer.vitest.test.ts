@@ -5,7 +5,7 @@ import it_ from '../../../../../messages/it/sales.json'
 import { ANSWER_WAYS } from '@nexus/factory-domain/sales/quotes/their-answer'
 import { nextStep } from '../model'
 import { CAN, PEOPLE, quote } from './fixtures'
-import { answerHeld, waysOffered, type TheirAnswerForm } from './TheirAnswer'
+import { answerHeld, waysOffered, type TheirAnswerForm, endedOn } from './TheirAnswer'
 
 const ask = { noWithdrawal: false, mayYes: true, yesWays: [...ANSWER_WAYS] }
 const form = (patch: Partial<TheirAnswerForm> = {}): TheirAnswerForm => ({ answer: 'ACCEPTED', way: 'PHONE', name: 'Made-up Buyer', on: '2026-12-29', keeps: false, reason: '', ...patch })
@@ -40,5 +40,11 @@ describe('the customer’s answer to a sent offer, written down', () => {
     expect([it_.theirAnswer.stays, it_.theirAnswer.afterNo]).toEqual([expect.stringContaining('non si toglie più'), expect.stringContaining('non si toglie più')])
     expect([en.theirAnswer.stays, en.theirAnswer.afterNo]).toEqual([expect.stringContaining('cannot be taken back'), expect.stringContaining('cannot be taken back')])
     expect(readFileSync(new URL('./TheirAnswer.tsx', import.meta.url), 'utf8')).toContain('above={form?.answer ?')
+  })
+
+  it('an offer that is over asks for the day, by its last one, and puts none in', () => {
+    expect(endedOn({ validUntil: '2026-12-18', today: '2026-12-21' })).toBe('2026-12-18')
+    expect(endedOn({ validUntil: '2026-12-21', today: '2026-12-21' })).toBeNull()
+    expect(endedOn({ validUntil: null, today: '2026-12-21' })).toBeNull()
   })
 })

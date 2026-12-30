@@ -286,6 +286,37 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     }
   })
 
+  const offeredLine = (requestId: string) =>
+    one<{ leather: string | null; note: string | null }>(`SELECT o."valueId"::text AS leather, l.note FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "PortalOrderRequest" r ON r."quoteId" = v."quoteId" LEFT JOIN "QuoteLineOption" o ON o."lineId" = l.id AND o."valueId" = ANY($2::uuid[]) WHERE r.id = $1`, [requestId, [seeded.leather.cow]])
+
+  it('made an offer: a suit to measure keeps its leather, as the option of its line', async () => {
+    const made = await ok('buyer', 'POST', '/portal/order-requests', { subject: 'Made-up suit to measure in cowhide', customerRef: `PO-B78-${++refs}` }, 201)
+    const row = await ok('buyer', 'POST', `${base(made.request.id)}/custom-lines`, { version: made.request.version, line: { kind: 'MADE_TO_MEASURE', garmentType: 'JACKET', description: 'Made-up race suit', styleId: S.jkt01, colourwayId: S.blk01, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) } })
+    const lineId = row.request.customLines[0].id as string
+    const roster = await ok('buyer', 'POST', `${base(made.request.id)}/lines/${lineId}/people`, { version: row.request.version, people: [{ name: 'Made-up Rider', measureBy: 'SIZE', size: S.size01 }] })
+    const sent = await ok('buyer', 'POST', `${base(made.request.id)}/send`, { version: roster.request.version })
+    await ok('owner', 'POST', `${door(made.request.id)}/accept`, { version: sent.request.version, as: 'QUOTE', map: [{ lineId, into: [{ styleId: S.jkt01, colourwayId: S.blk01, sizes: [{ size: S.size01, quantity: 1 }] }] }] })
+    const line = await offeredLine(made.request.id)
+    expect(line.leather).toBe(seeded.leather.cow)
+    expect(line.note ?? '').not.toContain('Cowhide')
+  })
+
+  it('made an offer: a product that wants another choice first takes no option, so the words keep the leather, and it is said at the line', async () => {
+    await admin('UPDATE "StyleOptionGroup" SET "minPicks" = 1 WHERE id = $1', [HIDES.offer])
+    try {
+      const draft = await draftWith('buyer', 'Made-up jackets whose other hide nobody chose', [{ styleId: S.jkt02, colourwayId: S.blk02, size: S.size01 }])
+      const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+      const version = await sendAsBuyer(draft.id, picked.request.version)
+      const made = await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'QUOTE' })
+      const line = await offeredLine(draft.id)
+      expect(line.leather).toBeNull()
+      expect(line.note).toContain('Cowhide')
+      expect(JSON.stringify(made)).toContain('Riga 1: la pelle resta scritta nella nota')
+    } finally {
+      await admin('UPDATE "StyleOptionGroup" SET "minPicks" = NULL WHERE id = $1', [HIDES.offer])
+    }
+  })
+
   it('a name two MATERIAL values of the style share is no leather (never a guess); a name it offers once is', async () => {
     const draft = await draftWith('buyer', 'Made-up jackets, which kangaroo', [{ styleId: S.jkt02, colourwayId: S.blk02, size: '50' }])
     const [lineId] = draft.lineIds as [string]

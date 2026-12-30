@@ -202,6 +202,13 @@ export const REMINDER_MIN_DAYS_SENT = 2
 const dayNumber = (day: BusinessDate): number => Math.round(Date.parse(`${day}T00:00:00.000Z`) / 86_400_000)
 export const daysFrom = (from: BusinessDate, to: BusinessDate): number => dayNumber(to) - dayNumber(from)
 
+/**
+ * An offer ends with its last day: from the next morning nobody can accept it, and its page, its link and the portal say so. It is put away as EXPIRED
+ * this many days later: a yes they said on the last day (a Friday, on the phone) can still be written down (sales/quotes/their-answer).
+ */
+export const PUT_AWAY_DAYS = 7
+export const putAwayDue = (validUntil: BusinessDate, today: BusinessDate): boolean => daysFrom(validUntil, today) > PUT_AWAY_DAYS
+
 export const VALIDITY_STATES = ['NOT_SENT', 'OPEN', 'ENDS_SOON', 'LAST_DAY', 'ENDED', 'EXPIRED', 'CLOSED'] as const
 export type ValidityState = (typeof VALIDITY_STATES)[number]
 
@@ -223,7 +230,7 @@ export interface Validity {
   readonly reminderOn: BusinessDate | null
   /** The reminder is due now (the job sends it on its next run). */
   readonly reminderDue: boolean
-  /** It is SENT past its last day: the job marks it EXPIRED on its next run. */
+  /** It ended some days ago and nobody wrote an answer down: the job marks it EXPIRED on its next run. */
   readonly expiryDue: boolean
 }
 
@@ -236,7 +243,7 @@ export function validityOf(facts: ValidityFacts, today: BusinessDate): Validity 
     return { state: open ? 'NOT_SENT' : 'CLOSED', daysLeft: open ? daysLeft : null, reminderOn: null, reminderDue: false, expiryDue: false }
   }
   if (facts.validUntil === null || daysLeft === null) return { state: 'OPEN', daysLeft: null, reminderOn: null, reminderDue: false, expiryDue: false }
-  if (daysLeft < 0) return { state: 'ENDED', daysLeft, reminderOn: null, reminderDue: false, expiryDue: true }
+  if (daysLeft < 0) return { state: 'ENDED', daysLeft, reminderOn: null, reminderDue: false, expiryDue: putAwayDue(facts.validUntil, today) }
   const reminderDay = addDays(facts.validUntil, -REMINDER_DAYS_BEFORE)
   const firstDay = facts.sentOn === null ? reminderDay : addDays(facts.sentOn, REMINDER_MIN_DAYS_SENT)
   const reminderOn = facts.reminderSentAt === null && facts.current ? (reminderDay > firstDay ? reminderDay : firstDay) : null

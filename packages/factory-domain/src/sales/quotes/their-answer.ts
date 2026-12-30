@@ -20,9 +20,9 @@ export type TheirAnswer = (typeof THEIR_ANSWERS)[number]
 
 export const THEIR_ANSWER_LIMITS = Object.freeze({ name: 200, reason: 1000 })
 
-/** A private person buys: by the VAT they are charged, or, with no tax details yet, as they stand in our book. */
+/** A private person buys: by the VAT they are charged, or, where that does not tell (no tax details yet, a customer outside the EU), as they stand in our book. */
 export const buysAsPerson = (input: { readonly taxMode: Parameters<typeof termsKindOf>[0]; readonly partyKind: 'ORGANISATION' | 'PERSON' }): boolean =>
-  termsKindOf(input.taxMode) === 'CONSUMER' || (input.taxMode === null && input.partyKind === 'PERSON')
+  termsKindOf(input.taxMode) === 'CONSUMER' || ((input.taxMode === null || input.taxMode === 'EXTRA_EU') && input.partyKind === 'PERSON')
 
 /** The ways this customer's answer may have come: a private person's yes is written or signed; a no counts however it is said. */
 export const waysOf = (answer: TheirAnswer, person: boolean): readonly AnswerWay[] => (answer === 'ACCEPTED' && person ? ['MAIL', 'SIGNED'] : ANSWER_WAYS)

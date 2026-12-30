@@ -5,13 +5,14 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayRange, toUtcIso } from '@nexus/factory-domain/core/time'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { QUOTES_SEND } from '@nexus/factory-domain/sales/quotes/permissions'
-import { ANSWER_WAYS, buysAsPerson, theirAnswerProblem, waysOf, type AnswerWay, type TheirAnswer, type TheirAnswerFacts } from '@nexus/factory-domain/sales/quotes/their-answer'
+import { buysAsPerson, theirAnswerProblem, waysOf, type AnswerWay, type TheirAnswer, type TheirAnswerFacts } from '@nexus/factory-domain/sales/quotes/their-answer'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
 import { serverClock } from '../../../core/time'
 import { companyZone } from '../../../core/zones'
 import { companyMailReady } from '../../../platform/email-out/outbound'
 import { systemCallerOf } from '../../../platform/files/files'
+import { mayReadPrices } from '../../../platform/portal/tasks/price-sight'
 import { acceptProofsInCommand } from '../quote-proofs/link'
 import { afterAcceptance } from './after-acceptance'
 import { dayOf, readCustomerVersions, type CustomerVersionRow, type Reader } from './frozen'
@@ -39,26 +40,6 @@ export interface TheirAnswerBody {
   readonly on: string
   readonly noWithdrawalAccepted?: boolean | undefined
   readonly reason?: string | null | undefined
-}
-
-/** An answer that somebody of the office wrote down: who said it, how and on what day, and who wrote it. */
-export interface WrittenDown {
-  readonly versionId: string
-  readonly way: AnswerWay
-  readonly name: string
-  readonly on: string
-  readonly byId: string | null
-  readonly at: Date
-}
-
-/** The answers written down on this quote, by their audit rows. */
-export async function writtenDownOn(db: Reader, quoteId: string): Promise<WrittenDown[]> {
-  const rows = await db.auditLog.findMany({ where: { recordType: 'Quote', recordId: quoteId, action: { in: ['quotes.accept', 'quotes.decline'] } }, orderBy: [{ at: 'asc' }, { id: 'asc' }], select: { after: true, actorId: true, at: true } })
-  return rows.flatMap((row) => {
-    const said = (row.after ?? {}) as { readonly writtenDown?: unknown; readonly versionId?: unknown; readonly way?: unknown; readonly name?: unknown; readonly on?: unknown }
-    const way = ANSWER_WAYS.find((one) => one === said.way)
-    return said.writtenDown === true && way && typeof said.versionId === 'string' && typeof said.name === 'string' && typeof said.on === 'string' ? [{ versionId: said.versionId, way, name: said.name, on: said.on, byId: row.actorId, at: row.at }] : []
-  })
 }
 
 async function factsOf(db: Reader, quote: QuoteRow, now: Date): Promise<{ readonly version: CustomerVersionRow; readonly facts: TheirAnswerFacts; readonly zone: string }> {
@@ -102,8 +83,8 @@ export async function readTheirAnswer(caller: CommandCaller, quoteId: string) {
       noWithdrawal: version.noWithdrawal,
       mayYes: mayOn(context, ORDERS_MANAGE, quote),
       name: contact && contact.erasedAt === null ? contact.name : null,
-      // The mail that confirms their yes: it leaves when this company can send mail, to the person the offer went to.
-      confirms: contact !== null && contact.email !== null && contact.status === 'ACTIVE' && contact.erasedAt === null && (await companyMailReady(db, quote.companyId)),
+      // The mail that confirms their yes: it leaves when this company can send mail, to the person the offer went to, who reads its prices.
+      confirms: contact !== null && contact.email !== null && contact.status === 'ACTIVE' && contact.erasedAt === null && (await mayReadPrices(db, quote, contact.email)) && (await companyMailReady(db, quote.companyId)),
     }
   })
 }

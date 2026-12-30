@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { runQuoteValidity } from '../quote-terms/validity'
 import { afterAcceptanceHandler, confirmAccept } from './after-acceptance' // F-CA-S3: confirmAccept
 
 /**
@@ -661,8 +662,15 @@ describe("the customer's answer, written down by the office", () => {
     expect(await said({ name: '  ' }, 400)).toMatchObject({ path: 'body/name' })
     // The same offer three days old, whose last day was yesterday (a sent version's days never change: its guards are off for this one write).
     await admin(`SET session_replication_role = replica; UPDATE "QuoteVersion" SET "sentAt" = "sentAt" - interval '3 days', "validUntil" = '${dayAfter(today(), -1)}' WHERE id = '${quote.current.id}'; SET session_replication_role = DEFAULT`)
+    // The night's job ran in between: it puts no offer away while such a yes may still be written down.
+    expect((await runQuoteValidity({ database: h.database, log: { info() {}, warn() {}, error() {} } })).failed).toBe(0)
     expect(await said({ on: today() }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('questo sì è arrivato dopo') } })
     await as(owner, 'POST', answerUrl(quote), yes(quote, { on: dayAfter(today(), -1) }))
+    // The money is asked from today: its last day is not counted from a day before anybody asked for it.
+    expect((await one<{ due: string }>('SELECT "dueDate"::text AS due FROM "DepositRequest" WHERE "quoteVersionId" = $1', [quote.current.id])).due).toBe(dayAfter(today(), 7))
+    // The mail says how and on which day they said it, never an hour that nobody named.
+    const { body } = await one<{ body: string }>(`SELECT m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [quote.id])
+    expect(body).toContain(`data al telefono il ${dayAfter(today(), -1).split('-').reverse().join('/')} da Made-up Buyer`)
     const { acceptedAt } = await one<{ acceptedAt: Date }>('SELECT "acceptedAt" FROM "QuoteAcceptance" WHERE "versionId" = $1', [quote.current.id])
     expect(businessDate(acceptedAt)).toBe(dayAfter(today(), -1))
   })

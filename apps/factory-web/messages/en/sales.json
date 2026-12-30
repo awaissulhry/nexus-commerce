@@ -751,6 +751,7 @@
     }
   },
   "theirAnswer": {
+    "ended": "The offer stood until {date}: a yes counts when they said it by that day.",
     "title": "The answer of {customer}",
     "of": "Quote {number} v{revision}",
     "what": "What did {customer} answer?",

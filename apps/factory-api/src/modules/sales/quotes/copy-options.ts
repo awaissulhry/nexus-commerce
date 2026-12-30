@@ -104,12 +104,12 @@ export async function carryOptionsToCopies(tools: CommandTools, quoteId: string,
 
 /**
  * The leather of a request's line, as the option it is on the offer's line made from it: the offer and its order name it, and the floor cuts it. A price
- * of ours or an agreed one holds it already (`inPrice`); a list price takes what the leather costs more. Null: written; else why not, in words.
+ * of ours or an agreed one holds it already (`inPrice`); a list price takes what the leather costs more. Null: written; else why not, in words: then the line's own words keep it.
  */
-export async function writeLeather(tools: CommandTools, quoteId: string, lineId: string, seq: number, leather: { readonly valueId: string; readonly inPrice: boolean }): Promise<{ readonly it: string; readonly en: string } | null> {
+export async function writeLeather(tools: CommandTools, quoteId: string, lineId: string, leather: { readonly valueId: string; readonly inPrice: boolean; readonly line: number }): Promise<{ readonly it: string; readonly en: string } | null> {
   const pick: LinePick = { valueId: leather.valueId, text: null, colourId: null, itemId: null, itemColourId: null }
-  const outcome = await applyOrSay(tools, quoteId, lineId, [pick], `lines/${seq}/options`, leather.inPrice ? [{ valueId: leather.valueId, amount: null, pct: null }] : undefined, leather.inPrice)
-  return 'written' in outcome ? null : { it: `Riga ${seq}: la pelle non è entrata nelle opzioni. Sceglila in Opzioni della riga.`, en: `Line ${seq}: its leather did not go into its options (${outcome.problem}). Choose it in the line's Options.` }
+  const outcome = await applyOrSay(tools, quoteId, lineId, [pick], `lines/${leather.line}/options`, leather.inPrice ? [{ valueId: leather.valueId, amount: null, pct: null }] : undefined, leather.inPrice)
+  return 'written' in outcome ? null : { it: `Riga ${leather.line}: la pelle resta scritta nella nota, non è entrata nelle opzioni. Sceglila in Opzioni della riga.`, en: `Line ${leather.line}: its leather stays in its note, it did not go into its options (${outcome.problem}). Choose it in the line's Options.` }
 }
 
 /** The options of a pasted new line written (paste.ts, inside its command), or why they were left out (words). */

@@ -571,6 +571,7 @@
     "question": "Controllate le modifiche all'ordine {number} e accettate il nuovo ordine.",
     "fee": "Costo della modifica (facoltativo)",
     "feeHint": "0 o più, in {currency}.",
+    "feeHintNoVat": "0 o più, in {currency}, senza IVA.",
     "priced": "Bloccato dalla regola dell'azienda: si chiede al cliente di accettare questo cambio.",
     "blocked": "Bloccato per sempre: questo cambio non si può più fare.",
     "anyway": "Bloccato definitivamente da una regola alla fase raggiunta dalla produzione: Salva chiede perché lo modifichi comunque, e lo storico tiene il motivo.",

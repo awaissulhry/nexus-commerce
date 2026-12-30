@@ -181,11 +181,13 @@ describe('validity: EXPIRED after the last day, a reminder before it, a new vers
     expect(terms.lines[0].deliveries.map((delivery: Json) => delivery.deliveryDate)).toEqual([addDays(today, 20), addDays(today, 35)])
   })
 
-  it('the job marks a sent version past its last day EXPIRED, once; a revise revives it', async () => {
+  it('the job marks a sent version EXPIRED a week after its last day, once; until then a yes of that day may be written down; a revise revives it', async () => {
     // B-W2b-F38: expiry does not depend on the quote reminder switch, off here (the default).
     expect((await ok('sales', 'GET', `/sales/settings?companyId=${companyA}`)).settings.reminders).toMatchObject({ quoteRemindersEnabled: false })
     const ended = await draftQuote()
-    await markSent(ended, new Date(Date.now() - 20 * 86_400_000), addDays(today, -1))
+    await markSent(ended, new Date(Date.now() - 20 * 86_400_000), addDays(today, -8))
+    const fresh = await draftQuote()
+    await markSent(fresh, new Date(Date.now() - 20 * 86_400_000), addDays(today, -7))
     const clock = fixedClock(new Date())
     const first = await runQuoteValidity({ database: h.database, log, clock })
     expect(first.failed).toBe(0)
@@ -193,7 +195,9 @@ describe('validity: EXPIRED after the last day, a reminder before it, a new vers
     expect(version.status).toBe('EXPIRED')
     expect(version.closedAt).not.toBeNull()
     expect((await one(`SELECT status FROM "Quote" WHERE id = $1`, [ended.id])).status).toBe('EXPIRED')
-    expect((await events('quote.expired', ended.id)).map((row) => row.payload)).toEqual([{ quoteId: ended.id, versionId: ended.current.id, number: ended.number, revision: 1, validUntil: addDays(today, -1), partyId: P1 /* B-SA-004b: the quote's own customer */ }])
+    expect((await one(`SELECT status FROM "Quote" WHERE id = $1`, [fresh.id])).status).toBe('SENT')
+    expect((await ok('sales', 'GET', `/sales/quotes/${fresh.id}/terms`)).validity.state).toBe('ENDED')
+    expect((await events('quote.expired', ended.id)).map((row) => row.payload)).toEqual([{ quoteId: ended.id, versionId: ended.current.id, number: ended.number, revision: 1, validUntil: addDays(today, -8), partyId: P1 /* B-SA-004b: the quote's own customer */ }])
     const terms = await ok('sales', 'GET', `/sales/quotes/${ended.id}/terms`)
     expect(terms.validity).toMatchObject({ state: 'EXPIRED', expiredAt: expect.any(String) })
     await runQuoteValidity({ database: h.database, log, clock })

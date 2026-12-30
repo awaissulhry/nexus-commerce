@@ -8,7 +8,8 @@ import { Checkbox, Input, SegmentedControl, Skeleton } from '@nexus/ui/primitive
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { isApiError } from '../../../../lib/api/errors'
 import { DateField, Textarea } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { formatDate } from '../../../../lib/i18n/format'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../lib/window-shell/view/WindowShell'
 import { readTheirAnswer, writeTheirAnswer, type QuoteDetail, type TheirAnswerAsk } from '../api'
 import { writeProblem } from '../problems'
@@ -34,6 +35,9 @@ export function answerHeld(form: TheirAnswerForm, ask: Pick<TheirAnswerAsk, 'noW
   return null
 }
 
+/** The offer's last day, when it is over: a yes counts only when they said it by then, so the day is asked and never put in for them. */
+export const endedOn = (ask: Pick<TheirAnswerAsk, 'validUntil' | 'today'>): string | null => (ask.validUntil !== null && ask.validUntil < ask.today ? ask.validUntil : null)
+
 export const waysOffered = (answer: TheirAnswer | null, ask: Pick<TheirAnswerAsk, 'yesWays'>): readonly AnswerWay[] => (answer === 'ACCEPTED' ? ask.yesWays : ANSWER_WAYS)
 
 /**
@@ -42,6 +46,7 @@ export const waysOffered = (answer: TheirAnswer | null, ask: Pick<TheirAnswerAsk
  */
 export function useTheirAnswer(api: ApiClient, quoteOf: () => QuoteDetail | null, onDone: (quote: QuoteDetail, answer: TheirAnswer) => void): { readonly open: () => void; readonly window: ReactNode } {
   const t = useT('sales')
+  const locale = useLocale()
   const [quote, setQuote] = useState<QuoteDetail | null>(null)
   const [ask, setAsk] = useState<TheirAnswerAsk | null>(null)
   const [form, setForm] = useState<TheirAnswerForm | null>(null)
@@ -60,7 +65,7 @@ export function useTheirAnswer(api: ApiClient, quoteOf: () => QuoteDetail | null
     readTheirAnswer(api, now.id).then(
       (read) => {
         setAsk(read)
-        setForm({ answer: null, way: null, name: read.name ?? '', on: read.today, keeps: false, reason: '' })
+        setForm({ answer: null, way: null, name: read.name ?? '', on: endedOn(read) ? '' : read.today, keeps: false, reason: '' })
       },
       (error: unknown) => setProblem(said(error)),
     )
@@ -133,8 +138,8 @@ export function useTheirAnswer(api: ApiClient, quoteOf: () => QuoteDetail | null
             <Field label={t('theirAnswer.who')} required hint={t('theirAnswer.whoHint')}>
               <Input value={form.name} maxLength={THEIR_ANSWER_LIMITS.name} onChange={(event) => change({ name: event.target.value })} />
             </Field>
-            <Field label={t('theirAnswer.when')} required>
-              <DateField value={form.on} min={ask.sentOn} max={ask.today} onChange={(value) => change({ on: value })} />
+            <Field label={t('theirAnswer.when')} required hint={endedOn(ask) && form.answer !== 'DECLINED' ? t('theirAnswer.ended', { date: formatDate(endedOn(ask)!, { locale }) }) : undefined}>
+              <DateField value={form.on} min={ask.sentOn} max={form.answer === 'DECLINED' ? ask.today : (endedOn(ask) ?? ask.today)} onChange={(value) => change({ on: value })} />
             </Field>
             {form.answer === 'ACCEPTED' && ask.noWithdrawal ? <Checkbox checked={form.keeps} onChange={(event) => change({ keeps: event.target.checked })} label={t('theirAnswer.keeps')} /> : null}
             {form.answer === 'DECLINED' ? (

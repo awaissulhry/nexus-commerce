@@ -7,7 +7,7 @@ import { depositViewOf, DEPOSIT_COLUMNS } from '../deposits/deposits'
 import { acceptLinksOf } from './accept-links'
 import { dayOf } from './frozen'
 import { officeQuote } from './store'
-import { writtenDownOn } from './their-answer'
+import { writtenDownOn } from './written-down'
 import type { DocumentCheck } from './contract' // B-OC-015
 
 /**

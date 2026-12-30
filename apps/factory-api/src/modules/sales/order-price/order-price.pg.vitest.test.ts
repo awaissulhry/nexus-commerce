@@ -901,6 +901,21 @@ describe('the order goes on', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
       const answer = await as(owner, 'PUT', `/pricing/prices/lines/${first!.id}`, { orderId, version: first!.version, price: '450' })
       expect(Number(answer.line.factory.price)).toBe(450)
       expect((await linesNow(orderId)).map((line) => Number(line.price))).toEqual([549, 406.6626])
+      // An older price, once typed with the VAT in it: another one, and "Undo" with what the page showed. It is back to the last digit, and nobody is asked.
+      const [, second] = await linesNow(orderId)
+      const put = async (price: string, undo = false) => {
+        const line = await one<{ version: number }>('SELECT version FROM "SalesOrderLine" WHERE id = $1', [second!.id])
+        return as(owner, 'PUT', `/pricing/prices/lines/${second!.id}`, { orderId, version: line.version, price, ...(undo ? { undo } : {}) })
+      }
+      await force('UPDATE "SalesOrderLine" SET "unitPrice" = 399.99 WHERE id = $1', [second!.id])
+      expect(Number((await put('327.86')).line.factory.price)).toBe(327.86)
+      expect(Number((await linesNow(orderId))[1]!.price)).toBe(399.99)
+      await put('300')
+      expect(Number((await linesNow(orderId))[1]!.price)).toBe(366)
+      const asked = async () => (await one<{ n: number }>('SELECT count(*)::int AS n FROM "ApprovalRequest" WHERE "recordId" IN (SELECT id FROM "SalesOrderAmendment" WHERE "orderId" = $1)', [orderId])).n
+      const before = await asked()
+      await put('327.86', true)
+      expect([Number((await linesNow(orderId))[1]!.price), await asked()]).toEqual([399.99, before])
       // A charge too: 40 for us, 48.80 for them.
       const { version } = await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])
       const charged = await as(owner, 'POST', `/sales/orders/${orderId}/charges`, { version, label: 'Made-up rush fee', amount: '40' })

@@ -751,6 +751,7 @@
     }
   },
   "theirAnswer": {
+    "ended": "L’offerta valeva fino al {date}: conta un sì detto entro quel giorno.",
     "title": "La risposta di {customer}",
     "of": "Offerta {number} v{revision}",
     "what": "Che cosa ha risposto {customer}?",

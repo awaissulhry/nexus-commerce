@@ -6,7 +6,7 @@ import { ORDERS_MANAGE, ORDERS_VIEW } from '@nexus/factory-domain/sales/orders/p
 import type { SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments'
 import { samePrice } from '@nexus/factory-domain/pricing/agreed'
 import { SECOND_FIRST_WORDS } from '@nexus/factory-domain/sales/order-price/second-first'
-import { isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import type { FactoryClient } from '@nexus/factory-db'
 import type { CommandTx } from '../../../core/command'
 import { orderEndedWords, words, type RecordAdapter } from '../../../platform/approvals-out/adapter'
@@ -18,6 +18,7 @@ import { pricesIn } from '../order-price/shown'
 import { diffView } from './amend'
 import { priceYesOpen } from '../orders-depth/approval'
 import { withdrawPriceQuestions } from './ask-revised'
+import { typedPricesOf } from '../order-price/with-vat'
 import { reasonFor } from '../../../platform/audit/money-changes'
 import { askedForWords, reasonForCustomer } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
 import { acceptedAndNow, asksItself } from '@nexus/factory-domain/sales/amendments/waiting' // s2-lines-tabs
@@ -49,7 +50,7 @@ const AMENDMENT = {
   orderId: true,
   revision: true,
   reacceptanceNeeded: true,
-  order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, currency: true, reapprovalNeededAt: true } },
+  order: { select: { id: true, number: true, companyId: true, partyId: true, status: true, currency: true, taxMode: true, reapprovalNeededAt: true } },
 } as const
 
 async function latestRevision(client: Client, orderId: string): Promise<number> {
@@ -58,13 +59,17 @@ async function latestRevision(client: Client, orderId: string): Promise<number> 
 }
 
 // B-W2b-309 (SAL-219, SAL-221) --------------------------------------------------------------------------------------------
-/** The priced parts, the fee and the extra deposit of a priced change, as facts the customer reads (its own prices: `priceFacts`, the price grain). */
-async function pricedFacts(client: Client, row: Pick<ChangeRow, 'priceDeltaLines' | 'feeAmount' | 'depositRequestId'>, currency: string, locale: ApprovalLocale) {
+/**
+ * The priced parts, the fee and the extra deposit of a priced change, as facts the customer reads (its own prices: `priceFacts`, the price grain). The parts
+ * and the fee are kept without VAT; a private customer reads what they pay (`vatOnTop`, percent), as every price of the page.
+ */
+async function pricedFacts(client: Client, row: Pick<ChangeRow, 'priceDeltaLines' | 'feeAmount' | 'depositRequestId'>, currency: string, vatOnTop: string | null, locale: ApprovalLocale) {
   const language = locale === 'it' ? 'it' : 'en'
   const money = (amount: number) => formatMoney(amount, currency, language)
+  const theirs = (amount: number) => (vatOnTop === null ? amount : new Dec(amount).times(new Dec(vatOnTop).plus(100)).dividedBy(100).toDecimalPlaces(0, Dec.ROUND_HALF_UP).toNumber())
   const parts = Array.isArray(row.priceDeltaLines) ? (row.priceDeltaLines as { label: string; amount: number }[]) : []
-  const facts = parts.map((part) => ({ label: words(locale, 'Prezzo della modifica', 'Price of the change'), value: `${part.label}: ${part.amount > 0 ? '+' : ''}${money(part.amount)}` }))
-  if (row.feeAmount !== null) facts.push({ label: words(locale, 'Costo della modifica', 'Change fee'), value: money(row.feeAmount) })
+  const facts = parts.map((part) => ({ label: words(locale, 'Prezzo della modifica', 'Price of the change'), value: `${part.label}: ${part.amount > 0 ? '+' : ''}${money(theirs(part.amount))}` }))
+  if (row.feeAmount !== null) facts.push({ label: words(locale, 'Costo della modifica', 'Change fee'), value: money(theirs(row.feeAmount)) })
   if (row.depositRequestId) {
     const deposit = await client.depositRequest.findUnique({ where: { id: row.depositRequestId }, select: { amount: true, dueDate: true } })
     if (deposit) facts.push({ label: words(locale, 'Acconto aggiuntivo', 'Extra deposit'), value: `${money(deposit.amount)} · ${words(locale, 'entro il', 'by')} ${formatDate(businessDate(deposit.dueDate, 'UTC'), language)}` })
@@ -146,6 +151,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     if (!ends) return { facts: [], revisedOrder: null }
     const standing = names ? waiting.filter((change) => names.includes(change.revision)) : waiting
     const diff = amendmentDiff(ends.accepted, ends.now)
+    const { vatOnTop } = await typedPricesOf(client, { id: row.order.id, withVat: priceBasisOf(row.order.taxMode) === 'GROSS' })
     const styleIds = [...new Set([...diff.lines, ...ends.now.lines].map((line) => line.styleId))]
     const colourwayIds = [...new Set([...diff.lines, ...ends.now.lines].map((line) => line.colourwayId))]
     const styles = await namedFor(client, await client.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, name: true } }), locale)
@@ -166,7 +172,7 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
         { label: words(locale, 'Attenzione', 'Please note'), value: words(locale, "La vostra accettazione precedente decade se cambia il valore netto dell'ordine.", 'Your earlier acceptance ends if the net value changes.') },
       ],
       // B-W2b-309 (SAL-219, SAL-221): the price of a change after production started, and the extra deposit it asks (owr-s3-asks: apart).
-      priceFacts: [...(await pricesOf(client, ends.now.lines, nameOf, row.order.currency, locale)), ...(await Promise.all(standing.map((change) => pricedFacts(client, change, row.order.currency, locale)))).flat()],
+      priceFacts: [...(await pricesOf(client, ends.now.lines, nameOf, row.order.currency, locale)), ...(await Promise.all(standing.map((change) => pricedFacts(client, change, row.order.currency, vatOnTop, locale)))).flat()],
       revisedOrder: {
         orderNumber: row.order.number,
         revision: row.revision,
