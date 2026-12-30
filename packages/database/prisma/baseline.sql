@@ -8863,6 +8863,7 @@ CREATE TABLE "MarketingSpendCeiling" (
     "monthlyCapCents" INTEGER NOT NULL,
     "currency" TEXT NOT NULL DEFAULT 'EUR',
     "killSwitch" BOOLEAN NOT NULL DEFAULT false,
+    "spentAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
