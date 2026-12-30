@@ -17,7 +17,7 @@ vi.mock('./ads-automation-state.service.js', async (original) => ({ ...(await or
 const stops = await import('./ads-bid-suppression.service.js')
 const { finishActorOf } = await import('./ads-low-bid-watch.service.js')
 const { runLowBidWatchOnce } = await import('../../jobs/ads-low-bid-watch.job.js')
-const { engineForActor, breakerLimits } = await import('./ads-engine-actors.js')
+const { engineForActor } = await import('./ads-engine-actors.js')
 const { runAnomalyGuardOnce } = await import('./ads-anomaly-guard.service.js')
 const { brainYieldsTo } = await vi.importActual<typeof import('./ads-write-gate.js')>('./ads-write-gate.js')
 const { drainAdsSyncOnce } = await import('../../workers/ads-sync.worker.js')
@@ -52,8 +52,11 @@ describe('after a mass refusal', () => {
     expect((await nexus()).stop).toBe('none')
     const guard = await inside(() => runAnomalyGuardOnce())
     const wrote = Object.fromEntries(guard.engineWritesLastHour.map((e) => [e.engine, e.writes]))
-    expect(wrote).toMatchObject({ 'low-bid-finish': 150, 'budget-enforce': 300, 'low-bid-watch': 0, unknown: 0 }) // 300: the stop and its first lift, the engine's own
-    expect(wrote['low-bid-finish']).toBeLessThan(breakerLimits()['low-bid-finish'] / 10)
+    // Under the engine's own name the stop and its first lift; what was finished, under the finishing's name.
+    const rows = await inside(() => db().advertisingActionLog.groupBy({ by: ['userId'], _count: { _all: true } }))
+    expect(Object.fromEntries(rows.map((r) => [r.userId, r._count._all]))).toEqual({ [BUDGET]: 300, [`${BUDGET}-finish`]: 150 })
+    // For the brake a stop and its first way back are no runaway (stop-writes-count.ts).
+    expect(wrote).toMatchObject({ 'low-bid-finish': 0, 'budget-enforce': 0, 'low-bid-watch': 0, unknown: 0 }); expect(guard.tripped).toBe(false)
   })
 
   it('more than one run may write: the rest goes on in the next, and the breaker stays far away', async () => {
