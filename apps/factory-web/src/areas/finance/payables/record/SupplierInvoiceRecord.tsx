@@ -129,7 +129,7 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
     (change) => {
       if (!recordTouched(change, invoiceId)) return
       const open = dialogRef.current
-      if (open && open.kind !== 'withoutOrder' && open.kind !== 'removeLine') setChanged({ at: new Date().toISOString() })
+      if (open && open.kind !== 'withoutOrder' && open.kind !== 'removeLine') void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

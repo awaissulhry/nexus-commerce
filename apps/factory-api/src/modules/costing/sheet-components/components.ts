@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { asSaid, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -187,7 +187,7 @@ export async function writeSheetComponents(caller: CommandCaller, sheetId: strin
     const { lines, missing, warnings } = componentsOf(loaded.facts)
     if (missing.length > 0 && !body.leaveOutMissing) {
       const words = incompleteWords(missing.length)
-      throw refused('INCOMPLETE', words, missing.map((entry) => ({ path: `missing/${entry.code}`, message: entry.message })))
+      throw refused('INCOMPLETE', words, undefined, missing.map((entry) => ({ path: `missing/${entry.code}`, ...asSaid(entry.message) })))
     }
     const before = await tx.costSheetLine.findMany({ where: { costSheetId: sheetId }, select: { id: true, seq: true, source: true, note: true } })
     // owb-pd-lm7s: the lines a person typed stay; an other cost's line (its note) is written again from the live list.

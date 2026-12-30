@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { ShipmentStatus } from '../shipments'
 
 /**
@@ -196,7 +197,7 @@ export function trackingMoveOf(status: ShipmentStatus, labelled: readonly { read
   if (target === null) {
     if (statuses.every((value) => value !== null && isFinalTracking(value))) {
       const returned = labelled.filter((parcel) => latest.get(parcel.id) === 'RETURNED').map((parcel) => parcel.seq)
-      return { kind: 'mixed', problem: `Partly delivered, partly returned (parcel ${returned.join(', ')} returned): the shipment stays SHIPPED until a person sorts it out.` }
+      return { kind: 'mixed', problem: said(`Partly delivered, partly returned (parcel ${returned.join(', ')} returned): the shipment stays SHIPPED until a person sorts it out.`, `In parte consegnata, in parte tornata (collo ${returned.join(', ')} tornato): la spedizione resta partita finché una persona non la sistema.`) }
     }
     return { kind: 'none' }
   }

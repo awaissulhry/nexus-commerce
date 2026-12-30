@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -98,26 +98,26 @@ const dupes = (values: readonly string[]): boolean => new Set(values).size !== v
 /** What is wrong with a chemical as typed (the guard's rules in words; paths are the body's fields), empty when none. */
 export function chemicalProblems(input: ChemicalInput): Issue[] {
   const problems: Issue[] = []
-  if (blank(input.name) || input.name.trim().length > CHEMICAL_LIMITS.name) problems.push({ path: 'name', message: `Name the product (at most ${CHEMICAL_LIMITS.name} characters).` })
-  if (!blank(input.supplierName) && input.supplierPartyId) problems.push({ path: 'supplierName', message: 'Name the supplier as a party or by name, one of the two.' })
-  if ((input.supplierName ?? '').trim().length > CHEMICAL_LIMITS.name) problems.push({ path: 'supplierName', message: `The supplier's name has at most ${CHEMICAL_LIMITS.name} characters.` })
-  if (input.ghsPictograms.some((code) => !(GHS_PICTOGRAMS as readonly string[]).includes(code)) || dupes(input.ghsPictograms)) problems.push({ path: 'ghsPictograms', message: 'Pick each GHS pictogram once.' })
+  if (blank(input.name) || input.name.trim().length > CHEMICAL_LIMITS.name) problems.push({ path: 'name', ...inWords(`Name the product (at most ${CHEMICAL_LIMITS.name} characters).`, `Scrivi il nome del prodotto (al massimo ${CHEMICAL_LIMITS.name} caratteri).`) })
+  if (!blank(input.supplierName) && input.supplierPartyId) problems.push({ path: 'supplierName', ...inWords('Name the supplier as a party or by name, one of the two.', 'Indica il fornitore dall’elenco o per nome, uno dei due.') })
+  if ((input.supplierName ?? '').trim().length > CHEMICAL_LIMITS.name) problems.push({ path: 'supplierName', ...inWords(`The supplier's name has at most ${CHEMICAL_LIMITS.name} characters.`, `Il nome del fornitore ha al massimo ${CHEMICAL_LIMITS.name} caratteri.`) })
+  if (input.ghsPictograms.some((code) => !(GHS_PICTOGRAMS as readonly string[]).includes(code)) || dupes(input.ghsPictograms)) problems.push({ path: 'ghsPictograms', ...inWords('Pick each GHS pictogram once.', 'Scegli ogni pittogramma GHS una volta sola.') })
   const badHazard = input.hazardStatements.find((code) => !HAZARD_CODE.test(code))
-  if (badHazard !== undefined) problems.push({ path: 'hazardStatements', message: `"${badHazard}" is not a hazard statement as CLP writes it (H225, H319, EUH066).` })
-  else if (dupes(input.hazardStatements) || input.hazardStatements.length > CHEMICAL_LIMITS.statements) problems.push({ path: 'hazardStatements', message: `List each hazard statement once (at most ${CHEMICAL_LIMITS.statements}).` })
+  if (badHazard !== undefined) problems.push({ path: 'hazardStatements', ...inWords(`"${badHazard}" is not a hazard statement as CLP writes it (H225, H319, EUH066).`, `"${badHazard}" non è un’indicazione di pericolo come la scrive il CLP (H225, H319, EUH066).`) })
+  else if (dupes(input.hazardStatements) || input.hazardStatements.length > CHEMICAL_LIMITS.statements) problems.push({ path: 'hazardStatements', ...inWords(`List each hazard statement once (at most ${CHEMICAL_LIMITS.statements}).`, `Scrivi ogni indicazione di pericolo una volta sola (al massimo ${CHEMICAL_LIMITS.statements}).`) })
   const badPrecaution = input.precautionStatements.find((code) => !PRECAUTION_CODE.test(code))
-  if (badPrecaution !== undefined) problems.push({ path: 'precautionStatements', message: `"${badPrecaution}" is not a precautionary statement as CLP writes it (P210, P305+P351+P338).` })
-  else if (dupes(input.precautionStatements) || input.precautionStatements.length > CHEMICAL_LIMITS.statements) problems.push({ path: 'precautionStatements', message: `List each precautionary statement once (at most ${CHEMICAL_LIMITS.statements}).` })
-  if (input.signalWord && input.ghsPictograms.length === 0 && input.hazardStatements.length === 0) problems.push({ path: 'signalWord', message: 'A signal word comes with the hazards it warns of: add the pictograms or the hazard statements.' })
-  if (blank(input.storagePlace) || input.storagePlace.trim().length > CHEMICAL_LIMITS.place) problems.push({ path: 'storagePlace', message: `Say where it is kept (at most ${CHEMICAL_LIMITS.place} characters).` })
+  if (badPrecaution !== undefined) problems.push({ path: 'precautionStatements', ...inWords(`"${badPrecaution}" is not a precautionary statement as CLP writes it (P210, P305+P351+P338).`, `"${badPrecaution}" non è un consiglio di prudenza come lo scrive il CLP (P210, P305+P351+P338).`) })
+  else if (dupes(input.precautionStatements) || input.precautionStatements.length > CHEMICAL_LIMITS.statements) problems.push({ path: 'precautionStatements', ...inWords(`List each precautionary statement once (at most ${CHEMICAL_LIMITS.statements}).`, `Scrivi ogni consiglio di prudenza una volta sola (al massimo ${CHEMICAL_LIMITS.statements}).`) })
+  if (input.signalWord && input.ghsPictograms.length === 0 && input.hazardStatements.length === 0) problems.push({ path: 'signalWord', ...inWords('A signal word comes with the hazards it warns of: add the pictograms or the hazard statements.', 'Un’avvertenza accompagna i suoi pericoli: aggiungi i pittogrammi o le indicazioni di pericolo.') })
+  if (blank(input.storagePlace) || input.storagePlace.trim().length > CHEMICAL_LIMITS.place) problems.push({ path: 'storagePlace', ...inWords(`Say where it is kept (at most ${CHEMICAL_LIMITS.place} characters).`, `Scrivi dove si tiene (al massimo ${CHEMICAL_LIMITS.place} caratteri).`) })
   const cabinet = cabinetCodeOf(input.cabinetCode)
-  if (cabinet !== null && (/\s/.test(cabinet) || cabinet.length > CHEMICAL_LIMITS.cabinet)) problems.push({ path: 'cabinetCode', message: `A cabinet's code has no spaces (at most ${CHEMICAL_LIMITS.cabinet} characters): CAB-CUT-1.` })
+  if (cabinet !== null && (/\s/.test(cabinet) || cabinet.length > CHEMICAL_LIMITS.cabinet)) problems.push({ path: 'cabinetCode', ...inWords(`A cabinet's code has no spaces (at most ${CHEMICAL_LIMITS.cabinet} characters): CAB-CUT-1.`, `Il codice di un armadio non ha spazi (al massimo ${CHEMICAL_LIMITS.cabinet} caratteri): CAB-CUT-1.`) })
   const quantity = (input.maxQuantity ?? '').trim()
-  if ((quantity === '') !== !input.maxQuantityUnit) problems.push({ path: quantity === '' ? 'maxQuantity' : 'maxQuantityUnit', message: 'The most kept comes with its unit: both, or neither.' })
-  else if (quantity !== '' && (!QUANTITY.test(quantity) || !/[1-9]/.test(quantity))) problems.push({ path: 'maxQuantity', message: 'The most kept is a number above 0 (at most four decimals).' })
-  if (dupes(input.roleSheetIds)) problems.push({ path: 'roleSheetIds', message: 'Name each role once.' })
-  if (dupes(input.ppeItemIds)) problems.push({ path: 'ppeItemIds', message: 'Name each PPE item once.' })
-  if ((input.note ?? '').trim().length > CHEMICAL_LIMITS.note) problems.push({ path: 'note', message: `A note has at most ${CHEMICAL_LIMITS.note} characters.` })
+  if ((quantity === '') !== !input.maxQuantityUnit) problems.push({ path: quantity === '' ? 'maxQuantity' : 'maxQuantityUnit', ...inWords('The most kept comes with its unit: both, or neither.', 'La quantità massima va con la sua unità: tutte e due, o nessuna.') })
+  else if (quantity !== '' && (!QUANTITY.test(quantity) || !/[1-9]/.test(quantity))) problems.push({ path: 'maxQuantity', ...inWords('The most kept is a number above 0 (at most four decimals).', 'La quantità massima è un numero sopra 0 (al massimo quattro decimali).') })
+  if (dupes(input.roleSheetIds)) problems.push({ path: 'roleSheetIds', ...inWords('Name each role once.', 'Indica ogni mansione una volta sola.') })
+  if (dupes(input.ppeItemIds)) problems.push({ path: 'ppeItemIds', ...inWords('Name each PPE item once.', 'Indica ogni DPI una volta sola.') })
+  if ((input.note ?? '').trim().length > CHEMICAL_LIMITS.note) problems.push({ path: 'note', ...inWords(`A note has at most ${CHEMICAL_LIMITS.note} characters.`, `Una nota ha al massimo ${CHEMICAL_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -134,9 +134,9 @@ export interface SheetInput {
 /** What is wrong with a sheet's facts (paths are the body's fields), empty when none. */
 export function sheetProblems(input: SheetInput, today: BusinessDate): Issue[] {
   const problems: Issue[] = []
-  if (blank(input.versionLabel) || input.versionLabel.trim().length > CHEMICAL_LIMITS.version) problems.push({ path: 'versionLabel', message: `Type the sheet's version as the supplier wrote it (at most ${CHEMICAL_LIMITS.version} characters).` })
-  if (input.revisedOn > today) problems.push({ path: 'revisedOn', message: 'The revision day is today at the latest.' })
-  if (!isSheetLanguage(input.language)) problems.push({ path: 'language', message: 'Pick the language the sheet is written in.' })
+  if (blank(input.versionLabel) || input.versionLabel.trim().length > CHEMICAL_LIMITS.version) problems.push({ path: 'versionLabel', ...inWords(`Type the sheet's version as the supplier wrote it (at most ${CHEMICAL_LIMITS.version} characters).`, `Scrivi la versione della scheda come l’ha scritta il fornitore (al massimo ${CHEMICAL_LIMITS.version} caratteri).`) })
+  if (input.revisedOn > today) problems.push({ path: 'revisedOn', ...inWords('The revision day is today at the latest.', 'Il giorno della revisione è al più tardi oggi.') })
+  if (!isSheetLanguage(input.language)) problems.push({ path: 'language', ...inWords('Pick the language the sheet is written in.', 'Scegli la lingua in cui è scritta la scheda.') })
   return problems
 }
 
@@ -172,8 +172,8 @@ export interface CurrentSheet {
  */
 export function replaceRefusal(current: CurrentSheet | null, input: SheetInput): ChemicalRefusal | null {
   if (current === null) return null
-  if (input.revisedOn < current.revisedOn) return { code: 'OLDER_THAN_CURRENT', message: `This sheet was revised before the current one (version ${current.versionLabel} of ${current.revisedOn}): a replacement is the newer sheet.`, field: 'revisedOn' }
-  if (input.versionLabel.trim().toLowerCase() === current.versionLabel.trim().toLowerCase()) return { code: 'SAME_VERSION', message: `Version ${current.versionLabel} in this language is the current sheet already.`, field: 'versionLabel' }
+  if (input.revisedOn < current.revisedOn) return { code: 'OLDER_THAN_CURRENT', ...inWords(`This sheet was revised before the current one (version ${current.versionLabel} of ${current.revisedOn}): a replacement is the newer sheet.`, `Questa scheda è stata rivista prima di quella in uso (versione ${current.versionLabel} del ${current.revisedOn}): la nuova scheda deve essere più recente.`), field: 'revisedOn' }
+  if (input.versionLabel.trim().toLowerCase() === current.versionLabel.trim().toLowerCase()) return { code: 'SAME_VERSION', ...inWords(`Version ${current.versionLabel} in this language is the current sheet already.`, `La versione ${current.versionLabel} in questa lingua è già la scheda in uso.`), field: 'versionLabel' }
   return null
 }
 

@@ -31,6 +31,8 @@ const viewSchema = z.object({
   partyId: z.string(),
   customer: z.string(),
   currency: z.string(),
+  /** A private customer pays this VAT (percent) on top of each price here; null: a business; absent: an older read. */
+  vatOnTop: z.string().nullable().optional(),
   lines: z.array(
     z.object({
       lineId: z.string(),

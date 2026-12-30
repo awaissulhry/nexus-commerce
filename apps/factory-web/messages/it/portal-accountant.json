@@ -72,7 +72,6 @@
   "col": {
     "export": "N. esportazione",
     "journal": "Registro",
-    "period": "Periodo",
     "created": "Creata il",
     "standing": "Stato",
     "file": "File",
@@ -94,10 +93,11 @@
     "download": "Scarica",
     "downloadOf": "Scarica {name}",
     "downloading": "Download in corso…",
-    "fileFacts": "{format} · {size} · {rows} righe",
     "fileSize": "{format} · {size}",
     "xmlOf": "Scarica l'XML di {number}",
-    "pdfOf": "Scarica il PDF di {number}"
+    "pdfOf": "Scarica il PDF di {number}",
+    "fileFacts_one": "{format} · {size} · {count} riga",
+    "fileFacts_other": "{format} · {size} · {count} righe"
   },
   "file": {
     "xml": "XML",
@@ -141,7 +141,8 @@
   "kind": {
     "INVOICE": "Fattura",
     "DEPOSIT": "Fattura d'acconto",
-    "CREDIT_NOTE": "Nota di credito"
+    "CREDIT_NOTE": "Nota di credito",
+    "OWN": "Nostra integrazione di una fattura"
   },
   "side": {
     "SALES": "Vendita",
@@ -227,7 +228,9 @@
       "never": "Non ancora",
       "change": "Cambia la fine…",
       "end": "Termina l'accesso…",
-      "menu": "Azioni per {name}"
+      "menu": "Azioni per {name}",
+      "again": "Manda di nuovo l’invito…",
+      "newLink": "Nuovo link…"
     },
     "keys": {
       "change": "Cambia la fine dell'accesso"
@@ -239,7 +242,8 @@
       "expired": "L'invito è scaduto: dai di nuovo l'accesso.",
       "choose": "Scegli prima le persone.",
       "someLeft": "Alcune delle persone scelte non hanno più accesso.",
-      "busy": "Attendi: una modifica è in corso."
+      "busy": "Attendi: una modifica è in corso.",
+      "cameIn": "È già entrata: chiede un codice nella pagina di accesso."
     },
     "invite": {
       "title": "Dai accesso al commercialista",
@@ -248,7 +252,7 @@
       "chooseFirm": "Scegli lo studio",
       "otherFirm": "Un altro studio…",
       "firmName": "Nome dello studio",
-      "firmHint": "Il nome dello studio. Se c’è già, per esempio come fornitore, si usa quello.",
+      "firmHint": "Il nome dello studio. Se è anche un nostro cliente o fornitore, il commercialista ha uno studio a parte: i loro non leggono quello che vi scrivete.",
       "everyCompany": "{firm} lavora per tutte le aziende del gruppo: la persona può aprire i file di ogni azienda nel cui portale entra.",
       "name": "Nome",
       "email": "E-mail",
@@ -267,7 +271,8 @@
         "until": "Scegli l'ultimo giorno di accesso.",
         "past": "L'ultimo giorno di accesso non può essere nel passato.",
         "firmName": "Scrivi il nome dello studio."
-      }
+      },
+      "bodyByHand": "Da qui non parte ancora nessuna e-mail: dopo «Dai accesso» ricevete un link da consegnare a mano. Vale una volta, per 7 giorni."
     },
     "change": {
       "title": "Cambia la fine dell'accesso di {name}",
@@ -302,7 +307,10 @@
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
       "generic": "La modifica non è andata a buon fine. Riprova.",
-      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente."
+      "stillInvited": "Questa persona è già stata invitata e il suo link vale ancora. Mandalo di nuovo dal menu della sua riga, o termina l’accesso e dallo da capo.",
+      "alreadyIn": "Questa persona ha già l’accesso: è nell’elenco qui sotto. Per cambiarlo usa il menu della sua riga.",
+      "elsewhere": "Questo indirizzo ha già un accesso: con un’altra organizzazione, o per un’altra delle nostre società. Un indirizzo ne apre uno solo: chiedi un altro suo indirizzo.",
+      "notAlone": "Questo studio è anche un nostro cliente o fornitore. Scegli «Un altro studio…» e scrivi il nome: il commercialista avrà uno studio a parte."
     },
     "downloads": {
       "title": "Download",

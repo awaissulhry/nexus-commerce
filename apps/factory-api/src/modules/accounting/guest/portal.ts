@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { GuestExportView, GuestFileView, GuestInvoiceView, GuestOverviewAnswer, GuestPeriodAnswer, GuestRegisterView, GuestZipBody } from '@nexus/factory-domain/accounting/guest/contracts'
-import { batchStanding, GUEST_ZIP, isJournal, purchaseKindOf, REGISTER_PACKAGES, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, type ZipFolder } from '@nexus/factory-domain/accounting/guest/files'
+import { batchStanding, GUEST_ZIP, isJournal, journalAmendedBy, purchaseKindOf, REGISTER_PACKAGES, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, type ZipFolder } from '@nexus/factory-domain/accounting/guest/files'
 import { openPoints, openPointsFile, type OpenPoint } from '@nexus/factory-domain/accounting/guest/open-points'
 import { dayShared, handedOverMonths, latestHandedOver, periodChoices } from '@nexus/factory-domain/accounting/guest/periods'
 import { monthOfDay, periodEnded, periodOfMonth, type Month } from '@nexus/factory-domain/accounting/periods'
@@ -108,7 +108,8 @@ interface Material {
 async function materialOf(reader: GuestReader, grant: GuestGrant): Promise<Material> {
   const shared = new Set(grant.share.shared)
   const inPeriod = grant.batches.filter((batch) => shared.has(monthOfDay(batch.periodStart)))
-  const standing = batchStanding(grant.batches.map((batch) => ({ id: batch.id, number: batch.number, supersedesId: batch.supersedesId, exportedAt: toUtcIso(batch.exportedAt), packages: batch.packages })))
+  const facts = grant.batches.map((batch) => ({ id: batch.id, number: batch.number, supersedesId: batch.supersedesId, exportedAt: toUtcIso(batch.exportedAt), packages: batch.packages }))
+  const standing = batchStanding(facts)
   const files = new Map<string, Listed>()
 
   const exports: GuestExportView[] = inPeriod.map((batch) => {
@@ -117,7 +118,7 @@ async function materialOf(reader: GuestReader, grant: GuestGrant): Promise<Mater
       const file = fileView(entry.file)
       if (!file) return []
       files.set(file.id, { row: entry.file, folder: 'EXPORTS', what: entry.package, number: batch.number, date: batch.periodStart, xml: false, inPeriodZip: true })
-      return [{ package: entry.package, format: entry.format, rowCount: entry.rowCount, file }]
+      return [{ package: entry.package, format: entry.format, rowCount: entry.rowCount, amendedBy: journalAmendedBy(facts, batch.id, entry.package), file }]
     })
     return { exportId: batch.id, number: batch.number, month: monthOfDay(batch.periodStart), exportedAt: toUtcIso(batch.exportedAt), amends: own.amends, amendedBy: own.amendedBy, files: journals }
   })
@@ -134,7 +135,7 @@ async function materialOf(reader: GuestReader, grant: GuestGrant): Promise<Mater
 
   const rows = await reader.system.withClient((client) => invoicesBetween(client, reader.companyId, grant.period.start, grant.period.end))
   const invoices: GuestInvoiceView[] = rows
-    .filter((row) => dayShared(row.date, grant.share))
+    .filter((row) => dayShared(row.comesWith, grant.share))
     .map((row) => {
       const xml = fileView(row.xml)
       const pdf = fileView(row.pdf)

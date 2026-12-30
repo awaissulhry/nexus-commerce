@@ -277,6 +277,8 @@ export const priceOrderView = output({
    * the number existed, and always at the office door (it names a row by its own series in `number`). Never an office series (RQ- / SO-).
    */
   yourNumber: output({ seq: z.number().int(), words: output({ it: z.string(), en: z.string() }) }).nullable().optional(),
+  /** The OFFICE door: a private customer pays this VAT (percent) on top of each of our prices here; null: a business, and always at the portal. */
+  vatOnTop: notMoney(z.string().nullable()).optional(),
   subject: z.string(),
   /** DRAFT · SENT · the order's status. */
   life: z.string(),

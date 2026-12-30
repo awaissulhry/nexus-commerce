@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { depthRefusal, type DepthRefusal } from './refusals'
 
 /**
@@ -84,7 +85,7 @@ export function progressOf(facts: ProgressFacts): Progress {
 /** Why a technician on the floor may not acknowledge the request now, or null. */
 export function floorAcknowledgeRefusal(request: { readonly status: string; readonly acknowledgedAt: Date | null }): DepthRefusal | null {
   if (request.status !== 'NEW' || request.acknowledgedAt !== null) {
-    return depthRefusal('ALREADY_ACKNOWLEDGED', request.status === 'NEW' || request.status === 'ACKNOWLEDGED' ? 'Maintenance acknowledged this request already.' : 'This request is triaged already.', 'Read it again; say you are on the way when you go to the machine.')
+    return depthRefusal('ALREADY_ACKNOWLEDGED', request.status === 'NEW' || request.status === 'ACKNOWLEDGED' ? 'Maintenance acknowledged this request already.' : 'This request is triaged already.', said('Read it again; say you are on the way when you go to the machine.', 'Leggi di nuovo; di’ che stai andando quando vai alla macchina.'))
   }
   return null
 }
@@ -93,7 +94,7 @@ export function floorAcknowledgeRefusal(request: { readonly status: string; read
 export function onTheWayRefusal(request: { readonly status: string; readonly onTheWayAt: Date | null }): DepthRefusal | null {
   if (request.onTheWayAt !== null) return depthRefusal('ON_THE_WAY_ALREADY', 'A technician is on the way to this machine already.', 'Read it again.')
   if (!['NEW', 'ACKNOWLEDGED', 'JOB_MADE'].includes(request.status)) {
-    return depthRefusal('NOT_ON_THE_WAY_NOW', `This request is ${request.status === 'MERGED' ? 'merged into another' : 'closed'}: nobody goes to it now.`, request.status === 'MERGED' ? 'Go to the request it was merged into.' : 'Read it again.')
+    return depthRefusal('NOT_ON_THE_WAY_NOW', said(`This request is ${request.status === 'MERGED' ? 'merged into another' : 'closed'}: nobody goes to it now.`, `Questa segnalazione è ${request.status === 'MERGED' ? 'unita a un’altra' : 'chiusa'}: ora non ci va nessuno.`), request.status === 'MERGED' ? 'Go to the request it was merged into.' : 'Read it again.')
   }
   return null
 }

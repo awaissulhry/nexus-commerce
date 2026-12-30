@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { type BothWords } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { businessDayRange, isBusinessDate, type BusinessDate } from '../../core/time'
 import { ITEM_KINDS } from '../../product/materials/rules'
@@ -112,15 +113,15 @@ export interface NewCountFacts {
 export function createProblems(input: NewCountFacts): Issue[] {
   const problems: Issue[] = []
   if (input.kind === 'YEAR_END') {
-    if (input.inventoryDate === null) problems.push({ path: 'body/inventoryDate', message: 'A year-end inventory names its inventory date (the last day of the fiscal year).' })
-    else if (!isFiscalYearEnd(input.inventoryDate)) problems.push({ path: 'body/inventoryDate', message: 'The year-end inventory is taken as of the last day of the fiscal year, 31 December.' })
+    if (input.inventoryDate === null) problems.push({ path: 'body/inventoryDate', ...inWords('A year-end inventory names its inventory date (the last day of the fiscal year).', 'Un inventario di fine anno indica la sua data (l’ultimo giorno dell’anno fiscale).') })
+    else if (!isFiscalYearEnd(input.inventoryDate)) problems.push({ path: 'body/inventoryDate', ...inWords('The year-end inventory is taken as of the last day of the fiscal year, 31 December.', 'L’inventario di fine anno vale per l’ultimo giorno dell’anno fiscale, il 31 dicembre.') })
   } else if (input.inventoryDate !== null) {
-    problems.push({ path: 'body/inventoryDate', message: 'Only a year-end inventory has an inventory date.' })
+    problems.push({ path: 'body/inventoryDate', ...inWords('Only a year-end inventory has an inventory date.', 'Solo un inventario di fine anno ha una data.') })
   }
   return problems
 }
 
-export type SnapshotDecision = { readonly at: Date; readonly problem?: undefined } | { readonly at?: undefined; readonly problem: string }
+export type SnapshotDecision = { readonly at: Date; readonly problem?: undefined } | { readonly at?: undefined; readonly problem: string; readonly problemIt: string }
 
 /**
  * The instant whose ledger balances a count expects. A cycle count: its start. A year-end inventory: the end of its
@@ -130,7 +131,10 @@ export type SnapshotDecision = { readonly at: Date; readonly problem?: undefined
 export function snapshotFor(kind: StockCountKind, inventoryDate: BusinessDate | null, now: Date, zone: string): SnapshotDecision {
   if (kind === 'CYCLE' || inventoryDate === null) return { at: now }
   const { start, end } = businessDayRange(inventoryDate, zone)
-  if (now.getTime() < start.getTime()) return { problem: `A year-end inventory starts on its inventory date (${inventoryDate}) or after it.` }
+  if (now.getTime() < start.getTime()) return {
+    problem: `A year-end inventory starts on its inventory date (${inventoryDate}) or after it.`,
+    problemIt: `Un inventario di fine anno comincia il giorno dell’inventario (${inventoryDate.split('-').reverse().join('/')}) o dopo.`,
+  }
   if (now.getTime() < end.getTime()) return { at: now }
   return { at: new Date(end.getTime() - 1) }
 }
@@ -231,10 +235,10 @@ export function recountSuggested(line: LineFacts & { readonly hideId: string | n
 export function quantityProblem(value: string, path: string, hideArea: DecimalInput | null = null): Issue | null {
   const parsed = parseDecimal(value)
   if (parsed === null || parsed.isNegative() || parsed.decimalPlaces() > QUANTITY_SCALE) {
-    return { path, message: `Expected a quantity from 0, with at most ${QUANTITY_SCALE} decimals.` }
+    return { path, ...inWords(`Expected a quantity from 0, with at most ${QUANTITY_SCALE} decimals.`, `Scrivi una quantità da 0, con al massimo ${QUANTITY_SCALE} decimali.`) }
   }
-  if (parsed.greaterThan('99999999999999')) return { path, message: 'The quantity is too large.' }
-  if (hideArea !== null && parsed.greaterThan(hideArea)) return { path, message: `A hide is counted by its area: at most ${quantityText(hideArea)}, the area it measured.` }
+  if (parsed.greaterThan('99999999999999')) return { path, ...inWords('The quantity is too large.', 'La quantità è troppo grande.') }
+  if (hideArea !== null && parsed.greaterThan(hideArea)) return { path, ...inWords(`A hide is counted by its area: at most ${quantityText(hideArea)}, the area it measured.`, `Una pelle si conta con la sua area: al massimo ${quantityText(hideArea)}, quanto misurava.`) }
   return null
 }
 
@@ -328,6 +332,7 @@ export function lineValue(line: LineFacts, unitCost: DecimalInput | null, curren
 export interface CountProblem {
   readonly code: string
   readonly message: string
+  readonly words?: BothWords
 }
 
 const listed = (seqs: readonly number[]): string => (seqs.length <= 12 ? seqs.join(', ') : `${seqs.slice(0, 12).join(', ')} and ${seqs.length - 12} more`)
@@ -343,9 +348,9 @@ export function submitProblems(lines: readonly SubmitLine[]): CountProblem[] {
   const uncounted = lines.filter((line) => lineStatus(line) === 'UNCOUNTED').map((line) => line.seq)
   const recounts = lines.filter((line) => lineStatus(line) === 'RECOUNT_DUE').map((line) => line.seq)
   const unreasoned = lines.filter((line) => lineStatus(line) === 'COUNTED' && differs(line) && !line.reasonCode).map((line) => line.seq)
-  if (uncounted.length > 0) problems.push({ code: 'UNCOUNTED', message: `${uncounted.length} line(s) are not counted yet (${listed(uncounted)}); type 0 for what was not found.` })
-  if (recounts.length > 0) problems.push({ code: 'RECOUNT_DUE', message: `${recounts.length} recount(s) asked for are not done yet (lines ${listed(recounts)}).` })
-  if (unreasoned.length > 0) problems.push({ code: 'NO_REASON', message: `${unreasoned.length} line(s) that differ say no reason (${listed(unreasoned)}); pick one from the adjustment reasons.` })
+  if (uncounted.length > 0) problems.push({ code: 'UNCOUNTED', ...inWords(`${uncounted.length} line(s) are not counted yet (${listed(uncounted)}); type 0 for what was not found.`, `${uncounted.length} righe non sono ancora contate (${listed(uncounted)}); scrivi 0 per ciò che non c’è.`) })
+  if (recounts.length > 0) problems.push({ code: 'RECOUNT_DUE', ...inWords(`${recounts.length} recount(s) asked for are not done yet (lines ${listed(recounts)}).`, `${recounts.length} righe da ricontare non sono ancora fatte (righe ${listed(recounts)}).`) })
+  if (unreasoned.length > 0) problems.push({ code: 'NO_REASON', ...inWords(`${unreasoned.length} line(s) that differ say no reason (${listed(unreasoned)}); pick one from the adjustment reasons.`, `${unreasoned.length} righe con una differenza non dicono il motivo (${listed(unreasoned)}); scegline uno tra i motivi di rettifica.`) })
   return problems
 }
 
@@ -363,7 +368,7 @@ export function approveProblems(approvalRequired: boolean, approverId: string, l
   if (!approvalRequired) return []
   const own = lines.filter((line) => differs(line) && (line.countedById === approverId || line.recountedById === approverId)).map((line) => line.seq)
   return own.length > 0
-    ? [{ code: 'OWN_VARIANCE', message: `You counted or recounted ${own.length} line(s) that differ (${listed(own)}); a person who did not count them approves the differences.` }]
+    ? [{ code: 'OWN_VARIANCE', ...inWords(`You counted or recounted ${own.length} line(s) that differ (${listed(own)}); a person who did not count them approves the differences.`, `Hai contato o ricontato ${own.length} righe con una differenza (${listed(own)}); le approva una persona che non le ha contate.`) }]
     : []
 }
 
@@ -377,9 +382,9 @@ export interface SignOffFacts {
 }
 
 export function signOffProblems(count: SignOffFacts, phrase: string): CountProblem[] {
-  if (count.kind !== 'YEAR_END') return [{ code: 'NOT_YEAR_END', message: 'Only a year-end inventory is signed off; a cycle count is done once applied.' }]
-  if (count.status === 'SIGNED_OFF') return [{ code: 'SIGNED_OFF', message: `Inventory ${count.number} is signed off already; its valued list is frozen.` }]
-  if (count.status !== 'APPLIED') return [{ code: 'NOT_APPLIED', message: `Inventory ${count.number} is ${count.status}; it is signed off once its differences are applied.` }]
-  if (phrase.trim() !== signOffPhrase(count.number)) return [{ code: 'PHRASE', message: `Type the inventory's number, ${signOffPhrase(count.number)}, to sign it off.` }]
+  if (count.kind !== 'YEAR_END') return [{ code: 'NOT_YEAR_END', ...inWords('Only a year-end inventory is signed off; a cycle count is done once applied.', 'Si firma solo un inventario di fine anno; una conta ciclica finisce quando è applicata.') }]
+  if (count.status === 'SIGNED_OFF') return [{ code: 'SIGNED_OFF', ...inWords(`Inventory ${count.number} is signed off already; its valued list is frozen.`, `L’inventario ${count.number} è già firmato: il suo elenco con i valori non cambia più.`) }]
+  if (count.status !== 'APPLIED') return [{ code: 'NOT_APPLIED', ...inWords(`Inventory ${count.number} is ${count.status}; it is signed off once its differences are applied.`, `L’inventario ${count.number} si firma quando le sue differenze sono applicate.`) }]
+  if (phrase.trim() !== signOffPhrase(count.number)) return [{ code: 'PHRASE', ...inWords(`Type the inventory's number, ${signOffPhrase(count.number)}, to sign it off.`, `Per firmarlo scrivi il numero dell’inventario, ${signOffPhrase(count.number)}.`) }]
   return []
 }

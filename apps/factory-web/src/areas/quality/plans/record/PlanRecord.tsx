@@ -144,7 +144,7 @@ export function PlanRecord({ planId }: { planId: string }) {
       if (change.fields.planId !== undefined && change.fields.planId !== planId) return
       if (busy) return
       if (!dirty.current) void load()
-      else void load(true).then((answer) => answer && current && answer.plan.version + answer.current.version !== current.plan.version + current.current.version && setChangedElsewhere(true))
+      else void load(true).then((answer) => answer && current && answer.plan.version + answer.current.version !== current.plan.version + current.current.version && !change.own && setChangedElsewhere(true))
     },
     () => {
       if (!dirty.current) void load()

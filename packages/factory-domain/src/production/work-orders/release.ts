@@ -1,5 +1,5 @@
 import { NO_STEPS_PATH } from './release-overrides'
-import type { Issue } from '../../core/errors'
+import { bothOf, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { NOT_COUNTED_WORDS, type UnusableReason } from '../../planning/usable'
 import { decimalOf, decimalText } from '../../product/units/units'
@@ -164,7 +164,7 @@ export function certificateCheck(cells: readonly CellGate[]): ReleaseCheck {
     return blocked(
       'CERTIFICATE',
       `No valid certificate covers ${refused.map((cell) => cell.label).join(', ')} today (Reg. (EU) 2016/425): ${refused.length} of ${cells.length} cell(s).`,
-      refused.map((cell) => ({ path: `cells/${cell.cellId}/certificate`, message: `${cell.label}: ${cell.reasons.join(' ') || 'not covered.'}` })),
+      refused.map((cell) => ({ path: `cells/${cell.cellId}/certificate`, ...inWords(`${cell.label}: ${cell.reasons.join(' ') || 'not covered.'}`, `${cell.label}: ${cell.reasons.map((reason) => bothOf(reason)?.it ?? reason).join(' ') || 'non è coperta.'}`) })),
     )
   }
   const numbers = [...new Set(cells.flatMap((cell) => (cell.certificateNumber ? [`${cell.certificateNumber}${cell.validTo ? ` (valid to ${cell.validTo})` : ''}`] : [])))]
@@ -185,7 +185,7 @@ export function workCentreCheck(siteCode: string, steps: number, missing: readon
       `Site ${siteCode} has no active work centre for ${missing.map((entry) => entry.kind).join(', ')}: add one, or release a routing the site can make.`,
       missing.map((entry) => ({
         path: `checks/WORK_CENTRES/${entry.kind}`,
-        message: `No active ${entry.kind} work centre on site ${siteCode} for ${entry.steps.map((step) => `step ${step.seq} ${step.code} (${step.name})`).join(', ')}.`,
+        ...inWords(`No active ${entry.kind} work centre on site ${siteCode} for ${entry.steps.map((step) => `step ${step.seq} ${step.code} (${step.name})`).join(', ')}.`, `Nello stabilimento ${siteCode} non c’è un centro di lavoro attivo di questo tipo per ${entry.steps.map((step) => `la fase ${step.seq} ${step.code} (${step.name})`).join(', ')}.`),
       })),
     )
   }
@@ -211,7 +211,7 @@ export function cellsCheck(cells: readonly { readonly id: string; readonly label
     return blocked(
       'CELLS',
       `${outside.map((cell) => cell.label).join(', ')} ${outside.length === 1 ? 'is' : 'are'} no longer in the style's size range.`,
-      outside.map((cell) => ({ path: `cells/${cell.id}/size`, message: `${cell.label}: the size is not in the style's size range.` })),
+      outside.map((cell) => ({ path: `cells/${cell.id}/size`, ...inWords(`${cell.label}: the size is not in the style's size range.`, `${cell.label}: la taglia non è nella gamma taglie del modello.`) })),
     )
   }
   return ok('CELLS', `${cells.length} cell(s) to make.`)
@@ -275,7 +275,7 @@ export function materialCheck(lines: readonly MaterialLine[], override: { readon
   const problems = short.map((line) => ({ path: `materials/${line.itemId}${line.itemColourId ? `/${line.itemColourId}` : ''}`, message: shortageMessage(line) }))
   const reason = override?.reason.trim() ?? ''
   if (reason !== '') {
-    return { code: 'MATERIAL', state: 'OVERRIDDEN', message: `${short.length} material(s) short, released by the planner's override: ${reason}`, problems }
+    return { code: 'MATERIAL', state: 'OVERRIDDEN', ...inWords(`${short.length} material(s) short, released by the planner's override: ${reason}`, `${short.length === 1 ? 'Manca 1 materiale' : `Mancano ${short.length} materiali`}: rilasciato lo stesso da chi pianifica. Motivo: ${reason}`), problems }
   }
   return blocked('MATERIAL', `${short.length} material(s) short at the site: wait for stock, or release with a planner's override and its reason.`, problems)
 }

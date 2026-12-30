@@ -29,7 +29,7 @@ describe('uploads in parts (COL-052)', () => {
     expect(largeUploadProblems({ ...ok, contentType: 'application/dxf' })).toEqual([])
     expect(largeUploadProblems({ ...ok, kind: 'PHOTO', contentType: 'application/dxf' })[0]!.path).toBe('body/contentType')
     expect(largeUploadProblems({ ...ok, sizeBytes: largeMaxOf('DOCUMENT') + 1 })[0]!.message).toBe('A DOCUMENT file sent in parts holds 1 byte to 200 MiB.')
-    expect(largeUploadProblems({ ...ok, kind: 'FISCAL_ARCHIVE' })).toEqual([{ path: 'body/kind', message: 'A FISCAL_ARCHIVE file is not sent in parts.' }])
+    expect(largeUploadProblems({ ...ok, kind: 'FISCAL_ARCHIVE' })).toEqual([{ path: 'body/kind', message: 'A FISCAL_ARCHIVE file is not sent in parts.', words: { en: 'A FISCAL_ARCHIVE file is not sent in parts.', it: 'Un file di questo tipo non si manda a pezzi.' } }])
     expect(largeUploadProblems({ ...ok, partSizeBytes: 4 * MIB })[0]!.path).toBe('body/partSizeBytes')
     expect(largeUploadProblems({ ...ok, sha256: 'AB' })[0]!.path).toBe('body/sha256')
   })

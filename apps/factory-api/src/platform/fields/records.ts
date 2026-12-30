@@ -6,7 +6,7 @@ import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/peop
 import { PEOPLE_STRUCTURE_MANAGE } from '@nexus/factory-domain/people/structure/permissions'
 import { EVERY_PARTY_MARKER } from '../../modules/quality/wall'
 // B-OO-014: a sales order's custom values keep the order's version and its freeze.
-import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { StaleVersionError, type CommandTools } from '../../core/command'
 
 /**
@@ -137,7 +137,7 @@ export async function recordsByKey(client: Client, record: Pick<CustomRecord, 'm
 const FINAL_ORDER_STATES: readonly string[] = ['CLOSED', 'CANCELLED']
 
 /** The sheet's words for an order that never changes again (one wording: the sheet, the record page and the import). */
-export const finalOrderWords = (number: string, status: string): string => `Sales order ${number} is ${status.toLowerCase()}: it never changes.`
+export const finalOrderWords = (number: string, status: string): string => said(`Sales order ${number} is ${status.toLowerCase()}: it never changes.`, `L’ordine ${number} è chiuso: non cambia più.`)
 
 /** A record's state for its custom values: the version they are written at (null: a type that keeps none), and why they may not change at all (the sheet's words), or null. */
 export interface RecordState {

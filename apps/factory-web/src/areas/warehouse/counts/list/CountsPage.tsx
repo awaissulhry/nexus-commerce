@@ -17,6 +17,7 @@ import { CountsListView } from './view/CountsListView'
 // B-W2b-320: the count schedules (Due counts, the tile, Count schedule, Start count), the freeze and class of New count.
 import { useCountSchedules } from '../depth/use-count-schedules'
 import { pageTimeZone, pageDayOf, plantDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/counts` (SCR-132): the saved row (`?view=`), the search (`?q=`) and the site (`?site=`) in the
@@ -60,7 +61,7 @@ function CountsContainer() {
   const [tiles, setTiles] = useState<CountTiles | null>(null)
   const [trees, setTrees] = useState<SiteLocations[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
 
@@ -130,7 +131,7 @@ function CountsContainer() {
   const live = useLive(
     (change) => {
       if (isCountEvent(change.type)) {
-        setUpdates((count) => count + 1)
+        news(change)
         refreshTiles()
       }
       // B-W2b-320: a schedule changed, counted or started → the Due counts and the tile.

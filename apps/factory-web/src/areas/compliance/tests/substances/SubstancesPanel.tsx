@@ -16,6 +16,7 @@ import type { PageFrame } from './frame/views'
 import { blankPlan, blankVersion, planBodyOf, planChanges, planDraftOf, shownPlans, shownRules, shownSubstances, substancesAddressOf, substancesAddressText, substancesCan, substancesCsv, type PlanDraft, type SubstancesAddress, type SubstancesPart, type VersionDraft } from './model'
 import type { MaterialChoice, PlanDialog, SwitchDialog } from './view-model'
 import { SubstancesView } from './view/SubstancesView'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const EVENTS = ['compliance_substances.', 'compliance_material_tests.test_plan_changed']
 
@@ -45,7 +46,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   const [plans, setPlans] = useState<Read<PlansAnswer>>(reading())
   const [materials, setMaterials] = useState<Read<readonly MaterialChoice[]>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -114,7 +115,7 @@ export function SubstancesPanel({ frame }: { frame: PageFrame }) {
   readRef.current = read
   const live = useLive(
     (change) => {
-      if (can.view && liveMatches(change, EVENTS)) setUpdates((count) => count + 1)
+      if (can.view && liveMatches(change, EVENTS)) news(change)
     },
     () => void readRef.current(),
   )

@@ -53,7 +53,7 @@ export async function setThreadDone(caller: CommandCaller, record: RecordRef, bo
   if (context.audience !== 'office') throw new ForbiddenError()
   const actor = actorOf(context)
   const { thread, scope } = await caller.withClient((client) => openedRecord(client, context, record))
-  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Marking a conversation done needs the right to write on it.')
+  if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError('Marking a conversation done needs the right to write on it.', 'Per segnare una chat come finita ti serve il permesso di scriverci.')
   if (!thread) throw refusal('NO_THREAD')
   const { result } = await command(caller, { name: body.done ? 'threads.markDone' : 'threads.reopenWork', idempotencyKey, input: { recordType: record.type, recordId: record.id, done: body.done } }, async (tools) => {
     const row = await tools.tx.thread.findUniqueOrThrow({ where: { id: thread.id }, select: { id: true, status: true, doneAt: true, doneById: true, version: true, companyId: true, siteId: true } })

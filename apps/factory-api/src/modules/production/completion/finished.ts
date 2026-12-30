@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PRODUCTION_FINISH } from '@nexus/factory-domain/production/completion/permissions'
 import { nothingToReport, planReport, reportShapeProblems, reversalPlan, type ReportLine } from '@nexus/factory-domain/production/completion/rules'
@@ -54,7 +54,7 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
   const before = await caller.withClient((client) => readCompletionFacts(client, workOrder))
   if (body.cells) {
     const problems = reportShapeProblems(body.cells, new Set(before.cells.map((cell) => cell.id)))
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be reported.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be reported.', problems, problems.length === 1 ? undefined : 'Queste celle non si possono caricare nei prodotti finiti.')
   }
   const key = `production.finish:${idempotencyKey ?? newId()}`
 
@@ -71,7 +71,7 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
     }
     const plan = planReport(facts.figures, body.cells)
     if (plan.refusals.length > 0) {
-      throw new DomainError('conflict', plan.refusals.length === 1 ? plan.refusals[0]!.message : `${plan.refusals.length} cells ask more garments than can go into finished goods.`, plan.refusals)
+      throw new DomainError('conflict', plan.refusals.length === 1 ? plan.refusals[0]!.message : `${plan.refusals.length} cells ask more garments than can go into finished goods.`, plan.refusals, plan.refusals.length === 1 ? undefined : { en: `${plan.refusals.length} cells ask more garments than can go into finished goods.`, it: `${plan.refusals.length} celle chiedono più capi di quelli che possono andare nei prodotti finiti.` })
     }
     if (plan.lines.length === 0) throw new InvalidStateError(nothingToReport(current.number, facts.figures))
 
@@ -79,7 +79,7 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
     if (!place) {
       throw new ValidationError(
         body.toLocationId ? `Not a finished-goods place of site ${facts.site.code}.` : `Name the place: site ${facts.site.code} has several finished-goods locations.`,
-        [{ path: 'body/toLocationId', message: body.toLocationId ? 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' : 'Required: the site has several finished-goods locations.' }],
+        [{ path: 'body/toLocationId', ...inWords(body.toLocationId ? 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' : 'Required: the site has several finished-goods locations.', body.toLocationId ? 'Serve un’ubicazione dei prodotti finiti dello stabilimento, o un posto al suo interno, non archiviata.' : 'Obbligatorio: lo stabilimento ha più ubicazioni per i prodotti finiti.') }], body.toLocationId ? `Non è un’ubicazione dei prodotti finiti dello stabilimento ${facts.site.code}.` : `Indica l’ubicazione: lo stabilimento ${facts.site.code} ne ha più di una per i prodotti finiti.`,
       )
     }
 
@@ -90,8 +90,8 @@ export async function reportFinished(caller: CommandCaller, workOrderId: string,
       const sku = facts.skus.get(skuKey(cell.colourwayId, cell.size))
       if (!sku) {
         throw new ValidationError(`${cell.colourwayCode} ${sizeShown(cell.size)} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [
-          { path: `body/cells/${index}/cellId`, message: `Style ${facts.style.code} has no SKU for ${cell.colourwayCode} ${sizeShown(cell.size)}.` },
-        ])
+          { path: `body/cells/${index}/cellId`, ...inWords(`Style ${facts.style.code} has no SKU for ${cell.colourwayCode} ${sizeShown(cell.size)}.`, `Il modello ${facts.style.code} non ha uno SKU per ${cell.colourwayCode} ${sizeShown(cell.size)}.`) },
+        ], `${cell.colourwayCode} ${sizeShown(cell.size)} non ha uno SKU: crea prima gli SKU del modello (Prodotto › Modelli).`)
       }
       const itemId = await finishedItemFor(tools, sku, { styleName: facts.style.name, colourwayName: cell.colourwayName, garmentTracking: facts.style.garmentTracking, companyId: facts.style.companyId })
       drafts.push({ siteId: current.siteId, companyId: current.companyId, workOrderId: current.id, itemId, quantity: line.quantity, toLocationId: place.id, reference: current.batchNumber, note: body.note?.trim() || null, cellId: cell.id })
@@ -151,7 +151,8 @@ export async function reverseReport(caller: CommandCaller, workOrderId: string, 
     if (short.length > 0) {
       const labelOf = new Map(facts.cells.map((cell) => [facts.skus.get(skuKey(cell.colourwayId, cell.size))?.itemId ?? '', cellLabel(cell)]))
       const parts = short.map((item) => `${labelOf.get(item.itemId) ?? 'a size'}: ${item.wanted - item.stillIn} of ${item.wanted} left with a shipment`)
-      throw new InvalidStateError(`This report's garments are not all in finished goods any more (${parts.join('; ')}). A report is taken back whole, so it stays.`)
+      const partsIt = short.map((item) => `${labelOf.get(item.itemId) ?? 'una taglia'}: ${item.wanted - item.stillIn} di ${item.wanted} partiti con una spedizione`)
+      throw new InvalidStateError(`This report's garments are not all in finished goods any more (${parts.join('; ')}). A report is taken back whole, so it stays.`, `I capi di questo carico non sono più tutti nei prodotti finiti (${partsIt.join('; ')}). Un carico si annulla per intero, quindi resta.`)
     }
     const { moves, overReserved } = await reverseFinishedReceipts(tools, context.tenantId, originals, reason, key)
     const pieces = originals.reduce((sum, move) => sum + Number(move.baseQuantity.toFixed(0)), 0)

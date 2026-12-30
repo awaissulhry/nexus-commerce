@@ -245,7 +245,7 @@ describe('B-OP-032: one command — made elsewhere, its lines, SHIPPED at the ti
     expect(issue.message).toBe(words)
     expect(issue.issues).toMatchObject([{ path: 'refusal/NEXUS_DDT', message: words }])
     const preview = await ok('warehouse', `/shipping/shipments/${ids.recorded}/ddt/preview`, {})
-    expect(preview.problems).toContainEqual({ path: 'refusal/NEXUS_DDT', message: words })
+    expect(preview.problems).toContainEqual(expect.objectContaining({ path: 'refusal/NEXUS_DDT', message: words }))
     expect(await admin(`SELECT 1 FROM "Ddt" WHERE "shipmentId" = $1`, [ids.recorded])).toEqual([])
   })
 

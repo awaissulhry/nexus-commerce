@@ -534,6 +534,7 @@
       "promise": "Data cambiata dalla pagina dell'ordine"
     },
     "design": {
+      "paid": "senza IVA, il cliente paga {price}",
       "pieces": "Pezzi",
       "lines": "Righe",
       "charges": "Costi aggiuntivi",
@@ -570,6 +571,7 @@
     "question": "Controllate le modifiche all'ordine {number} e accettate il nuovo ordine.",
     "fee": "Costo della modifica (facoltativo)",
     "feeHint": "0 o più, in {currency}.",
+    "feeHintNoVat": "0 o più, in {currency}, senza IVA.",
     "priced": "Bloccato dalla regola dell'azienda: si chiede al cliente di accettare questo cambio.",
     "blocked": "Bloccato per sempre: questo cambio non si può più fare.",
     "anyway": "Bloccato definitivamente da una regola alla fase raggiunta dalla produzione: Salva chiede perché lo modifichi comunque, e lo storico tiene il motivo.",
@@ -1041,7 +1043,7 @@
       "forbidden": "Il tuo ruolo non può farlo.",
       "not_found": "Non c'è più.",
       "rate_limited": "Troppe richieste: aspetta un momento.",
-      "unavailable": "Il server della fabbrica non risponde: non è cambiato nulla.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "step_up": "Serve il codice dell'app di autenticazione.",
       "internal": "Qualcosa non ha funzionato sul server: non è cambiato nulla.",
       "second": {

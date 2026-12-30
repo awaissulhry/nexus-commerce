@@ -105,7 +105,7 @@ export async function changeUser(auth: OfficeAuth, request: FastifyRequest, user
   const context = requireContext(request) as OfficeContext
   assertEveryCustomer(request, CHANGE_PERMISSION[change]) // fix-pr-8
   requireStepUp(auth, request)
-  if (userId === context.actorId) throw new ForbiddenError('You cannot change the access of your own account here; ask another administrator.')
+  if (userId === context.actorId) throw new ForbiddenError('You cannot change the access of your own account here; ask another administrator.', 'Qui non puoi cambiare il tuo accesso: chiedi a un altro amministratore.')
 
   if (change === 'require-password-reset') {
     const { result } = await auth.command(
@@ -116,7 +116,7 @@ export async function changeUser(auth: OfficeAuth, request: FastifyRequest, user
         const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { status: true, audience: true } })
         // B-W2b-159: a partner person has no password (the portal's e-mail code, Owner answer C3).
         if (user.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_NO_PASSWORD)
-        if (user.status !== 'ACTIVE' && user.status !== 'SUSPENDED') throw new InvalidStateError(`A ${user.status.toLowerCase()} user has no password to reset.`)
+        if (user.status !== 'ACTIVE' && user.status !== 'SUSPENDED') throw new InvalidStateError(`A ${user.status.toLowerCase()} user has no password to reset.`, 'Questa persona non ha una password da reimpostare.')
         await tx.user.update({ where: { id: userId }, data: { mustChangePassword: true } })
         await tx.passwordReset.updateMany({ where: { userId, usedAt: null }, data: { usedAt: now } })
         const sessionsEnded = await endSessions(tx, { userId, now, reason: 'PASSWORD_CHANGED' })

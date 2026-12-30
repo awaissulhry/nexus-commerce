@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
@@ -95,7 +95,7 @@ export function officeOfHistory(caller: Pick<CommandCaller, 'factoryContext'>): 
 function instantOf(value: string | undefined, path: string): Date | undefined {
   if (value === undefined) return undefined
   const parsed = parseInstant(value)
-  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
+  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, ...inWords('Expected an ISO 8601 time with a zone.', 'Serve un’ora ISO 8601 con il fuso.') }], 'Non è un’ora.')
   return parsed
 }
 
@@ -204,7 +204,7 @@ export async function historyPage(client: FactoryClient, where: Prisma.BasketTra
   let page: Prisma.BasketTrackWhereInput = {}
   if (before) {
     const anchor = await client.basketTrack.findFirst({ where: { AND: [where, { id: before }] }, select: { id: true, at: true } })
-    if (!anchor) throw new ValidationError('No such row to page from.', [{ path: 'querystring/before', message: 'Not a row of this history.' }])
+    if (!anchor) throw new ValidationError('No such row to page from.', [{ path: 'querystring/before', ...inWords('Not a row of this history.', 'Non è una riga di questo storico.') }], 'La riga da cui continuare non c’è.')
     page = { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
   }
   const rows = await client.basketTrack.findMany({ where: { AND: [where, page] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: limit + 1, select: ROW_SELECT })

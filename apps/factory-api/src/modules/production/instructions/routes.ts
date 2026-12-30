@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { idempotencyKeyFrom, IDEMPOTENCY_KEY_HEADER } from '../../../core/command'
 import { defineRoutes } from '../../../core/manifest'
 import { inlineDisposition } from '../../inventory/receipts/report'
@@ -86,7 +86,7 @@ export default defineRoutes('production.instructions', manifest, async (app) => 
   app.post('/production/instructions/floor/seen', { schema: seenContract }, async (request, reply) => {
     const header = idempotencyKeyFrom(request)
     if (header !== undefined && header !== request.body.clientEventId) {
-      throw new ValidationError('The Idempotency-Key is the Seen’s clientEventId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, message: 'Must equal body.clientEventId.' }])
+      throw new ValidationError('The Idempotency-Key is the Seen’s clientEventId: send the same value, or no header.', [{ path: `headers/${IDEMPOTENCY_KEY_HEADER}`, ...inWords('Must equal body.clientEventId.', 'Deve essere uguale a body.clientEventId.') }], 'L’Idempotency-Key è il clientEventId della presa visione: manda lo stesso valore, o nessuna intestazione.')
     }
     const { replayed, ...answer } = await acknowledge(request, request.body)
     return reply.code(replayed ? 200 : 201).send(answer)

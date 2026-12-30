@@ -63,5 +63,5 @@ export function mayAct(): void {
   const now = writes.getStore()?.asking
   if (!now) return
   now.refused = true
-  throw new DomainError('conflict', 'Asked again by the program: nothing is done now.')
+  throw new DomainError('conflict', 'Asked again by the program: nothing is done now.', undefined, { en: 'Asked again by the program: nothing is done now.', it: 'Il programma l’ha chiesto due volte: adesso non si fa niente.' })
 }

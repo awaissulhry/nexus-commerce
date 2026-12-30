@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -92,14 +92,14 @@ export interface RepairRequestShape {
  */
 export function requestProblems(body: RepairRequestShape): Issue[] {
   const problems: Issue[] = []
-  if (blank(body.salesOrderLineId) && blank(body.serial)) problems.push({ path: 'body/salesOrderLineId', message: 'Pick the garment from what we delivered, or type the serial on its label.' })
-  if (longerThan(body.serial, DEPTH_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${DEPTH_LIMITS.serial} characters.` })
-  else if (!blank(body.serial) && !oneLine(body.serial!)) problems.push({ path: 'body/serial', message: 'The serial is one line.' })
-  if (longerThan(body.size, DEPTH_LIMITS.size)) problems.push({ path: 'body/size', message: `At most ${DEPTH_LIMITS.size} characters.` })
-  if (body.kind === 'REPAIR' && blank(body.problem)) problems.push({ path: 'body/problem', message: 'Say what is wrong with the garment.' })
-  if (longerThan(body.problem, DEPTH_LIMITS.problem)) problems.push({ path: 'body/problem', message: `At most ${DEPTH_LIMITS.problem} characters.` })
-  if (body.kind === 'ALTERATION' && blank(body.workWanted)) problems.push({ path: 'body/workWanted', message: "Say the work you want (for example 'add 2 cm to the sleeves')." })
-  if (longerThan(body.workWanted, DEPTH_LIMITS.workWanted)) problems.push({ path: 'body/workWanted', message: `At most ${DEPTH_LIMITS.workWanted} characters.` })
+  if (blank(body.salesOrderLineId) && blank(body.serial)) problems.push({ path: 'body/salesOrderLineId', ...inWords('Pick the garment from what we delivered, or type the serial on its label.', 'Scegliete il capo tra quelli che vi abbiamo consegnato, o scrivete il numero di serie della sua etichetta.') })
+  if (longerThan(body.serial, DEPTH_LIMITS.serial)) problems.push({ path: 'body/serial', ...inWords(`At most ${DEPTH_LIMITS.serial} characters.`, `Al massimo ${DEPTH_LIMITS.serial} caratteri.`) })
+  else if (!blank(body.serial) && !oneLine(body.serial!)) problems.push({ path: 'body/serial', ...inWords('The serial is one line.', 'Il numero di serie sta su una riga.') })
+  if (longerThan(body.size, DEPTH_LIMITS.size)) problems.push({ path: 'body/size', ...inWords(`At most ${DEPTH_LIMITS.size} characters.`, `Al massimo ${DEPTH_LIMITS.size} caratteri.`) })
+  if (body.kind === 'REPAIR' && blank(body.problem)) problems.push({ path: 'body/problem', ...inWords('Say what is wrong with the garment.', 'Scrivete che cosa non va nel capo.') })
+  if (longerThan(body.problem, DEPTH_LIMITS.problem)) problems.push({ path: 'body/problem', ...inWords(`At most ${DEPTH_LIMITS.problem} characters.`, `Al massimo ${DEPTH_LIMITS.problem} caratteri.`) })
+  if (body.kind === 'ALTERATION' && blank(body.workWanted)) problems.push({ path: 'body/workWanted', ...inWords("Say the work you want (for example 'add 2 cm to the sleeves').", 'Scrivete il lavoro che volete (per esempio “maniche più lunghe di 2 cm”).') })
+  if (longerThan(body.workWanted, DEPTH_LIMITS.workWanted)) problems.push({ path: 'body/workWanted', ...inWords(`At most ${DEPTH_LIMITS.workWanted} characters.`, `Al massimo ${DEPTH_LIMITS.workWanted} caratteri.`) })
   return problems
 }
 
@@ -114,7 +114,7 @@ export const PHOTO_STAGES: readonly RepairStage[] = Object.freeze(['AWAITING_GOO
 
 export function photosHeld(number: string, stage: RepairStage): string | null {
   if (PHOTO_STAGES.includes(stage)) return null
-  return `Repair ${number} is ${stageWords(stage)}: photos are added before the work starts.`
+  return said(`Repair ${number} is ${stageWords(stage)}: photos are added before the work starts.`, `Riparazione ${number}: le foto si aggiungono prima che cominci il lavoro.`)
 }
 
 /** Damage photos a request asks for (design sec:photos "at least 2 for damage"; an alteration's fit photos optional). */
@@ -140,19 +140,19 @@ export interface EstimateLineShape {
 export function lineProblems(line: EstimateLineShape, path = 'body'): Issue[] {
   const problems: Issue[] = []
   const description = line.description.trim()
-  if (description === '') problems.push({ path: `${path}/description`, message: 'Say what the part or the job is, as the customer reads it.' })
-  else if (description.length > DEPTH_LIMITS.description || !oneLine(description)) problems.push({ path: `${path}/description`, message: `One line of at most ${DEPTH_LIMITS.description} characters.` })
+  if (description === '') problems.push({ path: `${path}/description`, ...inWords('Say what the part or the job is, as the customer reads it.', 'Scrivi che cos’è il ricambio o il lavoro, come lo legge il cliente.') })
+  else if (description.length > DEPTH_LIMITS.description || !oneLine(description)) problems.push({ path: `${path}/description`, ...inWords(`One line of at most ${DEPTH_LIMITS.description} characters.`, `Una riga di al massimo ${DEPTH_LIMITS.description} caratteri.`) })
   const quantity = fitsDecimal(line.quantity, QUANTITY.precision, QUANTITY.scale) ? parseDecimal(line.quantity) : null
-  if (!quantity || !quantity.greaterThan(0)) problems.push({ path: `${path}/quantity`, message: 'A quantity above 0 (at most 4 decimals).' })
+  if (!quantity || !quantity.greaterThan(0)) problems.push({ path: `${path}/quantity`, ...inWords('A quantity above 0 (at most 4 decimals).', 'Una quantità sopra 0 (al massimo 4 decimali).') })
   if (line.kind === 'LABOUR') {
-    if (line.minutes === null || line.minutes === undefined || !Number.isInteger(line.minutes) || line.minutes < 1 || line.minutes > DEPTH_LIMITS.minutes) problems.push({ path: `${path}/minutes`, message: `The minutes of the work, 1 to ${DEPTH_LIMITS.minutes}.` })
-    if (line.itemId) problems.push({ path: `${path}/itemId`, message: 'Labour names no item: an item is a part.' })
-  } else if (line.minutes !== null && line.minutes !== undefined) problems.push({ path: `${path}/minutes`, message: 'A part has no minutes: put the work on its own labour line.' })
+    if (line.minutes === null || line.minutes === undefined || !Number.isInteger(line.minutes) || line.minutes < 1 || line.minutes > DEPTH_LIMITS.minutes) problems.push({ path: `${path}/minutes`, ...inWords(`The minutes of the work, 1 to ${DEPTH_LIMITS.minutes}.`, `I minuti di lavoro, da 1 a ${DEPTH_LIMITS.minutes}.`) })
+    if (line.itemId) problems.push({ path: `${path}/itemId`, ...inWords('Labour names no item: an item is a part.', 'Il lavoro non ha un articolo: un articolo è un ricambio.') })
+  } else if (line.minutes !== null && line.minutes !== undefined) problems.push({ path: `${path}/minutes`, ...inWords('A part has no minutes: put the work on its own labour line.', 'Un ricambio non ha minuti: metti il lavoro su una riga sua.') })
   const price = fitsDecimal(line.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) ? parseDecimal(line.unitPrice) : null
-  if (!price || price.isNegative()) problems.push({ path: `${path}/unitPrice`, message: 'A price per unit of 0 or more (at most 6 decimals).' })
+  if (!price || price.isNegative()) problems.push({ path: `${path}/unitPrice`, ...inWords('A price per unit of 0 or more (at most 6 decimals).', 'Un prezzo per unità di 0 o più (al massimo 6 decimali).') })
   if (line.unitCost !== null && line.unitCost !== undefined) {
     const cost = fitsDecimal(line.unitCost, UNIT_PRICE.precision, UNIT_PRICE.scale) ? parseDecimal(line.unitCost) : null
-    if (!cost || cost.isNegative()) problems.push({ path: `${path}/unitCost`, message: 'A cost per unit of 0 or more (at most 6 decimals).' })
+    if (!cost || cost.isNegative()) problems.push({ path: `${path}/unitCost`, ...inWords('A cost per unit of 0 or more (at most 6 decimals).', 'Un costo per unità di 0 o più (al massimo 6 decimali).') })
   }
   return problems
 }
@@ -216,16 +216,16 @@ export interface EstimateFacts {
 const label = (facts: Pick<EstimateFacts, 'repairNumber' | 'revision'>): string => `Estimate ${facts.revision} of repair ${facts.repairNumber}`
 
 export function draftHeld(facts: { readonly repairNumber: string; readonly stage: RepairStage; readonly live: { readonly revision: number; readonly status: EstimateStatus } | null; readonly replaces?: boolean }): string | null {
-  if (isFinalRepair(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: it takes no estimate.`
-  if (!DRAFT_STAGES.includes(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate is made before the work starts.`
-  if (facts.live?.status === 'DRAFT') return `Estimate ${facts.live.revision} is a draft: change that one (one estimate at a time).`
-  if (facts.live?.status === 'SENT' && !facts.replaces) return `Estimate ${facts.live.revision} waits for the customer's answer: make the new one in its place (it is withdrawn), or wait for the answer.`
+  if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: it takes no estimate.`, `La riparazione ${facts.repairNumber} non prende un preventivo a questo punto.`)
+  if (!DRAFT_STAGES.includes(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate is made before the work starts.`, `Riparazione ${facts.repairNumber}: il preventivo si fa prima che cominci il lavoro.`)
+  if (facts.live?.status === 'DRAFT') return said(`Estimate ${facts.live.revision} is a draft: change that one (one estimate at a time).`, `Il preventivo ${facts.live.revision} è una bozza: cambia quello (uno alla volta).`)
+  if (facts.live?.status === 'SENT' && !facts.replaces) return said(`Estimate ${facts.live.revision} waits for the customer's answer: make the new one in its place (it is withdrawn), or wait for the answer.`, `Il preventivo ${facts.live.revision} aspetta la risposta del cliente: fai quello nuovo al suo posto (il vecchio è ritirato), o aspetta la risposta.`)
   return null
 }
 
 /** Lines and terms change only while the estimate is a draft (from sending on, it is what the customer saw). */
 export function editHeld(facts: Pick<EstimateFacts, 'repairNumber' | 'revision' | 'status' | 'stage'>): string | null {
-  if (isFinalRepair(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate changes no more.`
+  if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate changes no more.`, `Il preventivo della riparazione ${facts.repairNumber} non cambia più.`)
   if (facts.status !== 'DRAFT') return `${label(facts)} is ${statusWord(facts.status)}: it changes no more (make a new version to change it).`
   return null
 }
@@ -233,7 +233,7 @@ export function editHeld(facts: Pick<EstimateFacts, 'repairNumber' | 'revision' 
 export function sendHeld(facts: EstimateFacts): string | null {
   const edit = editHeld(facts)
   if (edit) return edit
-  if (!SEND_STAGES.includes(facts.stage)) return facts.stage === 'AWAITING_GOODS' ? `The garment of repair ${facts.repairNumber} has not arrived: send the estimate once it is here.` : `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate is sent before the work starts.`
+  if (!SEND_STAGES.includes(facts.stage)) return facts.stage === 'AWAITING_GOODS' ? said(`The garment of repair ${facts.repairNumber} has not arrived: send the estimate once it is here.`, `Il capo della riparazione ${facts.repairNumber} non è arrivato: manda il preventivo quando è qui.`) : said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate is sent before the work starts.`, `Riparazione ${facts.repairNumber}: il preventivo si manda prima che cominci il lavoro.`)
   if (facts.lines === 0) return `${label(facts)} has no lines: add the parts and the work first.`
   if (facts.lines > DEPTH_LIMITS.lines) return `${label(facts)} has more than ${DEPTH_LIMITS.lines} lines.`
   if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: give it a later day.`
@@ -242,9 +242,9 @@ export function sendHeld(facts: EstimateFacts): string | null {
 
 /** The customer's answer is recorded (or given) once sent, while the repair waits for it and by its last day. */
 export function answerHeld(facts: EstimateFacts): string | null {
-  if (isFinalRepair(facts.stage)) return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate is no longer answered.`
+  if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate is no longer answered.`, `Al preventivo della riparazione ${facts.repairNumber} non si risponde più.`)
   if (facts.status !== 'SENT') return facts.status === 'DRAFT' ? `${label(facts)} is not sent yet.` : `${label(facts)} is ${statusWord(facts.status)} already.`
-  if (facts.stage !== 'ESTIMATED') return `Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate's answer is no longer asked.`
+  if (facts.stage !== 'ESTIMATED') return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate's answer is no longer asked.`, `Per la riparazione ${facts.repairNumber} la risposta al preventivo non serve più.`)
   if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: send a new version.`
   return null
 }
@@ -266,8 +266,8 @@ export const statusWord = (status: EstimateStatus): string => STATUS_WORDS[statu
 export function workHeldByEstimate(repairNumber: string, to: 'APPROVED' | 'IN_REPAIR', newest: { readonly revision: number; readonly status: EstimateStatus } | null): string | null {
   if (!newest) return null
   const what = to === 'APPROVED' ? 'approved' : 'put into repair'
-  if (newest.status === 'SENT') return `Estimate ${newest.revision} of repair ${repairNumber} waits for the customer's answer: record it (Estimate › Record the answer) before the repair is ${what}.`
-  if (newest.status === 'DECLINED') return `The customer declined estimate ${newest.revision} of repair ${repairNumber}: make a new estimate, or send the garment back unrepaired.`
+  if (newest.status === 'SENT') return said(`Estimate ${newest.revision} of repair ${repairNumber} waits for the customer's answer: record it (Estimate › Record the answer) before the repair is ${what}.`, `Il preventivo ${newest.revision} della riparazione ${repairNumber} aspetta la risposta del cliente: prima registrala (Preventivo › Registra la risposta).`)
+  if (newest.status === 'DECLINED') return said(`The customer declined estimate ${newest.revision} of repair ${repairNumber}: make a new estimate, or send the garment back unrepaired.`, `Il cliente ha detto no al preventivo ${newest.revision} della riparazione ${repairNumber}: fai un preventivo nuovo, o rimanda il capo senza riparazione.`)
   return null
 }
 
@@ -318,9 +318,9 @@ export function customerNext(stage: RepairStage, newest: { readonly status: Esti
 
 /** The customer may answer in the portal: a sent estimate, still waiting, by its last day; and the person sees prices. */
 export function customerAnswerHeld(facts: EstimateFacts & { readonly seesPrices: boolean; readonly mayRequest: boolean; readonly preview: boolean }): string | null {
-  if (facts.preview) return 'A preview reads the portal; it never acts for the customer.'
-  if (!facts.mayRequest) return 'Your access lets you follow your repairs, not answer an estimate: ask your admin for the right to ask.'
-  if (!facts.seesPrices) return 'Your access does not show prices: the estimate is answered by someone who sees them.'
+  if (facts.preview) return said('A preview reads the portal; it never acts for the customer.', 'Un’anteprima legge il portale; non fa mai niente al posto del cliente.')
+  if (!facts.mayRequest) return said('Your access lets you follow your repairs, not answer an estimate: ask your admin for the right to ask.', 'Il vostro accesso segue le riparazioni, ma non risponde a un preventivo: chiedete il permesso al vostro amministratore.')
+  if (!facts.seesPrices) return said('Your access does not show prices: the estimate is answered by someone who sees them.', 'Il vostro accesso non mostra i prezzi: al preventivo risponde chi li vede.')
   return answerHeld(facts)
 }
 
@@ -341,7 +341,7 @@ export interface CoverFacts {
  */
 export function coverWords(facts: CoverFacts): string {
   if (!facts.styleKnown) return UNKNOWN_STYLE_WORDS
-  if (!facts.required) return 'Not a protective garment: it goes back without a safety check.'
+  if (!facts.required) return said('Not a protective garment: it goes back without a safety check.', 'Non è un capo che protegge: torna indietro senza controllo di sicurezza.')
   const certificate = facts.certificateNumber ? ` that certificate ${facts.certificateNumber} still covers it` : ' that a certificate still covers it (none covers its style, colour and size today)'
   return facts.kind === 'ALTERATION'
     ? `An alteration of a protective garment keeps its safety check: it goes back only after a passed check that it still protects and${certificate}.`

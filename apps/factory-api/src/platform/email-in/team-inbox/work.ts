@@ -1,5 +1,5 @@
 import { EMAIL_TRIAGE } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -73,7 +73,7 @@ async function work(
   const { result } = await command(caller, { name, idempotencyKey, input: { inboundEmailId, ...body }, record: { type: 'InboundEmail', id: inboundEmailId, expectedVersion: body.version } }, async (tools) => {
     const mail = await tools.tx.inboundEmail.findUniqueOrThrow({ where: { id: inboundEmailId }, select: WORK_COLUMNS })
     // The worker may have thrown it away meanwhile (the guard would refuse too).
-    if (mail.status === 'REJECTED') throw new ConflictError('This mail was thrown away; it changes no more.')
+    if (mail.status === 'REJECTED') throw new ConflictError('This mail was thrown away; it changes no more.', 'Questa e-mail è stata buttata: non cambia più.')
     const outcome = await apply(tools, mail)
     await tools.tx.inboundEmail.update({ where: { id: inboundEmailId }, data: outcome.data, select: { id: true } })
     const after = await tools.tx.inboundEmail.findUniqueOrThrow({ where: { id: inboundEmailId }, select: WORK_COLUMNS })
@@ -96,11 +96,11 @@ export async function setAssignee(caller: CommandCaller, inboundEmailId: string,
     const partyId = (await caller.withClient((db) => partiesOfMails(db, [mail.id]))).get(mail.id) ?? null
     const sorts = member && (await caller.withClient((db) => maySortMail(db, context.tenantId, body.assigneeId!, inbox.companyId, now, partyId)))
     if (member && !sorts && partyId !== null && (await caller.withClient((db) => maySortMail(db, context.tenantId, body.assigneeId!, inbox.companyId, now)))) {
-      badBody('assigneeId', body.assigneeId === context.actorId ? CLOSED_MAIL_WORDS.en : 'This colleague does not look after the customer of this mail either: choose another one.')
+      badBody('assigneeId', body.assigneeId === context.actorId ? CLOSED_MAIL_WORDS.en : said('This colleague does not look after the customer of this mail either: choose another one.', 'Anche questo collega non segue il cliente di questa e-mail: scegline un altro.'))
     }
-    if (!sorts) badBody('assigneeId', body.assigneeId === context.actorId ? 'You are not a member of this team inbox: ask its administrator to add you.' : 'A member of this team inbox whose roles sort mail of its company.')
+    if (!sorts) badBody('assigneeId', body.assigneeId === context.actorId ? said('You are not a member of this team inbox: ask its administrator to add you.', 'Non sei un membro di questa casella condivisa: chiedi al suo amministratore di aggiungerti.') : said('A member of this team inbox whose roles sort mail of its company.', 'Scegli un membro di questa casella condivisa che può smistare le e-mail della sua società.'))
   }
-  if (body.assigneeId === mail.assigneeId) throw new ConflictError(body.assigneeId === null ? 'Nobody has this mail.' : 'This mail is with that person already.')
+  if (body.assigneeId === mail.assigneeId) throw new ConflictError(body.assigneeId === null ? 'Nobody has this mail.' : 'This mail is with that person already.', body.assigneeId === null ? 'Nessuno ha questa e-mail.' : 'Questa persona ha già questa e-mail.')
   return work(caller, context, inboundEmailId, body, 'emailIn.setAssignee', idempotencyKey, async (tools) => ({
     change: body.assigneeId === null ? 'UNASSIGNED' : 'ASSIGNED',
     data: body.assigneeId === null ? { assigneeId: null, assignedAt: null } : { assigneeId: body.assigneeId, assignedAt: tools.now },
@@ -111,9 +111,9 @@ export async function setAssignee(caller: CommandCaller, inboundEmailId: string,
 export async function closeMail(caller: CommandCaller, inboundEmailId: string, body: Body, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { mail } = await workableMail(caller, context, inboundEmailId)
-  if (mail.closedAt !== null) throw new ConflictError('This mail is closed already.')
+  if (mail.closedAt !== null) throw new ConflictError('This mail is closed already.', 'Questa e-mail è già chiusa.')
   return work(caller, context, inboundEmailId, body, 'emailIn.closeMail', idempotencyKey, async (tools, current) => {
-    if (current.closedAt !== null) throw new ConflictError('This mail is closed already.')
+    if (current.closedAt !== null) throw new ConflictError('This mail is closed already.', 'Questa e-mail è già chiusa.')
     return { change: 'CLOSED', data: { closedAt: tools.now, closedById: context.actorId, snoozedUntil: null } }
   })
 }
@@ -122,9 +122,9 @@ export async function closeMail(caller: CommandCaller, inboundEmailId: string, b
 export async function reopenMail(caller: CommandCaller, inboundEmailId: string, body: Body, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { mail } = await workableMail(caller, context, inboundEmailId)
-  if (mail.closedAt === null) throw new ConflictError('This mail is open.')
+  if (mail.closedAt === null) throw new ConflictError('This mail is open.', 'Questa e-mail è aperta.')
   return work(caller, context, inboundEmailId, body, 'emailIn.reopenMail', idempotencyKey, async (_tools, current) => {
-    if (current.closedAt === null) throw new ConflictError('This mail is open.')
+    if (current.closedAt === null) throw new ConflictError('This mail is open.', 'Questa e-mail è aperta.')
     return { change: 'REOPENED', data: { closedAt: null, closedById: null } }
   })
 }
@@ -139,10 +139,10 @@ export async function snoozeMail(caller: CommandCaller, inboundEmailId: string, 
     const problem = untilProblem(until, now)
     if (problem) badBody('until', problem)
   }
-  if (mail.closedAt !== null) throw new ConflictError('This mail is closed: reopen it first.')
-  if (until === null && workStateOf(mail, now) !== 'SNOOZED') throw new ConflictError('This mail is not snoozed.')
+  if (mail.closedAt !== null) throw new ConflictError('This mail is closed: reopen it first.', 'Questa e-mail è chiusa: prima riaprila.')
+  if (until === null && workStateOf(mail, now) !== 'SNOOZED') throw new ConflictError('This mail is not snoozed.', 'Questa e-mail non è rimandata.')
   return work(caller, context, inboundEmailId, body, 'emailIn.snoozeMail', idempotencyKey, async (_tools, current) => {
-    if (current.closedAt !== null) throw new ConflictError('This mail is closed: reopen it first.')
+    if (current.closedAt !== null) throw new ConflictError('This mail is closed: reopen it first.', 'Questa e-mail è chiusa: prima riaprila.')
     return { change: until === null ? 'WOKEN' : 'SNOOZED', data: { snoozedUntil: until } }
   })
 }
@@ -156,9 +156,9 @@ export async function setFollowUp(caller: CommandCaller, inboundEmailId: string,
   if (until !== null) {
     const problem = untilProblem(until, now)
     if (problem) badBody('until', problem)
-    if (mail.threadId === null) throw new ConflictError('A follow-up waits for an answer in the record’s thread: attach this mail to a record first.')
+    if (mail.threadId === null) throw new ConflictError('A follow-up waits for an answer in the record’s thread: attach this mail to a record first.', 'Un sollecito aspetta una risposta nella chat della scheda: prima collega questa e-mail a una scheda.')
   } else if (mail.followUpUntil === null) {
-    throw new ConflictError('No follow-up is asked for this mail.')
+    throw new ConflictError('No follow-up is asked for this mail.', 'Per questa e-mail non c’è un sollecito.')
   }
   return work(caller, context, inboundEmailId, body, 'emailIn.setFollowUp', idempotencyKey, async () => ({ change: until === null ? 'FOLLOW_UP_CLEARED' : 'FOLLOW_UP_SET', data: { followUpUntil: until } }))
 }
@@ -167,13 +167,13 @@ export async function setFollowUp(caller: CommandCaller, inboundEmailId: string,
 export async function moveMail(caller: CommandCaller, inboundEmailId: string, body: Body & { readonly teamInboxId: string }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const { mail, inbox } = await readMail(caller, context, inboundEmailId)
-  if (mail.status === 'REJECTED') throw new ConflictError('This mail was thrown away; it changes no more.')
+  if (mail.status === 'REJECTED') throw new ConflictError('This mail was thrown away; it changes no more.', 'Questa e-mail è stata buttata: non cambia più.')
   if (inbox && !mayWork(context, inbox)) throw new NotFoundError('Mail not found.')
-  if (mail.teamInboxId === body.teamInboxId) throw new ConflictError('This mail is in that team inbox already.')
+  if (mail.teamInboxId === body.teamInboxId) throw new ConflictError('This mail is in that team inbox already.', 'Questa e-mail è già in quella casella condivisa.')
   const target = await caller.withClient((db) => db.teamInbox.findUnique({ where: { id: body.teamInboxId }, select: INBOX_COLUMNS }))
-  if (!target || !mayWork(context, target)) badBody('teamInboxId', 'A team inbox you work.')
-  if (!target.active) badBody('teamInboxId', 'This team inbox is switched off.')
-  if (mail.companyId !== null && target.companyId !== mail.companyId) badBody('teamInboxId', 'A team inbox of the company the mail came to.')
+  if (!target || !mayWork(context, target)) badBody('teamInboxId', said('A team inbox you work.', 'Scegli una casella condivisa dove lavori.'))
+  if (!target.active) badBody('teamInboxId', said('This team inbox is switched off.', 'Questa casella condivisa è spenta.'))
+  if (mail.companyId !== null && target.companyId !== mail.companyId) badBody('teamInboxId', said('A team inbox of the company the mail came to.', 'Scegli una casella condivisa della società a cui è arrivata l’e-mail.'))
   return work(caller, context, inboundEmailId, body, 'emailIn.moveMail', idempotencyKey, async (_tools, current) => ({
     change: current.teamInboxId === null ? 'ROUTED' : 'MOVED',
     data: { teamInboxId: target.id, ...(current.assigneeId && !target.memberIds.includes(current.assigneeId) ? { assigneeId: null, assignedAt: null } : {}) },

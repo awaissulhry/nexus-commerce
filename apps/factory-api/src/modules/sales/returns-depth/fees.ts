@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
 import { feeOf, feeWithAmount, pickFeeRule, type FeeDrop, type PolicyChannel } from '@nexus/factory-domain/sales/returns-depth/rules'
@@ -85,7 +85,7 @@ export async function previewFees(caller: CommandCaller, returnId: string, body:
     const asked = body.lines.flatMap((entry, index) => {
       const line = byId.get(entry.lineId)
       if (!line) {
-        problems.push({ path: `body/lines/${index}/lineId`, message: 'Not a line of this return.' })
+        problems.push({ path: `body/lines/${index}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
         return []
       }
       const facts = sold.get(lineKeyOf(line))
@@ -93,7 +93,7 @@ export async function previewFees(caller: CommandCaller, returnId: string, body:
       const credit = entry.creditAmount ?? defaultCredit(entry.disposition, value)
       return [{ line, credit, currency: currencyOf(facts) }]
     })
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines are not of this return.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some lines are not of this return.', problems, problems.length === 1 ? undefined : 'Alcune righe non sono di questo reso.')
     const channel = await channelOfReturn(client, rma)
     const fees = await decisionFees(client, rma, asked.map((entry) => ({ lineId: entry.line.id, reasonCode: entry.line.reasonCode, cause: entry.line.cause as ReturnCause | null, credit: entry.credit, currency: entry.currency })))
     return {

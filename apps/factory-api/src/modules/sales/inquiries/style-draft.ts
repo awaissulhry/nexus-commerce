@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CreateStyleBody } from '@nexus/factory-domain/product/styles/contracts'
 import type { StyleDraftBody } from '@nexus/factory-domain/sales/inquiries/contracts'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
@@ -41,7 +41,7 @@ export async function styleDraftOf(caller: CommandCaller, inquiryId: string, bod
   const picked = body.fileIds ?? []
   const files = await requestFiles(caller, inquiry, picked)
   const missing = picked.filter((fileId) => !files.some((file) => file.id === fileId))
-  if (missing.length > 0) throw new ValidationError('Pick files of this request (or of its mail) that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, message: 'Not an available file of this request.' })))
+  if (missing.length > 0) throw new ValidationError('Pick files of this request (or of its mail) that are available.', missing.map((fileId) => ({ path: `body/fileIds/${picked.indexOf(fileId)}`, ...inWords('Not an available file of this request.', 'Non è un file disponibile di questa richiesta.') })), 'Scegli file disponibili di questa richiesta (o della sua e-mail).')
   const styleBody: CreateStyleBody = {
     companyId: inquiry.companyId,
     code: body.code,

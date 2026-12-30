@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 
 /**
  * A file whose bytes are missing from the store (B-W2b-F56): the file's row is there, but the store holds no object under
@@ -8,7 +8,7 @@ import { NotFoundError } from '@nexus/factory-domain/core/errors'
  */
 
 /** The words of a missing file. */
-export const MISSING_FILE_WORDS = 'The file is missing from the store.'
+export const MISSING_FILE_WORDS = saidAlways('The file is missing from the store.', 'Il file non è più nell’archivio.')
 
 export class MissingFileError extends NotFoundError {
   override name = 'MissingFileError'

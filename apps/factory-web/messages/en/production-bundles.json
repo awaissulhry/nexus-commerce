@@ -398,7 +398,7 @@
       "problem": {
         "forbidden": "Your role cannot ask a correction.",
         "gone": "This report is gone, or belongs to a site you cannot reach.",
-        "offline": "No connection: nothing was sent.",
+        "offline": "Nexus Factory did not answer. Check the connection and try again.",
         "write": "This did not go through. Try again."
       }
     }

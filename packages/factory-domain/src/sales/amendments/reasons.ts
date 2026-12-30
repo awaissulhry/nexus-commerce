@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * B-OL-004 (order lines plan D2; 18 F22, F23): a reason is optional — the server writes automatic words when none is given.
  *
@@ -96,7 +97,7 @@ export const splitReasonWords = (numbers: readonly string[]): string => `${SPLIT
 /** The office's history: what an ask of a changed order is about (its page names the same; never read by the customer). */
 export const askedForWords = (names: readonly number[]): string => `The customer is asked to accept: version ${names.join(', ')}.`
 /** The office's history of both orders, when a split moved a line the customer had still to accept (never read by the customer). */
-export const splitNotAcceptedWords = (revision: number, number: string): string => `The customer has not accepted the change of version ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`
+export const splitNotAcceptedWords = (revision: number, number: string): string => said(`The customer has not accepted the change of version ${revision} yet. The line is on ${number} now: ask there, with a message or its order confirmation.`, `Il cliente non ha ancora accettato la modifica della versione ${revision}. La riga adesso è su ${number}: chiedi lì, con un messaggio o con la conferma d’ordine.`)
 
 /** The reason as the customer reads it ("Why it changed"): '' when the server wrote it for the office (B-OL-004's rule). */
 export function reasonForCustomer(reason: string): string {

@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { COMPANIES_MANAGE, COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, type Issue, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, holds, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -63,7 +63,7 @@ function inUse(what: string, uses: Readonly<Record<string, number>>): never {
   const issues: Issue[] = Object.entries(uses)
     .filter(([, count]) => count > 0)
     .map(([kind, count]) => ({ path: `uses/${kind}`, message: String(count) }))
-  throw new DomainError('conflict', `${what} is still in use: archive or move what uses it first.`, issues)
+  throw new DomainError('conflict', `${what} is still in use: archive or move what uses it first.`, issues, { en: `${what} is still in use: archive or move what uses it first.`, it: 'È ancora in uso: prima archivia o sposta ciò che lo usa.' })
 }
 
 export const COMPANY = {
@@ -124,7 +124,7 @@ export function invoicingReadiness(row: CompanyRow): CompanyView['invoicing'] {
   const all = [...issues]
   // No e-invoice outside Italy: nothing to receive one at.
   if (isAbroadCompany({ country: row.country, address: addressOf(row.address, row.country) })) return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
-  if (!row.pec?.trim() && !row.sdiReceiverCode?.trim()) all.push({ path: 'company/pec', message: 'The company needs a PEC address or an SDI code to receive e-invoices.' })
+  if (!row.pec?.trim() && !row.sdiReceiverCode?.trim()) all.push({ path: 'company/pec', ...inWords('The company needs a PEC address or an SDI code to receive e-invoices.', 'Per ricevere le fatture elettroniche alla società serve un indirizzo PEC o un codice SDI.') })
   return { ready: all.length === 0, issues: all.map((issue) => ({ path: issue.path, message: issue.message })) }
 }
 
@@ -331,7 +331,7 @@ export async function createCompany(caller: CommandCaller, input: CreateCompanyB
   if (!grantsFor(actor(caller), COMPANIES_MANAGE).some((grant) => grant.companies === 'all')) throw new ForbiddenError()
   refuseWrongNumbers({ country: input.country ?? 'IT', vatNumber: input.vatNumber })
   const taken = await caller.withClient((client) => client.company.findFirst({ where: { code: input.code }, select: { id: true } }))
-  if (taken) throw new ConflictError(`The tenant already has a company ${input.code}.`)
+  if (taken) throw new ConflictError(`The tenant already has a company ${input.code}.`, `C’è già una società con il codice ${input.code}.`)
   const { result } = await command(caller, { name: 'org.createCompany', idempotencyKey, input }, async ({ tx, audit, now, context }) => {
     const id = newId()
     const row = await tx.company.create({
@@ -365,7 +365,7 @@ export async function editCompany(caller: CommandCaller, companyId: string, inpu
   const crossing = { id: before.id, regimeFiscale: fields.regimeFiscale === undefined ? before.regimeFiscale : fields.regimeFiscale, vatNumber: fields.vatNumber === undefined ? before.vatNumber : fields.vatNumber, fiscalCode: fields.fiscalCode === undefined ? before.fiscalCode : fields.fiscalCode }
   if (way) {
     await caller.withClient((client) => refuseCrossing(client, way, crossing))
-    if (countryConfirmed !== true) throw new DomainError('conflict', way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', [{ path: 'country/CONFIRM', message: 'Say yes to change the country.' }])
+    if (countryConfirmed !== true) throw new DomainError('conflict', way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', [{ path: 'country/CONFIRM', ...inWords('Say yes to change the country.', 'Di’ di sì per cambiare il paese.') }], { en: way === 'OUT' ? 'From now on: no Italian VAT and no e-invoice for this company. Say yes to change its country.' : 'From now on Italian law makes the invoices of this company. Say yes to change its country.', it: way === 'OUT' ? 'Da adesso: niente IVA italiana e niente fattura elettronica per questa società. Di’ di sì per cambiare il suo paese.' : 'Da adesso le fatture di questa società seguono la legge italiana. Di’ di sì per cambiare il suo paese.' })
     stepUp()
   }
   // A number that is typed now has to be a real one; one that stood wrong before does not hold back another change ("Ready" says it).
@@ -409,9 +409,9 @@ export async function createSite(caller: CommandCaller, input: CreateSiteBody, i
   const company = await caller.withClient((client) => client.company.findUnique({ where: { id: input.companyId }, select: { id: true, status: true, timezone: true } }))
   if (!company || !can(actor(caller), COMPANIES_VIEW, { companyId: company.id })) throw new NotFoundError('Company not found.')
   mayDo(caller, SITES_MANAGE, { companyId: company.id })
-  if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }])
+  if (company.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The company is archived.', [{ path: 'body/companyId', message: 'archived' }], { en: 'The company is archived.', it: 'La società è archiviata.' })
   const taken = await caller.withClient((client) => client.site.findFirst({ where: { code: input.code }, select: { id: true } }))
-  if (taken) throw new ConflictError(`The tenant already has a site ${input.code}.`)
+  if (taken) throw new ConflictError(`The tenant already has a site ${input.code}.`, `C’è già uno stabilimento con il codice ${input.code}.`)
   const { result } = await command(caller, { name: 'org.createSite', idempotencyKey, input }, async (tools) => siteView(await siteInCommand(tools, company, input)))
   return result
 }
@@ -491,11 +491,11 @@ async function codeFree(tx: CommandTx | Client, model: 'line' | 'workCentre' | '
       : model === 'workCentre'
         ? await tx.workCentre.findFirst({ where, select: { id: true } })
         : await tx.station.findFirst({ where, select: { id: true } })
-  if (taken) throw new ConflictError(`The site already has ${model === 'line' ? 'a line' : model === 'workCentre' ? 'a work centre' : 'a station'} ${code}.`)
+  if (taken) throw new ConflictError(`The site already has ${model === 'line' ? 'a line' : model === 'workCentre' ? 'a work centre' : 'a station'} ${code}.`, `Lo stabilimento ha già ${model === 'line' ? 'una linea' : model === 'workCentre' ? 'un centro di lavoro' : 'una postazione'} ${code}.`)
 }
 
 function activeSite(site: SiteRow): void {
-  if (site.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The site is archived.', [{ path: 'params/siteId', message: 'archived' }])
+  if (site.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The site is archived.', [{ path: 'params/siteId', message: 'archived' }], { en: 'The site is archived.', it: 'Lo stabilimento è archiviato.' })
 }
 
 /** org.createLine. */
@@ -579,13 +579,13 @@ async function stationTargets(client: Client, siteId: string, target: { lineId?:
   const issues: Issue[] = []
   if (target.lineId) {
     const line = await client.line.findUnique({ where: { id: target.lineId }, select: { siteId: true, status: true } })
-    if (!line || line.siteId !== siteId || line.status !== 'ACTIVE') issues.push({ path: 'body/lineId', message: 'Expected an active line of this site.' })
+    if (!line || line.siteId !== siteId || line.status !== 'ACTIVE') issues.push({ path: 'body/lineId', ...inWords('Expected an active line of this site.', 'Scegli una linea attiva di questo stabilimento.') })
   }
   if (target.workCentreId) {
     const centre = await client.workCentre.findUnique({ where: { id: target.workCentreId }, select: { siteId: true, status: true } })
-    if (!centre || centre.siteId !== siteId || centre.status !== 'ACTIVE') issues.push({ path: 'body/workCentreId', message: 'Expected an active work centre of this site.' })
+    if (!centre || centre.siteId !== siteId || centre.status !== 'ACTIVE') issues.push({ path: 'body/workCentreId', ...inWords('Expected an active work centre of this site.', 'Scegli un centro di lavoro attivo di questo stabilimento.') })
   }
-  if (issues.length > 0) throw new DomainError('validation_failed', 'The station is not valid.', issues)
+  if (issues.length > 0) throw new DomainError('validation_failed', 'The station is not valid.', issues, { en: 'The station is not valid.', it: 'La postazione non va bene.' })
 }
 
 /** org.createStation: on a line of the site, or standing alone; it belongs to one work centre of the site. */

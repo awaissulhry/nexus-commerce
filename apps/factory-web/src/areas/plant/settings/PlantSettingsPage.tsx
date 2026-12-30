@@ -78,7 +78,7 @@ export function PlantSettingsPage() {
         echoes.current.set(list, waiting - 1)
         return
       }
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
     canView,

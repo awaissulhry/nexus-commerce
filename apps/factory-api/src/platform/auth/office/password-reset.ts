@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { ToldCodeLink } from '@nexus/factory-domain/auth/events'
 import { hashPassword, passwordProblems } from '@nexus/factory-domain/auth/password/password'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { PasswordResetKind } from '@nexus/factory-db'
@@ -114,7 +114,7 @@ async function linkIsEnough(auth: OfficeAuth, tenantId: string, userId: string):
   })
 }
 
-const INVALID = 'This reset link is not valid or has expired. Ask for a new one.'
+const INVALID = saidAlways('This reset link is not valid or has expired. Ask for a new one.', 'Questo link per la password non è valido o è scaduto. Chiedine uno nuovo.')
 export const CODE_TRIES = 5
 
 /**
@@ -133,7 +133,7 @@ export interface ToldCode {
   readonly over: string
 }
 export async function proveToldCode(auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, told: ToldCode, code: string | undefined): Promise<void> {
-  if (!code) throw new ValidationError('Type the code your office told you.', [{ path: 'code', message: 'Type the code your office told you.' }])
+  if (!code) throw new ValidationError('Type the code your office told you.', [{ path: 'code', ...inWords('Type the code your office told you.', 'Scrivi il codice che ti ha detto il tuo ufficio.') }])
   const context = auth.contextFor(request, token.tenantId, token.userId)
   const { result: tries } = await auth.command(context, { name: told.command, input: { recordId: told.record.id } }, async ({ tx, audit }) => {
     const count = await told.countTry(tx)
@@ -148,16 +148,16 @@ export async function proveToldCode(auth: OfficeAuth, request: FastifyRequest, t
       emit({ type: 'user.code_tries_ended', subject: token.userId, companyId: null, payload: { userId: token.userId, link: told.link, linkId: told.record.id } })
       return null
     })
-  throw new ValidationError('This is not the code.', [{ path: 'code', message: 'This is not the code your office told you.' }])
+  throw new ValidationError('This is not the code.', [{ path: 'code', ...inWords('This is not the code your office told you.', 'Non è il codice che ti ha detto il tuo ufficio.') }], 'Non è il codice giusto.')
 }
 
 /** The code of a password link (a new phone). */
 const proveCode = (auth: OfficeAuth, request: FastifyRequest, token: { readonly tenantId: string; readonly userId: string }, reset: { readonly id: string; readonly codeHash: string }, code: string | undefined): Promise<void> =>
   proveToldCode(auth, request, token, { codeHash: reset.codeHash, command: 'auth.passwordResetCode', link: 'PASSWORD', record: { type: 'PasswordReset', id: reset.id }, over: INVALID, countTry: async (tx) => (await tx.passwordReset.updateManyAndReturn({ where: { id: reset.id, usedAt: null, failedCodes: { lt: CODE_TRIES } }, data: { failedCodes: { increment: 1 } }, select: { failedCodes: true } }))[0]?.failedCodes ?? null }, code)
 /** B-W2b-159: a portal person signs in to the portal, never here; a customer's own password is changed there. */
-export const PARTNER_NO_PASSWORD = 'A portal person has no password for the Office: they sign in to the portal, and change their own password there.'
+export const PARTNER_NO_PASSWORD = saidAlways('A portal person has no password for the Office: they sign in to the portal, and change their own password there.', 'Una persona del portale non ha una password per l’ufficio: entra nel portale, e lì cambia la sua.')
 /** B-W2b-GF1 (G011): a partner person's access is changed through their organisation (seats, admins and the end of access live there). */
-export const PARTNER_STATUS_ELSEWHERE = "A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there."
+export const PARTNER_STATUS_ELSEWHERE = saidAlways("A partner person is suspended, reactivated or removed through their organisation (User › Partner organisation, or the organisation's Portal access tab): its seats, admins and end of access are kept there.", 'Una persona di un partner si sospende, si riattiva o si toglie dalla sua organizzazione (la sua scheda, Accesso al portale): lì stanno i suoi posti, gli amministratori e la fine dell’accesso.')
 
 export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyRequest, body: { token: string; password: string; code?: string | undefined }): Promise<{ status: 'password_set' }> {
   const token = admitted(request, parseToken(body.token), 'office-reset')
@@ -183,7 +183,7 @@ export async function confirmPasswordReset(auth: OfficeAuth, request: FastifyReq
   // B-W2b-159: a portal person never sets a password here (the Office's own links; the portal's: portal/password-link.ts).
   if (reset.user.audience !== 'OFFICE') throw new ConflictError(PARTNER_NO_PASSWORD)
   const problems = passwordProblems(body.password, { email: reset.user.email, displayName: reset.user.displayName })
-  if (problems.length > 0) throw new ValidationError('Choose another password.', problems)
+  if (problems.length > 0) throw new ValidationError('Choose another password.', problems, 'Scegli un’altra password.')
   if (reset.codeHash !== null) await proveCode(auth, request, token, { id: reset.id, codeHash: reset.codeHash }, body.code)
   const passwordHash = await hashPassword(body.password)
 

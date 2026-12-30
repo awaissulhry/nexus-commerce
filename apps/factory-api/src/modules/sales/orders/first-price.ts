@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ConflictError } from '@nexus/factory-domain/core/errors'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { DEPOSIT_DUE_DAYS } from '@nexus/factory-domain/sales/quotes/terms'
 import { BY_HAND_NOTES } from '@nexus/factory-domain/sales/orders/money-plan'
@@ -34,7 +34,7 @@ import { dayOrNull, lockOrder, readLines, readOrder } from './store'
  *   the rules      a rule for a second person is asked; one still waiting for a yes on a part of the order is taken back first, the credit's too. The order goes on meanwhile; a no is told to who set the price
  * An order that still waits for our yes asks the credit and the rules with that yes, not here.
  */
-export const NOT_TO_FOLLOW = 'This line has a price already: change it as an amendment of the order.'
+export const NOT_TO_FOLLOW = saidAlways('This line has a price already: change it as an amendment of the order.', 'Questa riga ha già un prezzo: cambialo come modifica dell’ordine.')
 
 const HERE: readonly string[] = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCTION', 'READY']
 
@@ -49,7 +49,7 @@ export async function firstPriceInCommand(tools: CommandTools, orderId: string, 
   await lockStepRequests(tools, orderId)
   await lockOrder(tx, orderId, version)
   const order = (await readOrder(tx, orderId))!
-  if (order.status === 'CANCELLED') throw new ConflictError('This order is cancelled.')
+  if (order.status === 'CANCELLED') throw new ConflictError('This order is cancelled.', 'Questo ordine è annullato.')
   const lines = await readLines(tx, order.id)
   for (const id of prices.keys()) if (!lines.some((line) => line.id === id && line.priceToFollow && !line.takenOut)) throw new ConflictError(NOT_TO_FOLLOW)
   const money = moneyWithFirstPrices(order, lines, new Map([...prices].map(([id, entry]) => [id, entry.price])))

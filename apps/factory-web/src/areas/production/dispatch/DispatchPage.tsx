@@ -148,7 +148,7 @@ function Container() {
     (change) => {
       if (!touchesBoard(change.type, change.fields.siteId, siteId)) return
       if (change.type === 'production.scan_recorded') return rereadSlowly()
-      if (change.type === 'dispatch.assignment_changed') setChangedAt(new Date().toISOString())
+      if (change.type === 'dispatch.assignment_changed') void (change.own || setChangedAt(new Date().toISOString()))
       rereadSoon()
     },
     () => void load(),

@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { amountMinor, businessDate, currency, defineContract, id, input, instant, output, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { ITEM_TRACKINGS, STOCK_MOVE_REASONS } from '@nexus/factory-domain/inventory/ledger/moves'
@@ -377,7 +378,7 @@ export const ledgerContract = defineContract({
       .transform((value, context) => {
         const parts = value.split(',').map((part) => part.trim()).filter(Boolean)
         const bad = parts.filter((part) => !(STOCK_MOVE_REASONS as readonly string[]).includes(part))
-        if (bad.length > 0) context.addIssue({ code: 'custom', message: `Not a reason: ${bad.join(', ')}.` })
+        if (bad.length > 0) context.addIssue({ code: 'custom', ...inWords(`Not a reason: ${bad.join(', ')}.`, `Non è un motivo: ${bad.join(', ')}.`) })
         return parts as (typeof STOCK_MOVE_REASONS)[number][]
       })
       .optional(),

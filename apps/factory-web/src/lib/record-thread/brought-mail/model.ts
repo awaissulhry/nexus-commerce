@@ -22,9 +22,11 @@ export interface MailLook {
   readonly body: string
   /** It is longer than a message may be: its end is left out. */
   readonly cut: boolean
-  readonly files: readonly { readonly name: string; readonly sizeBytes: number }[]
+  readonly files: readonly { readonly key: string; readonly name: string; readonly sizeBytes: number }[]
   readonly leftOut: readonly { readonly name: string; readonly reason: SkipReason }[]
   readonly asks: readonly BroughtMailAsk[]
+  /** The e-invoices it brings, for who may read them in. */
+  readonly invoices: readonly string[]
 }
 
 export type MailFile =
@@ -43,11 +45,13 @@ export interface BroughtWork {
   readonly asks: readonly BroughtMailAsk[]
   /** "It is the right mail". */
   readonly sure: boolean
+  /** The keys of its files that show prices, as the person says. */
+  readonly priced: readonly string[]
   /** Why the last press did not go, in the reader's words. */
   readonly said: string | null
 }
 
-export const emptyWork = (now: string, writers: readonly Writer[] = []): BroughtWork => ({ file: null, text: '', contactId: only(writers), at: now, asks: [], sure: false, said: null })
+export const emptyWork = (now: string, writers: readonly Writer[] = []): BroughtWork => ({ file: null, text: '', contactId: only(writers), at: now, asks: [], sure: false, priced: [], said: null })
 
 /** One contact: it is them. */
 const only = (writers: readonly Writer[]): string => (writers.length === 1 ? writers[0]!.id : '')
@@ -71,17 +75,24 @@ export const tooLarge = (file: Pick<File, 'size'>): boolean => file.size > BROUG
 export const asksWho = (work: BroughtWork): boolean => work.file === null || (work.file.state === 'read' && work.file.look.contactId === null)
 export const asksWhen = (work: BroughtWork): boolean => work.file === null || (work.file.state === 'read' && work.file.look.at === null)
 
+/** The dropped mail holds an e-invoice and nothing for the chat: once that is read in, the window has done its work. */
+export const hasNothingElse = (work: BroughtWork): boolean => work.file?.state === 'read' && work.file.look.body === '' && work.file.look.files.length === 0
+
 /** Why "Put it in the chat" waits: a key of `record-thread-mail`, or a refusal whose words the domain has in both languages; null: it goes. */
 export function heldBy(work: BroughtWork, now: Date): { readonly key: string } | { readonly refusal: BroughtMailRefusal } | null {
   if (work.file?.state === 'reading') return { key: 'held.reading' }
   if (work.file?.state === 'refused') return { key: 'held.refused' }
   if (work.file === null && work.text.trim() === '') return { key: 'held.empty' }
+  if (hasNothingElse(work)) return { key: 'held.invoiceOnly' }
   if (asksWho(work) && work.contactId === '') return { refusal: 'NO_CONTACT' }
   const time = asksWhen(work) ? broughtTimeProblem(new Date(work.at), now) : null
   if (time) return { refusal: time }
   if (work.asks.length > 0 && !work.sure) return { key: 'held.sure' }
   return null
 }
+
+/** "This file shows prices": only who sees prices opens it then. */
+export const pricedOr = (work: BroughtWork, key: string, on: boolean): BroughtWork => ({ ...work, priced: [...work.priced.filter((one) => one !== key), ...(on ? [key] : [])] })
 
 /** What was changed may be another mail: what was asked about it, and the yes to it, are gone. */
 export const changed = (work: BroughtWork, by: Partial<Pick<BroughtWork, 'text' | 'contactId' | 'at'>>): BroughtWork => {
@@ -115,5 +126,5 @@ export const cutBy = (work: BroughtWork): boolean => (work.file?.state === 'read
 export const SHOWN_LETTERS = 600
 export const beginningOf = (body: string): string => (body.length > SHOWN_LETTERS ? `${body.slice(0, SHOWN_LETTERS).trimEnd()}…` : body)
 
-/** What of it is not kept, without the little pictures of a signature. */
-export const notKept = (look: Pick<MailLook, 'leftOut'>): MailLook['leftOut'] => look.leftOut.filter((part) => part.reason !== 'inline')
+/** What of it is not kept, without the little pictures of a signature, and without an e-invoice that has a door of its own. */
+export const notKept = (look: Pick<MailLook, 'leftOut'> & Partial<Pick<MailLook, 'invoices'>>): MailLook['leftOut'] => look.leftOut.filter((part) => part.reason !== 'inline' && !look.invoices?.includes(part.name))

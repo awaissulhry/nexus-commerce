@@ -104,7 +104,7 @@ describe('close with a finish reason (SAL-360)', () => {
   })
 
   it('needs words for Other and keeps the reason’s words when none are typed', () => {
-    expect(finishProblems('OTHER', ' ', facts([line()]))).toEqual([{ path: 'body/reason', message: 'Other: say why the return is closed.' }])
+    expect(finishProblems('OTHER', ' ', facts([line()]))).toMatchObject([{ path: 'body/reason', message: 'Other: say why the return is closed.' }])
     expect(finishProblems('GOODS_NOT_RECEIVED', null, facts([line()]))).toEqual([{ path: 'body/finishReason', message: 'Every piece expected arrived (or was credited without the goods).' }])
     expect(finishWordsOf('COMPLETED', '')).toBe('Completed: every line decided and done')
     expect(finishWordsOf('OTHER', ' kept as a sample ')).toBe('kept as a sample')
@@ -113,7 +113,7 @@ describe('close with a finish reason (SAL-360)', () => {
 
 describe('a remake asked with photos (SAL-298)', () => {
   it('needs the fit in words, takes the size reason else other, and says the end in both languages', () => {
-    expect(fitProblems('', 'body/fit')).toEqual([{ path: 'body/fit', message: 'Say what is wrong with the fit.' }])
+    expect(fitProblems('', 'body/fit')).toMatchObject([{ path: 'body/fit', message: 'Say what is wrong with the fit.' }])
     expect(fitProblems('x'.repeat(2001), 'body/fit')[0]?.message).toBe('At most 2000 characters.')
     expect(remakeReasonNote('  The sleeves\n are  long ')).toBe('The sleeves are long')
     expect(remakeReasonOf(new Set(['DEFECT', 'OTHER']))).toBe('OTHER')

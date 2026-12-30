@@ -264,7 +264,7 @@ export function createGateway(options: GatewayOptions): Gateway {
     if (!operation.signedHere) mayAct()
     const context = account.caller.factoryContext
     if (!context || (context.audience !== 'office' && context.audience !== 'system')) {
-      throw new ForbiddenError('Outside services are called by office sessions and the system only.')
+      throw new ForbiddenError('Outside services are called by office sessions and the system only.', 'I servizi esterni li chiamano solo l’ufficio e il sistema.')
     }
     if (!isUuid(account.id)) throw new NotFoundError('Integration account not found.')
     const startedAt = settings.clock.now()

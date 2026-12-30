@@ -1,6 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { protects } from '@nexus/factory-domain/product/styles/rules'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, wholeAskedWords } from '@nexus/factory-domain/shipping/shipments/stock'
@@ -130,7 +130,7 @@ async function itemsFor(tools: CommandTools, cells: readonly ShippedCell[]): Pro
     const skus = await readSkus(tx, styleId, ofStyle)
     for (const [index, cell] of ofStyle.entries()) {
       const sku = skus.get(skuKey(cell.colourwayId, cell.size))
-      if (!sku) throw new ValidationError(`${cell.label} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [{ path: `cells/${index}`, message: `Style ${style.code} has no SKU for ${cell.label}.` }])
+      if (!sku) throw new ValidationError(`${cell.label} has no SKU: generate the style's SKU matrix (Product › Styles) first.`, [{ path: `cells/${index}`, ...inWords(`Style ${style.code} has no SKU for ${cell.label}.`, `Il modello ${style.code} non ha uno SKU per ${cell.label}.`) }], `${cell.label} non ha uno SKU: genera prima gli SKU del modello (Prodotti).`)
       const colourway = await tx.colourway.findUnique({ where: { id: cell.colourwayId }, select: { name: true } })
       items.set(cell.cellId, await finishedItemFor(tools, sku, { styleName: style.name, colourwayName: colourway?.name ?? sku.sku, garmentTracking: style.garmentTracking, companyId: style.companyId }))
     }
@@ -140,21 +140,21 @@ async function itemsFor(tools: CommandTools, cells: readonly ShippedCell[]): Pro
 
 async function finishedPlaceFor(db: CommandTx, siteId: string, siteCode: string, locationId: string | undefined): Promise<{ readonly id: string }> {
   const places = await finishedPlaces(db, siteId)
-  if (places.length === 0) throw new InvalidStateError(`Site ${siteCode} has no finished-goods location: an administrator adds one (Warehouse › Locations) first.`)
+  if (places.length === 0) throw new InvalidStateError(`Site ${siteCode} has no finished-goods location: an administrator adds one (Warehouse › Locations) first.`, `Lo stabilimento ${siteCode} non ha un’ubicazione per i prodotti finiti: un amministratore ne aggiunge una (Magazzino › Ubicazioni).`)
   const place = locationId ? places.find((entry) => entry.id === locationId) : defaultPlaceOf(places)
   if (place) return place
   throw new ValidationError(
     locationId ? `Not a finished-goods place of site ${siteCode}.` : `Name the place: site ${siteCode} has several finished-goods locations.`,
-    [{ path: 'body/locationId', message: locationId ? 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' : 'Required: the site has several finished-goods locations.' }],
+    [{ path: 'body/locationId', ...inWords(locationId ? 'Expected a FINISHED_GOODS location of the site, or a place inside one, not archived.' : 'Required: the site has several finished-goods locations.', locationId ? 'Scegli un’ubicazione per i prodotti finiti dello stabilimento, che non sia archiviata.' : 'Serve l’ubicazione: lo stabilimento ne ha più di una.') }], locationId ? `Non è un’ubicazione per i prodotti finiti dello stabilimento ${siteCode}.` : `Indica l’ubicazione: lo stabilimento ${siteCode} ne ha più di una per i prodotti finiti.`,
   )
 }
 
 async function holdPlaceFor(db: CommandTx, siteId: string, siteCode: string, locationId: string | undefined): Promise<GoodsPlace> {
   const { places, usual } = await holdPlacesOf(db, siteId)
-  if (places.length === 0) throw new InvalidStateError(`Site ${siteCode} has no quarantine place for garments that Quality looks at: an administrator adds one (Warehouse › Locations) first.`)
+  if (places.length === 0) throw new InvalidStateError(`Site ${siteCode} has no quarantine place for garments that Quality looks at: an administrator adds one (Warehouse › Locations) first.`, `Lo stabilimento ${siteCode} non ha un’ubicazione di quarantena per i capi che la qualità controlla: un amministratore ne aggiunge una (Magazzino › Ubicazioni).`)
   const place = locationId ? places.find((entry) => entry.id === locationId) : usual
   if (place) return place
-  throw new ValidationError(locationId ? `Not a quarantine place of site ${siteCode}.` : `Name the quarantine place: site ${siteCode} has several.`, [{ path: 'body/holdLocationId', message: locationId ? 'Expected a QUARANTINE location of the site that is in use.' : 'Required: the site has several quarantine places.' }])
+  throw new ValidationError(locationId ? `Not a quarantine place of site ${siteCode}.` : `Name the quarantine place: site ${siteCode} has several.`, [{ path: 'body/holdLocationId', ...inWords(locationId ? 'Expected a QUARANTINE location of the site that is in use.' : 'Required: the site has several quarantine places.', locationId ? 'Scegli un’ubicazione di quarantena dello stabilimento che sia in uso.' : 'Serve l’ubicazione: lo stabilimento ne ha più di una.') }], locationId ? `Non è un’ubicazione di quarantena dello stabilimento ${siteCode}.` : `Indica l’ubicazione di quarantena: lo stabilimento ${siteCode} ne ha più di una.`)
 }
 
 /** POST /shipping/shipments/:shipmentId/carrier-return: the garments back into finished goods (see the file's comment). */
@@ -172,12 +172,12 @@ export async function receiveCarrierReturn(caller: CommandCaller, shipmentId: st
       const garments = cells.reduce((sum, cell) => sum + cell.garments, 0)
       const received = (await returnMovesOf(tx, current.id)).length > 0
       const problems = carrierReturnProblems({ number: current.number, status: current.status, received, garments })
-      if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+      if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
 
       const siteCode = (await tx.site.findUnique({ where: { id: current.siteId }, select: { code: true } }))?.code ?? current.siteId
       const protective = await protectiveCells(tx, cells)
       const inside = cells.filter((cell) => protective.has(cell.cellId)).reduce((sum, cell) => sum + cell.garments, 0)
-      if (inside > 0 && body.whole === undefined) throw new ValidationError(wholeAskedWords(current.number, inside), [{ path: 'body/whole', message: 'Required: a protective garment is in it.' }])
+      if (inside > 0 && body.whole === undefined) throw new ValidationError(wholeAskedWords(current.number, inside), [{ path: 'body/whole', ...inWords('Required: a protective garment is in it.', 'Serve: c’è dentro un capo di protezione.') }])
       const waits = (cell: ShippedCell): boolean => body.whole === false && protective.has(cell.cellId)
       const place = cells.every(waits) ? null : await finishedPlaceFor(tx, current.siteId, siteCode, body.locationId)
       const hold = cells.some(waits) ? await holdPlaceFor(tx, current.siteId, siteCode, body.holdLocationId) : null

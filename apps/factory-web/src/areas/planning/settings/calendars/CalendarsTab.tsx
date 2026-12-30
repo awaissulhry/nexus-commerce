@@ -148,7 +148,7 @@ export function CalendarsTab({ host }: { host: TabHost }) {
       if (change.type !== 'calendar.changed' && change.type !== 'calendar.shift_pattern_changed') return
       if (change.fields.companyId && change.fields.companyId !== companyId) return
       if (Date.now() < ownUntil.current) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => {
       void readBase()

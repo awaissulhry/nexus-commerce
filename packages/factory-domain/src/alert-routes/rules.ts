@@ -1,3 +1,4 @@
+import { saidAlways } from '../core/errors'
 /**
  * Alert routing by place and role (B-W2b-435; ANA-041; design home.alerts › Rules "goes to (role and place: 'Quality at Plant 1')"),
  * pure. An exception rule tells, by default, the holders of its own role wherever its place reaches (B-W2a-33). Its ROUTES name who
@@ -95,12 +96,12 @@ export function routeInsideRule(rule: { readonly companyId: string | null; reado
 }
 
 export const ROUTE_REFUSALS = Object.freeze({
-  WIDER: 'A route never reaches wider than its rule: choose a place inside the rule’s company or site.',
-  DUPLICATE: 'This rule already tells them at that place.',
-  TOO_MANY: `A rule keeps at most ${ROUTES_PER_RULE} routes.`,
-  NOT_OFFICE_ROLE: 'Choose an office role that is not archived.',
-  NOT_ACTIVE_PERSON: 'Choose an active office person.',
-  PLACE_UNKNOWN: 'That place does not exist (a customer is a party we sell to, or a brand).',
-  EXACTLY_ONE: 'A route tells the holders of one role, or one person: choose one of the two.',
+  WIDER: saidAlways('A route never reaches wider than its rule: choose a place inside the rule’s company or site.', 'Un avviso non arriva più lontano della sua regola: scegli un posto dentro la società o lo stabilimento della regola.'),
+  DUPLICATE: saidAlways('This rule already tells them at that place.', 'Questa regola li avvisa già in quel posto.'),
+  TOO_MANY: saidAlways(`A rule keeps at most ${ROUTES_PER_RULE} routes.`, `Una regola ha al massimo ${ROUTES_PER_RULE} destinatari.`),
+  NOT_OFFICE_ROLE: saidAlways('Choose an office role that is not archived.', 'Scegli un ruolo d’ufficio attivo.'),
+  NOT_ACTIVE_PERSON: saidAlways('Choose an active office person.', 'Scegli una persona attiva dell’ufficio.'),
+  PLACE_UNKNOWN: saidAlways('That place does not exist (a customer is a party we sell to, or a brand).', 'Questo posto non c’è (un cliente è uno a cui vendiamo, o un marchio).'),
+  EXACTLY_ONE: saidAlways('A route tells the holders of one role, or one person: choose one of the two.', 'L’avviso va a chi ha un ruolo, o a una persona: scegli uno dei due.'),
 } as const)
 export type RouteRefusal = keyof typeof ROUTE_REFUSALS

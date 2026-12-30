@@ -38,9 +38,9 @@ export async function finishReturn(caller: CommandCaller, returnId: string, body
     const lines = await readLines(tx, rma.id)
     const facts = finishFactsOf(rma, lines, await companyDay(tx, rma.companyId, now))
     const held = finishStateHeld(facts)
-    if (held) throw new InvalidStateError(`Return ${rma.number} cannot be closed now: ${held}`)
+    if (held) throw new InvalidStateError(`Return ${rma.number} cannot be closed now: ${held}`, `Il reso ${rma.number} adesso non si può chiudere: la sua pagina dice che cosa manca.`)
     const problems = finishProblems(body.finishReason, body.reason, facts)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return cannot be closed like this.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return cannot be closed like this.', problems, problems.length === 1 ? undefined : 'Il reso non si può chiudere così.')
     const liveDdt = (await tx.ddt.count({ where: { sourceType: 'ReturnAuthorisation', sourceId: rma.id, cancellations: { none: {} } } })) > 0
     const warnings: Issue[] = closeWarningsFor(lines, await liveRepairsByLine(tx, lines.map((line) => line.id)), liveDdt).map((warning) => ({ path: warning.path, message: warning.message }))
     const words = finishWordsOf(body.finishReason, body.reason)

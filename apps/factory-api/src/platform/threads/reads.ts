@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { RECORD_TYPE } from '@nexus/factory-domain/threads/rules'
@@ -290,7 +290,7 @@ export async function markThreadRead(caller: CommandCaller, record: RecordRef, b
     const thread = await readableThread(client, context, record)
     if (!thread) throw new NotFoundError('Record not found.')
     const target = await targetOf(client, thread.id, who, thread.words, body.messageId)
-    if (body.messageId && !target) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', message: 'Not a message of this conversation.' }])
+    if (body.messageId && !target) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', ...inWords('Not a message of this conversation.', 'Non è un messaggio di questa chat.') }])
     return { thread, target }
   })
   if (found.target && !options.preview) {
@@ -323,7 +323,7 @@ export async function markThreadUnread(caller: CommandCaller, record: RecordRef,
   })
   await command(caller, { name: 'threads.markUnread', idempotencyKey, input: { recordType: record.type, recordId: record.id, messageId: body.messageId } }, async (tools) => {
     const from = await tools.tx.message.findFirst({ where: { AND: [{ id: body.messageId, threadId: thread.id }, thread.words] }, select: { id: true, at: true } })
-    if (!from) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', message: 'Not a message of this conversation.' }])
+    if (!from) throw new ValidationError('Not a message of this conversation.', [{ path: 'body/messageId', ...inWords('Not a message of this conversation.', 'Non è un messaggio di questa chat.') }])
     const before = await tools.tx.message.findFirst({ where: { AND: [{ threadId: thread.id, OR: [{ at: { lt: from.at } }, { at: from.at, id: { lt: from.id } }] }, thread.words] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true, at: true } })
     if (before) {
       if (!(await moveMark(tools, thread, who, before, false))) tools.audit({ action: 'threads.markUnread', recordType: 'Thread', recordId: thread.id, companyId: thread.companyId, siteId: thread.siteId, after: { moved: 'NONE' } })
@@ -379,7 +379,7 @@ export async function unreadCounts(caller: CommandCaller, records: readonly Reco
   const context = contextOf(caller)
   const who = whoOf(context)
   if (!who) throw new ForbiddenError()
-  if (records.length > UNREAD_MAX) throw new ValidationError(`At most ${UNREAD_MAX} records at once.`, [{ path: 'body/records', message: `At most ${UNREAD_MAX} records at once.` }])
+  if (records.length > UNREAD_MAX) throw new ValidationError(`At most ${UNREAD_MAX} records at once.`, [{ path: 'body/records', ...inWords(`At most ${UNREAD_MAX} records at once.`, `Al massimo ${UNREAD_MAX} schede insieme.`) }])
   const asked = records.filter((record) => RECORD_TYPE.test(record.type) && isUuid(record.id))
   const counted = await caller.withClient(async (client) => {
     const threads = asked.length === 0 ? [] : await client.thread.findMany({ where: { OR: asked.map((record) => ({ recordType: record.type, recordId: record.id })) }, select: THREAD_SCOPE })

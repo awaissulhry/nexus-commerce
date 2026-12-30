@@ -72,7 +72,7 @@ describe('the documents of a shipment', () => {
     expect(documents['DECLARATION_OF_CONFORMITY:JKT']).toMatchObject({ state: 'ON_FILE', language: 'de', fallback: false, byLink: true, number: 'DOC-g', source: { sha256: sha('g') }, copy: null })
     expect(documents['USER_INFORMATION:JKT']).toMatchObject({ state: 'ON_FILE', language: 'it', fallback: true, wantedLanguage: 'de' })
     expect(documents['USER_INFORMATION:JKT']!.message).toBe('The user information leaflet of JKT (version 1) in it is on file: attaching copies it onto the shipment for the link. It is not on file in de: the one in it travels instead.')
-    expect(result.warnings).toEqual([
+    expect(result.warnings).toMatchObject([
       {
         path: 'documents/USER_INFORMATION/JKT',
         message: 'The user information leaflet of JKT is not on file in de: the one in it travels. Upload the signed one in de when the country the goods are sold in asks for it (Reg. (EU) 2016/425 art. 8(7), Annex II 1.4).',
@@ -89,7 +89,7 @@ describe('the documents of a shipment', () => {
 
   it('blocks shipping, in the compliance step\'s shape and words, when a PPE style has no DoC in any language of the chain', () => {
     const result = shipmentDocuments(facts({ wantedLanguage: 'it', styles: [style('JKT', { USER_INFORMATION: [doc('it', 'l')] }), style('VEST', {}, { documentsRequired: false })] }))
-    expect(result.blockers).toEqual([
+    expect(result.blockers).toMatchObject([
       {
         code: 'DECLARATION_OF_CONFORMITY',
         state: 'BLOCKED',

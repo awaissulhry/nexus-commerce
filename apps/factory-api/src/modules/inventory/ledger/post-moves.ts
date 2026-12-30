@@ -1,6 +1,6 @@
 import type { ItemKind, Prisma, StockMoveReason, StockValuationMethod, Uom } from '@nexus/factory-db'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -214,8 +214,8 @@ export interface PostedMove {
 export class InsufficientStockError extends ConflictError {
   override name = 'InsufficientStockError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, issues: readonly Issue[]) {
-    super(message)
+  constructor(message: string, issues: readonly Issue[], it?: string) {
+    super(message, it)
     this.issues = issues
   }
 }
@@ -342,11 +342,11 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
   const context = stockContextOf({ factoryContext: tools.context, withClient: () => Promise.reject(new Error('postMoves runs inside a command')) })
   const { tx } = tools
   const at = options.issuePath ?? ((index: number) => `moves/${index}`)
-  if (drafts.length === 0) throw new ValidationError('Post at least one move.', [{ path: 'moves', message: 'Expected at least one move.' }])
-  if (drafts.length > MAX_MOVES_PER_POST) throw new ValidationError(`At most ${MAX_MOVES_PER_POST} moves at once.`, [{ path: 'moves', message: `At most ${MAX_MOVES_PER_POST}.` }])
+  if (drafts.length === 0) throw new ValidationError('Post at least one move.', [{ path: 'moves', ...inWords('Expected at least one move.', 'Serve almeno un movimento.') }], 'Registra almeno un movimento.')
+  if (drafts.length > MAX_MOVES_PER_POST) throw new ValidationError(`At most ${MAX_MOVES_PER_POST} moves at once.`, [{ path: 'moves', ...inWords(`At most ${MAX_MOVES_PER_POST}.`, `Al massimo ${MAX_MOVES_PER_POST}.`) }], `Al massimo ${MAX_MOVES_PER_POST} movimenti in una volta.`)
   if (context.audience === 'floor') {
-    if (drafts.some((draft) => draft.siteId !== context.siteId)) throw new ForbiddenError('A floor device moves stock only at its own site.')
-    if (drafts.some((draft) => draft.cost)) throw new ForbiddenError('A floor device never sets a cost.')
+    if (drafts.some((draft) => draft.siteId !== context.siteId)) throw new ForbiddenError('A floor device moves stock only at its own site.', 'Un tablet sposta merce solo nel suo stabilimento.')
+    if (drafts.some((draft) => draft.cost)) throw new ForbiddenError('A floor device never sets a cost.', 'Un tablet non scrive mai un costo.')
   }
 
   const keyed = await completeKeys(tx, drafts)
@@ -377,7 +377,7 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
       message: issue.message,
     })),
   )
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These moves break the stock rules.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These moves break the stock rules.', problems, problems.length === 1 ? undefined : 'Questi movimenti non rispettano le regole del magazzino.')
   // B-W2b-289: a place of a kind that does not hold the item (400), a blocked place (409), in words. owr-ov-f (F33): a place
   // blocked for another reason than a count is a warning for an office person with inventory.counts.manage.
   const passed = new Set(options.passedPlaces ?? [])
@@ -403,9 +403,9 @@ export async function postMoves(tools: CommandTools, drafts: readonly MoveDraft[
 
   const rows = moves.map((move, index) => rowOf(move, index, facts, context, tools.now, options.key ?? null))
   const keys = rows.map((row) => row.idempotencyKey)
-  if (new Set(keys).size !== keys.length) throw new ConflictError('Two moves of this batch have the same idempotency key.')
+  if (new Set(keys).size !== keys.length) throw new ConflictError('Two moves of this batch have the same idempotency key.', 'Due di questi movimenti sono lo stesso, mandato due volte.')
   const used = await tx.stockMove.findMany({ where: { idempotencyKey: { in: keys } }, select: { idempotencyKey: true } })
-  if (used.length > 0) throw new ConflictError(`This move was posted already (idempotency key ${used[0]!.idempotencyKey}).`)
+  if (used.length > 0) throw new ConflictError(`This move was posted already (idempotency key ${used[0]!.idempotencyKey}).`, 'Questo movimento è già registrato.')
   // B-W2b-314 (SCM-196): the posting date within the company's back-dating limit, in words before the database's trigger.
   const postingDay = options.postingDate ?? null
   if (postingDay !== null) {
@@ -581,26 +581,26 @@ async function placeFactsOf(tx: CommandTx, facts: Facts, moves: readonly KeyedDr
 // lot in plain quarantine or blocked is collected there as a warning instead of a problem.
 function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readonly KeyedDraft[], concessions: CheckResult[] | null = null, shipmentUndo = false): Issue[] {
   const site = facts.sites.get(move.siteId)
-  if (!site) return [{ path: 'siteId', message: 'Not a site of the tenant.' }]
+  if (!site) return [{ path: 'siteId', ...inWords('Not a site of the tenant.', 'Non è un nostro stabilimento.') }]
   const item = facts.items.get(move.itemId)
-  if (!item) return [{ path: 'itemId', message: 'Not an item of the tenant.' }]
+  if (!item) return [{ path: 'itemId', ...inWords('Not an item of the tenant.', 'Non è un nostro articolo.') }]
   // Sized before (postMoves): the unit and the base quantity are set.
   const uom = move.uom ?? item.baseUom
   const baseQuantity = move.baseQuantity ?? move.quantity
   const problems: Issue[] = moveProblems({ ...move, uom, baseQuantity, lotOwned: move.lotId ? facts.lots.get(move.lotId)?.ownerPartyId != null : false, item: { tracking: item.tracking, baseUom: item.baseUom } })
 
-  if (move.itemColourId && facts.colours.get(move.itemColourId)?.itemId !== move.itemId) problems.push({ path: 'itemColourId', message: 'Not a colour of this item.' })
+  if (move.itemColourId && facts.colours.get(move.itemColourId)?.itemId !== move.itemId) problems.push({ path: 'itemColourId', ...inWords('Not a colour of this item.', 'Non è un colore di questo articolo.') })
   const lot = move.lotId ? facts.lots.get(move.lotId) : undefined
-  if (move.lotId && (!lot || lot.siteId !== move.siteId || lot.itemId !== move.itemId)) problems.push({ path: 'lotId', message: 'Not a lot of this item at this site.' })
-  else if (lot && lot.itemColourId !== move.itemColourId) problems.push({ path: 'itemColourId', message: `Lot ${lot.code} is of another colour.` })
+  if (move.lotId && (!lot || lot.siteId !== move.siteId || lot.itemId !== move.itemId)) problems.push({ path: 'lotId', ...inWords('Not a lot of this item at this site.', 'Non è un lotto di questo articolo in questo stabilimento.') })
+  else if (lot && lot.itemColourId !== move.itemColourId) problems.push({ path: 'itemColourId', ...inWords(`Lot ${lot.code} is of another colour.`, `Il lotto ${lot.code} è di un altro colore.`) })
   const hide = move.hideId ? facts.hides.get(move.hideId) : undefined
-  if (move.hideId && (!hide || hide.siteId !== move.siteId || hide.lotId !== move.lotId)) problems.push({ path: 'hideId', message: 'Not a hide of this lot at this site.' })
+  if (move.hideId && (!hide || hide.siteId !== move.siteId || hide.lotId !== move.lotId)) problems.push({ path: 'hideId', ...inWords('Not a hide of this lot at this site.', 'Non è una pelle di questo lotto in questo stabilimento.') })
   for (const side of ['fromLocationId', 'toLocationId'] as const) {
     const locationId = move[side]
     if (!locationId) continue
     const location = facts.locations.get(locationId)
-    if (!location || location.siteId !== move.siteId) problems.push({ path: side, message: 'Not a location of this site.' })
-    else if (side === 'toLocationId' && location.status === 'ARCHIVED') problems.push({ path: side, message: `Location ${location.code} is archived; it takes no stock.` })
+    if (!location || location.siteId !== move.siteId) problems.push({ path: side, ...inWords('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.') })
+    else if (side === 'toLocationId' && location.status === 'ARCHIVED') problems.push({ path: side, ...inWords(`Location ${location.code} is archived; it takes no stock.`, `L’ubicazione ${location.code} è archiviata: non prende merce.`) })
   }
 
   const reversal = Boolean(move.reversalOfId)
@@ -614,23 +614,23 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
       if (code) concessions!.push({ code, ...inBoth(words, `Il lotto ${lot.code} è ${lot.qualityStatus === 'BLOCKED' ? 'bloccato' : 'in quarantena'}; si preleva solo merce rilasciata${lawWordsIt(law)}.`), overridable: true })
       else problems.push({ path: 'lotId', message: words })
     }
-    if (hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED')) problems.push({ path: 'hideId', message: `Hide ${hide.code} is ${hide.state}; it is not issued.` })
+    if (hide && (hide.state === 'CONSUMED' || hide.state === 'SCRAPPED')) problems.push({ path: 'hideId', ...inWords(`Hide ${hide.code} is ${hide.state}; it is not issued.`, `La pelle ${hide.code} non è a magazzino: non si preleva.`) })
   }
   if (move.receiptLineId) {
     const line = facts.lines.get(move.receiptLineId)
-    if (!line || line.siteId !== move.siteId) problems.push({ path: 'receiptLineId', message: 'Not a goods receipt line of this site.' })
+    if (!line || line.siteId !== move.siteId) problems.push({ path: 'receiptLineId', ...inWords('Not a goods receipt line of this site.', 'Non è una riga di ricevimento di questo stabilimento.') })
     else {
-      if (line.itemId !== move.itemId || line.itemColourId !== move.itemColourId) problems.push({ path: 'receiptLineId', message: 'The receipt line is of another item or colour.' })
-      if (!reversal && lot && lot.receiptLineId !== line.id) problems.push({ path: 'lotId', message: `Lot ${lot.code} is not a lot of this receipt line.` })
+      if (line.itemId !== move.itemId || line.itemColourId !== move.itemColourId) problems.push({ path: 'receiptLineId', ...inWords('The receipt line is of another item or colour.', 'La riga del ricevimento è di un altro articolo o colore.') })
+      if (!reversal && lot && lot.receiptLineId !== line.id) problems.push({ path: 'lotId', ...inWords(`Lot ${lot.code} is not a lot of this receipt line.`, `Il lotto ${lot.code} non è un lotto di questa riga di ricevimento.`) })
       const state = line.receipt.status
       if ((!reversal && state !== 'OPEN') || (reversal && state !== 'POSTED' && state !== 'REVERSED')) {
-        problems.push({ path: 'receiptLineId', message: `The goods receipt is ${state}; its moves are posted while it is OPEN, reversed while it is POSTED.` })
+        problems.push({ path: 'receiptLineId', ...inWords(`The goods receipt is ${state}; its moves are posted while it is OPEN, reversed while it is POSTED.`, 'Il ricevimento non è più al punto giusto per questo: i suoi movimenti si registrano mentre è aperto e si annullano quando è registrato.') })
       }
     }
   }
   if (move.reversalOfId) {
     const original = facts.originals.get(move.reversalOfId)
-    if (!original || original.siteId !== move.siteId) problems.push({ path: 'reversalOfId', message: 'Not a move of this site.' })
+    if (!original || original.siteId !== move.siteId) problems.push({ path: 'reversalOfId', ...inWords('Not a move of this site.', 'Non è un movimento di questo stabilimento.') })
     else {
       const earlier = batch.slice(0, index).some((other) => other.reversalOfId === move.reversalOfId)
       for (const message of reversalProblems({ id: original.id, reason: original.reason, reversalOfId: original.reversalOfId }, facts.reversed.get(original.id) ?? (earlier ? 'this batch' : null), { withReceipt: true, withShipmentUndo: shipmentUndo })) {
@@ -647,9 +647,9 @@ function checkDraft(move: KeyedDraft, index: number, facts: Facts, batch: readon
         original.fromLocationId === (move.toLocationId ?? null) &&
         original.toLocationId === (move.fromLocationId ?? null) &&
         new Dec(original.baseQuantity.toString()).equals(new Dec(baseQuantity))
-      if (!mirrors) problems.push({ path: 'reversalOfId', message: 'A reversal is the same move with its locations swapped.' })
+      if (!mirrors) problems.push({ path: 'reversalOfId', ...inWords('A reversal is the same move with its locations swapped.', 'Un annullamento è lo stesso movimento con le ubicazioni scambiate.') })
     }
-    if (!(move.note ?? '').trim()) problems.push({ path: 'note', message: 'A reversal says why.' })
+    if (!(move.note ?? '').trim()) problems.push({ path: 'note', ...inWords('A reversal says why.', 'Di’ perché lo annulli.') })
   }
   return problems
 }
@@ -731,11 +731,19 @@ function insufficient(found: readonly Shortfall[], facts: Facts, at: (index: num
     const location = facts.locations.get(entry.locationId)
     const lot = entry.lotId ? facts.lots.get(entry.lotId) : undefined
     const hide = entry.hideId ? facts.hides.get(entry.hideId) : undefined
-    const what = [item?.code ?? entry.itemId, lot ? `lot ${lot.code}` : null, hide ? `hide ${hide.code}` : null].filter(Boolean).join(', ')
-    return `Location ${location?.code ?? entry.locationId} holds ${withUnit(quantityText(entry.holds), item?.baseUom, 'en')} of ${what}; the move takes ${quantityText(entry.takes)}. Stock never goes below zero.`.replace('  ', ' ')
+    const of = (words: { readonly lot: string; readonly hide: string }): string => [item?.code ?? entry.itemId, lot ? `${words.lot} ${lot.code}` : null, hide ? `${words.hide} ${hide.code}` : null].filter(Boolean).join(', ')
+    const place = location?.code ?? entry.locationId
+    return inWords(
+      `Location ${place} holds ${withUnit(quantityText(entry.holds), item?.baseUom, 'en')} of ${of({ lot: 'lot', hide: 'hide' })}; the move takes ${quantityText(entry.takes)}. Stock never goes below zero.`.replace('  ', ' '),
+      `Nell’ubicazione ${place} di ${of({ lot: 'lotto', hide: 'pelle' })} ci sono ${withUnit(quantityText(entry.holds), item?.baseUom, 'it')}; il movimento ne prende ${quantityText(entry.takes)}. Il magazzino non va mai sotto zero.`.replace('  ', ' '),
+    )
   }
-  const issues = found.map((entry) => ({ path: `${at(entry.index)}/quantity`, message: describe(entry) }))
-  return new InsufficientStockError(found.length === 1 ? issues[0]!.message : `${found.length} moves take more than their location holds; stock never goes below zero.`, issues)
+  const issues = found.map((entry) => ({ path: `${at(entry.index)}/quantity`, ...describe(entry) }))
+  return new InsufficientStockError(
+    found.length === 1 ? issues[0]!.message : `${found.length} moves take more than their location holds; stock never goes below zero.`,
+    issues,
+    found.length === 1 ? issues[0]!.words.it : `${found.length} movimenti prendono più di quanto c’è nella loro ubicazione; il magazzino non va mai sotto zero.`,
+  )
 }
 
 // ---- valuation in the command -------------------------------------------------------------------------------------------
@@ -756,7 +764,7 @@ export async function valueMovesInCommand(
   facts?: Pick<Facts, 'items' | 'originals'>,
 ): Promise<Set<string>> {
   const context = stockContextOf({ factoryContext: tools.context, withClient: () => Promise.reject(new Error('inside a command')) })
-  if (context.audience === 'floor') throw new ForbiddenError('A floor device never values stock.')
+  if (context.audience === 'floor') throw new ForbiddenError('A floor device never values stock.', 'Un tablet non dà mai un valore alla merce.')
   const { tx } = tools
   const valued = new Set<string>()
   const changing = moves.map((move, index) => ({ move, cost: drafts[index]?.cost ?? null })).filter(({ move }) => changesSiteStock(move))

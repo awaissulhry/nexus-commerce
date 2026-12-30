@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { NotificationCategory } from '../rules'
 
 /**
@@ -239,10 +239,10 @@ export const choiceOfNotice = (cells: readonly MatrixCell[], notification: { rea
 
 /** What is wrong with one cell as sent (null: nothing). The database refuses the same. */
 export function cellProblem(cell: { readonly event: string; readonly channel: string; readonly cadence: string | null }): Issue | null {
-  if (!isEventKind(cell.event)) return { path: 'body/event', message: 'Choose one of the kinds of news of the matrix.' }
-  if (!(PREFERENCE_CHANNELS as readonly string[]).includes(cell.channel)) return { path: 'body/channel', message: 'Choose in the app, e-mail or push.' }
+  if (!isEventKind(cell.event)) return { path: 'body/event', ...inWords('Choose one of the kinds of news of the matrix.', 'Scegli uno dei tipi di notizia dell’elenco.') }
+  if (!(PREFERENCE_CHANNELS as readonly string[]).includes(cell.channel)) return { path: 'body/channel', ...inWords('Choose in the app, e-mail or push.', 'Scegli nell’app, per e-mail o push.') }
   if (cell.cadence !== null && !cadencesOf(cell.channel as PreferenceChannel).includes(cell.cadence as Cadence)) {
-    return { path: 'body/cadence', message: cell.cadence === 'DAILY_DIGEST' ? 'Only e-mail has a daily digest: choose as it happens or off here.' : 'Choose as it happens, the daily digest (e-mail) or off.' }
+    return { path: 'body/cadence', ...inWords(cell.cadence === 'DAILY_DIGEST' ? 'Only e-mail has a daily digest: choose as it happens or off here.' : 'Choose as it happens, the daily digest (e-mail) or off.', cell.cadence === 'DAILY_DIGEST' ? 'Solo l’e-mail ha un riepilogo giornaliero: qui scegli subito o mai.' : 'Scegli subito, il riepilogo giornaliero (e-mail) o mai.') }
   }
   return null
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { IncomingListQuery, IncomingRow } from '@nexus/factory-domain/sales/incoming/contracts'
@@ -79,7 +79,7 @@ function decodeCursor(value: string | undefined): IncomingCursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back next as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back next as it came.', 'La pagina dopo l’ultima letta.') }], 'Questa pagina non è valida: rileggi l’elenco dall’inizio.')
 }
 
 /** The rows of `kind` after the cursor in the list's order ((at, kind, id), ascending or descending), on the kind's own instant field. */

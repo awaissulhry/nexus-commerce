@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * The mode of transport of a shipment and of its DDT (B-W2b-19; the B-W2a-39 note; Intrastat, Reg. (EU) 2019/2152 and
  * its implementing rules: the mode by which the goods are presumed to leave the country, codes 1 to 9 without 6): the
@@ -25,5 +26,5 @@ export const isTransportMode = (value: unknown): value is TransportMode => typeo
 
 /** Why a shipment's mode of transport cannot change now (empty: it can): until the shipment is cancelled. */
 export function transportModeProblems(status: string): string[] {
-  return status === 'CANCELLED' ? ['The shipment is CANCELLED: its mode of transport no longer changes.'] : []
+  return status === 'CANCELLED' ? [said('The shipment is CANCELLED: its mode of transport no longer changes.', 'La spedizione è annullata: il suo modo di trasporto non cambia più.')] : []
 }

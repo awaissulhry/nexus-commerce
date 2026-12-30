@@ -691,6 +691,13 @@
   --fw-page-zoom: 1.2; /* what is measured by the screen's height is divided by it */
   zoom: var(--fw-page-zoom);
 }
+/* The words in the foot too: what a basket was made of, what can be taken back, what to know before Start. Its buttons are large already. */
+.fw-floor-large :is(.fw-bk-used-what, .fw-bk-undo-what, .fw-bk-dock-note) {
+  zoom: 1.2;
+}
+.fw-floor-large .fw-bk-used-what {
+  flex-basis: 10rem; /* its picture stays beside it on a small phone */
+}
 /* The windows too: they stand outside of the frame. Their head and foot keep their size, as the page's do; on a tablet the window is wider by as much. */
 [data-floor-large] .nds-modal.fw-floor-dialog > .nds-modal-b {
   --fw-page-zoom: 1.2;

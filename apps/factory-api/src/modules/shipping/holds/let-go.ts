@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { goesWithAYes, HOLDABLE_STATUSES, holdRefusalPath, inForce, type HoldRefusalCode } from '@nexus/factory-domain/shipping/holds/holds'
 import { seenOf } from '@nexus/factory-domain/shipping/holds/covers'
@@ -35,9 +35,9 @@ type Shipment = { readonly id: string; readonly number: string; readonly status:
 /** The goods have not left, and nobody cancelled them. */
 export const isHere = (status: string): boolean => (HOLDABLE_STATUSES as readonly string[]).includes(status)
 
-const refused = (code: HoldRefusalCode, message: string): DomainError => new DomainError(code === 'NOT_YOUR_YES' ? 'forbidden' : 'conflict', message, [{ path: holdRefusalPath(code), message }])
+const refused = (code: HoldRefusalCode, message: string, it?: string): DomainError => new DomainError(code === 'NOT_YOUR_YES' ? 'forbidden' : 'conflict', it === undefined ? message : said(message, it), [{ path: holdRefusalPath(code), message }])
 
-const changed = (shipment: Shipment): DomainError => refused('CHANGED', `The pieces on shipment ${shipment.number} changed since this page read them: look again.`)
+const changed = (shipment: Shipment): DomainError => refused('CHANGED', `The pieces on shipment ${shipment.number} changed since this page read them: look again.`, `I capi sulla spedizione ${shipment.number} sono cambiati da quando hai aperto la pagina: guarda di nuovo.`)
 
 /** Who says yes to these goods now, for the page and for the press. */
 export async function standingYesFor(caller: CommandCaller, context: OfficeContext, shipment: Shipment): Promise<StandingYes> {
@@ -71,15 +71,15 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
   const shipment = found!
   const hold = isUuid(holdId) ? (await request.withClient((db) => readHolds(db, [shipment.id]))).find((row) => row.id === holdId) : undefined
   if (!hold) throw new NotFoundError('Hold not found.')
-  if (!goesWithAYes({ reason: hold.reason, bySystem: hold.placedById === null })) throw refused('NOT_FOR_A_YES', `This hold of shipment ${shipment.number} was placed by a person: it is released, with words.`)
+  if (!goesWithAYes({ reason: hold.reason, bySystem: hold.placedById === null })) throw refused('NOT_FOR_A_YES', said(`This hold of shipment ${shipment.number} was placed by a person: it is released, with words.`, `Questo blocco della spedizione ${shipment.number} l’ha messo una persona: si toglie scrivendo perché.`))
   if (!inForce(hold)) {
     // Pressed twice, or somebody else said yes meanwhile: they go, and that is what was asked for.
-    const said = await saidYes(request, context, shipment)
-    if (said) return { context, shipment, said }
+    const theYes = await saidYes(request, context, shipment)
+    if (theYes) return { context, shipment, said: theYes }
     if ((await request.withClient((db) => readHolds(db, [shipment.id]))).some((row) => inForce(row) && goesWithAYes({ reason: row.reason, bySystem: row.placedById === null }))) throw changed(shipment)
-    throw refused('NOT_IN_FORCE', `This hold of shipment ${shipment.number} was released already.`)
+    throw refused('NOT_IN_FORCE', `This hold of shipment ${shipment.number} was released already.`, `Questo blocco della spedizione ${shipment.number} è già stato tolto.`)
   }
-  if (!isHere(shipment.status)) throw refused('NOT_OPEN', `Shipment ${shipment.number} is ${shipment.status}: its goods wait for nothing.`)
+  if (!isHere(shipment.status)) throw refused('NOT_OPEN', `Shipment ${shipment.number} is ${shipment.status}: its goods wait for nothing.`, `La spedizione ${shipment.number} non aspetta più nulla.`)
   const system = asContext(request, systemContext(context.tenantId, context.requestId))
   const standing = await standingYesFor(request, context, shipment)
   if (standing.view.seen !== body.seen) throw changed(shipment)
@@ -87,13 +87,13 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
     // Two people in the same moment: the other's yes stands already, and only its hold is not lifted yet. They go, and that is what was asked for.
     if (await saidYes(request, context, shipment)) {
       await syncSystemHolds(system, [shipment.id])
-      const said = await saidYes(request, context, shipment)
+      const theYes = await saidYes(request, context, shipment)
       // More came on it in this moment: the yes does not cover that.
-      if (!said) throw changed(shipment)
-      return { context, shipment, said }
+      if (!theYes) throw changed(shipment)
+      return { context, shipment, said: theYes }
     }
     const others = standing.view.people
-    throw refused('NOT_YOUR_YES', others.length > 0 ? `${others.join(', ')} can say yes to shipment ${shipment.number}.` : `Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules, the customer pays, or the limit is raised.`)
+    throw refused('NOT_YOUR_YES', others.length > 0 ? said(`${others.join(', ')} can say yes to shipment ${shipment.number}.`, `Per la spedizione ${shipment.number} può dire di sì: ${others.join(', ')}.`) : said(`Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules, the customer pays, or the limit is raised.`, `Nessun altro può dire di sì alla spedizione ${shipment.number}: un amministratore indica qualcuno nelle regole di approvazione, il cliente paga, oppure si alza il limite.`))
   }
   if (!standing.free) {
     // The code first: a no is not taken back by a press that could not be a yes.
@@ -102,15 +102,15 @@ export async function letGo(request: FastifyRequest, shipmentId: string, holdId:
     if (task) await sayYes(request, shipment, task, body, stepUp, idempotencyKey)
   }
   await syncSystemHolds(system, [shipment.id])
-  const said = await saidYes(request, context, shipment)
+  const theYes = await saidYes(request, context, shipment)
   // More came on it in this moment: the yes does not cover that.
-  if (!said && seenOf(await request.withClient((db) => piecesOn(db, shipment.id))) !== body.seen) throw changed(shipment)
+  if (!theYes && seenOf(await request.withClient((db) => piecesOn(db, shipment.id))) !== body.seen) throw changed(shipment)
   // Nothing was asked and nothing lets them go: the approval rules changed in this moment.
-  if (!said && (await request.withClient((db) => readHolds(db, [shipment.id]))).some((row) => row.id === hold.id && inForce(row))) {
-    const message = `Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules.`
+  if (!theYes && (await request.withClient((db) => readHolds(db, [shipment.id]))).some((row) => row.id === hold.id && inForce(row))) {
+    const message = said(`Nobody else may say yes to shipment ${shipment.number}: an administrator names somebody in the approval rules.`, `Nessun altro può dire di sì alla spedizione ${shipment.number}: un amministratore indica qualcuno nelle regole di approvazione.`)
     throw new DomainError('conflict', message, [{ path: 'credit/NOBODY', message }])
   }
-  return { context, shipment, said }
+  return { context, shipment, said: theYes }
 }
 
 /**
@@ -128,8 +128,8 @@ export async function takeYesBack(request: FastifyRequest, shipmentId: string, h
     if (!hold) throw new NotFoundError('Hold not found.')
     // Also while pieces that came after it wait for another one: it is taken back for those it covers.
     const { yes } = await readCovers(tools.tx, shipment.id)
-    if (!isHere(now.status)) throw refused('NOT_OPEN', `Shipment ${now.number} is ${now.status}: the goods are not here any more.`)
-    if (!yes || yes.by !== context.actorId) throw refused('NO_YES_TO_TAKE_BACK', `There is no yes of yours to take back on shipment ${now.number}.`)
+    if (!isHere(now.status)) throw refused('NOT_OPEN', `Shipment ${now.number} is ${now.status}: the goods are not here any more.`, `La merce della spedizione ${now.number} non è più qui.`)
+    if (!yes || yes.by !== context.actorId) throw refused('NO_YES_TO_TAKE_BACK', `There is no yes of yours to take back on shipment ${now.number}.`, `Sulla spedizione ${now.number} non c’è un tuo sì da ritirare.`)
     const ids: string[] = []
     let left = 0
     for (const id of await partsUnder(tools, shipment.id, yes.checkId)) {
@@ -138,7 +138,7 @@ export async function takeYesBack(request: FastifyRequest, shipmentId: string, h
         if (part.status !== 'CANCELLED') left++
         continue
       }
-      if (!(await holdCreditAgainInCommand(tools, creditOf(part)))) throw refused('NO_YES_TO_TAKE_BACK', `The credit lets shipment ${now.number} go by itself now: it needs no yes any more. Put it on hold by hand to keep it here.`)
+      if (!(await holdCreditAgainInCommand(tools, creditOf(part)))) throw refused('NO_YES_TO_TAKE_BACK', `The credit lets shipment ${now.number} go by itself now: it needs no yes any more. Put it on hold by hand to keep it here.`, `Ora il credito lascia partire la spedizione ${now.number} da solo: non serve più un sì. Per tenerla qui, bloccala a mano.`)
       // What waited beside the yes waits with the rest now: the app places one hold for all of it.
       const waits = (await readHolds(tools.tx, [part.id])).find((row) => inForce(row) && row.placedById === null && addedAfterYes(row.words) !== null)
       if (waits) await releaseHoldInCommand(tools, part, waits, { words: TAKEN_BACK_WORDS, bySystem: true })

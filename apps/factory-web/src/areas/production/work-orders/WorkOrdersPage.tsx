@@ -44,6 +44,7 @@ import { useNoteDialog } from '../_shared/notes/use-note-dialog'
 // F-SA-283: the one picture part's batch read (the work orders' style pictures, B-SA-074).
 import { pictureReader } from '../../../lib/record-picture/api'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/production/work-orders` (SCR-069): reads the work orders of the saved view (`?view=`, default open) and
@@ -94,7 +95,7 @@ function WorkOrdersContainer() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [counts, setCounts] = useState<WorkOrderCounts | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<WorkOrdersListModel['notice']>(null)
   const [release, setRelease] = useState<BulkReleaseModel | null>(null)
   const releaseKey = useRef(newIdempotencyKey())
@@ -205,7 +206,7 @@ function WorkOrdersContainer() {
   const live = useLive(
     (change) => {
       if (!liveTouches(change)) return
-      if (change.type.startsWith('workorder.')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('workorder.')) news(change)
       recount()
     },
     () => void load(),

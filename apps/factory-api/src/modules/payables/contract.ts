@@ -9,6 +9,7 @@ import { LINE_KINDS, MATCH_BASES, MATCH_STATUSES } from '@nexus/factory-domain/p
 import { INVOICE_KINDS, INVOICE_SOURCES, INVOICE_STATUSES, PAYABLES_LIMITS, SDI_INBOX_PROBLEMS, SDI_INBOX_STATUSES, TILES } from '@nexus/factory-domain/payables/rules'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { PAYABLES_SDI_APPROVALS } from '@nexus/factory-domain/payables/settings'
+import { maybeOurs } from './from-file/contract'
 
 /**
  * The supplier invoices' contracts (B-W2a-62; FIN-136, FIN-137; design finance.payables, SCR-153). What a supplier
@@ -545,6 +546,7 @@ export const newSuppliersContract = defineContract({
           fileName: z.string(),
           sender: output({ name: z.string().nullable(), taxNumber: z.string().nullable() }).nullable(),
           known: output({ id: id(), name: z.string() }).nullable(),
+          maybe: maybeOurs,
           invoices: z.array(output({ number: z.string(), day: businessDate(), kind: z.enum(['INVOICE', 'CREDIT_NOTE']), amount: money.cost(z.number().int()), currency: z.string(), dueDate: businessDate().nullable() })),
         }),
       ),
@@ -555,6 +557,6 @@ export const newSuppliersContract = defineContract({
 })
 export const addNewSupplierContract = defineContract({
   params: input({ itemId: z.string() }),
-  body: input({ version: z.number().int().min(1) }),
+  body: input({ version: z.number().int().min(1), /** "Is it yours?": who it is, or null: somebody else. */ ours: id().nullable().optional() }),
   response: { 200: output({ supplier: output({ id: id(), name: z.string(), created: z.boolean() }), invoices: z.array(output({ id: id(), number: z.string() })), waits: z.string().nullable() }) },
 })

@@ -1,5 +1,5 @@
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -296,7 +296,7 @@ export interface ProposalChecked {
 export async function proposalChecks(db: Reader, found: { readonly context: OfficeContext; readonly line: KeepLine; readonly site: SiteRow }, body: ProposeBody, now: Date): Promise<ProposalChecked> {
   const { context, line, site } = found
   const asks = askOf(body.sizes)
-  if (!(KEEP_ORDER_STATUSES as readonly string[]).includes(line.order.status)) throw new InvalidStateError(`${line.order.number} is ${line.order.status}: nothing more is promised on it.`)
+  if (!(KEEP_ORDER_STATUSES as readonly string[]).includes(line.order.status)) throw new InvalidStateError(`${line.order.number} is ${line.order.status}: nothing more is promised on it.`, `${line.order.number} non è più aperto: non si promette altro.`)
   const today = businessDate(now, site.timezone)
   const shipped = await shippedOfLines(db, [line.id])
   const sizes = sizesOfLine(line)
@@ -313,9 +313,9 @@ export async function proposalChecks(db: Reader, found: { readonly context: Offi
     }),
     ...repromiseProblems({ sizes: proposed, reasonCode: body.reasonCode }),
   ]
-  if (problems.length > 0) throw new ValidationError('The re-promise cannot be sent like this.', problems)
+  if (problems.length > 0) throw new ValidationError('The re-promise cannot be sent like this.', problems, 'La nuova data così non si può inviare.')
   const refused = await certificateRefusals(db, line, site, asks, now, (index) => `body/sizes/${index}/date`)
-  if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
+  if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused, { en: `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, it: `Si promettono solo le taglie coperte da un certificato valido fino alla loro data: ${refused[0]!.words?.it ?? refused[0]!.message}` })
   const recipients = await recipientsOf(db, { partyId: line.partyId, quoteVersionId: line.order.quoteVersionId, language: line.order.language })
   const language = messageLanguageOf(recipients.language)
   const composed = wordsFor(line, language, proposed, body.reasonCode)
@@ -348,7 +348,7 @@ export async function proposeInCommand(tools: CommandTools, checked: ProposalChe
   const rows = (await readPromiseRows(tx, [line.id])).get(line.id) ?? []
   const sizes = proposalSizesOf(fresh, rows, asks)
   const problems = repromiseProblems({ sizes, reasonCode: checked.reasonCode })
-  if (problems.length > 0) throw new ValidationError('The re-promise cannot be sent like this.', problems)
+  if (problems.length > 0) throw new ValidationError('The re-promise cannot be sent like this.', problems, 'La nuova data così non si può inviare.')
   const proposalId = newId()
   const assigneeId = await taskInCommand(tools, context, fresh, proposalId, sizes, today)
   tools.audit({
@@ -502,7 +502,7 @@ async function decisionChecks(caller: CommandCaller, proposalId: string, who: 'S
     const actor = actorOf(context)
     if (who === 'SALES' && !can(actor, ORDERS_MANAGE, { companyId: line.companyId, partyId: line.partyId })) throw new ForbiddenError()
     if (who === 'PROPOSER' && !mayPromiseAt(context, PLANNING_PROMISE_MANAGE, site)) throw new ForbiddenError()
-    if (proposal.state !== 'WAITING') throw new DomainError('conflict', `${REPROMISE_REFUSALS.NOT_WAITING} It is ${proposal.state.toLowerCase()}.`, [{ path: 'refusal/NOT_WAITING', message: REPROMISE_REFUSALS.NOT_WAITING }])
+    if (proposal.state !== 'WAITING') throw new DomainError('conflict', `${REPROMISE_REFUSALS.NOT_WAITING} It is ${proposal.state.toLowerCase()}.`, [{ path: 'refusal/NOT_WAITING', message: REPROMISE_REFUSALS.NOT_WAITING }], { en: `${REPROMISE_REFUSALS.NOT_WAITING} It is ${proposal.state.toLowerCase()}.`, it: 'Questa nuova data non aspetta più le vendite.' })
     if (who === 'SALES' && proposal.proposedById === context.actorId) throw new DomainError('conflict', REPROMISE_REFUSALS.OWN_PROPOSAL, [{ path: 'refusal/OWN_PROPOSAL', message: REPROMISE_REFUSALS.OWN_PROPOSAL }])
     if (who === 'PROPOSER' && proposal.proposedById !== context.actorId) throw new DomainError('conflict', REPROMISE_REFUSALS.NOT_PROPOSER, [{ path: 'refusal/NOT_PROPOSER', message: REPROMISE_REFUSALS.NOT_PROPOSER }])
     return { context, line, site, proposal }
@@ -553,12 +553,12 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
   if (body.tell && !can(actorOf(context), EMAIL_SEND, { companyId: line.companyId })) throw new ForbiddenError()
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
-  if (proposal.sizes.some((entry) => entry.to < today)) throw new DomainError('conflict', `${REPROMISE_REFUSALS.STALE} A proposed day has passed.`, [{ path: 'refusal/STALE', message: REPROMISE_REFUSALS.STALE }])
+  if (proposal.sizes.some((entry) => entry.to < today)) throw new DomainError('conflict', `${REPROMISE_REFUSALS.STALE} A proposed day has passed.`, [{ path: 'refusal/STALE', message: REPROMISE_REFUSALS.STALE }], { en: `${REPROMISE_REFUSALS.STALE} A proposed day has passed.`, it: 'La data promessa è cambiata dopo questa proposta, e un giorno proposto è già passato: proponila di nuovo dalle date di adesso.' })
   const to = body.to && body.to.length > 0 ? [...body.to] : proposal.recipients
   if (body.tell && to.length === 0) throw new DomainError('conflict', REPROMISE_REFUSALS.NO_RECIPIENT, [{ path: 'body/to', message: REPROMISE_REFUSALS.NO_RECIPIENT }])
   const asks: PromiseAsk[] = proposal.sizes.map((entry) => ({ size: entry.size, date: entry.to }))
   const refused = await caller.withClient((db) => certificateRefusals(db, line, site, asks, now, (index) => `sizes/${index}`))
-  if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
+  if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused, { en: `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, it: `Si promettono solo le taglie coperte da un certificato valido fino alla loro data: ${refused[0]!.words?.it ?? refused[0]!.message}` })
   const sender = await caller.withClient((db) => db.user.findUnique({ where: { id: context.actorId }, select: { id: true, displayName: true, email: true } }))
   if (body.tell && !sender) throw new ForbiddenError()
   // gh-s4 (glitch hunt PL-6): with no sending address (an own server with mail off) "tell" failed at the end and took the accept back
@@ -684,7 +684,7 @@ export async function acceptRepromise(caller: CommandCaller, proposalId: string,
 export async function declineRepromise(caller: CommandCaller, proposalId: string, body: { readonly reason: string }, idempotencyKey?: string) {
   const { context, line, site, proposal } = await decisionChecks(caller, proposalId, 'SALES')
   const reason = body.reason.trim()
-  if (reason.length === 0) throw new ValidationError('Say why the new date is declined.', [{ path: 'body/reason', message: 'Say why (the planner reads it).' }])
+  if (reason.length === 0) throw new ValidationError('Say why the new date is declined.', [{ path: 'body/reason', ...inWords('Say why (the planner reads it).', 'Scrivi perché (lo legge chi pianifica).') }], 'Scrivi perché la nuova data non va bene.')
   const outcome = await command(caller, { name: DECISION_ACTIONS.DECLINED, idempotencyKey, input: { proposalId, ...body } }, async (tools) => {
     const fresh = await stillWaiting(tools, context, proposal)
     await closeTask(tools, context, fresh, 'CANCELLED')

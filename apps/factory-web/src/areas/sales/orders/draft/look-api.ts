@@ -4,6 +4,8 @@ import { takeBackDoorOut } from '@nexus/factory-domain/core/take-back'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import type { ConfirmBody } from './api'
 
+const both = z.object({ en: z.string(), it: z.string() })
+
 /**
  * The look at a Confirm: what the server would ask of this very body, before the press (it writes nothing), and the way back of a confirm and
  * of the start of the work. The same window serves an order that waits for our yes again (its lines stand: none is asked).
@@ -11,6 +13,8 @@ import type { ConfirmBody } from './api'
 const lookSchema = z.object({
   usualDay: z.object({ day: z.string(), days: z.number().int(), orders: z.number().int(), of: z.enum(['CUSTOMER', 'FACTORY']) }).nullable(),
   sizes: z.array(z.object({ lineId: z.string(), seq: z.number().int(), words: z.string(), sizes: z.array(z.string()) })),
+  /** A product wants a choice before it is made (its lining): how many, and from what. */
+  choices: z.array(z.object({ lineId: z.string(), seq: z.number().int(), groupId: z.string(), group: both, atLeast: z.number().int(), values: z.array(z.object({ id: z.string(), name: both })) })).optional(),
   questions: z.array(z.object({ code: z.string(), words: z.string(), said: z.object({ en: z.string(), it: z.string() }).optional(), answer: z.enum(['TICK', 'WORDS', 'STOP']), /** STOP: who may decide it. */ who: z.array(z.string()).optional() })),
   notes: z.array(z.object({ code: z.enum(['PRICE_LATER', 'YES_WHEN_PRICED', 'WAITS_CREDIT', 'WAITS_YES', 'WAITS_MEASURES', 'BECOMES_MEASURED']), who: z.array(z.string()), seqs: z.array(z.number()).optional() })),
   /** The delivery addresses the customer added that the yes to the order is the yes to, each at the version it is read. */
@@ -36,6 +40,7 @@ const lookSchema = z.object({
 export type Ahead = ConfirmLook['ahead'][number]
 export type ConfirmLook = z.infer<typeof lookSchema> & { /** The look did not come: nothing was checked. */ readonly unread?: true }
 export type SizeAsked = ConfirmLook['sizes'][number]
+export type ChoiceAsked = NonNullable<ConfirmLook['choices']>[number]
 export type Question = ConfirmLook['questions'][number]
 
 export const lookAtConfirm = (api: ApiClient, requestId: string, body: ConfirmBody, signal?: AbortSignal): Promise<ConfirmLook> =>

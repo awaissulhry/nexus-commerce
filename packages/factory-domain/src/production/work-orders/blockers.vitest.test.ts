@@ -17,7 +17,7 @@ describe('the release checks (W2a)', () => {
 
 describe('holdsCheck', () => {
   it('passes a work order no hold names', () => {
-    expect(holdsCheck('WO-1', [])).toEqual({ code: 'HOLDS', state: 'OK', message: 'Work order WO-1 is not on hold.', problems: [] })
+    expect(holdsCheck('WO-1', [])).toMatchObject({ code: 'HOLDS', state: 'OK', message: 'Work order WO-1 is not on hold.', problems: [] })
   })
 
   it('blocks with each hold, its reason and day, and is never overridden', () => {
@@ -27,7 +27,7 @@ describe('holdsCheck', () => {
     ])
     expect(check.state).toBe('BLOCKED')
     expect(check.message).toBe('Work order WO-1 is on hold (Customer request; Nonconformance NC-4): it is released only after quality releases its 2 holds.')
-    expect(check.problems).toEqual([
+    expect(check.problems).toMatchObject([
       { path: 'holds/h-1', message: 'On hold since 2026-11-02: Customer request. Quality releases the hold first.' },
       { path: 'checks/HOLDS', message: 'On hold since 2026-11-03: Nonconformance NC-4. Quality releases the hold first.' },
     ])

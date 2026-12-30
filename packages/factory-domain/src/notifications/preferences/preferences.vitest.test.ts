@@ -45,7 +45,7 @@ describe('the preferences matrix (PLT-141)', () => {
   })
 
   it('a cell is checked: only e-mail has a daily digest, and the kinds and channels are the matrix’s', () => {
-    expect(cellProblem({ event: 'MENTIONED', channel: 'PUSH', cadence: 'DAILY_DIGEST' })).toEqual({ path: 'body/cadence', message: 'Only e-mail has a daily digest: choose as it happens or off here.' })
+    expect(cellProblem({ event: 'MENTIONED', channel: 'PUSH', cadence: 'DAILY_DIGEST' })).toEqual({ path: 'body/cadence', message: 'Only e-mail has a daily digest: choose as it happens or off here.', words: { en: 'Only e-mail has a daily digest: choose as it happens or off here.', it: 'Solo l’e-mail ha un riepilogo giornaliero: qui scegli subito o mai.' } })
     expect(cellProblem({ event: 'MENTIONED', channel: 'IN_APP', cadence: 'DAILY_DIGEST' })?.path).toBe('body/cadence')
     expect(cellProblem({ event: 'MENTIONED', channel: 'EMAIL', cadence: 'DAILY_DIGEST' })).toBeNull()
     expect(cellProblem({ event: 'SHOUTED', channel: 'EMAIL', cadence: 'OFF' })?.path).toBe('body/event')

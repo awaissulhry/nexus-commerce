@@ -31,6 +31,7 @@ import { DEPTH_NAMESPACE, lowCount, moveHeldKey, moveInputs, movePlan, moveProbl
 import { pageTimeZone, pageDayOf, plantDayOf } from '../../../lib/i18n/clock'
 import { useMove } from '../stock-now/now/use-move'
 import { quantityInField } from '../../../lib/typed-quantity'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/stock` (SCR-060): the site, the view, the tile and the search in the address (`?site=&view=
@@ -83,7 +84,7 @@ function StockContainer() {
   const [unvalued, setUnvalued] = useState<number | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dismissed, setDismissed] = useState<string[]>([])
   const [notice, setNotice] = useState<StockPageModel['notice']>(null)
   const [places, setPlaces] = useState<PlaceView[]>([])
@@ -204,7 +205,7 @@ function StockContainer() {
   const refreshLow = useCoalesced(loadLow, 1500)
   const live = useLive(
     (change) => {
-      if (change.type === 'inventory.moved') setUpdates((count) => count + 1)
+      if (change.type === 'inventory.moved') news(change)
       if (change.type.startsWith('lot.') || change.type.startsWith('inventory.receipt_') || change.type === 'inventory.opening_posted') refreshTiles()
       // B-W2b-327: a block or a label code changed (Move… reads it), moves change what is below its minimum.
       if (change.type === 'inventory.location_blocked') refreshPlaces()

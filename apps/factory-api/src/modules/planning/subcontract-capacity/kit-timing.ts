@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -88,9 +88,9 @@ export async function timingOf(db: Reader, site: SiteRow, workOrder: WorkOrderOp
 export async function kitTiming(caller: CommandCaller, workOrderId: string, query: { readonly partyId: string; readonly operationIds?: string | undefined; readonly start?: BusinessDate | undefined; readonly pieces?: number | undefined }) {
   const { workOrder, site } = await plannedWorkOrder(caller, workOrderId)
   const operations = operationsNamed(workOrder, query.operationIds ? query.operationIds.split(',').map((value) => value.trim()).filter(Boolean) : undefined)
-  if (operations.length === 0) throw new ConflictError(`${workOrder.number} has no work left to send out.`)
+  if (operations.length === 0) throw new ConflictError(`${workOrder.number} has no work left to send out.`, `${workOrder.number} non ha più lavoro da mandare fuori.`)
   const garments = query.pieces ?? workOrder.garments
-  if (garments < 1 || garments > workOrder.garments) throw new ValidationError(`From 1 to ${workOrder.garments} garments.`, [{ path: 'querystring/pieces', message: `At most the work order's ${workOrder.garments}.` }])
+  if (garments < 1 || garments > workOrder.garments) throw new ValidationError(`From 1 to ${workOrder.garments} garments.`, [{ path: 'querystring/pieces', ...inWords(`At most the work order's ${workOrder.garments}.`, `Al massimo i ${workOrder.garments} dell’ordine di lavoro.`) }], `Da 1 a ${workOrder.garments} capi.`)
   return caller.withClient(async (db) => {
     const party = isUuid(query.partyId) ? await db.party.findUnique({ where: { id: query.partyId }, select: { id: true, code: true, legalName: true, tradeName: true, roles: true, leadTimeDays: true } }) : null
     if (!party || !party.roles.includes('SUBCONTRACTOR')) throw new NotFoundError('Workshop not found: a workshop is a party with the subcontractor role.')
@@ -154,17 +154,17 @@ export async function setKitDue(caller: CommandCaller, orderId: string, body: { 
   // B-PR-10: an order for another customer's work order answers as an unknown one.
   const order = found && reachesWorkOrder(actorOf(context), PLANNING_VIEW, found.workOrder) ? found : null
   assertMayAt(context, PLANNING_SUBCONTRACT_OUTSOURCE, order ? { companyId: order.companyId, siteId: order.siteId } : null, 'Subcontract order')
-  if (order!.status !== 'DRAFT') throw new ConflictError(`${order!.number} is ${order!.status.toLowerCase()}: its kit time is one of its terms, set while it is a draft (reopen it to change it).`)
+  if (order!.status !== 'DRAFT') throw new ConflictError(`${order!.number} is ${order!.status.toLowerCase()}: its kit time is one of its terms, set while it is a draft (reopen it to change it).`, `${order!.number} non è più una bozza: il giorno del kit è una sua condizione e cambia solo in bozza (per cambiarlo riaprilo).`)
   const kitDueAt = body.kitDueAt === null ? null : new Date(body.kitDueAt)
   if (kitDueAt) {
     const kitDay = businessDate(kitDueAt, order!.site.timezone)
     const orderDay = dayOf(order!.orderDate)
-    if (kitDay < orderDay) throw new ValidationError(`The kit leaves on or after the order date (${orderDay}).`, [{ path: 'body/kitDueAt', message: `On or after ${orderDay}.` }])
-    if (order!.expectedBackDate && kitDay > dayOf(order!.expectedBackDate)) throw new ValidationError(`The kit leaves on or before the day the goods are due back (${dayOf(order!.expectedBackDate)}).`, [{ path: 'body/kitDueAt', message: `On or before ${dayOf(order!.expectedBackDate)}.` }])
+    if (kitDay < orderDay) throw new ValidationError(`The kit leaves on or after the order date (${orderDay}).`, [{ path: 'body/kitDueAt', ...inWords(`On or after ${orderDay}.`, `Il ${orderDay} o dopo.`) }], `Il kit parte il giorno dell’ordine o dopo (${orderDay}).`)
+    if (order!.expectedBackDate && kitDay > dayOf(order!.expectedBackDate)) throw new ValidationError(`The kit leaves on or before the day the goods are due back (${dayOf(order!.expectedBackDate)}).`, [{ path: 'body/kitDueAt', ...inWords(`On or before ${dayOf(order!.expectedBackDate)}.`, `Il ${dayOf(order!.expectedBackDate)} o prima.`) }], `Il kit parte il giorno del rientro o prima (${dayOf(order!.expectedBackDate)}).`)
   }
   const { result } = await command(caller, { name: 'planning.subcontractKit.due', idempotencyKey, input: { orderId, ...body }, record: { type: 'SubcontractOrder', id: orderId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.subcontractOrder.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, kitDueAt: true } })
-    if (current.status !== 'DRAFT') throw new ConflictError(`${order!.number} is no longer a draft.`)
+    if (current.status !== 'DRAFT') throw new ConflictError(`${order!.number} is no longer a draft.`, `${order!.number} non è più una bozza.`)
     await tools.tx.subcontractOrder.update({ where: { id: orderId }, data: { kitDueAt }, select: { id: true } })
     tools.audit({ action: 'planning.subcontractKit.due', recordType: 'SubcontractOrder', recordId: orderId, companyId: order!.companyId, siteId: order!.siteId, before: { kitDueAt: current.kitDueAt ? toUtcIso(current.kitDueAt) : null }, after: { kitDueAt: kitDueAt ? toUtcIso(kitDueAt) : null } })
     tools.emit(eventFor(timedEvent, { subject: orderId, companyId: order!.companyId, siteId: order!.siteId, payload: { subcontractOrderId: orderId, siteId: order!.siteId, kitDueAt: kitDueAt ? toUtcIso(kitDueAt) : null } }))

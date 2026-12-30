@@ -49,7 +49,7 @@
       "moved": "Qualcun altro ha cambiato questo minimo: è stato riletto. Scrivi di nuovo la modifica.",
       "conflict": "Non salvato: un altro minimo attivo conta già allo stesso modo per questo oggetto.",
       "invalid": "Non salvato: il minimo così scritto non è valido.",
-      "unavailable": "Non salvato: il server non risponde. Riprova."
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova."
     }
   },
   "pdf": {

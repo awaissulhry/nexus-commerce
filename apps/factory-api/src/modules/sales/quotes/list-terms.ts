@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { byUrgency, ENDS_SOON_DAYS, QUOTE_GROUP_STATUSES, QUOTE_TERM_GROUPS, QUOTE_URGENT_MAX, quoteUrgencyKey, type QuoteGroupTerm, type QuoteUrgencyFacts } from '@nexus/factory-domain/sales/before-order/groups'
 import { addDays, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -92,7 +92,7 @@ export async function quoteBarWhere(db: Reader, actor: Actor, query: { readonly 
 // ---- end N33
 
 /** The refusal of `sort=urgent` over too many quotes (a customer's tab never reaches it; the web offers "Newest first"). */
-const TOO_MANY = `More than ${QUOTE_URGENT_MAX.toLocaleString('en-US')} quotes: narrow the list (a customer, a state) to sort them this way.`
+const TOO_MANY = saidAlways(`More than ${QUOTE_URGENT_MAX.toLocaleString('en-US')} quotes: narrow the list (a customer, a state) to sort them this way.`, `Più di ${QUOTE_URGENT_MAX.toLocaleString('en-US')} offerte: restringi l’elenco (un cliente, uno stato) per ordinarle così.`)
 
 /** B-CQ-011: the ids of one page of `where` in "Most urgent first" order, and the cursor of the next page (null: the last). */
 export async function urgentQuotePage(db: Reader, where: Prisma.QuoteWhereInput, cursor: string | undefined, limit: number, now: Date): Promise<{ readonly ids: string[]; readonly next: string | null }> {

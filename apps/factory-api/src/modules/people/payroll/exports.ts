@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -59,7 +59,7 @@ export async function visibleExport(caller: CommandCaller, exportId: string, per
     const row = await exportById(db, exportId)
     const place = row ? await placeOf(db, row.companyId) : null
     if (!row || !place || !reachesCompany(context, place, [PEOPLE_PAYROLL_VIEW])) throw notFound()
-    if (!reachesCompany(context, place, [permission])) throw new ForbiddenError(permission === PEOPLE_PAYROLL_MANAGE ? 'This needs the right to keep payroll over every site of the company.' : "A file's figures open only with the right to open payroll records over every site of the company.")
+    if (!reachesCompany(context, place, [permission])) throw new ForbiddenError(permission === PEOPLE_PAYROLL_MANAGE ? 'This needs the right to keep payroll over every site of the company.' : "A file's figures open only with the right to open payroll records over every site of the company.", permission === PEOPLE_PAYROLL_MANAGE ? 'Serve il permesso di gestire le paghe in ogni stabilimento della società.' : 'I dati di un file si aprono solo con il permesso di aprire le paghe in ogni stabilimento della società.')
     return { context, row, place }
   })
 }
@@ -106,13 +106,13 @@ interface Made {
 async function readyToMake(caller: CommandCaller, context: OfficeContext, body: CreateExportBody): Promise<Made> {
   return caller.withClient(async (db) => {
     const place = await companyFor(db, context, body.companyId, [PEOPLE_PAYROLL_VIEW])
-    if (!reachesCompany(context, place, [PEOPLE_PAYROLL_MANAGE])) throw new ForbiddenError('Making a payroll export needs the right to keep payroll over every site of the company.')
+    if (!reachesCompany(context, place, [PEOPLE_PAYROLL_MANAGE])) throw new ForbiddenError('Making a payroll export needs the right to keep payroll over every site of the company.', 'Per fare un’esportazione paghe serve il permesso di gestire le paghe in ogni stabilimento della società.')
     await requireMonthGates(db, place, body.month)
     const earlier = body.correctionOfId ? (await exportsOfMonth(db, place.company.id, body.month)).find((row) => row.id === body.correctionOfId) : undefined
     const layoutId = body.layoutId ?? earlier?.layoutId
-    if (!layoutId) throw bodyIssue('layoutId', 'Choose a layout for the file.')
+    if (!layoutId) throw bodyIssue('layoutId', said('Choose a layout for the file.', 'Scegli un tracciato per il file.'))
     const layout = await layoutOf(db, place.company.id, layoutId)
-    if (layout.status !== 'ACTIVE') refusePayroll('LAYOUT_ARCHIVED', 'This layout is archived: choose another.', 'layoutId')
+    if (layout.status !== 'ACTIVE') refusePayroll('LAYOUT_ARCHIVED', said('This layout is archived: choose another.', 'Questo tracciato è archiviato: scegline un altro.'), 'layoutId')
     return { place, lineDaysOpen: await lineDaysOf(db, place, body.month), layout }
   })
 }
@@ -127,13 +127,13 @@ async function draftOf(tools: CommandTools, context: OfficeContext, made: Made, 
   await requireMonthGates(tx, place, body.month)
   const rows = await exportsOfMonth(tx, companyId, body.month)
   const latest = latestExported(rows)
-  if (latest && !body.correctionOfId) refusePayroll('ALREADY_EXPORTED', `${label} is exported already (${latest.number}): make a correction.`)
-  if (body.correctionOfId && !latest) refusePayroll('NOTHING_EXPORTED', `${label} has no export yet: make its first one.`)
-  if (body.correctionOfId && latest?.id !== body.correctionOfId) refusePayroll('NOT_LATEST', `A correction replaces the month's latest file, ${latest?.number}.`)
+  if (latest && !body.correctionOfId) refusePayroll('ALREADY_EXPORTED', said(`${label} is exported already (${latest.number}): make a correction.`, `${label} è già esportato (${latest.number}): fai una correzione.`))
+  if (body.correctionOfId && !latest) refusePayroll('NOTHING_EXPORTED', said(`${label} has no export yet: make its first one.`, `${label} non ha ancora un’esportazione: fai la prima.`))
+  if (body.correctionOfId && latest?.id !== body.correctionOfId) refusePayroll('NOT_LATEST', said(`A correction replaces the month's latest file, ${latest?.number}.`, `Una correzione sostituisce l’ultimo file del mese, ${latest?.number}.`))
   const read = await monthChecks(tx, place, body.month, { layout, lineDaysOpen, now, revision: (latest?.revision ?? 0) + 1 })
   if (read.blocking.length > 0) refusePayroll('CHECKS_OPEN', `${label} cannot be exported: ${read.blocking.map((check) => check.words).join(' ')}`, undefined, read.blocking.map((check) => ({ path: `check/${check.code}`, message: check.words })))
-  if (read.carriesPay && !seesPay(context)) throw new ForbiddenError('This file carries amounts: making it asks the pay grain.')
-  if (latest && valueChanges(parseValues(latest.values), read.people.values).length === 0 && latest.layoutId === layout.id) refusePayroll('NOTHING_CHANGED', `Nothing changed in ${label} since ${latest.number}.`)
+  if (read.carriesPay && !seesPay(context)) throw new ForbiddenError('This file carries amounts: making it asks the pay grain.', 'Questo file contiene importi: per farlo serve il permesso paghe.')
+  if (latest && valueChanges(parseValues(latest.values), read.people.values).length === 0 && latest.layoutId === layout.id) refusePayroll('NOTHING_CHANGED', said(`Nothing changed in ${label} since ${latest.number}.`, `In ${label} non è cambiato niente da ${latest.number}.`))
   for (const draft of rows.filter((row) => row.status === 'DRAFT')) {
     const reason = `Replaced by a new export of ${label}.`
     await tx.payrollExport.update({ where: { id: draft.id }, data: { status: 'CANCELLED', cancelledAt: now, cancelReason: reason, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
@@ -208,9 +208,9 @@ async function finish(tools: CommandTools, context: OfficeContext, place: Place,
   const companyId = row.companyId
   const month = monthOfRow(row)
   const current = await tx.payrollExport.findUniqueOrThrow({ where: { id: exportId }, select: { status: true } })
-  if (current.status !== 'DRAFT') refusePayroll('NOT_DRAFT', `This export is ${current.status}: only a draft is exported.`)
+  if (current.status !== 'DRAFT') refusePayroll('NOT_DRAFT', said(`This export is ${current.status}: only a draft is exported.`, 'Si esporta solo una bozza: questa non lo è più.'))
   const people = await monthPeople(tx, place, month, now)
-  if (valuesText(parseValues(row.values)) !== valuesText(people.values)) refusePayroll('CHANGED_WHILE_MAKING', `The figures of ${monthLabel(month)} changed while the file was being made: export it again.`)
+  if (valuesText(parseValues(row.values)) !== valuesText(people.values)) refusePayroll('CHANGED_WHILE_MAKING', said(`The figures of ${monthLabel(month)} changed while the file was being made: export it again.`, `I dati di ${monthLabel(month)} sono cambiati mentre si faceva il file: esportalo di nuovo.`))
   const files: { id: string; seq: number; kind: 'DATA' | 'SUMMARY'; fileId: string; format: string; rowCount: number }[] = []
   let seq = 0
   for (const { planned, prepared } of stored) {
@@ -253,7 +253,7 @@ export async function createExport(caller: CommandCaller, body: CreateExportBody
 /** POST /people/payroll/exports/:exportId/cancel: a draft abandoned, with why. */
 export async function cancelExport(caller: CommandCaller, exportId: string, body: CancelBody, key?: string) {
   const { row } = await visibleExport(caller, exportId, PEOPLE_PAYROLL_MANAGE)
-  if (row.status !== 'DRAFT') refusePayroll('NOT_DRAFT', `This export is ${row.status}: only a draft is cancelled. An exported file is put right by a correction.`)
+  if (row.status !== 'DRAFT') refusePayroll('NOT_DRAFT', said(`This export is ${row.status}: only a draft is cancelled. An exported file is put right by a correction.`, 'Si annulla solo una bozza. Un file esportato si sistema con una correzione.'))
   assertVersion('export', row.version, body.version)
   await command(caller, { name: 'people.cancelPayrollExport', idempotencyKey: key, input: { exportId, ...body }, record: { type: FILES_RECORD, id: exportId, expectedVersion: body.version } }, async (tools) => {
     await tools.tx.payrollExport.update({ where: { id: exportId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason, updatedAt: tools.now }, select: { id: true } })
@@ -287,7 +287,7 @@ export async function openExportFile(request: FastifyRequest, exportId: string, 
   const { context, row, place } = await visibleExport(request, exportId, PEOPLE_PAYROLL_RECORDS)
   const file = row.files.find((entry) => entry.fileId === fileId)
   if (!file) throw new NotFoundError('This export has no such file.')
-  if (carriesPay(parseValues(row.values)) && !seesPay(context)) throw new ForbiddenError('This file carries amounts: opening it asks the pay grain.')
+  if (carriesPay(parseValues(row.values)) && !seesPay(context)) throw new ForbiddenError('This file carries amounts: opening it asks the pay grain.', 'Questo file contiene importi: per aprirlo serve il permesso paghe.')
   const month = monthOfRow(row)
   await request.withClient((db) => requireMonthGates(db, place, month))
   await command(request, { name: 'people.openPayrollFile', idempotencyKey: key, input: { exportId, fileId } }, async (tools) => {

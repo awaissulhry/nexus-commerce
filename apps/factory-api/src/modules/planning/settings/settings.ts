@@ -81,7 +81,7 @@ export async function editSettings(caller: CommandCaller, siteId: string, body: 
   // B-W2b-318 (PLN-068): the size-run rule and groups, said first in words.
   const runAfter = mergeSizeRun(sizeRunOf(existing), body)
   const problems = [...settingsProblems(after), ...sizeRunProblems(runAfter)]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The planning settings cannot be saved this way.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The planning settings cannot be saved this way.', problems, problems.length === 1 ? undefined : 'Le impostazioni della pianificazione così non si possono salvare.')
   const changed = [...changedSettings(before, after), ...runChanges(sizeRunOf(existing), runAfter)]
   const input = { siteId: site.id, ...body }
   if (existing && changed.length === 0) {
@@ -108,7 +108,7 @@ export async function editSettings(caller: CommandCaller, siteId: string, body: 
         await tools.tx.planningSettings.update({ where: { id: site.id }, data, select: { id: true } })
       } else {
         const { count } = await tools.tx.planningSettings.createMany({ data: [{ id: site.id, companyId: site.companyId, siteId: site.id, ...data, createdById: context.actorId }], skipDuplicates: true })
-        if (count !== 1) throw new ConflictError('The planning settings of this site were just saved by someone else; reload them and save again.')
+        if (count !== 1) throw new ConflictError('The planning settings of this site were just saved by someone else; reload them and save again.', 'Qualcun altro ha appena salvato le impostazioni della pianificazione di questo stabilimento: ricarica la pagina e salva di nuovo.')
       }
       const row = (await readSettings(tools.tx, site.id))!
       const fields = [...changedSettings(from, settingsValuesOf(row)), ...runChanges(runFrom, sizeRunOf(row))]

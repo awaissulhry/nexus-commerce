@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommentBody, CommentView, FitSaveBody, FitView, UpdateCommentBody } from '@nexus/factory-domain/sales/sample-decisions/contracts'
@@ -204,7 +204,7 @@ export async function readFit(caller: CommandCaller, roundId: string): Promise<F
 }
 
 function assertMeasure(context: OfficeContext, round: RoundData): void {
-  if (!may(context, SALES_SAMPLES_MEASURE, round)) throw new ForbiddenError('Your role does not measure sample fits for this company or customer.')
+  if (!may(context, SALES_SAMPLES_MEASURE, round)) throw new ForbiddenError('Your role does not measure sample fits for this company or customer.', 'Il tuo ruolo non misura i campioni di questa azienda o di questo cliente.')
 }
 
 /** PUT /sales/samples/rounds/:roundId/fit: cells saved, the nominal and tolerances frozen from the spec when first written. */
@@ -217,10 +217,10 @@ export async function saveFit(caller: CommandCaller, roundId: string, body: FitS
   body.cells.forEach((cell, index) => {
     if (cell.measured !== null) problems.push(...measuredProblems(cell.measured, `body/cells/${index}/measured`))
     const key = `${cell.pointOfMeasureId}/${cell.size}`
-    if (seenCells.has(key)) problems.push({ path: `body/cells/${index}`, message: `Size ${sizeShown(cell.size)} of this point is named twice.` })
+    if (seenCells.has(key)) problems.push({ path: `body/cells/${index}`, ...inWords(`Size ${sizeShown(cell.size)} of this point is named twice.`, `La taglia ${sizeShown(cell.size)} di questo punto è indicata due volte.`) })
     seenCells.add(key)
   })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be saved.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'These cells cannot be saved.', problems, problems.length === 1 ? undefined : 'Queste celle non si possono salvare.')
   const { revision, roundSizes } = await caller.withClient(async (db) => ({
     revision: (await db.styleRevision.findUniqueOrThrow({ where: { id: seen.revisionId }, select: { revision: true } })).revision,
     roundSizes: cellsOf(seen.cells).map((cell) => cell.size),
@@ -245,7 +245,7 @@ export async function saveFit(caller: CommandCaller, roundId: string, body: FitS
       const existing = await tx.sampleMeasurement.findFirst({ where: { roundId, size: cell.size, OR: [{ pointOfMeasureId: point.id }, { pomCode: point.code }] }, select: MEASUREMENT })
       if (existing && cell.version === undefined) throw stale(`${point.code} ${sizeShown(cell.size)}`, existing.version)
       if (existing && cell.version !== existing.version) throw new StaleVersionError('SampleMeasurement', existing.id, existing.version, cell.version!)
-      if (!existing && cell.version !== undefined) throw new NotFoundError(`${point.code} ${cell.size} was cleared meanwhile: read the grid again.`)
+      if (!existing && cell.version !== undefined) throw new NotFoundError(`${point.code} ${cell.size} was cleared meanwhile: read the grid again.`, `${point.code} ${cell.size} è stato svuotato nel frattempo: rileggi la griglia.`)
       const measured = cell.measured === null ? null : plain(cell.measured.trim())
       if (existing) {
         const note = cell.note === undefined ? existing.note : cell.note
@@ -364,7 +364,7 @@ export async function addComment(caller: CommandCaller, roundId: string, body: C
 export async function updateComment(caller: CommandCaller, commentId: string, body: UpdateCommentBody, idempotencyKey?: string): Promise<CommentView> {
   const { context, round, comment } = await officeComment(caller, commentId)
   const words = body.text !== undefined || body.bodyArea !== undefined
-  if (!words && body.resolved === undefined) throw new ValidationError('Say what changes.', [{ path: 'body/version', message: 'Say what changes.' }])
+  if (!words && body.resolved === undefined) throw new ValidationError('Say what changes.', [{ path: 'body/version', ...inWords('Say what changes.', 'Scrivi che cosa cambia.') }])
   if (words) refuse(fitRefusal({ number: round.number, stage: round.stage as SampleStage }))
   await command(caller, { name: 'sales.samples.comment', idempotencyKey, input: { commentId, ...body }, record: { type: 'SampleComment', id: commentId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools

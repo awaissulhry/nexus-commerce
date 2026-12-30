@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { Allocation } from '@nexus/factory-domain/planning/allocation-priority/rank'
 import { calculatedDelays, delayWords, usableDay, type DelayedPart } from '@nexus/factory-domain/planning/item-profile/delays'
@@ -94,7 +94,7 @@ export async function readItemProfile(caller: CommandCaller, query: ItemProfileQ
     if (!item || (item.companyId !== null && item.companyId !== site.companyId)) throw new NotFoundError('Item not found.')
     const itemColourId = query.itemColourId === undefined || query.itemColourId === 'none' ? null : query.itemColourId
     const colour = itemColourId === null ? null : (item.colours.find((entry) => entry.id === itemColourId) ?? null)
-    if (itemColourId !== null && !colour) throw new ValidationError('No such colour of this item.', [{ path: 'querystring/itemColourId', message: 'Choose one of the item’s colours, or none.' }])
+    if (itemColourId !== null && !colour) throw new ValidationError('No such colour of this item.', [{ path: 'querystring/itemColourId', ...inWords('Choose one of the item’s colours, or none.', 'Scegli uno dei colori dell’articolo, o nessuno.') }], 'Questo articolo non ha questo colore.')
     const live = await livePlanOf(db, site)
     const { plan, purchases } = await planOfMaterial(db, live, item.id, itemColourId)
     const label = [item.code, colour?.code].filter(Boolean).join(' ')

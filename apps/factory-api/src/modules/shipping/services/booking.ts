@@ -203,7 +203,7 @@ export async function bookingForBuy(caller: CommandCaller, shipment: ShipmentHea
   const check = bookingCheck(read.facts, parcelIds)
   if (check.problems.length > 0) {
     const first = check.problems[0]!
-    throw new DomainError('conflict', check.problems.length === 1 ? first.message : `The booking cannot go as it stands: ${check.problems.map((problem) => problem.message).join(' ')}`, check.problems.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.message })))
+    throw new DomainError('conflict', check.problems.length === 1 ? first.message : `The booking cannot go as it stands: ${check.problems.map((problem) => problem.message).join(' ')}`, check.problems.map((problem) => ({ path: `refusal/${problem.code}`, message: problem.message })), check.problems.length === 1 ? undefined : { en: `The booking cannot go as it stands: ${check.problems.map((problem) => problem.message).join(' ')}`, it: 'La prenotazione non può partire così com’è: guarda che cosa manca.' })
   }
   return { ...read, check }
 }

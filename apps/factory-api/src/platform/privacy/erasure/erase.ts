@@ -77,7 +77,7 @@ function blockedError(code: ErasureBlocked): DomainError {
 
 async function personOf(db: Reader, request: Pick<RequestRow, 'personKind' | 'personRecordType' | 'personRecordId'>): Promise<PersonFacts> {
   const person = await personFacts(db, request.personKind as DataSubjectKind, request.personRecordType, request.personRecordId)
-  if (!person) throw new InvalidStateError("The person's record is no longer there: nothing to erase.")
+  if (!person) throw new InvalidStateError("The person's record is no longer there: nothing to erase.", 'La scheda della persona non c’è più: non c’è niente da cancellare.')
   return person
 }
 
@@ -124,7 +124,7 @@ export async function erasePerson(caller: CommandCaller, requestId: string, body
   const person = await caller.withClient((client) => personOf(client, request))
   const blocked = await caller.withClient((client) => blockOf(client, person, writes.now))
   if (blocked) throw blockedError(blocked)
-  refuse([eraseReasonProblem(body.reason), confirmNameProblem(body.confirmName, person.name)].filter((issue) => issue !== null), 'The erasure needs its reason and the typed name.')
+  refuse([eraseReasonProblem(body.reason), confirmNameProblem(body.confirmName, person.name)].filter((issue) => issue !== null), 'The erasure needs its reason and the typed name.', 'Per cancellare servono il motivo e il nome scritto a mano.')
   // GDPR art. 17 is a decision in the company's name: a fresh code every time (step-up-actions.ts: a fixed LEGAL action).
   writes.stepUp()
   // B-W2b-GF1: what runs after the commit (a deleted attachment's object removed from the store), never inside it.

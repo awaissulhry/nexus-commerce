@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import type { ShipmentStatus } from '../shipments'
 import { isTestLabel } from '../test-mode/rules'
 
@@ -41,8 +42,8 @@ const CONTROL = /[\u0000-\u001f\u007f]/
 /** The reason as kept (trimmed), or the words that refuse it. */
 export function reprintReasonOf(reason: string): { readonly reason: string } | { readonly problem: string } {
   const trimmed = reason.trim()
-  if (trimmed.length < REPRINT_REASON_MIN || trimmed.length > REPRINT_REASON_MAX) return { problem: `Say why the label is printed again, in ${REPRINT_REASON_MIN} to ${REPRINT_REASON_MAX} characters.` }
-  if (CONTROL.test(trimmed)) return { problem: 'Say why on one line.' }
+  if (trimmed.length < REPRINT_REASON_MIN || trimmed.length > REPRINT_REASON_MAX) return { problem: said(`Say why the label is printed again, in ${REPRINT_REASON_MIN} to ${REPRINT_REASON_MAX} characters.`, `Scrivi perché l’etichetta si ristampa, da ${REPRINT_REASON_MIN} a ${REPRINT_REASON_MAX} caratteri.`) }
+  if (CONTROL.test(trimmed)) return { problem: said('Say why on one line.', 'Scrivi perché su una riga sola.') }
   return { reason: trimmed }
 }
 
@@ -90,19 +91,19 @@ const GONE: readonly ShipmentStatus[] = ['DELIVERED', 'RETURNED', 'CANCELLED']
 /** Why this label job may not be printed again (null: it may), with the words. */
 export function reprintRefusal(facts: ReprintFacts): { readonly code: ReprintRefusal; readonly message: string } | null {
   const { parcel, job } = facts
-  if (facts.payloadKind !== 'ZPL') return { code: 'NOT_A_LABEL', message: `Parcel ${parcel.seq}: this print job is a document, not a label: print the document again from its record.` }
+  if (facts.payloadKind !== 'ZPL') return { code: 'NOT_A_LABEL', ...inWords(`Parcel ${parcel.seq}: this print job is a document, not a label: print the document again from its record.`, `Collo ${parcel.seq}: questa stampa è un documento, non un’etichetta: ristampalo dalla sua pagina.`) }
   if (GONE.includes(facts.shipmentStatus)) {
-    return { code: 'GOODS_GONE', message: `The shipment is ${facts.shipmentStatus === 'CANCELLED' ? 'cancelled' : facts.shipmentStatus === 'DELIVERED' ? 'delivered' : 'back from the carrier'}: its labels are not printed again.` }
+    return { code: 'GOODS_GONE', ...inWords(`The shipment is ${facts.shipmentStatus === 'CANCELLED' ? 'cancelled' : facts.shipmentStatus === 'DELIVERED' ? 'delivered' : 'back from the carrier'}: its labels are not printed again.`, 'Per questa spedizione le etichette non si ristampano più.') }
   }
   if (facts.kind === 'CARRIER') {
     const current = parcel.trackingNumber !== null && job.scanId === parcel.trackingNumber && parcel.labelledAt !== null && job.createdAt.getTime() >= parcel.labelledAt.getTime()
-    if (!current) return { code: 'LABEL_VOIDED', message: `Parcel ${parcel.seq}: this carrier label was voided or replaced: print the parcel's current label, or buy a new one.` }
+    if (!current) return { code: 'LABEL_VOIDED', ...inWords(`Parcel ${parcel.seq}: this carrier label was voided or replaced: print the parcel's current label, or buy a new one.`, `Collo ${parcel.seq}: questa etichetta del corriere è stata annullata o sostituita: stampa quella attuale, oppure comprane una nuova.`) }
   }
   if (facts.kind === 'MARKS') {
     // A box that left without a number was printed after it left: its row takes no number then, and nothing in it changes any more.
     const leftUnnumbered = facts.shipmentStatus === 'SHIPPED' && parcel.cartonNumber === null
     const current = leftUnnumbered || (parcel.marksCurrent && parcel.cartonNumber !== null && parcel.marksPrintedAt !== null && job.createdAt.getTime() >= parcel.marksPrintedAt.getTime())
-    if (!current) return { code: 'MARKS_CHANGED', message: `Carton ${parcel.seq}: its marks changed since this label (a carton was added or removed): print the marks again from the packing bench.` }
+    if (!current) return { code: 'MARKS_CHANGED', ...inWords(`Carton ${parcel.seq}: its marks changed since this label (a carton was added or removed): print the marks again from the packing bench.`, `Scatola ${parcel.seq}: dopo questa etichetta qualcosa è cambiato (una scatola in più o in meno): stampa di nuovo le etichette dal banco di imballaggio.`) }
   }
   return null
 }

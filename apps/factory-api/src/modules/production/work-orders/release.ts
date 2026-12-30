@@ -1,3 +1,4 @@
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import { serverClock } from '../../../core/time'
 import { ConflictError, DomainError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -245,7 +246,7 @@ export interface ReleaseInput {
 export async function releaseWorkOrder(caller: CommandCaller, workOrderId: string, body: ReleaseInput, idempotencyKey?: string): Promise<{ workOrder: WorkOrderView }> {
   const { tenantId } = officeContextOf(caller)
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_RELEASE)
-  if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`)
+  if (!beforeRelease(workOrder)) throw new InvalidStateError(`Work order ${workOrder.number} is ${workOrder.status}; it was released already.`, `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: è già stato rilasciato.`)
   await lookAtDesignsOf(caller, [workOrder.id])
   const answer = await withCreditHolds(caller, idempotencyKey, () => withGateRecords(caller, idempotencyKey, () => onWorkOrder(caller, workOrder, { name: 'workorders.release', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, (tools) => releaseInCommand(tools, { tenantId }, workOrder.id, body, { byHand: true }))))
   dropMaterialMemo({ tenantId, companyId: workOrder.companyId, siteId: workOrder.siteId }) // gh-s4-speed-material-memo: the floor's flags read the plan again
@@ -272,7 +273,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     await lockSiteReleases(tx, tenantId, workOrder.siteId)
     await tx.$queryRaw`SELECT 1 FROM "Style" WHERE "id" = ${workOrder.styleId}::uuid FOR SHARE`
     const current = (await readWorkOrder(tx, workOrder.id))!
-    if (!beforeRelease(current)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; it was released already.`)
+    if (!beforeRelease(current)) throw new InvalidStateError(`Work order ${current.number} is ${current.status}; it was released already.`, `L’ordine di lavoro ${current.number} è ${workOrderIs(current.status)}: è già stato rilasciato.`)
 
     let facts = await readReleaseFacts(tx, await readBasics(tx, current), now, undefined, 'whenShort')
     const override = body.materialOverride ?? null
@@ -350,7 +351,7 @@ export async function releaseInCommand(tools: CommandTools, context: { readonly 
     const batch = await allocateNumber(tools, { companyId: current.companyId, kind: 'BATCH' }, { type: 'WorkOrder', id: current.id })
     const taken = await tx.workOrder.findFirst({ where: { batchNumber: batch.formatted }, select: { number: true } })
     if (taken) {
-      throw new ConflictError(`Batch number ${batch.formatted} is already on work order ${taken.number}: a batch number is unique in the tenant, so give each company's batch series its own prefix.`)
+      throw new ConflictError(`Batch number ${batch.formatted} is already on work order ${taken.number}: a batch number is unique in the tenant, so give each company's batch series its own prefix.`, `Il numero di lotto ${batch.formatted} è già sull’ordine di lavoro ${taken.number}: un numero di lotto è unico in tutto il gruppo. Dai alla serie di ogni azienda il suo prefisso.`)
     }
     await tx.workOrder.update({
       where: { id: current.id },

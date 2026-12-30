@@ -1,4 +1,4 @@
-import { said } from '../../core/errors'
+import { inWords, said } from '../../core/errors'
 import type { Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY } from '../../core/money'
 import { QUANTITY_SCALE } from '../../product/units/units'
@@ -68,11 +68,11 @@ const positiveArea = (value: string): boolean => fitsDecimal(value, QUANTITY.pre
 /** What a measure must say: an area above 0 (and the declared one, when typed) in M2, DM2 or FT2, not in the future. */
 export function measureDraftProblems(draft: MeasureDraft, now: Date): Issue[] {
   const problems: Issue[] = []
-  if (!positiveArea(draft.measuredArea)) problems.push({ path: 'measuredArea', message: 'The measured area is above 0, at most four decimals.' })
-  if (draft.declaredArea !== undefined && draft.declaredArea !== null && !positiveArea(draft.declaredArea)) problems.push({ path: 'declaredArea', message: "The tannery's area is above 0, at most four decimals." })
-  if (!isAreaUom(draft.areaUom)) problems.push({ path: 'areaUom', message: 'An area is in m², dm² or ft².' })
-  if (draft.measuredAt && draft.measuredAt.getTime() > now.getTime() + MEASURE_LIMITS.futureMs) problems.push({ path: 'measuredAt', message: 'A hide is measured now or before, never later.' })
-  if (draft.note && draft.note.trim().length > MEASURE_LIMITS.note) problems.push({ path: 'note', message: `At most ${MEASURE_LIMITS.note} characters.` })
+  if (!positiveArea(draft.measuredArea)) problems.push({ path: 'measuredArea', ...inWords('The measured area is above 0, at most four decimals.', 'L’area misurata è maggiore di 0, al massimo quattro decimali.') })
+  if (draft.declaredArea !== undefined && draft.declaredArea !== null && !positiveArea(draft.declaredArea)) problems.push({ path: 'declaredArea', ...inWords("The tannery's area is above 0, at most four decimals.", 'L’area della conceria è maggiore di 0, al massimo quattro decimali.') })
+  if (!isAreaUom(draft.areaUom)) problems.push({ path: 'areaUom', ...inWords('An area is in m², dm² or ft².', 'Un’area è in m², dm² o ft².') })
+  if (draft.measuredAt && draft.measuredAt.getTime() > now.getTime() + MEASURE_LIMITS.futureMs) problems.push({ path: 'measuredAt', ...inWords('A hide is measured now or before, never later.', 'Una pelle si misura ora o prima, mai dopo.') })
+  if (draft.note && draft.note.trim().length > MEASURE_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${MEASURE_LIMITS.note} characters.`, `Al massimo ${MEASURE_LIMITS.note} caratteri.`) })
   return problems
 }
 

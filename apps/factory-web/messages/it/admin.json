@@ -144,6 +144,8 @@
     "vat": "Serve una partita IVA con il paese, per esempio IT12345678901.",
     "vatDigit": "L’ultima cifra non torna con le altre. Confronta il numero con la visura.",
     "fiscalCode": "Una società ha 11 cifre, e l’ultima torna con le altre. Confrontalo con la visura.",
+    "cap": "Un CAP ha 5 cifre.",
+    "province": "La sigla della provincia, 2 lettere: per esempio MI.",
     "country": "Serve un codice paese di 2 lettere, per esempio IT.",
     "email": "Serve un indirizzo e-mail.",
     "amount": "Serve un importo come 10000.00.",
@@ -312,6 +314,8 @@
       "OFFICE": "Ufficio"
     },
     "issue": {
+      "postalCodeWrong": "CAP della sede: sono 5 cifre",
+      "province": "Provincia della sede (2 lettere)",
       "vatNumberWrong": "Partita IVA: una cifra è sbagliata",
       "fiscalCodeWrong": "Codice fiscale: un carattere è sbagliato",
       "rea": "Iscrizione REA (ufficio e numero)",

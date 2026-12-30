@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import { OverrideNeededError } from '@nexus/factory-domain/core/overrides' // owr-s4-ov7a
 import { passChecks } from '../../../platform/overrides/overrides'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -52,12 +52,12 @@ const LIST_LIMIT = 100
 /** The brand a swatch goes to: a CUSTOMER or BRAND party of the company (or tenant-wide), not archived. */
 async function assertBrand(db: Reader, partyId: string, companyId: string | null): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } })
-  const bad = (message: string): never => {
-    throw new ValidationError(message, [{ path: 'body/partyId', message }])
+  const bad = (message: string, it: string): never => {
+    throw new ValidationError(message, [{ path: 'body/partyId', ...inWords(message, it) }], it)
   }
-  if (!party || (party.companyId !== null && companyId !== null && party.companyId !== companyId)) bad('No such brand or customer for this company.')
-  if (!party!.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) bad('This party is not a customer or a brand.')
-  if (party!.status === 'ARCHIVED') bad('This customer is archived.')
+  if (!party || (party.companyId !== null && companyId !== null && party.companyId !== companyId)) bad('No such brand or customer for this company.', 'Questo marchio o cliente non c’è per questa azienda.')
+  if (!party!.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) bad('This party is not a customer or a brand.', 'Non è un cliente né un marchio.')
+  if (party!.status === 'ARCHIVED') bad('This customer is archived.', 'Questo cliente è archiviato.')
 }
 
 /** What was sent: a colour of the material and/or one of its lots (the lot with its site). */
@@ -65,15 +65,15 @@ async function materialOf(db: Reader, itemId: string, colourId: string | null, l
   const issues = []
   if (colourId) {
     const colour = await db.itemColour.findUnique({ where: { id: colourId }, select: { itemId: true } })
-    if (!colour || colour.itemId !== itemId) issues.push({ path: 'body/itemColourId', message: 'Not a colour of this material.' })
+    if (!colour || colour.itemId !== itemId) issues.push({ path: 'body/itemColourId', ...inWords('Not a colour of this material.', 'Non è un colore di questo materiale.') })
   }
   let lotSiteId: string | null = null
   if (lotId) {
     const lot = await db.lot.findUnique({ where: { id: lotId }, select: { itemId: true, siteId: true } })
-    if (!lot || lot.itemId !== itemId) issues.push({ path: 'body/lotId', message: 'Not a lot of this material.' })
+    if (!lot || lot.itemId !== itemId) issues.push({ path: 'body/lotId', ...inWords('Not a lot of this material.', 'Non è un lotto di questo materiale.') })
     else lotSiteId = lot.siteId
   }
-  if (!colourId && !lotId) issues.push({ path: 'body/itemColourId', message: 'Name the colour and/or the lot that is sent.' })
+  if (!colourId && !lotId) issues.push({ path: 'body/itemColourId', ...inWords('Name the colour and/or the lot that is sent.', 'Indica il colore o il lotto che si invia, o tutti e due.') })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   return { lotSiteId }
 }
@@ -81,7 +81,7 @@ async function materialOf(db: Reader, itemId: string, colourId: string | null, l
 /** A time a person types for "sent": not in the future. */
 function sentTime(value: string): Date {
   const when = parseInstant(value)!
-  if (when.getTime() > serverClock.now().getTime() + 60_000) throw new ValidationError('Sent is not in the future.', [{ path: 'body/sentAt', message: 'Sent is not in the future.' }])
+  if (when.getTime() > serverClock.now().getTime() + 60_000) throw new ValidationError('Sent is not in the future.', [{ path: 'body/sentAt', ...inWords('Sent is not in the future.', 'L’invio non è nel futuro.') }])
   return when
 }
 
@@ -103,7 +103,7 @@ function emitSwatch(tools: CommandTools, row: Pick<SwatchData, 'id' | 'styleId' 
 /** GET /sales/samples/swatches: newest first. */
 export async function listSwatches(caller: CommandCaller, query: SwatchListQuery) {
   const context = officeOf(caller)
-  if (!query.styleId && !query.roundId && !query.partyId) throw new ValidationError('Say the style, the round or the brand.', [{ path: 'query/styleId', message: 'Say the style, the round or the brand.' }])
+  if (!query.styleId && !query.roundId && !query.partyId) throw new ValidationError('Say the style, the round or the brand.', [{ path: 'query/styleId', ...inWords('Say the style, the round or the brand.', 'Indica il prodotto, il campione o il marchio.') }])
   const limit = query.limit ?? LIST_LIMIT
   return caller.withClient(async (db) => {
     const where: Prisma.SampleSwatchWhereInput = {
@@ -133,15 +133,15 @@ export async function createSwatch(caller: CommandCaller, body: CreateSwatchBody
     if (!can(actorOf(context), SALES_SAMPLES_VIEW, { partyId: style.brandPartyId })) throw new NotFoundError('Style not found.') // fix-pr-8: the brand wall
     const round = body.roundId ? await readRoundRow(db, body.roundId) : null
     if (body.roundId && (!round || round.styleId !== style.id || !mayOn(context, SALES_SAMPLES_VIEW, { companyId: round.companyId, partyId: round.partyId }))) {
-      throw new ValidationError('No such sample round of this style.', [{ path: 'body/roundId', message: 'No such sample round of this style.' }])
+      throw new ValidationError('No such sample round of this style.', [{ path: 'body/roundId', ...inWords('No such sample round of this style.', 'Questo prodotto non ha questo campione.') }])
     }
     const partyId = body.partyId ?? round?.partyId ?? style.brandPartyId
-    if (!partyId) throw new ValidationError('Say which brand the swatch goes to.', [{ path: 'body/partyId', message: 'Say which brand the swatch goes to.' }])
+    if (!partyId) throw new ValidationError('Say which brand the swatch goes to.', [{ path: 'body/partyId', ...inWords('Say which brand the swatch goes to.', 'Indica a quale marchio va il campione di materiale.') }])
     if (round) refuse(swatchRoundRefusal({ number: round.number, stage: round.stage as SampleStage, partyId: round.partyId }, partyId))
     const companyId = round?.companyId ?? style.companyId
     await assertBrand(db, partyId, companyId)
     const item = await db.item.findUnique({ where: { id: body.itemId }, select: { id: true, code: true, kind: true } })
-    if (!item) throw new ValidationError('No such material.', [{ path: 'body/itemId', message: 'No such material.' }])
+    if (!item) throw new ValidationError('No such material.', [{ path: 'body/itemId', ...inWords('No such material.', 'Questo materiale non c’è.') }])
     // B-PR-29: a leather swatch of a leather, a fabric swatch of a textile, lining, membrane or padding, a trim swatch of a trim,
     // hardware, thread or label (the database's rule, said first).
     refuse(materialKindRefusal(body.kind, item.code, item.kind))
@@ -185,7 +185,7 @@ export async function updateSwatch(caller: CommandCaller, swatchId: string, body
   requireOn(context, SALES_SAMPLES_MANAGE, scope, 'Your role does not keep swatches for this company or customer')
   const facts = swatchFacts(swatch)
   const material = body.itemColourId !== undefined || body.lotId !== undefined
-  if (!material && body.note === undefined && body.sentAt === undefined) throw new ValidationError('Say what changes.', [{ path: 'body/version', message: 'Say what changes.' }])
+  if (!material && body.note === undefined && body.sentAt === undefined) throw new ValidationError('Say what changes.', [{ path: 'body/version', ...inWords('Say what changes.', 'Scrivi che cosa cambia.') }])
   if (material) refuse(swatchSentRefusal(facts, 'change'))
   const sentAt = body.sentAt !== undefined ? sentTime(body.sentAt) : undefined
   if (sentAt) refuse(swatchSentOnceRefusal(facts, sentAt))

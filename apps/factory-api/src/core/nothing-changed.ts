@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 /**
  * A save that changes nothing (every value sent is the record's already): it writes nothing (no version move, no audit row, no
  * event) and answers 200 with the record as it is (FR-25; as quality/complaints/steps.ts did first, FR-EC-P1).
@@ -11,7 +12,7 @@
  */
 export class NothingChanged<Kept = undefined> extends Error {
   constructor(readonly kept?: Kept) {
-    super('Nothing changed: nothing is written.')
+    super(said('Nothing changed: nothing is written.', 'Non è cambiato niente: non si scrive niente.'))
     this.name = 'NothingChanged'
   }
 }

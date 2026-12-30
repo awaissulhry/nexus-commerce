@@ -1,4 +1,4 @@
-import { saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidOf, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
@@ -45,7 +45,7 @@ const ACTION = 'planning.importItemParameters'
 /** Stops the batch: the row no longer fits what it names, or a row was made or changed since the dry run. */
 class ImportRowRefused extends ApiError {
   constructor(what: string, detail: string) {
-    super('conflict', `The import row for ${what} no longer fits: ${detail}. Run the dry run again.`)
+    super('conflict', said(`The import row for ${what} no longer fits: ${detail}. Run the dry run again.`, `La riga di ${what} non corrisponde più: ${detail}. Rifai la prova dell’importazione.`))
   }
 }
 

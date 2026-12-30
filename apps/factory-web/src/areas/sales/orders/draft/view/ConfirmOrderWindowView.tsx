@@ -68,7 +68,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
   const why = confirm.why ?? []
   const wanted = record.request.requestedDate ?? null
   const questions = questionsShown(confirm.look, confirm.answers, confirm.sizes)
-  const open = openCount(confirm.sizes, questions, confirm.answers)
+  const open = openCount(confirm.sizes, questions, confirm.answers, confirm.choices)
   const said = lines.ready ? confirmLinesSaidOf(record, lines.asks, false, t, locale) : []
   // A whole line asks nothing: only the lines that still ask something, or were refused, or whose price this reader types, are drawn.
   const asking = said.filter((line) => lines.entries.lines[line.ask.id]?.open || record.seesPrices || why.some((entry) => entry.lineId === line.ask.id))
@@ -154,7 +154,7 @@ export function ConfirmOrderWindowView({ model, actions, door }: { model: Confir
           </Banner>
         ) : null}
         {lines.ready && held === null ? (
-          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, questions, answers: confirm.answers, customer: model.customer ?? null, offer: quote, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber, onSizesMade: actions?.onSizesMade }} />
+          <ConfirmQuestions model={{ look: confirm.look, sizes: confirm.sizes, choices: confirm.choices, questions, answers: confirm.answers, customer: model.customer ?? null, offer: quote, stillOpen: stillOpen.map((entry) => `${entry.label}${entry.what ? `: ${entry.what}` : ''}`) }} actions={{ onPick: actions?.onPick, onChoose: actions?.onChoose, onTick: actions?.onTick, onWords: actions?.onWords, onNumber: actions?.onNumber, onSizesMade: actions?.onSizesMade }} />
         ) : null}
         {confirm.look?.held && held === null && !(model.ahead ?? []).some((entry) => entry.stops === 'CONFIRM') ? <Banner tone="warning" title={lookHeld!} /> : null}
       </div>

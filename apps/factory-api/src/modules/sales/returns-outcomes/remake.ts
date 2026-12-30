@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { fitProblems, remakeHeld, remakeReasonNote, remakeReasonOf, remakeSentWords, type RemakeChannel } from '@nexus/factory-domain/sales/returns-outcomes/rules'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
 import { RETURN_REASON_LIST, type ReturnStatus } from '@nexus/factory-domain/sales/returns/rules'
@@ -61,8 +61,8 @@ export function remakeAskedInCommand(tools: CommandTools, rma: { readonly id: st
 export async function askRemake(caller: CommandCaller, returnId: string, body: { readonly version: number; readonly lineIds: readonly string[]; readonly fit: string }, idempotencyKey?: string): Promise<{ return: OutcomesView }> {
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const shape = fitProblems(body.fit, 'body/fit')
-  if (body.lineIds.length === 0) shape.push({ path: 'body/lineIds', message: 'Pick the line (or lines) the remake is for.' })
-  if (shape.length > 0) issues(shape, 'The remake cannot be asked like this.')
+  if (body.lineIds.length === 0) shape.push({ path: 'body/lineIds', ...inWords('Pick the line (or lines) the remake is for.', 'Scegli la riga (o le righe) da rifare.') })
+  if (shape.length > 0) issues(shape, said('The remake cannot be asked like this.', 'Così il rifacimento non si può chiedere.'))
   await command(caller, { name: 'returnsOutcomes.askRemake', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const rma = await lockReturn(tools, seen.id, body.version, ['REQUESTED', 'AUTHORISED', 'RECEIVED', 'INSPECTED'], 'a remake is asked')
@@ -72,12 +72,12 @@ export async function askRemake(caller: CommandCaller, returnId: string, body: {
     const problems: Issue[] = []
     for (const [index, lineId] of body.lineIds.entries()) {
       const line = lines.find((entry) => entry.id === lineId)
-      if (!line) problems.push({ path: `body/lineIds/${index}`, message: 'Not a line of this return.' })
-      else if (body.lineIds.indexOf(lineId) !== index) problems.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is named twice.` })
-      else if (line.disposition !== null) problems.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is decided already.` })
-      else if (line.creditWithoutReturn) problems.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} was credited without the goods: nothing is made again of it.` })
+      if (!line) problems.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
+      else if (body.lineIds.indexOf(lineId) !== index) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
+      else if (line.disposition !== null) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is decided already.`, `La riga ${line.seq} è già decisa.`) })
+      else if (line.creditWithoutReturn) problems.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} was credited without the goods: nothing is made again of it.`, `La riga ${line.seq} è stata accreditata senza la merce: non se ne rifà niente.`) })
     }
-    if (problems.length > 0) issues(problems, 'Some lines cannot take a remake.')
+    if (problems.length > 0) issues(problems, said('Some lines cannot take a remake.', 'Per alcune righe non si può rifare il capo.'))
     await touchReturn(tools, rma, REMAKE_WISH) // B-W2b-368: the wish REMAKE (REQUESTED, AUTHORISED or RECEIVED: remakeHeld above)
     remakeAskedInCommand(tools, rma, body.lineIds, 'OFFICE', body.fit)
     return null
@@ -90,9 +90,9 @@ export async function askRemake(caller: CommandCaller, returnId: string, body: {
 /** The return request a remake makes: one item, the remake's reason, the fit as the customer's words. */
 async function requestOf(db: Reader, body: RemakeBody): Promise<{ request: ReturnRequestBody; problems: Issue[] }> {
   const problems = fitProblems(body.fit, 'body/fit')
-  if (body.lines.length !== 1) problems.push({ path: 'body/lines', message: 'Pick the one item that is made again.' })
+  if (body.lines.length !== 1) problems.push({ path: 'body/lines', ...inWords('Pick the one item that is made again.', 'Scegli l’unico capo da rifare.') })
   const reasonCode = remakeReasonOf(await activeReasonCodes(db, RETURN_REASON_LIST))
-  if (!reasonCode) problems.push({ path: 'body/lines', message: 'Remakes cannot be asked now: write to us in the messages.' })
+  if (!reasonCode) problems.push({ path: 'body/lines', ...inWords('Remakes cannot be asked now: write to us in the messages.', 'Adesso non si possono chiedere rifacimenti: scriveteci nei messaggi.') })
   const note = remakeReasonNote(body.fit)
   return {
     request: { lines: body.lines.map((line) => ({ ...line, reasonCode: reasonCode ?? '', reasonNote: note })), outcomeWanted: null, customerRef: body.customerRef ?? null, note: body.fit.trim() },
@@ -117,7 +117,7 @@ export async function linkAskRemake(app: FastifyInstance, request: FastifyReques
   const scope = await system.withClient((db) => scopeOf(db, link))
   // Checked before the link is used: a request that cannot go uses nothing.
   const { request: asked, problems } = await system.withClient((db) => requestOf(db, body))
-  if (problems.length > 0) issues(problems, 'The remake request cannot be sent like this.')
+  if (problems.length > 0) issues(problems, said('The remake request cannot be sent like this.', 'Così la richiesta di rifacimento non si può mandare.'))
   const checked = await system.withClient((db) => planRequest(db, place, scope, asked, now))
   if (checked.problems.length > 0) refuse(checked.problems, 'The remake request cannot be sent like this.', 'La richiesta di rifare i capi così non si può mandare.')
   if (checked.aboveSold.length > 0) throw aboveSoldError(checked.aboveSold)

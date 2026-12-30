@@ -88,6 +88,7 @@ import { isDepthEvent } from './requests/model'
 import { NewRequestButton } from './requests/view/NewRequestButton'
 import { RetentionRules } from './retention/RetentionRules'
 import { pageTimeZone, SERVER_DAY_ZONE } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 
 /** The person closed the code dialog: the change was not made. */
@@ -133,7 +134,7 @@ export function PrivacyPage() {
   const [dialog, setDialog] = useState<PrivacyDialog | null>(null)
   const [stepUp, setStepUp] = useState<StepUpState>(STEP_UP_SHUT)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<PageNotice | null>(null)
   // The public address uses this web's origin, known only in the browser (set after the first paint: no hydration gap).
   const [origin, setOrigin] = useState('')
@@ -257,7 +258,7 @@ export function PrivacyPage() {
       // B-W2b-414: Data requests and Retention rules read their own events.
       if (!change.type.startsWith('privacy.') || isDepthEvent(change.type)) return
       if (change.type === 'privacy.notice_acknowledged') refresh()
-      else setUpdates((count) => count + 1)
+      else news(change)
     },
     () => void loadAll(),
     can.view,

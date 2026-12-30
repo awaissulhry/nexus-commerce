@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { pegProblem, pegWords } from '@nexus/factory-domain/planning/actions/pegs'
@@ -44,7 +44,7 @@ export async function pegRequirement(caller: CommandCaller, requirementId: strin
       let partyId: string | null = null
       if (body.orderLineId) {
         const orderLine = await tx.salesOrderLine.findUnique({ where: { id: body.orderLineId }, select: { partyId: true } })
-        if (!orderLine) throw new ValidationError('That order line is not found.', [{ path: 'body/orderLineId', message: 'Pick one of the orders behind the line.' }])
+        if (!orderLine) throw new ValidationError('That order line is not found.', [{ path: 'body/orderLineId', ...inWords('Pick one of the orders behind the line.', 'Scegli uno degli ordini dietro la riga.') }], 'Questa riga d’ordine non si trova.')
         partyId = orderLine.partyId
       }
       const { count } = await tx.materialRequirement.updateMany({

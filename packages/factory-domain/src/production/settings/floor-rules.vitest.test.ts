@@ -33,8 +33,8 @@ describe('the checks of a site (MES-294)', () => {
   })
 
   it('a change names at least one rule; modes are FREE, WARN or STRICT; the scrap limit a whole number of pieces up to a bundle, or none', () => {
-    expect(floorRulesChangeProblems({})).toEqual([{ path: 'body', message: 'Name at least one rule to change.' }])
-    expect(floorRulesChangeProblems({ quantityGuard: 'LOOSE' as never })).toEqual([{ path: 'body/quantityGuard', message: 'Expected FREE, WARN or STRICT.' }])
+    expect(floorRulesChangeProblems({})).toMatchObject([{ path: 'body', message: 'Name at least one rule to change.' }])
+    expect(floorRulesChangeProblems({ quantityGuard: 'LOOSE' as never })).toMatchObject([{ path: 'body/quantityGuard', message: 'Expected FREE, WARN or STRICT.' }])
     for (const limit of [0, -1, 2.5, MAX_SCRAP_APPROVAL_LIMIT + 1]) expect(floorRulesChangeProblems({ scrapApprovalLimit: limit }).map((issue) => issue.path)).toEqual(['body/scrapApprovalLimit'])
     expect(floorRulesChangeProblems({ scrapApprovalLimit: null })).toEqual([])
     expect(floorRulesChangeProblems({ scrapApprovalLimit: 1, skippedOperationRule: 'STRICT' })).toEqual([])
@@ -56,7 +56,7 @@ describe('the checks of a site (MES-294)', () => {
   })
 
   it('the qualification rule is one more rule of the site (B-W2b-81; MES-024): a mode, changed alone, told from now on', () => {
-    expect(floorRulesChangeProblems({ qualificationRule: 'HOLD' as never })).toEqual([{ path: 'body/qualificationRule', message: 'Expected FREE, WARN or STRICT.' }])
+    expect(floorRulesChangeProblems({ qualificationRule: 'HOLD' as never })).toMatchObject([{ path: 'body/qualificationRule', message: 'Expected FREE, WARN or STRICT.' }])
     expect(floorRulesChangeProblems({ qualificationRule: 'STRICT' })).toEqual([])
     const after = changedChecks(DEFAULT_FLOOR_CHECKS, { qualificationRule: 'STRICT' })
     expect(changedFields(DEFAULT_FLOOR_CHECKS, after)).toEqual(['qualificationRule'])
@@ -66,7 +66,7 @@ describe('the checks of a site (MES-294)', () => {
   it('baskets at print: off for a site without floor rules, on for a new site; one more rule, changed alone and told in words', () => {
     expect(floorChecksOf(null).basketsAtPrint).toBe(false)
     expect(floorChecksOf(NEW_SITE_FLOOR_CHECKS)).toEqual({ ...DEFAULT_FLOOR_CHECKS, basketsAtPrint: true })
-    expect(floorRulesChangeProblems({ basketsAtPrint: 'yes' as never })).toEqual([{ path: 'body/basketsAtPrint', message: 'Expected true or false.' }])
+    expect(floorRulesChangeProblems({ basketsAtPrint: 'yes' as never })).toMatchObject([{ path: 'body/basketsAtPrint', message: 'Expected true or false.' }])
     expect(floorRulesChangeProblems({ basketsAtPrint: true })).toEqual([])
     const after = changedChecks(DEFAULT_FLOOR_CHECKS, { basketsAtPrint: true })
     expect(changedFields(DEFAULT_FLOOR_CHECKS, after)).toEqual(['basketsAtPrint'])

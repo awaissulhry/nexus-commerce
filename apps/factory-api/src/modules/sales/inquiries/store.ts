@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { SALES_INQUIRIES_VIEW } from '@nexus/factory-domain/sales/inquiries/permissions'
@@ -29,8 +29,8 @@ export const refuse = (refusal: InquiryRefusal | null): void => {
   if (refusal) throw new InquiryRefusedError(refusal)
 }
 
-export function badBody(path: string, message: string): never {
-  throw new ValidationError(message, [{ path: `body/${path}`, message }])
+export function badBody(path: string, message: string, it: string): never {
+  throw new ValidationError(message, [{ path: `body/${path}`, ...inWords(message, it) }], it)
 }
 
 export function assertNoProblems(problems: readonly Issue[], fallback = 'The inquiry cannot be saved.'): void {
@@ -56,7 +56,7 @@ export function databaseRefusal(error: unknown): never {
     const said = `${message} ${JSON.stringify((error as { meta?: unknown } | null)?.meta ?? null)}`
     if (said.includes('Inquiry_one_per_mail')) throw new InquiryRefusedError(mailTakenRefusal(null))
     if (said.includes('Inquiry_one_per_quote')) throw new InquiryRefusedError(quoteTakenRefusal())
-    throw new ConflictError('Someone changed this inquiry at the same moment: read it again.')
+    throw new ConflictError('Someone changed this inquiry at the same moment: read it again.', 'Qualcuno ha cambiato questa richiesta nello stesso momento: rileggila.')
   }
   throw error
 }
@@ -134,7 +134,7 @@ export async function officeInquiry(caller: CommandCaller, inquiryId: string, pe
   const context = officeOf(caller)
   const inquiry = await caller.withClient((db) => readInquiryRow(db, inquiryId))
   if (!inquiry || !may(context, SALES_INQUIRIES_VIEW, inquiry)) throw new NotFoundError('Inquiry not found.')
-  if (!may(context, permission, inquiry)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.')
+  if (!may(context, permission, inquiry)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.', 'Il tuo ruolo non segue le richieste di questa azienda o di questo cliente.')
   return { context, inquiry }
 }
 

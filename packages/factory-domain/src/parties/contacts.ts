@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import { phoneProblem } from './addresses'
 import { isLanguageCode } from './geo'
 import { cleanText } from './rules'
@@ -64,16 +64,16 @@ export function normaliseContact(input: ContactInput): ContactFields {
 /** Every rule of a contact; issue paths are field names. */
 export function contactProblems(contact: ContactFields): Issue[] {
   const issues: Issue[] = []
-  if (contact.name === '') issues.push({ path: 'name', message: "The contact's name is needed." })
-  else if (contact.name.length > 120) issues.push({ path: 'name', message: 'At most 120 characters.' })
-  if (contact.email !== null && !isEmailAddress(contact.email)) issues.push({ path: 'email', message: 'Expected an email address.' })
+  if (contact.name === '') issues.push({ path: 'name', ...inWords("The contact's name is needed.", 'Manca il nome del contatto.') })
+  else if (contact.name.length > 120) issues.push({ path: 'name', ...inWords('At most 120 characters.', 'Al massimo 120 caratteri.') })
+  if (contact.email !== null && !isEmailAddress(contact.email)) issues.push({ path: 'email', ...inWords('Expected an email address.', 'Scrivi un indirizzo e-mail.') })
   if (contact.phone !== null) {
     const problem = phoneProblem(contact.phone)
     if (problem) issues.push({ path: 'phone', message: problem })
   }
-  if (contact.language !== null && !isLanguageCode(contact.language)) issues.push({ path: 'language', message: 'Expected an ISO 639-1 language code (it, en, de…).' })
+  if (contact.language !== null && !isLanguageCode(contact.language)) issues.push({ path: 'language', ...inWords('Expected an ISO 639-1 language code (it, en, de…).', 'Scegli la lingua dall’elenco (it, en, de…).') })
   const mailed = contact.roles.filter((role) => (MAILED_CONTACT_ROLES as readonly string[]).includes(role))
-  if (mailed.length > 0 && contact.email === null) issues.push({ path: 'email', message: `A contact for ${mailed.join(', ').toLowerCase()} has an email: the documents go to it.` })
+  if (mailed.length > 0 && contact.email === null) issues.push({ path: 'email', ...inWords(`A contact for ${mailed.join(', ').toLowerCase()} has an email: the documents go to it.`, 'Un contatto che riceve documenti ha una e-mail: i documenti vanno lì.') })
   return issues
 }
 

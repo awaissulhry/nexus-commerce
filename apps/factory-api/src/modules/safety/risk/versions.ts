@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -56,8 +56,8 @@ import { isHolder, meOf, organisationOf, personsOfMe, readAssessment, readVersio
 
 type Reader = FactoryClient | CommandTx
 
-const MANAGE_WORDS = 'The risk assessments of this site are kept by a role that keeps them.'
-const SIGN_WORDS = 'You sign a version in the office for a safety role you hold.'
+const MANAGE_WORDS = saidAlways('The risk assessments of this site are kept by a role that keeps them.', 'Le valutazioni dei rischi di questo stabilimento le tiene chi le gestisce.')
+const SIGN_WORDS = saidAlways('You sign a version in the office for a safety role you hold.', 'In ufficio firmi una versione per un ruolo della sicurezza che hai.')
 
 const refuseWith = (refusal: RiskRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)

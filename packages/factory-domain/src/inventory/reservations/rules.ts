@@ -1,7 +1,9 @@
+import { said, inWords } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { quantityText, type ItemTracking } from '../ledger/moves'
 import { withUnit } from '../../product/units/words'
+import { demandIt } from './shade'
 
 /**
  * Reservations (B-W2a-11; SCM-205 reserve to an order, SCM-209 reserve leather by area, SCM-210 release; factory-db
@@ -251,11 +253,11 @@ export function reserveRefusals(
       const onHand = stock.filter((part) => part.hideId === request.hideId).reduce<Decimal>((sum, part) => sum.plus(dec(part.onHand)), ZERO)
       const holder = taken.find((reservation) => reservation.hideId === request.hideId)
       if (holder) {
-        refusals.push({ index: request.index, code: 'HIDE_RESERVED', message: `Hide ${request.hideCode} is reserved already, for ${holderOf(holder)}: release that reservation first.` })
+        refusals.push({ index: request.index, code: 'HIDE_RESERVED', ...inWords(`Hide ${request.hideCode} is reserved already, for ${holderOf(holder)}: release that reservation first.`, `La pelle ${request.hideCode} è già riservata per ${demandIt(holderOf(holder))}: prima libera quella riserva.`) })
         continue
       }
       if (!onHand.greaterThan(0)) {
-        refusals.push({ index: request.index, code: 'HIDE_NOT_IN_STOCK', message: `Hide ${request.hideCode} is not in stock at this site: only a hide in stock is reserved.` })
+        refusals.push({ index: request.index, code: 'HIDE_NOT_IN_STOCK', ...inWords(`Hide ${request.hideCode} is not in stock at this site: only a hide in stock is reserved.`, `La pelle ${request.hideCode} non è a magazzino in questo stabilimento: si riserva solo una pelle a magazzino.`) })
         continue
       }
     }
@@ -273,7 +275,7 @@ export function reserveRefusals(
       refusals.push({
         index: request.index,
         code: 'NOT_AVAILABLE',
-        message: `${request.label}: ${text(Dec.max(ZERO, wholeFree))} available at this site (on hand ${text(whole.onHand)}, held ${text(whole.held)}, reserved ${text(whole.reserved)}); ${text(quantity)} asked.`,
+        ...inWords(`${request.label}: ${text(Dec.max(ZERO, wholeFree))} available at this site (on hand ${text(whole.onHand)}, held ${text(whole.held)}, reserved ${text(whole.reserved)}); ${text(quantity)} asked.`, `${request.label}: disponibili ${text(Dec.max(ZERO, wholeFree))} in questo stabilimento (a magazzino ${text(whole.onHand)}, in sospeso ${text(whole.held)}, riservati ${text(whole.reserved)}); ne chiedi ${text(quantity)}.`),
       })
       continue
     }
@@ -283,7 +285,7 @@ export function reserveRefusals(
         refusals.push({
           index: request.index,
           code: 'LOT_NOT_AVAILABLE',
-          message: `Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`,
+          ...inWords(`Lot ${request.lotCode}: ${text(Dec.max(ZERO, lot.available))} available (on hand ${text(lot.onHand)}, reserved ${text(lot.reserved)}); ${text(quantity)} asked.`, `Lotto ${request.lotCode}: disponibili ${text(Dec.max(ZERO, lot.available))} (a magazzino ${text(lot.onHand)}, riservati ${text(lot.reserved)}); ne chiedi ${text(quantity)}.`),
         })
         continue
       }
@@ -346,7 +348,7 @@ export const otherWorkOf = (code: ReserveRefusal['code']): Exclude<OtherWorkStoc
  */
 export const LOT_HELD = 'LOT_HELD'
 /** The refusal's words of a held lot (no reason given, or a route that offers none). */
-export const heldLotWords = (lotCode: string | null): string => `Lot ${lotCode ?? ''} is not released: its stock is held, and held stock is not reserved.`
+export const heldLotWords = (lotCode: string | null): string => said(`Lot ${lotCode ?? ''} is not released: its stock is held, and held stock is not reserved.`, `Il lotto ${lotCode ?? ''} non è rilasciato: la sua merce è bloccata, e non si riserva.`)
 export const heldLotWarning = (lotCode: string | null): CheckResult => ({ code: LOT_HELD, ...inBoth(`Lot ${lotCode ?? ''} is not released: it is earmarked now and issued once it is released.`, `Il lotto ${lotCode ?? ''} non è rilasciato: si mette da parte adesso e si preleva quando è rilasciato.`), overridable: true })
 
 // ---- issuing against reservations ----------------------------------------------------------------------------------------
@@ -469,8 +471,8 @@ export function giveBack(mine: readonly HeldReservation[], reversed: IssuedStock
 /** A release says why (SCM-210): 1 to 500 characters once trimmed. */
 export function releaseReasonProblem(reason: string | null | undefined): string | null {
   const text = (reason ?? '').trim()
-  if (!text) return 'A release says why.'
-  if (text.length > 500) return 'At most 500 characters.'
+  if (!text) return said('A release says why.', 'Per liberare una riserva serve il motivo.')
+  if (text.length > 500) return said('At most 500 characters.', 'Al massimo 500 caratteri.')
   return null
 }
 

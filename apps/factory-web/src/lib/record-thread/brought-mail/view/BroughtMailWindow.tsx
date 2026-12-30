@@ -1,6 +1,6 @@
 'use client'
 
-import { Mail, Paperclip, X } from 'lucide-react'
+import { Mail, Paperclip, ReceiptText, X } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox } from '@nexus/ui/primitives'
 import { BROUGHT_MAIL_MAX_BYTES, BROUGHT_MAIL_WORDS } from '@nexus/factory-domain/threads/brought-mail'
@@ -21,9 +21,14 @@ export interface BroughtMailWindowProps {
   /** The customer's own page, for a contact that is missing. */
   readonly partyHref: string | null
   readonly busy: boolean
+  /** The e-invoices are on their way out of the mail. */
+  readonly asking: boolean
   readonly now: string
   readonly onChange: (by: Partial<Pick<BroughtWork, 'text' | 'contactId' | 'at'>>) => void
   readonly onSure: (sure: boolean) => void
+  readonly onPriced: (key: string, on: boolean) => void
+  /** The e-invoices of the mail, into the window that reads them in. */
+  readonly onInvoices: () => void
   readonly onFile: (file: File) => void
   readonly onNoFile: () => void
   /** The dropped mail once more: no answer came. */
@@ -44,7 +49,7 @@ export function BroughtMailWindow(props: BroughtMailWindowProps) {
   )
 }
 
-function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
+function Window({ work, party, writers, partyHref, busy, asking, now, onChange, onSure, onPriced, onInvoices, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
   const t = useT(BROUGHT_MAIL_NS)
   const locale = useLocale()
   const it = locale === 'it' ? 'it' : 'en'
@@ -103,7 +108,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
             {file.why ?? t('unread')}
           </Banner>
         )}
-        {look && <Look look={look} />}
+        {look && <Look look={look} priced={work.priced} onPriced={onPriced} asking={asking} onInvoices={onInvoices} />}
         {(file === null || look) && (asksWho(work) || asksWhen(work)) && (
           <div className="fw-brm-two">
             {asksWho(work) && (
@@ -147,7 +152,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
 }
 
 /** The mail as it will stand: who, when, its words, its files, and what of it is not kept. */
-function Look({ look }: { readonly look: MailLook }) {
+function Look({ look, priced, onPriced, asking, onInvoices }: { readonly look: MailLook; readonly asking: boolean; readonly onInvoices: () => void; readonly priced: readonly string[]; readonly onPriced: BroughtMailWindowProps['onPriced'] }) {
   const t = useT(BROUGHT_MAIL_NS)
   const cardWords = useT('record-thread-card')
   const locale = useLocale()
@@ -163,10 +168,23 @@ function Look({ look }: { readonly look: MailLook }) {
         <ul className="fw-brm-files" aria-label={t('files')}>
           {look.files.map((one, index) => (
             <li key={index}>
-              <Paperclip size={13} aria-hidden /> {one.name}
+              <span>
+                <Paperclip size={13} aria-hidden /> {one.name}
+              </span>
+              <Checkbox label={t('priced')} aria-label={t('pricedOf', { name: one.name })} checked={priced.includes(one.key)} onChange={(event) => onPriced(one.key, event.target.checked)} />
             </li>
           ))}
         </ul>
+      )}
+      {look.invoices.length > 0 && (
+        <div className="fw-brm-invoice">
+          <span>
+            <ReceiptText size={13} aria-hidden /> {t('invoice', { count: look.invoices.length, files: look.invoices.join(', ') })}
+          </span>
+          <Button size="sm" variant="secondary" heldReason={asking ? t('held.asking') : null} onClick={onInvoices}>
+            {t(asking ? 'asking' : 'readIn')}
+          </Button>
+        </div>
       )}
       {gone.length > 0 && <p className="fw-brm-muted">{cardWords('skipped.line', { count: gone.length, files: gone.map((part) => cardWords('skipped.item', { name: part.name, reason: cardWords(skipReasonKey(part.reason)) })).join(', ') })}</p>}
     </div>

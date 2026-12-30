@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import type { PreviewChange } from '@nexus/factory-domain/approvals/rules'
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -86,7 +87,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     }),
     snapshot,
     changes,
-    held: row.status === 'WAITING' ? null : `This substitute is ${row.status.toLowerCase()}: it waits for no yes.`,
+    held: row.status === 'WAITING' ? null : said(`This substitute is ${row.status.toLowerCase()}: it waits for no yes.`, 'Questo sostituto non aspetta un sì.'),
   }
 }
 
@@ -115,6 +116,6 @@ export const MATERIAL_SUBSTITUTION_KIND: ApprovalKindDefinition = Object.freeze(
   },
   onApproved: (tools: CommandTools, task: TaskRef) => approvedByEngine(tools, task.recordId, task.decidedById),
   onRejected: async (tools: CommandTools, task: TaskRef) => refusedByEngine(tools, task.recordId, task.decidedById!, await rejectWords(tools, task.id)),
-  onWithdrawn: (tools: CommandTools, task: TaskRef) => withdrawnByEngine(tools, task.recordId, 'Its request for a yes was taken back: ask again if it is still needed.'),
-  onStale: (tools: CommandTools, task: TaskRef) => withdrawnByEngine(tools, task.recordId, 'It changed since its yes was asked: ask again.'),
+  onWithdrawn: (tools: CommandTools, task: TaskRef) => withdrawnByEngine(tools, task.recordId, said('Its request for a yes was taken back: ask again if it is still needed.', 'La sua richiesta di un sì è stata ritirata: chiedi di nuovo, se serve ancora.')),
+  onStale: (tools: CommandTools, task: TaskRef) => withdrawnByEngine(tools, task.recordId, said('It changed since its yes was asked: ask again.', 'È cambiato dopo che è stato chiesto il sì: chiedi di nuovo.')),
 })

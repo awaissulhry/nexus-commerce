@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { isBusinessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { formatNumber, MAX_FISCAL_NUMBER_LENGTH, parsePattern, randomWidth, type Pattern } from '@nexus/factory-domain/numbering/format'
@@ -107,14 +107,14 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   if (isScanIdKind(kind)) throw new ApiError('internal_error', `allocateNumber(): ${kind} is a scan-id kind with one tenant-wide counter; take it with allocateScanIds (platform/numbering/scan-ids).`)
   if (context.audience === 'floor') {
     // A tablet numbers the floor's document kinds of its own site's company only (the database refuses the rest too).
-    if (!isFloorDocumentKind(kind)) throw new ForbiddenError(`A tablet takes no ${kindLabel(kind)} numbers: they are issued in the office.`)
+    if (!isFloorDocumentKind(kind)) throw new ForbiddenError(`A tablet takes no ${kindLabel(kind)} numbers: they are issued in the office.`, 'Un tablet non dà questi numeri: li dà l’ufficio.')
     const site = await tx.site.findUnique({ where: { id: context.siteId }, select: { companyId: true } })
-    if (site?.companyId !== companyId) throw new ForbiddenError("A tablet numbers the documents of its own site's company only.")
+    if (site?.companyId !== companyId) throw new ForbiddenError("A tablet numbers the documents of its own site's company only.", 'Un tablet dà i numeri solo ai documenti della società del suo stabilimento.')
   }
-  if (series.code !== undefined && !isSeriesCode(series.code)) throw new ValidationError('The series code is not valid.', [{ path: 'series', message: 'Expected 1 to 16 capitals, digits or hyphens.' }])
+  if (series.code !== undefined && !isSeriesCode(series.code)) throw new ValidationError('The series code is not valid.', [{ path: 'series', ...inWords('Expected 1 to 16 capitals, digits or hyphens.', 'Da 1 a 16 lettere maiuscole, cifre o trattini.') }], 'Il codice della serie non va bene.')
   if (!RECORD_TYPE.test(record.type) || !isUuid(record.id)) throw new ApiError('internal_error', 'allocateNumber() needs the record\'s model name and id.')
   const date = record.date ?? (await companyDay(tx, companyId, now))
-  if (!isBusinessDate(date)) throw new ValidationError('The document date is not valid.', [{ path: 'date', message: 'Expected a calendar day written YYYY-MM-DD.' }])
+  if (!isBusinessDate(date)) throw new ValidationError('The document date is not valid.', [{ path: 'date', ...inWords('Expected a calendar day written YYYY-MM-DD.', 'Qui va un giorno.') }], 'La data del documento non va bene.')
   const tenantId = context.tenantId
   // The ledger's allocator: the user, the system actor, or the tablet (never the worker signed in on it).
   const actorId = context.audience === 'system' ? SYSTEM_ACTOR_ID : context.audience === 'floor' ? context.deviceId : context.actorId
@@ -126,7 +126,7 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
     orderBy: { scopeKey: 'desc' },
     select: { reset: true, scopeKey: true, pattern: true, fiscal: true, status: true },
   })
-  if (!newest) throw new NotFoundError(`This company has no ${label} series ${code}; an admin sets it up under numbering.`)
+  if (!newest) throw new NotFoundError(`This company has no ${label} series ${code}; an admin sets it up under numbering.`, `Questa società non ha la serie ${code} per questi documenti: la imposta un amministratore (Sistema › Documenti e numerazioni).`)
   const scopeKey = scopeKeyFor(newest.reset, date)
 
   // A paper of an EARLIER year than the series' first one (goods that came on 30 December, typed on 4 January in a factory that began this year): that
@@ -136,7 +136,7 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
   if ((newest.reset === 'YEARLY' && scopeKey > newest.scopeKey) || (earlier && (await tx.numberSeries.count({ where: { companyId, kind, code, scopeKey } })) === 0)) {
     // The first number of a new year: that year's row, from the newest one. Two first numbers at once both insert;
     // the second waits on the unique key and inserts nothing, then both queue on the row lock below.
-    if (newest.status !== 'ACTIVE') throw new InvalidStateError(`The ${label} series ${code} is closed; it issues no numbers for ${scopeKey}.`)
+    if (newest.status !== 'ACTIVE') throw new InvalidStateError(`The ${label} series ${code} is closed; it issues no numbers for ${scopeKey}.`, `La serie ${code} è chiusa: non dà più numeri per ${scopeKey}.`)
     const created = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO "NumberSeries" ("id", "companyId", "kind", "code", "scopeKey", "reset", "pattern", "fiscal", "startValue", "nextValue", "createdAt", "updatedAt", "createdById")
       VALUES (${newId()}::uuid, ${companyId}::uuid, ${kind}::"NumberKind", ${code}, ${scopeKey}, 'YEARLY'::"NumberReset", ${newest.pattern}, ${newest.fiscal}, 1, 1, ${now}, ${now}, ${actorId}::uuid)
@@ -158,23 +158,23 @@ export async function allocateNumber(tools: AllocationTools, series: SeriesRef, 
     FROM "NumberSeries"
     WHERE "tenantId" = ${tenantId}::uuid AND "companyId" = ${companyId}::uuid AND "kind" = ${kind}::"NumberKind" AND "code" = ${code} AND "scopeKey" = ${scopeKey}
     FOR UPDATE`
-  if (!locked) throw new NotFoundError(`This company has no ${label} series ${code} for ${scopeKey}.`)
-  if (locked.status !== 'ACTIVE') throw new InvalidStateError(`The ${label} series ${code} ${scopeKey} is closed; it issues no more numbers.`)
+  if (!locked) throw new NotFoundError(`This company has no ${label} series ${code} for ${scopeKey}.`, `Questa società non ha la serie ${code} per ${scopeKey}.`)
+  if (locked.status !== 'ACTIVE') throw new InvalidStateError(`The ${label} series ${code} ${scopeKey} is closed; it issues no more numbers.`, `La serie ${code} ${scopeKey} è chiusa: non dà più numeri.`)
   if (locked.fiscal && locked.lastIssuedDate !== null && date < locked.lastIssuedDate) {
     // Progressive numbering (DPR 633/1972 art. 21): a later number never carries an earlier date.
-    throw new ConflictError(`The last ${label} number of series ${code} is dated ${locked.lastIssuedDate}; a document dated ${date} cannot take the next number.`)
+    throw new ConflictError(`The last ${label} number of series ${code} is dated ${locked.lastIssuedDate}; a document dated ${date} cannot take the next number.`, `L’ultimo numero della serie ${code} è del ${locked.lastIssuedDate}: un documento del ${date} non può avere il numero dopo.`)
   }
   const value = locked.nextValue
-  if (value > MAX_NUMBER) throw new ConflictError(`The ${label} series ${code} ${scopeKey} has issued its last number; open a new series.`)
+  if (value > MAX_NUMBER) throw new ConflictError(`The ${label} series ${code} ${scopeKey} has issued its last number; open a new series.`, `La serie ${code} ${scopeKey} ha dato il suo ultimo numero: apri una serie nuova.`)
   const pattern = parsePattern(locked.pattern)
   const year = yearOfScope(scopeKey)
   const formatted = pattern.randomDigits === null ? formatNumber(pattern, { value, year }) : await drawNumber(tools, companyId, kind, pattern, value, year)
   if (locked.fiscal && formatted.length > MAX_FISCAL_NUMBER_LENGTH) {
-    throw new ConflictError(`The ${label} number ${formatted} is longer than ${MAX_FISCAL_NUMBER_LENGTH} characters; open a series with a shorter pattern.`)
+    throw new ConflictError(`The ${label} number ${formatted} is longer than ${MAX_FISCAL_NUMBER_LENGTH} characters; open a series with a shorter pattern.`, `Il numero ${formatted} ha più di ${MAX_FISCAL_NUMBER_LENGTH} caratteri: apri una serie più corta.`)
   }
 
   const existing = await tx.numberAllocation.findFirst({ where: { recordType: record.type, recordId: record.id, kind }, select: { formatted: true } })
-  if (existing) throw new ConflictError(`This ${record.type} already has ${label} number ${existing.formatted}.`)
+  if (existing) throw new ConflictError(`This ${record.type} already has ${label} number ${existing.formatted}.`, `Questo documento ha già il numero ${existing.formatted}.`)
 
   await tx.numberAllocation.create({
     data: {
@@ -220,7 +220,7 @@ async function drawNumber({ tx }: AllocationTools, companyId: string, kind: Numb
     const taken = await tx.numberAllocation.findFirst({ where: { seriesId: { in: seriesIds }, formatted }, select: { id: true } })
     if (!taken && !(isOverridableKind(kind) && (await documentHas(tx, kind, companyId, formatted)))) return formatted
   }
-  throw new ConflictError(`The ${kindLabel(kind)} series found no free number; an admin opens a new series with more digits under numbering.`)
+  throw new ConflictError(`The ${kindLabel(kind)} series found no free number; an admin opens a new series with more digits under numbering.`, 'La serie non ha trovato un numero libero: un amministratore apre una serie nuova con più cifre (Sistema › Documenti e numerazioni).')
 }
 
 /** The code of the company's only active series of a kind (its very first one is made here); several, or one that was closed, is a person's to fix. */
@@ -230,10 +230,10 @@ async function onlyActiveCode(tools: AllocationTools, companyId: string, kind: N
   const label = kindLabel(kind)
   if (rows.length === 0) {
     if (await makeFirstSeries(tools, companyId, kind, date)) return onlyActiveCode(tools, companyId, kind, date)
-    throw new NotFoundError(`This company has no active ${label} series; an admin sets it up under numbering.`)
+    throw new NotFoundError(`This company has no active ${label} series; an admin sets it up under numbering.`, 'Questa società non ha una serie attiva per questi documenti: la imposta un amministratore (Sistema › Documenti e numerazioni).')
   }
   if (rows.length > 1) {
-    throw new ValidationError(`This company has several ${label} series; name the one to use.`, [{ path: 'series', message: `One of ${rows.map((row) => row.code).join(', ')}.` }])
+    throw new ValidationError(`This company has several ${label} series; name the one to use.`, [{ path: 'series', ...inWords(`One of ${rows.map((row) => row.code).join(', ')}.`, `Una di queste: ${rows.map((row) => row.code).join(', ')}.`) }], 'Questa società ha più serie per questi documenti: scegli quale usare.')
   }
   return rows[0]!.code
 }
@@ -248,6 +248,6 @@ export async function assertNumberUniqueInTenant(tools: Pick<CommandTools, 'tx'>
   const other = await tools.tx.numberAllocation.findFirst({ where: { kind: issued.kind, formatted: issued.formatted, NOT: { seriesId: issued.seriesId } }, select: { id: true } })
   if (other) {
     const label = kindLabel(issued.kind)
-    throw new InvalidStateError(`The ${label} number ${issued.formatted} was issued by another series of this factory already: give each company's ${label} series its own prefix (an admin, under numbering).`)
+    throw new InvalidStateError(`The ${label} number ${issued.formatted} was issued by another series of this factory already: give each company's ${label} series its own prefix (an admin, under numbering).`, `Il numero ${issued.formatted} è già di un’altra serie: ogni società ha bisogno del suo prefisso (un amministratore, in Sistema › Documenti e numerazioni).`)
   }
 }

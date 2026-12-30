@@ -1,4 +1,4 @@
-import { ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, type Issue } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE } from '@nexus/factory-domain/sales/repairs/permissions'
 import { REPAIR_LIMITS, type RepairKind } from '@nexus/factory-domain/sales/repairs/rules'
@@ -51,7 +51,7 @@ export interface RepairBody {
 /** POST /sales/service/cases/:caseId/repair */
 export async function openRepair(caller: CommandCaller, caseId: string, body: RepairBody, idempotencyKey?: string): Promise<{ case: CaseView; repair: { id: string; number: string }; warnings: Issue[] }> {
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
-  if (seen.partyId && !mayOn(context, SALES_REPAIRS_MANAGE, seen)) throw new ForbiddenError('Opening a repair also needs the right to make repairs.')
+  if (seen.partyId && !mayOn(context, SALES_REPAIRS_MANAGE, seen)) throw new ForbiddenError('Opening a repair also needs the right to make repairs.', 'Per aprire una riparazione ti serve anche il permesso di fare riparazioni.')
   const { result } = await command(caller, { name: 'serviceCases.openRepair', idempotencyKey, input: { caseId, ...body } }, async (tools) => {
     const row = await lockCase(tools, seen.id, body.version)
     if (!row.partyId) throw held('NO_CUSTOMER', row.number)
@@ -103,10 +103,10 @@ const NEXT: Readonly<Record<ReturnPurpose, string>> = Object.freeze({
 /** POST /sales/service/cases/:caseId/return */
 export async function openReturn(caller: CommandCaller, caseId: string, body: ReturnBody, idempotencyKey?: string): Promise<{ case: CaseView; return: { id: string; number: string }; next: string; warnings: Issue[] }> {
   const { context, row: seen } = await officeCase(caller, caseId, SALES_SERVICE_MANAGE)
-  if (seen.partyId && !mayOn(context, SALES_RETURNS_MANAGE, seen)) throw new ForbiddenError('Opening a return also needs the right to make returns.')
-  const shape: Issue[] = body.purpose === 'REMAKE' ? fitProblems(body.fit, 'body/fit') : body.fit !== undefined ? [{ path: 'body/fit', message: 'The fit goes with a remake only.' }] : []
-  if (!body.lines && !body.reasonCode) shape.push({ path: 'body/reasonCode', message: "Say why the garment comes back (a return reason), or name the lines." })
-  if (shape.length > 0) refuse(shape, 'The return cannot be opened like this.')
+  if (seen.partyId && !mayOn(context, SALES_RETURNS_MANAGE, seen)) throw new ForbiddenError('Opening a return also needs the right to make returns.', 'Per aprire un reso ti serve anche il permesso di fare resi.')
+  const shape: Issue[] = body.purpose === 'REMAKE' ? fitProblems(body.fit, 'body/fit') : body.fit !== undefined ? [{ path: 'body/fit', ...inWords('The fit goes with a remake only.', 'La vestibilità va solo con un rifacimento.') }] : []
+  if (!body.lines && !body.reasonCode) shape.push({ path: 'body/reasonCode', ...inWords("Say why the garment comes back (a return reason), or name the lines.", 'Scrivi perché il capo torna (un motivo di reso), o indica le righe.') })
+  if (shape.length > 0) refuse(shape, 'The return cannot be opened like this.', 'Il reso non si può aprire così.')
   const { result } = await command(caller, { name: 'serviceCases.openReturn', idempotencyKey, input: { caseId, ...body } }, async (tools) => {
     const { tx } = tools
     const row = await lockCase(tools, seen.id, body.version)
@@ -118,8 +118,8 @@ export async function openReturn(caller: CommandCaller, caseId: string, body: Re
       const sight: Sight = { actor: actorOf(context), permission: SALES_SERVICE_VIEW }
       const seen = garmentFor(sight, await garmentOf(tx, row.garmentSerial))
       const garment = seen.garment
-      if (seen.hidden) refuse([{ path: 'body/lines', message: `${hiddenWords(seen.hidden, `Serial ${row.garmentSerial}`)} Name the lines that come back.` }], 'Name the lines that come back.')
-      if (!garment?.shipment) refuse([{ path: 'body/lines', message: row.garmentSerial ? `Serial ${row.garmentSerial} did not leave on a shipment we know: name the lines that come back.` : 'The case names no garment of ours: name the lines that come back.' }], 'Name the lines that come back.')
+      if (seen.hidden) refuse([{ path: 'body/lines', ...inWords(`${hiddenWords(seen.hidden, `Serial ${row.garmentSerial}`)} Name the lines that come back.`, 'Questo capo non è tra quelli che puoi vedere: indica le righe che tornano.') }], 'Name the lines that come back.', 'Indica le righe che tornano.')
+      if (!garment?.shipment) refuse([{ path: 'body/lines', ...inWords(row.garmentSerial ? `Serial ${row.garmentSerial} did not leave on a shipment we know: name the lines that come back.` : 'The case names no garment of ours: name the lines that come back.', row.garmentSerial ? `Il capo ${row.garmentSerial} non è partito con una spedizione che conosciamo: indica le righe che tornano.` : 'Il caso non dice nessun capo nostro: indica le righe che tornano.') }], 'Name the lines that come back.', 'Indica le righe che tornano.')
       // FR-1i (review F-H1): the case's batch becomes the line's lot only when the person reaches it (a stock garment that left for
       // the customer is theirs, its batch every customer's: N-E2); else the lot is left to the returnable lines' fill, which names
       // no batch the person does not reach.

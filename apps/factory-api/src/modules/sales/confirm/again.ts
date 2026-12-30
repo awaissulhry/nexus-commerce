@@ -40,7 +40,7 @@ async function customerChecksOf(db: Reader, context: OfficeContext, order: Order
 }
 
 const waitingOnly = (order: Pick<OrderRow, 'status' | 'number'>): void => {
-  if (order.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for our yes.`)
+  if (order.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`${order.number} does not wait for our yes.`, `${order.number} non aspetta il nostro sì.`)
 }
 
 /** GET /sales/orders/:orderId/confirm/look: the same window for an order that waits (no line is asked again: they stand on the order). */
@@ -52,7 +52,7 @@ export async function lookAtWaiting(caller: CommandCaller, orderId: string) {
     const { questions } = questionsOf(await customerChecksOf(client, context, order))
     const waits = await otherWaitWordsOf(client, order.id)
     const held = waits?.en ?? null
-    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, heldIt: waits?.it ?? null, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
+    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], choices: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, heldIt: waits?.it ?? null, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
   })
 }
 
@@ -90,7 +90,7 @@ export async function confirmWaiting(caller: CommandCaller, orderId: string, bod
     // The day, said with the yes: the customer reads one message, not two.
     const promise = body.promiseDate ?? null
     if (promise !== null && promise !== dayOrNull(order.promiseDate)) {
-      if (promise < await companyDay(tx, order.companyId, now)) throw new InvalidStateError('Promise today or a later day.')
+      if (promise < await companyDay(tx, order.companyId, now)) throw new InvalidStateError('Promise today or a later day.', 'Prometti oggi o un giorno più avanti.')
       await changePromiseInCommand(tools, order, { promiseDate: promise, reason: 'Promised with the yes.' }, { quiet: true })
     }
     // The customer's credit and the rules for a second person, as for a new order.

@@ -122,9 +122,6 @@ export function DispositionsTable({
       data ? (
         <span className="fw-df-cell">
           <span>{stockActionKeys(data).map((line) => t(line.key)).join(' · ')}</span>
-          <span className="fw-df-sub fw-df-data" lang="en">
-            {data.stockAction}
-          </span>
         </span>
       ) : null
     const ReinspectCell = ({ data }: ICellRendererParams<Disposition>) => {

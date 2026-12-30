@@ -45,6 +45,7 @@ import { rejectAsked } from './ask/api'
 import { useAskToBuy } from './ask/AskToBuy'
 import { MineContainer } from './ask/MineContainer'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** The live events that may change the queue: a conversion, a plan run or decision, a PO, an approved source. */
 const LIVE_PREFIXES = ['purchase_requests.', 'planning.', 'purchase_order.', 'supplier_item.'] as const
@@ -98,7 +99,7 @@ function QueueContainer() {
   const [counts, setCounts] = useState<{ value: RequestCounts | null; problem: string | null }>({ value: null, problem: null })
   const [sites, setSites] = useState<SiteOption[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<RequestsModel['notice']>(null)
   const [detail, setDetail] = useState<DetailModel | null>(null)
   const [chosen, setChosen] = useState<Record<string, string>>({})
@@ -182,7 +183,7 @@ function QueueContainer() {
   const live = useLive(
     (change) => {
       if (!LIVE_PREFIXES.some((prefixOf) => change.type.startsWith(prefixOf))) return
-      setUpdates((count) => count + 1)
+      news(change)
       recount()
     },
     () => {

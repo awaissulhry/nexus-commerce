@@ -5,6 +5,7 @@ import type { ApiClient } from '../../../lib/api/client'
 import { usePortalLive } from '../../shell/frame'
 import { fetchProductionBoard, type ProductionBoard } from '../production/api'
 import { fetchWaiting, type WaitingApproval } from '../waiting/api'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * What the Orders page knows beside its rows: where the pieces are (the board; it also says what can be done with each order now) and what
@@ -25,7 +26,7 @@ export interface Work {
 export function useWork(api: ApiClient, may: { readonly board: boolean; readonly approvals: boolean; readonly order?: string }): Work {
   const [board, setBoard] = useState<ProductionBoard | null>(null)
   const [state, setState] = useState<Work['state']>(may.board ? 'loading' : 'none')
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [approvals, setApprovals] = useState<readonly WaitingApproval[]>([])
   const reading = useRef<AbortController | null>(null)
 
@@ -67,7 +68,7 @@ export function useWork(api: ApiClient, may: { readonly board: boolean; readonly
 
   usePortalLive({
     onChange: (change) => {
-      if (board?.live.events.includes(change.type)) setUpdates((count) => count + 1)
+      if (board?.live.events.includes(change.type)) news(change)
       if (change.type.startsWith('approval_request.')) readApprovals()
     },
     onReconnect: () => void readBoard(),

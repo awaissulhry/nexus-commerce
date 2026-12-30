@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { businessDate, parseInstant, toUtcIso, type BusinessDate } from '../../core/time'
 import { legalProblems } from '../../documents/legal'
@@ -82,11 +82,11 @@ export const SOURCE_NAMES: Readonly<Record<DdtSourceType, string>> = Object.free
 })
 
 const WHY_REASON: Readonly<Record<DdtSourceType, string>> = {
-  SubcontractOrder: 'A kit sent to a workshop travels on conto lavorazione (WORK_ON_ACCOUNT), or OTHER said in words.',
-  SupplierClaim: 'Goods sent back to a supplier travel as RETURN, or OTHER said in words.',
-  RepairOrder: 'A garment going back from repair travels as REPAIR or RETURN_FROM_WORK, or OTHER said in words.',
-  ReturnAuthorisation: 'Returned goods sent back unchanged travel as RETURN, or OTHER said in words.',
-  ShipmentWarehousePart: "The customer's goods leave our warehouse as a SALE.",
+  SubcontractOrder: saidAlways('A kit sent to a workshop travels on conto lavorazione (WORK_ON_ACCOUNT), or OTHER said in words.', 'Un kit mandato a un laboratorio viaggia in conto lavorazione, oppure con un’altra causale scritta.'),
+  SupplierClaim: saidAlways('Goods sent back to a supplier travel as RETURN, or OTHER said in words.', 'La merce rimandata a un fornitore viaggia come reso, oppure con un’altra causale scritta.'),
+  RepairOrder: saidAlways('A garment going back from repair travels as REPAIR or RETURN_FROM_WORK, or OTHER said in words.', 'Un capo che torna dalla riparazione viaggia come riparazione o reso da lavorazione, oppure con un’altra causale scritta.'),
+  ReturnAuthorisation: saidAlways('Returned goods sent back unchanged travel as RETURN, or OTHER said in words.', 'La merce resa e rimandata com’è viaggia come reso, oppure con un’altra causale scritta.'),
+  ShipmentWarehousePart: saidAlways("The customer's goods leave our warehouse as a SALE.", 'La merce del cliente lascia il nostro magazzino come vendita.'),
 }
 
 const WHEN_STATE: Readonly<Record<DdtSourceType, string>> = {
@@ -305,14 +305,14 @@ export function sourceIssueStateProblems(facts: Pick<SourceDdtFacts, 'source' | 
 
 /** An invoice that names a DDT is W1's check (shipping/ddt invoicesOfDdt); the source's own words here. */
 export function cancelSourceDdtProblems(facts: { readonly cancelled: boolean; readonly source: Pick<DdtSourceFacts, 'type' | 'number' | 'state'>; readonly invoiceNumbers: readonly string[] }): string[] {
-  if (facts.cancelled) return ['This DDT is cancelled already.']
+  if (facts.cancelled) return [said('This DDT is cancelled already.', 'Questo DDT è già annullato.')]
   const problems: string[] = []
   const { source } = facts
   if (!SOURCE_TRAVEL_STATES[source.type].includes(source.state)) {
     problems.push(`The ${SOURCE_NAMES[source.type]} ${source.number} is ${source.state}: its transport is over, so its DDT stays as issued.`)
   }
   if (facts.invoiceNumbers.length > 0) {
-    problems.push(`Invoice ${facts.invoiceNumbers.join(', ')} bills the goods of this DDT: an invoiced DDT stays as issued (a credit note corrects the invoice).`)
+    problems.push(said(`Invoice ${facts.invoiceNumbers.join(', ')} bills the goods of this DDT: an invoiced DDT stays as issued (a credit note corrects the invoice).`, `La fattura ${facts.invoiceNumbers.join(', ')} riguarda la merce di questo DDT: un DDT fatturato resta com’è (la fattura si corregge con una nota di credito).`))
   }
   return problems
 }
@@ -333,11 +333,11 @@ function goodsThatTravel(facts: SourceDdtFacts, request: SourceDdtRequest, probl
   for (const ddt of facts.liveDdts) for (const lineId of ddt.lineIds) onLive.set(lineId, ddt.number)
   const travelling = (goods: SourceGoods): string | null => {
     const live = onLive.get(goods.sourceLineId)
-    if (live !== undefined) return facts.source.type === 'RepairOrder' ? `The garment travels with DDT ${live} already.` : `Line ${goods.seq} travels with DDT ${live} already.`
+    if (live !== undefined) return facts.source.type === 'RepairOrder' ? said(`The garment travels with DDT ${live} already.`, `Il capo viaggia già con il DDT ${live}.`) : said(`Line ${goods.seq} travels with DDT ${live} already.`, `La riga ${goods.seq} viaggia già con il DDT ${live}.`)
     return goods.held
   }
   if (facts.source.type === 'RepairOrder') {
-    if (request.lineIds !== undefined) problems.push({ path: 'body/lineIds', message: "A repair's DDT carries its garment: leave the lines out." })
+    if (request.lineIds !== undefined) problems.push({ path: 'body/lineIds', ...inWords("A repair's DDT carries its garment: leave the lines out.", 'Il DDT di una riparazione porta il suo capo: lascia vuote le righe.') })
     // The repair's state problems (a live DDT, an unchecked PPE garment) are the state's: the garment always travels.
     return [...facts.goods]
   }
@@ -345,7 +345,7 @@ function goodsThatTravel(facts: SourceDdtFacts, request: SourceDdtRequest, probl
     const free = facts.goods.filter((goods) => travelling(goods) === null)
     if (free.length === 0 && (request.otherGoods ?? []).length === 0) {
       const why = facts.goods.map((goods) => travelling(goods)).filter((reason): reason is string => reason !== null)
-      problems.push({ path: 'source/lines', message: `Nothing of ${SOURCE_NAMES[facts.source.type]} ${facts.source.number} may travel now${why.length > 0 ? `: ${why.join(' ')}` : ': it has no lines.'}` })
+      problems.push({ path: 'source/lines', ...inWords(`Nothing of ${SOURCE_NAMES[facts.source.type]} ${facts.source.number} may travel now${why.length > 0 ? `: ${why.join(' ')}` : ': it has no lines.'}`, 'Di questo documento ora non può viaggiare nulla.') })
     }
     return free.sort((a, b) => a.seq - b.seq)
   }
@@ -355,26 +355,26 @@ function goodsThatTravel(facts: SourceDdtFacts, request: SourceDdtRequest, probl
   request.lineIds.forEach((lineId, index) => {
     const at = `body/lineIds/${index}`
     const goods = byId.get(lineId)
-    if (!goods) return problems.push({ path: at, message: `Not a line of ${SOURCE_NAMES[facts.source.type]} ${facts.source.number}.` })
-    if (seen.has(lineId)) return problems.push({ path: at, message: `Line ${goods.seq} is named twice.` })
+    if (!goods) return problems.push({ path: at, ...inWords(`Not a line of ${SOURCE_NAMES[facts.source.type]} ${facts.source.number}.`, `Non è una riga di ${facts.source.number}.`) })
+    if (seen.has(lineId)) return problems.push({ path: at, ...inWords(`Line ${goods.seq} is named twice.`, `La riga ${goods.seq} è indicata due volte.`) })
     seen.add(lineId)
     const why = travelling(goods)
     if (why !== null) return problems.push({ path: at, message: why })
     chosen.push(goods)
   })
-  if (request.lineIds.length === 0 && (request.otherGoods ?? []).length === 0) problems.push({ path: 'body/lineIds', message: 'Name the goods that travel: a DDT lists at least one line.' })
+  if (request.lineIds.length === 0 && (request.otherGoods ?? []).length === 0) problems.push({ path: 'body/lineIds', ...inWords('Name the goods that travel: a DDT lists at least one line.', 'Indica la merce che viaggia: un DDT ha almeno una riga.') })
   return chosen.sort((a, b) => a.seq - b.seq)
 }
 
 function otherGoodsLines(request: SourceDdtRequest, problems: Issue[]): Omit<SourceDdtLine, 'seq'>[] {
   const typed = request.otherGoods ?? []
-  if (typed.length > MAX_OTHER_GOODS) problems.push({ path: 'body/otherGoods', message: `At most ${MAX_OTHER_GOODS} typed lines on one DDT.` })
+  if (typed.length > MAX_OTHER_GOODS) problems.push({ path: 'body/otherGoods', ...inWords(`At most ${MAX_OTHER_GOODS} typed lines on one DDT.`, `Al massimo ${MAX_OTHER_GOODS} righe scritte a mano su un DDT.`) })
   return typed.slice(0, MAX_OTHER_GOODS).map((goods, index) => {
     const at = `body/otherGoods/${index}`
-    if (!filled(goods.description)) problems.push({ path: `${at}/description`, message: 'Describe the goods: their nature and quality (DPR 472/1996).' })
+    if (!filled(goods.description)) problems.push({ path: `${at}/description`, ...inWords('Describe the goods: their nature and quality (DPR 472/1996).', 'Descrivi la merce: natura e qualità (DPR 472/1996).') })
     const quantity = positive(goods.quantity, 4) ? decimalText(goods.quantity) : goods.quantity
-    if (!positive(goods.quantity, 4)) problems.push({ path: `${at}/quantity`, message: 'Expected a quantity above 0, with at most 4 decimals.' })
-    if (!(UOMS as readonly string[]).includes(goods.uom)) problems.push({ path: `${at}/uom`, message: `Expected a unit of ${UOMS.join(', ')}.` })
+    if (!positive(goods.quantity, 4)) problems.push({ path: `${at}/quantity`, ...inWords('Expected a quantity above 0, with at most 4 decimals.', 'Serve una quantità sopra 0, con al massimo 4 decimali.') })
+    if (!(UOMS as readonly string[]).includes(goods.uom)) problems.push({ path: `${at}/uom`, ...inWords(`Expected a unit of ${UOMS.join(', ')}.`, `Serve un’unità tra ${UOMS.join(', ')}.`) })
     return { code: trimmed(goods.code), description: (goods.description ?? '').trim(), quantity, uom: goods.uom, sourceLineId: null, batchNumber: null, serials: [] }
   })
 }
@@ -388,7 +388,7 @@ function startOf(facts: SourceDdtFacts, lineIds: readonly string[], request: Sou
   const at = 'body/startAt'
   const given = request.startAt === undefined || request.startAt === null ? null : parseInstant(request.startAt)
   if (request.startAt !== undefined && request.startAt !== null && given === null) {
-    problems.push({ path: at, message: 'Give the date and time the transport starts, ISO 8601 with a zone.' })
+    problems.push({ path: at, ...inWords('Give the date and time the transport starts, ISO 8601 with a zone.', 'Indica il giorno e l’ora di inizio del trasporto.') })
     return { start: now, replacement: false }
   }
   const grace = DDT_START_GRACE_MINUTES * 60_000
@@ -399,12 +399,12 @@ function startOf(facts: SourceDdtFacts, lineIds: readonly string[], request: Sou
   if (facts.source.type === 'RepairOrder' && facts.source.state === 'SHIPPED' && facts.source.shippedAt) left.push(facts.source.shippedAt)
   if (left.length > 0) {
     const start = given ?? new Date(Math.min(...left.map((instant) => instant.getTime())))
-    if (start.getTime() > now.getTime() + grace) problems.push({ path: at, message: 'The goods left already: the transport started before now.' })
+    if (start.getTime() > now.getTime() + grace) problems.push({ path: at, ...inWords('The goods left already: the transport started before now.', 'La merce è già partita: il trasporto è iniziato prima di adesso.') })
     return { start, replacement: true }
   }
   const start = given ?? now
-  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, message: 'The transport starts once the DDT is issued (DPR 472/1996: the DDT travels with the goods), not before.' })
-  if (start.getTime() > now.getTime() + DDT_START_MAX_DAYS * 86_400_000) problems.push({ path: at, message: `Give a start at most ${DDT_START_MAX_DAYS} days ahead: a DDT is issued for goods about to leave.` })
+  if (start.getTime() < now.getTime() - grace) problems.push({ path: at, ...inWords('The transport starts once the DDT is issued (DPR 472/1996: the DDT travels with the goods), not before.', 'Il trasporto inizia dopo che il DDT è emesso (DPR 472/1996: il DDT viaggia con la merce), non prima.') })
+  if (start.getTime() > now.getTime() + DDT_START_MAX_DAYS * 86_400_000) problems.push({ path: at, ...inWords(`Give a start at most ${DDT_START_MAX_DAYS} days ahead: a DDT is issued for goods about to leave.`, `Indica un inizio al massimo tra ${DDT_START_MAX_DAYS} giorni: un DDT si emette per merce che sta per partire.`) })
   return { start, replacement: false }
 }
 
@@ -419,10 +419,10 @@ export function draftSourceDdt(facts: SourceDdtFacts, request: SourceDdtRequest,
   const type = facts.source.type
   const allowed = SOURCE_DDT_REASONS[type]
   const reason = request.reason ?? allowed[0]!
-  if (!(DDT_REASONS as readonly string[]).includes(reason)) problems.push({ path: 'body/reason', message: 'Give the reason for the transport (causale).' })
+  if (!(DDT_REASONS as readonly string[]).includes(reason)) problems.push({ path: 'body/reason', ...inWords('Give the reason for the transport (causale).', 'Indica la causale del trasporto.') })
   else if (!allowed.includes(reason)) problems.push({ path: 'body/reason', message: WHY_REASON[type] })
   const reasonText = trimmed(request.reasonText)
-  if (reason === 'OTHER' && reasonText === null) problems.push({ path: 'body/reasonText', message: 'Say the reason for the transport in words.' })
+  if (reason === 'OTHER' && reasonText === null) problems.push({ path: 'body/reasonText', ...inWords('Say the reason for the transport in words.', 'Scrivi la causale del trasporto.') })
 
   const goods = goodsThatTravel(facts, request, problems)
   const typed = otherGoodsLines(request, problems)
@@ -433,45 +433,45 @@ export function draftSourceDdt(facts: SourceDdtFacts, request: SourceDdtRequest,
 
   // Who carries the goods: said by the office (a source has no delivery details of its own).
   const transportBy = request.transportBy
-  if (transportBy === undefined || !(TRANSPORT_BY as readonly string[]).includes(transportBy)) problems.push({ path: 'body/transportBy', message: 'Say who carries the goods: SENDER, RECIPIENT or CARRIER (DPR 472/1996).' })
+  if (transportBy === undefined || !(TRANSPORT_BY as readonly string[]).includes(transportBy)) problems.push({ path: 'body/transportBy', ...inWords('Say who carries the goods: SENDER, RECIPIENT or CARRIER (DPR 472/1996).', 'Indica chi trasporta la merce: il mittente, il destinatario o un vettore (DPR 472/1996).') })
   let carrier: DdtCarrier | null = null
   if (transportBy === 'CARRIER') {
     const given = request.carrier ?? null
-    if (given === null || !filled(given.name)) problems.push({ path: 'body/carrier/name', message: 'Name the carrier (DPR 472/1996: the identity of whoever carries the goods).' })
+    if (given === null || !filled(given.name)) problems.push({ path: 'body/carrier/name', ...inWords('Name the carrier (DPR 472/1996: the identity of whoever carries the goods).', 'Indica il vettore (DPR 472/1996: chi trasporta la merce).') })
     else {
-      if (given.address !== null && given.address !== undefined && postalAddressOf(given.address) === null) problems.push({ path: 'body/carrier/address', message: "The carrier's address needs its street, postal code, city and country." })
+      if (given.address !== null && given.address !== undefined && postalAddressOf(given.address) === null) problems.push({ path: 'body/carrier/address', ...inWords("The carrier's address needs its street, postal code, city and country.", 'L’indirizzo del vettore ha bisogno di via, CAP, città e paese.') })
       carrier = { name: given.name.trim(), address: given.address ? postalAddressOf(given.address) : null, vatNumber: trimmed(given.vatNumber) }
     }
   } else if (request.carrier !== undefined && request.carrier !== null) {
-    problems.push({ path: 'body/carrier', message: 'A carrier is named only when a carrier carries the goods (transportBy CARRIER).' })
+    problems.push({ path: 'body/carrier', ...inWords('A carrier is named only when a carrier carries the goods (transportBy CARRIER).', 'Il vettore si indica solo quando è un vettore a trasportare la merce.') })
   }
 
   const { start, replacement } = startOf(facts, goods.map((entry) => entry.sourceLineId), request, now, problems)
   const appearance = trimmed(request.appearance) ?? trimmed(facts.defaultAppearance)
-  if (appearance === null) problems.push({ path: 'body/appearance', message: "Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996)." })
+  if (appearance === null) problems.push({ path: 'body/appearance', ...inWords("Describe the goods' external appearance, e.g. 'scatole di cartone' (aspetto esteriore dei beni, DPR 472/1996).", 'Descrivi l’aspetto esteriore dei beni, ad esempio «scatole di cartone» (DPR 472/1996).') })
   const packages = request.packages
-  if (packages === undefined || !Number.isSafeInteger(packages) || packages < 1) problems.push({ path: 'body/packages', message: 'Give the number of packages (numero colli), from 1.' })
+  if (packages === undefined || !Number.isSafeInteger(packages) || packages < 1) problems.push({ path: 'body/packages', ...inWords('Give the number of packages (numero colli), from 1.', 'Indica il numero dei colli, da 1.') })
   const gross = request.grossWeightKg
-  if (gross === undefined || !positive(gross, 4)) problems.push({ path: 'body/grossWeightKg', message: 'Give the gross weight in kilograms, above 0, with at most 4 decimals.' })
+  if (gross === undefined || !positive(gross, 4)) problems.push({ path: 'body/grossWeightKg', ...inWords('Give the gross weight in kilograms, above 0, with at most 4 decimals.', 'Indica il peso lordo in chilogrammi, sopra 0, con al massimo 4 decimali.') })
   const netWeightKg = trimmed(request.netWeightKg)
   if (netWeightKg !== null) {
-    if (!positive(netWeightKg, 4)) problems.push({ path: 'body/netWeightKg', message: 'Expected a net weight in kilograms above 0, with at most 4 decimals.' })
-    else if (gross !== undefined && positive(gross, 4) && new Dec(netWeightKg).greaterThan(new Dec(gross))) problems.push({ path: 'body/netWeightKg', message: `The net weight is at most the gross weight (${new Dec(gross).toFixed(4)} kg).` })
+    if (!positive(netWeightKg, 4)) problems.push({ path: 'body/netWeightKg', ...inWords('Expected a net weight in kilograms above 0, with at most 4 decimals.', 'Serve un peso netto in chilogrammi sopra 0, con al massimo 4 decimali.') })
+    else if (gross !== undefined && positive(gross, 4) && new Dec(netWeightKg).greaterThan(new Dec(gross))) problems.push({ path: 'body/netWeightKg', ...inWords(`The net weight is at most the gross weight (${new Dec(gross).toFixed(4)} kg).`, `Il peso netto è al massimo il peso lordo (${new Dec(gross).toFixed(4)} kg).`) })
   }
   const freight = request.freight ?? null
-  if (freight !== null && !(DDT_FREIGHT as readonly string[]).includes(freight)) problems.push({ path: 'body/freight', message: 'Expected FREE or FORWARD.' })
+  if (freight !== null && !(DDT_FREIGHT as readonly string[]).includes(freight)) problems.push({ path: 'body/freight', ...inWords('Expected FREE or FORWARD.', 'Scegli porto franco o porto assegnato.') })
 
   problems.push(...legalProblems(facts.company))
   const sender: DdtPartySnapshot = { name: facts.company.legalName, address: facts.company.address, vatNumber: facts.company.vatNumber, fiscalCode: facts.company.fiscalCode }
   const recipient = facts.recipient
   const who = type === 'SubcontractOrder' ? 'workshop' : type === 'SupplierClaim' ? 'supplier' : 'customer'
-  if (!filled(recipient.name)) problems.push({ path: 'source/recipient', message: `The ${who} has no name: the DDT names the recipient (DPR 472/1996).` })
-  if (recipient.address === null) problems.push({ path: 'source/recipient/address', message: `The ${who} has no complete address (street, postal code, city, country): the DDT prints it (DPR 472/1996).` })
+  if (!filled(recipient.name)) problems.push({ path: 'source/recipient', ...inWords(`The ${who} has no name: the DDT names the recipient (DPR 472/1996).`, 'Il destinatario non ha un nome: il DDT lo indica (DPR 472/1996).') })
+  if (recipient.address === null) problems.push({ path: 'source/recipient/address', ...inWords(`The ${who} has no complete address (street, postal code, city, country): the DDT prints it (DPR 472/1996).`, 'Il destinatario non ha un indirizzo completo (via, CAP, città, paese): il DDT lo stampa (DPR 472/1996).') })
   let destination: DdtDestination | null = null
   const place = request.destination === undefined ? facts.defaultDestination : request.destination
   if (place !== null) {
     const address = postalAddressOf(place)
-    if (address === null) problems.push({ path: 'body/destination', message: 'The place of delivery needs its street, postal code, city and country.' })
+    if (address === null) problems.push({ path: 'body/destination', ...inWords('The place of delivery needs its street, postal code, city and country.', 'Il luogo di consegna ha bisogno di via, CAP, città e paese.') })
     else if (!(recipient.address && sameAddress(address, recipient.address))) destination = { ...(filled(place.name) ? { name: place.name.trim() } : {}), ...address }
   }
 

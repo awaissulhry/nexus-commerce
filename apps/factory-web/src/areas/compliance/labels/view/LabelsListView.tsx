@@ -15,7 +15,7 @@ import { listKeys, type ListKey } from '../../../../list-frame/model'
 import { isPageKey } from '../../../quality/_shared/hooks'
 import { Freshness, NoAccess, NoticeBanner, PageHead } from '../../../quality/_shared/parts'
 import type { LabelTemplate } from '../api'
-import { classWords, LABEL_BAR, LABEL_TILES, LABEL_VIEWS, labelChoices, labelHref, mmWords, tileCounts, viewRows, type LabelFilters, type LabelView } from '../model'
+import { classWords, LABEL_BAR, LABEL_TILES, LABEL_VIEWS, labelChoices, labelHref, mmWords, shortForLanguages, tileCounts, viewRows, type LabelFilters, type LabelView } from '../model'
 import { carriesGpsr, KIND_TONE, kindOf, NO_DEPTH, phraseLibraryHref } from '../depth/model'
 import type { LabelsListActions, LabelsListModel } from '../view-model'
 import { NewLabelDialog } from './NewLabelDialog'
@@ -134,7 +134,7 @@ function Labels({ model, actions }: { model: LabelsListModel; actions?: LabelsLi
       if (data.status !== 'DRAFT')
         return (
           <span className="fw-q-cell-row fw-lb-marks">
-            <span className="fw-q-hint">{t(data.status === 'ACTIVE' ? 'list.frozen' : 'list.retiredHint')}</span>
+            {shortForLanguages(data) ? <Tag tone="warning">{t('list.tooShort')}</Tag> : <span className="fw-q-hint">{t(data.status === 'ACTIVE' ? 'list.frozen' : 'list.retiredHint')}</span>}
             {waiting}
           </span>
         )

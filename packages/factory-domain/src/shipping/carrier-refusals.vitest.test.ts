@@ -27,9 +27,9 @@ describe('trackingUrlProblems() (B-OP-034)', () => {
     expect(trackingUrlProblems('https://track.example.com:8443/T-0001', true)).toEqual([])
     expect(trackingUrlProblems(null, false)).toEqual([])
     expect(trackingUrlProblems('   ', false)).toEqual([])
-    expect(trackingUrlProblems('https://track.example.com/T-0001', false)).toEqual([{ path: 'body/trackingUrl', message: 'A tracking link is typed only with its tracking number.' }])
+    expect(trackingUrlProblems('https://track.example.com/T-0001', false)).toMatchObject([{ path: 'body/trackingUrl', message: 'A tracking link is typed only with its tracking number.' }])
     for (const wrong of ['http://track.example.com/T-0001', 'https://user:secret@track.example.com/T-1', 'https://track.example.com/T 0001', 'https://track.example.com/T-1\nx', 'ftp://track.example.com', `https://track.example.com/${'x'.repeat(500)}`]) {
-      expect(trackingUrlProblems(wrong, true), wrong).toEqual([{ path: 'body/trackingUrl', message: 'A tracking link is an https address of 1 to 500 characters on one line, with no name or password in it.' }])
+      expect(trackingUrlProblems(wrong, true), wrong).toMatchObject([{ path: 'body/trackingUrl', message: 'A tracking link is an https address of 1 to 500 characters on one line, with no name or password in it.' }])
     }
     expect(TRACKING_URL_PATTERN.test('https://track.example.com')).toBe(true)
     expect(OWN_TRANSPORT_LIMITS.trackingUrl).toBe(500)

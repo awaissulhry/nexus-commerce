@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 import type { OutboundStatus, SuppressionReason } from '../email/rules'
 
 /**
@@ -93,8 +93,8 @@ export const UNBLOCK_REASON_MAX = 500
 /** What stops an unblock: a row already unblocked, no reason. */
 export function unblockProblems(input: { readonly address: string; readonly reason: string }): Issue[] {
   const problems: Issue[] = []
-  if (isUnblocked(input.address)) problems.push({ path: 'suppression/unblocked', message: 'This address was unblocked already: mail may go to it.' })
-  if (input.reason.trim().length < UNBLOCK_REASON_MIN) problems.push({ path: 'body/reason', message: 'Say why mail may go to this address again (for example: the customer fixed their mailbox).' })
+  if (isUnblocked(input.address)) problems.push({ path: 'suppression/unblocked', ...inWords('This address was unblocked already: mail may go to it.', 'Questo indirizzo è già sbloccato: ora può ricevere e-mail.') })
+  if (input.reason.trim().length < UNBLOCK_REASON_MIN) problems.push({ path: 'body/reason', ...inWords('Say why mail may go to this address again (for example: the customer fixed their mailbox).', 'Scrivi perché questo indirizzo può di nuovo ricevere e-mail (per esempio: il cliente ha sistemato la sua casella).') })
   return problems
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { FACTORY_PERMISSIONS } from '../../auth/permissions/catalogue'
 import { partnerTemplateOf, ROLE_TEMPLATES, templateOf } from '../../auth/roles/templates'
 import { guestOverviewAnswer, guestPeriodAnswer, guestZipBody, inviteAccountantBody } from './contracts'
-import { batchStanding, GUEST_ZIP, purchaseKindOf, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, zipSafeName } from './files'
+import { batchStanding, GUEST_ZIP, journalAmendedBy, purchaseKindOf, registerStanding, salesKindOf, zipNameOf, zipPaths, zipProblem, zipSafeName } from './files'
 import { dayShared, guestPeriodWords, handedOverMonths, latestHandedOver, parseGuestPeriod, periodChoices, shareOf } from './periods'
 import { ACCOUNTANT_ROLE_KEY, ACCOUNTING_ACCOUNTANTS_MANAGE, PORTAL_ACCOUNTING_VIEW } from './permissions'
 
@@ -46,7 +46,7 @@ describe('the accountant’s periods (B-W2b-201)', () => {
 
 describe('the accountant’s files (B-W2b-201)', () => {
   it('names each invoice’s kind from its document type', () => {
-    expect(['TD01', 'TD24', 'TD02', 'TD04'].map(salesKindOf)).toEqual(['INVOICE', 'INVOICE', 'DEPOSIT', 'CREDIT_NOTE'])
+    expect(['TD01', 'TD24', 'TD02', 'TD04', 'TD18'].map(salesKindOf)).toEqual(['INVOICE', 'INVOICE', 'DEPOSIT', 'CREDIT_NOTE', 'OWN'])
     expect(purchaseKindOf('INVOICE', 'TD01')).toBe('INVOICE')
     expect(purchaseKindOf('CREDIT_NOTE', null)).toBe('CREDIT_NOTE')
     expect(purchaseKindOf('INVOICE', 'TD04')).toBe('CREDIT_NOTE')
@@ -61,6 +61,13 @@ describe('the accountant’s files (B-W2b-201)', () => {
     expect(standing.get('a')).toEqual({ amends: null, amendedBy: 'EXP-2026-0003' })
     expect(standing.get('b')).toEqual({ amends: 'EXP-2026-0002', amendedBy: 'EXP-2026-0004' })
     expect(standing.get('c')).toEqual({ amends: 'EXP-2026-0003', amendedBy: null })
+    // A journal is amended only by a batch that holds it again.
+    const facts = [
+      { id: 'a', number: 'EXP-1', supersedesId: null, exportedAt: '2026-11-03T10:00:00.000Z', packages: ['SALES_JOURNAL' as const, 'PURCHASES_JOURNAL' as const] },
+      { id: 'b', number: 'EXP-2', supersedesId: 'a', exportedAt: '2026-11-05T10:00:00.000Z', packages: ['PURCHASES_JOURNAL' as const] },
+      { id: 'c', number: 'EXP-3', supersedesId: 'b', exportedAt: '2026-11-06T10:00:00.000Z', packages: ['SALES_JOURNAL' as const] },
+    ]
+    expect([journalAmendedBy(facts, 'a', 'PURCHASES_JOURNAL'), journalAmendedBy(facts, 'a', 'SALES_JOURNAL'), journalAmendedBy(facts, 'b', 'PURCHASES_JOURNAL')]).toEqual(['EXP-2', 'EXP-3', null])
   })
 
   it('keeps the newest whole register file of a month current; an older one is replaced by its batch', () => {

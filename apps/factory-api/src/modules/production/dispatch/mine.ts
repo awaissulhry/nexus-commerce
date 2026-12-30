@@ -119,7 +119,7 @@ export async function floorLine(caller: CommandCaller, query: { readonly lineId?
   if (!lineId) throw new ValidationError('This tablet belongs to no line: name one.', [{ path: 'querystring/lineId', ...inWords('Give the line.', 'Indica la linea.') }], 'Questo tablet non è di nessuna linea: indicane una.')
   return systemView(caller).withClient(async (db: Reader) => {
     const line = await lineRowOf(db, lineId)
-    if (!line || !may(context, PRODUCTION_DISPATCH_VIEW, { companyId: line.companyId, siteId: line.siteId })) throw new NotFoundError('Line not found.')
+    if (!line || !may(context, PRODUCTION_DISPATCH_VIEW, { companyId: line.companyId, siteId: line.siteId })) throw new NotFoundError('Production line not found.')
     const site = (await siteRowOf(db, line.siteId))!
     const world = await dispatchWorld(db, site, businessDate(now, site.timezone), now)
     const minutes = await lineMinutesOf(db, world, [line])

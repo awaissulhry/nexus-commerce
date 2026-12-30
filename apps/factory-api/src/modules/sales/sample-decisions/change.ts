@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError } from '@nexus/factory-domain/core/errors'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { GateKind } from '@nexus/factory-domain/planning/milestones/rules'
@@ -41,9 +41,9 @@ export async function changeRoundDecision(caller: CommandCaller, roundId: string
   await command(caller, { name: 'sales.samples.changeDecision', idempotencyKey, input: { roundId, ...body }, record: { type: 'SampleRound', id: roundId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = (await readRoundRow(tx, roundId))!
-    if (row.stage !== 'DECIDED' || row.decision === null) throw new ConflictError(`Sample round ${row.number} is not decided: record its decision (Decide on the sample).`)
-    if (row.decidedVia !== 'OFFICE' || (await decidedByAnswer(tx, row.approvalRequestId, row.decidedAt))) throw new ConflictError(`Sample round ${row.number} was decided by its answer: put the answer back with Reverse.`)
-    await passChecks(tools, [changeCheck(`Sample round ${row.number} is decided: its decision goes back for a new one, kept in the history with your reason.`)], { reason: body.reason, codes: [CHANGE] })
+    if (row.stage !== 'DECIDED' || row.decision === null) throw new ConflictError(`Sample round ${row.number} is not decided: record its decision (Decide on the sample).`, `Il campione ${row.number} non è ancora deciso: registra la decisione (Decidi sul campione).`)
+    if (row.decidedVia !== 'OFFICE' || (await decidedByAnswer(tx, row.approvalRequestId, row.decidedAt))) throw new ConflictError(`Sample round ${row.number} was decided by its answer: put the answer back with Reverse.`, `Il campione ${row.number} è stato deciso dalla sua risposta: per tornare indietro usa Annulla la risposta.`)
+    await passChecks(tools, [changeCheck(said(`Sample round ${row.number} is decided: its decision goes back for a new one, kept in the history with your reason.`, `Il giro di campioni ${row.number} è già deciso: la decisione torna indietro per una nuova, e resta nella cronologia con il tuo motivo.`))], { reason: body.reason, codes: [CHANGE] })
     await tx.sampleRound.update({ where: { id: roundId }, data: { stage: 'UNDER_REVIEW', decision: null, decisionComments: null, decidedAt: null, decidedVia: null, decidedById: null, updatedAt: now }, select: { id: true } })
     const gates = await gatesWaitAgain(tools, context.tenantId, roundId)
     tools.audit({
@@ -94,9 +94,9 @@ export async function changeSwatchDecision(caller: CommandCaller, swatchId: stri
   await command(caller, { name: 'sales.samples.swatchChangeDecision', idempotencyKey, input: { swatchId, ...body }, record: { type: 'SampleSwatch', id: swatchId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const row = (await readSwatchRow(tx, swatchId))!
-    if (row.decision === null) throw new ConflictError('The swatch is not decided: record its decision.')
-    if (row.decidedVia !== 'OFFICE' || (await decidedByAnswer(tx, row.approvalRequestId, row.decidedAt))) throw new ConflictError('The swatch was decided by its answer: put the answer back with Reverse.')
-    await passChecks(tools, [changeCheck('The swatch is decided: its decision goes back for a new one, kept in the history with your reason.')], { reason: body.reason, codes: [CHANGE] })
+    if (row.decision === null) throw new ConflictError('The swatch is not decided: record its decision.', 'Il campione di materiale non è ancora deciso: registra la decisione.')
+    if (row.decidedVia !== 'OFFICE' || (await decidedByAnswer(tx, row.approvalRequestId, row.decidedAt))) throw new ConflictError('The swatch was decided by its answer: put the answer back with Reverse.', 'Il campione di materiale è stato deciso dalla sua risposta: per tornare indietro usa Annulla la risposta.')
+    await passChecks(tools, [changeCheck(said('The swatch is decided: its decision goes back for a new one, kept in the history with your reason.', 'Il campione di materiale è già deciso: la decisione torna indietro per una nuova, e resta nella cronologia con il tuo motivo.'))], { reason: body.reason, codes: [CHANGE] })
     await tx.sampleSwatch.update({ where: { id: swatchId }, data: { decision: null, decisionComments: null, decidedAt: null, decidedVia: null, decidedById: null, updatedAt: now }, select: { id: true } })
     tools.audit({
       action: 'sales.samples.swatchChangeDecision',

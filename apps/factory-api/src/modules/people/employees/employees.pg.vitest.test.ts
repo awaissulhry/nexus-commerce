@@ -349,7 +349,7 @@ describe('the employees import (MES-209)', () => {
     expect(rows.map((row) => [row.rowNumber, row.action])).toEqual([[2, 'CREATE'], [3, 'UPDATE'], [4, 'ERROR'], [5, 'ERROR'], [6, 'ERROR'], [7, 'ERROR']])
     // E1's 30 hours (changed above) become the payroll file's 40.
     expect(rows[1]).toMatchObject({ before: { weeklyHours: '30' }, after: { weeklyHours: '40' } })
-    expect(rows[2]!.errors).toEqual([{ column: 'endDate', message: "An agency worker's contract ends: give the end date." }])
+    expect(rows[2]!.errors).toMatchObject([{ column: 'endDate', message: "An agency worker's contract ends: give the end date." }])
     expect(rows[3]!.errors).toEqual([{ column: 'employeeCode', message: "Employee code SEED-B1-1 belongs to another company's record: import it with that company.", words: { en: "Employee code SEED-B1-1 belongs to another company's record: import it with that company.", it: 'Il codice SEED-B1-1 è di una persona di un’altra società: importala con quella.' } }])
     expect(rows[4]!.errors).toEqual([{ column: 'site', message: 'A new employee needs it.', words: { en: 'A new employee needs it.', it: 'Serve per una persona nuova.' } }, { column: 'startDate', message: 'A new employee needs it.', words: { en: 'A new employee needs it.', it: 'Serve per una persona nuova.' } }])
     expect(rows[5]!.errors).toEqual([{ column: 'employeeCode', message: 'Employee SEED-A1-5 has left: the record no longer changes by import.', words: { en: 'Employee SEED-A1-5 has left: the record no longer changes by import.', it: 'SEED-A1-5 non lavora più qui: la sua scheda non cambia più con un’importazione.' } }])

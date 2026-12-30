@@ -191,7 +191,7 @@ describe("a customer's commercial terms in the parties import (B-W2b-25)", () =>
     expect(rows.find((row) => row.rowNumber === 3)).toMatchObject({ action: 'UPDATE', before: { list: null, incoterm: null }, after: { list: 'TEST-PL-ALL', incoterm: 'FCA' } })
     expect(errorsOf(rows, 4)).toEqual([{ column: 'incoterm', message: expect.stringContaining("Commercial terms are a customer's"), words: { en: "Commercial terms are a customer's: give the party the customer or brand role (cliente, marchio), or leave the terms blank.", it: 'Le condizioni commerciali sono di un cliente: dagli il ruolo di cliente o marchio, oppure lascia vuote le condizioni.' } }])
     expect(errorsOf(rows, 5)).toEqual([{ column: 'paymentTermsCode', message: 'TEST-OLD is archived: give the customer active terms.', words: { en: 'TEST-OLD is archived: give the customer active terms.', it: 'TEST-OLD è archiviato: da’ al cliente condizioni attive.' } }])
-    expect(errorsOf(rows, 6)).toEqual([{ column: 'list', message: "TEST-PL-USD is in USD; NEW-C4's documents are in EUR." }])
+    expect(errorsOf(rows, 6)).toEqual([{ column: 'list', message: "TEST-PL-USD is in USD; NEW-C4's documents are in EUR.", words: { en: "TEST-PL-USD is in USD; NEW-C4's documents are in EUR.", it: 'TEST-PL-USD è in USD; i documenti di NEW-C4 sono in EUR.' } }])
     expect(errorsOf(rows, 7).map((issue) => issue.column)).toEqual(['defaultDepositPct', 'incoterm'])
 
     const applied = await apply('manager', job)
@@ -228,7 +228,7 @@ describe("a customer's commercial terms in the parties import (B-W2b-25)", () =>
     // A customer's list changes at most once a day: a second list today is refused in the dry run, in the history's words.
     const twice = await upload('manager', 'parties.parties', csv(['Code;Price list', 'SEED-C2;TEST-PL-B']))
     expect(twice).toMatchObject({ status: 'PLANNED', errorCount: 1 })
-    expect(errorsOf(await rowsOf('manager', twice.id), 2)).toEqual([{ column: 'list', message: expect.stringMatching(/SEED-C2 has had TEST-PL-ALL since .*: a customer's list changes at most once a day/) }])
+    expect(errorsOf(await rowsOf('manager', twice.id), 2)).toEqual([{ column: 'list', message: expect.stringMatching(/SEED-C2 has had TEST-PL-ALL since .*: a customer's list changes at most once a day/), words: { en: expect.stringMatching(/at most once a day/), it: expect.stringMatching(/SEED-C2 ha TEST-PL-ALL dal .*: il listino di un cliente cambia al massimo una volta al giorno/) } }])
 
     // The same sheet again: the terms rows are unchanged now.
     const again = await upload('manager', 'parties.parties', csv(['Code;Price list;Incoterm', 'SEED-C2;TEST-PL-ALL;FCA', 'NEW-C1;TEST-PL-ALL;DAP']))

@@ -38,6 +38,8 @@ export const cutFromContract = defineContract({
           itemId: id(), itemColourId: id().nullable(), name: z.string(), colour: z.string().nullable(), uom: z.enum(UOMS),
           /** By the plan of the work, for this basket. */
           quantity: decimal,
+          /** Approved substitutes that are cut in its place, by name. */
+          instead: z.array(z.string()),
           /** The work was given it already. */
           given: z.boolean(),
           /** Leather kept hide by hide: how many would go. */

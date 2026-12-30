@@ -72,19 +72,22 @@ export function orderBandOf(input: {
   done: boolean
   confirmHeld: string | null
   notices: number | null
+  /** Where a delivery of this order is announced; null: not now, or one is announced already. */
+  announceHref?: string | null
   onConfirmAll?: () => void
   onDecline?: () => void
   onVersion?: (revision: number) => void
 }): PortalBand {
   const { t, locale, page } = input
   const tabHref = (tab: RecordTab) => recordHref(input.prefix, page.order.id, tab)
+  // After their yes the next step is the delivery; once one is announced the tab "Ship notices" keeps the door.
   const answering = page.answer.canAnswer && !input.done
   return {
     title: t('record.title', { number: page.order.documentNumber }),
     back: { href: `${input.prefix}/orders`, label: t('list.title') },
     refs: { theirs: page.order.supplierRef ?? page.proposal?.supplierRef ?? null, ours: page.order.documentNumber },
     status: { label: page.order.words[locale], tone: stateTone(page.order.state) },
-    actions: answering ? [{ id: 'confirm-all', label: t('band.confirmAll'), variant: 'primary', heldReason: input.confirmHeld, onClick: () => input.onConfirmAll?.() }] : [],
+    actions: answering ? [{ id: 'confirm-all', label: t('band.confirmAll'), variant: 'primary', heldReason: input.confirmHeld, onClick: () => input.onConfirmAll?.() }] : input.announceHref && input.notices !== null ? [{ id: 'announce', label: t('asn.announce'), variant: 'primary', href: input.announceHref }] : [],
     more: [
       ...(answering ? [{ id: 'decline', label: t('band.decline'), disabled: input.confirmHeld !== null, description: input.confirmHeld ?? undefined, onSelect: () => input.onDecline?.() }] : []),
       ...(page.changes ? [{ id: 'changes', label: t('changes.title', { version: page.changes.revision }), onSelect: () => input.onVersion?.(page.changes!.revision) }] : []),

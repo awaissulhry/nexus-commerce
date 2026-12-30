@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * Shipping from finished-goods stock as well as from the release (B-W2a-48 with B-W2a-12; GAP-003, MES-011, LOG-004).
  * A work order cell's released garments either went into finished goods ("Report finished to stock": PRODUCTION_RECEIPT
@@ -128,11 +129,11 @@ export const carrierReturnState = (status: string, received: boolean): CarrierRe
 
 /** Why a shipment's garments cannot go back into finished goods now (empty: they can). */
 export function carrierReturnProblems(facts: { readonly number: string; readonly status: string; readonly received: boolean; readonly garments: number }): string[] {
-  if (facts.received) return [`${facts.number}'s garments are back in finished goods already.`]
+  if (facts.received) return [said(`${facts.number}'s garments are back in finished goods already.`, `I capi di ${facts.number} sono già di nuovo tra i prodotti finiti.`)]
   if (facts.status !== 'RETURNED') {
-    return [`${facts.number} is ${facts.status}: its garments go back into finished goods once the carrier brought it back (RETURNED: the carrier's tracking says so).`]
+    return [said(`${facts.number} is ${facts.status}: its garments go back into finished goods once the carrier brought it back (RETURNED: the carrier's tracking says so).`, `I capi di ${facts.number} tornano tra i prodotti finiti solo dopo che il corriere li ha riportati (lo dice il suo tracciamento).`)]
   }
-  if (facts.garments <= 0) return [`${facts.number} has no garments to put back.`]
+  if (facts.garments <= 0) return [said(`${facts.number} has no garments to put back.`, `${facts.number} non ha capi da rimettere a posto.`)]
   return []
 }
 

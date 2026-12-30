@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
 import { SALES_FEE_KINDS, type SalesFeeKind } from '../quotes/quotes'
@@ -47,18 +47,18 @@ export interface TemplateHeader {
 export function templateHeaderProblems(header: TemplateHeader, at = 'body'): Issue[] {
   const issues: Issue[] = []
   const name = header.name.trim()
-  if (name === '' || name.length > TEMPLATE_LIMITS.name || !ONE_LINE.test(name)) issues.push({ path: `${at}/name`, message: `A name of one line, 1 to ${TEMPLATE_LIMITS.name} characters ("Season order").` })
-  if (header.description !== null && header.description.length > TEMPLATE_LIMITS.description) issues.push({ path: `${at}/description`, message: `A description of at most ${TEMPLATE_LIMITS.description} characters.` })
-  if (header.language !== 'it' && header.language !== 'en') issues.push({ path: `${at}/language`, message: 'The document language is it or en.' })
-  if (!/^[A-Z]{3}$/.test(header.currency)) issues.push({ path: `${at}/currency`, message: 'A currency of three capitals (EUR).' })
-  if (header.validityDays !== null && (!Number.isInteger(header.validityDays) || header.validityDays < 1 || header.validityDays > TEMPLATE_LIMITS.validityDays)) issues.push({ path: `${at}/validityDays`, message: `A quote stands 1 to ${TEMPLATE_LIMITS.validityDays} days, or the sales settings' days (none).` })
+  if (name === '' || name.length > TEMPLATE_LIMITS.name || !ONE_LINE.test(name)) issues.push({ path: `${at}/name`, ...inWords(`A name of one line, 1 to ${TEMPLATE_LIMITS.name} characters ("Season order").`, `Un nome su una riga, da 1 a ${TEMPLATE_LIMITS.name} caratteri (“Ordine di stagione”).`) })
+  if (header.description !== null && header.description.length > TEMPLATE_LIMITS.description) issues.push({ path: `${at}/description`, ...inWords(`A description of at most ${TEMPLATE_LIMITS.description} characters.`, `Una descrizione di al massimo ${TEMPLATE_LIMITS.description} caratteri.`) })
+  if (header.language !== 'it' && header.language !== 'en') issues.push({ path: `${at}/language`, ...inWords('The document language is it or en.', 'La lingua del documento è italiano o inglese.') })
+  if (!/^[A-Z]{3}$/.test(header.currency)) issues.push({ path: `${at}/currency`, ...inWords('A currency of three capitals (EUR).', 'Una valuta (EUR).') })
+  if (header.validityDays !== null && (!Number.isInteger(header.validityDays) || header.validityDays < 1 || header.validityDays > TEMPLATE_LIMITS.validityDays)) issues.push({ path: `${at}/validityDays`, ...inWords(`A quote stands 1 to ${TEMPLATE_LIMITS.validityDays} days, or the sales settings' days (none).`, `Un’offerta vale da 1 a ${TEMPLATE_LIMITS.validityDays} giorni, o quelli delle impostazioni vendite (vuoto).`) })
   if (header.depositPct !== null) {
     const pct = parseDecimal(header.depositPct)
-    if (pct === null || !fitsDecimal(header.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: `${at}/depositPct`, message: 'A deposit above 0 and at most 100 percent of the gross total, or none.' })
+    if (pct === null || !fitsDecimal(header.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: `${at}/depositPct`, ...inWords('A deposit above 0 and at most 100 percent of the gross total, or none.', 'Un acconto è più di 0 e al massimo il 100 % del totale con IVA; oppure nessuno.') })
   }
-  if ((header.depositPct === null) !== (header.depositKind === null)) issues.push({ path: `${at}/depositKind`, message: 'A deposit has its kind (acconto or caparra), and a kind its deposit.' })
-  if (header.termsText !== null && header.termsText.length > TEMPLATE_LIMITS.termsText) issues.push({ path: `${at}/termsText`, message: `The terms and conditions take at most ${TEMPLATE_LIMITS.termsText} characters.` })
-  if (header.termsVersion !== null && header.termsVersion.length > TEMPLATE_LIMITS.termsVersion) issues.push({ path: `${at}/termsVersion`, message: `The terms' version reference takes at most ${TEMPLATE_LIMITS.termsVersion} characters.` })
+  if ((header.depositPct === null) !== (header.depositKind === null)) issues.push({ path: `${at}/depositKind`, ...inWords('A deposit has its kind (acconto or caparra), and a kind its deposit.', 'Un acconto dice se è acconto o caparra, e viceversa.') })
+  if (header.termsText !== null && header.termsText.length > TEMPLATE_LIMITS.termsText) issues.push({ path: `${at}/termsText`, ...inWords(`The terms and conditions take at most ${TEMPLATE_LIMITS.termsText} characters.`, `Le condizioni hanno al massimo ${TEMPLATE_LIMITS.termsText} caratteri.`) })
+  if (header.termsVersion !== null && header.termsVersion.length > TEMPLATE_LIMITS.termsVersion) issues.push({ path: `${at}/termsVersion`, ...inWords(`The terms' version reference takes at most ${TEMPLATE_LIMITS.termsVersion} characters.`, `La versione delle condizioni ha al massimo ${TEMPLATE_LIMITS.termsVersion} caratteri.`) })
   issues.push(...deliveryTermsProblems({ incoterm: header.incoterm, incotermPlace: header.incotermPlace, shipComplete: header.shipComplete, acceptanceMode: header.acceptanceMode, depositPct: header.depositPct }, at))
   return issues
 }
@@ -81,33 +81,33 @@ export interface TemplateLineInput {
 /** What is wrong with a template's lines (the whole list), in words (the database's QuoteTemplateLine_guard, said first). */
 export function templateLineProblems(lines: readonly TemplateLineInput[], at = 'body/lines'): Issue[] {
   const issues: Issue[] = []
-  if (lines.length > TEMPLATE_LIMITS.lines) issues.push({ path: at, message: `A template holds at most ${TEMPLATE_LIMITS.lines} lines.` })
+  if (lines.length > TEMPLATE_LIMITS.lines) issues.push({ path: at, ...inWords(`A template holds at most ${TEMPLATE_LIMITS.lines} lines.`, `Un modello di offerta ha al massimo ${TEMPLATE_LIMITS.lines} righe.`) })
   const seqs = new Set<number>()
   lines.forEach((line, index) => {
     const path = `${at}/${index}`
-    if (!Number.isInteger(line.seq) || line.seq < 1) issues.push({ path: `${path}/seq`, message: 'A line has its place: a whole number from 1.' })
-    else if (seqs.has(line.seq)) issues.push({ path: `${path}/seq`, message: `Line ${line.seq} is named twice.` })
+    if (!Number.isInteger(line.seq) || line.seq < 1) issues.push({ path: `${path}/seq`, ...inWords('A line has its place: a whole number from 1.', 'Una riga ha il suo posto: un numero intero da 1.') })
+    else if (seqs.has(line.seq)) issues.push({ path: `${path}/seq`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
     seqs.add(line.seq)
-    if (line.section !== null && (line.section.trim() === '' || line.section.length > TEMPLATE_LIMITS.section || !ONE_LINE.test(line.section))) issues.push({ path: `${path}/section`, message: `A section heading of one line, at most ${TEMPLATE_LIMITS.section} characters ("Jackets").` })
+    if (line.section !== null && (line.section.trim() === '' || line.section.length > TEMPLATE_LIMITS.section || !ONE_LINE.test(line.section))) issues.push({ path: `${path}/section`, ...inWords(`A section heading of one line, at most ${TEMPLATE_LIMITS.section} characters ("Jackets").`, `Il titolo di una sezione sta su una riga di al massimo ${TEMPLATE_LIMITS.section} caratteri (“Giacche”).`) })
     if (line.kind === 'FEE') {
-      if (line.feeKind === null || !(SALES_FEE_KINDS as readonly string[]).includes(line.feeKind)) issues.push({ path: `${path}/feeKind`, message: `A fee line says what it charges for: ${SALES_FEE_KINDS.join(', ')}.` })
-      if (line.sizes !== null) issues.push({ path: `${path}/sizes`, message: 'A fee line has no sizes.' })
-      if (line.unitPrice === null) issues.push({ path: `${path}/unitPrice`, message: 'A fee line has its price.' })
-    } else if (line.feeKind !== null) issues.push({ path: `${path}/feeKind`, message: 'Only a fee line has a fee kind.' })
+      if (line.feeKind === null || !(SALES_FEE_KINDS as readonly string[]).includes(line.feeKind)) issues.push({ path: `${path}/feeKind`, ...inWords(`A fee line says what it charges for: ${SALES_FEE_KINDS.join(', ')}.`, 'Un costo aggiuntivo dice per che cosa è: sceglilo dall’elenco.') })
+      if (line.sizes !== null) issues.push({ path: `${path}/sizes`, ...inWords('A fee line has no sizes.', 'Un costo aggiuntivo non ha taglie.') })
+      if (line.unitPrice === null) issues.push({ path: `${path}/unitPrice`, ...inWords('A fee line has its price.', 'Un costo aggiuntivo ha il suo prezzo.') })
+    } else if (line.feeKind !== null) issues.push({ path: `${path}/feeKind`, ...inWords('Only a fee line has a fee kind.', 'Solo un costo aggiuntivo ha un tipo di costo.') })
     if (line.sizes !== null) {
       const entries = Object.entries(line.sizes)
-      if (entries.length === 0 || entries.length > TEMPLATE_LIMITS.sizes) issues.push({ path: `${path}/sizes`, message: `Pieces for 1 to ${TEMPLATE_LIMITS.sizes} sizes, or none (typed when the quote is made).` })
+      if (entries.length === 0 || entries.length > TEMPLATE_LIMITS.sizes) issues.push({ path: `${path}/sizes`, ...inWords(`Pieces for 1 to ${TEMPLATE_LIMITS.sizes} sizes, or none (typed when the quote is made).`, `Pezzi per 1 fino a ${TEMPLATE_LIMITS.sizes} taglie, o nessuno (si scrivono quando si fa l’offerta).`) })
       for (const [size, pieces] of entries) {
-        if (!SIZE_CODE.test(size)) issues.push({ path: `${path}/sizes/${size}`, message: 'A size code of at most 40 characters, no space.' })
-        if (!Number.isInteger(pieces) || pieces < 1 || pieces > TEMPLATE_LIMITS.pieces) issues.push({ path: `${path}/sizes/${size}`, message: `Size ${sizeShown(size)}: whole pieces from 1 to ${TEMPLATE_LIMITS.pieces}.` })
+        if (!SIZE_CODE.test(size)) issues.push({ path: `${path}/sizes/${size}`, ...inWords('A size code of at most 40 characters, no space.', 'Una taglia ha al massimo 40 caratteri, senza spazi.') })
+        if (!Number.isInteger(pieces) || pieces < 1 || pieces > TEMPLATE_LIMITS.pieces) issues.push({ path: `${path}/sizes/${size}`, ...inWords(`Size ${sizeShown(size)}: whole pieces from 1 to ${TEMPLATE_LIMITS.pieces}.`, `Taglia ${sizeShown(size)}: pezzi interi da 1 a ${TEMPLATE_LIMITS.pieces}.`) })
       }
     }
     if (line.unitPrice !== null) {
       const price = parseDecimal(line.unitPrice)
-      if (price === null || !fitsDecimal(line.unitPrice, 18, 6) || price.lte(0)) issues.push({ path: `${path}/unitPrice`, message: 'A unit price above 0 (a decimal of at most 6 places), or none: the price list prices it.' })
+      if (price === null || !fitsDecimal(line.unitPrice, 18, 6) || price.lte(0)) issues.push({ path: `${path}/unitPrice`, ...inWords('A unit price above 0 (a decimal of at most 6 places), or none: the price list prices it.', 'Un prezzo sopra 0 (al massimo 6 decimali), o nessuno: lo dà il listino.') })
     }
-    if (line.description !== null && line.description.length > TEMPLATE_LIMITS.lineDescription) issues.push({ path: `${path}/description`, message: `A line's text of at most ${TEMPLATE_LIMITS.lineDescription} characters.` })
-    if (line.note !== null && line.note.length > TEMPLATE_LIMITS.lineNote) issues.push({ path: `${path}/note`, message: `A note of at most ${TEMPLATE_LIMITS.lineNote} characters.` })
+    if (line.description !== null && line.description.length > TEMPLATE_LIMITS.lineDescription) issues.push({ path: `${path}/description`, ...inWords(`A line's text of at most ${TEMPLATE_LIMITS.lineDescription} characters.`, `Il testo di una riga ha al massimo ${TEMPLATE_LIMITS.lineDescription} caratteri.`) })
+    if (line.note !== null && line.note.length > TEMPLATE_LIMITS.lineNote) issues.push({ path: `${path}/note`, ...inWords(`A note of at most ${TEMPLATE_LIMITS.lineNote} characters.`, `Una nota di al massimo ${TEMPLATE_LIMITS.lineNote} caratteri.`) })
   })
   return issues
 }

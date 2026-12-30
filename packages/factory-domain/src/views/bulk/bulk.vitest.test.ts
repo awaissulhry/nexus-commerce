@@ -71,7 +71,7 @@ describe('the ask', () => {
     expect(askProblems(FIELDS, { due: '2026-11-12' }, 0).map((issue) => issue.path)).toEqual(['body/ids'])
     expect(askProblems(FIELDS, { due: '2026-11-12' }, BULK_LIMITS.rows + 1)[0]!.message).toBe(`Edit up to ${BULK_LIMITS.rows} rows at once.`)
     expect(askProblems(FIELDS, {}, 2)[0]!.path).toBe('body/changes')
-    expect(askProblems(FIELDS, { colour: 'red' }, 2)[0]).toEqual({ path: 'body/changes/colour', message: 'Not a field this list edits.' })
+    expect(askProblems(FIELDS, { colour: 'red' }, 2)[0]).toEqual({ path: 'body/changes/colour', message: 'Not a field this list edits.', words: { en: 'Not a field this list edits.', it: 'Questo elenco non cambia quel campo.' } })
     expect(askProblems(FIELDS, { priority: 5000 }, 2)[0]).toEqual({ path: 'body/changes/priority', message: 'At most 1000.' })
     expect(askProblems(FIELDS, { constructor: 1 } as never, 1)[0]!.message).toBe('Not a field this list edits.')
   })

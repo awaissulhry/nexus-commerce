@@ -173,7 +173,7 @@
     "notAnswerable": "This order takes no answer any more.",
     "invalid": "Some answers are not complete. Open each changed line and check it.",
     "rateLimited": "Too many tries. Wait a minute, then send again.",
-    "unavailableNow": "We cannot reach our system right now. Your answer was not sent: try again in a moment.",
+    "unavailableNow": "The server did not answer. Check the connection and try again.",
     "internal": "Something went wrong on our side. Your answer was not sent: try again.",
     "upload": "Your PDF could not be uploaded. Choose it again, or send your answer without it."
   },

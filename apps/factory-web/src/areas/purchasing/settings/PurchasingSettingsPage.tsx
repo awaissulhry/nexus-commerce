@@ -206,7 +206,7 @@ export function PurchasingSettingsPage() {
       if (change.type === 'alert.rule_changed') return void loadAlerts()
       const dirty = change.type === 'purchasing_settings.changed' ? dirtyRef.current.reminderDirty : dirtyRef.current.defaultDirty || dirtyRef.current.dialog
       if (dirty) {
-        setChangedElsewhere(true)
+        if (!change.own) setChangedElsewhere(true)
         return
       }
       if (change.type === 'purchasing_settings.changed') void loadReminders()

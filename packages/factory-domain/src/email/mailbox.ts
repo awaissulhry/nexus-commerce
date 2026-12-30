@@ -1,4 +1,4 @@
-import { DomainError } from '../core/errors'
+import { saidAlways, DomainError } from '../core/errors'
 import { addressDomain, domainOf, isAddress, normalizeAddress } from './rules'
 
 /**
@@ -301,29 +301,29 @@ export const mailboxDomainOf = (address: string): string => addressDomain(addres
  * server's (English); a page has its own for each code.
  */
 export const MAIL_REFUSALS = {
-  NO_LOGIN_ADDRESS: 'Your login has no mail address: the test mail has nowhere to go.',
-  NO_COMPANY: 'Make your company first: mails go out in its name.',
-  PAUSED: 'The mailbox is paused. Let it go on first.',
-  CHANGED: 'The mailbox changed meanwhile. Look at it again.',
-  SOMEBODY_ELSE: 'Somebody else is connecting a mailbox at this moment. Look again.',
-  NOT_CONNECTED: 'No mailbox is connected.',
-  NO_MAIL: 'No mail can go now: connect your mailbox first.',
-  BLOCKED_ADDRESS: 'No mail goes to this address: it is blocked. Let it go first, under Blocked addresses.',
-  SEES_NO_PRICES: 'The login of this person shows no prices, and this mail shows prices: write to somebody else.',
-  MAY_ARRIVE_TWICE: 'The mail service gave no answer: this mail may have arrived. Send it again only if it did not.',
-  WENT_ALREADY: 'Only a mail that did not go can be sent again.',
-  INVITATION_OVER: 'This invitation was already accepted or stopped.',
-  TEXT_NOT_KEPT: 'This mail carried a link that is kept nowhere: send a new link from its own page.',
-  TOO_OLD: 'This mail is older than 30 days: write a new one.',
-  NOT_WAITING: 'This mail does not wait any more: it went, or it did not go.',
-  CONTACT_GONE: 'This person is no longer a contact of the customer: write to somebody else.',
-  ADDRESS_CHANGED: 'This person has another address now: look at both, then send it to the new one.',
-  OTHER_CUSTOMER: 'This address belongs to another customer now.',
-  NOT_DUE: 'Nothing is due any more, or not this amount: look at the invoices first.',
-  OLD_PAPER: 'A newer version of this paper was made: send that one from its own page.',
-  SENT_ANEW: 'The same was sent anew meanwhile: this one would arrive a second time.',
-  RECORD_OVER: 'What this mail is about was cancelled.',
-  CANNOT_LOOK: 'The app can look for mails that came back only in a Google mailbox.',
+  NO_LOGIN_ADDRESS: saidAlways('Your login has no mail address: the test mail has nowhere to go.', 'Il tuo accesso non ha un indirizzo e-mail: l’e-mail di prova non sa dove andare.'),
+  NO_COMPANY: saidAlways('Make your company first: mails go out in its name.', 'Prima crea la tua società: le e-mail partono a suo nome.'),
+  PAUSED: saidAlways('The mailbox is paused. Let it go on first.', 'La casella è in pausa. Prima falla ripartire.'),
+  CHANGED: saidAlways('The mailbox changed meanwhile. Look at it again.', 'La casella è cambiata nel frattempo. Guardala di nuovo.'),
+  SOMEBODY_ELSE: saidAlways('Somebody else is connecting a mailbox at this moment. Look again.', 'In questo momento qualcun altro collega una casella. Guarda di nuovo.'),
+  NOT_CONNECTED: saidAlways('No mailbox is connected.', 'Nessuna casella è collegata.'),
+  NO_MAIL: saidAlways('No mail can go now: connect your mailbox first.', 'Adesso non parte nessuna e-mail: prima collega la tua casella.'),
+  BLOCKED_ADDRESS: saidAlways('No mail goes to this address: it is blocked. Let it go first, under Blocked addresses.', 'A questo indirizzo non va nessuna e-mail: è bloccato. Prima sbloccalo, in Indirizzi bloccati.'),
+  SEES_NO_PRICES: saidAlways('The login of this person shows no prices, and this mail shows prices: write to somebody else.', 'L’accesso di questa persona non mostra i prezzi, e questa e-mail li mostra: scrivi a qualcun altro.'),
+  MAY_ARRIVE_TWICE: saidAlways('The mail service gave no answer: this mail may have arrived. Send it again only if it did not.', 'Il servizio di posta non ha risposto: forse questa e-mail è arrivata. Mandala di nuovo solo se non è arrivata.'),
+  WENT_ALREADY: saidAlways('Only a mail that did not go can be sent again.', 'Si manda di nuovo solo una e-mail che non è partita.'),
+  INVITATION_OVER: saidAlways('This invitation was already accepted or stopped.', 'Questo invito è già stato accettato o fermato.'),
+  TEXT_NOT_KEPT: saidAlways('This mail carried a link that is kept nowhere: send a new link from its own page.', 'Questa e-mail aveva un link che non si conserva: manda un link nuovo dalla sua pagina.'),
+  TOO_OLD: saidAlways('This mail is older than 30 days: write a new one.', 'Questa e-mail ha più di 30 giorni: scrivine una nuova.'),
+  NOT_WAITING: saidAlways('This mail does not wait any more: it went, or it did not go.', 'Questa e-mail non aspetta più: è partita, o non è partita.'),
+  CONTACT_GONE: saidAlways('This person is no longer a contact of the customer: write to somebody else.', 'Questa persona non è più un contatto del cliente: scrivi a qualcun altro.'),
+  ADDRESS_CHANGED: saidAlways('This person has another address now: look at both, then send it to the new one.', 'Adesso questa persona ha un altro indirizzo: guardali tutti e due, poi manda a quello nuovo.'),
+  OTHER_CUSTOMER: saidAlways('This address belongs to another customer now.', 'Adesso questo indirizzo è di un altro cliente.'),
+  NOT_DUE: saidAlways('Nothing is due any more, or not this amount: look at the invoices first.', 'Non c’è più niente da pagare, o non questo importo: prima guarda le fatture.'),
+  OLD_PAPER: saidAlways('A newer version of this paper was made: send that one from its own page.', 'C’è una versione più nuova di questo documento: manda quella dalla sua pagina.'),
+  SENT_ANEW: saidAlways('The same was sent anew meanwhile: this one would arrive a second time.', 'Nel frattempo è già partita di nuovo: questa arriverebbe una seconda volta.'),
+  RECORD_OVER: saidAlways('What this mail is about was cancelled.', 'Ciò di cui parla questa e-mail è stato annullato.'),
+  CANNOT_LOOK: saidAlways('The app can look for mails that came back only in a Google mailbox.', 'L’app cerca le e-mail tornate indietro solo in una casella Google.'),
 } as const
 export type MailRefusal = keyof typeof MAIL_REFUSALS
 

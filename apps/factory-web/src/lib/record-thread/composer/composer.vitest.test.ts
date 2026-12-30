@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { BRAND_ALPHA, BRAND_BETA } from '../../testing/two-brands'
 import { scanText } from '../../testing/brand-scan'
 import { OFFICE_PEOPLE } from '../demo-data'
@@ -12,6 +12,10 @@ import { floorLocked, sendKey, toCustomer, trayModeOf } from './model'
 import { replyAudienceOf, swapNumbers, withSavedReply } from './model' // th-backend-g step 1
 import { aboutOf, aboutRefOf, aboutWords, bodyWithAbout, OFFICE_ONLY_ABOUT, withAbout, withoutAbout } from './model' // F-SA-265
 import { Composer } from './view/Composer'
+
+// The made-up days below are of this year for the page: it adds the year to a day of another one, so its clock stands on their December.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00Z') }))
+afterAll(() => void vi.useRealTimers())
 
 /** B-TH-205 — the composer's audience switch (T5): starts on Office note, the switch keeps the text, the floor tick, every state. */
 

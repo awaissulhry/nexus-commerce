@@ -11,7 +11,8 @@ import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } from '../../../core/command'
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader, type PickHeader } from '../../inventory/issue/store'
 import { choiceFor, codesOf, giveForWork, namesOf, placesOf, type WorkMaterial } from '../../inventory/stock-now/for-work'
-import { insteadOf } from '../../inventory/substitutions/store'
+import { substitutesOf } from '../../inventory/substitutions/store'
+import { heldByQualityHolds } from '../../quality/holds/stock'
 import { readBundle } from '../bundles/store'
 import { floorOf, scanWorkOrder } from '../scans/access'
 import { readBundleScans, readOperations } from '../scans/store'
@@ -49,12 +50,15 @@ const sum = (values: readonly { toString(): string }[]) => values.reduce<Instanc
 
 interface CutFacts {
   readonly work: PickHeader
-  /** Its cutting step is reported. */
+  /** A cutting step of it is reported; and all of them are (one work cuts the leather, another the lining). */
   readonly isCut: boolean
+  readonly allCut: boolean
   readonly answered: boolean
   readonly materials: readonly (WorkMaterial & { /** This basket's share of the plan, less what the work was given before. */ readonly planned: string; /** The whole share. */ readonly share: string })[]
   /** What the work holds now, per lot and hide. */
   readonly at: Awaited<ReturnType<typeof readAtWorkOrder>>
+  /** What is cut in the place of a material, by name. */
+  readonly insteadOf: (material: Pick<WorkMaterial, 'itemId' | 'itemColourId'>) => readonly string[]
 }
 
 /** The steps of the work that the cutting department does. */
@@ -71,7 +75,7 @@ async function cutFacts({ tx }: Reads, bundleId: string, workOrderId: string): P
   if (!bundle || !work || bundle.workOrderId !== work.id || !ISSUABLE_STATUSES.includes(work.status)) return null
   const cutting = await cuttingSteps(tx, work.id)
   const standing = standingScans(await readBundleScans(tx, bundle.id))
-  const isCut = cutting.some((operationId) => standing.has(standingKey(bundle.id, operationId)))
+  const isDone = (operationId: string) => standing.has(standingKey(bundle.id, operationId))
   const answered = (await tx.stockMove.count({ where: { siteId: work.siteId, workOrderId: work.id, idempotencyKey: { startsWith: prefixOf(bundle.id) }, reversalOfId: null, reversals: { none: {} } } })) > 0
   const cell = await tx.workOrderSize.findUnique({ where: { id: bundle.workOrderSizeId }, select: { quantity: true } })
   const parted = await tx.bundle.aggregate({ where: { parentBundleId: bundle.id, status: { not: 'VOID' } }, _sum: { quantity: true } })
@@ -81,23 +85,31 @@ async function cutFacts({ tx }: Reads, bundleId: string, workOrderId: string): P
   const cut = rows.filter((row) => CUT_KINDS.has(kinds.get(row.itemId) ?? ''))
   const whole = await tx.workOrderMaterial.groupBy({ by: ['itemId', 'itemColourId'], where: { workOrderId: work.id, itemId: { in: cut.map((row) => row.itemId) } }, _sum: { baseQuantity: true } })
   const at = await readAtWorkOrder(tx, work.siteId, work.id)
-  const instead = await insteadOf(tx, work.id)
+  const substitutes = await substitutesOf(tx, work.id)
   const materials = cut
     .map((row) => {
       const same = (other: { readonly itemId: string; readonly itemColourId: string | null }) => other.itemId === row.itemId && other.itemColourId === row.itemColourId
-      const still = sum(whole.filter(same).map((other) => other._sum.baseQuantity ?? 0)).minus(sum(at.filter(same).map((held) => held.quantity))).minus(instead(row))
+      const still = sum(whole.filter(same).map((other) => other._sum.baseQuantity ?? 0)).minus(sum(at.filter(same).map((held) => held.quantity))).minus(substitutes(row)?.amount ?? ZERO)
       const shareOf = (most: string) => basketShare((row._sum.baseQuantity ?? 0).toString(), cell?.quantity ?? 0, pieces, most)
       const planned = shareOf(quantityText(still))
       return { itemId: row.itemId, itemColourId: row.itemColourId, needs: planned, planned, share: shareOf((row._sum.baseQuantity ?? 0).toString()) }
     })
     .sort((a, b) => `${a.itemId}|${a.itemColourId ?? ''}`.localeCompare(`${b.itemId}|${b.itemColourId ?? ''}`))
-  return { work, isCut, answered, materials, at }
+  return { work, isCut: cutting.some(isDone), allCut: cutting.length > 0 && cutting.every(isDone), answered, materials, at, insteadOf: (material) => substitutes(material)?.names ?? [] }
 }
 
 /** What this basket would be asked now: once it is cut. */
 async function usedFacts(reads: Reads, bundleId: string, workOrderId: string): Promise<CutFacts | null> {
   const facts = await cutFacts(reads, bundleId, workOrderId)
   return facts?.isCut ? facts : null
+}
+
+/** Does quality hold one of these lots or hides, or was one of the lots stopped since it was given? */
+async function onHoldNow(tx: Reads['tx'], held: readonly { readonly lotId: string | null; readonly hideId: string | null }[]): Promise<boolean> {
+  const lotIds = held.flatMap((row) => row.lotId ?? [])
+  const holds = await heldByQualityHolds(tx, { lotIds, hideIds: held.map((row) => row.hideId) })
+  if (holds.lots.size + holds.hides.size > 0) return true
+  return lotIds.length > 0 && (await tx.lot.count({ where: { id: { in: lotIds }, qualityStatus: { not: 'RELEASED' } } })) > 0
 }
 
 /** The basket at the device's own site, its work one this floor may report for (else not a basket of this site), and one this person may know. */
@@ -165,18 +177,23 @@ export async function askCutFrom(caller: CommandCaller, bundleId: string) {
     const reads = { tx: db as CommandTools['tx'], context: caller.factoryContext! } as Reads
     const facts = await cutFacts(reads, bundle.id, bundle.workOrderId)
     const materials: CutFromLine[] = []
-    if (facts && !facts.isCut) {
+    if (facts && !facts.allCut) {
       const known = await namesOf(reads.tx, facts.materials)
       for (const material of facts.materials) {
         const item = known.items.get(material.itemId)
         if (!item || !new Dec(material.share).gt(0)) continue
-        const line = { itemId: item.id, itemColourId: material.itemColourId, name: item.name, colour: material.itemColourId ? (known.colours.get(material.itemColourId) ?? null) : null, uom: item.baseUom as Uom, quantity: material.share }
-        // Given already: it is with this work, cut from its own lots. (Needed no more and nothing of it here: another material stands for it.)
+        const instead = [...facts.insteadOf(material)]
+        const line = { instead, itemId: item.id, itemColourId: material.itemColourId, name: item.name, colour: material.itemColourId ? (known.colours.get(material.itemColourId) ?? null) : null, uom: item.baseUom as Uom, quantity: material.share }
+        // Given already: it is with this work, cut from its own lots. Needed no more and nothing of it here: another material stands for it.
         if (!new Dec(material.needs).gt(0)) {
           const held = facts.at.filter((row) => row.itemId === item.id && row.itemColourId === material.itemColourId && new Dec(row.quantity).gt(0))
-          if (held.length === 0) continue
+          if (held.length === 0) {
+            if (instead.length > 0) materials.push({ ...line, given: false, hides: 0, why: null, lots: [], hideCodes: [], places: [] })
+            continue
+          }
           const codes = await codesOf(reads.tx, { lotIds: held.map((row) => row.lotId), hideIds: held.map((row) => row.hideId), placeIds: [] })
-          materials.push({ ...line, given: true, hides: 0, why: null, lots: codes.lots(held.map((row) => row.lotId)), hideCodes: codes.hides(held.map((row) => row.hideId)), places: [] })
+          // Given yesterday, and on hold since: it is not cut, wherever it lies.
+          materials.push({ ...line, given: true, hides: 0, why: (await onHoldNow(reads.tx, held)) ? 'ON_HOLD' : null, lots: codes.lots(held.map((row) => row.lotId)), hideCodes: codes.hides(held.map((row) => row.hideId)), places: [] })
           continue
         }
         const { choice, lying } = await choiceFor(reads, facts.work, material, item, rulesOf(item))
@@ -205,6 +222,7 @@ interface CutFromLine {
   readonly colour: string | null
   readonly uom: Uom
   readonly quantity: string
+  readonly instead: string[]
   readonly given: boolean
   readonly hides: number
   readonly lots: string[]

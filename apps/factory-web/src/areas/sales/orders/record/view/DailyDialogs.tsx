@@ -10,6 +10,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { recordAddress } from '../../../../../lib/records/record-links'
 import { OFFICE_PAGES } from '../../../../../shell/nav/office-nav'
+import { typedOn } from '../lines/office-model'
 import { money, unitPrice } from '../../../quotes/model'
 import type { ImpactItem, Order } from '../../api'
 import {
@@ -405,6 +406,8 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   // F-OC-303: a line closed with fewer pieces says so (it stays on the order).
   const closedShort = new Set(amendment.diff.lines.filter((line) => line.closedShort).map((line) => line.lineId))
   const withMoney = model.can.price && !!amendment.before
+  // Without VAT, as the lines say it.
+  const each = (price: string | null) => (price === null ? t('changesTab.compare.none') : unitPrice(typedOn(order).shown(price), order.currency, locale))
   const columns = [t('changes.col.line'), t('changes.col.change'), t('changes.col.before'), t('changes.col.after'), ...(withMoney ? [t('changes.col.price'), t('changes.col.net')] : [])]
   const table = rows.map((row) => {
     const name = changeLabel(row, order, model.changeStyles)
@@ -431,7 +434,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
         after || t('changesTab.compare.none'),
         ...(withMoney
           ? [
-              row.priceBefore === row.priceAfter ? unitPrice(row.priceAfter, order.currency, locale) : `${unitPrice(row.priceBefore, order.currency, locale)} → ${unitPrice(row.priceAfter, order.currency, locale)}`,
+              row.priceBefore === row.priceAfter ? each(row.priceAfter) : `${each(row.priceBefore)} → ${each(row.priceAfter)}`,
               `${money(row.netBefore, order.currency, locale)} → ${money(row.netAfter, order.currency, locale)}`,
             ]
           : []),

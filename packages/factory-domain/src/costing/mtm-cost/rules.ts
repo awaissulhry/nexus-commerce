@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { BomLineData } from '../../product/bom/rules'
 import { WORK_CENTRE_KINDS, type WorkCentreKind } from '../../product/routing/operations'
@@ -62,10 +63,10 @@ export function alterationSteps(alterations: readonly Alteration[]): ComponentSt
 
 export function alterationProblems(alterations: readonly Alteration[]): { readonly path: string; readonly message: string }[] {
   const issues: { path: string; message: string }[] = []
-  if (alterations.length > MAX_ALTERATIONS) issues.push({ path: 'alterations', message: `At most ${MAX_ALTERATIONS} entries.` })
+  if (alterations.length > MAX_ALTERATIONS) issues.push({ path: 'alterations', ...inWords(`At most ${MAX_ALTERATIONS} entries.`, `Al massimo ${MAX_ALTERATIONS} voci.`) })
   alterations.forEach((entry, index) => {
-    if (!WORK_CENTRE_KINDS.includes(entry.workCentreKind)) issues.push({ path: `alterations/${index}/workCentreKind`, message: 'A kind of work centre.' })
-    if (!/^\d{1,5}(\.\d{1,3})?$/.test(entry.minutes) || !new Decimal(entry.minutes).gt(0)) issues.push({ path: `alterations/${index}/minutes`, message: 'Minutes above 0, with at most 3 decimals.' })
+    if (!WORK_CENTRE_KINDS.includes(entry.workCentreKind)) issues.push({ path: `alterations/${index}/workCentreKind`, ...inWords('A kind of work centre.', 'Scegli un tipo di centro di lavoro.') })
+    if (!/^\d{1,5}(\.\d{1,3})?$/.test(entry.minutes) || !new Decimal(entry.minutes).gt(0)) issues.push({ path: `alterations/${index}/minutes`, ...inWords('Minutes above 0, with at most 3 decimals.', 'Minuti sopra 0, con al massimo 3 decimali.') })
   })
   return issues
 }

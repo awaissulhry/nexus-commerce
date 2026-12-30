@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { REGISTER_MANAGE } from '@nexus/factory-domain/compliance/register/permissions'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -63,7 +63,7 @@ export async function recordReport(caller: CommandCaller, body: OfficeIntakeBody
   if (!mayOn(context, SALES_SAFETY_MANAGE, { companyId: body.companyId, partyId })) throw new NotFoundError('Company not found.')
   const { result } = await command(caller, { name: 'safetyReports.record', idempotencyKey, input: body }, async (tools) => {
     const receivedAt = body.receivedAt ? new Date(body.receivedAt) : tools.now
-    if (receivedAt.getTime() > tools.now.getTime()) refuse([{ path: 'body/receivedAt', message: 'It reached us now or earlier.' }], 'The safety report cannot be recorded like this.')
+    if (receivedAt.getTime() > tools.now.getTime()) refuse([{ path: 'body/receivedAt', ...inWords('It reached us now or earlier.', 'Ci è arrivata adesso o prima.') }], 'The safety report cannot be recorded like this.', 'La segnalazione di sicurezza non si può registrare così.')
     return intakeInCommand(tools, { source: body.source, companyId: body.companyId, partyId, contactId: blank(body.contactId), receivedAt, ownerId: blank(body.ownerId), actor: { kind: 'office', context } }, body)
   })
   return { report: await reportRecordOf(caller, result.reportId), serviceCase: { id: result.caseId, number: result.caseNumber }, warnings: result.warnings }
@@ -140,7 +140,7 @@ function labelWhere(serial: string, batch: string, hidden: HiddenMatches): Prism
 
 function whereOf(caller: CommandCaller, query: ListQuery, hidden: HiddenMatches, today: GroupToday): Prisma.ProductSafetyReportWhereInput {
   const context = officeOf(caller)
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', ...inWords("A person's id, or me.", 'Una persona, o tu.') }], 'Non è una persona che può averlo in carico.')
   const serial = (query.serial ?? '').trim()
   const batch = (query.batch ?? '').trim()
   return {
@@ -171,7 +171,7 @@ function afterCursor(cursor: string | undefined): Prisma.ProductSafetyReportWher
   if (!cursor) return {}
   const [at, id] = cursor.split('|')
   const when = at ? new Date(at) : null
-  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', message: 'The nextCursor of the page before.' }])
+  if (!when || Number.isNaN(when.getTime()) || !id || !isUuid(id)) throw new ValidationError('Not a cursor of this list.', [{ path: 'querystring/cursor', ...inWords('The nextCursor of the page before.', 'La pagina dopo l’ultima letta.') }], 'Questa pagina non è di questo elenco: rileggilo dall’inizio.')
   return { OR: [{ receivedAt: { lt: when } }, { receivedAt: when, id: { lt: id } }] }
 }
 
@@ -238,7 +238,7 @@ export interface ChangeBody {
 }
 
 /** FR-1 review B1: a person limited to other customers names a garment of a customer's private-label style on a report's change. */
-export const WALLED_REPORT_WORDS = "This garment is of a customer's own label you do not work for: a colleague who works for that customer changes its report."
+export const WALLED_REPORT_WORDS = saidAlways("This garment is of a customer's own label you do not work for: a colleague who works for that customer changes its report.", 'Questo capo è del marchio di un cliente che non segui: la segnalazione la cambia un collega che lo segue.')
 
 const CHANGE_FIELDS = ['ownerId', 'styleId', 'colourwayId', 'size', 'serial', 'batchNumber', 'occurredOn', 'wornAsIntended'] as const
 
@@ -275,9 +275,9 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     }
     for (const field of ['serial', 'batchNumber'] as const) {
       const value = asked[field]
-      if (value && (value.length > SAFETY_LIMITS.label || /[\r\n]/.test(value))) problems.push({ path: `body/${field}`, message: `One line of at most ${SAFETY_LIMITS.label} characters.` })
+      if (value && (value.length > SAFETY_LIMITS.label || /[\r\n]/.test(value))) problems.push({ path: `body/${field}`, ...inWords(`One line of at most ${SAFETY_LIMITS.label} characters.`, `Una riga di al massimo ${SAFETY_LIMITS.label} caratteri.`) })
     }
-    if (asked.size && asked.size.length > SAFETY_LIMITS.size) problems.push({ path: 'body/size', message: `At most ${SAFETY_LIMITS.size} characters.` })
+    if (asked.size && asked.size.length > SAFETY_LIMITS.size) problems.push({ path: 'body/size', ...inWords(`At most ${SAFETY_LIMITS.size} characters.`, `Al massimo ${SAFETY_LIMITS.size} caratteri.`) })
     // FR-1: our garment fills and links only what the person reaches; a link they may not see stays while its serial and batch stay.
     const actor = actorOf(context)
     // FR-1e (review R1): the label's pairs are checked only when one side is new: a report from the public page keeps the QR's batch
@@ -288,9 +288,9 @@ export async function changeReport(caller: CommandCaller, reportId: string, body
     // ones the serial and batch really are, also when their facts are hidden — must be of a label the person works for.
     if (garment && !(await reachesStyleBrands(tools.tx, actor, SALES_SAFETY_VIEW, garment.namedStyleIds))) refuse([{ path: 'body/styleId', message: WALLED_REPORT_WORDS }], WALLED_REPORT_WORDS)
     const occurredOn = body.occurredOn === undefined ? dayOrNull(row.occurredOn) : body.occurredOn
-    if (occurredOn && occurredOn > (await companyDay(tools.tx, row.companyId, row.receivedAt))) problems.push({ path: 'body/occurredOn', message: 'It happened on or before the day the report reached us.' })
+    if (occurredOn && occurredOn > (await companyDay(tools.tx, row.companyId, row.receivedAt))) problems.push({ path: 'body/occurredOn', ...inWords('It happened on or before the day the report reached us.', 'È successo il giorno in cui la segnalazione ci è arrivata, o prima.') })
     if (body.ownerId !== undefined && body.ownerId !== null) problems.push(...(await safetyOwnerProblems(tools.tx, context, body.ownerId, row, tools.now)))
-    if (problems.length > 0) refuse(problems, 'The safety report cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The safety report cannot be changed like this.', 'La segnalazione di sicurezza non si può cambiare così.')
     const data: Prisma.ProductSafetyReportUncheckedUpdateInput = {
       ...(garment
         ? {
@@ -347,7 +347,7 @@ export async function moveReport(caller: CommandCaller, reportId: string, body: 
     if (code) throw held(code, row.number)
     if (body.to === 'CLOSED') {
       const problems = closeProblems(body.note)
-      if (problems.length > 0) refuse(problems, 'The safety report cannot be closed like this.')
+      if (problems.length > 0) refuse(problems, 'The safety report cannot be closed like this.', 'La segnalazione di sicurezza non si può chiudere così.')
     }
     const seeing = row.seenAt === null
     const data: Prisma.ProductSafetyReportUncheckedUpdateInput = {
@@ -379,7 +379,7 @@ export async function moveReport(caller: CommandCaller, reportId: string, body: 
 export async function fileReport(caller: CommandCaller, reportId: string, body: { readonly version: number; readonly registerEntryId?: string | null | undefined }, idempotencyKey?: string): Promise<{ report: ReportView; registerEntry: { id: string; reference: string; opened: boolean } }> {
   const { context, row: seen } = await officeReport(caller, reportId, SALES_SAFETY_MANAGE)
   const naming = blank(body.registerEntryId)
-  if (!naming && !mayOn(context, REGISTER_MANAGE, { companyId: seen.companyId, partyId: null })) throw new ForbiddenError('Opening a PPE register entry needs the right to keep the PPE register; name an existing entry, or ask quality.')
+  if (!naming && !mayOn(context, REGISTER_MANAGE, { companyId: seen.companyId, partyId: null })) throw new ForbiddenError('Opening a PPE register entry needs the right to keep the PPE register; name an existing entry, or ask quality.', 'Per aprire una voce nel registro DPI ti serve il permesso di tenere il registro: indica una voce che c’è, o chiedi alla qualità.')
   const { result } = await command(caller, { name: 'safetyReports.file', idempotencyKey, input: { reportId, ...body } }, async (tools) => {
     const row = await lockReport(tools, seen.id, body.version)
     if (row.registerEntryId) throw held('FILED', row.number)
@@ -387,7 +387,7 @@ export async function fileReport(caller: CommandCaller, reportId: string, body: 
     if (naming) {
       const found = isUuid(naming) ? await tools.tx.ppeRegisterEntry.findUnique({ where: { id: naming }, select: { id: true, reference: true, companyId: true, styleId: true } }) : null
       if (!found || found.companyId !== row.companyId) throw new NotFoundError('Register entry not found.')
-      if (row.styleId && found.styleId !== row.styleId) refuse([{ path: 'body/registerEntryId', message: `Entry ${found.reference} is of another style.` }], 'The safety report cannot be filed there.')
+      if (row.styleId && found.styleId !== row.styleId) refuse([{ path: 'body/registerEntryId', ...inWords(`Entry ${found.reference} is of another style.`, `La voce ${found.reference} è di un altro prodotto.`) }], 'The safety report cannot be filed there.', 'La segnalazione di sicurezza non si può mettere lì.')
       entry = { id: found.id, reference: found.reference, opened: false }
     } else {
       if (!row.styleId) throw held('NO_STYLE', row.number)
@@ -418,7 +418,7 @@ export async function fileReport(caller: CommandCaller, reportId: string, body: 
 export async function eraseReporter(caller: CommandCaller, reportId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string): Promise<{ report: ReportView }> {
   const { row: seen } = await officeReport(caller, reportId, SALES_SAFETY_MANAGE)
   const problems = eraseReasonProblems(body.reason)
-  if (problems.length > 0) refuse(problems, 'The erasure needs its reason.')
+  if (problems.length > 0) refuse(problems, 'The erasure needs its reason.', 'La cancellazione vuole il suo motivo.')
   await command(caller, { name: 'safetyReports.eraseReporter', idempotencyKey, input: { reportId, ...body } }, async (tools) => {
     const row = await lockReport(tools, seen.id, body.version, { closedToo: true })
     if (row.reporterName === null && row.reporterEmail === null && row.reporterPhone === null) throw held('NOTHING_TO_ERASE', row.number)

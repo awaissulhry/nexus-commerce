@@ -1,6 +1,6 @@
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { REPAIR_KINDS } from '@nexus/factory-domain/sales/repairs/rules'
 import { RETURN_LIMITS } from '@nexus/factory-domain/sales/returns/rules'
 import {
@@ -33,7 +33,7 @@ import { CUSTOMER_TEXTS } from '../repairs-depth/own-words'
  */
 
 const version = z.number().int().min(1)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const caseParams = input({ caseId: id() })
 const person = output({ id: id(), name: z.string() })
 const party = output({ id: id(), code: z.string(), legalName: z.string() })

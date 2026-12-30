@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../core/errors'
 import { POW } from './pow'
 
 /**
@@ -108,11 +109,11 @@ export function abuseVerdict(policy: AbusePolicy, counts: AbuseCounts): AbuseVer
 export function waitWords(retryAfterMs: number): string {
   if (retryAfterMs < 60_000) {
     const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000))
-    return `Wait ${seconds} second${seconds === 1 ? '' : 's'} before asking again.`
+    return said(`Wait ${seconds} second${seconds === 1 ? '' : 's'} before asking again.`, seconds === 1 ? 'Aspettare un secondo prima di chiedere di nuovo.' : `Aspettare ${seconds} secondi prima di chiedere di nuovo.`)
   }
   const minutes = Math.ceil(retryAfterMs / 60_000)
-  return `Wait ${minutes} minute${minutes === 1 ? '' : 's'} before asking again.`
+  return said(`Wait ${minutes} minute${minutes === 1 ? '' : 's'} before asking again.`, minutes === 1 ? 'Aspettare un minuto prima di chiedere di nuovo.' : `Aspettare ${minutes} minuti prima di chiedere di nuovo.`)
 }
 
 /** The answer when a challenge is needed and none (or a wrong one) came. */
-export const CHALLENGE_WORDS = 'There were many requests from your network. The page solves a short check on your device, then sends again.'
+export const CHALLENGE_WORDS = saidAlways('There were many requests from your network. The page solves a short check on your device, then sends again.', 'Dalla vostra rete sono arrivate molte richieste. La pagina fa un breve controllo sul vostro dispositivo, poi invia di nuovo.')

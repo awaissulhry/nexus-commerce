@@ -141,6 +141,8 @@
     "openMockup": "Apri il mockup del pezzo {seq}"
   },
   "cell": {
+    "withVat": "senza IVA, il cliente paga {price}",
+    "noVat": "senza IVA",
     "noSubject": "Ancora senza oggetto",
     "piece": "{product} {seq}",
     "typeOwn": "Un prezzo o =una somma",

@@ -5,7 +5,7 @@ import { CALENDARS_MANAGE, CALENDARS_SUPPLIERS_MANAGE, CALENDARS_VIEW } from '@n
 import { dayProblems, managesSuppliers, normalizedWeekdays, rangeProblems, SCOPE_WORDS, weekdaysProblems } from '@nexus/factory-domain/calendars/rules'
 import { CHAIN, DEFAULT_WORKING_WEEKDAYS, type CalendarScope, type DayKind } from '@nexus/factory-domain/calendars/working-time'
 import { copyPairProblems, copyPlan, copyRange, targetsProblems, timeZoneProblems, type DaysTarget, type PatternUse } from '@nexus/factory-domain/calendars/copy'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -53,18 +53,18 @@ export function reachesWholeCompany(who: Actor, permission: string, companyId: s
 /** May keep this calendar (its days, week, pattern, status): 403 in words otherwise. */
 function mayKeep(who: Actor, row: Pick<CalendarRow, 'scope' | 'companyId' | 'siteId' | 'partyId'>): void {
   if (managesSuppliers(row.scope)) {
-    if (!can(who, CALENDARS_SUPPLIERS_MANAGE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError("Keeping a supplier's calendar needs the right to keep the suppliers' calendars.")
+    if (!can(who, CALENDARS_SUPPLIERS_MANAGE, { companyId: row.companyId, partyId: row.partyId })) throw new ForbiddenError("Keeping a supplier's calendar needs the right to keep the suppliers' calendars.", 'Per tenere il calendario di un fornitore ti serve il permesso sui calendari dei fornitori.')
     return
   }
   if (row.scope === 'COMPANY') {
-    if (!reachesWholeCompany(who, CALENDARS_MANAGE, row.companyId)) throw new ForbiddenError("A company's calendar reaches all its sites: keeping it needs the right to keep calendars over every site of the company.")
+    if (!reachesWholeCompany(who, CALENDARS_MANAGE, row.companyId)) throw new ForbiddenError("A company's calendar reaches all its sites: keeping it needs the right to keep calendars over every site of the company.", 'Il calendario di una società vale per tutti i suoi stabilimenti: ti serve il permesso sui calendari di tutti.')
     return
   }
-  if (!can(who, CALENDARS_MANAGE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError('Keeping this calendar needs the right to keep calendars over its site.')
+  if (!can(who, CALENDARS_MANAGE, { companyId: row.companyId, siteId: row.siteId })) throw new ForbiddenError('Keeping this calendar needs the right to keep calendars over its site.', 'Per tenere questo calendario ti serve il permesso sui calendari del suo stabilimento.')
 }
 
 function mustBeActive(row: CalendarRow): void {
-  if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The calendar is archived: it is kept as it was. Make a new calendar for the owner.', [{ path: 'calendar/status', message: 'ARCHIVED' }])
+  if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', 'The calendar is archived: it is kept as it was. Make a new calendar for the owner.', [{ path: 'calendar/status', message: 'ARCHIVED' }], { en: 'The calendar is archived: it is kept as it was. Make a new calendar for the owner.', it: 'Il calendario è archiviato: resta com’era. Fanne uno nuovo.' })
 }
 
 /**
@@ -106,11 +106,11 @@ const auditOf = (row: CalendarRow) => ({ recordType: 'WorkCalendar', recordId: r
 /** A pattern a calendar of this scope and company may use: ACTIVE, tenant-wide or the company's. 400 in words otherwise. */
 async function usablePattern(client: Client, scope: CalendarScope, companyId: string | null, patternId: string | null | undefined, path: string): Promise<void> {
   if (patternId === null || patternId === undefined) return
-  if (scope === 'SUPPLIER') throw new ValidationError("A supplier's calendar keeps its own days, not our shifts.", [{ path, message: 'Leave the shift pattern out.' }])
+  if (scope === 'SUPPLIER') throw new ValidationError("A supplier's calendar keeps its own days, not our shifts.", [{ path, ...inWords('Leave the shift pattern out.', 'Lascia vuoto lo schema di turni.') }], 'Il calendario di un fornitore ha i suoi giorni, non i nostri turni.')
   const pattern = isUuid(patternId) ? await client.shiftPattern.findUnique({ where: { id: patternId }, select: { status: true, companyId: true, code: true } }) : null
-  if (!pattern) throw new ValidationError('The shift pattern was not found.', [{ path, message: 'Pick a shift pattern of the tenant or of this company.' }])
-  if (pattern.status !== 'ACTIVE') throw new ValidationError(`The shift pattern ${pattern.code} is archived.`, [{ path, message: 'Pick an active shift pattern.' }])
-  if (pattern.companyId !== null && pattern.companyId !== companyId) throw new ValidationError(`The shift pattern ${pattern.code} belongs to another company.`, [{ path, message: 'Pick a shift pattern of the tenant or of this company.' }])
+  if (!pattern) throw new ValidationError('The shift pattern was not found.', [{ path, ...inWords('Pick a shift pattern of the tenant or of this company.', 'Scegli uno schema di turni di questa società, o di tutte.') }], 'Lo schema di turni non si trova.')
+  if (pattern.status !== 'ACTIVE') throw new ValidationError(`The shift pattern ${pattern.code} is archived.`, [{ path, ...inWords('Pick an active shift pattern.', 'Scegli uno schema di turni attivo.') }], `Lo schema di turni ${pattern.code} è archiviato.`)
+  if (pattern.companyId !== null && pattern.companyId !== companyId) throw new ValidationError(`The shift pattern ${pattern.code} belongs to another company.`, [{ path, ...inWords('Pick a shift pattern of the tenant or of this company.', 'Scegli uno schema di turni di questa società, o di tutte.') }], `Lo schema di turni ${pattern.code} è di un’altra società.`)
 }
 
 /**
@@ -120,7 +120,7 @@ async function usablePattern(client: Client, scope: CalendarScope, companyId: st
 async function zoneKnownToDatabase(client: Client, timeZone: string | null | undefined, path = 'body/timeZone'): Promise<void> {
   if (timeZone === null || timeZone === undefined) return
   const found = await client.$queryRaw<{ found: number }[]>`SELECT 1 AS found FROM pg_timezone_names WHERE name = ${timeZone} LIMIT 1`
-  if (found.length === 0) throw new ValidationError(`${timeZone} is not a time zone we know.`, [{ path, message: 'Use an IANA name such as Asia/Karachi.' }])
+  if (found.length === 0) throw new ValidationError(`${timeZone} is not a time zone we know.`, [{ path, ...inWords('Use an IANA name such as Asia/Karachi.', 'Scrivi un nome come Asia/Karachi.') }], `${timeZone} non è un fuso orario che conosciamo.`)
 }
 
 // ---- reads ----------------------------------------------------------------------------------------------------------
@@ -183,7 +183,7 @@ export async function getCalendar(caller: CommandCaller, calendarId: string, que
   const year = Number(businessDate(serverClock.now()).slice(0, 4))
   const from = query.from ?? `${year}-01-01`
   const to = query.to ?? `${year + 1}-12-31`
-  if (to < from || daysFrom(from, to) + 1 > MAX_READ_DAYS) throw new ValidationError('The dates are not valid.', [{ path: 'querystring/to', message: `Ask for at most ${MAX_READ_DAYS} days, from a date to a later one.` }])
+  if (to < from || daysFrom(from, to) + 1 > MAX_READ_DAYS) throw new ValidationError('The dates are not valid.', [{ path: 'querystring/to', ...inWords(`Ask for at most ${MAX_READ_DAYS} days, from a date to a later one.`, `Chiedi al massimo ${MAX_READ_DAYS} giorni, da una data a una più avanti.`) }], 'Le date non vanno bene.')
   return caller.withClient(async (client) => {
     const row = await readCalendar(client, actor(caller), calendarId)
     const days = await client.calendarDay.findMany({ where: { calendarId: row.id, date: { gte: asDate(from), lte: asDate(to) } }, select: DAY, orderBy: [{ date: 'asc' }] })
@@ -229,7 +229,7 @@ async function ownerOf(client: Client, scope: CalendarScope, ownerId: string): P
     case 'SUPPLIER': {
       const row = await client.party.findUnique({ where: { id: ownerId }, select: { id: true, companyId: true, legalName: true, tradeName: true, roles: true, status: true } })
       if (!row) return null
-      if (!isPurchaseParty(row.roles)) throw new ValidationError(`${row.tradeName ?? row.legalName} is not a supplier or a subcontractor.`, [{ path: 'body/ownerId', message: 'Give the party the supplier or subcontractor role first.' }])
+      if (!isPurchaseParty(row.roles)) throw new ValidationError(`${row.tradeName ?? row.legalName} is not a supplier or a subcontractor.`, [{ path: 'body/ownerId', ...inWords('Give the party the supplier or subcontractor role first.', 'Prima dagli il ruolo di fornitore o di terzista.') }], `${row.tradeName ?? row.legalName} non è un fornitore o un terzista.`)
       return { ...none, scope, companyId: row.companyId, partyId: row.id, name: row.tradeName ?? row.legalName, active: row.status !== 'ARCHIVED' }
     }
   }
@@ -256,12 +256,12 @@ export async function createCalendar(caller: CommandCaller, body: CreateCalendar
   const who = actor(caller)
   const owner = await caller.withClient((client) => ownerOf(client, body.scope, body.ownerId))
   const words = SCOPE_WORDS[body.scope]
-  if (!owner || !can(who, CALENDARS_VIEW, { companyId: owner.companyId, siteId: owner.siteId, partyId: owner.partyId })) throw new NotFoundError(`The ${words} was not found.`)
+  if (!owner || !can(who, CALENDARS_VIEW, { companyId: owner.companyId, siteId: owner.siteId, partyId: owner.partyId })) throw new NotFoundError(`The ${words.en} was not found.`, `Non si trova ${words.it}.`)
   mayKeep(who, owner)
-  if (!owner.active) throw new DomainError('invalid_state', `The ${words} is archived: it gets no calendar.`, [{ path: 'body/ownerId', message: 'archived' }])
+  if (!owner.active) throw new DomainError('invalid_state', `The ${words.en} is archived: it gets no calendar.`, [{ path: 'body/ownerId', message: 'archived' }], { en: `The ${words.en} is archived: it gets no calendar.`, it: `Niente calendario: ${words.it} è in archivio.` })
   const asked = body.workingWeekdays === undefined ? null : normalizedWeekdays(body.workingWeekdays)
   const problems = [...(asked ? weekdaysProblems(asked) : []), ...timeZoneProblems(body.scope, body.timeZone)]
-  if (problems.length > 0) throw new ValidationError('The calendar is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The calendar is not valid.', prefixed(problems), 'Il calendario non va bene.')
   try {
     const { result } = await command(caller, { name: 'calendars.create', idempotencyKey, input: body }, async (tools) => {
       await usablePattern(tools.tx, body.scope, owner.companyId, body.shiftPatternId, 'body/shiftPatternId')
@@ -270,7 +270,7 @@ export async function createCalendar(caller: CommandCaller, body: CreateCalendar
         where: { scope: body.scope, status: 'ACTIVE', companyId: owner.companyId, siteId: owner.siteId, lineId: owner.lineId, workCentreId: owner.workCentreId, partyId: owner.partyId },
         select: { name: true },
       })
-      if (taken) throw new ConflictError(`The ${words} already has a calendar (${taken.name}): change it, or archive it and make a new one.`)
+      if (taken) throw new ConflictError(`The ${words.en} already has a calendar (${taken.name}): change it, or archive it and make a new one.`, `Qui c’è già un calendario (${taken.name}): cambia quello, o archivialo e fanne uno nuovo.`)
       const weekdays = asked ?? (await inheritedWeek(tools.tx, owner))
       const id = newId()
       const row = await tools.tx.workCalendar.create({
@@ -298,7 +298,7 @@ export async function createCalendar(caller: CommandCaller, body: CreateCalendar
     })
     return result
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError(`The ${words} already has a calendar: change it, or archive it and make a new one.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`The ${words.en} already has a calendar: change it, or archive it and make a new one.`, 'Qui c’è già un calendario: cambia quello, o archivialo e fanne uno nuovo.')
     throw error
   }
 }
@@ -310,7 +310,7 @@ export async function editCalendar(caller: CommandCaller, calendarId: string, bo
   mayKeep(who, found)
   const weekdays = body.workingWeekdays === undefined ? undefined : normalizedWeekdays(body.workingWeekdays)
   const problems = [...(weekdays ? weekdaysProblems(weekdays) : []), ...timeZoneProblems(found.scope, body.timeZone)]
-  if (problems.length > 0) throw new ValidationError('The calendar is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The calendar is not valid.', prefixed(problems), 'Il calendario non va bene.')
   const { result } = await command(
     caller,
     { name: EDITED, idempotencyKey, input: { calendarId, ...body }, record: { type: 'WorkCalendar', id: found.id, expectedVersion: body.version } },
@@ -390,7 +390,7 @@ export async function setDays(caller: CommandCaller, calendarId: string, body: S
   const to = body.to ?? body.from
   const shiftPatternId = body.shiftPatternId ?? null
   const problems = [...rangeProblems(body.from, to), ...dayProblems(row.scope, { kind: body.kind, shiftPatternId })]
-  if (problems.length > 0) throw new ValidationError('The days are not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The days are not valid.', prefixed(problems), 'I giorni non vanno bene.')
   const dates = eachDay(body.from, to)
   const { result } = await command(
     caller,
@@ -403,7 +403,7 @@ export async function setDays(caller: CommandCaller, calendarId: string, body: S
         throw new DomainError(
           'conflict',
           `${existing.length === 1 ? 'A day' : `${existing.length} days`} in the range already ${existing.length === 1 ? 'has' : 'have'} an exception: remove ${existing.length === 1 ? 'it' : 'them'} first, or replace ${existing.length === 1 ? 'it' : 'them'}.`,
-          existing.slice(0, 31).map((day) => ({ path: `body/days/${dayText(day.date)}`, message: `${day.kind}: ${day.name}` })),
+          existing.slice(0, 31).map((day) => ({ path: `body/days/${dayText(day.date)}`, message: `${day.kind}: ${day.name}` })), { en: `${existing.length === 1 ? 'A day' : `${existing.length} days`} in the range already ${existing.length === 1 ? 'has' : 'have'} an exception: remove ${existing.length === 1 ? 'it' : 'them'} first, or replace ${existing.length === 1 ? 'it' : 'them'}.`, it: existing.length === 1 ? 'Un giorno scelto ha già un’eccezione: prima toglila, o sostituiscila.' : `${existing.length} giorni scelti hanno già un’eccezione: prima toglile, o sostituiscile.` },
         )
       }
       const content = { kind: body.kind, name: body.name, shiftPatternId, note: body.note ?? null, holidaySet: null }
@@ -437,7 +437,7 @@ export async function removeDays(caller: CommandCaller, calendarId: string, body
   const row = await calendarToKeep(caller, calendarId)
   const to = body.to ?? body.from
   const problems = rangeProblems(body.from, to)
-  if (problems.length > 0) throw new ValidationError('The dates are not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The dates are not valid.', prefixed(problems), 'Le date non vanno bene.')
   const { result } = await command(
     caller,
     { name: 'calendars.removeDays', idempotencyKey, input: { calendarId, ...body }, record: { type: 'WorkCalendar', id: row.id, ...(body.version === undefined ? {} : { expectedVersion: body.version }) } },
@@ -445,7 +445,7 @@ export async function removeDays(caller: CommandCaller, calendarId: string, body
       await activeInCommand(tools, row.id)
       const where: Prisma.CalendarDayWhereInput = { calendarId: row.id, date: { gte: asDate(body.from), lte: asDate(to) } }
       const existing = await tools.tx.calendarDay.findMany({ where, select: DAY })
-      if (existing.length === 0) throw new NotFoundError(`The calendar has no exception from ${body.from} to ${to}.`)
+      if (existing.length === 0) throw new NotFoundError(`The calendar has no exception from ${body.from} to ${to}.`, `Il calendario non ha eccezioni dal ${body.from} al ${to}.`)
       await tools.tx.calendarDay.deleteMany({ where: { id: { in: existing.map((day) => day.id) } } })
       tools.audit({ ...auditOf(row), action: 'calendars.removeDays', before: { days: spansForAudit(existing) }, after: { days: [] } })
       const removed = existing.map((day) => dayText(day.date)).sort()
@@ -535,7 +535,7 @@ async function resolveTargets(caller: CommandCaller, targets: readonly DaysTarge
         try {
           row = await readCalendar(client, who, target.calendarId)
         } catch (error) {
-          if (error instanceof NotFoundError) throw new NotFoundError(`Target ${index + 1}: calendar not found.`)
+          if (error instanceof NotFoundError) throw new NotFoundError(`Target ${index + 1}: calendar not found.`, `Destinazione ${index + 1}: il calendario non si trova.`)
           throw error
         }
         out.push({ index, kind: 'CALENDAR', row, version: target.version, scope: row.scope, label: row.name })
@@ -546,11 +546,11 @@ async function resolveTargets(caller: CommandCaller, targets: readonly DaysTarge
       try {
         owner = await ownerOf(client, target.scope, target.ownerId)
       } catch (error) {
-        if (error instanceof ValidationError) throw new ValidationError(`Target ${index + 1}: ${error.message}`, at(index, error.issues ?? []))
+        if (error instanceof ValidationError) throw new ValidationError(`Target ${index + 1}: ${error.message}`, at(index, error.issues ?? []), `Destinazione ${index + 1}: ${error.words?.it ?? error.message}`)
         throw error
       }
-      if (!owner || !can(who, CALENDARS_VIEW, { companyId: owner.companyId, siteId: owner.siteId, partyId: owner.partyId })) throw new NotFoundError(`Target ${index + 1}: the ${words} was not found.`)
-      if (!owner.active) throw new DomainError('invalid_state', `Target ${index + 1}: the ${words} ${owner.name} is archived: it gets no calendar.`, [{ path: `body/targets/${index}/ownerId`, message: 'archived' }])
+      if (!owner || !can(who, CALENDARS_VIEW, { companyId: owner.companyId, siteId: owner.siteId, partyId: owner.partyId })) throw new NotFoundError(`Target ${index + 1}: the ${words.en} was not found.`, `Destinazione ${index + 1}: non si trova ${words.it}.`)
+      if (!owner.active) throw new DomainError('invalid_state', `Target ${index + 1}: the ${words.en} ${owner.name} is archived: it gets no calendar.`, [{ path: `body/targets/${index}/ownerId`, message: 'archived' }], { en: `Target ${index + 1}: the ${words.en} ${owner.name} is archived: it gets no calendar.`, it: `Destinazione ${index + 1}: niente calendario, ${words.it} ${owner.name} è in archivio.` })
       out.push({ index, kind: 'OWNER', owner, scope: target.scope, label: owner.name })
     }
     return out
@@ -559,7 +559,7 @@ async function resolveTargets(caller: CommandCaller, targets: readonly DaysTarge
     try {
       mayKeep(who, target.kind === 'CALENDAR' ? target.row : target.owner)
     } catch (error) {
-      if (error instanceof ForbiddenError) throw new ForbiddenError(`Target ${target.index + 1} (${target.label}): ${error.message}`)
+      if (error instanceof ForbiddenError) throw new ForbiddenError(`Target ${target.index + 1} (${target.label}): ${error.message}`, `Destinazione ${target.index + 1} (${target.label}): ${error.words?.it ?? error.message}`)
       throw error
     }
   }
@@ -586,10 +586,10 @@ export async function setDaysMany(caller: CommandCaller, body: SetDaysManyBody, 
   const to = body.to ?? body.from
   const shiftPatternId = body.shiftPatternId ?? null
   const shape = [...prefixed(targetsProblems(targets)), ...prefixed(rangeProblems(body.from, to))]
-  if (shape.length > 0) throw new ValidationError('The days are not valid.', shape)
+  if (shape.length > 0) throw new ValidationError('The days are not valid.', shape, 'I giorni non vanno bene.')
   const resolved = await resolveTargets(caller, targets)
   const dayShape = resolved.flatMap((target) => at(target.index, dayProblems(target.scope, { kind: body.kind, shiftPatternId })))
-  if (dayShape.length > 0) throw new ValidationError('The days are not valid.', dayShape)
+  if (dayShape.length > 0) throw new ValidationError('The days are not valid.', dayShape, 'I giorni non vanno bene.')
   const dates = eachDay(body.from, to)
   const { result } = await command(caller, { name: 'calendars.setDaysMany', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
@@ -599,7 +599,7 @@ export async function setDaysMany(caller: CommandCaller, body: SetDaysManyBody, 
     const existingIds = [...new Set([...found.values()].filter((value): value is string => value !== null))].sort()
     if (existingIds.length < [...found.values()].filter((value) => value !== null).length) {
       const twice = resolved.filter((target) => [...found.entries()].some(([other, id]) => other < target.index && id !== null && id === found.get(target.index)))
-      throw new ValidationError('Two targets are the same calendar: name each calendar once.', twice.map((target) => ({ path: `body/targets/${target.index}`, message: `${target.label}: the same calendar as an earlier target.` })))
+      throw new ValidationError('Two targets are the same calendar: name each calendar once.', twice.map((target) => ({ path: `body/targets/${target.index}`, ...inWords(`${target.label}: the same calendar as an earlier target.`, `${target.label}: è lo stesso calendario di una destinazione già scelta.`) })), 'Due destinazioni sono lo stesso calendario: ogni calendario una volta sola.')
     }
     // Locks in id order (two closures over the same calendars never wait for each other in a circle).
     if (existingIds.length > 0) await tx.$queryRaw`SELECT "id" FROM "WorkCalendar" WHERE "id" = ANY(${existingIds}::uuid[]) ORDER BY "id" FOR UPDATE`
@@ -608,7 +608,7 @@ export async function setDaysMany(caller: CommandCaller, body: SetDaysManyBody, 
       const id = found.get(target.index)
       if (id) {
         const row = await tx.workCalendar.findUniqueOrThrow({ where: { id }, select: CALENDAR })
-        if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', `Target ${target.index + 1}: the calendar ${row.name} is archived: it is kept as it was.`, [{ path: `body/targets/${target.index}`, message: 'ARCHIVED' }])
+        if (row.status !== 'ACTIVE') throw new DomainError('invalid_state', `Target ${target.index + 1}: the calendar ${row.name} is archived: it is kept as it was.`, [{ path: `body/targets/${target.index}`, message: 'ARCHIVED' }], { en: `Target ${target.index + 1}: the calendar ${row.name} is archived: it is kept as it was.`, it: `Destinazione ${target.index + 1}: il calendario ${row.name} è archiviato e resta com’era.` })
         if (target.kind === 'CALENDAR' && target.version !== undefined && target.version !== row.version) throw new StaleVersionError('WorkCalendar', row.id, row.version, target.version)
         rows.set(target.index, { row, created: false })
         continue
@@ -652,7 +652,7 @@ export async function setDaysMany(caller: CommandCaller, body: SetDaysManyBody, 
         .flatMap((target) => existing.get(target.index)!.slice(0, NAMED_PER_CALENDAR).map((day) => ({ path: `body/targets/${target.index}/days/${dayText(day.date)}`, message: `${target.label} · ${day.kind}: ${day.name}` })))
         .slice(0, NAMED_IN_ALL)
       const calendars = resolved.filter((target) => existing.get(target.index)!.length > 0).length
-      throw new DomainError('conflict', `${taken === 1 ? 'A day' : `${taken} days`} in the range already ${taken === 1 ? 'has' : 'have'} an exception on ${calendars === 1 ? '1 calendar' : `${calendars} calendars`}: remove ${taken === 1 ? 'it' : 'them'} first, or replace ${taken === 1 ? 'it' : 'them'}.`, issues)
+      throw new DomainError('conflict', `${taken === 1 ? 'A day' : `${taken} days`} in the range already ${taken === 1 ? 'has' : 'have'} an exception on ${calendars === 1 ? '1 calendar' : `${calendars} calendars`}: remove ${taken === 1 ? 'it' : 'them'} first, or replace ${taken === 1 ? 'it' : 'them'}.`, issues, { en: `${taken === 1 ? 'A day' : `${taken} days`} in the range already ${taken === 1 ? 'has' : 'have'} an exception on ${calendars === 1 ? '1 calendar' : `${calendars} calendars`}: remove ${taken === 1 ? 'it' : 'them'} first, or replace ${taken === 1 ? 'it' : 'them'}.`, it: taken === 1 ? 'Un giorno scelto ha già un’eccezione: prima toglila, o sostituiscila.' : `${taken} giorni scelti hanno già un’eccezione: prima toglile, o sostituiscile.` })
     }
     const content = { kind: body.kind, name: body.name, shiftPatternId, note: body.note ?? null, holidaySet: null }
     const answers: { calendar: CalendarView; days: DayView[]; replaced: number; created: boolean }[] = []
@@ -676,7 +676,7 @@ export async function setDaysMany(caller: CommandCaller, body: SetDaysManyBody, 
     return { calendars: answers }
   }).catch((error: unknown) => {
     // Another person made an owner's calendar meanwhile (the one ACTIVE calendar per owner key).
-    if (isUniqueViolation(error)) throw new ConflictError('A calendar was made for one of the owners meanwhile: read the calendars again and repeat.')
+    if (isUniqueViolation(error)) throw new ConflictError('A calendar was made for one of the owners meanwhile: read the calendars again and repeat.', 'Nel frattempo qualcuno ha creato uno di questi calendari: ricarica la pagina e rifai.')
     throw error
   })
   return result
@@ -715,7 +715,7 @@ export async function copyDays(caller: CommandCaller, calendarId: string, body: 
   }
   const range = copyRange(body, businessDate(serverClock.now()))
   const problems = [...copyPairProblems(source, row, 'body/fromCalendarId'), ...prefixed(range.problems)]
-  if (problems.length > 0) throw new ValidationError('The copy is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The copy is not valid.', problems, 'La copia non va bene.')
   const { from, to } = range
   const { result } = await command(
     caller,
@@ -724,19 +724,19 @@ export async function copyDays(caller: CommandCaller, calendarId: string, body: 
       const { tx } = tools
       await activeInCommand(tools, row.id)
       const sourceDays = await tx.calendarDay.findMany({ where: { calendarId: source.id, date: { gte: asDate(from), lte: asDate(to) } }, select: DAY, orderBy: [{ date: 'asc' }] })
-      if (sourceDays.length === 0) throw new NotFoundError(`${source.name} has no day set from ${from} to ${to}: nothing to copy.`)
+      if (sourceDays.length === 0) throw new NotFoundError(`${source.name} has no day set from ${from} to ${to}: nothing to copy.`, `${source.name} non ha giorni impostati dal ${from} al ${to}: non c’è niente da copiare.`)
       const uses = await patternUses(tx, row.companyId, sourceDays.flatMap((day) => (day.shiftPatternId ? [day.shiftPatternId] : [])))
       const plan = copyPlan(
         sourceDays.map((day) => ({ date: dayText(day.date), kind: day.kind, name: day.name, shiftPatternId: day.shiftPatternId, note: day.note, holidaySet: day.holidaySet })),
         uses,
       )
-      if (plan.copy.length === 0) throw new ValidationError('None of the days can be copied onto this calendar.', plan.skipped.slice(0, NAMED_PER_CALENDAR).map((day) => ({ path: `body/days/${day.date}`, message: day.words })))
+      if (plan.copy.length === 0) throw new ValidationError('None of the days can be copied onto this calendar.', plan.skipped.slice(0, NAMED_PER_CALENDAR).map((day) => ({ path: `body/days/${day.date}`, ...asSaid(day.words) })), 'Nessuno di questi giorni si può copiare in questo calendario.')
       const existing = await tx.calendarDay.findMany({ where: { calendarId: row.id, date: { in: plan.copy.map((day) => asDate(day.date)) } }, select: DAY, orderBy: [{ date: 'asc' }] })
       if (existing.length > 0 && body.replace !== true) {
         throw new DomainError(
           'conflict',
           `${existing.length === 1 ? 'A day' : `${existing.length} days`} to copy already ${existing.length === 1 ? 'has' : 'have'} an exception on this calendar: remove ${existing.length === 1 ? 'it' : 'them'} first, or replace ${existing.length === 1 ? 'it' : 'them'}.`,
-          existing.slice(0, NAMED_PER_CALENDAR).map((day) => ({ path: `body/days/${dayText(day.date)}`, message: `${day.kind}: ${day.name}` })),
+          existing.slice(0, NAMED_PER_CALENDAR).map((day) => ({ path: `body/days/${dayText(day.date)}`, message: `${day.kind}: ${day.name}` })), { en: `${existing.length === 1 ? 'A day' : `${existing.length} days`} to copy already ${existing.length === 1 ? 'has' : 'have'} an exception on this calendar: remove ${existing.length === 1 ? 'it' : 'them'} first, or replace ${existing.length === 1 ? 'it' : 'them'}.`, it: existing.length === 1 ? 'Un giorno da copiare ha già un’eccezione in questo calendario: prima toglila, o sostituiscila.' : `${existing.length} giorni da copiare hanno già un’eccezione in questo calendario: prima toglile, o sostituiscile.` },
         )
       }
       const byDate = new Map(existing.map((day) => [dayText(day.date), day]))

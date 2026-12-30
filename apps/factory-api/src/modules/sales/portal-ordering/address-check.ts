@@ -78,7 +78,7 @@ async function decidable(caller: CommandCaller, addressId: string): Promise<{ co
   const context = officeContextOf(caller)
   const row = isUuid(addressId) ? await caller.withClient((client) => client.partyAddress.findUnique({ where: { id: addressId }, select: CHECK_COLUMNS })) : null
   if (!row || row.approvalStatus === null || !can(actorOf(context), ORDERS_VIEW, scopeOf(row.party))) throw new NotFoundError('Delivery address not found.', 'L’indirizzo di consegna non si trova.')
-  if (!can(actorOf(context), ORDERS_MANAGE, scopeOf(row.party))) throw new ForbiddenError("Checking a customer's delivery addresses needs the right to work on sales orders for that customer.", 'Per controllare gli indirizzi di un cliente serve il diritto di lavorare ai suoi ordini di vendita.')
+  if (!can(actorOf(context), ORDERS_MANAGE, scopeOf(row.party))) throw new ForbiddenError("Checking a customer's delivery addresses needs the right to work on sales orders for that customer.", 'Per controllare gli indirizzi di un cliente serve il permesso di lavorare ai suoi ordini di vendita.')
   const problem = checkProblem(row)
   if (problem) throw new InvalidStateError(problem)
   return { context, row }

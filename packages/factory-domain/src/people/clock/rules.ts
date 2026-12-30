@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { saidAlways, said, inWords } from '../../core/errors'
 import { isoWeekday, localInstant, plusDays } from '../../calendars/dates'
 import { shiftsOf, type Segment } from '../../calendars/patterns'
 import { businessDate, businessDayStart, type BusinessDate } from '../../core/time'
@@ -255,7 +255,7 @@ export function actionRefusal(standing: ClockStanding, action: ClockAction, fact
     return {
       code: 'BREAKS_FIXED',
       ...inWords(`Breaks are deducted from your shift automatically here: nobody clocks them (${BREAK_LAW}).`, `Qui le pause si tolgono da sole dal tuo turno: nessuno le timbra (${BREAK_LAW}).`),
-      fix: 'Just take your break at its time; clock out only when you leave.',
+      fix: said('Just take your break at its time; clock out only when you leave.', 'Fai la pausa alla sua ora; timbra l’uscita solo quando vai via.'),
       final: true,
     }
   }
@@ -267,45 +267,45 @@ export function actionRefusal(standing: ClockStanding, action: ClockAction, fact
         ...inWords(standing.forgotten
           ? `You are not clocked in: your clock-in of ${at(standing.forgotten)} was never closed.`
           : 'You are not clocked in.', standing.forgotten ? `Non risulti in entrata: la tua entrata delle ${at(standing.forgotten)} non è mai stata chiusa.` : 'Non risulti in entrata.'),
-        fix: standing.forgotten ? 'Clock in now; your team leader corrects the day you did not clock out.' : 'Clock in first.',
+        fix: standing.forgotten ? said('Clock in now; your team leader corrects the day you did not clock out.', 'Timbra l’entrata adesso; il tuo capo squadra corregge il giorno senza uscita.') : said('Clock in first.', 'Prima timbra l’entrata.'),
         final: true,
       }
     case 'IN':
       if (action === 'OUT' || action === 'BREAK_OUT') return null
-      if (action === 'IN') return { code: 'ALREADY_IN', ...inWords(`You are clocked in since ${at(standing.since)}.`, `Risulti in entrata dalle ${at(standing.since)}.`), fix: 'Clock out when you leave.', final: true }
-      return { code: 'NOT_ON_BREAK', ...inWords('You are not on a break.', 'Non sei in pausa.'), fix: 'Tap Break when you start one.', final: true }
+      if (action === 'IN') return { code: 'ALREADY_IN', ...inWords(`You are clocked in since ${at(standing.since)}.`, `Risulti in entrata dalle ${at(standing.since)}.`), fix: said('Clock out when you leave.', 'Timbra l’uscita quando vai via.'), final: true }
+      return { code: 'NOT_ON_BREAK', ...inWords('You are not on a break.', 'Non sei in pausa.'), fix: said('Tap Break when you start one.', 'Tocca Pausa quando ne cominci una.'), final: true }
     case 'ON_BREAK':
       if (action === 'BREAK_IN' || action === 'OUT') return null
-      if (action === 'BREAK_OUT') return { code: 'ALREADY_ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: 'Tap Back from break when it ends.', final: true }
-      return { code: 'ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: 'Tap Back from break.', final: true }
+      if (action === 'BREAK_OUT') return { code: 'ALREADY_ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: said('Tap Back from break when it ends.', 'Quando la pausa finisce tocca Rientro dalla pausa.'), final: true }
+      return { code: 'ON_BREAK', ...inWords(`You are on a break since ${at(standing.breakSince)}.`, `Sei in pausa dalle ${at(standing.breakSince)}.`), fix: said('Tap Back from break.', 'Tocca Rientro dalla pausa.'), final: true }
   }
 }
 
 export const NO_EMPLOYEE: ClockRefusal = {
   code: 'NO_EMPLOYEE',
   ...inWords('You are not on the staff list yet, so the clock cannot record you.', 'Non sei ancora nell’elenco del personale: l’orologio non può registrarti.'),
-  fix: 'Ask HR to add you in People › Employees and link your floor sign-in.',
+  fix: saidAlways('Ask HR to add you in People › Employees and link your floor sign-in.', 'Chiedi all’ufficio del personale di aggiungerti in Personale › Dipendenti e di collegare il tuo accesso in reparto.'),
   final: true,
 }
 
 export const EMPLOYEE_LEFT: ClockRefusal = {
   code: 'EMPLOYEE_LEFT',
   ...inWords('Your employment has ended: the clock no longer records you.', 'Il tuo rapporto di lavoro è finito: l’orologio non ti registra più.'),
-  fix: 'Ask HR if this is a mistake.',
+  fix: saidAlways('Ask HR if this is a mistake.', 'Se è un errore, chiedi all’ufficio del personale.'),
   final: true,
 }
 
 export const MONTH_CLOSED: ClockRefusal = {
   code: 'MONTH_CLOSED',
   ...inWords("This day is in a month whose attendance is closed (its LUL calendar is out): the clock records nothing in it.", 'Questo giorno è in un mese con le presenze già chiuse (il suo calendario LUL è uscito): l’orologio non ci registra più niente.'),
-  fix: 'Ask HR to correct the closed day.',
+  fix: saidAlways('Ask HR to correct the closed day.', 'Chiedi all’ufficio del personale di correggere il giorno chiuso.'),
   final: true,
 }
 
 export const OTHER_PERSON: ClockRefusal = {
   code: 'OTHER_PERSON',
   ...inWords("This clock event was saved for another person: it is sent when they sign in on this tablet, never under someone else's name.", 'Questa timbratura è di un’altra persona: parte quando quella persona accede a questo tablet, mai a nome di un altro.'),
-  fix: 'Ask that person to sign in on this tablet.',
+  fix: saidAlways('Ask that person to sign in on this tablet.', 'Chiedi a quella persona di accedere su questo tablet.'),
   final: false,
 }
 
@@ -316,7 +316,7 @@ export function clockAheadRefusal(deviceTime: Date, now: Date): ClockRefusal | n
   return {
     code: 'CLOCK_AHEAD',
     ...inWords(`This tablet's clock was ${durationText(Math.ceil(ahead / 60_000))} ahead: a clock event is never kept in the future.`, `L’orologio di questo tablet era avanti di ${durationText(Math.ceil(ahead / 60_000))}: una timbratura non si salva mai nel futuro.`),
-    fix: "Ask your team leader to enter the time in the office, and have the tablet's clock set.",
+    fix: said("Ask your team leader to enter the time in the office, and have the tablet's clock set.", 'Chiedi al tuo capo squadra di inserire l’ora in ufficio, e fai regolare l’orologio del tablet.'),
     final: true,
   }
 }

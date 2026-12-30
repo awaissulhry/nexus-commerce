@@ -409,7 +409,7 @@
       "signed_out": "La sessione è scaduta. Accedi di nuovo; le modifiche restano su questa pagina.",
       "not_found": "Non c’è più: rileggi.",
       "rate_limited": "Troppe richieste in questo momento. Attendi e salva di nuovo.",
-      "unavailable": "Il server non ha risposto: non è stato salvato nulla. Riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa è andato storto sul server: non è stato salvato nulla."
     },
     "typeGone": "Quel tipo di prodotto non c’è più."

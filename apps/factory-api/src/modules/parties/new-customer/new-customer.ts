@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { PARTNER_WORDS, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { StandsOn } from '@nexus/factory-domain/core/take-back'
@@ -45,7 +45,7 @@ import type { NewCustomerBody } from './contract'
  */
 
 const officeOf = (request: FastifyRequest): OfficeContext => requireContext(request) as OfficeContext
-const invalid = (issues: readonly Issue[]) => new ValidationError('The customer is not valid.', issues)
+const invalid = (issues: readonly Issue[]) => new ValidationError('The customer is not valid.', issues, 'Il cliente non va bene.')
 
 /** The company of the new party: as asked; else every company for a role that reaches every company, else the screen's. */
 function companyOf(actor: Actor, context: OfficeContext, asked: string | null | undefined, partyId: string): string | null {
@@ -58,7 +58,7 @@ function companyOf(actor: Actor, context: OfficeContext, asked: string | null | 
 export async function freeCode(tx: CommandTx, choices: readonly string[]): Promise<string> {
   const taken = new Set((await tx.party.findMany({ where: { code: { in: [...choices] } }, select: { code: true } })).map((row) => row.code))
   const free = choices.find((code) => !taken.has(code))
-  if (!free) throw new ConflictError('No short code of this name is free: give it one.')
+  if (!free) throw new ConflictError('No short code of this name is free: give it one.', 'Nessuna sigla di questo nome è libera: scrivine una tu.')
   return free
 }
 
@@ -100,7 +100,7 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
   const partner = partyView({ id, code: fields.code, country: fields.country, companyId, legalName: fields.legalName, tradeName: null, roles: [...fields.roles], status: 'ACTIVE' })
   let access: { readonly choice: AccessChoice; readonly company: { readonly id: string; readonly name: string }; readonly mayManage: boolean } | null = null
   if (login) {
-    if (!mayChange(actor, partner, 'partners.invite')) throw new ForbiddenError('You may make the customer; a login is given by someone who may give logins.')
+    if (!mayChange(actor, partner, 'partners.invite')) throw new ForbiddenError('You may make the customer; a login is given by someone who may give logins.', 'Puoi creare il cliente; l’accesso lo dà chi ha il permesso di dare accessi.')
     requireFreshStepUp(auth, request)
     emailOrThrow(email!, 'person/email')
     const roleKey = login.roleKey ?? FIRST_PERSON_ROLE
@@ -118,9 +118,9 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
   const made = await auth
     .command(context, { name: 'parties.newCustomer', idempotencyKey, input: { ...body, companyId } }, async (tools) => {
       const { tx } = tools
-      if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+      if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa azienda non c’è.') }])
       const code = await freeCode(tx, choices).catch((error: unknown) => {
-        if (body.code) throw new ConflictError(`The party code ${choices[0]} is taken.`)
+        if (body.code) throw new ConflictError(`The party code ${choices[0]} is taken.`, `Il codice ${choices[0]} è già preso.`)
         throw error
       })
       await insertParty(tools, { id, companyId, status: 'ACTIVE', fields: { ...fields, code }, identity: children.identity, addresses: children.addresses, contacts: children.contacts })
@@ -135,7 +135,7 @@ export async function createNewCustomer(app: FastifyInstance, request: FastifyRe
       return { party, invited }
     })
     .catch((error: unknown) => {
-      if (isUniqueViolation(error)) throw new ConflictError('Somebody made a record with this code or address just now: press again.')
+      if (isUniqueViolation(error)) throw new ConflictError('Somebody made a record with this code or address just now: press again.', 'Qualcuno ha appena usato questo codice o questo indirizzo: premi di nuovo.')
       throw error
     })
   const { party, invited } = made.result
@@ -245,7 +245,7 @@ export async function undoNewCustomer(app: FastifyInstance, request: FastifyRequ
   const partner = partyView({ id: seen.id, code: seen.code, country: seen.country, companyId: seen.companyId, legalName: seen.legalName, tradeName: seen.tradeName, roles: [...seen.roles], status: seen.status })
   if (!isCustomer(seen.roles) || partnerKindsOf(seen.roles).length !== 1) throw new NotFoundError('Party not found.')
   const now = auth.clock.now()
-  if (now.getTime() - seen.createdAt.getTime() > UNDO_FOR_MS) throw new InvalidStateError('This customer was made more than a day ago: archive it on its page.')
+  if (now.getTime() - seen.createdAt.getTime() > UNDO_FOR_MS) throw new InvalidStateError('This customer was made more than a day ago: archive it on its page.', 'Questo cliente è stato creato da più di un giorno: archivialo dalla sua pagina.')
   const { portalOn, open } = await request.withClient(async (client) => ({ portalOn: (await settingsOf(client, partyId)).portalOn, open: (await peopleOf(client, partyId, now)).some((person) => person.status === 'INVITED') }))
   // The portal closes with it, and a link stops: the rights and the code of each act by itself.
   if (portalOn && !mayChange(actorOf(context), partner, 'partners.manage')) throw new ForbiddenError()

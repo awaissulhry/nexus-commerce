@@ -15,6 +15,7 @@ import { csvWorkshopRows, DEPTH_NAMESPACE, heatCellAt, kindOfTag, laneRowKey, pa
 import { cellAt, controlsOf, csvOfLanes, NAMESPACE, periodProblem, queryOf, readProblemOf, type CapacityControls } from './model'
 import type { CapacityModel, HeatDetail, Loaded } from './view-model'
 import { CapacityView } from './view/CapacityView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/planning/capacity` (SCR-123; Planning › Capacity & load, planning.view): the company's planning sites
@@ -57,7 +58,7 @@ function CapacityContainer() {
   const [heatCell, setHeatCell] = useState<CapacityModel['heatCell']>(null)
   const subsRef = useRef<Subcontractors | null>(null)
   const heatRef = useRef<Heatmap | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<CapacityModel['dialog']>(null)
   const readId = useRef(0)
   const dataRef = useRef<Capacity | null>(null)
@@ -141,7 +142,7 @@ function CapacityContainer() {
   const live = useLive(
     (change) => {
       const own = change.fields.siteId === undefined || change.fields.siteId === siteId
-      if (own && LIVE_TYPES.test(change.type)) setUpdates((count) => count + 1)
+      if (own && LIVE_TYPES.test(change.type)) news(change)
     },
     () => void load(),
     canView,

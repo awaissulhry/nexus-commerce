@@ -53,6 +53,7 @@
     "problems_one": "{count} cosa da sistemare",
     "problems_other": "{count} cose da sistemare",
     "frozen": "Bloccata",
+    "tooShort": "Troppo bassa per le sue lingue",
     "retiredHint": "Conservata com’era",
     "failedTitle": "Non è stato possibile leggere le etichette",
     "noMatch": "Nessuna etichetta corrisponde a questi filtri",

@@ -17,7 +17,7 @@ import { LOOKBACK_MS, mayView, officeOf, plansOf, readRule, ruleFactsOf, TRIGGER
  * The last month = the 30 days before now. The subjects of those days (lots received, workshop receipts, bundles at an
  * operation) are judged against the company's ACTIVE rules of the event with the draft in its place: `fits` the draft and
  * its plan fit, `earlier` an earlier rule of the same kind took, `opened` the draft's frequency picked. Not counted: a
- * record already open on the subject, and the first piece held back because the run had gone on (the numbers are a
+ * record already open on the subject, and a first piece somebody let the work order go on without (the numbers are a
  * ceiling there). A share of the operations draws on the rule's id: a new rule's draw is made on a stand-in id, so its
  * count is the same share of other subjects. Read-only: nothing is written; the POST only carries the draft.
  */

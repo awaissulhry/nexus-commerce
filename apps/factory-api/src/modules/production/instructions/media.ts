@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_INSTRUCTIONS_MANAGE } from '@nexus/factory-domain/production/instructions/permissions'
@@ -55,7 +55,7 @@ export async function announceMedia(request: FastifyRequest, instructionId: stri
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, instruction.companyId, 'You add photos and videos to work instructions only for the companies your role reaches.')
   const wrong = mediaTypeProblem(body.kind, body.contentType.trim())
   if (wrong) throw new ValidationError(wrong, [{ path: 'body/contentType', message: wrong }])
-  if (instruction.status !== 'ACTIVE') refuse({ code: 'ARCHIVED', message: `${instruction.number} is archived: restore it before adding photos or videos.` })
+  if (instruction.status !== 'ACTIVE') refuse({ code: 'ARCHIVED', ...inWords(`${instruction.number} is archived: restore it before adding photos or videos.`, `${instruction.number} è archiviata: ripristinala prima di aggiungere foto o video.`) })
   return requestUpload(
     processFiles(),
     companyCaller(request, context.tenantId, instruction.companyId, [FILES_UPLOAD]),

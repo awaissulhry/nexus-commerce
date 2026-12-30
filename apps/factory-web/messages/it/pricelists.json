@@ -488,7 +488,7 @@
       "not_found": "Non c’è più.",
       "step_up": "Conferma prima la tua identità con l’app di autenticazione.",
       "rate_limited": "Troppe richieste: aspetta un momento.",
-      "unavailable": "Il server non ha risposto: niente è cambiato, riprova.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "internal": "Qualcosa è andato storto sul server: niente è cambiato."
     }
   }

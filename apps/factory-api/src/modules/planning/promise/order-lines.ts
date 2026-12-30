@@ -87,7 +87,7 @@ async function lineFor(caller: CommandCaller, db: Reader, orderLineId: string, p
   let site: SiteRow | null = line.siteId ? await db.site.findUnique({ where: { id: line.siteId }, select: SITE_COLUMNS }) : null
   if (!site) {
     const plants = await db.site.findMany({ where: { companyId: line.companyId, kind: 'PLANT', status: 'ACTIVE' }, select: SITE_COLUMNS, take: 2 })
-    if (plants.length !== 1) throw new InvalidStateError(`${line.order.number} line ${line.seq} has no making site yet and the company has ${plants.length === 0 ? 'no active plant' : 'several plants'}: choose its site first.`)
+    if (plants.length !== 1) throw new InvalidStateError(`${line.order.number} line ${line.seq} has no making site yet and the company has ${plants.length === 0 ? 'no active plant' : 'several plants'}: choose its site first.`, plants.length === 0 ? `La riga ${line.seq} di ${line.order.number} non ha ancora uno stabilimento e la società non ne ha di attivi: prima sceglilo.` : `La riga ${line.seq} di ${line.order.number} non ha ancora uno stabilimento e la società ne ha più di uno: prima sceglilo.`)
     site = plants[0]!
   }
   if (!mayPromiseAt(context, PLANNING_PROMISE_VIEW, site)) throw new ForbiddenError()
@@ -286,7 +286,9 @@ function planningRefusal(error: unknown): ConflictError | null {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if ((cause?.originalCode === '23514' || cause?.originalCode === '23505') && typeof cause.originalMessage === 'string') {
     const message = cause.originalMessage.replace(/^planning: /, '')
-    return new ConflictError(cause.originalCode === '23505' ? 'This size has its first promise already: record the date again to re-promise it.' : `${message.charAt(0).toUpperCase()}${message.slice(1)}.`)
+    return cause.originalCode === '23505'
+      ? new ConflictError('This size has its first promise already: record the date again to re-promise it.', 'Questa taglia ha già la sua prima data promessa: registra di nuovo la data per cambiarla.')
+      : new ConflictError(`${message.charAt(0).toUpperCase()}${message.slice(1)}.`)
   }
   return null
 }
@@ -296,7 +298,7 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
   const asks: PromiseAsk[] = body.sizes.map((entry) => ({ size: entry.size ?? null, date: entry.date }))
   const checked = await caller.withClient(async (db) => {
     const { context, line, site } = await lineFor(caller, db, orderLineId, PLANNING_PROMISE_MANAGE)
-    if (!(PROMISABLE_ORDER_STATUSES as readonly string[]).includes(line.order.status)) throw new InvalidStateError(`${line.order.number} is ${line.order.status}: nothing more is promised on it.`)
+    if (!(PROMISABLE_ORDER_STATUSES as readonly string[]).includes(line.order.status)) throw new InvalidStateError(`${line.order.number} is ${line.order.status}: nothing more is promised on it.`, `${line.order.number} non è più aperto: non si promette altro.`)
     const now = serverClock.now()
     const today = businessDate(now, site.timezone)
     const shipped = await shippedOf(db, line)
@@ -309,7 +311,7 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
       today,
       orderDate: dayOf(line.order.orderDate),
     })
-    if (problems.length > 0) throw new ValidationError('The promise cannot be recorded like this.', problems)
+    if (problems.length > 0) throw new ValidationError('The promise cannot be recorded like this.', problems, 'La data promessa così non si può registrare.')
     // PLN-179: only sizes a valid certificate covers through their date are promised.
     const { where } = await whereOf(db, site, now, countryOf(line.order.shipTo))
     const sizeOf = (size: string | null) => size ?? line.baseSize ?? line.style.baseSize ?? line.style.sizes[0] ?? TO_MEASURE_SIZE
@@ -322,7 +324,7 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
         if (answer?.state === 'MISSING') refused.push({ path: `body/sizes/${entry.index}/date`, message: answer.words, words: notCertifiedWords(entry.size, day) })
       }
     }
-    if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused)
+    if (refused.length > 0) throw new DomainError('conflict', `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, refused, { en: `Only sizes a valid certificate covers through their date are promised: ${refused[0]!.message}`, it: `Si promettono solo le taglie coperte da un certificato valido fino alla loro data: ${refused[0]!.words?.it ?? refused[0]!.message}` })
     const plan = await db.planVersion.findFirst({ where: { siteId: site.id, kind: 'WORKING' }, select: { id: true } })
     // Nothing to write (every size asked has that date already): no command, the view as it is.
     const rows = (await readPromiseRows(db, [line.id])).get(line.id) ?? []
@@ -339,7 +341,7 @@ export async function recordPromise(caller: CommandCaller, orderLineId: string, 
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.order-promise', ${checked.context.tenantId}::uuid, ${line.id}::uuid), 0))`
       const rows = (await readPromiseRows(tx, [line.id])).get(line.id) ?? []
       const fresh = await tx.salesOrderLine.findUnique({ where: { id: line.id }, select: { promiseDate: true, order: { select: { status: true, promiseDate: true } } } })
-      if (!fresh || !(PROMISABLE_ORDER_STATUSES as readonly string[]).includes(fresh.order.status)) throw new InvalidStateError(`${line.order.number} is ${fresh?.order.status ?? 'gone'}: nothing more is promised on it.`)
+      if (!fresh || !(PROMISABLE_ORDER_STATUSES as readonly string[]).includes(fresh.order.status)) throw new InvalidStateError(`${line.order.number} is ${fresh?.order.status ?? 'gone'}: nothing more is promised on it.`, `${line.order.number} non è più aperto: non si promette altro.`)
       const typed = fresh.promiseDate ?? fresh.order.promiseDate
       const planned = promisePlanOf({ asks, sizes: sizesOfLine(line).flatMap((entry) => (entry.size ? [entry.size] : [])), rows, typed: typed ? dayOf(typed) : null, reasonCode: body.reasonCode ?? null, reason: body.reason ?? null })
       const written: { id: string; size: string | null; promisedDate: string; kind: 'FIRST' | 'RE_PROMISE'; reasonCode: string | null; backfill: boolean; words: string }[] = []

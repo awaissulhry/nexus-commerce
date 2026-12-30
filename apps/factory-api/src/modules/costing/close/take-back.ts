@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -55,13 +56,13 @@ async function takeBack(caller: CommandCaller, workOrderId: string, mode: 'undo'
       async (tools) => {
         const { tx, now } = tools
         const current = (await readWorkOrder(tx, header.id))!
-        if (current.status !== 'CLOSED') throw refused('NOT_CLOSED', `Work order ${current.number} is ${current.status}: only a CLOSED work order is ${mode === 'undo' ? 'undone' : 'reopened'}.`)
+        if (current.status !== 'CLOSED') throw refused('NOT_CLOSED', `Work order ${current.number} is ${current.status}: only a CLOSED work order is ${mode === 'undo' ? 'undone' : 'reopened'}.`, mode === 'undo' ? `L’ordine di lavoro ${current.number} non è chiuso: non c’è una chiusura da annullare.` : `L’ordine di lavoro ${current.number} non è chiuso: si riapre solo un ordine chiuso.`)
         const live = await tx.workOrderClose.findFirst({ where: { workOrderId: current.id, undoneAt: null, closedAt: current.closedAt ?? undefined }, select: CLOSE_COLUMNS })
-        if (!live) throw refused('NO_CLOSE_RECORD', `Work order ${current.number} was closed with no close record (before the close with planned against actual): it is not reopened.`)
+        if (!live) throw refused('NO_CLOSE_RECORD', `Work order ${current.number} was closed with no close record (before the close with planned against actual): it is not reopened.`, `L’ordine di lavoro ${current.number} è stato chiuso quando il confronto tra previsto ed effettivo non c’era ancora: non si riapre.`)
         if (mode === 'undo' && !mayUndo(live, context.actorId, now)) {
           throw live.closedById !== context.actorId
-            ? refused('NOT_THE_CLOSER', 'Only the person who closed it undoes a close, for a few seconds after it: reopen it with a reason.')
-            : refused('UNDO_TOO_LATE', `The Undo lasts ${UNDO_SECONDS} seconds after the close: reopen it with a reason.`)
+            ? refused('NOT_THE_CLOSER', said('Only the person who closed it undoes a close, for a few seconds after it: reopen it with a reason.', 'Una chiusura la annulla solo chi l’ha fatta, per pochi secondi: riaprilo con un motivo.'))
+            : refused('UNDO_TOO_LATE', `The Undo lasts ${UNDO_SECONDS} seconds after the close: reopen it with a reason.`, `«Annulla» vale per ${UNDO_SECONDS} secondi dopo la chiusura: riaprilo con un motivo.`)
         }
         const entries = await liveEntriesOfClose(tx, context.tenantId, current.id, live.id)
         if (entries.length > 0) {

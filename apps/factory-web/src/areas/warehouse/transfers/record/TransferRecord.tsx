@@ -110,7 +110,7 @@ function Container({ transferId }: { transferId: string }) {
       onChange: (change) => {
         if (!LIVE_TYPES.some((type) => change.type === type)) return
         if (change.type === 'inventory.transfer_changed' && change.fields.transferId !== transferId) return
-        if (dialogRef.current) setStale(formatTime(new Date().toISOString(), { locale }))
+        if (dialogRef.current) void (change.own || setStale(formatTime(new Date().toISOString(), { locale })))
         else void load()
       },
       onReconnect: () => void load(),

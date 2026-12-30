@@ -1,5 +1,5 @@
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -73,16 +73,16 @@ export function rangeOf(world: ScheduleWorld, query: Pick<PublishQuery, 'coversF
   const coversFrom = query.coversFrom ?? tomorrowOn[0] ?? plusDays(world.today, 1)
   const coversTo = query.coversTo ?? (query.coversFrom ? (workingDaysFrom(world, coversFrom, 5, true)[4] ?? plusDays(coversFrom, 4)) : (tomorrowOn[4] ?? plusDays(coversFrom, 4)))
   const problems: Issue[] = []
-  if (coversTo < coversFrom) problems.push({ path: 'coversTo', message: 'The last day comes on or after the first.' })
-  else if (daysFrom(coversFrom, coversTo) + 1 > PUBLISH_LIMITS.maxDays) problems.push({ path: 'coversTo', message: `A version covers at most ${PUBLISH_LIMITS.maxDays} days.` })
+  if (coversTo < coversFrom) problems.push({ path: 'coversTo', ...inWords('The last day comes on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') })
+  else if (daysFrom(coversFrom, coversTo) + 1 > PUBLISH_LIMITS.maxDays) problems.push({ path: 'coversTo', ...inWords(`A version covers at most ${PUBLISH_LIMITS.maxDays} days.`, `Una versione copre al massimo ${PUBLISH_LIMITS.maxDays} giorni.`) })
   const now = world.now
   const start = businessDayStart(coversFrom, world.site.timezone)
   const end = businessDayStart(plusDays(coversTo, 1), world.site.timezone)
   let effectiveFrom: Date
   if (query.effectiveFrom) {
     effectiveFrom = parseInstant(query.effectiveFrom)!
-    if (effectiveFrom.getTime() < now.getTime() - 60_000) problems.push({ path: 'effectiveFrom', message: 'The floor cannot start working to it in the past: choose now or later.' })
-    else if (problems.length === 0 && effectiveFrom >= end) problems.push({ path: 'effectiveFrom', message: 'The floor starts working to it before its last day ends.' })
+    if (effectiveFrom.getTime() < now.getTime() - 60_000) problems.push({ path: 'effectiveFrom', ...inWords('The floor cannot start working to it in the past: choose now or later.', 'Il reparto non può iniziare a seguirla nel passato: scegli adesso o più tardi.') })
+    else if (problems.length === 0 && effectiveFrom >= end) problems.push({ path: 'effectiveFrom', ...inWords('The floor starts working to it before its last day ends.', 'Il reparto inizia a seguirla prima che finisca il suo ultimo giorno.') })
   } else {
     const first = firstShiftOf(world, coversFrom)
     effectiveFrom = first > now ? first : now
@@ -231,9 +231,9 @@ async function checksOf(db: Reader, world: ScheduleWorld, range: PublishRange, s
     .map((row) => ({ words: `${byId.get(row.workOrderId)!.number}: ${row.label}. ${row.reason}`, workOrderId: row.workOrderId, slotId: null, lane: null, date: row.date }))
   const check = (code: Check['code'], items: Check['items'], pass: string, warn: (count: number) => string): Check => ({ code, state: items.length ? 'WARNING' : 'PASS', count: items.length, words: items.length ? warn(items.length) : pass, items })
   return [
-    check('OVERBOOKED', over, 'No lane is overbooked on these days.', (count) => `${count} lane ${count === 1 ? 'day is' : 'days are'} overbooked.`),
-    check('IN_THE_PAST', past, 'No operation ends before the floor starts working to it.', (count) => `${count} ${count === 1 ? 'operation ends' : 'operations end'} before the floor starts working to it, not done.`),
-    check('MATERIAL_NOT_READY', material, 'The material of every work order on these days is ready or on its way in time.', (count) => `${count} work ${count === 1 ? 'order has' : 'orders have'} material not ready.`),
+    check('OVERBOOKED', over, said('No lane is overbooked on these days.', 'In questi giorni nessuna corsia è sovraccarica.'), (count) => `${count} lane ${count === 1 ? 'day is' : 'days are'} overbooked.`),
+    check('IN_THE_PAST', past, said('No operation ends before the floor starts working to it.', 'Nessuna operazione finisce prima che il reparto inizi a seguirlo.'), (count) => `${count} ${count === 1 ? 'operation ends' : 'operations end'} before the floor starts working to it, not done.`),
+    check('MATERIAL_NOT_READY', material, said('The material of every work order on these days is ready or on its way in time.', 'Il materiale di ogni ordine di lavoro di questi giorni è pronto o arriva in tempo.'), (count) => `${count} work ${count === 1 ? 'order has' : 'orders have'} material not ready.`),
   ]
 }
 

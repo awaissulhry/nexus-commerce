@@ -78,11 +78,11 @@ export async function printAlterationSheet(
 ): Promise<{ pdf: Buffer; fileName: string }> {
   const now = serverClock.now()
   const words = body.words?.trim() || null
-  if (repair.stage === 'SHIPPED' || repair.stage === 'CANCELLED') throw new ConflictError(`Repair ${repair.number} is over: its sheet is printed no more.`)
+  if (repair.stage === 'SHIPPED' || repair.stage === 'CANCELLED') throw new ConflictError(`Repair ${repair.number} is over: its sheet is printed no more.`, `La riparazione ${repair.number} è finita: il suo foglio non si stampa più.`)
   const facts = await caller.withClient(async (db) => {
     const fitting = await foundOf(db, context, repair)
-    if (!fitting) throw new ConflictError(`No fitting asked for ${repair.number}: there is nothing to print.`)
-    if (fitting.words === null) throw new ForbiddenError('The sheet shows the changes to a body: printing it needs the right to read measures.')
+    if (!fitting) throw new ConflictError(`No fitting asked for ${repair.number}: there is nothing to print.`, `Nessuna prova ha chiesto ${repair.number}: non c’è niente da stampare.`)
+    if (fitting.words === null) throw new ForbiddenError('The sheet shows the changes to a body: printing it needs the right to read measures.', 'Il foglio mostra le modifiche a un corpo: per stamparlo ti serve il permesso di leggere le misure.')
     const style = repair.styleId ? await db.style.findUnique({ where: { id: repair.styleId }, select: { code: true, name: true } }) : null
     const colour = repair.colourwayId ? await db.colourway.findUnique({ where: { id: repair.colourwayId }, select: { name: true } }) : null
     const company = await db.company.findUniqueOrThrow({ where: { id: repair.companyId }, select: { legalName: true, tradeName: true, timezone: true } })
@@ -93,7 +93,7 @@ export async function printAlterationSheet(
   // Whose note was not taken onto the sheet, whoever sews is told to ask for it.
   const left = (note: string | null): boolean => note !== null && !(words ?? '').includes(note)
   const points = fitting.points.map((point) => ({ code: point.code, name: nameIn(point, language), change: point.change, noted: left(point.note) }))
-  if (sheetIsEmpty({ points, words })) throw new ConflictError('The fitting names no point to change: write what to do.')
+  if (sheetIsEmpty({ points, words })) throw new ConflictError('The fitting names no point to change: write what to do.', 'La prova non dice nessun punto da cambiare: scrivi che cosa fare.')
   await command(caller, { name: 'repairs.printAlterationSheet', idempotencyKey, input: { repairId: repair.id, language, words } }, async (tools) => {
     tools.audit({ action: 'repairs.printAlterationSheet', recordType: 'RepairOrder', recordId: repair.id, companyId: repair.companyId, siteId: repair.siteId, after: { sheetPrinted: true, language, points: points.length, withWords: words !== null } })
     // On the record of the measures too: who had this person's numbers on paper, and when.

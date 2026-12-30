@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import { monthAfter, type PayWindow } from '../earnings/rules'
 import { dayTotals, hourRows, paceOf, type HourFacts, type HourRow, type HourTarget, type Pace } from '../../production/boards/hourly'
 
@@ -37,9 +38,9 @@ export interface MyDayRefusal {
 
 /** Refusals in words (409 `refusal/<CODE>` + `fix`). */
 export const MYDAY_REFUSALS = Object.freeze({
-  NOT_APPROVED: { code: 'NOT_APPROVED', message: 'This statement is not approved yet: it may still change.', fix: 'It can be printed once HR has approved it.' },
-  PHONE_ONLY: { code: 'PHONE_ONLY', message: 'A shared tablet keeps no statement.', fix: 'Print it at the office, or open it on your own phone.' },
-  NO_PRINTER: { code: 'NO_PRINTER', message: 'The tablet does not know which printer is the office one.', fix: 'Ask the office to print your statement.' },
+  NOT_APPROVED: { code: 'NOT_APPROVED', ...inWords('This statement is not approved yet: it may still change.', 'Questo prospetto non è ancora approvato: può ancora cambiare.'), fix: saidAlways('It can be printed once HR has approved it.', 'Si può stampare quando l’ufficio del personale l’ha approvato.') },
+  PHONE_ONLY: { code: 'PHONE_ONLY', ...inWords('A shared tablet keeps no statement.', 'Un tablet condiviso non conserva nessun prospetto.'), fix: saidAlways('Print it at the office, or open it on your own phone.', 'Stampalo in ufficio, o aprilo sul tuo telefono.') },
+  NO_PRINTER: { code: 'NO_PRINTER', ...inWords('The tablet does not know which printer is the office one.', 'Il tablet non sa qual è la stampante dell’ufficio.'), fix: saidAlways('Ask the office to print your statement.', 'Chiedi all’ufficio di stampare il tuo prospetto.') },
 }) satisfies Readonly<Record<string, MyDayRefusal>>
 
 // ---- pace -----------------------------------------------------------------------------------------------------------

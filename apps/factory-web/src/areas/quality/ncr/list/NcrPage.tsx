@@ -47,6 +47,7 @@ import { pageDayOf } from '../../../../lib/i18n/clock'
 import { sizedCsv } from '../../../../lib/size'
 import { oneAnswer } from '../../../../lib/typed-cell/form'
 import { useFollow } from '../../../../lib/typed-cell/use-follow'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/quality/ncr` (SCR-144): the saved row (`?view=`), the search (`?q=`), the filters (`?f=`, one site `?site=`), list or board
@@ -104,7 +105,7 @@ function Container() {
   const [counts, setCounts] = useState<NcrCounts | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
   const [opened] = useState(() => new Date().toISOString())
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<NcrNotice | null>(null)
   const readId = useRef(0)
   const countsId = useRef(0)
@@ -157,7 +158,7 @@ function Container() {
       if (!change.type.startsWith('ncr.')) return
       if (mode === 'board') soon(() => void load())
       else {
-        setUpdates((count) => count + 1)
+        news(change)
         soon(readCounts)
       }
     },

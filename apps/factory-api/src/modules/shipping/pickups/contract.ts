@@ -85,7 +85,7 @@ export const pickupDraftContract = defineContract({
       readyAt: instant(),
       shipments: z.array(output({ id: id(), number: z.string(), parcels: z.number().int(), pallets: z.number().int() })),
       /** Selected shipments left out, each with why. */
-      skipped: z.array(output({ id: id(), number: z.string().nullable(), words: z.string() })),
+      skipped: z.array(output({ id: id(), number: z.string().nullable(), words: z.string(), wordsIt: z.string() })),
       testMode: z.boolean(),
       vias: output({ SENDCLOUD: allowance.extend({ test: z.boolean(), recurring: z.boolean() }), PHONE: allowance.extend({ recurring: z.boolean() }) }),
       /** The pickups that already come that day for the carrier (a second one is rarely meant). */

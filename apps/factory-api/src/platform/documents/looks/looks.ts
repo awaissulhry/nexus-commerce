@@ -3,7 +3,7 @@ import type { LogoUploadBody } from '@nexus/factory-domain/branding/contracts'
 import { imageSizeOf } from '@nexus/factory-domain/branding/rules'
 import { COMPANIES_MANAGE, DOCUMENTS_VIEW, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { BRANDING_MANAGE } from '@nexus/factory-domain/branding/permissions'
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type Clock } from '@nexus/factory-domain/core/time'
@@ -230,17 +230,17 @@ export async function refuseDesign(caller: CommandCaller, look: Pick<LookRow, 'c
   let points = 0
   for (const fileId of pictureFiles(design)) {
     const file = await seenPicture(caller, companyId, fileId)
-    if (!file) problems.push({ path: 'body/design/pictures', message: 'A picture of the look is not there: it is no picture of this company, or not one you may see.' })
+    if (!file) problems.push({ path: 'body/design/pictures', ...inWords('A picture of the look is not there: it is no picture of this company, or not one you may see.', 'Un’immagine di questo aspetto non c’è: non è di questa società, o non la puoi vedere.') })
     const size = file ? imageSizeOf((await logoBytes(caller, file))?.bytes ?? new Uint8Array()) : null
     points += size ? size.width * size.height : 0
   }
-  if (points > PICTURE_POINTS_MAX) problems.push({ path: 'body/design/pictures/points', message: 'The pictures of this look are too large together: take one off, or use smaller ones.' })
+  if (points > PICTURE_POINTS_MAX) problems.push({ path: 'body/design/pictures/points', ...inWords('The pictures of this look are too large together: take one off, or use smaller ones.', 'Le immagini di questo aspetto insieme sono troppo grandi: togline una, o usane di più piccole.') })
   const strange = await strangeAccountsIn(caller, companyId, wordsOfDesign(design), known ? wordsOfDesign(known) : [])
   if (strange.length > 0 && (look.scope === 'PAPER' || !can(actorOf(officeOf(caller)), COMPANY_BANK_MANAGE, { companyId }))) {
-    problems.push({ path: 'body/design/account', message: look.scope === 'PAPER' ? `These words name another bank account (${strange[0]}). A paper of one invoice names only the company's own.` : `These words name a bank account that is not the company's (${strange[0]}): only who may change the company's account may write it.` })
+    problems.push({ path: 'body/design/account', ...inWords(look.scope === 'PAPER' ? `These words name another bank account (${strange[0]}). A paper of one invoice names only the company's own.` : `These words name a bank account that is not the company's (${strange[0]}): only who may change the company's account may write it.`, look.scope === 'PAPER' ? `Queste parole hanno un altro conto bancario (${strange[0]}). Il documento di una fattura ha solo il conto della società.` : `Queste parole hanno un conto bancario che non è della società (${strange[0]}): lo scrive solo chi può cambiare il conto della società.`) })
   }
-  if (problems.length === 0 && (await footTooFull(caller, companyId, design))) problems.push({ path: 'body/design/foot', message: 'Too much for the foot: it holds a third of a page. Put some of it under the lines.' })
-  refuseProblems(problems, 'The look cannot be kept like this.')
+  if (problems.length === 0 && (await footTooFull(caller, companyId, design))) problems.push({ path: 'body/design/foot', ...inWords('Too much for the foot: it holds a third of a page. Put some of it under the lines.', 'È troppo per il piè di pagina: tiene un terzo della pagina. Metti una parte sotto le righe.') })
+  refuseProblems(problems, said('The look cannot be kept like this.', 'L’aspetto così non si può tenere.'))
 }
 
 /** The accounts some words name that are neither the company's own nor in `known`. */
@@ -289,7 +289,7 @@ export async function refuseForOnePaper(caller: CommandCaller, look: LookRow, pa
     const used = await db.documentLook.findMany({ where: { companyId: look.companyId, scope: { not: 'PAPER' }, usedAt: { not: null }, stoppedAt: null, OR: [{ partyId: null }, { partyId }] }, select: { design: true } })
     return strangeAccounts(wordsOfDesign(shownDesign(look)), await companyAccountsOf(db, look.companyId), used.flatMap((row) => wordsOfDesign(shownDesign(row))))
   })
-  if (strange) refuseProblems([{ path: 'body/design/account', message: `These words name another bank account (${strange}). A paper of one invoice names only the company's own.` }], 'The look cannot be used like this.')
+  if (strange) refuseProblems([{ path: 'body/design/account', ...inWords(`These words name another bank account (${strange}). A paper of one invoice names only the company's own.`, `Queste parole hanno un altro conto bancario (${strange}). Il documento di una fattura ha solo il conto della società.`) }], said('The look cannot be used like this.', 'L’aspetto così non si può usare.'))
 }
 
 /** Inside the command that brings a look into use (again): every Owner hears which other account its papers name. */
@@ -310,7 +310,7 @@ async function startOf(db: FactoryClient, caller: CommandCaller, people: { reado
   if (ask.from) {
     const source = await db.documentLook.findFirst({ where: { id: ask.from, companyId: people.companyId }, select: COLUMNS })
     // A version of another customer is not theirs to start from.
-    if (!source || (source.partyId !== null && source.partyId !== people.partyId)) throw new ValidationError('Start from a look of the same people.', [{ path: 'body/from', message: 'Start from a look for everybody, or for this customer.' }])
+    if (!source || (source.partyId !== null && source.partyId !== people.partyId)) throw new ValidationError('Start from a look of the same people.', [{ path: 'body/from', ...inWords('Start from a look for everybody, or for this customer.', 'Parti da un aspetto per tutti, o per questo cliente.') }], 'Parti da un aspetto delle stesse persone.')
     return shownDesign(source)
   }
   const used = await db.documentLook.findMany({ where: { companyId: people.companyId, usedAt: { not: null }, scope: { not: 'PAPER' }, OR: [{ partyId: null }, ...(people.partyId ? [{ partyId: people.partyId }] : [])] }, select: LOOK_VERSION, orderBy: [{ usedAt: 'desc' }, { revision: 'desc' }] })
@@ -453,7 +453,7 @@ export async function draftForInvoice(caller: CommandCaller, invoice: { readonly
 /** A customer of the company (or of every company), else 400. */
 async function customerOf(db: Reader, companyId: string, partyId: string): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true } })
-  if (!party || (party.companyId !== null && party.companyId !== companyId) || !party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Pick a customer of this company.', [{ path: 'body/partyId', message: 'Pick a customer of this company.' }])
+  if (!party || (party.companyId !== null && party.companyId !== companyId) || !party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Pick a customer of this company.', [{ path: 'body/partyId', ...inWords('Pick a customer of this company.', 'Scegli un cliente di questa società.') }])
 }
 
 async function answered(caller: CommandCaller, row: LookRow): Promise<LookWithDesign> {
@@ -468,11 +468,11 @@ async function answered(caller: CommandCaller, row: LookRow): Promise<LookWithDe
 /** PUT /documents/looks/:lookId */
 export async function saveLook(caller: CommandCaller, lookId: string, body: { readonly version: number; readonly design: PaperDesign }, idempotencyKey?: string): Promise<{ look: LookWithDesign }> {
   const before = await changeableLook(caller, lookId)
-  if (before.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
+  if (before.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version was put into use: it never changes. Change it into a new version.', 'Questa versione è già stata usata: non cambia più. Fanne una versione nuova.'))
   await refuseDesign(caller, before, body.design, shownDesign(before))
   await command(caller, { name: 'documents.saveLook', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: { usedAt: true } })
-    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
+    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version was put into use: it never changes. Change it into a new version.', 'Questa versione è già stata usata: non cambia più. Fanne una versione nuova.'))
     const row = await tools.tx.documentLook.update({ where: { id: lookId }, data: { design: body.design as unknown as Prisma.InputJsonValue }, select: COLUMNS })
     tools.audit({ recordType: 'DocumentLook', recordId: lookId, companyId: row.companyId, after: { style: body.design.style, letters: body.design.letters, colour: body.design.colour, edge: body.design.edge } })
     emitted(tools, row, 'EDITED')
@@ -511,15 +511,15 @@ export async function useLook(caller: CommandCaller, lookId: string, body: { rea
   const partyId = body.partyId ?? null
   // Not theirs to use for more than the one invoice.
   if (!mayManage(actorOf(officeOf(caller)), draft.companyId, partyId)) throw new ForbiddenError()
-  if (draft.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
+  if (draft.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version is in use already.', 'Questa versione è già in uso.'))
   if (partyId) await caller.withClient((db) => customerOf(db, draft.companyId, partyId))
   // Made for one customer, with what it says to them: never for another one. (For everybody: the window says what it says.)
-  if (draft.partyId !== null && partyId !== null && partyId !== draft.partyId) throw new ValidationError('This look was made for another customer.', [{ path: 'body/partyId', message: 'This look was made for another customer: use it for them, or for everybody.' }])
+  if (draft.partyId !== null && partyId !== null && partyId !== draft.partyId) throw new ValidationError('This look was made for another customer.', [{ path: 'body/partyId', ...inWords('This look was made for another customer: use it for them, or for everybody.', 'Questo aspetto è di un altro cliente: usalo per lui, o per tutti.') }], 'Questo aspetto è di un altro cliente.')
   await refuseLook(caller, draft)
   await codeForAccounts(caller, draft.companyId, [shownDesign(draft)], stepUp)
   await command(caller, { name: 'documents.useLook', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId, expectedVersion: body.version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: COLUMNS })
-    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version is in use already.')
+    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version is in use already.', 'Questa versione è già in uso.'))
     const row = await putIntoUse(tools, current, { scope: partyId ? 'CUSTOMER' : 'EVERYBODY', partyId, papers: body.papers })
     return { id: row.id }
   })
@@ -549,7 +549,7 @@ export async function useReadyLook(caller: CommandCaller, body: { readonly compa
 /** POST /documents/looks/:lookId/use-again: an old version, copied and used for the same people on the same papers. */
 export async function useLookAgain(caller: CommandCaller, lookId: string, stepUp: StepUp, idempotencyKey?: string): Promise<{ look: LookView }> {
   const old = await manageableLook(caller, lookId)
-  if (old.usedAt === null || old.scope === 'PAPER') throw lookRefused('NOT_IN_USE', 'Only a version that was in use before is used again.')
+  if (old.usedAt === null || old.scope === 'PAPER') throw lookRefused('NOT_IN_USE', said('Only a version that was in use before is used again.', 'Si usa di nuovo solo una versione che è già stata in uso.'))
   return writeAndUse(caller, 'documents.useLookAgain', { companyId: old.companyId, scope: old.scope, partyId: old.partyId, design: shownDesign(old) }, old.papers.filter(isPaper), { lookId }, stepUp, idempotencyKey)
 }
 
@@ -559,12 +559,12 @@ export async function useLookAgain(caller: CommandCaller, lookId: string, stepUp
  */
 export async function takeLookBack(caller: CommandCaller, lookId: string, body: { readonly discard?: boolean | undefined }, idempotencyKey?: string): Promise<{ state: 'DRAFT' | 'STOPPED' | 'DELETED' }> {
   const before = await manageableLook(caller, lookId)
-  if (before.usedAt === null || before.stoppedAt !== null || before.scope === 'PAPER') throw lookRefused('NOT_IN_USE', 'This look is not in use: there is nothing to take back.')
+  if (before.usedAt === null || before.stoppedAt !== null || before.scope === 'PAPER') throw lookRefused('NOT_IN_USE', said('This look is not in use: there is nothing to take back.', 'Questo aspetto non è in uso: non c’è niente da ritirare.'))
   const { result } = await command(caller, { name: 'documents.takeLookBack', idempotencyKey, input: { lookId, ...body }, record: { type: 'DocumentLook', id: lookId } }, async (tools) => {
     const { tx, now } = tools
     await lockSeries(tx, `look|${before.companyId}|${peopleOf(before)}`)
     const newer = await tx.documentLook.findFirst({ where: { companyId: before.companyId, scope: before.scope, partyId: before.partyId, usedAt: { gt: before.usedAt! }, stoppedAt: null }, select: { revision: true } })
-    if (newer) throw lookRefused('NOT_THE_NEWEST', `Version ${newer.revision} came into use after it: use the version you want again.`)
+    if (newer) throw lookRefused('NOT_THE_NEWEST', said(`Version ${newer.revision} came into use after it: use the version you want again.`, `La versione ${newer.revision} è entrata in uso dopo: usa di nuovo la versione che vuoi.`))
     const made = await tx.invoice.count({ where: { documentLookId: lookId } })
     const state = made > 0 ? ('STOPPED' as const) : body.discard ? ('DELETED' as const) : ('DRAFT' as const)
     const row = await tx.documentLook.update({ where: { id: lookId }, data: state === 'STOPPED' ? { stoppedAt: now, stoppedById: actorIdOf(tools) } : { usedAt: null, usedById: null, papers: [] }, select: COLUMNS })
@@ -588,7 +588,7 @@ export async function stopLooks(caller: CommandCaller, body: { readonly companyI
   const { result } = await command(caller, { name: 'documents.stopLooks', idempotencyKey, input: body }, async (tools) => {
     await lockSeries(tools.tx, `look|${body.companyId}|${partyId ?? 'everybody'}`)
     const rows = await tools.tx.documentLook.findMany({ where: { companyId: body.companyId, scope: partyId ? 'CUSTOMER' : 'EVERYBODY', partyId, usedAt: { not: null }, stoppedAt: null }, select: COLUMNS })
-    if (rows.length === 0) throw lookRefused('NOT_IN_USE', 'No look is in use here: the papers print as before already.')
+    if (rows.length === 0) throw lookRefused('NOT_IN_USE', said('No look is in use here: the papers print as before already.', 'Qui nessun aspetto è in uso: i documenti si stampano già come prima.'))
     await moveAll(tools, rows, { stoppedAt: tools.now, stoppedById: actorIdOf(tools) }, 'STOPPED')
     return { lookIds: rows.map((row) => row.id) }
   })
@@ -603,7 +603,7 @@ export async function resumeLooks(caller: CommandCaller, body: { readonly compan
   await codeForAccounts(caller, body.companyId, stopped.map(shownDesign), stepUp)
   const { result } = await command(caller, { name: 'documents.resumeLooks', idempotencyKey, input: body }, async (tools) => {
     const rows = await tools.tx.documentLook.findMany({ where: { companyId: body.companyId, id: { in: [...body.lookIds] }, stoppedAt: { not: null } }, select: COLUMNS })
-    if (rows.length === 0) throw lookRefused('NOT_IN_USE', 'These looks are not stopped.')
+    if (rows.length === 0) throw lookRefused('NOT_IN_USE', said('These looks are not stopped.', 'Questi aspetti non sono fermati.'))
     await moveAll(tools, rows, { stoppedAt: null, stoppedById: null }, 'RESUMED')
     return { lookIds: rows.map((row) => row.id) }
   })
@@ -622,10 +622,10 @@ async function moveAll(tools: CommandTools, rows: readonly LookRow[], data: Pris
 /** DELETE /documents/looks/:lookId */
 export async function deleteLook(caller: CommandCaller, lookId: string, version: number, idempotencyKey?: string): Promise<{ deleted: string }> {
   const before = await changeableLook(caller, lookId)
-  if (before.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was in use: it is kept (papers were made with it).')
+  if (before.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version was in use: it is kept (papers were made with it).', 'Questa versione è stata in uso: resta (ci sono documenti fatti con lei).'))
   const { result } = await command(caller, { name: 'documents.deleteLook', idempotencyKey, input: { lookId, version }, record: { type: 'DocumentLook', id: lookId, expectedVersion: version } }, async (tools) => {
     const current = await tools.tx.documentLook.findUniqueOrThrow({ where: { id: lookId }, select: COLUMNS })
-    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was in use: it is kept (papers were made with it).')
+    if (current.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version was in use: it is kept (papers were made with it).', 'Questa versione è stata in uso: resta (ci sono documenti fatti con lei).'))
     await tools.tx.documentLook.delete({ where: { id: lookId } })
     tools.audit({ recordType: 'DocumentLook', recordId: lookId, companyId: current.companyId, before: { state: 'DRAFT', scope: current.scope, partyId: current.partyId, revision: current.revision } })
     emitted(tools, current, 'DELETED')
@@ -639,7 +639,7 @@ export async function deleteLook(caller: CommandCaller, lookId: string, version:
 /** The draft a picture is put into: who may change it, with files.upload. */
 async function pictureHome(caller: CommandCaller, lookId: string): Promise<PictureHome> {
   const look = await changeableLook(caller, lookId)
-  if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', 'This version was put into use: it never changes. Change it into a new version.')
+  if (look.usedAt !== null) throw lookRefused('NOT_A_DRAFT', said('This version was put into use: it never changes. Change it into a new version.', 'Questa versione è già stata usata: non cambia più. Fanne una versione nuova.'))
   if (!can(actorOf(officeOf(caller)), FILES_UPLOAD, { companyId: look.companyId })) throw new ForbiddenError()
   return { companyId: look.companyId, recordType: LOOK_PICTURE_RECORD, recordId: look.id }
 }
@@ -670,7 +670,7 @@ export async function previewLook(caller: CommandCaller, lookId: string, query: 
   const look = await readableLook(caller, lookId)
   const company = await companyWearing(caller, look)
   const problems = legalProblems(company)
-  if (problems.length > 0) throw new InvalidStateError('The company is not complete: a paper cannot be printed without its address and its tax number.')
+  if (problems.length > 0) throw new InvalidStateError('The company is not complete: a paper cannot be printed without its address and its tax number.', 'I dati della società non sono completi: senza indirizzo e partita IVA un documento non si stampa.')
   const composed = composeDocument(lookSample(query.paper, query.language, company, businessDate(clock.now())))
   return { pdf: await renderDocumentPdf(composed), fileName: `${composed.title} - ${composed.banner}.pdf` }
 }

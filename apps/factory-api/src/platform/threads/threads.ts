@@ -3,7 +3,7 @@ import { productNamesIn, type ReaderLocale, wordsSaidFor } from '../portal/produ
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { FILES_READ, THREADS_MANAGE, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -257,7 +257,7 @@ function viewerOf(context: RequestContext): Viewer {
 export function cursorOf(value: string | undefined): TimelineCursor | null {
   if (value === undefined || value === '') return null
   const cursor = decodeCursor(value)
-  if (!cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  if (!cursor) throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Ricarica l’elenco dall’inizio.') }], 'La pagina dell’elenco non va bene: ricarica l’elenco.')
   return cursor
 }
 
@@ -576,16 +576,16 @@ export async function messageLinkProblems(
   const replyTo = links.replyToMessageId ?? null
   const corrects = links.correctsMessageId ?? null
   if (replyTo === null && corrects === null) return []
-  if (replyTo !== null && corrects !== null) return [{ path: 'body/correctsMessageId', message: 'A message answers one message or corrects one, not both.' }]
+  if (replyTo !== null && corrects !== null) return [{ path: 'body/correctsMessageId', ...inWords('A message answers one message or corrects one, not both.', 'Un messaggio risponde a un altro o ne corregge uno, non tutti e due.') }]
   const path = replyTo !== null ? 'body/replyToMessageId' : 'body/correctsMessageId'
   const target = await tx.message.findFirst({ where: { AND: [{ id: (replyTo ?? corrects)!, threadId: thread.id }, facts.words ?? {}] }, select: { audience: true, direction: true, channel: true, held: true, forFloor: true } })
-  if (!target) return [{ path, message: 'Not a message of this conversation.' }]
+  if (!target) return [{ path, ...inWords('Not a message of this conversation.', 'Non è un messaggio di questa chat.') }]
   const shared = audienceOf(facts.direction) === 'PARTNER'
-  if (shared && (target.audience !== 'PARTNER' || target.held)) return [{ path, message: 'A message to the customer or supplier answers or corrects only a message they have: never an office note, never a mail still waiting or taken back.' }]
+  if (shared && (target.audience !== 'PARTNER' || target.held)) return [{ path, ...inWords('A message to the customer or supplier answers or corrects only a message they have: never an office note, never a mail still waiting or taken back.', 'Un messaggio al cliente o al fornitore risponde a un messaggio che anche loro hanno: mai a una nota dell’ufficio, mai a una e-mail che aspetta ancora o è stata ritirata.') }]
   if (corrects !== null) {
-    if (target.direction !== facts.direction) return [{ path, message: target.direction === 'INTERNAL_NOTE' ? 'An office note is corrected by an office note.' : target.direction === 'OUTBOUND' ? 'A message we sent is corrected by a message we send.' : "Only the customer or supplier corrects their own message: answer it instead." }]
-    if (target.direction === 'OUTBOUND' && target.channel !== facts.channel) return [{ path, message: target.channel === 'EMAIL' ? 'A mail is corrected by a mail: whoever got it gets the correction.' : 'A reply in the portal is corrected by a reply in the portal.' }]
-    if (target.forFloor && !facts.forFloor) return [{ path: 'body/forFloor', message: "The note you correct is on the floor's tablets: tick 'For the floor', so the floor reads the correction too." }]
+    if (target.direction !== facts.direction) return [{ path, message: target.direction === 'INTERNAL_NOTE' ? said('An office note is corrected by an office note.', 'Una nota dell’ufficio si corregge con una nota dell’ufficio.') : target.direction === 'OUTBOUND' ? said('A message we sent is corrected by a message we send.', 'Un messaggio che abbiamo mandato si corregge con un messaggio che mandiamo.') : said("Only the customer or supplier corrects their own message: answer it instead.", 'Solo il cliente o il fornitore corregge il suo messaggio: voi rispondete.') }]
+    if (target.direction === 'OUTBOUND' && target.channel !== facts.channel) return [{ path, ...inWords(target.channel === 'EMAIL' ? 'A mail is corrected by a mail: whoever got it gets the correction.' : 'A reply in the portal is corrected by a reply in the portal.', target.channel === 'EMAIL' ? 'Una e-mail si corregge con una e-mail: chi l’ha avuta riceve la correzione.' : 'Una risposta nel portale si corregge con una risposta nel portale.') }]
+    if (target.forFloor && !facts.forFloor) return [{ path: 'body/forFloor', ...inWords("The note you correct is on the floor's tablets: tick 'For the floor', so the floor reads the correction too.", 'La nota che correggi è sui tablet del reparto: spunta «Per il reparto», così anche il reparto legge la correzione.') }]
   }
   return []
 }
@@ -1055,7 +1055,7 @@ export interface MessageInput {
 }
 
 // ---- B-SA-051: a change note is a SYSTEM internal note on a sales order's thread (of that order) or on a work order's thread.
-const CHANGE_NOTE_REFUSAL = "A change note is the system's internal note on its sales order's thread or on a work order's."
+const CHANGE_NOTE_REFUSAL = saidAlways("A change note is the system's internal note on its sales order's thread or on a work order's.", 'Una nota di modifica è la nota interna del sistema nella chat del suo ordine di vendita, o di un ordine di lavoro.')
 function changeNoteProblem(thread: ThreadRow, input: MessageInput): boolean {
   const change = input.change
   if (!change) return false
@@ -1085,11 +1085,11 @@ export async function writeMessage(tools: ThreadTools, thread: ThreadRow, input:
     // Never an e-mail, whatever the office opened: a designer who may write does so in the order's chat, where the office reads along.
     if (input.channel === 'EMAIL' && designerStepOf(actorOf(tools.context), thread.recordType, wall) !== null) throw onlyOffice('ONLY_OFFICE')
   }
-  if (audience === 'PARTNER' && thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share a message with.')
+  if (audience === 'PARTNER' && thread.partyId === null) throw new ConflictError('This record has no customer or supplier to share a message with.', 'Questa scheda non ha un cliente o un fornitore a cui scrivere.')
   // The brand wall: a service case that went to another customer after its thread was made (before modules/sales/service refused
   // that, or in a race with the first message): nothing the office writes on it reaches the first customer any more.
   if (input.direction === 'OUTBOUND' && thread.recordType === 'ServiceCase' && (await resolveRecord(tools.tx, thread.recordType, thread.recordId))?.partyId !== thread.partyId) {
-    throw new ConflictError("This case is another customer's now, and its conversation is still the first customer's: open a new case to write to this customer.")
+    throw new ConflictError("This case is another customer's now, and its conversation is still the first customer's: open a new case to write to this customer.", 'Questa pratica adesso è di un altro cliente, e la sua chat è ancora del primo: per scrivere a questo cliente apri una pratica nuova.')
   }
   const mentions = uniqueIds(input.mentions)
   const attachments = uniqueIds(input.attachments)
@@ -1220,17 +1220,17 @@ export async function attachmentProblems(tx: CommandTx, context: RequestContext,
   fileIds.forEach((fileId, index) => {
     const path = `body/attachments/${index}`
     const row = byId.get(fileId)
-    if (!row || (isOffice(context) && !can(actor, FILES_READ, { companyId: row.companyId })) || (isMeasurementSheet(row) && !opensSheets) || !mayOpenPriced(row, sees) || !opensMoneyPaper(actor, row)) problems.push({ path, message: 'File not found.' })
-    else if (row.recordType !== thread.recordType || row.recordId !== thread.recordId) problems.push({ path, message: 'Only a file of this record can be attached.' })
-    else if (row.status !== 'AVAILABLE') problems.push({ path, message: `This file is ${row.status}; only an available file can be attached.` })
-    else if (audience === 'PARTNER' && row.partyId !== thread.partyId) problems.push({ path, message: "Share the file with the record's party first." })
+    if (!row || (isOffice(context) && !can(actor, FILES_READ, { companyId: row.companyId })) || (isMeasurementSheet(row) && !opensSheets) || !mayOpenPriced(row, sees) || !opensMoneyPaper(actor, row)) problems.push({ path, ...inWords('File not found.', 'Il file non si trova.') })
+    else if (row.recordType !== thread.recordType || row.recordId !== thread.recordId) problems.push({ path, ...inWords('Only a file of this record can be attached.', 'Si può allegare solo un file di questa scheda.') })
+    else if (row.status !== 'AVAILABLE') problems.push({ path, ...inWords(`This file is ${row.status}; only an available file can be attached.`, 'Questo file non è disponibile: si allega solo un file disponibile.') })
+    else if (audience === 'PARTNER' && row.partyId !== thread.partyId) problems.push({ path, ...inWords("Share the file with the record's party first.", 'Prima condividi il file con il cliente o il fornitore della scheda.') })
     else if (audience === 'PARTNER' && walled.has(fileId)) problems.push({ path, message: CONTENT_WALL_WORDS })
   })
   return problems
 }
 
 // ---- fix-wall-1: the office's words (only the office and the system write these messages): why, never which other customer.
-export const CONTENT_WALL_WORDS = "This file shows goods of another customer, or of several customers (it is a copy of such a record's file): it is never sent to this customer. Attach a file of this customer's own goods instead."
+export const CONTENT_WALL_WORDS = saidAlways("This file shows goods of another customer, or of several customers (it is a copy of such a record's file): it is never sent to this customer. Attach a file of this customer's own goods instead.", 'Questo file mostra la merce di un altro cliente, o di più clienti (è la copia di un file di quelle schede): non va mai a questo cliente. Allega invece un file della sua merce.')
 // ---- end fix-wall-1
 
 /**
@@ -1252,13 +1252,13 @@ export async function mentionProblems(tx: CommandTx, context: RequestContext, th
   for (const [index, userId] of userIds.entries()) {
     const path = `body/mentions/${index}`
     if (!active.has(userId)) {
-      problems.push({ path, message: 'Not an active person of this tenant.' })
+      problems.push({ path, ...inWords('Not an active person of this tenant.', 'Non è una persona attiva.') })
       continue
     }
     // Their grants as a signed-in session would hold them (two-factor taken as proved: they will prove it to open it).
     // owr-s1-1: + the person (a chat group's people: the group wall; never a grant).
     const reader: Actor = { audience: 'office', tenantId: context.tenantId, userId, grants: sessionGrants({ requireMfa: false }, await heldRoles(tx, userId, now), true) }
-    if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope) || !(gives || (await reachesOrder(tx, context, reader, { type: thread.recordType, id: thread.recordId }, scope)))) problems.push({ path, message: "This person cannot read this record's thread." })
+    if (!mayOnThread(reader, THREADS_READ, thread.recordType, scope) || !(gives || (await reachesOrder(tx, context, reader, { type: thread.recordType, id: thread.recordId }, scope)))) problems.push({ path, ...inWords("This person cannot read this record's thread.", 'Questa persona non può leggere la chat di questa scheda.') })
   }
   return problems
 }
@@ -1373,7 +1373,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
     ...(input.amount && floorRoom ? [{ path: 'body/amount', ...inWords(OFFICE_FLOOR_WORDS.ROOM_AMOUNT.en, OFFICE_FLOOR_WORDS.ROOM_AMOUNT.it) }] : []), // session 5 N24
     ...aboutShapeProblems(record.type, input.about, 'OFFICE'),
   ]
-  if (problems.length > 0) throw new ValidationError('The note is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The note is not valid.', problems, 'La nota non va bene.')
   const { scope, wallHolds } = await caller.withClient(async (client) => {
     const found = await officeRecord(client, record)
     // owb-po-f1b (base ask 13:39): the order wall (po2.4, R20) on a note too, as on the read and the timeline: not on the order = not found.
@@ -1381,7 +1381,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
   })
   if (!mayOnThread(actor, THREADS_READ, record.type, scope) || !wallHolds) throw new NotFoundError('Record not found.')
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
-  if (draft.forFloor && !noteMayGoToFloor(record.type)) throw new ValidationError('The note is not valid.', [{ path: 'body/forFloor', message: FLOOR_NOTE_REFUSAL }])
+  if (draft.forFloor && !noteMayGoToFloor(record.type)) throw new ValidationError('The note is not valid.', [{ path: 'body/forFloor', message: FLOOR_NOTE_REFUSAL }], 'La nota non va bene.')
   // ---- B-TH-049: a note for the floor that looks like it holds a price is held before it goes, with the reason. Session 5 N24: a note in
   // a room the floor reads is one (the leak: it was only warned once, NAMES_A_PRICE, and "send it anyway" put it on every tablet).
   const forTheFloor = draft.forFloor || floorRoom
@@ -1403,7 +1403,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
       const wall = await wallScopeOf(tools.tx, thread)
       if (!mayOnThread(actor, THREADS_POST, record.type, wall)) throw new ForbiddenError()
       const words = wordsWhere(actor, record.type, wall) // the designer's wall: what the note may answer, and quote
-      if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to write a note.')
+      if (thread.status !== 'OPEN') throw new InvalidStateError('This thread is closed; reopen it to write a note.', 'Questa chat è chiusa: riaprila per scrivere una nota.')
       const issues = [
         ...(await attachmentProblems(tools.tx, context, thread, draft.attachments, 'OFFICE')),
         ...(floorRoom ? await floorRoomFileProblems(tools.tx, draft.attachments) : []), // session 5 N24
@@ -1411,7 +1411,7 @@ export async function postNote(caller: CommandCaller, record: RecordRef, input: 
         ...(await messageLinkProblems(tools.tx, thread, links, { direction: 'INTERNAL_NOTE', channel: 'APP', forFloor: draft.forFloor, words })), // B-TH-050
         ...(await aboutProblems(tools.tx, actor, thread, input.about, 'OFFICE')), // B-SA-061
       ]
-      if (issues.length > 0) throw new ValidationError('The note is not valid.', issues)
+      if (issues.length > 0) throw new ValidationError('The note is not valid.', issues, 'La nota non va bene.')
       const author = await tools.tx.user.findUnique({ where: { id: context.actorId }, select: { displayName: true } })
       const message = await writeMessage(tools, thread, {
         direction: 'INTERNAL_NOTE',
@@ -1458,7 +1458,7 @@ export async function setThreadStatus(
   // ---- B-TH-066 (PROJ.record-F04): a CLOSED project's thread opens only with the project (Reopen on the project: one command).
   if (record.type === 'Project' && input.status === 'OPEN') {
     const project = await caller.withClient((client) => client.project.findUnique({ where: { id: record.id }, select: { status: true } }))
-    if (project?.status === 'CLOSED') throw new ConflictError('This project is closed: reopen the project, and its conversation opens with it.')
+    if (project?.status === 'CLOSED') throw new ConflictError('This project is closed: reopen the project, and its conversation opens with it.', 'Questo progetto è chiuso: riapri il progetto, e la sua chat si apre con lui.')
   }
   // ---- end B-TH-066
   return writeThreadStatus(caller, record, thread.id, input, idempotencyKey)

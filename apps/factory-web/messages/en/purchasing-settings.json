@@ -347,7 +347,7 @@
       "not_found": "Not found: it may have been removed. It is read again.",
       "signed_out": "Your session ended: sign in again, then save.",
       "rate_limited": "Too many tries at once. Wait a moment and save again.",
-      "unavailable": "The factory server did not answer: nothing was saved. Try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong: nothing was saved. Try again."
     }
   },

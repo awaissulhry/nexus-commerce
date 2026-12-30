@@ -35,6 +35,9 @@ export const manifest = defineManifest({
   'GET /sales/quotes/:quoteId/send-check': { audiences: ['office'], permission: 'quotes.view', scope: 'record' },
   'POST /sales/quotes/:quoteId/send': { audiences: ['office'], permission: 'quotes.send', scope: 'record' },
   'POST /sales/quotes/:quoteId/send-link': { audiences: ['office'], permission: 'quotes.send', scope: 'record' },
+  // The customer's answer, written down (their-answer.ts): the handler also asks to see prices, and orders.manage for a yes.
+  'GET /sales/quotes/:quoteId/their-answer': { audiences: ['office'], permission: 'quotes.send', scope: 'record' },
+  'POST /sales/quotes/:quoteId/their-answer': { audiences: ['office'], permission: 'quotes.send', scope: 'record' },
   'POST /sales/quotes/:quoteId/revise': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },
   // B-W2a-30 (SAL-155): a new quote copied from this one (quotes.view on it; quotes.manage for the customer it is for).
   'POST /sales/quotes/:quoteId/duplicate': { audiences: ['office'], permission: 'quotes.manage', scope: 'record' },

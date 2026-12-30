@@ -61,7 +61,7 @@ export async function openAgain(auth: OfficeAuth, request: FastifyRequest, userI
   if (!user) throw new NotFoundError('User not found.')
   if (user.audience !== 'OFFICE') throw new InvalidStateError(PARTNER_STATUS_ELSEWHERE)
   // Only a closed login: on an invited person this would end the roles of the open invitation.
-  if (user.status !== 'DEACTIVATED') throw new InvalidStateError(user.status === 'INVITED' ? 'This person is invited already: send the invitation again.' : 'This login is not closed.')
+  if (user.status !== 'DEACTIVATED') throw new InvalidStateError(user.status === 'INVITED' ? 'This person is invited already: send the invitation again.' : 'This login is not closed.', user.status === 'INVITED' ? 'Questa persona è già invitata: mandale di nuovo l’invito.' : 'Questo accesso non è chiuso.')
   const answer = await invite(auth, request, { email: user.email, displayName: user.displayName, locale: user.locale, roles: old.roles }, idempotencyKey)
   return { ...answer, rolesBack: old.roles.length, rolesLeft: old.left }
 }

@@ -235,7 +235,7 @@ export function ProductSettingsPage() {
       }
       // Unsaved changes here: say so only when the row really moved past what this page read (our own save's event does not).
       Promise.all([readSettings(api, scopeCompany), scopeCompany ? readSettings(api, null) : Promise.resolve(null)])
-        .then(([scoped, wide]) => `${scoped.version}:${(wide ?? scoped).version}` !== versionRef.current && setChangedElsewhere(true))
+        .then(([scoped, wide]) => `${scoped.version}:${(wide ?? scoped).version}` !== versionRef.current && !change.own && setChangedElsewhere(true))
         .catch(() => undefined)
     },
     () => {

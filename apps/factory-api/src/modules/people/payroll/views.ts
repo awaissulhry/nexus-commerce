@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -103,7 +104,7 @@ export async function exportRecordOf(db: Client, context: OfficeContext, place: 
   const mayOpen = mayDo(context, place, PEOPLE_PAYROLL_RECORDS)
   const now = serverClock.now()
   const latest = row.status === 'EXPORTED' && row.correctedBy.length === 0
-  const payWords = 'This file carries amounts: it asks the pay grain.'
+  const payWords = said('This file carries amounts: it asks the pay grain.', 'Questo file contiene importi: serve il permesso paghe.')
   const consultant = await consultantOf(db, place.company.id)
   // B-W2b-163's rule, read here to hold the button with why (the Send itself refuses with 409 refusal/PAY_FIGURES).
   const byLink = payByLinkProblem({ recordType: PAYROLL_EXPORT, payrollCarriesPay: pay })
@@ -132,10 +133,10 @@ export async function exportRecordOf(db: Client, context: OfficeContext, place: 
     consultant: consultant ? { partyId: consultant.partyId, name: consultant.name, email: consultant.problem ? null : consultant.email, words: consultant.words } : null,
     words: row.correctionOfId ? CORRECTION_WORDS : 'The first file of the month.',
     actions: {
-      correct: held(mayManage && latest && (!pay || seesPay(context)), !mayManage ? 'Making a correction needs the right to keep payroll.' : !latest ? 'Only the latest exported file of the month is corrected.' : payWords),
-      cancel: held(mayManage && row.status === 'DRAFT', !mayManage ? 'Cancelling needs the right to keep payroll.' : 'Only a draft is cancelled.'),
-      send: held(mayManage && latest && byLink === null, !mayManage ? 'Sending needs the right to keep payroll.' : !latest ? 'Only the latest exported file of the month is sent.' : byLink),
-      open: held(mayOpen && row.status === 'EXPORTED' && (!pay || seesPay(context)), !mayOpen ? 'Opening the file needs the right to open payroll records.' : row.status !== 'EXPORTED' ? 'Only an exported file is opened.' : payWords),
+      correct: held(mayManage && latest && (!pay || seesPay(context)), !mayManage ? said('Making a correction needs the right to keep payroll.', 'Per fare una correzione serve il permesso di gestire le paghe.') : !latest ? said('Only the latest exported file of the month is corrected.', 'Si corregge solo l’ultimo file esportato del mese.') : payWords),
+      cancel: held(mayManage && row.status === 'DRAFT', !mayManage ? said('Cancelling needs the right to keep payroll.', 'Per annullare serve il permesso di gestire le paghe.') : said('Only a draft is cancelled.', 'Si annulla solo una bozza.')),
+      send: held(mayManage && latest && byLink === null, !mayManage ? said('Sending needs the right to keep payroll.', 'Per inviare serve il permesso di gestire le paghe.') : !latest ? said('Only the latest exported file of the month is sent.', 'Si invia solo l’ultimo file esportato del mese.') : byLink),
+      open: held(mayOpen && row.status === 'EXPORTED' && (!pay || seesPay(context)), !mayOpen ? said('Opening the file needs the right to open payroll records.', 'Per aprire il file serve il permesso di aprire le paghe.') : row.status !== 'EXPORTED' ? said('Only an exported file is opened.', 'Si apre solo un file esportato.') : payWords),
     },
   }
 }

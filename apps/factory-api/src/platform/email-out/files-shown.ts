@@ -33,7 +33,7 @@ export async function showForMail(caller: CommandCaller, context: OfficeContext,
     // Said at the file's own place in the mail.
     return { going, held: held.map((issue) => ({ ...issue, path: issue.path.replace(/^body\/attachments\/(\d+)$/, (_all, at: string) => `body/attachments/${all.indexOf(going[Number(at)]!)}`) })) }
   })
-  if (issues.held.length > 0) throw new ValidationError('The mail is not valid.', issues.held)
+  if (issues.held.length > 0) throw new ValidationError('The mail is not valid.', issues.held, 'L’e-mail non va bene.')
   if (issues.going.length === 0) return null
   const shown = { shownFor: newId(), record, partyId, fileIds: issues.going, companyId: scope.companyId ?? null }
   await showFiles(caller, context, { ...shown, sameFileOk: body.sameFileOk === true })

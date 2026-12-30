@@ -19,7 +19,8 @@ import { PORTAL_SALES_ORDERS_ASK } from '@nexus/factory-domain/sales/change-requ
 import { PORTAL_ORDER_DRAFTS_EDIT } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 import { PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { agreedFactOf, piecesByKey, priceKeyOf, type UnitPrice } from '@nexus/factory-domain/sales/pricing/agreed-or-list-price'
-import { GOODS_LINE_KINDS, isGoodsLine } from '@nexus/factory-domain/sales/quotes/quotes'
+import { typedPrices } from '@nexus/factory-domain/sales/order-price/typed'
+import { GOODS_LINE_KINDS, isGoodsLine, priceBasisOf } from '@nexus/factory-domain/sales/quotes/quotes'
 import { PRICED_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { PORTAL_PRICES_FILTERS } from '@nexus/factory-domain/views/filters/lists/portal' // N33 F1
 import type { Ask } from '@nexus/factory-domain/views/filters/spec'
@@ -28,6 +29,8 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { quotePartyOf } from '../sales/quotes/store'
+import { vatOnTopOf } from './on-basis'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import type { FilterChoice } from '../../platform/list-filters/source'
 import { orderLabelOf } from '../sales/portal-documents/bar' // N33 F1: an order as its customer names it (the library's ONE rule)
@@ -134,6 +137,8 @@ export interface BuiltOrder {
   readonly officeNumber: string
   /** owr-s4-16: the customer's own number ("Your order 7") — the portal door only; null on a DRAFT (D7) and at the office door. */
   readonly yourNumber: CustomerNumber | null
+  /** The office door: a private customer pays this VAT (percent) on top of each of our prices here; null: a business, and always at the portal. */
+  readonly vatOnTop: string | null
   readonly subject: string
   readonly life: string
   readonly version: number
@@ -240,7 +245,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
   })
   const foundOrders = await db.salesOrder.findMany({
     where: { AND: [orderWhere, { status: { not: 'CANCELLED' } }] },
-    select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, currency: true, version: true, updatedAt: true },
+    select: { id: true, companyId: true, partyId: true, number: true, customerSeq: true, customerRef: true, status: true, currency: true, taxMode: true, version: true, updatedAt: true },
     orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
     take: PRICED_ORDERS_READ + 1,
   })
@@ -251,7 +256,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
   // the customer's reference as before (a request row says its own subject, else its reference, the same way).
   const subjects = await orderSubjects(db as FactoryClient /* it reads portalOrderRequest only: a transaction client reads it the same */, orders.map((order) => order.id))
   const lines = await readLines(db, requests.map((request) => request.id))
-  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, priceToFollow: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
+  const orderLines = orders.length === 0 ? [] : await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, orderId: true, seq: true, kind: true, styleId: true, colourwayId: true, description: true, quantity: true, unitPrice: true, vatRatePct: true, priceToFollow: true, priceSource: true, agreedUnitPrice: true, version: true }, orderBy: [{ orderId: 'asc' }, { seq: 'asc' }] })
   const goods = orderLines.filter(isGoodsLine)
   const brandRows = goods.length === 0 ? [] : await db.orderBrandPrice.findMany({ where: { salesOrderLineId: { in: goods.map((line) => line.id) } }, select: { salesOrderLineId: true, unitPrice: true, netAmount: true, version: true } })
   const ownOfLine = new Map(brandRows.flatMap((row) => (row.salesOrderLineId ? [[row.salesOrderLineId, row] as const] : [])))
@@ -273,9 +278,11 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
 
   // ---- the requests: the live price of each catalogue line (one catalogue read per customer and company) ----------------------
   const catalogues = new Map<string, Awaited<ReturnType<typeof readCatalogue>>>()
+  const onTop = new Map<string, string | null>()
   for (const request of requests) {
     const at = `${request.companyId}|${request.partyId}`
     if (catalogues.has(at)) continue
+    if (scope.door === 'office') onTop.set(at, vatOnTopOf(await quotePartyOf(db, request.partyId, serverClock.now(), request.companyId)))
     const ids = [...new Set(lines.filter((line) => requests.some((entry) => entry.id === line.requestId && `${entry.companyId}|${entry.partyId}` === at)).flatMap((line) => (line.styleId ? [line.styleId] : [])))]
     catalogues.set(at, await readCatalogue(db, { companyId: request.companyId, partyId: request.partyId, day: today.of(request.companyId), styleIds: ids }))
   }
@@ -299,6 +306,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
       officeNumber: request.number ?? '',
       // owr-s4-16 (P7): a SENT request's own "Your order 7" at the portal (S2's ONE rule; a DRAFT none, D7); never its RQ- number.
       yourNumber: scope.door === 'portal' ? requestYourNumber(request) : null,
+      vatOnTop: onTop.get(`${request.companyId}|${request.partyId}`) ?? null,
       subject: request.subject?.trim() || request.customerRef?.trim() || '',
       life: request.status,
       version: request.version,
@@ -329,6 +337,9 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
     const editable = scope.door === 'portal' && !CLOSED.has(order.status) && can(scope.actor, PORTAL_SALES_ORDERS_ASK, { companyId: order.companyId, partyId: order.partyId })
     const why = editable ? null : scope.door === 'office' ? said(PRICES_WORDS.officeOwn.en, PRICES_WORDS.officeOwn.it) : CLOSED.has(order.status) ? PRICES_WORDS.closed[scope.locale] : PRICES_WORDS.readsOnly[scope.locale]
     const places = minorPlacesOf(order.currency)
+    // The office reads and types our price without VAT, beside the customer's own; a private customer's order holds it with theirs.
+    const typed = typedPrices({ withVat: scope.door === 'office' && priceBasisOf(order.taxMode) === 'GROSS', rate: orderLines.find((line) => line.orderId === order.id && line.vatRatePct !== null)?.vatRatePct?.toFixed(2) ?? null })
+    const shown = (price: string | null): string | null => (price === null ? null : typed.shown(price))
     const ownNumber = customerNumberOf('ORDER', order.customerSeq)
     built.push({
       kind: 'ORDER',
@@ -338,6 +349,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
       number: scope.door === 'portal' ? (ownNumber?.words[scope.locale] ?? '') : order.number,
       officeNumber: order.number,
       yourNumber: scope.door === 'portal' ? ownNumber : null, // owr-s4-16: the same words the portal's `number` carries
+      vatOnTop: typed.vatOnTop,
       subject: subjects.get(order.id)?.subject?.trim() || order.customerRef?.trim() || '', // owr-s4-f11 (W7)
       life: order.status,
       version: order.version,
@@ -361,9 +373,9 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
             ownVersion: row?.version ?? null,
             editable,
             why,
-            factory: (known ?? line).priceToFollow ? null : text((known ?? line).unitPrice), // to follow: no price yet, never a 0
+            factory: (known ?? line).priceToFollow ? null : shown(text((known ?? line).unitPrice)), // to follow: no price yet, never a 0
             source: known?.other ? 'HAND' : (line.priceSource ?? 'LIST'),
-            agreed: text(line.agreedUnitPrice),
+            agreed: shown(text(line.agreedUnitPrice)),
             step: null,
             factoryVersion: line.version,
             styleId: line.styleId,
@@ -485,6 +497,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
     id: order.id,
     number: order.number,
     yourNumber: order.yourNumber,
+    vatOnTop: order.vatOnTop,
     subject: order.subject,
     life: order.life,
     version: order.version,

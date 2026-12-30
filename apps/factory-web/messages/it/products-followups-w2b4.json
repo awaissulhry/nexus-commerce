@@ -50,7 +50,7 @@
       "market": "Un mercato non si può più aggiungere (archiviato, rimosso o di un'altra azienda): i mercati sono stati riletti.",
       "invalid": "L'elenco non è stato accettato: i mercati sono stati riletti. Scegli di nuovo.",
       "forbidden": "Il tuo ruolo non può cambiare dove si vende questo prodotto.",
-      "offline": "Nessuna connessione: nulla è stato salvato.",
+      "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "gone": "Questo prodotto non c'è più.",
       "failed": "I mercati non sono stati salvati: riprova.",
       "readForbidden": "Il tuo ruolo non legge dove si vende questo prodotto.",

@@ -82,6 +82,7 @@ import { RefusedScanWindow } from './refused/RefusedScanWindow'
 import { LabourView, type LabourDialog, type LabourModel, type RejectTarget } from './view/LabourView'
 import { pageDayOf, pageTimeZone } from '../../../lib/i18n/clock'
 import { STANDS_MS } from '../../home/approvals/read-first'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const PAGE = 200
 const EDITS_PAGE = 100
@@ -131,7 +132,7 @@ function Container() {
   const [blocks, setBlocks] = useState<BlockCounts | null>(null)
   const [rows, setRows] = useState<LabourModel['rows']>({ items: null, more: false, limitReached: false, problem: null })
   const [limit, setLimit] = useState(PAGE)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [days, setDays] = useState<LabourModel['days']>({ items: null, from: null, to: null, problem: null })
   const [edits, setEdits] = useState<LabourModel['edits']>({ items: null, from: null, to: null, more: false, limitReached: false, problem: null })
   const [editLimit, setEditLimit] = useState(EDITS_PAGE)
@@ -319,7 +320,7 @@ function Container() {
       if (!isLabourChange(change.type)) return
       refreshTiles()
       if (Date.now() < quietUntil.current) return
-      setUpdates((count) => count + 1)
+      news(change)
     },
     () => loadAll(),
     can.view,

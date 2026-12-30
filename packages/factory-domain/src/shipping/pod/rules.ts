@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { CheckResult } from '../../core/overrides'
 
 /**
@@ -108,15 +108,15 @@ export function signerOf(value: string | null | undefined): string | null {
  */
 export function podProblems(input: PodInput, facts: PodFacts, now: Date): Issue[] {
   const problems: Issue[] = []
-  if (facts.status !== 'DELIVERED') return [{ path: 'refusal/NOT_DELIVERED', message: `The shipment is ${facts.status}: the proof of delivery is recorded once it is delivered.` }]
+  if (facts.status !== 'DELIVERED') return [{ path: 'refusal/NOT_DELIVERED', ...inWords(`The shipment is ${facts.status}: the proof of delivery is recorded once it is delivered.`, 'La prova di consegna si registra quando la spedizione è consegnata.') }]
   const signer = signerOf(input.signedBy)
-  if (input.signedBy !== null && signer === null) problems.push({ path: 'body/signedBy', message: 'Type who signed for the goods.' })
-  if (signer !== null && (signer.length > POD_LIMITS.signer || /[\r\n]/.test(signer))) problems.push({ path: 'body/signedBy', message: `Who signed: one line of at most ${POD_LIMITS.signer} characters.` })
+  if (input.signedBy !== null && signer === null) problems.push({ path: 'body/signedBy', ...inWords('Type who signed for the goods.', 'Scrivi chi ha firmato per la merce.') })
+  if (signer !== null && (signer.length > POD_LIMITS.signer || /[\r\n]/.test(signer))) problems.push({ path: 'body/signedBy', ...inWords(`Who signed: one line of at most ${POD_LIMITS.signer} characters.`, `Chi ha firmato: una riga di al massimo ${POD_LIMITS.signer} caratteri.`) })
   if (input.signedAt !== null) {
-    if (input.signedAt.getTime() > now.getTime()) problems.push({ path: 'body/signedAt', message: 'The time of the delivery cannot be in the future.' })
-    else if (facts.shippedAt && input.signedAt.getTime() < facts.shippedAt.getTime()) problems.push({ path: 'body/signedAt', message: 'The time of the delivery cannot be before the goods left.' })
+    if (input.signedAt.getTime() > now.getTime()) problems.push({ path: 'body/signedAt', ...inWords('The time of the delivery cannot be in the future.', 'L’ora della consegna non può essere nel futuro.') })
+    else if (facts.shippedAt && input.signedAt.getTime() < facts.shippedAt.getTime()) problems.push({ path: 'body/signedAt', ...inWords('The time of the delivery cannot be before the goods left.', 'L’ora della consegna non può essere prima della partenza.') })
   }
-  if (signer === null && input.signedAt === null && input.fileId === null) problems.push({ path: 'body', message: 'Give who signed, when, or the image of the proof.' })
+  if (signer === null && input.signedAt === null && input.fileId === null) problems.push({ path: 'body', ...inWords('Give who signed, when, or the image of the proof.', 'Indica chi ha firmato, quando, oppure l’immagine della prova.') })
   return problems
 }
 

@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -116,7 +116,7 @@ async function setPodInCommand(tools: CommandTools, shipmentId: string, given: {
     tools.audit({ action: 'shipping.recordPod', recordType: 'Shipment', recordId: shipmentId, companyId: current.companyId, siteId: current.siteId, after: { via, set: [] } })
     return { current, set: [] as string[] }
   }
-  if (current.status !== 'DELIVERED') throw new InvalidStateError(`The shipment is ${current.status}: the proof of delivery is recorded once it is delivered.`)
+  if (current.status !== 'DELIVERED') throw new InvalidStateError(`The shipment is ${current.status}: the proof of delivery is recorded once it is delivered.`, 'La prova di consegna si registra quando la spedizione è consegnata.')
   await tx.shipment.update({ where: { id: shipmentId }, data: { ...data, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
   tools.audit({
     action: 'shipping.recordPod',
@@ -149,11 +149,11 @@ export async function recordPod(caller: CommandCaller, shipmentId: string, body:
   })
   const problems: Issue[] = podProblems(given, { status: facts.shipment.status, shippedAt: facts.shipment.shippedAt, kept: { signedBy: facts.shipment.podSignedBy, signedAt: facts.shipment.podAt, fileId: facts.shipment.podFileId } }, now)
   if (given.fileId !== null && (!facts.file || facts.file.recordType !== 'Shipment' || facts.file.recordId !== header.id || facts.file.companyId !== header.companyId || facts.file.status !== 'AVAILABLE')) {
-    problems.push({ path: 'body/fileId', message: 'The image must be an available file of this shipment: upload it on the shipment first.' })
+    problems.push({ path: 'body/fileId', ...inWords('The image must be an available file of this shipment: upload it on the shipment first.', 'L’immagine deve essere un file di questa spedizione: caricala prima sulla spedizione.') })
   }
   const state = problems.find((problem) => problem.path.startsWith('refusal/'))
   if (state) refusal(state.path.slice('refusal/'.length), state.message)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The proof of delivery is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The proof of delivery is not valid.', problems, problems.length === 1 ? undefined : 'La prova di consegna non è valida.')
   const kept = facts.shipment
   const signer = signerOf(given.signedBy)
   // owr-ov-d (BLOCKS D49): a part kept already, sent different, is replaced only with the reason (asked before anything is written).

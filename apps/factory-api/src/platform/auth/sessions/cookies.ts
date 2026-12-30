@@ -46,7 +46,7 @@ export function assertCsrf(request: FastifyRequest): void {
   const header = request.headers[CSRF_HEADER]
   const cookie = csrfCookieOf(request)
   if (cookie === null || typeof header !== 'string' || !sameSecret(header, cookie)) {
-    throw new ForbiddenError('The CSRF token is missing or does not match. Reload the page and try again.')
+    throw new ForbiddenError('The CSRF token is missing or does not match. Reload the page and try again.', 'La pagina è rimasta aperta troppo a lungo. Ricaricala e riprova.')
   }
 }
 

@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { depthRefusal, type DepthRefusal } from './refusals'
 
 /**
@@ -34,8 +35,8 @@ const H1_FIX = 'Keep anyone at the station locking and only a technician signing
 
 /** Why a change of the lock settings is refused, or null: only H1's choices are taken (the database holds the same). */
 export function lockSettingsRefusal(next: LockSettings): DepthRefusal | null {
-  if (next.lockBy !== H1_SETTINGS.lockBy) return depthRefusal('H1_HELD', 'Owner answer H1 holds: anyone at the station locks an unsafe machine at once.', H1_FIX)
-  if (next.signSafeBy !== H1_SETTINGS.signSafeBy) return depthRefusal('H1_HELD', 'Owner answer H1 holds: only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71).', H1_FIX)
+  if (next.lockBy !== H1_SETTINGS.lockBy) return depthRefusal('H1_HELD', said('Owner answer H1 holds: anyone at the station locks an unsafe machine at once.', 'Vale la regola: chiunque sia alla postazione blocca subito una macchina non sicura.'), H1_FIX)
+  if (next.signSafeBy !== H1_SETTINGS.signSafeBy) return depthRefusal('H1_HELD', said('Owner answer H1 holds: only a technician signs a machine safe again (D.Lgs. 81/2008 art. 71).', 'Vale la regola: solo un tecnico firma che una macchina è di nuovo sicura (D.Lgs. 81/2008 art. 71).'), H1_FIX)
   return null
 }
 

@@ -374,7 +374,7 @@ describe('B-OS-022: a tracking number typed by hand per parcel', () => {
     // Changed or cleared: refused at body/reason without a reason of 3 to 500 characters, in the parcel's words; nothing changes.
     const changeOnly = await put({ trackingNumber: 'AWB-OS022-C002' })
     expect(changeOnly.statusCode, changeOnly.body).toBe(400)
-    expect(issuesOf(changeOnly)).toEqual([{ path: 'body/reason', message: 'The customer could read this tracking number: say why it changes (3 to 500 characters).' }])
+    expect(issuesOf(changeOnly)).toMatchObject([{ path: 'body/reason', message: 'The customer could read this tracking number: say why it changes (3 to 500 characters).' }])
     const clearShort = await put({ trackingNumber: null, reason: 'no' })
     expect(clearShort.statusCode, clearShort.body).toBe(400)
     expect(issuesOf(clearShort)[0]!.path).toBe('body/reason')
@@ -413,7 +413,7 @@ describe('B-OS-022: a tracking number typed by hand per parcel', () => {
     try {
       const labelled = await put({ parcels: [{ parcelId: testParcel, trackingNumber: 'AWB-OS022-0004' }] })
       expect(labelled.statusCode, labelled.body).toBe(409)
-      expect(issuesOf(labelled)).toEqual([{ path: 'refusal/PARCEL_LABELLED', message: 'Parcel 4: This parcel carries a label: its number comes from the label, never typed.' }])
+      expect(issuesOf(labelled)).toMatchObject([{ path: 'refusal/PARCEL_LABELLED', message: 'Parcel 4: This parcel carries a label: its number comes from the label, never typed.' }])
       // The view says so per parcel; the shipment's own number may still be typed (a TEST label is no carrier's).
       const view = (await call('desk', 'GET', `/shipping/shipments/${sh2()}/own-transport`)).json() as Json
       expect((view.parcels as Json[]).find((parcel) => parcel.seq === 4)).toMatchObject({ label: { number: 'TEST-OS022-0004', test: true, url: null }, typed: null, may: { allowed: false, refusal: { code: 'PARCEL_LABELLED' } } })

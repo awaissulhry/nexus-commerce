@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * A customer's account on hold (B-W2b-290; SAL-023; design sales.customers record › Tax & terms › "Hold"; the order workflow
@@ -43,8 +43,8 @@ export const REASON_WORDS: Readonly<Record<HoldReason, { readonly en: string; re
 /** The words of a placement or a release: 1 to 2000 characters. */
 export function holdWordsProblem(words: string | null | undefined, what: 'place' | 'release'): Issue | null {
   const text = (words ?? '').trim()
-  if (text === '') return { path: 'words', message: what === 'place' ? 'Say why the account goes on hold.' : 'Say why the hold is lifted.' }
-  if (text.length > HOLD_LIMITS.words) return { path: 'words', message: `At most ${HOLD_LIMITS.words} characters.` }
+  if (text === '') return { path: 'words', ...inWords(what === 'place' ? 'Say why the account goes on hold.' : 'Say why the hold is lifted.', what === 'place' ? 'Scrivi perché lo blocchi.' : 'Scrivi perché togli il blocco.') }
+  if (text.length > HOLD_LIMITS.words) return { path: 'words', ...inWords(`At most ${HOLD_LIMITS.words} characters.`, `Al massimo ${HOLD_LIMITS.words} caratteri.`) }
   return null
 }
 

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { QuoteStatus, QuoteVersionStatus } from './quotes'
 
@@ -101,7 +102,7 @@ export interface AnswerProblem {
  */
 export function answerProblem(input: AnswerInput): AnswerProblem | null {
   if (input.askedVersionId !== input.version.id) {
-    return { state: 'WRONG_VERSION', path: 'body/versionId', message: `This link is for version ${input.version.revision} of the quote: reload the page and answer the version it shows.` }
+    return { state: 'WRONG_VERSION', path: 'body/versionId', ...inWords(`This link is for version ${input.version.revision} of the quote: reload the page and answer the version it shows.`, `Questo link è per la versione ${input.version.revision} dell’offerta: ricaricate la pagina e rispondete alla versione che mostra.`) }
   }
   const status = linkQuoteState(input)
   if (!status.canAnswer) return { state: status.state, path: 'body/versionId', message: status.message }
@@ -109,7 +110,7 @@ export function answerProblem(input: AnswerInput): AnswerProblem | null {
     return {
       state: 'NO_WITHDRAWAL_STATEMENT',
       path: 'body/noWithdrawalAccepted',
-      message: 'This order is made to measure: confirm that you accept there is no right of withdrawal (Codice del Consumo art. 59(c)).',
+      ...inWords('This order is made to measure: confirm that you accept there is no right of withdrawal (Codice del Consumo art. 59(c)).', 'Questo ordine è su misura: confermate di accettare che non c’è diritto di recesso (Codice del Consumo art. 59, lett. c).'),
     }
   }
   return null

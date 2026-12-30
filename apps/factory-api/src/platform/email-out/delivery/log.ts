@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { EMAIL_MANAGE, EMAIL_SEND, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, holds, scopeWhere, type Actor, type ScopeColumns } from '@nexus/factory-domain/core/permissions'
 import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -273,7 +273,7 @@ export async function listDelivery(caller: CommandCaller, query: DeliveryQuery, 
     ]
     if (query.before) {
       const anchor = await client.emailOutbound.findFirst({ where: { AND: [scope, { id: query.before }] }, select: { id: true, queuedAt: true } })
-      if (!anchor) throw new ValidationError('No such mail to page from.', [{ path: 'querystring/before', message: 'Not a mail of this log.' }])
+      if (!anchor) throw new ValidationError('No such mail to page from.', [{ path: 'querystring/before', ...inWords('Not a mail of this log.', 'Ricarica l’elenco.') }], 'Questa e-mail non c’è più: ricarica l’elenco.')
       filters.push({ OR: [{ queuedAt: { lt: anchor.queuedAt } }, { queuedAt: anchor.queuedAt, id: { lt: anchor.id } }] })
     }
     const rows = await client.emailOutbound.findMany({ where: { AND: filters }, select: OUTBOUND, orderBy: [{ queuedAt: 'desc' }, { id: 'desc' }], take: limit + 1 })
@@ -425,7 +425,7 @@ export async function listBlocked(
     ]
     if (query.before) {
       const anchor = await client.suppression.findFirst({ where: { id: query.before }, select: { id: true, at: true } })
-      if (!anchor) throw new ValidationError('No such address to page from.', [{ path: 'querystring/before', message: 'Not a row of this list.' }])
+      if (!anchor) throw new ValidationError('No such address to page from.', [{ path: 'querystring/before', ...inWords('Not a row of this list.', 'Ricarica l’elenco.') }], 'Questo indirizzo non c’è più: ricarica l’elenco.')
       filters.push({ OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] })
     }
     const rows = await client.suppression.findMany({ where: { AND: filters }, select: SUPPRESSION, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: limit + 1 })
@@ -454,7 +454,7 @@ export async function unblockAddress(caller: CommandCaller, suppressionId: strin
     { name: 'email.unblockAddress', idempotencyKey, input: { suppressionId, ...input }, record: { type: 'Suppression', id: row.id, expectedVersion: input.version } },
     async ({ tx, audit, emit, now }) => {
       const current = await tx.suppression.findUniqueOrThrow({ where: { id: row.id }, select: SUPPRESSION })
-      if (isLifted(current)) throw new DomainError('conflict', 'This address was unblocked already: mail may go to it.', [{ path: 'suppression/unblocked', message: 'unblocked' }])
+      if (isLifted(current)) throw new DomainError('conflict', 'This address was unblocked already: mail may go to it.', [{ path: 'suppression/unblocked', message: 'unblocked' }], { en: 'This address was unblocked already: mail may go to it.', it: 'Questo indirizzo è già sbloccato: ora può ricevere e-mail.' })
       // B-W2b-24: the block is lifted in its columns (when, who, why); the row keeps its address and never changes again.
       const context = contextOf(caller)
       const liftedById = context.audience === 'office' ? context.actorId : SYSTEM_ACTOR_ID

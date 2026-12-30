@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { effectivePicks } from '@nexus/factory-domain/product/options/rules'
 import type { Reader } from '../../production/work-orders/store'
 
@@ -51,12 +51,12 @@ export async function sampleOptionValues(db: Reader, styleId: string, asked: rea
   const groupOf = new Map(groups.flatMap((group) => group.values.map((value) => [value.id, group] as const)))
   const problems: Issue[] = []
   asked.forEach((valueId, index) => {
-    if (asked.indexOf(valueId) !== index) problems.push({ path: `${path}/${index}`, message: 'This option is named twice.' })
-    else if (!groupOf.has(valueId)) problems.push({ path: `${path}/${index}`, message: 'Not an option the style offers (an active option of a group offered on the style).' })
+    if (asked.indexOf(valueId) !== index) problems.push({ path: `${path}/${index}`, ...inWords('This option is named twice.', 'Questa opzione è indicata due volte.') })
+    else if (!groupOf.has(valueId)) problems.push({ path: `${path}/${index}`, ...inWords('Not an option the style offers (an active option of a group offered on the style).', 'Non è un’opzione offerta da questo prodotto.') })
   })
   for (const group of groups) {
     const named = asked.filter((valueId, index) => asked.indexOf(valueId) === index && groupOf.get(valueId) === group).length
-    if (group.maxPicks !== null && named > group.maxPicks) problems.push({ path, message: `${group.code} takes ${group.maxPicks} option${group.maxPicks === 1 ? '' : 's'} at most (${named} named).` })
+    if (group.maxPicks !== null && named > group.maxPicks) problems.push({ path, ...inWords(`${group.code} takes ${group.maxPicks} option${group.maxPicks === 1 ? '' : 's'} at most (${named} named).`, `${group.code} prende al massimo ${group.maxPicks} ${group.maxPicks === 1 ? 'opzione' : 'opzioni'} (ne hai indicate ${named}).`) })
   }
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   return [...asked]

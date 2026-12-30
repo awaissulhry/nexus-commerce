@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { BROKER_LINK_REFUSAL_WORDS, type BrokerLinkRefusal } from '@nexus/factory-domain/shipping/broker-pack/rules'
@@ -119,7 +119,7 @@ export async function submitMrn(request: FastifyRequest, body: { readonly mrn: s
   const link = packLinkOf(request)
   const system = systemOf(request, link)
   const mrn = mrnOf(body.mrn)
-  if (!mrn) throw new ValidationError(BROKER_LINK_REFUSAL_WORDS.MRN_FORMAT, [{ path: 'body/mrn', message: 'Not an MRN.' }])
+  if (!mrn) throw new ValidationError(BROKER_LINK_REFUSAL_WORDS.MRN_FORMAT, [{ path: 'body/mrn', ...inWords('Not an MRN.', 'Non è un MRN.') }])
   const pack = await system.withClient((db) => packOf(db, link))
   if (!pack) throw linkUnavailable()
   if (pack.declaration.mrn !== null) {

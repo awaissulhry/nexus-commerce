@@ -1,3 +1,4 @@
+import { PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -6,7 +7,7 @@ import { CATALOGUE, createTranslator, messagesFor } from '../../../../lib/i18n/m
 import { I18nProvider } from '../../../../lib/i18n/provider'
 import type { Accountants } from './api'
 import { designScreen } from './fixtures'
-import { accountantRows, blankInvite, changeHeld, changeSaveHeld, endHeld, inviteBody, inviteHeld, inviteProblems, laterEndHeld, mayGive, NS, OWNER_GIVES, OWNER_LATER, rowHeld, writeProblemKey } from './model'
+import { againHeld, accountantRows, blankInvite, changeHeld, changeSaveHeld, endHeld, inviteBody, inviteHeld, inviteProblems, laterEndHeld, mayGive, NS, OWNER_GIVES, OWNER_LATER, rowHeld, writeProblemKey } from './model'
 
 // The windows draw in the page's body: here in place, so their words can be read.
 vi.mock('react-dom', async (orig) => ({ ...(await orig<typeof import('react-dom')>()), createPortal: (node: unknown) => node }))
@@ -70,9 +71,13 @@ describe('who has access', () => {
     expect(inviteProblems(fresh, '2026-12-29')).toMatchObject({ firmName: 'office.invite.problem.firmName' })
     expect(inviteBody('c1', { ...fresh, firmName: ' Studio Prova ' })).toMatchObject({ firmName: 'Studio Prova' })
     expect(inviteBody('c1', { ...fresh, firmName: ' Studio Prova ' })).not.toHaveProperty('partyId')
-    // A customer of that name: told once, the next press says yes.
-    expect(writeProblemKey({ issues: [{ path: 'firmName/CUSTOMER' }] })).toBe('office.problem.customerToo')
-    expect(inviteBody('c1', { ...fresh, firmName: 'Studio Prova', customerToo: true })).toMatchObject({ customerToo: true })
+    // Invited already: that is not somebody else's address. The way is a new link, in the row of who never came in.
+    expect(writeProblemKey({ issues: [{ path: 'refusal/STILL_INVITED' }, { path: 'email' }] })).toBe('office.problem.stillInvited')
+    expect(writeProblemKey({ issues: [{ path: 'email' }] })).toBe('office.problem.email')
+    expect(writeProblemKey({ issues: [{ path: 'email', message: PARTNER_WORDS.alreadyIn }] })).toBe('office.problem.alreadyIn')
+    expect(writeProblemKey({ issues: [{ path: 'email', message: PARTNER_WORDS.otherOrganisation }] })).toBe('office.problem.elsewhere')
+    const row = (status: string) => ({ status }) as never
+    expect([againHeld(row('INVITED'), true, true), againHeld(row('ACTIVE'), true, true), againHeld(row('INVITED'), true, false)]).toEqual([null, 'office.held.cameIn', OWNER_GIVES])
     expect(inviteHeld({ ...ANSWER, may: OWNER_MAY })).toBeNull()
   })
 })

@@ -48,9 +48,11 @@ import {
 import { listPaymentTerms, type PaymentTermsRow } from '../../customers/terms/api'
 import { useDuplicate } from '../duplicate/use-duplicate'
 import { abilitiesOf, cellsLeft, grainsOf, gridValueOf, laidOver, lineWrites, parsePrice, companyToday, tabOf, typedCells, type QuoteTab } from '../model'
+import { offerPrices, quoteWithoutVat } from '../without-vat'
 import { readProblem, writeProblem } from '../problems'
 import type { ComposerState, Loaded, QuoteDialog, QuoteNotice, QuoteRecordViewModel, SaveState } from './record-model'
 import { useNoOrder } from './NoOrder'
+import { useTheirAnswer } from './TheirAnswer'
 import { pdfNeedsKey, sendItems, type SendWays } from './send-model'
 import { nothingToChoose } from './missing/model'
 import { useMissingData } from './missing/use-missing-data'
@@ -218,6 +220,8 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
 
   // The language the draft's PDF is previewed in starts as the quote's own.
   const value = quote.status === 'ready' ? quote.value : null
+  // The page reads every price without VAT; `value` keeps the offer as it is stored.
+  const read = useMemo(() => (value ? quoteWithoutVat(value) : null), [value])
   const noOrder = useNoOrder(api, quoteId, value?.order?.state === 'WAITS' && session.permissions.includes('orders.manage') ? value.order.reason : null, () => void loadQuote())
   useEffect(() => {
     if (value) setPreviewLanguage(value.current.language === 'en' ? 'en' : 'it')
@@ -285,7 +289,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     onChange: (change) => {
       if (change.fields.quoteId !== quoteId) return
       if (inFlight.current > 0) return
-      if (unsaved) setChanged({ at: new Date().toISOString() })
+      if (unsaved) void (change.own || setChanged({ at: new Date().toISOString() }))
       else loadAll()
     },
     onReconnect: () => {
@@ -351,7 +355,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
             setLineAnyway({ warnings, run: async (override) => { if (await runWrite(() => send(override))) { setLineAnyway(null); void flushRef.current(styleId) } } })
           if (write.kind === 'add') {
             const price = pricesRef.current[key]
-            const send = (quote: QuoteDetail, override?: OverrideInput) => addLine(api, quote, { styleId, colourwayId: write.colourwayId, sizes: write.sizes, unitPrice: price ?? null, ...(override ? { override } : {}) }, grains /* F-CP-146 */)
+            const send = (quote: QuoteDetail, override?: OverrideInput) => addLine(api, quote, { styleId, colourwayId: write.colourwayId, sizes: write.sizes, unitPrice: price === undefined ? null : offerPrices(quote).onOrder(price), ...(override ? { override } : {}) }, grains /* F-CP-146 */)
             ok = await runWrite((quote) => send(quote), undefined, anywayOf((override) => send(quoteRef.current!, override)))
             if (ok) setPrices(({ [key]: _gone, ...rest }) => rest)
           } else if (write.kind === 'edit') {
@@ -407,7 +411,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       setPrices((all) => ({ ...all, [`${styleId}:${colourwayId}`]: parsed }))
       return true
     }
-    return enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: parsed }, grains /* F-CP-146 */)))
+    return enqueue(() => runWrite((quote) => editLine(api, quote, line.id, { unitPrice: offerPrices(quote).onOrder(parsed, line.unitPrice) }, grains /* F-CP-146 */)))
   }
 
   const onRemoveBlock = (styleId: string) => {
@@ -534,6 +538,16 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   const mayRename = can.manage && value?.current.status === 'DRAFT'
   const sendOpen = useRef(false)
   sendOpen.current = send !== null
+  const theirAnswer = useTheirAnswer(
+    api,
+    useCallback(() => quoteRef.current, []),
+    (next, answer) => {
+      setValue(next)
+      setNotice(answer === 'DECLINED' ? { key: 'notice.theirNo', tone: 'success' } : next.order?.state === 'MADE' && next.order.number ? { key: 'notice.theirYes', tone: 'success', params: { number: next.order.number } } : { key: 'notice.theirYesWaits', tone: 'success' })
+      void loadApprovals()
+      void loadVersions()
+    },
+  )
   const reopenSend = () => {
     const typed = send?.fields
     openSend()
@@ -623,9 +637,9 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
   }
 
   // B-W2b-316: the W2b parts' container (its own reads and writes; the quote it answers comes back through setValue).
-  const depth = useQuoteDepth({ api, quote: value, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: companyToday(), onQuote: setValue, onVersions: () => void loadVersions(), contacts: party.value?.contacts ?? null })
+  const depth = useQuoteDepth({ api, quote: read, prefix, tab, me: session.user.id, permissions: session.permissions, grains, can, styles, versions, today: companyToday(), onQuote: setValue, onVersions: () => void loadVersions(), contacts: party.value?.contacts ?? null })
   // B-W2b-343: the price parts' container (its own reads and writes; the quote it answers comes back through setValue).
-  const priceDepth = usePriceDepth({ api, quote: value, tab, grains, can, onQuote: setValue })
+  const priceDepth = usePriceDepth({ api, quote: read, tab, grains, can, onQuote: setValue })
 
   const model: QuoteRecordViewModel = {
     prefix,
@@ -633,7 +647,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     tab,
     grains,
     can,
-    quote,
+    quote: read ? { status: 'ready', value: read } : quote,
     styles,
     drafts,
     pendingColourways: pending,
@@ -731,6 +745,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
         onRevise: (changeNote) => decide(() => runWrite((current) => QUOTE_ACTS.revise.run(api, current, changeNote), QUOTE_ACTS.revise.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onNewLink: () => decide(() => runWrite((current) => QUOTE_ACTS.newLink.run(api, current, '', setNotice), QUOTE_ACTS.newLink.done({ currentRevision: quoteRef.current?.currentRevision ?? 0 }))),
         onOpenSend: openSend,
+        onTheirAnswer: theirAnswer.open,
         onPreviewLanguage: setPreviewLanguage,
         onDownload: (fileId) => {
           downloadLink(api, fileId)
@@ -785,6 +800,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       anyway={
         <>
           {noOrder.window}
+          {theirAnswer.window}
           {newProduct.window}
           {missing.window}
           <DoItAnywayWindow open={sendAnyway !== null} onClose={() => setSendAnyway(null)} warnings={sendAnyway ?? []} act={{ words: t('send.anyway'), run: (override) => doSend(override), busy: send?.sending === true }} />

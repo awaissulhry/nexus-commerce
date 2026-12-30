@@ -21,7 +21,7 @@
       "forbidden": "Il tuo ruolo non permette di farlo.",
       "not_found": "Non c'è più.",
       "rate_limited": "Troppe richieste: aspetta un momento.",
-      "unavailable": "Il server non risponde: non è cambiato nulla.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "step_up": "Serve un codice nuovo dall'app di autenticazione."
     }
   },

@@ -114,7 +114,7 @@ describe("another customer's private-label style (QT1:02)", () => {
     // B-CP-011: the line's unitPrice is the Owner's to send (was Sales').
     const preview = await ok('owner', 'POST', '/sales/orders/manual/preview', { companyId: companyA, partyId: P3, customerRef: `PO-${run}`, lines: [{ styleId: JKT02, colourwayId: JKT02_BLK, sizes: [{ size: '52', quantity: 1 }], unitPrice: '450' }] })
     expect(preview.ok).toBe(false)
-    expect(preview.problems).toContainEqual({ path: 'body/lines', message: "Line 10 (SEED-JKT-02 BLK): SEED-JKT-02 is another customer's private-label style; it is made and sold for that brand only." })
+    expect(preview.problems).toContainEqual(expect.objectContaining({ path: 'body/lines', message: "Line 10 (SEED-JKT-02 BLK): SEED-JKT-02 is another customer's private-label style; it is made and sold for that brand only." }))
   })
 })
 

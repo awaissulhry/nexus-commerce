@@ -18,6 +18,7 @@ import { listBodies, setNotifiedBody, type NotifiedBody } from './depth/api'
 import { bodiesCsv } from './depth/model'
 import { useBodies } from './bodies/use-bodies'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const EXPLAINER_KEY = 'fw.ce.explainer'
 
@@ -53,7 +54,7 @@ function CertificatesContainer() {
   const [waiting, setWaiting] = useState<Read<Record<string, number>> | null>(null)
   const [today, setToday] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<ListDialog | null>(null)
@@ -122,7 +123,7 @@ function CertificatesContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, ['compliance.certificate_', 'compliance.type_change_', 'compliance.renewal_', 'certificates_depth.certificate_'])) setUpdates((count) => count + 1)
+      if (liveMatches(change, ['compliance.certificate_', 'compliance.type_change_', 'compliance.renewal_', 'certificates_depth.certificate_'])) news(change)
       if (liveMatches(change, ['certificates_depth.notified_body_']) && bodies.model.open && !bodies.model.form) void bodies.reload()
     },
     () => void load(),

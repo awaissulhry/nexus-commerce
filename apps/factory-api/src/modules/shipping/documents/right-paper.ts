@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller, CommandTx } from '../../../core/command'
 import type { FilesRuntime } from '../../../platform/files/service'
 import { readShipment } from '../store'
@@ -36,6 +37,6 @@ export async function putRightPaperOn(files: FilesRuntime, caller: CommandCaller
     }
   }
   // Those that could be done are done; the job is tried again for the others.
-  if (failed.length > 0) throw new AggregateError(failed, `The right paper is not on ${failed.length} shipment(s) yet.`)
+  if (failed.length > 0) throw new AggregateError(failed, said(`The right paper is not on ${failed.length} shipment(s) yet.`, `Il documento giusto non è ancora su ${failed.length} spedizioni.`))
   return put
 }

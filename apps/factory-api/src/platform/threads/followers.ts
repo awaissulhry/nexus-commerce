@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Actor, ScopedRecord } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -253,13 +253,13 @@ export async function addFollower(caller: CommandCaller, asked: RecordRef, body:
   const actor = actorOf(context)
   const { scope } = await caller.withClient((client) => openedRecord(client, context, record))
   if (!mayOnThread(actor, THREADS_POST, record.type, scope)) throw new ForbiddenError()
-  if (ORDER_THREAD_TYPES.has(record.type) && designerStepOf(actor, record.type, scope) !== null) throw new ForbiddenError('Only the office puts a person on an order.')
+  if (ORDER_THREAD_TYPES.has(record.type) && designerStepOf(actor, record.type, scope) !== null) throw new ForbiddenError('Only the office puts a person on an order.', 'Solo l’ufficio aggiunge una persona a un ordine.')
   const followed = recordOf(record, scope)
   await command(caller, { name: 'threads.addFollower', idempotencyKey, input: { recordType: record.type, recordId: record.id, userId: body.userId } }, async (tools) => {
     // B-TH-068: a colleague is an office person (a portal person joins a project only as its outside company's member: projects).
     const user = await tools.tx.user.findFirst({ where: { id: body.userId, status: 'ACTIVE', audience: 'OFFICE' }, select: { id: true } })
     if (!user || !(await personReads(tools.tx, context.tenantId, user.id, scope, tools.now, record.type))) {
-      const message = 'This person cannot read this record: only someone who may see it can follow it.'
+      const message = said('This person cannot read this record: only someone who may see it can follow it.', 'Questa persona non può leggere questa scheda: la segue solo chi la può vedere.')
       throw new ValidationError(message, [{ path: 'body/userId', message }])
     }
     // ---- B-TH-068: ADDED by a colleague (the database requires the adder, someone else); my own follow stays CHOSE.

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -96,8 +96,8 @@ export interface CreateBody {
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const tooLong = (value: string | null | undefined, max: number): boolean => (value ?? '').trim().length > max
 
-export function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+export function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 export const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
@@ -146,30 +146,30 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
       // s4 (N29): a free row is the customer's words, never a sold item (the office links it to one later).
       if (line.invoiceLineId) problems.push({ path: at('invoiceLineId'), message: FREE_NAMES_NOTHING_WORDS })
       if (line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: FREE_NAMES_NOTHING_WORDS })
-      if (blank(line.size)) problems.push({ path: at('size'), message: 'A free row has no size of its own: write it in its words.' })
-      if (!blank(line.description)) problems.push({ path: at('description'), message: 'Say in your own words what this row is about.' })
+      if (blank(line.size)) problems.push({ path: at('size'), ...inWords('A free row has no size of its own: write it in its words.', 'Una riga libera non ha una taglia sua: scrivila nelle sue parole.') })
+      if (!blank(line.description)) problems.push({ path: at('description'), ...inWords('Say in your own words what this row is about.', 'Scrivi con parole tue di che cosa si tratta.') })
     } else if (line.invoiceLineId) {
       row = rows.find((entry) => entry.invoiceLineId === line.invoiceLineId)
-      if (!row) problems.push({ path: at('invoiceLineId'), message: 'Not a line this customer was invoiced by this company.' })
-      else if (line.salesOrderLineId && row.salesOrderLineId !== line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), message: 'This invoice line bills another order line.' })
+      if (!row) problems.push({ path: at('invoiceLineId'), ...inWords('Not a line this customer was invoiced by this company.', 'Non è una riga fatturata a questo cliente da questa azienda.') })
+      else if (line.salesOrderLineId && row.salesOrderLineId !== line.salesOrderLineId) problems.push({ path: at('salesOrderLineId'), ...inWords('This invoice line bills another order line.', 'Questa riga di fattura è di un’altra riga d’ordine.') })
     } else if (line.salesOrderLineId) {
       row = byKey.get(soldKeyOf({ invoiceLineId: null, salesOrderLineId: line.salesOrderLineId, size: blank(line.size) }))
       if (!row) {
         const invoiced = rows.find((entry) => entry.salesOrderLineId === line.salesOrderLineId && entry.size === blank(line.size) && entry.invoiceLineId)
-        problems.push({ path: at('salesOrderLineId'), message: invoiced ? `These pieces are invoiced: pick the invoice line (${invoiced.invoice?.number ?? 'the invoice'}, line ${invoiced.invoice?.lineSeq}).` : 'Nothing of this order line and size shipped to the customer.' })
+        problems.push({ path: at('salesOrderLineId'), ...inWords(invoiced ? `These pieces are invoiced: pick the invoice line (${invoiced.invoice?.number ?? 'the invoice'}, line ${invoiced.invoice?.lineSeq}).` : 'Nothing of this order line and size shipped to the customer.', invoiced ? `Questi pezzi sono fatturati: scegli la riga della fattura (${invoiced.invoice?.number ?? 'la fattura'}, riga ${invoiced.invoice?.lineSeq}).` : 'Di questa riga d’ordine e taglia non è stato spedito niente al cliente.') })
       }
     } else {
-      problems.push({ path: at('invoiceLineId'), message: 'Pick what comes back: an invoice line, or an order line and size that shipped.' })
+      problems.push({ path: at('invoiceLineId'), ...inWords('Pick what comes back: an invoice line, or an order line and size that shipped.', 'Scegli che cosa torna: una riga di fattura, o una riga d’ordine con la taglia spedita.') })
     }
-    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), message: 'One piece or more.' })
-    if (tooLong(line.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), message: `At most ${RETURN_LIMITS.reasonNote} characters.` })
-    if (tooLong(line.serial, RETURN_LIMITS.serial)) problems.push({ path: at('serial'), message: `At most ${RETURN_LIMITS.serial} characters.` })
-    if (tooLong(line.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: at('batchNumber'), message: `At most ${RETURN_LIMITS.batchNumber} characters.` })
-    if (tooLong(line.description, RETURN_LIMITS.description)) problems.push({ path: at('description'), message: `At most ${RETURN_LIMITS.description} characters.` })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1) problems.push({ path: at('quantity'), ...inWords('One piece or more.', 'Un pezzo o più.') })
+    if (tooLong(line.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: at('reasonNote'), ...inWords(`At most ${RETURN_LIMITS.reasonNote} characters.`, `Al massimo ${RETURN_LIMITS.reasonNote} caratteri.`) })
+    if (tooLong(line.serial, RETURN_LIMITS.serial)) problems.push({ path: at('serial'), ...inWords(`At most ${RETURN_LIMITS.serial} characters.`, `Al massimo ${RETURN_LIMITS.serial} caratteri.`) })
+    if (tooLong(line.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: at('batchNumber'), ...inWords(`At most ${RETURN_LIMITS.batchNumber} characters.`, `Al massimo ${RETURN_LIMITS.batchNumber} caratteri.`) })
+    if (tooLong(line.description, RETURN_LIMITS.description)) problems.push({ path: at('description'), ...inWords(`At most ${RETURN_LIMITS.description} characters.`, `Al massimo ${RETURN_LIMITS.description} caratteri.`) })
     if (!reasons.has(line.reasonCode)) reasons.set(line.reasonCode, await reasonFor(db, RETURN_REASON_LIST, line.reasonCode))
     const reason = reasons.get(line.reasonCode)
-    if (!reason || !reason.active) problems.push({ path: at('reasonCode'), message: 'Pick an active reason of the return list.' })
-    else if (reason.needsDetail && !blank(line.reasonNote)) problems.push({ path: at('reasonNote'), message: `${reason.labelEn} needs a note: say what is wrong.` })
+    if (!reason || !reason.active) problems.push({ path: at('reasonCode'), ...inWords('Pick an active reason of the return list.', 'Scegli un motivo attivo dall’elenco dei resi.') })
+    else if (reason.needsDetail && !blank(line.reasonNote)) problems.push({ path: at('reasonNote'), ...inWords(`${reason.labelEn} needs a note: say what is wrong.`, `“${reason.labelIt}” chiede una nota: scrivi che cosa non va.`) })
     if (line.kind === 'FREE') {
       free.push({ index, quantity: line.quantity, reasonCode: line.reasonCode, reasonNote: blank(line.reasonNote), serial: blank(line.serial), batchNumber: blank(line.batchNumber), description: blank(line.description) ?? '', wish: line.wish ?? null })
       continue
@@ -195,13 +195,13 @@ export async function planLines(db: Reader, rows: readonly ReturnableRow[], line
     })
   }
   const currencies = new Set(planned.map((line) => line.row.currency))
-  if (currencies.size > 1) problems.push({ path, message: `One return credits in one currency: these lines were sold in ${[...currencies].join(' and ')}. Make one return per currency.` })
+  if (currencies.size > 1) problems.push({ path, ...inWords(`One return credits in one currency: these lines were sold in ${[...currencies].join(' and ')}. Make one return per currency.`, `Un reso accredita in una sola valuta, e queste righe sono state vendute in ${[...currencies].join(' e ')}: fai un reso per ogni valuta.`) })
   // B-W2b-284: a serial of a sample made for no order line was never sold.
   problems.push(...(await sampleSerialProblems(db, lines.map((line, index) => ({ serial: line.serial, path: `${path}/${index}/serial` })))))
   return { planned, free, problems, aboveSold }
 }
 
-const FREE_NAMES_NOTHING_WORDS = 'A free row names nothing sold: link it to a delivered line once it is known.'
+const FREE_NAMES_NOTHING_WORDS = saidAlways('A free row names nothing sold: link it to a delivered line once it is known.', 'Una riga libera non dice che cosa è stato venduto: collegala a una riga consegnata appena si sa.')
 
 /** s4 (N29): a FREE row of the body, checked (its words, pieces, reason, wish): nothing sold named, no price. */
 export interface PlannedFree {
@@ -325,13 +325,13 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
   const today = await companyDay(db, company.id, now)
   const party = isUuid(body.partyId) ? await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, roles: true, status: true, legalName: true } }) : null
   if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
-  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', message: 'Not a customer: goods come back only from a customer.' })
-  if (party.status === 'ARCHIVED') problems.push({ path: 'body/partyId', message: `${party.legalName} is archived.` })
-  if (body.lines.length === 0) problems.push({ path: 'body/lines', message: 'Pick at least one line that comes back.' })
-  if (body.lines.length > RETURN_LIMITS.lines) problems.push({ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` })
-  if (tooLong(body.customerRef, RETURN_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', message: `At most ${RETURN_LIMITS.customerRef} characters.` })
-  if (tooLong(body.internalNote, RETURN_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${RETURN_LIMITS.internalNote} characters.` })
-  if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
+  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) problems.push({ path: 'body/partyId', ...inWords('Not a customer: goods come back only from a customer.', 'Non è un cliente: la merce torna solo da un cliente.') })
+  if (party.status === 'ARCHIVED') problems.push({ path: 'body/partyId', ...inWords(`${party.legalName} is archived.`, `${party.legalName} è archiviato.`) })
+  if (body.lines.length === 0) problems.push({ path: 'body/lines', ...inWords('Pick at least one line that comes back.', 'Scegli almeno una riga che torna.') })
+  if (body.lines.length > RETURN_LIMITS.lines) problems.push({ path: 'body/lines', ...inWords(`At most ${RETURN_LIMITS.lines} lines on one return.`, `Un reso ha al massimo ${RETURN_LIMITS.lines} righe.`) })
+  if (tooLong(body.customerRef, RETURN_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', ...inWords(`At most ${RETURN_LIMITS.customerRef} characters.`, `Al massimo ${RETURN_LIMITS.customerRef} caratteri.`) })
+  if (tooLong(body.internalNote, RETURN_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', ...inWords(`At most ${RETURN_LIMITS.internalNote} characters.`, `Al massimo ${RETURN_LIMITS.internalNote} caratteri.`) })
+  if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Il termine per la merce è oggi o più avanti.') })
 
   const policy = await policyOf(db, company.id)
   const rows = await returnableRows(db, { companyId: company.id, partyId: party.id }, policy, now, returnSight(context))
@@ -343,7 +343,7 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
   let siteId: string | null = null
   if (body.siteId) {
     const site = isUuid(body.siteId) ? await db.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, status: true } }) : null
-    if (!site || site.companyId !== company.id || site.status !== 'ACTIVE') problems.push({ path: 'body/siteId', message: 'An active site of the company.' })
+    if (!site || site.companyId !== company.id || site.status !== 'ACTIVE') problems.push({ path: 'body/siteId', ...inWords('An active site of the company.', 'Uno stabilimento attivo dell’azienda.') })
     else siteId = site.id
   } else {
     siteId = planned.find((line) => line.row.siteId)?.row.siteId ?? null
@@ -351,16 +351,16 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
     if (!siteId) {
       const sites = await db.site.findMany({ where: { companyId: company.id, status: 'ACTIVE' }, select: { id: true } })
       if (sites.length === 1) siteId = sites[0]!.id
-      else problems.push({ path: 'body/siteId', message: 'Name the site the goods come back to.' })
+      else problems.push({ path: 'body/siteId', ...inWords('Name the site the goods come back to.', 'Indica lo stabilimento dove torna la merce.') })
     }
   }
-  if (siteId && !mayOn(context, SALES_RETURNS_MANAGE, { companyId: company.id, siteId, partyId: party.id })) problems.push({ path: 'body/siteId', message: 'Your role does not reach this site.' })
+  if (siteId && !mayOn(context, SALES_RETURNS_MANAGE, { companyId: company.id, siteId, partyId: party.id })) problems.push({ path: 'body/siteId', ...inWords('Your role does not reach this site.', 'Il tuo ruolo non arriva a questo stabilimento.') })
 
   // The order the goods were sold on: named (of the company and the customer), else the one every line names.
   let salesOrderId: string | null = null
   if (body.salesOrderId) {
     const order = isUuid(body.salesOrderId) ? await db.salesOrder.findUnique({ where: { id: body.salesOrderId }, select: { id: true, companyId: true, partyId: true } }) : null
-    if (!order || order.companyId !== company.id || order.partyId !== party.id) problems.push({ path: 'body/salesOrderId', message: 'An order of this customer and company.' })
+    if (!order || order.companyId !== company.id || order.partyId !== party.id) problems.push({ path: 'body/salesOrderId', ...inWords('An order of this customer and company.', 'Un ordine di questo cliente e di questa azienda.') })
     else salesOrderId = order.id
   } else {
     const orders = new Set(planned.map((line) => line.row.order?.id ?? null))
@@ -369,20 +369,20 @@ async function planReturn(db: Reader, context: OfficeContext, body: CreateBody, 
   let contactId: string | null = null
   if (body.contactId) {
     const contact = isUuid(body.contactId) ? await db.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, status: true } }) : null
-    if (!contact || contact.partyId !== party.id || contact.status !== 'ACTIVE') problems.push({ path: 'body/contactId', message: 'An active contact of this customer.' })
+    if (!contact || contact.partyId !== party.id || contact.status !== 'ACTIVE') problems.push({ path: 'body/contactId', ...inWords('An active contact of this customer.', 'Un contatto attivo di questo cliente.') })
     else contactId = body.contactId
   }
   const ownerId = body.ownerId ?? context.actorId
   if (body.ownerId) {
     const owner = isUuid(body.ownerId) ? await db.user.findUnique({ where: { id: body.ownerId }, select: { status: true } }) : null
-    if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', message: 'An active person of the office.' })
+    if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') })
   }
   const warnings: Issue[] = []
   for (const line of planned) {
     const index = line.index // s4: the body's place (FREE rows are not in `planned`)
     if (line.row.warning) warnings.push({ path: `body/lines/${index}`, message: line.row.warning })
     if (isSafetyReturn({ ppe: line.row.ppe, reasonCode: line.reasonCode })) {
-      warnings.push({ path: `body/lines/${index}`, message: line.row.salesOrderLineId ? 'A protective garment returned for a defect: its PPE register entry opens with the return.' : 'A protective garment returned for a defect: no shipment is known for it, so record it in Compliance › PPE register by hand.' })
+      warnings.push({ path: `body/lines/${index}`, ...inWords(line.row.salesOrderLineId ? 'A protective garment returned for a defect: its PPE register entry opens with the return.' : 'A protective garment returned for a defect: no shipment is known for it, so record it in Compliance › PPE register by hand.', line.row.salesOrderLineId ? 'Un capo protettivo che torna per un difetto: la sua voce nel registro DPI si apre con il reso.' : 'Un capo protettivo che torna per un difetto, senza una spedizione nota: registralo a mano in Conformità › Registro DPI.') })
     }
   }
   // s4 (review #10): no deadline for the goods when no row expects goods back (every row "Only tell us").
@@ -408,7 +408,7 @@ export async function freeRowsSiteOf(db: Reader, companyId: string, partyId: str
 }
 
 export const aboveSoldError = (issues: readonly Issue[]): DomainError =>
-  new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Some lines take back more than was sold.', issues)
+  new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Some lines take back more than was sold.', issues, issues.length === 1 ? undefined : { en: 'Some lines take back more than was sold.', it: 'Alcune righe fanno tornare più di quanto è stato venduto.' })
 
 /** POST /sales/returns/preview: the RMA the body would make (its lines, problems, warnings, deadline). Writes nothing. */
 export async function previewReturn(caller: CommandCaller, body: CreateBody) {
@@ -420,7 +420,7 @@ export async function previewReturn(caller: CommandCaller, body: CreateBody) {
     const numbered = await canNumber(client, body.companyId, 'RETURN')
     return {
       ok: plan !== null && aboveSold.length === 0 && numbered,
-      problems: [...problems, ...aboveSold, ...(numbered ? [] : [{ path: 'company/numbering', message: 'The company has no active RETURN number series: an administrator adds one under Numbering.' }])],
+      problems: [...problems, ...aboveSold, ...(numbered ? [] : [{ path: 'company/numbering', ...inWords('The company has no active RETURN number series: an administrator adds one under Numbering.', 'L’azienda non ha una numerazione attiva per i resi: la aggiunge un amministratore in Numerazione.') }])],
       warnings: plan?.warnings ?? [],
       goodsDueBy: plan?.goodsDueBy ?? null,
       siteId: plan?.siteId ?? null,
@@ -459,7 +459,7 @@ export async function createReturnInCommand(
     // The trigger's advisory locks of what the lines name, first: the sums read below hold until the commit.
     await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
     const { plan, problems, aboveSold } = await planReturn(tx, context, body, now)
-    if (problems.length > 0 || !plan) refuse(problems, 'The return cannot be made like this.')
+    if (problems.length > 0 || !plan) refuse(problems, 'The return cannot be made like this.', 'Il reso non si può fare così.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     // Lines that name an invoice line also count against its order line and size: lock those too.
     await lockSold(tx, tenantId, plan!.lines.map((line) => line.key))
@@ -518,7 +518,7 @@ export async function createReturnInCommand(
 export async function lockReturn(tools: Pick<CommandTools, 'tx'>, returnId: string, expectedVersion: number | undefined, states: readonly ReturnStatus[], doing: string): Promise<RmaRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; status: ReturnStatus; number: string }[]>`SELECT "version", "status"::text AS "status", "number" FROM "ReturnAuthorisation" WHERE "id" = ${returnId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Return not found.')
-  if (!states.includes(locked.status)) throw new InvalidStateError(`Return ${locked.number} is ${locked.status.toLowerCase()}: ${doing} only while it is ${states.map((state) => state.toLowerCase()).join(' or ')}.`)
+  if (!states.includes(locked.status)) throw new InvalidStateError(`Return ${locked.number} is ${locked.status.toLowerCase()}: ${doing} only while it is ${states.map((state) => state.toLowerCase()).join(' or ')}.`, `In questo stato del reso ${locked.number} non si può più fare.`)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('ReturnAuthorisation', returnId, locked.version, expectedVersion)
   return (await readRma(tools.tx, returnId))!
 }
@@ -550,14 +550,14 @@ export async function getReturn(caller: CommandCaller, returnId: string): Promis
 
 export async function addLines(caller: CommandCaller, returnId: string, body: { readonly version: number; readonly lines: readonly NewLineBody[] }, idempotencyKey?: string): Promise<{ return: ReturnView; lineIds: string[] }> {
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
-  if (body.lines.length === 0) refuse([{ path: 'body/lines', message: 'Pick at least one line.' }], 'Nothing to add.')
+  if (body.lines.length === 0) refuse([{ path: 'body/lines', ...inWords('Pick at least one line.', 'Scegli almeno una riga.') }], 'Nothing to add.', 'Non c’è niente da aggiungere.')
   const { result } = await command(caller, { name: 'returns.addLines', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx } = tools
     const tenantId = tenantOf(tools)
     await lockSold(tx, tenantId, body.lines.map((line) => ({ invoiceLineId: line.invoiceLineId ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blank(line.size) })))
     const rma = await lockReturn(tools, seen.id, body.version, BEFORE_GOODS, 'lines are added')
     const { planned, free, problems, aboveSold } = await planAddedRows(tools, rma, body.lines, returnSight(context))
-    if (problems.length > 0) refuse(problems, 'These lines cannot be added.')
+    if (problems.length > 0) refuse(problems, 'These lines cannot be added.', 'Queste righe non si possono aggiungere.')
     if (aboveSold.length > 0) throw aboveSoldError(aboveSold)
     await lockSold(tx, tenantId, planned.map((line) => line.key))
     const lineIds = await writeAddedRows(tools, rma, planned, free, context.actorId)
@@ -580,7 +580,7 @@ export async function planAddedRows(tools: Pick<CommandTools, 'tx' | 'now'>, rma
   const { tx, now } = tools
   const existing = await tx.returnLine.findMany({ where: { returnId: rma.id }, select: { id: true, seq: true, kind: true, invoiceLineId: true, salesOrderLineId: true, size: true, quantity: true, reasonCode: true, reasonNote: true, removedAt: true } })
   const live = existing.filter((line) => line.removedAt === null)
-  if (live.length + lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
+  if (live.length + lines.length > RETURN_LIMITS.lines) refuse([{ path: 'body/lines', ...inWords(`At most ${RETURN_LIMITS.lines} lines on one return.`, `Un reso ha al massimo ${RETURN_LIMITS.lines} righe.`) }], 'Too many lines.', 'Le righe sono troppe.')
   const policy = await policyOf(tx, rma.companyId)
   const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId }, policy, now, sight) // FR-1h: a lot is filled only from a batch the person sees
   const already = new Map<string, number>()
@@ -627,7 +627,7 @@ export interface LineChange {
 }
 
 /** s4 (N28): a taken-out row changes no more until it is put back. */
-export const takenOutWords = (seq: number): string => `Line ${seq} is taken out: put it back first.`
+export const takenOutWords = (seq: number): readonly [en: string, it: string] => [`Line ${seq} is taken out: put it back first.`, `La riga ${seq} è tolta: prima rimettila.`]
 
 export async function changeLine(caller: CommandCaller, returnId: string, lineId: string, body: LineChange, idempotencyKey?: string): Promise<{ return: ReturnView }> {
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
@@ -655,29 +655,29 @@ export async function changeLine(caller: CommandCaller, returnId: string, lineId
  */
 export async function changeRowInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'requestedAt'>, current: LineRow, body: Omit<LineChange, 'version'>, who: { readonly via: 'OFFICE' | 'PORTAL'; readonly byPartner?: boolean | undefined }): Promise<LineRow> {
   const { tx, now } = tools
-  if (current.removedAt !== null) throw new InvalidStateError(takenOutWords(current.seq))
+  if (current.removedAt !== null) throw new InvalidStateError(...takenOutWords(current.seq))
   const problems: Issue[] = []
   const reasonCode = body.reasonCode ?? current.reasonCode
   const reasonNote = body.reasonNote === undefined ? current.reasonNote : blank(body.reasonNote)
   if (body.reasonCode !== undefined || body.reasonNote !== undefined) {
     const reason = await reasonFor(tx, RETURN_REASON_LIST, reasonCode)
-    if (!reason || (!reason.active && reasonCode !== current.reasonCode)) problems.push({ path: 'body/reasonCode', message: 'Pick an active reason of the return list.' })
-    else if (reason.needsDetail && !reasonNote) problems.push({ path: 'body/reasonNote', message: `${reason.labelEn} needs a note: say what is wrong.` })
+    if (!reason || (!reason.active && reasonCode !== current.reasonCode)) problems.push({ path: 'body/reasonCode', ...inWords('Pick an active reason of the return list.', 'Scegli un motivo attivo dall’elenco dei resi.') })
+    else if (reason.needsDetail && !reasonNote) problems.push({ path: 'body/reasonNote', ...inWords(`${reason.labelEn} needs a note: say what is wrong.`, `“${reason.labelIt}” chiede una nota: scrivi che cosa non va.`) })
   }
-  if (body.quantity !== undefined && (!Number.isInteger(body.quantity) || body.quantity < 1)) problems.push({ path: 'body/quantity', message: 'One piece or more.' })
-  if (body.description !== undefined && (body.description.trim() === '' || tooLong(body.description, RETURN_LIMITS.description))) problems.push({ path: 'body/description', message: `Say what comes back (at most ${RETURN_LIMITS.description} characters).` })
-  if (tooLong(body.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: 'body/reasonNote', message: `At most ${RETURN_LIMITS.reasonNote} characters.` })
-  if (tooLong(body.serial, RETURN_LIMITS.serial)) problems.push({ path: 'body/serial', message: `At most ${RETURN_LIMITS.serial} characters.` })
-  if (tooLong(body.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', message: `At most ${RETURN_LIMITS.batchNumber} characters.` })
+  if (body.quantity !== undefined && (!Number.isInteger(body.quantity) || body.quantity < 1)) problems.push({ path: 'body/quantity', ...inWords('One piece or more.', 'Un pezzo o più.') })
+  if (body.description !== undefined && (body.description.trim() === '' || tooLong(body.description, RETURN_LIMITS.description))) problems.push({ path: 'body/description', ...inWords(`Say what comes back (at most ${RETURN_LIMITS.description} characters).`, `Scrivi che cosa torna (al massimo ${RETURN_LIMITS.description} caratteri).`) })
+  if (tooLong(body.reasonNote, RETURN_LIMITS.reasonNote)) problems.push({ path: 'body/reasonNote', ...inWords(`At most ${RETURN_LIMITS.reasonNote} characters.`, `Al massimo ${RETURN_LIMITS.reasonNote} caratteri.`) })
+  if (tooLong(body.serial, RETURN_LIMITS.serial)) problems.push({ path: 'body/serial', ...inWords(`At most ${RETURN_LIMITS.serial} characters.`, `Al massimo ${RETURN_LIMITS.serial} caratteri.`) })
+  if (tooLong(body.batchNumber, RETURN_LIMITS.batchNumber)) problems.push({ path: 'body/batchNumber', ...inWords(`At most ${RETURN_LIMITS.batchNumber} characters.`, `Al massimo ${RETURN_LIMITS.batchNumber} caratteri.`) })
   // B-W2b-284: a serial of a sample made for no order line was never sold.
   if (body.serial !== undefined) problems.push(...(await sampleSerialProblems(tx, [{ serial: body.serial, path: 'body/serial' }])))
-  if (problems.length > 0) refuse(problems, 'The line cannot be changed like this.')
+  if (problems.length > 0) refuse(problems, 'The line cannot be changed like this.', 'La riga non si può cambiare così.')
   // s4: a FREE row names nothing sold: nothing caps its pieces until it is linked (./link.ts checks them then).
   if (body.quantity !== undefined && body.quantity !== current.quantity && current.kind === 'SOLD') {
     const policy = await policyOf(tx, rma.companyId)
     const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
     const row = rows.find((entry) => soldKeyOf(entry) === soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size }))
-    const words = row ? aboveSoldWords(body.quantity, row) : 'Nothing of it can come back any more.'
+    const words = row ? aboveSoldWords(body.quantity, row) : said('Nothing of it can come back any more.', 'Di questo non può più tornare niente.')
     if (words) throw aboveSoldError([{ path: 'body/quantity', message: words }])
   }
   const after = await tx.returnLine.update({
@@ -721,14 +721,14 @@ export async function takeOutInCommand(tools: CommandTools, rma: Pick<RmaRow, 'i
   const lines = await readLines(tx, rma.id, { removed: true })
   const current = lines.find((line) => line.id === lineId)
   if (!current) throw new NotFoundError('Return line not found.')
-  if (current.removedAt !== null) throw new InvalidStateError(`Line ${current.seq} is taken out already.`)
+  if (current.removedAt !== null) throw new InvalidStateError(`Line ${current.seq} is taken out already.`, `La riga ${current.seq} è già tolta.`)
   if (!lines.some((line) => line.removedAt === null && line.id !== current.id)) throw new InvalidStateError(who.lastRowWords)
-  if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already: it stays on the return.`)
-  if (current.receivedQuantity > 0) throw new InvalidStateError(`Pieces of line ${current.seq} arrived: it stays on the return.`)
-  if (current.creditWithoutReturn) throw new InvalidStateError(`Line ${current.seq} was credited without the goods: it stays on the return.`)
+  if (current.disposition !== null) throw new InvalidStateError(`Line ${current.seq} is decided already: it stays on the return.`, `La riga ${current.seq} è già decisa: resta nel reso.`)
+  if (current.receivedQuantity > 0) throw new InvalidStateError(`Pieces of line ${current.seq} arrived: it stays on the return.`, `Dei pezzi della riga ${current.seq} sono arrivati: resta nel reso.`)
+  if (current.creditWithoutReturn) throw new InvalidStateError(`Line ${current.seq} was credited without the goods: it stays on the return.`, `La riga ${current.seq} è stata accreditata senza la merce: resta nel reso.`)
   const waiting = await tx.approvalTask.findFirst({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: 'ReturnLine', recordId: current.id, status: 'PENDING' }, select: { id: true } })
-  if (waiting) throw new InvalidStateError(`Line ${current.seq} waits for a yes to be credited without the goods: it is not taken out while it waits.`)
-  if (reason !== null && reason.length > TAKE_OUT_REASON_MAX) refuse([{ path: 'body/reason', message: `At most ${TAKE_OUT_REASON_MAX} characters.` }], 'The line cannot be taken out like this.')
+  if (waiting) throw new InvalidStateError(`Line ${current.seq} waits for a yes to be credited without the goods: it is not taken out while it waits.`, `La riga ${current.seq} aspetta un sì per l’accredito senza la merce: mentre aspetta non si toglie.`)
+  if (reason !== null && reason.length > TAKE_OUT_REASON_MAX) refuse([{ path: 'body/reason', ...inWords(`At most ${TAKE_OUT_REASON_MAX} characters.`, `Al massimo ${TAKE_OUT_REASON_MAX} caratteri.`) }], 'The line cannot be taken out like this.', 'La riga non si può togliere così.')
   await withdrawInCommand(tools, rma, current.id, { act: 'ROW_TAKEN_OUT', byPartner: who.byPartner })
   const after = await tx.returnLine.update({ where: { id: current.id }, data: { removedAt: now, removedById: who.actorId, removeReason: reason, updatedAt: now, version: { increment: 1 } }, select: LINE_COLUMNS })
   tools.audit({
@@ -755,15 +755,15 @@ export const TAKE_OUT_REASON_MAX = 500
  */
 export async function putBackInCommand(tools: CommandTools, rma: Pick<RmaRow, 'id' | 'number' | 'companyId' | 'siteId' | 'partyId' | 'requestedAt'>, current: LineRow, who: RowWho & { readonly via: 'OFFICE' | 'PORTAL' }): Promise<LineRow> {
   const { tx, now } = tools
-  if (current.removedAt === null) throw new InvalidStateError(`Line ${current.seq} is not taken out.`)
+  if (current.removedAt === null) throw new InvalidStateError(`Line ${current.seq} is not taken out.`, `La riga ${current.seq} non è tolta.`)
   const lines = await readLines(tx, rma.id)
-  if (lines.length + 1 > RETURN_LIMITS.lines) refuse([{ path: 'lineId', message: `At most ${RETURN_LIMITS.lines} lines on one return.` }], 'Too many lines.')
+  if (lines.length + 1 > RETURN_LIMITS.lines) refuse([{ path: 'lineId', ...inWords(`At most ${RETURN_LIMITS.lines} lines on one return.`, `Un reso ha al massimo ${RETURN_LIMITS.lines} righe.`) }], 'Too many lines.', 'Le righe sono troppe.')
   if (current.kind === 'SOLD') {
     const key = soldKeyOf({ invoiceLineId: current.invoiceLineId, salesOrderLineId: current.salesOrderLineId, size: current.size })
     const policy = await policyOf(tx, rma.companyId)
     const rows = await returnableRows(tx, { companyId: rma.companyId, partyId: rma.partyId, exceptLineIds: [current.id] }, policy, now, SYSTEM_SIGHT) // the pieces alone
     const row = rows.find((entry) => soldKeyOf(entry) === key)
-    const words = row ? aboveSoldWords(current.quantity, row) : 'Nothing of it can come back any more.'
+    const words = row ? aboveSoldWords(current.quantity, row) : said('Nothing of it can come back any more.', 'Di questo non può più tornare niente.')
     if (words) throw aboveSoldError([{ path: 'lineId', message: words }])
   }
   const after = await tx.returnLine.update({ where: { id: current.id }, data: { removedAt: null, removedById: null, removeReason: null, updatedAt: now, version: { increment: 1 } }, select: LINE_COLUMNS })
@@ -822,21 +822,21 @@ export async function changeHeader(caller: CommandCaller, returnId: string, body
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, OPEN_RETURN_STATUSES, 'it changes')
     const problems: Issue[] = []
-    if (tooLong(body.customerRef, RETURN_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', message: `At most ${RETURN_LIMITS.customerRef} characters.` })
-    if (tooLong(body.internalNote, RETURN_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${RETURN_LIMITS.internalNote} characters.` })
+    if (tooLong(body.customerRef, RETURN_LIMITS.customerRef)) problems.push({ path: 'body/customerRef', ...inWords(`At most ${RETURN_LIMITS.customerRef} characters.`, `Al massimo ${RETURN_LIMITS.customerRef} caratteri.`) })
+    if (tooLong(body.internalNote, RETURN_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', ...inWords(`At most ${RETURN_LIMITS.internalNote} characters.`, `Al massimo ${RETURN_LIMITS.internalNote} caratteri.`) })
     if (body.goodsDueBy !== undefined) {
-      if (!BEFORE_GOODS.includes(rma.status as ReturnStatus)) problems.push({ path: 'body/goodsDueBy', message: 'The goods arrived: the deadline no longer changes.' })
-      else if (body.goodsDueBy !== null && body.goodsDueBy < (await companyDay(tx, rma.companyId, now))) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
+      if (!BEFORE_GOODS.includes(rma.status as ReturnStatus)) problems.push({ path: 'body/goodsDueBy', ...inWords('The goods arrived: the deadline no longer changes.', 'La merce è arrivata: il termine non cambia più.') })
+      else if (body.goodsDueBy !== null && body.goodsDueBy < (await companyDay(tx, rma.companyId, now))) problems.push({ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Il termine per la merce è oggi o più avanti.') })
     }
     if (body.contactId) {
       const contact = isUuid(body.contactId) ? await tx.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, status: true } }) : null
-      if (!contact || contact.partyId !== rma.partyId || contact.status !== 'ACTIVE') problems.push({ path: 'body/contactId', message: 'An active contact of this customer.' })
+      if (!contact || contact.partyId !== rma.partyId || contact.status !== 'ACTIVE') problems.push({ path: 'body/contactId', ...inWords('An active contact of this customer.', 'Un contatto attivo di questo cliente.') })
     }
     if (body.ownerId) {
       const owner = isUuid(body.ownerId) ? await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } }) : null
-      if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', message: 'An active person of the office.' })
+      if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') })
     }
-    if (problems.length > 0) refuse(problems, 'The return cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The return cannot be changed like this.', 'Il reso non si può cambiare così.')
     const data: Prisma.ReturnAuthorisationUncheckedUpdateInput = {}
     const fields: string[] = []
     const set = (field: 'customerRef' | 'contactId' | 'ownerId' | 'internalNote', value: string | null | undefined) => {
@@ -867,7 +867,7 @@ export async function changeHeader(caller: CommandCaller, returnId: string, body
 
 function reasonOf(value: string | undefined, what: string): string {
   const reason = (value ?? '').trim()
-  if (reason === '' || reason.length > RETURN_LIMITS.statusReason) refuse([{ path: 'body/reason', message: `Say why the return is ${what} (at most ${RETURN_LIMITS.statusReason} characters).` }], 'A reason is needed.')
+  if (reason === '' || reason.length > RETURN_LIMITS.statusReason) refuse([{ path: 'body/reason', ...inWords(`Say why the return is ${what} (at most ${RETURN_LIMITS.statusReason} characters).`, `Scrivi il perché (al massimo ${RETURN_LIMITS.statusReason} caratteri).`) }], 'A reason is needed.', 'Serve un motivo.')
   return reason
 }
 
@@ -875,7 +875,7 @@ export async function cancelReturn(caller: CommandCaller, returnId: string, body
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
   const reason = reasonOf(body.reason, 'cancelled')
   await command(caller, { name: 'returns.cancel', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
-    if (seen.status === 'REQUESTED') throw new InvalidStateError(`Return ${seen.number} waits for your answer: say no with Reject, the customer reads why.`)
+    if (seen.status === 'REQUESTED') throw new InvalidStateError(`Return ${seen.number} waits for your answer: say no with Reject, the customer reads why.`, `Il reso ${seen.number} aspetta la tua risposta: di’ di no con Rifiuta, il cliente legge il perché.`)
     const rma = await lockReturn(tools, seen.id, body.version, ['AUTHORISED'], 'it is cancelled (the goods arrived: close it instead)')
     await touchReturn(tools, rma, { status: 'CANCELLED', closedAt: tools.now, statusReason: reason })
     tools.audit({ recordType: 'ReturnAuthorisation', recordId: rma.id, companyId: rma.companyId, siteId: rma.siteId, before: { status: rma.status }, after: { status: 'CANCELLED', closedAt: toUtcIso(tools.now) }, reason })
@@ -893,7 +893,7 @@ export async function closeReturn(caller: CommandCaller, returnId: string, body:
     const rma = await lockReturn(tools, seen.id, body.version, ['AUTHORISED', 'RECEIVED', 'INSPECTED'], 'it is closed')
     const lines = await tx.returnLine.findMany({ where: { returnId: rma.id, removedAt: null /* s4 (N28) */ }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     const undecided = lines.filter((line) => line.receivedQuantity > 0 && line.disposition === null)
-    if (undecided.length > 0) throw new InvalidStateError(`Decide every received line first (line${undecided.length === 1 ? '' : 's'} ${undecided.map((line) => line.seq).join(', ')}).`)
+    if (undecided.length > 0) throw new InvalidStateError(`Decide every received line first (line${undecided.length === 1 ? '' : 's'} ${undecided.map((line) => line.seq).join(', ')}).`, `Prima decidi ogni riga ricevuta (${undecided.length === 1 ? 'riga' : 'righe'} ${undecided.map((line) => line.seq).join(', ')}).`)
     // B-W2b-16: the same warnings the record shows before the click (factory-domain closeWarningsOf), now also the
     // lines decided Repair without a repair order for every garment received.
     const liveDdt = (await tx.ddt.count({ where: { sourceType: 'ReturnAuthorisation', sourceId: rma.id, cancellations: { none: {} } } })) > 0

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -248,7 +248,7 @@ export async function changeParcel(caller: CommandCaller, shipmentId: string, pa
 export async function changeParcelInCommand(tools: CommandTools, shipment: ShipmentHeader, parcelId: string, measures: ParcelMeasures): Promise<void> {
   const parcel = await parcelOf(tools.tx, shipment.id, parcelId)
   const problems = parcelChangeProblems(shipment.status as ShipmentStatus, measures, { seq: parcel.seq, labelled: parcel.trackingNumber !== null || parcel.labelledAt !== null })
-  if (problems.length > 0) throw new ConflictError(problems.join(' '))
+  if (problems.length > 0) throw new ConflictError(saidInOne(problems))
   const data = measuresData(measures)
   // The box's printed label says its weight and size: another value makes it due again, the same one does not.
   const same = MEASURES.every((key) => data[key] === undefined || (data[key] === null ? parcel[key] === null : parcel[key]?.equals(data[key]) === true))
@@ -300,7 +300,7 @@ export async function placeInCommand(tools: CommandTools, shipment: ShipmentHead
   if (parcelId !== null && !parcels.some((parcel) => parcel.id === parcelId)) throw new NotFoundError('Parcel not found.', 'Collo non trovato.')
   // A labelled parcel keeps its contents until its label is voided (B-W1-48).
   const labelled = [line.parcelId, parcelId].flatMap((id) => labelledParcelProblems(parcels.map(packParcelOf).find((parcel) => parcel.id === id)))
-  if (labelled.length > 0) throw new ConflictError(labelled.join(' '))
+  if (labelled.length > 0) throw new ConflictError(saidInOne(labelled))
   const placed = placementOf(packLineOf(line), parcelId, quantity ?? line.quantity, lines.map(packLineOf))
   if (!placed.ok) throw new ConflictError(placed.problem)
   if (parcelId !== null) await refuseIfHeld(tools, shipment.id, { parcelIds: [parcelId], workOrderIds: [line.workOrderId] })

@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { createHash } from 'node:crypto'
 import { callerFor, command } from '../../core/command'
 import { sendEmail } from '../email-out/outbound'
+import { strictestWord } from '../files/known-content'
 import { systemContext } from '../outbox/system'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
 import { rawMail, type RawMailInput } from '../email-in/testing'
@@ -21,6 +23,7 @@ let sara: Browser
 let saraId: string
 let colleague: Browser
 let reader: Browser
+let owner: Browser
 const one = newId()
 const two = newId()
 const quoteOne = newId()
@@ -91,6 +94,7 @@ beforeAll(async () => {
   ;({ browser: sara, id: saraId } = await person('sara', 'sales'))
   ;({ browser: colleague } = await person('carla', 'sales'))
   ;({ browser: reader } = await person('rita'))
+  ;({ browser: owner } = await person('olga', 'owner'))
 }, 180_000)
 afterEach(() => useScanner(undefined))
 afterAll(async () => {
@@ -112,7 +116,7 @@ describe('the dropped file', () => {
       contactId: contacts.get('anna'),
       cut: false,
       body: 'Order PO-118\n\nPlease make 15 jackets.\nAnna',
-      files: [{ name: 'order-118.pdf', sizeBytes: PDF.length }],
+      files: [{ key: expect.stringMatching(/^[0-9a-f]{64}$/), name: 'order-118.pdf', sizeBytes: PDF.length }],
       leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }],
     })
     expect(await messages(quoteOne)).toEqual([])
@@ -300,6 +304,70 @@ describe('its files go the way of every file from outside', () => {
     ])
     expect((await sara.post(`/chat/messages/${(back.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
     expect((await state()).map((row) => row.status)).toEqual(['DELETED', 'DELETED'])
+  })
+
+  it('an e-invoice is no file of the chat: who may read invoices in is offered it, and gets it as it lay in the mail; nobody else', async () => {
+    const xml = Buffer.from('<?xml version="1.0"?><p:FatturaElettronica>made-up</p:FatturaElettronica>')
+    const raw = mail({ subject: 'Invoice', text: 'Here is our invoice.', attachments: [{ filename: 'IT00000000000_00001.xml', contentType: 'text/xml', content: xml }] })
+    const invoices = (who: Browser, of = raw) => who.send('POST', `/threads/Quote/${quoteOne}/mails/invoices`, of, bytes)
+    expect((await look(raw)).body).toMatchObject({ files: [], invoices: [], leftOut: [{ name: 'IT00000000000_00001.xml', reason: 'type_not_allowed' }] })
+    expect((await invoices(sara)).status).toBe(403)
+    const seen = await look(raw, quoteOne, owner)
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200)
+    expect(seen.body).toMatchObject({ invoices: ['IT00000000000_00001.xml'] })
+    const given = await invoices(owner)
+    expect(given.status, JSON.stringify(given.body)).toBe(200)
+    expect(given.body).toEqual({ files: [{ name: 'IT00000000000_00001.xml', content: xml.toString('base64') }] })
+    // The mail is not put in by it, and one of another customer's gives nothing away.
+    expect((await messages(quoteOne)).filter((row) => row.bodyText.includes('Here is our invoice.'))).toEqual([])
+    expect(codeOf(await invoices(owner, mail({ from: 'Luca <luca@buyer-two.example.com>', attachments: [{ filename: 'a.xml', contentType: 'text/xml', content: xml }] })))).toBe('OTHER_PARTY')
+    // Only the invoice and not a word: nothing for the chat, and the door all the same.
+    const only = mail({ subject: 'Re: invoice', text: '', attachments: [{ filename: 'b.xml.p7m', contentType: 'application/pkcs7-mime', content: xml }] })
+    expect((await look(only, quoteOne, owner)).body).toMatchObject({ body: '', invoices: ['b.xml.p7m'] })
+    expect(codeOf(await look(only))).toBe('EMPTY')
+  })
+
+  it('"This file shows prices": said of one file, only that one is closed for who sees no prices', async () => {
+    const [list, photo] = [Buffer.from('%PDF-1.7\n% their made-up order with our prices\n'), Buffer.from('%PDF-1.7\n% their made-up sketch\n')]
+    const raw = mail({ subject: 'Priced', text: 'Priced.', attachments: [{ filename: 'their-order.pdf', contentType: 'application/pdf', content: list }, { filename: 'their-sketch.pdf', contentType: 'application/pdf', content: photo }] })
+    const files = ((await look(raw)).body as Json).files as Json[]
+    const put = await putFile(raw, `?priced=${files.find((file) => file.name === 'their-order.pdf')!.key}`)
+    expect(put.status, JSON.stringify(put.body)).toBe(201)
+    expect(await admin(`SELECT "originalName" AS name, priced FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" LIKE 'their-%' ORDER BY 1`, [quoteOne])).toEqual([{ name: 'their-order.pdf', priced: true }, { name: 'their-sketch.pdf', priced: false }])
+    // The sketch comes once more, with the tick this time: the one that lies there says it too.
+    const again = await putFile(mail({ subject: 'Priced again', text: 'Priced again.', attachments: [{ filename: 'their-sketch.pdf', contentType: 'application/pdf', content: photo }] }), `?priced=${files.find((file) => file.name === 'their-sketch.pdf')!.key}`)
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    const sketch = await admin(`SELECT id, priced FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" = 'their-sketch.pdf'`, [quoteOne])
+    expect(sketch).toEqual([{ id: expect.any(String), priced: true }])
+    expect(await admin(`SELECT "actorId" FROM "AuditLog" WHERE action = 'files.setPriced' AND "recordId" = $1`, [sketch[0]!.id])).toEqual([{ actorId: saraId }])
+    expect(await admin(`SELECT payload->>'priced' AS priced FROM "OutboxEvent" WHERE type = 'file.priced_changed' AND subject = $1`, [sketch[0]!.id])).toEqual([{ priced: 'true' }])
+    // A tick for a file that is not in the mail is refused, and nothing is put in.
+    const lost = await putFile(mail({ subject: 'No such file', text: 'No such file.' }), `?priced=${'a'.repeat(64)}`)
+    expect(lost.status).toBe(400)
+    expect((await messages(quoteOne)).filter((row) => row.bodyText.startsWith('No such file'))).toEqual([])
+  })
+
+  it('a mail put to the wrong customer and taken out again goes to the right one with its files, once somebody says that it is the right mail', async () => {
+    const drawing = Buffer.from('%PDF-1.7\n% a made-up drawing that went the wrong way first\n')
+    const raw = mail({ from: 'Home <home@at-home-three.example.com>', subject: 'Re: drawing', text: 'Here it is.', attachments: [{ filename: 'wrong-way.pdf', contentType: 'application/pdf', content: drawing }] })
+    const wrong = await putFile(raw, `?contactId=${contacts.get('luca')}`, quoteTwo)
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(201)
+    // While it stands there it is theirs.
+    expect(codeOf(await putFile(raw, `?contactId=${contacts.get('anna')}&sure=true`))).toBe('OTHER_FILE')
+    expect((await sara.post(`/chat/messages/${(wrong.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
+    expect(codeOf(await putFile(raw, `?contactId=${contacts.get('anna')}`))).toBe('SAME_FILE')
+    expect((await putFile(raw, `?contactId=${contacts.get('anna')}&sure=true`)).status).toBe(201)
+  })
+
+  it('what a customer wrote and we took out again stays theirs at every door where we send', async () => {
+    const design = Buffer.from('%PDF-1.7\n% a made-up design of the first buyer\n')
+    const put = await putFile(mail({ subject: 'Re: design', text: 'Our design.', attachments: [{ filename: 'our-design.pdf', contentType: 'application/pdf', content: design }] }))
+    expect(put.status, JSON.stringify(put.body)).toBe(201)
+    expect((await sara.post(`/chat/messages/${(put.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
+    const files = [{ id: newId(), sha256: createHash('sha256').update(design).digest('hex'), companyId: tenant.companies[0]!.id }]
+    const actor = { audience: 'office' as const, tenantId: tenant.id, userId: saraId, grants: [] }
+    const word = (theyWrote?: true) => h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: saraId }, (client) => strictestWord(client, actor, files, { partyId: two, writerId: saraId, ...(theyWrote ? { theyWrote } : {}) }))
+    expect([await word(), await word(true)]).toEqual(['STAYS', 'ASK'])
   })
 
   it('a file whose content is another customer’s is never taken, and nothing of the mail stands', async () => {

@@ -2,7 +2,7 @@ import type { Prisma } from '@nexus/factory-db'
 import { OverrideNeededError, overrideOutcome, type CheckResult } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6b
 import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6b (A35)
 import { passChecks } from '../../../platform/overrides/overrides' // owr-s4-ov6b
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -73,7 +73,7 @@ import { dayToSay, groupToday, testOnItsDay, zoneToSay } from '../../../core/tod
 
 const FIVE_MINUTES = 5 * 60 * 1000
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The measurements cannot be saved like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The measurements cannot be saved like this.', issues, issues.length === 1 ? undefined : 'Le misure non si possono salvare così.')
 const keyOf = (row: Pick<ProfileRow, 'partyId' | 'riderName' | 'garmentType'>): string => JSON.stringify([row.partyId, row.riderName, row.garmentType])
 /**
  * B-SA-021: every revision of one rider's garment profile — the chain this list groups by (keyOf: one customer, one rider name, one
@@ -272,7 +272,7 @@ interface RevisionPlan {
 /** The values, the measurer and the times checked in words (see the file's head); the stored values and the rules' warnings. */
 async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   const template = await templateOfGarment(db, plan.garmentType)
-  if (!template) throw invalid([{ path: 'body/garmentType', message: `${plan.garmentType} has no measurement template: a measurement template names the points to measure (Products › Sizes & measurements).` }])
+  if (!template) throw invalid([{ path: 'body/garmentType', ...inWords(`${plan.garmentType} has no measurement template: a measurement template names the points to measure (Products › Sizes & measurements).`, `Per ${plan.garmentType} manca il modello delle misure, che dice i punti da misurare (Prodotti › Taglie e misure).`) }])
   // owr-s4-ov6b (design/finish-audit-2026-12-03 BLOCKS A35, A34; the override kit): an archived template and a broken BLOCK rule are
   // stops the person passes with a reason ("Measure anyway" — product.mtm.switch; "Save anyway, checked" — sales.mtm.review); every
   // other problem refuses first, as before (400).
@@ -282,19 +282,19 @@ async function checkRevision(db: Reader, plan: RevisionPlan, now: Date) {
   const problems: Issue[] = [...values.problems]
   const takenAt = new Date(plan.body.takenAt)
   const noticeAt = new Date(plan.body.privacyNoticeAt)
-  if (takenAt.getTime() > now.getTime() + FIVE_MINUTES) problems.push({ path: 'body/takenAt', message: 'When the rider was measured: not in the future.' })
-  if (noticeAt.getTime() > takenAt.getTime()) problems.push({ path: 'body/privacyNoticeAt', message: 'The privacy notice is given before any value is taken (GDPR art. 13).' })
+  if (takenAt.getTime() > now.getTime() + FIVE_MINUTES) problems.push({ path: 'body/takenAt', ...inWords('When the rider was measured: not in the future.', 'Il giorno in cui la persona è stata misurata: non nel futuro.') })
+  if (noticeAt.getTime() > takenAt.getTime()) problems.push({ path: 'body/privacyNoticeAt', ...inWords('The privacy notice is given before any value is taken (GDPR art. 13).', 'L’informativa sulla privacy si dà prima di prendere una misura (GDPR art. 13).') })
   let measurer: { id: string; displayName: string } | null = null
   if (plan.body.measuredByUserId) {
     const user = isUuid(plan.body.measuredByUserId) ? await db.user.findUnique({ where: { id: plan.body.measuredByUserId }, select: { id: true, displayName: true, audience: true, status: true } }) : null
-    if (!user || user.audience !== 'OFFICE' || user.status !== 'ACTIVE') problems.push({ path: 'body/measuredByUserId', message: 'An active office person of ours (a dealer’s fitter is named in takenBy).' })
+    if (!user || user.audience !== 'OFFICE' || user.status !== 'ACTIVE') problems.push({ path: 'body/measuredByUserId', ...inWords('An active office person of ours (a dealer’s fitter is named in takenBy).', 'Una persona attiva del nostro ufficio (chi misura dal rivenditore si scrive per nome).') })
     else measurer = { id: user.id, displayName: user.displayName }
   }
   const takenBy = plan.body.takenBy ?? measurer?.displayName ?? null
-  if (!takenBy) problems.push({ path: 'body/takenBy', message: 'Say who measured (the fitter, the dealer, the rider), or name the office person who did.' })
+  if (!takenBy) problems.push({ path: 'body/takenBy', ...inWords('Say who measured (the fitter, the dealer, the rider), or name the office person who did.', 'Scrivi chi ha misurato (il sarto, il rivenditore, la persona stessa), o indica chi dell’ufficio.') })
   if (plan.contactId) {
     const contact = await db.partyContact.findFirst({ where: { id: plan.contactId, partyId: plan.partyId, status: 'ACTIVE' }, select: { id: true } })
-    if (!contact) problems.push({ path: 'body/contactId', message: 'Not an active contact of this customer.' })
+    if (!contact) problems.push({ path: 'body/contactId', ...inWords('Not an active contact of this customer.', 'Non è un contatto attivo di questo cliente.') })
   }
   // B-W2b-248: the template's made-to-measure rules, only while they are on (a broken BLOCK rule refuses the revision at its point).
   const checks = await linkRuleChecks(db, plan.garmentType, values.measurements as Measures, 'en', true)
@@ -310,14 +310,14 @@ async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'm
   const now = serverClock.now()
   // owr-s4-ov6b (A34, A35): who passes which stop (403 in words); the stops passed are recorded in the command (audit `overridden`).
   const codes = plan.body.override?.codes ?? []
-  if (codes.includes('TEMPLATE_ARCHIVED') && !can(actorOf(context), PRODUCT_MTM_SWITCH, { partyId: plan.partyId })) throw new ForbiddenError('Measuring for an archived template needs the right to switch made-to-measure on.')
-  if (codes.includes('MEASURE_RULE_BROKEN') && !can(actorOf(context), SALES_MTM_REVIEW, { partyId: plan.partyId })) throw new ForbiddenError('Saving measures a rule refuses needs the right to review measures.')
+  if (codes.includes('TEMPLATE_ARCHIVED') && !can(actorOf(context), PRODUCT_MTM_SWITCH, { partyId: plan.partyId })) throw new ForbiddenError('Measuring for an archived template needs the right to switch made-to-measure on.', 'Per misurare con un modello archiviato ti serve il permesso di attivare il su misura.')
+  if (codes.includes('MEASURE_RULE_BROKEN') && !can(actorOf(context), SALES_MTM_REVIEW, { partyId: plan.partyId })) throw new ForbiddenError('Saving measures a rule refuses needs the right to review measures.', 'Per salvare misure che una regola rifiuta ti serve il permesso di controllare le misure.')
   const checked = await caller.withClient((db) => checkRevision(db, plan, now))
   const { result } = await command(caller, { name, idempotencyKey, input: plan.body }, async (tools) => {
     if (checked.stops.length > 0) await passChecks(tools, checked.stops, plan.body.override)
     const latest = await latestOf(tools.tx, plan)
-    if (plan.supersedes === null && latest) throw new ConflictError(`${plan.riderName} has ${plan.garmentType} measures already (version ${latest.revision}): record a new version of them.`)
-    if (plan.supersedes !== null && latest?.id !== plan.supersedes.id) throw new ConflictError(`A newer version of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile (version ${latest?.revision ?? '?'}): read it, then record yours.`)
+    if (plan.supersedes === null && latest) throw new ConflictError(`${plan.riderName} has ${plan.garmentType} measures already (version ${latest.revision}): record a new version of them.`, `${plan.riderName} ha già le misure per ${plan.garmentType} (versione ${latest.revision}): registra una nuova versione.`)
+    if (plan.supersedes !== null && latest?.id !== plan.supersedes.id) throw new ConflictError(`A newer version of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile (version ${latest?.revision ?? '?'}): read it, then record yours.`, `Nel frattempo è stata registrata una versione più nuova delle misure di ${plan.riderName} per ${plan.garmentType} (versione ${latest?.revision ?? '?'}): leggila, poi registra la tua.`)
     const id = newId()
     const revision = (latest?.revision ?? 0) + 1
     try {
@@ -346,7 +346,7 @@ async function writeRevision(caller: CommandCaller, plan: RevisionPlan, name: 'm
         select: { id: true },
       })
     } catch (error) {
-      if (isUniqueViolation(error)) throw new ConflictError(`Version ${revision} of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile: read it, then record yours.`)
+      if (isUniqueViolation(error)) throw new ConflictError(`Version ${revision} of ${plan.riderName}'s ${plan.garmentType} measures was recorded meanwhile: read it, then record yours.`, `Nel frattempo è stata registrata la versione ${revision} delle misure di ${plan.riderName} per ${plan.garmentType}: leggila, poi registra la tua.`)
       throw error
     }
     tools.audit({
@@ -391,7 +391,7 @@ export async function recordRevision(caller: CommandCaller, profileId: string, b
   if (!row) throw profileNotFound()
   assertMayProfile(context, row.partyId, SALES_MTM_RECORD)
   const latest = (await caller.withClient((db) => latestOf(db, row)))!
-  if ((body.privacyNoticeRef === undefined) !== (body.privacyNoticeAt === undefined)) throw invalid([{ path: 'body/privacyNoticeRef', message: 'Name the notice and when it was given together, or neither (the newest version’s stays).' }])
+  if ((body.privacyNoticeRef === undefined) !== (body.privacyNoticeAt === undefined)) throw invalid([{ path: 'body/privacyNoticeRef', ...inWords('Name the notice and when it was given together, or neither (the newest version’s stays).', 'Scrivi insieme l’informativa e quando è stata data, o nessuna delle due (resta quella dell’ultima versione).') }])
   const notice = { privacyNoticeRef: body.privacyNoticeRef ?? latest.privacyNoticeRef, privacyNoticeAt: body.privacyNoticeAt ?? toUtcIso(latest.privacyNoticeAt) }
   return writeRevision(caller, { partyId: latest.partyId, contactId: latest.contactId, riderName: latest.riderName, garmentType: latest.garmentType, supersedes: latest, body: { ...body, ...notice } }, 'mtm.recordRevision', idempotencyKey)
 }

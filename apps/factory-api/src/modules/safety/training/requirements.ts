@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -49,7 +49,7 @@ type Client = FactoryClient | CommandTx
 
 const L = TRAINING_LIMITS
 const LAW = { training: TRAINING_LAW, agreement: AGREEMENT_LAW, machines: MACHINE_TRAINING_LAW }
-const CLASS_WORDS = 'The courses of a type of machine are kept by a role over every company that keeps the catalogue: machine types are the group’s.'
+const CLASS_WORDS = saidAlways('The courses of a type of machine are kept by a role over every company that keeps the catalogue: machine types are the group’s.', 'I corsi di un tipo di macchina li tiene chi gestisce il catalogo per ogni società: i tipi di macchina sono del gruppo.')
 
 /** The rows of one source and course: each person once, with the source's own due day and state. */
 function sourceRows(needs: readonly PersonNeed[], kind: NeedSourceKind, id: string, courseId: string) {
@@ -241,12 +241,12 @@ function notedOf(before: readonly RequirementDraft[], after: readonly Requiremen
 async function checkAvailable(client: Client, row: ClassRow, requirements: readonly RequirementDraft[], changes: SheetChanges): Promise<void> {
   if (changes.courses.added.length === 0) return
   const at = (courseId: string) => `requirements/${requirements.findIndex((requirement) => requirement.courseId === courseId)}/courseId`
-  if (!row.active) refuse('CLASS_RETIRED', `The type of machine ${row.code} is retired: it asks no new course.`, at(changes.courses.added[0]!))
+  if (!row.active) refuse('CLASS_RETIRED', said(`The type of machine ${row.code} is retired: it asks no new course.`, `Il tipo di macchina ${row.code} è dismesso: non chiede nuovi corsi.`), at(changes.courses.added[0]!))
   const found = await client.safetyCourse.findMany({ where: { id: { in: [...changes.courses.added] } }, select: { id: true, status: true, companyId: true, code: true } })
   for (const courseId of changes.courses.added) {
     const course = found.find((entry) => entry.id === courseId)
-    if (!course || course.status !== 'ACTIVE') refuse('COURSE_NOT_AVAILABLE', 'A type of machine asks ACTIVE courses of the catalogue.', at(courseId))
-    if (course!.companyId !== null) refuse('COURSE_NOT_GROUP_WIDE', `Course ${course!.code} is one company’s: a type of machine is the group’s, so it asks courses of the whole group.`, at(courseId))
+    if (!course || course.status !== 'ACTIVE') refuse('COURSE_NOT_AVAILABLE', said('A type of machine asks ACTIVE courses of the catalogue.', 'Un tipo di macchina chiede solo corsi attivi del catalogo.'), at(courseId))
+    if (course!.companyId !== null) refuse('COURSE_NOT_GROUP_WIDE', said(`Course ${course!.code} is one company’s: a type of machine is the group’s, so it asks courses of the whole group.`, `Il corso ${course!.code} è di una sola società: un tipo di macchina è del gruppo, quindi chiede corsi di tutto il gruppo.`), at(courseId))
   }
 }
 
@@ -315,7 +315,7 @@ export async function applyClassCourses(caller: CommandCaller, machineClassId: s
     const row = await readClass(tx, machineClassId)
     const { preview, lines, changes } = await previewOf(tx, context, row, requirements, await safetyClock(tx, now))
     if (preview.fingerprint !== body.fingerprint)
-      refuse('IMPACT_CHANGED', 'What this changes is not what you read any more (someone changed these courses, authorised a person or recorded a training meanwhile): read it again.')
+      refuse('IMPACT_CHANGED', said('What this changes is not what you read any more (someone changed these courses, authorised a person or recorded a training meanwhile): read it again.', 'Quello che cambia non è più come l’hai letto (intanto qualcuno ha cambiato questi corsi, autorizzato una persona o registrato una formazione): leggi di nuovo.'))
     if (preview.changes.nothing) {
       tools.audit({ action: 'safety.setMachineClassCourses', recordType: 'MachineClass', recordId: row.id, companyId: null, after: { unchanged: true } })
       return { machineClass: classView(row), ...preview, applied: false }

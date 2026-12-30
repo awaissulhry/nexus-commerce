@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { bothWords, businessDate, id, input, instant, output } from '../../core/contracts'
 import { APPOINTMENT_MAILS } from '../../fittings/events'
 import { APPOINTMENT_KINDS, APPOINTMENT_STATUSES, CLOSE_OUTCOMES, FITTING_LIMITS, FITTING_VERDICTS, POINT_UNITS, REMAKE_OUTCOMES } from './rules'
 
@@ -150,7 +150,7 @@ export const appointmentView = output({
   reminderEnabled: z.boolean(),
 })
 
-const warning = output({ path: z.string(), message: z.string() })
+const warning = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 export const bookedView = output({ appointment: appointmentView, mailed: z.boolean(), delivery: z.string().nullable(), warnings: z.array(warning) })
 

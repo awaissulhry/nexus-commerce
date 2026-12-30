@@ -22,16 +22,16 @@ export async function backToUsual(caller: CommandCaller, body: BackBody, how: { 
   const rule = (await foundOf(caller, place)).find((entry) => entry.id === body.rule)
   if (!rule) throw new NotFoundError('Rule not found.')
   if (!rule.mayChange) throw new ForbiddenError()
-  if (!rule.save) throw new ConflictError('This rule is changed on its own page.')
+  if (!rule.save) throw new ConflictError('This rule is changed on its own page.', 'Questa regola si cambia nella sua pagina.')
   // Somebody gave another answer since the reader saw the list: their answer is not taken away unseen.
-  if (body.seen !== undefined && !sameAnswer(body.seen, rule.now)) throw new ConflictError('This rule was changed meanwhile.')
+  if (body.seen !== undefined && !sameAnswer(body.seen, rule.now)) throw new ConflictError('This rule was changed meanwhile.', 'Questa regola è cambiata nel frattempo: ricarica la pagina.')
   if (body.undo) {
-    if (!sameAnswer(rule.now, rule.usual)) throw new ConflictError('This rule was changed again meanwhile.')
+    if (!sameAnswer(rule.now, rule.usual)) throw new ConflictError('This rule was changed again meanwhile.', 'Questa regola è cambiata ancora nel frattempo: ricarica la pagina.')
     const { changes } = await trailOf(caller, rowsAt(context.tenantId, place), [rule.trail.type])
     const own = changesOfRule(changes, rule, { tenantId: context.tenantId, ...place })
     const last = own[0] ?? null
     const before = last && last.actorId === context.actorId && Date.now() - last.at.getTime() < UNDO_MS ? answerAt(last.before, rule.trail.paths) : undefined
-    if (before === undefined) throw new ConflictError('There is nothing of yours to take back here.')
+    if (before === undefined) throw new ConflictError('There is nothing of yours to take back here.', 'Qui non c’è niente di tuo da annullare.')
     await rule.save(before, { ...how, reason: body.reason ?? wordsBefore(own) })
   } else if (isChanged(rule)) {
     await rule.save(rule.usual as RuleAnswer, { ...how, reason: body.reason })

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The working-time limits a company keeps (B-W2b-42; MES-232; design people.settings "Working-time limits": rest between
@@ -63,27 +63,27 @@ const whole = (value: unknown): value is number => typeof value === 'number' && 
 export function ruleProblems(rule: RuleInput): Issue[] {
   const problems: Issue[] = []
   const law = LAW_VALUES[rule.kind]
-  if (!whole(rule.limitMinutes) || rule.limitMinutes <= 0) problems.push({ path: 'limitMinutes', message: 'A limit is a whole number of minutes above 0.' })
-  if (rule.legalReference.trim() === '') problems.push({ path: 'legalReference', message: 'Name the law or the CCNL article it applies.' })
-  if (rule.legalReference.length > RULE_LIMITS.legalReferenceMax) problems.push({ path: 'legalReference', message: `Keep the reference to ${RULE_LIMITS.legalReferenceMax} characters.` })
+  if (!whole(rule.limitMinutes) || rule.limitMinutes <= 0) problems.push({ path: 'limitMinutes', ...inWords('A limit is a whole number of minutes above 0.', 'Un limite è un numero intero di minuti sopra 0.') })
+  if (rule.legalReference.trim() === '') problems.push({ path: 'legalReference', ...inWords('Name the law or the CCNL article it applies.', 'Indica la legge o l’articolo del CCNL che applica.') })
+  if (rule.legalReference.length > RULE_LIMITS.legalReferenceMax) problems.push({ path: 'legalReference', ...inWords(`Keep the reference to ${RULE_LIMITS.legalReferenceMax} characters.`, `Il riferimento ha al massimo ${RULE_LIMITS.legalReferenceMax} caratteri.`) })
   if (rule.kind === 'BREAK_AFTER') {
-    if (!whole(rule.breakMinutes) || rule.breakMinutes < 1 || rule.breakMinutes > rule.limitMinutes) problems.push({ path: 'breakMinutes', message: 'A break of 1 minute up to the limit.' })
-    else if (rule.source === 'LAW' && rule.breakMinutes < law.breakMinutes!) problems.push({ path: 'breakMinutes', message: `The law asks at least ${law.breakMinutes} minutes (${law.legalReference}): less needs the CCNL article that allows it.` })
+    if (!whole(rule.breakMinutes) || rule.breakMinutes < 1 || rule.breakMinutes > rule.limitMinutes) problems.push({ path: 'breakMinutes', ...inWords('A break of 1 minute up to the limit.', 'Una pausa da 1 minuto fino al limite.') })
+    else if (rule.source === 'LAW' && rule.breakMinutes < law.breakMinutes!) problems.push({ path: 'breakMinutes', ...inWords(`The law asks at least ${law.breakMinutes} minutes (${law.legalReference}): less needs the CCNL article that allows it.`, `La legge chiede almeno ${law.breakMinutes} minuti (${law.legalReference}): per meno serve l’articolo del CCNL che lo permette.`) })
   } else if (rule.breakMinutes !== null) {
-    problems.push({ path: 'breakMinutes', message: 'A break length belongs to the break limit only.' })
+    problems.push({ path: 'breakMinutes', ...inWords('A break length belongs to the break limit only.', 'La durata di una pausa è solo del limite della pausa.') })
   }
   if (rule.kind === 'WEEKLY_AVERAGE') {
-    if (!whole(rule.referenceMonths) || rule.referenceMonths < 1 || rule.referenceMonths > RULE_LIMITS.referenceMonthsMax) problems.push({ path: 'referenceMonths', message: `A reference period of 1 to ${RULE_LIMITS.referenceMonthsMax} months.` })
-    else if (rule.source === 'LAW' && rule.referenceMonths > RULE_LIMITS.referenceMonthsLaw) problems.push({ path: 'referenceMonths', message: `The law says ${RULE_LIMITS.referenceMonthsLaw} months (${law.legalReference}): longer needs the CCNL article that allows it.` })
+    if (!whole(rule.referenceMonths) || rule.referenceMonths < 1 || rule.referenceMonths > RULE_LIMITS.referenceMonthsMax) problems.push({ path: 'referenceMonths', ...inWords(`A reference period of 1 to ${RULE_LIMITS.referenceMonthsMax} months.`, `Un periodo di riferimento da 1 a ${RULE_LIMITS.referenceMonthsMax} mesi.`) })
+    else if (rule.source === 'LAW' && rule.referenceMonths > RULE_LIMITS.referenceMonthsLaw) problems.push({ path: 'referenceMonths', ...inWords(`The law says ${RULE_LIMITS.referenceMonthsLaw} months (${law.legalReference}): longer needs the CCNL article that allows it.`, `La legge dice ${RULE_LIMITS.referenceMonthsLaw} mesi (${law.legalReference}): per di più serve l’articolo del CCNL che lo permette.`) })
   } else if (rule.referenceMonths !== null) {
-    problems.push({ path: 'referenceMonths', message: 'A reference period belongs to the weekly average only.' })
+    problems.push({ path: 'referenceMonths', ...inWords('A reference period belongs to the weekly average only.', 'Un periodo di riferimento è solo della media settimanale.') })
   }
   if (rule.source === 'LAW' && whole(rule.limitMinutes)) {
     const looser = law.bound === 'MINIMUM' ? rule.limitMinutes < law.limitMinutes : rule.limitMinutes > law.limitMinutes
-    if (looser) problems.push({ path: 'limitMinutes', message: `This is looser than the law (${law.limitMinutes} minutes, ${law.legalReference}): a looser value needs the CCNL article that allows it.` })
+    if (looser) problems.push({ path: 'limitMinutes', ...inWords(`This is looser than the law (${law.limitMinutes} minutes, ${law.legalReference}): a looser value needs the CCNL article that allows it.`, `Questo è più largo della legge (${law.limitMinutes} minuti, ${law.legalReference}): per un valore più largo serve l’articolo del CCNL che lo permette.`) })
   }
-  if (rule.alertRoles.length > RULE_LIMITS.alertRoles) problems.push({ path: 'alertRoles', message: `At most ${RULE_LIMITS.alertRoles} roles.` })
-  if (rule.alertRoles.some((key) => !ROLE_KEY.test(key))) problems.push({ path: 'alertRoles', message: 'Name the roles by their key.' })
-  if (new Set(rule.alertRoles).size !== rule.alertRoles.length) problems.push({ path: 'alertRoles', message: 'Name each role once.' })
+  if (rule.alertRoles.length > RULE_LIMITS.alertRoles) problems.push({ path: 'alertRoles', ...inWords(`At most ${RULE_LIMITS.alertRoles} roles.`, `Al massimo ${RULE_LIMITS.alertRoles} ruoli.`) })
+  if (rule.alertRoles.some((key) => !ROLE_KEY.test(key))) problems.push({ path: 'alertRoles', ...inWords('Name the roles by their key.', 'Indica i ruoli con il loro codice.') })
+  if (new Set(rule.alertRoles).size !== rule.alertRoles.length) problems.push({ path: 'alertRoles', ...inWords('Name each role once.', 'Indica ogni ruolo una volta sola.') })
   return problems
 }

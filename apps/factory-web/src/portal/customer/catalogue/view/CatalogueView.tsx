@@ -29,6 +29,8 @@ export interface CatalogueViewModel {
   addHeld: string | null
   /** Why a design the factory works on cannot be put on a draft (a key), or null. */
   draftHeld?: string | null
+  /** The person may order (ProductGroups `copies`). */
+  copies?: boolean
   /** The product whose order is being made now. */
   busy?: string | null
   /** The words the address asks for. */
@@ -78,7 +80,7 @@ export function CatalogueView({ model, actions }: { model: CatalogueViewModel; a
           <ReadFailed title={t('catalogue.failed')} onRetry={actions?.onRetry} />
         ) : (
           // owb-pd-lm8 (A8) + owr-s4-6b (P6): the two cards; an empty one says "Nothing here yet." (also when nothing is open yet).
-          <ProductGroups styles={read.styles} pictures={model.pictures ?? {}} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} draftHeld={model.draftHeld ? t(model.draftHeld) : null} busy={model.busy ?? null} prefix={model.prefix} startWith={model.startWith ?? ''} onOpen={actions?.onOpen} onOrder={actions?.onOrder} />
+          <ProductGroups styles={read.styles} pictures={model.pictures ?? {}} currency={read.currency} seesPrices={read.seesPrices} addHeld={addHeld} draftHeld={model.draftHeld ? t(model.draftHeld) : null} copies={model.copies ?? true} busy={model.busy ?? null} prefix={model.prefix} startWith={model.startWith ?? ''} onOpen={actions?.onOpen} onOrder={actions?.onOrder} />
         )}
         {model.newDesign ? <NewDesignWindow model={model.newDesign} actions={actions?.newDesign} /> : null}
       </div>

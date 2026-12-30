@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
 import { ACCOUNTANT_ROLE_KEY } from '@nexus/factory-domain/accounting/guest/permissions'
-import { adviserAlone, kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
+import { adviserAlone, kindFits, type Capability, type PartnerKind } from '@nexus/factory-domain/auth/partners/kinds'
 import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -65,6 +65,24 @@ export async function neverUsed(client: FactoryClient | CommandTx, person: { rea
   return person.audience === 'PARTNER' && person.status === 'DEACTIVATED' && person.lastSignInAt === null && (await client.session.count({ where: { userId: person.id } })) === 0
 }
 
+const ADVISER_THERE = { partnerKind: 'GUEST' as const, OR: [{ status: { not: 'DEACTIVATED' as const } }, { lastSignInAt: { not: null } }] }
+
+/**
+ * An adviser has or had a login of this firm. It may be our supplier too by now (it sent us its own bill): nobody of another kind comes in there any more, so
+ * another accountant of the firm, or a new link, still may.
+ */
+export const adviserThere = async (client: FactoryClient | CommandTx, partyId: string): Promise<boolean> => (await client.user.count({ where: { partyId, audience: 'PARTNER', ...ADVISER_THERE } })) > 0
+
+/**
+ * The accountant's questions stand on the firm's record, where everybody with a login of that firm reads them, and they stay there when the access ends. So no
+ * person of another kind comes in where an adviser has or had a login, and no adviser where one of another kind has one.
+ */
+const meetsTheAccountant = async (client: FactoryClient | CommandTx, partyId: string, kind: PartnerKind): Promise<boolean> => {
+  const live = { status: { not: 'DEACTIVATED' as const } }
+  const others = kind === 'GUEST' ? { partnerKind: { not: 'GUEST' as const }, ...live } : ADVISER_THERE
+  return (await client.user.count({ where: { partyId, audience: 'PARTNER', ...others } })) > 0
+}
+
 /** The hash of a token nobody holds (a held address: no link of this row opens anything). */
 const placeholderTokenHash = (): string => createHash('sha256').update(randomBytes(32)).digest('hex')
 
@@ -103,7 +121,12 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   if (!party) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') throw new ConflictError(PARTNER_WORDS.blocked)
   if (!kindFits(work.choice.kind, party.roles)) throw new DomainError('conflict', PARTNER_WORDS.kindDoesNotFit(work.choice.kind), [{ path: 'kind', message: PARTNER_WORDS.kindDoesNotFit(work.choice.kind) }])
-  if (work.choice.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone(party.roles)) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
+  if (work.choice.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone(party.roles) && !(await adviserThere(tx, party.id))) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
+  // By its people too, whatever gave the firm its other role, or took it (its page, an import, a bill of the accountant's own).
+  if (await meetsTheAccountant(tx, party.id, work.choice.kind)) {
+    const words = work.choice.kind === 'GUEST' ? PARTNER_WORDS.accountantAlone : PARTNER_WORDS.accountantThere
+    throw new DomainError('conflict', words, [{ path: 'kind', message: words }])
+  }
   const settings = await settingsOf(tx, party.id)
   const issues = choiceProblems(work.choice, settings, now)
   if (issues.length > 0) throw new ValidationError('The access is not valid.', issues, 'L’accesso così non si può dare.')

@@ -27,6 +27,7 @@ import { listRemnants, remnantRecord, type RemnantsPage } from '../remnants/api'
 import type { RemnantsListModel } from '../remnants/view/RemnantsList'
 import { HidesListView } from './view/HidesListView'
 import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/hides` (SCR-200): the view (`?view=`, or the API's own `?state=` `?quality=` `?inStock=`), the
@@ -71,7 +72,7 @@ function HidesContainer() {
   const [matching, setMatching] = useState<HidesAnswer['matching'] | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [holds, setHolds] = useState<HoldsBySubject>({})
   const [holdReasons, setHoldReasons] = useState<PickerReason[]>([])
   const readId = useRef(0)
@@ -221,7 +222,7 @@ function HidesContainer() {
   const live = useLive(
     (change) => {
       if (change.type.startsWith('inventory.') || change.type.startsWith('production.cut')) {
-        setUpdates((count) => count + 1)
+        news(change)
         refreshCounts()
         refreshDashboard()
       }

@@ -1,5 +1,5 @@
 import type { Grain } from '../auth/grains/grains'
-import type { Issue } from '../core/errors'
+import { said, inWords, type Issue } from '../core/errors'
 import { fromMinorUnits, minorPlaces } from '../core/money'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
@@ -560,8 +560,8 @@ const DAY_MS = 86_400_000
 /** What is wrong with a snooze until this time (null: nothing). A null time is "until there is new activity on the record". */
 export function snoozeProblem(until: Date | null, now: Date): string | null {
   if (until === null) return null
-  if (until.getTime() <= now.getTime()) return 'Snooze until a later time.'
-  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * DAY_MS) return `Snooze for at most ${SNOOZE_MAX_DAYS} days.`
+  if (until.getTime() <= now.getTime()) return said('Snooze until a later time.', 'Rimanda a un’ora più tardi.')
+  if (until.getTime() - now.getTime() > SNOOZE_MAX_DAYS * DAY_MS) return said(`Snooze for at most ${SNOOZE_MAX_DAYS} days.`, `Rimanda al massimo di ${SNOOZE_MAX_DAYS} giorni.`)
   return null
 }
 
@@ -609,11 +609,11 @@ const SEND_TIME = /^([01][0-9]|2[0-3]):[0-5][0-9]$/
 /** What is wrong with the digest's settings as sent (empty: nothing). */
 export function digestProblems(settings: DigestSettings): Issue[] {
   const problems: Issue[] = []
-  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', message: 'A time of day is HH:MM.' })
+  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', ...inWords('A time of day is HH:MM.', 'Scrivi l’ora con ore e minuti.') })
   const days = settings.weekdays
-  if (days.length === 0 || days.some((day, index) => !Number.isInteger(day) || day < 1 || day > 7 || (index > 0 && day <= days[index - 1]!))) problems.push({ path: 'body/weekdays', message: 'Weekdays are 1 (Monday) to 7 (Sunday), ascending, at least one.' })
-  if (settings.categories.length === 0) problems.push({ path: 'body/categories', message: 'Choose at least one kind of notification.' })
-  else if (new Set(settings.categories).size !== settings.categories.length) problems.push({ path: 'body/categories', message: 'A kind is listed twice.' })
+  if (days.length === 0 || days.some((day, index) => !Number.isInteger(day) || day < 1 || day > 7 || (index > 0 && day <= days[index - 1]!))) problems.push({ path: 'body/weekdays', ...inWords('Weekdays are 1 (Monday) to 7 (Sunday), ascending, at least one.', 'Scegli almeno un giorno, da 1 (lunedì) a 7 (domenica).') })
+  if (settings.categories.length === 0) problems.push({ path: 'body/categories', ...inWords('Choose at least one kind of notification.', 'Scegli almeno un tipo di notifica.') })
+  else if (new Set(settings.categories).size !== settings.categories.length) problems.push({ path: 'body/categories', ...inWords('A kind is listed twice.', 'Un tipo c’è due volte.') })
   return problems
 }
 

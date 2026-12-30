@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
+import { bothWords, businessDate, id, input, instant, output, overrideField, unitPrice } from '../../core/contracts'
 import { money } from '../../money/marked'
 import { PRODUCT_TYPES } from '../../product/styles/rules'
 import { filterTerm } from '../../views/filters/term' // N33
@@ -155,7 +155,7 @@ const checksView = output({
   /** The template's made-to-measure rules are on (else nothing was checked, GATE-MTM). */
   on: z.boolean(),
   warnings: z.array(output({ code: z.string(), pointCode: z.string(), message: z.string() })),
-  blocks: z.array(output({ path: z.string(), message: z.string() })),
+  blocks: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })),
 })
 
 export const unitView = output({

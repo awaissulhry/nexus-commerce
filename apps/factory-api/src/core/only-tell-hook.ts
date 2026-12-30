@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { ARRIVED_PATH, ARRIVED_WORDS } from '@nexus/factory-domain/core/errors'
+import { said, ARRIVED_PATH, ARRIVED_WORDS } from '@nexus/factory-domain/core/errors'
 import type { Clock } from '@nexus/factory-domain/ports/clock'
 import type { DoneSince } from './command'
 import { errorBodyFor, STATUS_OF } from './errors'
@@ -20,7 +20,7 @@ declare module 'fastify' {
   }
 }
 
-const notKnown = (request: FastifyRequest): string => JSON.stringify(errorBodyFor('not_ready', String(request.id), 'It is not known whether this was done.'))
+const notKnown = (request: FastifyRequest): string => JSON.stringify(errorBodyFor('not_ready', String(request.id), said('It is not known whether this was done.', 'Non si sa se è stato fatto: ricarica la pagina e controlla.')))
 const arrived = (request: FastifyRequest): string =>
   JSON.stringify(errorBodyFor('invalid_state', String(request.id), ARRIVED_WORDS.en, [{ path: ARRIVED_PATH, message: ARRIVED_WORDS.en, words: ARRIVED_WORDS }], ARRIVED_WORDS))
 
@@ -58,7 +58,8 @@ export function installOnlyTell(app: FastifyInstance, clock: Clock, senderOf: (r
     if (!now) return payload
     const says = now.refused ? { status: NOT_KNOWN, body: notKnown } : now.done?.exactly && !now.toldAgain && saidNoByState(request, reply) ? { status: STATUS_OF.invalid_state, body: arrived } : null
     if (!says) return payload
-    void reply.code(says.status).type('application/json; charset=utf-8').header(REQUEST_ID_HEADER, String(request.id)).removeHeader('content-length')
+    // "It arrived" keeps the number of the request that did it: the page knows by it that a change was its own (factory-web lib/api/own-acts.ts).
+    void reply.code(says.status).type('application/json; charset=utf-8').header(REQUEST_ID_HEADER, now.refused || !now.done ? String(request.id) : now.done.requestId).removeHeader('content-length')
     return says.body(request)
   })
 }

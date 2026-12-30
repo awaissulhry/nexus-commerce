@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import { dimensionOf, type Uom } from '../../product/units/units'
 import { STATUS_WORDS, type PurchaseOrderStatus } from '../../purchasing/orders'
 import { Dec, HUNDRED, parseDecimal, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
@@ -63,15 +63,15 @@ export function receivingProblem(status: PurchaseOrderStatus, revision = 1): str
   if (receivesGoods({ status, revision })) return null
   switch (status) {
     case 'DRAFT':
-      return 'The order is a draft: it was never sent, so no goods are received against it. Send it first.'
+      return said('The order is a draft: it was never sent, so no goods are received against it. Send it first.', 'L’ordine è una bozza: non è mai stato mandato, quindi non riceve merce. Prima mandalo.')
     case 'DECLINED':
-      return 'The supplier declined the order: change it and send it again, or cancel it.'
+      return said('The supplier declined the order: change it and send it again, or cancel it.', 'Il fornitore ha rifiutato l’ordine: cambialo e mandalo di nuovo, oppure annullalo.')
     case 'CHANGES_PROPOSED':
-      return "The supplier proposed changes to this order: accept or refuse the supplier's changes first, then receive the goods."
+      return said("The supplier proposed changes to this order: accept or refuse the supplier's changes first, then receive the goods.", 'Il fornitore ha proposto modifiche a questo ordine: prima accettale o rifiutale, poi ricevi la merce.')
     case 'RECEIVED':
-      return 'The order is received in full: record extra goods against a new order (or reverse a wrong receipt first).'
+      return said('The order is received in full: record extra goods against a new order (or reverse a wrong receipt first).', 'L’ordine è già ricevuto tutto: registra la merce in più su un ordine nuovo (o prima storna un ricevimento sbagliato).')
     default:
-      return `The order is ${STATUS_WORDS[status]}: no goods are received against it.`
+      return said(`The order is ${STATUS_WORDS[status]}: no goods are received against it.`, 'L’ordine non riceve più merce.')
   }
 }
 
@@ -177,7 +177,8 @@ export function lineDifference(facts: { readonly expected: DecimalInput; readonl
 }
 
 /** The words of a line's difference, for the receipt's notes (and the refusal of an over-delivery without a reason). */
-export function differenceWords(label: string, line: LineDifference, baseUom: Uom): string {
+export function differenceWords(label: string, line: LineDifference, baseUom: Uom, to: 'en' | 'it' = 'en'): string {
+  if (to === 'it') return differenceWordsIt(label.replace(/^Line /, 'Riga '), line, unitShort(baseUom, 'it'))
   const u = unitText(baseUom)
   // B-W2b-296: a tolerance that differs over and under says both (+10% / −5%).
   const tolerance =
@@ -195,6 +196,26 @@ export function differenceWords(label: string, line: LineDifference, baseUom: Uo
       return `${label}: ${plain(line.after)} ${u} received of ${plain(line.expected)} ${u} expected; ${plain(line.open)} ${u} still open (the order waits for it).`
     case 'OVER':
       return `${label}: ${plain(line.after)} ${u} received of ${plain(line.expected)} ${u} expected (${tolerance}: at most ${plain(line.upTo)} ${u}); ${plain(line.difference)} ${u} more than expected.`
+  }
+}
+
+function differenceWordsIt(label: string, line: LineDifference, u: string): string {
+  const tolerance =
+    line.underPct !== undefined && !new Dec(line.underPct).equals(new Dec(line.tolerancePct))
+      ? `tolleranza +${line.tolerancePct}% / −${line.underPct}%`
+      : new Dec(line.tolerancePct).isZero()
+        ? 'nessuna tolleranza'
+        : `tolleranza ${line.tolerancePct}%`
+  const [after, expected] = [`${plain(line.after)} ${u}`, `${plain(line.expected)} ${u}`]
+  switch (line.kind) {
+    case 'EXACT':
+      return `${label}: arrivati ${after}, come previsto.`
+    case 'WITHIN_TOLERANCE':
+      return `${label}: arrivati ${after} su ${expected} (${tolerance}): la riga è completa.`
+    case 'SHORT':
+      return `${label}: arrivati ${after} su ${expected}; mancano ${plain(line.open)} ${u} (l’ordine li aspetta).`
+    case 'OVER':
+      return `${label}: arrivati ${after} su ${expected} (${tolerance}: al massimo ${plain(line.upTo)} ${u}); ${plain(line.difference)} ${u} in più del previsto.`
   }
 }
 
@@ -293,19 +314,30 @@ export function lotStart(facts: {
 export function lotStateWords(lot: { readonly qualityStatus: string; readonly requiresCrViTest: boolean; readonly crViStatus: string; readonly crViLimitMgKg: string | null; readonly holdNote?: string | null; readonly isPpeComponent?: boolean }): string {
   switch (lot.qualityStatus) {
     case 'RELEASED':
-      return 'Released: usable stock.'
+      return said('Released: usable stock.', 'Rilasciato: si può usare.')
     case 'REJECTED':
-      return 'Rejected: never used.'
+      return said('Rejected: never used.', 'Respinto: non si usa mai.')
     case 'BLOCKED':
-      return 'Blocked after its release: not usable until the quality step releases it again.'
+      return said('Blocked after its release: not usable until the quality step releases it again.', 'Bloccato dopo il rilascio: non si usa finché la Qualità non lo rilascia di nuovo.')
     default: {
       const why: string[] = []
+      const whyIt: string[] = []
       if (lot.requiresCrViTest && lot.crViStatus !== 'PASS') {
         why.push(lot.crViStatus === 'FAIL' ? 'its chromium VI result failed' : `${HOLD_WORDS.CR_VI_TEST} (limit ${lot.crViLimitMgKg ?? LEGAL_CR_VI_LIMIT} mg/kg)`)
+        whyIt.push(lot.crViStatus === 'FAIL' ? 'la prova del cromo VI non è buona' : `aspetta il risultato del cromo VI (REACH, allegato XVII, voce 47), al massimo ${lot.crViLimitMgKg ?? LEGAL_CR_VI_LIMIT} mg/kg`)
       }
-      if (lot.isPpeComponent) why.push(HOLD_WORDS.PPE_CERTIFICATE)
-      if (lot.holdNote) why.push(`held at receipt: ${lot.holdNote}`)
-      return `In quarantine: ${why.length > 0 ? why.join('; ') : 'waits for the quality step'}. Not usable until released.`
+      if (lot.isPpeComponent) {
+        why.push(HOLD_WORDS.PPE_CERTIFICATE)
+        whyIt.push('un componente di un DPI: prima del rilascio si controlla il suo certificato')
+      }
+      if (lot.holdNote) {
+        why.push(`held at receipt: ${lot.holdNote}`)
+        whyIt.push(`fermato all’arrivo: ${lot.holdNote}`)
+      }
+      return said(
+        `In quarantine: ${why.length > 0 ? why.join('; ') : 'waits for the quality step'}. Not usable until released.`,
+        `In quarantena: ${whyIt.length > 0 ? whyIt.join('; ') : 'aspetta la Qualità'}. Non si usa finché non è rilasciato.`,
+      )
     }
   }
 }
@@ -343,9 +375,9 @@ export interface LineInput {
 const positiveProblem = (value: string | undefined, path: string, scale = QUANTITY_SCALE): Issue | null => {
   if (value === undefined) return null
   const parsed = parseDecimal(value)
-  if (parsed === null) return { path, message: 'Expected a plain decimal such as 12.5.' }
-  if (parsed.lessThanOrEqualTo(0)) return { path, message: 'Above 0.' }
-  if (parsed.decimalPlaces() > scale) return { path, message: `At most ${scale} decimals.` }
+  if (parsed === null) return { path, ...inWords('Expected a plain decimal such as 12.5.', 'Scrivi un numero semplice, per esempio 12,5.') }
+  if (parsed.lessThanOrEqualTo(0)) return { path, ...inWords('Above 0.', 'Maggiore di 0.') }
+  if (parsed.decimalPlaces() > scale) return { path, ...inWords(`At most ${scale} decimals.`, `Al massimo ${scale} decimali.`) }
   return null
 }
 
@@ -363,35 +395,35 @@ export function lineShapeProblems(line: LineInput, tracking: ItemTracking, itemC
   }
   if (tracking === 'HIDE' || tracking === 'LOT') {
     if (line.quantity !== undefined || line.baseQuantity !== undefined) {
-      problems.push({ path: 'quantity', message: `${itemCode} is received ${tracking === 'HIDE' ? 'hide by hide: the hides\' areas add up' : 'by lot: the lots\' quantities add up'} to the line; leave the line's quantity out.` })
+      problems.push({ path: 'quantity', ...inWords(`${itemCode} is received ${tracking === 'HIDE' ? 'hide by hide: the hides\' areas add up' : 'by lot: the lots\' quantities add up'} to the line; leave the line's quantity out.`, `${itemCode} si riceve ${tracking === 'HIDE' ? 'pelle per pelle: la riga è la somma delle aree' : 'a lotti: la riga è la somma dei lotti'}; lascia vuota la quantità della riga.`) })
     }
-    if (lots.length === 0) problems.push({ path: 'lots', message: `${itemCode} is tracked by ${tracking}: name at least one lot (a dye batch, a roll batch).` })
-    if (lots.length > RECEIPT_LIMITS.lotsPerLine) problems.push({ path: 'lots', message: `At most ${RECEIPT_LIMITS.lotsPerLine} lots on a line.` })
+    if (lots.length === 0) problems.push({ path: 'lots', ...inWords(`${itemCode} is tracked by ${tracking}: name at least one lot (a dye batch, a roll batch).`, `${itemCode} si tiene ${tracking === 'HIDE' ? 'pelle per pelle' : 'a lotti'}: indica almeno un lotto (un bagno di tintura, un lotto di rotoli).`) })
+    if (lots.length > RECEIPT_LIMITS.lotsPerLine) problems.push({ path: 'lots', ...inWords(`At most ${RECEIPT_LIMITS.lotsPerLine} lots on a line.`, `Al massimo ${RECEIPT_LIMITS.lotsPerLine} lotti in una riga.`) })
     lots.forEach((lot, index) => {
       const at = `lots/${index}`
       if (tracking === 'HIDE') {
-        if (line.uom !== undefined) problems.push({ path: 'uom', message: 'Leather is counted in the unit each hide is measured in: leave the line\'s unit out.' })
-        if (lot.quantity !== undefined || lot.baseQuantity !== undefined) problems.push({ path: `${at}/quantity`, message: 'A lot of hides is the sum of its hides: leave its quantity out.' })
+        if (line.uom !== undefined) problems.push({ path: 'uom', ...inWords('Leather is counted in the unit each hide is measured in: leave the line\'s unit out.', 'La pelle si conta nell’unità in cui ogni pelle è misurata: lascia vuota l’unità della riga.') })
+        if (lot.quantity !== undefined || lot.baseQuantity !== undefined) problems.push({ path: `${at}/quantity`, ...inWords('A lot of hides is the sum of its hides: leave its quantity out.', 'Un lotto di pelli è la somma delle sue pelli: lascia vuota la sua quantità.') })
         const hides = lot.hides ?? []
-        if (hides.length === 0) problems.push({ path: `${at}/hides`, message: 'Receive the hides one by one, each with its measured area.' })
-        if (hides.length > RECEIPT_LIMITS.hidesPerLot) problems.push({ path: `${at}/hides`, message: `At most ${RECEIPT_LIMITS.hidesPerLot} hides in a lot.` })
+        if (hides.length === 0) problems.push({ path: `${at}/hides`, ...inWords('Receive the hides one by one, each with its measured area.', 'Ricevi le pelli una per una, ognuna con la sua area misurata.') })
+        if (hides.length > RECEIPT_LIMITS.hidesPerLot) problems.push({ path: `${at}/hides`, ...inWords(`At most ${RECEIPT_LIMITS.hidesPerLot} hides in a lot.`, `Al massimo ${RECEIPT_LIMITS.hidesPerLot} pelli in un lotto.`) })
         hides.forEach((hide, hideIndex) => {
           add(positiveProblem(hide.area, `${at}/hides/${hideIndex}/area`))
-          if (hide.areaUom !== undefined && !HIDE_AREA_UNITS.includes(hide.areaUom)) problems.push({ path: `${at}/hides/${hideIndex}/areaUom`, message: 'A hide is measured in m², dm² or ft².' })
+          if (hide.areaUom !== undefined && !HIDE_AREA_UNITS.includes(hide.areaUom)) problems.push({ path: `${at}/hides/${hideIndex}/areaUom`, ...inWords('A hide is measured in m², dm² or ft².', 'Una pelle si misura in m², dm² o ft².') })
           const thickness = positiveProblem(hide.thicknessMm ?? undefined, `${at}/hides/${hideIndex}/thicknessMm`, 2)
           add(thickness)
-          if (!thickness && hide.thicknessMm && new Dec(hide.thicknessMm).greaterThan(MAX_THICKNESS_MM)) problems.push({ path: `${at}/hides/${hideIndex}/thicknessMm`, message: `At most ${MAX_THICKNESS_MM} mm.` })
+          if (!thickness && hide.thicknessMm && new Dec(hide.thicknessMm).greaterThan(MAX_THICKNESS_MM)) problems.push({ path: `${at}/hides/${hideIndex}/thicknessMm`, ...inWords(`At most ${MAX_THICKNESS_MM} mm.`, `Al massimo ${MAX_THICKNESS_MM} mm.`) })
         })
       } else {
-        if ((lot.hides ?? []).length > 0) problems.push({ path: `${at}/hides`, message: `${itemCode} has no hides: it is counted by lot.` })
-        if (lot.quantity === undefined) problems.push({ path: `${at}/quantity`, message: 'How much came in this lot (in the line\'s unit)?' })
+        if ((lot.hides ?? []).length > 0) problems.push({ path: `${at}/hides`, ...inWords(`${itemCode} has no hides: it is counted by lot.`, `${itemCode} non ha pelli: si conta a lotti.`) })
+        if (lot.quantity === undefined) problems.push({ path: `${at}/quantity`, ...inWords('How much came in this lot (in the line\'s unit)?', 'Quanto ne è arrivato in questo lotto (nell’unità della riga)?') })
         add(positiveProblem(lot.quantity, `${at}/quantity`))
         add(positiveProblem(lot.baseQuantity, `${at}/baseQuantity`))
       }
     })
   } else {
-    if (lots.length > 0) problems.push({ path: 'lots', message: `${itemCode} is not tracked by lot: send the line's quantity, no lots.` })
-    if (line.quantity === undefined) problems.push({ path: 'quantity', message: 'How much came?' })
+    if (lots.length > 0) problems.push({ path: 'lots', ...inWords(`${itemCode} is not tracked by lot: send the line's quantity, no lots.`, `${itemCode} non si tiene a lotti: scrivi la quantità della riga, senza lotti.`) })
+    if (line.quantity === undefined) problems.push({ path: 'quantity', ...inWords('How much came?', 'Quanto ne è arrivato?') })
     add(positiveProblem(line.quantity, 'quantity'))
     add(positiveProblem(line.baseQuantity, 'baseQuantity'))
   }
@@ -547,14 +579,14 @@ export function reversalRefusal(blockers: readonly ReversalBlocker[], receiptLoc
     const what = `${group.length === 1 ? first.label : `${group.length} of its lots and hides (${listed(group.map((entry) => entry.label))})`}`
     const message =
       first.code === 'ISSUED'
-        ? `${what} ${group.length === 1 ? 'is' : 'are'} issued to work order ${first.where}: return ${group.length === 1 ? 'it' : 'them'} to ${receiptLocation} or reverse the issue first, then reverse the receipt.`
+        ? said(`${what} ${group.length === 1 ? 'is' : 'are'} issued to work order ${first.where}: return ${group.length === 1 ? 'it' : 'them'} to ${receiptLocation} or reverse the issue first, then reverse the receipt.`, `${what}: già prelevato per l’ordine di lavoro ${first.where}. Prima rendilo a ${receiptLocation} o storna il prelievo, poi storna il ricevimento.`)
         : first.code === 'MOVED'
-          ? `${what} ${group.length === 1 ? 'lies' : 'lie'} at ${first.where}: move ${group.length === 1 ? 'it' : 'them'} back to ${receiptLocation} first, then reverse the receipt.`
+          ? said(`${what} ${group.length === 1 ? 'lies' : 'lie'} at ${first.where}: move ${group.length === 1 ? 'it' : 'them'} back to ${receiptLocation} first, then reverse the receipt.`, `${what}: ora è in ${first.where}. Prima riportalo in ${receiptLocation}, poi storna il ricevimento.`)
           : first.code === 'LEFT_STOCK'
-            ? `${what} left the stock by a ${first.where.toLowerCase()} move: the receipt can no longer be reversed as a whole; correct the stock with an adjustment instead.`
-            : `${what} grew by a ${first.where.toLowerCase()} move: reverse that correction first, then reverse the receipt.`
+            ? said(`${what} left the stock by a ${first.where.toLowerCase()} move: the receipt can no longer be reversed as a whole; correct the stock with an adjustment instead.`, `${what}: è uscito dal magazzino con un altro movimento. Il ricevimento non si storna più tutto intero: correggi la giacenza.`)
+            : said(`${what} grew by a ${first.where.toLowerCase()} move: reverse that correction first, then reverse the receipt.`, `${what}: è cresciuto con una correzione. Prima storna quella, poi storna il ricevimento.`)
     issues.push({ path: `blockers/${first.code}`, message })
   }
-  const message = issues.length === 1 ? `The receipt's stock was used since it was posted. ${issues[0]!.message}` : `The receipt's stock was used since it was posted in ${issues.length} ways; see each.`
+  const message = issues.length === 1 ? `The receipt's stock was used since it was posted. ${issues[0]!.message}` : said(`The receipt's stock was used since it was posted in ${issues.length} ways; see each.`, `La merce del ricevimento è già stata usata in ${issues.length} modi: guardali uno per uno.`)
   return { message, issues }
 }

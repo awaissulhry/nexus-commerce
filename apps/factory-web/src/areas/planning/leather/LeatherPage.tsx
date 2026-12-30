@@ -15,6 +15,7 @@ import { askNote, controlsOf, csvOfNeed, leatherCan, NAMESPACE, queryOf, readPro
 import type { LeatherDialog, LeatherModel, LeatherNotice, Loaded } from './view-model'
 import { LeatherView } from './view/LeatherView'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/planning/leather` (SCR-252; Planning › Leather & cut plan, planning.view): the company's planning sites
@@ -53,7 +54,7 @@ function LeatherContainer() {
   const [need, setNeed] = useState<Loaded<LeatherNeed>>({ status: 'loading' })
   const [protectors, setProtectors] = useState<Loaded<LeatherProtectors>>({ status: 'loading' })
   const [yields, setYields] = useState<Loaded<LeatherYield>>({ status: 'loading' })
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [running, setRunning] = useState(false)
   const [acting, setActing] = useState<ShadeOption | null>(null)
   const [notice, setNotice] = useState<LeatherNotice | null>(null)
@@ -153,7 +154,7 @@ function LeatherContainer() {
     (change) => {
       const own = change.fields.siteId === undefined || change.fields.siteId === siteId
       if (!own) return
-      if (change.type === 'planning.run_finished') setUpdates((count) => count + 1)
+      if (change.type === 'planning.run_finished') news(change)
       else if (change.type === 'production.cut_logged' || change.type === 'production.cut_reversed' || change.type === 'planning.cutting_loss_decided' || change.type === 'style.bom_changed') rereadYield()
       else if (change.type === 'inventory.reserved' || change.type === 'inventory.reservations_released' || change.type === 'inventory.moved') rereadNeed()
     },

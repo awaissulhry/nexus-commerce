@@ -12,7 +12,7 @@ import type { Phrase } from '../../_shared/model'
 import { depthProblem } from '../../invoices/test-mode/depth'
 import { createSelfInvoice, selfInvoicesTouched, type SelfInvoiceKind } from './api'
 import { SELF_REFUSALS } from './model'
-import { readBillNeed, sayMadeBy, type BillNeed as Need, type MadeBy } from './need-api'
+import { readBillNeed, sayCustoms, sayMadeBy, type BillNeed as Need, type MadeBy } from './need-api'
 import { BillNeedView } from './view/BillNeedView'
 
 /** The word on a supplier's bill from abroad: our own Italian document, and who makes it. The making opens the document, to look at and to issue; nothing goes by itself. */
@@ -72,5 +72,19 @@ function Inner({ supplierInvoiceId, companyId, version, prefix }: { readonly sup
         undone: t('said.undone'),
       })
     })
-  return value ? <BillNeedView model={{ value, prefix, busy, problem }} onMake={(kind) => void make(kind)} onSay={(by) => void say(by)} /> : null
+  const customs = (came: boolean) =>
+    act(async () => {
+      await sayCustoms(api, supplierInvoiceId, came, newIdempotencyKey())
+      await read()
+      doneWithUndo({
+        message: t(came ? 'customs.done' : 'customs.back'),
+        undo: async (key) => {
+          await sayCustoms(api, supplierInvoiceId, !came, key)
+          await read()
+          return undefined
+        },
+        undone: t('said.undone'),
+      })
+    })
+  return value ? <BillNeedView model={{ value, prefix, busy, problem }} onMake={(kind) => void make(kind)} onSay={(by) => void say(by)} onCustoms={(came) => void customs(came)} /> : null
 }

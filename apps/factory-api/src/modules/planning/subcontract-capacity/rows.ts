@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -52,7 +52,7 @@ async function readParty(db: Reader, partyId: string): Promise<WorkshopParty | n
 function assertWorkshop(context: OfficeContext, party: WorkshopParty | null, write: boolean): asserts party is WorkshopParty {
   const actor = actorOf(context)
   if (!party || !party.roles.includes('SUBCONTRACTOR') || !can(actor, PLANNING_VIEW, scopeOf(party))) throw new NotFoundError('Workshop not found: a workshop is a party with the subcontractor role.')
-  if (write && !can(actor, PLANNING_SUBCONTRACT_CAPACITY, scopeOf(party))) throw new ForbiddenError('Keeping a workshop’s capacity needs the right to keep workshops’ capacity over it.')
+  if (write && !can(actor, PLANNING_SUBCONTRACT_CAPACITY, scopeOf(party))) throw new ForbiddenError('Keeping a workshop’s capacity needs the right to keep workshops’ capacity over it.', 'Per tenere la capacità di un terzista ti serve quel permesso su di lui.')
 }
 
 export function rowView(row: CapacityDbRow, party: Pick<WorkshopParty, 'id' | 'code' | 'name'>, today: BusinessDate, may: boolean) {
@@ -76,7 +76,7 @@ export function rowView(row: CapacityDbRow, party: Pick<WorkshopParty, 'id' | 'c
 /** GET /planning/subcontract-capacity. */
 export async function listCapacity(caller: CommandCaller, query: { readonly siteId?: string | undefined; readonly partyId?: string | undefined }) {
   const context = officeContextOf(caller)
-  if (!query.siteId && !query.partyId) throw new ValidationError('Name the site or the workshop.', [{ path: 'querystring/siteId', message: 'Give siteId or partyId.' }])
+  if (!query.siteId && !query.partyId) throw new ValidationError('Name the site or the workshop.', [{ path: 'querystring/siteId', ...inWords('Give siteId or partyId.', 'Scegli uno dei due.') }], 'Scegli lo stabilimento o il terzista.')
   return caller.withClient(async (db) => {
     const days = await groupToday(db, serverClock.now()) // a workshop may be of one company or of all
     let parties: WorkshopParty[] = []
@@ -135,7 +135,7 @@ export async function createCapacity(caller: CommandCaller, body: CapacityBody, 
   const context = officeContextOf(caller)
   const party = await caller.withClient((db) => readParty(db, body.partyId))
   assertWorkshop(context, party, true)
-  if (party.status === 'ARCHIVED') throw new ConflictError(`${party.name} is archived: it gets no capacity.`)
+  if (party.status === 'ARCHIVED') throw new ConflictError(`${party.name} is archived: it gets no capacity.`, `${party.name} è archiviato: non riceve una capacità.`)
   const problems = capacityProblems(body)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const row = { id: newId(), partyId: party.id, workCentreKind: body.workCentreKind ?? null, unit: body.unit, perWeek: body.perWeek, validFrom: body.validFrom, validTo: body.validTo ?? null, note: blank(body.note) }
@@ -192,7 +192,7 @@ export async function editCapacity(caller: CommandCaller, capacityId: string, bo
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const current = { ...facts, note: before.note }
   const changed = (['workCentreKind', 'unit', 'perWeek', 'validFrom', 'validTo', 'note'] as const).filter((field) => next[field] !== current[field])
-  if (changed.length === 0) throw new ConflictError('Nothing changed: the row is already so.')
+  if (changed.length === 0) throw new ConflictError('Nothing changed: the row is already so.', 'Non cambia niente: la riga è già così.')
   const today = await caller.withClient((db) => ownDay(db, party.companyId, serverClock.now()))
   const { result } = await command(caller, { name: 'planning.subcontractCapacity.edit', idempotencyKey, input: { capacityId, ...body }, record: { type: 'SubcontractorCapacity', id: capacityId, expectedVersion: body.version } }, async (tools) => {
     await assertNoConflict(tools, next)

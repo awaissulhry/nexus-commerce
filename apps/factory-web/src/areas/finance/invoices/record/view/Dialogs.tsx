@@ -1,5 +1,6 @@
 'use client'
 
+import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import { useState } from 'react'
 import Link from 'next/link'
 import { Banner, Field } from '@nexus/ui/components'
@@ -367,7 +368,7 @@ function DeleteDialog({ invoice, model, actions }: { invoice: Invoice; model: In
   const held = model.busy ? t('held.busy') : !model.can.manageInvoices ? t('held.noManage') : null
   return (
     <DialogFrame title={t('delete.title')} held={held} go={() => actions?.onDelete?.()} goLabel={model.busy ? t('common.working') : t('delete.go')} onClose={close(actions)} problem={model.dialogProblem} size="sm" tone="danger">
-      <p className="fw-fin-hint">{t('delete.body', { customer: knownName(invoice.party) })}</p>
+      <p className="fw-fin-hint">{isSelfInvoiceDocType(invoice.docType) ? t('delete.ownBody') : t('delete.body', { customer: knownName(invoice.party) })}</p>
     </DialogFrame>
   )
 }

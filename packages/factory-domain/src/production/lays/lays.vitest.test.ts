@@ -11,8 +11,8 @@ describe('the lay at the table (MES-038)', () => {
     expect(atTableRefusal(table)).toBeNull()
     expect(atTableRefusal({ ...table, kind: 'LEATHER' })?.code).toBe('NOT_FABRIC')
     expect(atTableRefusal({ ...table, cutOrderStatus: 'CUT' })?.code).toBe('CUT_ORDER_NOT_AT_TABLE')
-    expect(atTableRefusal({ ...table, layStatus: 'CUT' })).toEqual({ code: 'LAY_NOT_OPEN', message: 'Lay 1 is cut: its report no longer changes.' })
-    expect(atTableRefusal({ ...table, ticket: { number: 'CTA-2026-00001', status: 'OPEN' } })).toEqual({ code: 'TICKET_NOT_STARTED', message: 'Scan ticket CTA-2026-00001 at the start first: lay 1 is spread from its started ticket.' })
+    expect(atTableRefusal({ ...table, layStatus: 'CUT' })).toMatchObject({ code: 'LAY_NOT_OPEN', message: 'Lay 1 is cut: its report no longer changes.' })
+    expect(atTableRefusal({ ...table, ticket: { number: 'CTA-2026-00001', status: 'OPEN' } })).toMatchObject({ code: 'TICKET_NOT_STARTED', message: 'Scan ticket CTA-2026-00001 at the start first: lay 1 is spread from its started ticket.' })
     expect(atTableRefusal({ ...table, ticket: null })?.message).toContain('Scan its ticket')
   })
 
@@ -25,7 +25,7 @@ describe('the lay at the table (MES-038)', () => {
     const marker = { length: '2', uom: 'M' } as const
     expect(plyLength(marker, null, 'CM').toFixed(4)).toBe('200.0000')
     expect(plyLength(marker, { length: '210', uom: 'CM' }, 'M').toFixed(4)).toBe('2.1000')
-    expect(layLengthRefusal(marker, { length: '190', uom: 'CM' }, 2)).toEqual({ code: 'PLY_TOO_SHORT', message: 'Lay 2: a ply of 190 cm is shorter than the marker (2 m).' })
+    expect(layLengthRefusal(marker, { length: '190', uom: 'CM' }, 2)).toMatchObject({ code: 'PLY_TOO_SHORT', message: 'Lay 2: a ply of 190 cm is shorter than the marker (2 m).' })
     expect(layLengthRefusal(marker, { length: '2.05', uom: 'M' }, 2)).toBeNull()
     expect(rollUse(6, new Dec('2.1'), '0.4').toFixed(4)).toBe('13.0000')
     expect(pliesFromLength(new Dec('12.99'), new Dec('2.1'))).toBe(6)
@@ -37,8 +37,8 @@ describe('the lay at the table (MES-038)', () => {
   it('refuses plies beyond the lay\'s plan or the roll\'s length, in words', () => {
     const facts = { laySeq: 1, planned: 6, others: 2, rollCode: 'RL-1', available: new Dec('9'), ply: new Dec('2'), uom: 'M' } as const
     expect(pliesRefusal({ plies: 4, endLoss: new Dec('0.5') }, facts)).toBeNull()
-    expect(pliesRefusal({ plies: 5, endLoss: new Dec('0') }, facts)).toEqual({ code: 'LAY_FULL', message: 'Lay 1 plans 6 plies; with these it would have 7.' })
-    expect(pliesRefusal({ plies: 4, endLoss: new Dec('1.5') }, facts)).toEqual({
+    expect(pliesRefusal({ plies: 5, endLoss: new Dec('0') }, facts)).toMatchObject({ code: 'LAY_FULL', message: 'Lay 1 plans 6 plies; with these it would have 7.' })
+    expect(pliesRefusal({ plies: 4, endLoss: new Dec('1.5') }, facts)).toMatchObject({
       code: 'ROLL_SHORT',
       message: 'Roll RL-1 has 9 m for this lay: 3 plies of 2 m, not 4. If it is longer, the warehouse measures it again.',
     })
@@ -60,8 +60,8 @@ describe('the lay at the table (MES-038)', () => {
 describe('the count at both ends (MES-039)', () => {
   it('blocks the cut on a difference, in the design\'s words, and stores nothing', () => {
     expect(countRefusal({ left: 24, right: 24 }, 24, 1)).toBeNull()
-    expect(countRefusal({ left: 24, right: 23 }, 24, 1)).toEqual({ code: 'PLIES_DIFFER', message: 'Left 24, right 23. Recount before cutting.' })
-    expect(countRefusal({ left: 23, right: 23 }, 24, 1)).toEqual({ code: 'COUNT_NOT_SPREAD', message: 'Both ends say 23; the rolls gave 24 plies. Recount, or correct the rolls.' })
+    expect(countRefusal({ left: 24, right: 23 }, 24, 1)).toMatchObject({ code: 'PLIES_DIFFER', message: 'Left 24, right 23. Recount before cutting.' })
+    expect(countRefusal({ left: 23, right: 23 }, 24, 1)).toMatchObject({ code: 'COUNT_NOT_SPREAD', message: 'Both ends say 23; the rolls gave 24 plies. Recount, or correct the rolls.' })
     expect(countRefusal({ left: 1, right: 1 }, 0, 3)?.code).toBe('NOTHING_SPREAD')
   })
 })
@@ -106,7 +106,7 @@ describe('cut against ordered (MES-045)', () => {
     expect(reconcileRefusal({ number: 'CO-1', status: 'CUT' }, [])).toBeNull()
     expect(reconcileRefusal({ number: 'CO-1', status: 'IN_PROGRESS' }, [])?.message).toBe('Cut order CO-1 is in progress: a cut order is reconciled once it is cut.')
     expect(reconcileRefusal({ number: 'CO-1', status: 'RECONCILED' }, [])?.code).toBe('NOT_CUT')
-    expect(reconcileRefusal({ number: 'CO-1', status: 'CUT' }, [2])).toEqual({ code: 'FABRIC_NOT_CONFIRMED', message: 'The fabric used on lay 2 is not confirmed: confirm it first (it issues the fabric to the work orders).' })
+    expect(reconcileRefusal({ number: 'CO-1', status: 'CUT' }, [2])).toMatchObject({ code: 'FABRIC_NOT_CONFIRMED', message: 'The fabric used on lay 2 is not confirmed: confirm it first (it issues the fabric to the work orders).' })
   })
 
   it('asks a variance reason exactly where cut differs from ordered', () => {

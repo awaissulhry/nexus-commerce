@@ -170,7 +170,7 @@ function Container({ materialId }: { materialId: string }) {
       if (subject !== materialId) return
       // The news of its own making, or of a press that is read already, says nothing: only a newer one is "changed by someone else".
       const at = new Date().toISOString()
-      getMaterial(api, materialId).then((now) => (newerThan(now, currentRef.current) ? setChanged({ at }) : undefined), () => undefined)
+      getMaterial(api, materialId).then((now) => (newerThan(now, currentRef.current) ? (change.own || setChanged({ at })) : undefined), () => undefined)
     },
   })
 

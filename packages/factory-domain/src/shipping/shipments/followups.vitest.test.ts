@@ -52,7 +52,7 @@ describe('the freight basis and the freight cost (Z3:02)', () => {
   it('the carrier\'s cost: whole minor units with its currency, until the shipment is cancelled', () => {
     expect(freightCostProblems('SHIPPED', 1850, 'EUR')).toEqual([])
     expect(freightCostProblems('DELIVERED', null, null)).toEqual([])
-    expect(freightCostProblems('CANCELLED', 1850, 'EUR')).toEqual([{ path: 'state', message: 'The shipment is CANCELLED: its freight cost no longer changes.' }])
+    expect(freightCostProblems('CANCELLED', 1850, 'EUR')).toMatchObject([{ path: 'state', message: 'The shipment is CANCELLED: its freight cost no longer changes.' }])
     expect(freightCostProblems('PACKED', -1, 'EUR').map((issue) => issue.path)).toEqual(['body/freightCost'])
     expect(freightCostProblems('PACKED', 100, 'eur').map((issue) => issue.path)).toEqual(['body/currency'])
   })

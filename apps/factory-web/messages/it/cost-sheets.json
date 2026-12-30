@@ -265,7 +265,7 @@
       "rateLimited": "Troppe richieste: attendi un momento, poi riprova."
     },
     "write": {
-      "unavailable": "Non salvato: la fabbrica non risponde. Riprova tra poco.",
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "moved": "Qualcuno l'ha cambiata nel frattempo: è stata riletta. Guarda e riprova.",
       "forbidden": "Non salvato: non nel tuo ruolo.",
       "stepUp": "Non salvato: serve un codice nuovo dell'autenticatore.",

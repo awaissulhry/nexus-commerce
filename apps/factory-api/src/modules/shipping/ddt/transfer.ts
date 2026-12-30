@@ -107,7 +107,7 @@ export async function transferDdtFactsOf(client: Client, transferId: string, lan
   }
   if (draft) return { ...base, number: 'DDT', date: draft.date, reason: draft.reason, reasonText: draft.reasonText, transportBy: draft.transportBy, carrier: draft.carrier, startAt: draft.startAt, appearance: draft.appearance, packages: draft.packages, grossWeightKg: draft.grossWeightKg }
   if (!row.ddtNumber || !row.ddtDate || !row.transportBy || row.packages === null || row.grossWeightKg === null || !row.appearance || (!row.shippedAt && !row.preparedAt)) {
-    throw new InvalidStateError('This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.')
+    throw new InvalidStateError('This transfer has no DDT yet: it gets one when its paper is made or when it is shipped.', 'Questo trasferimento non ha ancora un DDT: lo riceve quando si fa il suo documento o quando parte.')
   }
   const carrier = row.carrier && typeof row.carrier === 'object' && !Array.isArray(row.carrier) ? (row.carrier as { name?: unknown; vatNumber?: unknown }) : null
   return {

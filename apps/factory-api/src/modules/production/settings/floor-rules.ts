@@ -141,7 +141,7 @@ export interface ChangeFloorRulesInput {
 export async function changeFloorRules(caller: CommandCaller, siteId: string, body: ChangeFloorRulesInput, idempotencyKey?: string) {
   const { context, site } = await siteOf(caller, siteId, PRODUCTION_SETTINGS_MANAGE)
   const problems = floorRulesChangeProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The floor rules are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The floor rules are not valid.', problems, problems.length === 1 ? undefined : 'Le regole di reparto non sono valide.')
   const existing = await caller.withClient((client) => readRow(client, site.id))
   if (!existing && body.version !== undefined) throw new NotFoundError('This site has no floor rules yet; apply without a version.')
   const wanted = changedChecks(floorChecksOf(existing), body)
@@ -168,7 +168,7 @@ export async function changeFloorRules(caller: CommandCaller, siteId: string, bo
         await tools.tx.productionSettings.update({ where: { id: site.id }, data, select: { id: true } })
       } else {
         const { count } = await tools.tx.productionSettings.createMany({ data: [{ id: site.id, companyId: site.companyId, siteId: site.id, ...data, createdById: context.actorId }], skipDuplicates: true })
-        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.')
+        if (count !== 1) throw new ConflictError('The floor rules of this site were just saved by someone else; reload them and apply again.', 'Qualcun altro ha appena salvato le regole di reparto di questo stabilimento: ricaricale e applica di nuovo.')
       }
       const fields = changedFields(before, after)
       tools.audit({ action: FLOOR_RULES_ACTION, recordType: 'ProductionSettings', recordId: site.id, companyId: site.companyId, siteId: site.id, before: audited(before), after: audited(after), ...(reason ? { reason } : {}) })

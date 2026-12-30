@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { LotLifecycle } from '@nexus/factory-domain/inventory/lots-depth/lifecycle'
@@ -232,15 +232,17 @@ interface Assignment {
   readonly shade: string | null
 }
 
-const refuse = (problems: Issue[], words: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+const refuse = (problems: Issue[], words: string, it: string): never => {
+  // One problem says itself; several are named by what they are about.
+  const said = problems.length === 1 ? saidOf(problems[0]!) : inWords(words, it)
+  throw new ValidationError(said.message, problems, said.words?.it)
 }
 
 /** A hide of the family that may move now, or the refusal at `path`. */
 function movable(family: Family, hideId: string, path: string, problems: Issue[]): HideRow | null {
   const hide = family.hides.find((row) => row.id === hideId)
   if (!hide) {
-    problems.push({ path, message: `Not a hide of lot ${family.parent.code} or of a lot split from it.` })
+    problems.push({ path, ...inWords(`Not a hide of lot ${family.parent.code} or of a lot split from it.`, `Non è una pelle del lotto ${family.parent.code} né di un lotto diviso da lui.`) })
     return null
   }
   const source = family.byId.get(hide.lotId)!
@@ -393,7 +395,7 @@ export interface SplitBody extends SplitDraft {
 export async function splitLot(caller: CommandCaller, lotId: string, body: SplitBody, idempotencyKey?: string) {
   const { lot } = await lotFor(caller, lotId, INVENTORY_LOTS_MANAGE)
   const draftProblems = splitDraftProblems(body)
-  if (draftProblems.length > 0) refuse(draftProblems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), 'The split is not valid.')
+  if (draftProblems.length > 0) refuse(draftProblems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), 'The split is not valid.', 'La divisione non è valida.')
   const parentId = lot.parentLotId ?? lot.id
   const { result } = await command(caller, { name: 'inventory.splitLot', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: parentId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
@@ -402,7 +404,7 @@ export async function splitLot(caller: CommandCaller, lotId: string, body: Split
     if (family.parent.item.tracking !== 'HIDE') throw new InvalidStateError(familyRefusal({ code: family.parent.code, qualityStatus: 'RELEASED', tracking: family.parent.item.tracking })!)
     if (body.inspectionId) {
       const inspection = await tx.incomingInspection.findUnique({ where: { id: body.inspectionId }, select: { lotId: true } })
-      if (!inspection || !inspection.lotId || !family.byId.has(inspection.lotId)) throw new ValidationError('Not an incoming inspection of this lot or of a lot split from it.', [{ path: 'body/inspectionId', message: 'Not an incoming inspection of this family.' }])
+      if (!inspection || !inspection.lotId || !family.byId.has(inspection.lotId)) throw new ValidationError('Not an incoming inspection of this lot or of a lot split from it.', [{ path: 'body/inspectionId', ...inWords('Not an incoming inspection of this family.', 'Non è un’ispezione in arrivo di questi lotti.') }], 'Non è un’ispezione in arrivo di questo lotto né di un lotto diviso da lui.')
     }
     const shades = new Map((await shadeChoices(tx, family)).map((row) => [row.id, row]))
     const problems: Issue[] = []
@@ -412,20 +414,20 @@ export async function splitLot(caller: CommandCaller, lotId: string, body: Split
       const hides = group.hideIds.map((hideId, position) => movable(family, hideId, `${at}/hideIds/${position}`, problems)).filter((hide): hide is HideRow => hide !== null)
       const sources = [...new Set(hides.map((hide) => hide.lotId))].map((id) => family.byId.get(id)!)
       if (sources.length > 1 && sources.some((source) => !sameQuality(source, sources[0]!))) {
-        problems.push({ path: `${at}/hideIds`, message: `These hides come from lots of different quality states (${sources.map((source) => `${source.code} ${source.qualityStatus.toLowerCase()}`).join(', ')}): one lot holds hides of one state.` })
+        problems.push({ path: `${at}/hideIds`, ...inWords(`These hides come from lots of different quality states (${sources.map((source) => `${source.code} ${source.qualityStatus.toLowerCase()}`).join(', ')}): one lot holds hides of one state.`, `Queste pelli vengono da lotti con stati di qualità diversi (${sources.map((source) => source.code).join(', ')}): un lotto tiene pelli di un solo stato.`) })
       }
       let shade: ShadeRow | null = null
       if (group.shadeGroupId) {
         shade = shades.get(group.shadeGroupId) ?? null
-        if (!shade) problems.push({ path: `${at}/shadeGroupId`, message: `Not a shade group of ${family.parent.item.code} in this colour.` })
-        else if (!shade.active) problems.push({ path: `${at}/shadeGroupId`, message: `Shade group ${shade.label} is retired.` })
+        if (!shade) problems.push({ path: `${at}/shadeGroupId`, ...inWords(`Not a shade group of ${family.parent.item.code} in this colour.`, `Non è un gruppo di tonalità di ${family.parent.item.code} in questo colore.`) })
+        else if (!shade.active) problems.push({ path: `${at}/shadeGroupId`, ...inWords(`Shade group ${shade.label} is retired.`, `Il gruppo di tonalità ${shade.label} è ritirato.`) })
       }
       const label = (shade?.label ?? group.label?.trim() ?? '').trim()
       // Words that name an article's group take that group.
       if (!shade && label !== '') shade = [...shades.values()].find((row) => row.lotId === null && row.active && row.label.toLowerCase() === label.toLowerCase()) ?? null
       return { hides, source: sources[0] ?? null, shade, label }
     })
-    if (problems.length > 0) refuse(problems, 'The split is not valid.')
+    if (problems.length > 0) refuse(problems, 'The split is not valid.', 'La divisione non è valida.')
     const taken = (await tx.lot.findMany({ where: { code: { startsWith: `${family.parent.code}-` } }, select: { code: true } })).map((row) => row.code)
     const codes = childLotCodes(family.parent.code, taken, groups.length)
     const newLots: LotData[] = []
@@ -436,7 +438,7 @@ export async function splitLot(caller: CommandCaller, lotId: string, body: Split
       // without it), and a new lot names only an ACTIVE variant: an archived one is restored first.
       if (source.variantCode) {
         const variant = await tx.itemVariant.findFirst({ where: { itemId: source.itemId, code: source.variantCode }, select: { status: true } })
-        if (variant && variant.status !== 'ACTIVE') throw new InvalidStateError(`Lot ${source.code} is of variant ${source.variantCode}, which is archived: restore the variant (the material's variants) before splitting its hides into new lots.`)
+        if (variant && variant.status !== 'ACTIVE') throw new InvalidStateError(`Lot ${source.code} is of variant ${source.variantCode}, which is archived: restore the variant (the material's variants) before splitting its hides into new lots.`, `Il lotto ${source.code} è della variante ${source.variantCode}, che è archiviata: ripristina la variante (tra le varianti del materiale) prima di dividere le sue pelli in lotti nuovi.`)
       }
       await tx.lot.create({
         data: {
@@ -530,11 +532,11 @@ export async function regroupLot(caller: CommandCaller, lotId: string, body: Reg
   const seen = new Set<string>()
   const draftProblems: Issue[] = []
   body.moves.forEach((move, index) => {
-    if (seen.has(move.hideId)) draftProblems.push({ path: `body/moves/${index}/hideId`, message: 'This hide is named twice: a hide goes to one lot.' })
+    if (seen.has(move.hideId)) draftProblems.push({ path: `body/moves/${index}/hideId`, ...inWords('This hide is named twice: a hide goes to one lot.', 'Questa pelle c’è due volte: una pelle va in un solo lotto.') })
     seen.add(move.hideId)
   })
-  if ((body.note?.length ?? 0) > 500) draftProblems.push({ path: 'body/note', message: 'At most 500 characters.' })
-  if (draftProblems.length > 0) refuse(draftProblems, 'The regroup is not valid.')
+  if ((body.note?.length ?? 0) > 500) draftProblems.push({ path: 'body/note', ...inWords('At most 500 characters.', 'Al massimo 500 caratteri.') })
+  if (draftProblems.length > 0) refuse(draftProblems, 'The regroup is not valid.', 'Il raggruppamento non è valido.')
   const parentId = lot.parentLotId ?? lot.id
   const { result } = await command(caller, { name: 'inventory.regroupLot', idempotencyKey, input: { lotId, ...body }, record: { type: 'Lot', id: parentId, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
@@ -548,7 +550,7 @@ export async function regroupLot(caller: CommandCaller, lotId: string, body: Reg
       const hide = movable(family, move.hideId, `${at}/hideId`, problems)
       const to = isUuid(move.toLotId) ? family.byId.get(move.toLotId) : undefined
       if (!to) {
-        problems.push({ path: `${at}/toLotId`, message: `Not lot ${family.parent.code} or a lot split from it.` })
+        problems.push({ path: `${at}/toLotId`, ...inWords(`Not lot ${family.parent.code} or a lot split from it.`, `Non è il lotto ${family.parent.code} né un lotto diviso da lui.`) })
         return
       }
       const toProblem = familyRefusal({ code: to.code, qualityStatus: to.qualityStatus, tracking: family.parent.item.tracking })
@@ -559,11 +561,11 @@ export async function regroupLot(caller: CommandCaller, lotId: string, body: Reg
       if (!hide) return
       const from = family.byId.get(hide.lotId)!
       if (from.id === to.id) {
-        problems.push({ path: `${at}/toLotId`, message: `Hide ${hide.code} is in lot ${to.code} already.` })
+        problems.push({ path: `${at}/toLotId`, ...inWords(`Hide ${hide.code} is in lot ${to.code} already.`, `La pelle ${hide.code} è già nel lotto ${to.code}.`) })
         return
       }
       if (!sameQuality(from, to)) {
-        problems.push({ path: `${at}/toLotId`, message: `Hide ${hide.code} is of lot ${from.code} (${from.qualityStatus.toLowerCase()}); lot ${to.code} is ${to.qualityStatus.toLowerCase()}: a hide goes only into a lot of the same quality state.` })
+        problems.push({ path: `${at}/toLotId`, ...inWords(`Hide ${hide.code} is of lot ${from.code} (${from.qualityStatus.toLowerCase()}); lot ${to.code} is ${to.qualityStatus.toLowerCase()}: a hide goes only into a lot of the same quality state.`, `La pelle ${hide.code} è del lotto ${from.code} e il lotto ${to.code} ha un altro stato di qualità: una pelle va solo in un lotto con lo stesso stato.`) })
         return
       }
       // The target's shade: the article's group of that name, else the hide's own article group, else the target's words.
@@ -572,7 +574,7 @@ export async function regroupLot(caller: CommandCaller, lotId: string, body: Reg
       const group = named ?? (to.shade ? undefined : own)
       assignments.push({ hide, to, shadeGroupId: group?.id ?? null, shade: group?.label ?? to.shade ?? hide.shade })
     })
-    if (problems.length > 0) refuse(problems, 'The regroup is not valid.')
+    if (problems.length > 0) refuse(problems, 'The regroup is not valid.', 'Il raggruppamento non è valido.')
     const note = body.note?.trim() || null
     const { made, moveIds } = await moveHides(tools, family, assignments, 'REGROUP', note)
     tools.audit({

@@ -170,7 +170,7 @@ async function writableThread(caller: CommandCaller, record: RecordRef) {
     return { ...read, on: await orderWallHolds(client, context, record, read.scope) }
   })
   if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !found.on) throw new NotFoundError('Record not found.')
-  if (!mayOnThread(actor, THREADS_POST, record.type, found.scope)) throw new ForbiddenError('Pinning needs the right to write on this conversation.')
+  if (!mayOnThread(actor, THREADS_POST, record.type, found.scope)) throw new ForbiddenError('Pinning needs the right to write on this conversation.', 'Per fissare un messaggio ti serve il permesso di scrivere in questa chat.')
   return { context, actor, thread: found.thread, words: wordsWhere(actor, record.type, found.scope) }
 }
 
@@ -230,7 +230,7 @@ export async function pinRequestNote(caller: CommandCaller, record: RecordRef, i
   const { result } = await command(caller, { name: 'threads.pinRequestNote', idempotencyKey, input: { recordType: record.type, recordId: record.id } }, async (tools) => {
     const request = await tools.tx.inquiry.findUnique({ where: { id: record.id }, select: { id: true, companyId: true, partyId: true, note: true, version: true } })
     if (!request) throw new NotFoundError('Record not found.')
-    if (!can(actor, SALES_INQUIRIES_MANAGE, { companyId: request.companyId, partyId: request.partyId })) throw new ForbiddenError('Moving the request’s note needs the right to manage requests.')
+    if (!can(actor, SALES_INQUIRIES_MANAGE, { companyId: request.companyId, partyId: request.partyId })) throw new ForbiddenError('Moving the request’s note needs the right to manage requests.', 'Per spostare la nota della richiesta ti serve il permesso di gestire le richieste.')
     const words = cleanBody(request.note ?? '').slice(0, MAX_BODY_LENGTH)
     if (words === '') throw refusal('NO_NOTE')
     const { thread } = await ensureThread(tools, record, context.actorId)

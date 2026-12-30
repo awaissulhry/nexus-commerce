@@ -1,4 +1,4 @@
-import { ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { firmInputProblems, firmProblem } from '@nexus/factory-domain/planning/mrp/firm'
@@ -77,20 +77,20 @@ export async function firmLine(caller: CommandCaller, requirementId: string, bod
       const problem = firmProblem(line, run.status, 'FIRM', line.firmedAt !== null)
       if (problem) throw new ConflictError(problem)
       if (line.version !== body.version) throw new StaleVersionError('MaterialRequirement', line.id, line.version, body.version)
-      if (line.action === 'MAKE' && body.supplierId) throw new ValidationError('A part we make has no supplier.', [{ path: 'body/supplierId', message: 'Leave the supplier out for a part we make.' }])
+      if (line.action === 'MAKE' && body.supplierId) throw new ValidationError('A part we make has no supplier.', [{ path: 'body/supplierId', ...inWords('Leave the supplier out for a part we make.', 'Per una parte che facciamo noi lascia vuoto il fornitore.') }], 'Una parte che facciamo noi non ha un fornitore.')
       const units = unitsOf(await tx.item.findUniqueOrThrow({ where: { id: line.itemId }, select: ITEM_COLUMNS }))
       let base: string
       try {
         base = toBase(body.quantity, line.suggestedUom, units, { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }).toFixed(QUANTITY_SCALE)
       } catch {
-        throw new ConflictError(`The material no longer converts ${unitShort(line.suggestedUom, 'en')} to its base unit; run the plan again.`)
+        throw new ConflictError(`The material no longer converts ${unitShort(line.suggestedUom, 'en')} to its base unit; run the plan again.`, `Il materiale non passa più da ${unitShort(line.suggestedUom, 'it')} alla sua unità base: rifai la pianificazione.`)
       }
-      if (!new Dec(base).gt(0)) throw new ValidationError('The quantity is too small to keep.', [{ path: 'body/quantity', message: 'Give a larger quantity.' }])
+      if (!new Dec(base).gt(0)) throw new ValidationError('The quantity is too small to keep.', [{ path: 'body/quantity', ...inWords('Give a larger quantity.', 'Scrivi una quantità più grande.') }], 'La quantità è troppo piccola.')
       const supplierId = line.action === 'BUY' ? (body.supplierId ?? line.firmSupplierId ?? line.supplierId) : null
       if (supplierId && body.supplierId) {
         const party = await tx.party.findUnique({ where: { id: supplierId }, select: { id: true, roles: true, status: true } })
-        if (!party || !party.roles.includes('SUPPLIER')) throw new ValidationError('The supplier is not a supplier.', [{ path: 'body/supplierId', message: 'Pick a supplier.' }])
-        if (party.status !== 'ACTIVE') throw new ConflictError('The supplier is not active: pick another one.')
+        if (!party || !party.roles.includes('SUPPLIER')) throw new ValidationError('The supplier is not a supplier.', [{ path: 'body/supplierId', ...inWords('Pick a supplier.', 'Scegli un fornitore.') }], 'Questo non è un fornitore.')
+        if (party.status !== 'ACTIVE') throw new ConflictError('The supplier is not active: pick another one.', 'Il fornitore non è attivo: scegline un altro.')
         const sources = await activeSourcesOf(tx, [line.itemId])
         // owr-ov-f2 (BLOCKS F1): no approved source is a stop passed with a reason (409 override/SOURCE_NOT_APPROVED without one).
         const approved = isApproved(sources, { companyId: target.companyId, itemId: line.itemId, itemColourId: line.itemColourId }, supplierId)

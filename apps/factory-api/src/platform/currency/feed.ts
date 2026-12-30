@@ -228,10 +228,10 @@ export async function readEcbNow(caller: CommandCaller, idempotencyKey?: string)
   const context = officeOf(caller)
   assertOnEveryCompany(context, CURRENCIES_MANAGE)
   const account = await caller.withClient((client) => ecbAccountOf(client))
-  if (!account || account.status !== 'ACTIVE') throw refused('FEED_OFF', 'The daily ECB rates are off: switch them on first.')
+  if (!account || account.status !== 'ACTIVE') throw refused('FEED_OFF', 'The daily ECB rates are off: switch them on first.', 'I cambi giornalieri della BCE sono spenti: prima accendili.')
   // B-W2b-GB02 (G058): a missed day is caught up from the 90-day file.
   const outcome = await readWithCatchUp(processEcb(), caller, account.id)
-  if (!outcome.ok) throw refused('ECB_UNREADABLE', `The ECB file could not be read now (${outcome.problem}) The rates kept stay as they are; try again later.`)
+  if (!outcome.ok) throw refused('ECB_UNREADABLE', `The ECB file could not be read now (${outcome.problem}) The rates kept stay as they are; try again later.`, 'Adesso il file della BCE non si legge. I cambi salvati restano come sono; riprova più tardi.')
   const { result } = await refusingInWords(() => command(caller, { name: 'currency.readEcb', idempotencyKey, input: { accountId: account.id } }, (tools) => keepEcbDays(tools, account.id, outcome.days)))
   return { fileDays: outcome.days.map((entry) => entry.day), addedDays: result.days, rows: result.rows, feed: await caller.withClient((client) => feedOf(client)) }
 }

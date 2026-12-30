@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
@@ -108,9 +108,9 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
   const actor = actorOf(context)
   const order = isUuid(body.purchaseOrderId) ? await caller.withClient((client) => client.purchaseOrder.findUnique({ where: { id: body.purchaseOrderId }, select: { id: true, companyId: true, siteId: true, partyId: true } })) : null
   if (!order || !(can(actor, INVENTORY_RECEIVE, order) || can(actor, INVENTORY_STOCK_VIEW, order))) throw new NotFoundError('Purchase order not found.')
-  if (!can(actor, INVENTORY_RECEIVE, order)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.')
+  if (!can(actor, INVENTORY_RECEIVE, order)) throw new ForbiddenError('Receiving goods at this site needs the right to receive goods.', 'Per ricevere merce in questo stabilimento serve il permesso di ricevere.')
   const mayTell = mayTellSupplier(actor, order)
-  if (body.tell !== 'LATER' && !mayTell) throw new ForbiddenError('Telling the supplier what is wrong needs the right to keep bad deliveries.')
+  if (body.tell !== 'LATER' && !mayTell) throw new ForbiddenError('Telling the supplier what is wrong needs the right to keep bad deliveries.', 'Per dire al fornitore che cosa non va serve il permesso di seguire le consegne non buone.')
 
   const { result } = await command(caller, { name: 'inventory.deliveryCame', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
@@ -122,7 +122,7 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
 
     // 1. The lines as the receipt takes them, and what of them is not good.
     const planned = planCame(body.lines, orderLines, items, locale)
-    if (planned.lines.length === 0) throw new ValidationError('Nothing came: say how many of at least one thing.', [{ path: 'body/lines', message: 'How many came?' }])
+    if (planned.lines.length === 0) throw new ValidationError('Nothing came: say how many of at least one thing.', [{ path: 'body/lines', ...inWords('How many came?', 'Quanti ne sono arrivati?') }], 'Non è arrivato nulla: scrivi quanti ne sono arrivati di almeno un articolo.')
     const hold = planned.bad.length > 0 ? await holdPlaceInCommand(tools, { id: order.siteId, companyId: order.companyId }) : null
     const { places, codesOfPlaces } = await placesFor(tools, order.siteId, body.lines, planned, orderLines, items, hold)
 
@@ -143,7 +143,7 @@ export async function cameIn(caller: CommandCaller, body: CameBody, idempotencyK
       { expectedVersion: body.version + 1, places },
     )
     const waits = (recorded.held?.length ?? 0) > 0
-    if (waits && planned.bad.length > 0) throw new DomainError('conflict', 'More came than the order allows without a yes, so nothing is in stock yet and nothing can go on hold. Put in stock what was ordered first, and say what is not good; ask for the extra apart.', [{ path: 'refusal/NEEDS_YES_FIRST', message: 'Take in what was ordered first.' }])
+    if (waits && planned.bad.length > 0) throw new DomainError('conflict', 'More came than the order allows without a yes, so nothing is in stock yet and nothing can go on hold. Put in stock what was ordered first, and say what is not good; ask for the extra apart.', [{ path: 'refusal/NEEDS_YES_FIRST', ...inWords('Take in what was ordered first.', 'Prima prendi in carico ciò che era ordinato.') }], { en: 'More came than the order allows without a yes, so nothing is in stock yet and nothing can go on hold. Put in stock what was ordered first, and say what is not good; ask for the extra apart.', it: 'È arrivato più di quanto l’ordine permette senza un sì: per ora nulla è a magazzino e nulla può andare in sospeso. Prima metti a magazzino ciò che era ordinato e di’ che cosa non è buono; il di più chiedilo a parte.' })
     const receipt = (await tx.goodsReceipt.findUnique({ where: { id: recorded.receiptId }, select: RECEIPT_COLUMNS }))!
 
     // 3. What is not good and what is missing.
@@ -213,7 +213,7 @@ export function planCame(lines: readonly CameLine[], orderLines: readonly OrderL
     const at = `body/lines/${index}`
     const orderLine = orderLines.find((entry) => entry.id === line.purchaseOrderLineId)
     if (!orderLine) {
-      problems.push({ path: `${at}/purchaseOrderLineId`, message: 'Not a line of this purchase order.' })
+      problems.push({ path: `${at}/purchaseOrderLineId`, ...inWords('Not a line of this purchase order.', 'Non è una riga di questo ordine d’acquisto.') })
       return
     }
     const item = items.get(orderLine.itemId)!
@@ -222,7 +222,7 @@ export function planCame(lines: readonly CameLine[], orderLines: readonly OrderL
     if (item.tracking === 'HIDE') {
       const shares = line.sum ? sharesOf(line.sum.area, line.sum.hides) : null
       if (line.sum && !shares) {
-        problems.push({ path: `${at}/sum`, message: 'Give the sum of the area and how many hides came.' })
+        problems.push({ path: `${at}/sum`, ...inWords('Give the sum of the area and how many hides came.', 'Scrivi la somma dell’area e quante pelli sono arrivate.') })
         return
       }
       const hides: (HideBody & { readonly fault?: { readonly fault: NotGoodFault; readonly word: string | null } | undefined })[] = shares
@@ -248,13 +248,13 @@ export function planCame(lines: readonly CameLine[], orderLines: readonly OrderL
     }
     const came = line.came === undefined ? null : new Dec(/^\d+(\.\d+)?$/.test(line.came) ? line.came : '-1')
     if (came === null || came.lt(0)) {
-      problems.push({ path: `${at}/came`, message: 'How many came? A number, or 0.' })
+      problems.push({ path: `${at}/came`, ...inWords('How many came? A number, or 0.', 'Quanti ne sono arrivati? Un numero, oppure 0.') })
       return
     }
     if (came.isZero()) return
     const parts = goodAndBad(quantityText(came), line.notGood?.quantity ?? null)
     if (!parts) {
-      problems.push({ path: `${at}/notGood/quantity`, message: 'Not more can be not good than came.' })
+      problems.push({ path: `${at}/notGood/quantity`, ...inWords('Not more can be not good than came.', 'I pezzi non buoni non possono essere più di quelli arrivati.') })
       return
     }
     const word = blank(line.notGood?.word)
@@ -274,7 +274,7 @@ export function planCame(lines: readonly CameLine[], orderLines: readonly OrderL
       planned.push({ purchaseOrderLineId: orderLine.id, uom: orderLine.uom, ...part(quantityText(came)), ...reason })
     }
   })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some numbers of the delivery are not right.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some numbers of the delivery are not right.', problems, problems.length === 1 ? undefined : 'Alcuni numeri della consegna non sono giusti.')
   return { lines: planned, bad, badQuantity }
 }
 
@@ -292,7 +292,7 @@ async function placesFor(tools: CommandTools, siteId: string, lines: readonly Ca
     const orderLine = orderLines.find((entry) => entry.id === line.purchaseOrderLineId)!
     const own = line.locationId ? chosen.get(line.locationId) : undefined
     if (line.locationId && (!own || !([...STORING_KINDS, 'RECEIVING'] as readonly string[]).includes(own.kind))) {
-      problems.push({ path: `body/lines/${index}/locationId`, message: 'Pick a place of this site where material is kept.' })
+      problems.push({ path: `body/lines/${index}/locationId`, ...inWords('Pick a place of this site where material is kept.', 'Scegli un posto di questo stabilimento dove si tiene il materiale.') })
       return
     }
     const place = own ?? usual.get(placeKey(orderLine))
@@ -376,6 +376,6 @@ async function writeBadDelivery(tools: CommandTools, order: Place & { readonly i
 async function readerOf(tools: CommandTools, partyId: string, body: Pick<CameBody, 'contactId' | 'tell'>): Promise<{ contact: string | null; language: DocumentLanguage }> {
   const party = await tools.tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { language: true, legalName: true } })
   const contact = body.contactId && isUuid(body.contactId) ? await tools.tx.partyContact.findFirst({ where: { id: body.contactId, partyId, status: 'ACTIVE' }, select: { id: true, email: true, language: true } }) : null
-  if (body.tell === 'MAIL' && !contact?.email) throw new ValidationError(`Pick a person of ${party.legalName} with an e-mail address, or say that you told them yourself.`, [{ path: 'body/contactId', message: 'A person with an e-mail address.' }])
+  if (body.tell === 'MAIL' && !contact?.email) throw new ValidationError(`Pick a person of ${party.legalName} with an e-mail address, or say that you told them yourself.`, [{ path: 'body/contactId', ...inWords('A person with an e-mail address.', 'Una persona con un indirizzo e-mail.') }], `Scegli una persona di ${party.legalName} con un indirizzo e-mail, oppure di’ che li hai avvisati tu.`)
   return { contact: contact?.id ?? null, language: supplierLanguageOf(contact?.language ?? null, party.language) }
 }

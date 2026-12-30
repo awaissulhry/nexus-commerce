@@ -29,7 +29,7 @@ import type { Log } from './queue'
  *   : ping              every heartbeatMs (default 20 s; A1: 25 s or less), so proxies keep the stream open
  *   id: <eventId>
  *   event: change
- *   data: {"eventId","type","version","subject","companyId","siteId","occurredAt","fields"}
+ *   data: {"eventId","type","version","subject","companyId","siteId","occurredAt","act","fields"}
  */
 
 /** The pub/sub channel of one tenant's live messages. */

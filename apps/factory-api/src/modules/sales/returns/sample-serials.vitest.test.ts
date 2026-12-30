@@ -22,7 +22,7 @@ describe('a sample serial on a return line (B-W2b-284)', () => {
       { serial: 'DEMO-SOLD-0002', path: 'body/lines/1/serial' },
       { serial: null, path: 'body/lines/2/serial' },
     ])
-    expect(problems).toEqual([
+    expect(problems).toMatchObject([
       { path: 'body/lines/0/serial', message: 'Serial demo-s-0001 is a sample made for no order: it was never sold, so it does not come back on a return.' },
     ])
   })

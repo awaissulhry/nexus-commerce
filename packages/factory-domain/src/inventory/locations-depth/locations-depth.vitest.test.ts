@@ -27,9 +27,9 @@ describe('location types (SCM-177)', () => {
   })
 
   it('puts a customer or transit place at the top, nothing inside an outside place or a pick face', () => {
-    expect(placementProblems('CUSTOMER', { code: 'A1-STORE', kind: 'WAREHOUSE' })).toEqual([{ path: 'parentId', message: expect.stringContaining('top of the site') }])
+    expect(placementProblems('CUSTOMER', { code: 'A1-STORE', kind: 'WAREHOUSE' })).toMatchObject([{ path: 'parentId', message: expect.stringContaining('top of the site') }])
     expect(placementProblems('CUSTOMER', null)).toEqual([])
-    expect(placementProblems('BIN', { code: 'A1-PF', kind: 'PICK_FACE' })).toEqual([{ path: 'parentId', message: 'Nothing sits inside A1-PF (a pick face).' }])
+    expect(placementProblems('BIN', { code: 'A1-PF', kind: 'PICK_FACE' })).toMatchObject([{ path: 'parentId', message: 'Nothing sits inside A1-PF (a pick face).' }])
     expect(placementProblems('BIN', { code: 'A1-STORE', kind: 'WAREHOUSE' })).toEqual([])
   })
 
@@ -88,7 +88,7 @@ describe('blocked locations (SCM-181)', () => {
   const place = { code: 'A1-R4', kind: 'BIN' as const, status: 'ACTIVE', blockReason: null, blockNote: null }
   it('blocks in words: OTHER says why, the until-day not before today, no outside place, never a count’s block', () => {
     expect(blockProblems(place, { reason: 'DAMAGE', until: '2026-11-12' }, '2026-11-11')).toEqual([])
-    expect(blockProblems(place, { reason: 'OTHER', note: ' ' }, '2026-11-11')).toEqual([{ path: 'note', message: 'Say why in words (the reason is Other).' }])
+    expect(blockProblems(place, { reason: 'OTHER', note: ' ' }, '2026-11-11')).toMatchObject([{ path: 'note', message: 'Say why in words (the reason is Other).' }])
     expect(blockProblems(place, { reason: 'DAMAGE', until: '2026-11-10' }, '2026-11-11')[0]!.path).toBe('until')
     expect(blockProblems({ ...place, kind: 'TRANSIT' }, { reason: 'DAMAGE' }, '2026-11-11')[0]!.path).toBe('location')
     expect(blockProblems({ ...place, status: 'ARCHIVED' }, { reason: 'DAMAGE' }, '2026-11-11')[0]!.path).toBe('location')

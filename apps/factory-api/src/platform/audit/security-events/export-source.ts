@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { SECURITY_EVENTS_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { SECURITY_EVENT_FILTERS } from '@nexus/factory-domain/views/filters/lists/admin' // N33
 import { isUuid } from '@nexus/factory-domain/core/ids'
@@ -42,7 +43,7 @@ export const securityEventsExport = defineExportSource<SecurityEventsQuery, Secu
     }
   },
   refusal(actor) {
-    return actor.audience === 'office' && holdsEverywhere(actor.grants, SECURITY_EVENTS_VIEW) ? null : 'The security events are exported only by the administrators and the Owner: it needs the right to see them over every company.'
+    return actor.audience === 'office' && holdsEverywhere(actor.grants, SECURITY_EVENTS_VIEW) ? null : said('The security events are exported only by the administrators and the Owner: it needs the right to see them over every company.', 'Gli eventi di sicurezza li esportano solo gli amministratori e il titolare: serve il permesso di vederli per tutte le società.')
   },
   async read(caller, query, cursor, limit) {
     const where = securityEventsWhere(caller, query)

@@ -121,7 +121,7 @@ describe('sample rounds (B-W2b-246)', () => {
     ]
     // "Any colourway" takes the colourway asked; the same colourway and size add up (one cell per colourway and size).
     expect(cellsWithoutLine(cells, style, BLK, 'body')).toEqual({ cells: [{ colourwayId: BLK, size: '52', quantity: 3 }, { colourwayId: RED, size: '50', quantity: 1 }], problems: [] })
-    expect(cellsWithoutLine(cells, style, null, 'body').problems).toEqual([{ path: 'body/colourwayId', message: "The round names sizes without a colourway: pick the colourway of style JK-1 they are made in." }])
+    expect(cellsWithoutLine(cells, style, null, 'body').problems).toMatchObject([{ path: 'body/colourwayId', message: "The round names sizes without a colourway: pick the colourway of style JK-1 they are made in." }])
     expect(cellsWithoutLine(cells, { ...style, colourwayIds: [BLK] }, null, 'body').cells[0]).toEqual({ colourwayId: BLK, size: '52', quantity: 3 })
     expect(cellsWithoutLine(cells, style, 'x', 'body').problems[0]?.path).toBe('body/colourwayId')
     expect(cellsWithoutLine([], style, null, 'body').problems).toHaveLength(1)
@@ -132,7 +132,7 @@ describe('sample rounds (B-W2b-246)', () => {
 describe("another customer's private-label style", () => {
   const style = { code: 'AX-100', brandPartyId: 'alpha' }
   it("refuses a round for brand B on brand A's style; its brand, its team's rider, an internal round and our range pass", () => {
-    expect(privateStyleRefusal(style, { id: 'beta', teamPartyId: null }, 'Brand Alpha')).toEqual({ code: 'PRIVATE_STYLE', message: "AX-100 is Brand Alpha's private-label style: its samples are made for that customer only." })
+    expect(privateStyleRefusal(style, { id: 'beta', teamPartyId: null }, 'Brand Alpha')).toMatchObject({ code: 'PRIVATE_STYLE', message: "AX-100 is Brand Alpha's private-label style: its samples are made for that customer only." })
     expect(privateStyleRefusal(style, { id: 'beta', teamPartyId: null })?.message).toContain("another customer's private-label style")
     expect(privateStyleRefusal(style, { id: 'alpha', teamPartyId: null })).toBeNull()
     expect(privateStyleRefusal(style, { id: 'rider', teamPartyId: 'alpha' })).toBeNull()

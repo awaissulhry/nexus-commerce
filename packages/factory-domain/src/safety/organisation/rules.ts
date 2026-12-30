@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -116,10 +117,10 @@ export interface AppointeeInput {
 /** The shape every appointment holds (the guard's rules in words; null: it may be saved). */
 export function appointeeRefusal(input: AppointeeInput): OrganisationRefusal | null {
   const outside = (input.outsideName ?? '').trim() !== ''
-  if (input.role === 'RLS' && (!input.employeeId || outside)) return { code: 'RLS_IS_EMPLOYEE', message: 'An RLS is a person of the company, elected or designated among the workers; a territorial RLS is an RLST.', field: 'employeeId' }
-  if (input.role === 'RLST' && (input.employeeId || !outside)) return { code: 'RLST_IS_OUTSIDE', message: 'A territorial RLS (RLST) is an outside contact, not a person of the company.', field: 'outsideName' }
-  if (input.shiftPatternId && !TEAM_ROLES.includes(input.role)) return { code: 'SHIFT_ONLY_TEAMS', message: 'Only a first-aid or a fire and emergency team is appointed per shift.', field: 'shiftPatternId' }
-  if (input.untilDate && input.untilDate < input.fromDate) return { code: 'ENDS_BEFORE_START', message: 'A term ends on or after its first day.', field: 'untilDate' }
+  if (input.role === 'RLS' && (!input.employeeId || outside)) return { code: 'RLS_IS_EMPLOYEE', ...inWords('An RLS is a person of the company, elected or designated among the workers; a territorial RLS is an RLST.', 'Un RLS è una persona della società, eletta o designata tra i lavoratori; un RLS territoriale è un RLST.'), field: 'employeeId' }
+  if (input.role === 'RLST' && (input.employeeId || !outside)) return { code: 'RLST_IS_OUTSIDE', ...inWords('A territorial RLS (RLST) is an outside contact, not a person of the company.', 'Un RLS territoriale (RLST) è un contatto esterno, non una persona della società.'), field: 'outsideName' }
+  if (input.shiftPatternId && !TEAM_ROLES.includes(input.role)) return { code: 'SHIFT_ONLY_TEAMS', ...inWords('Only a first-aid or a fire and emergency team is appointed per shift.', 'Solo le squadre di primo soccorso e antincendio si nominano per turno.'), field: 'shiftPatternId' }
+  if (input.untilDate && input.untilDate < input.fromDate) return { code: 'ENDS_BEFORE_START', ...inWords('A term ends on or after its first day.', 'Un incarico finisce il suo primo giorno o dopo.'), field: 'untilDate' }
   return null
 }
 
@@ -130,8 +131,8 @@ export function inForce(appointment: { readonly fromDate: BusinessDate; readonly
 
 /** Ending a term (null: it may end on that day). */
 export function endRefusal(appointment: { readonly fromDate: BusinessDate; readonly untilDate: BusinessDate | null }, untilDate: BusinessDate, today: BusinessDate): OrganisationRefusal | null {
-  if (appointment.untilDate !== null && appointment.untilDate < today) return { code: 'ENDED', message: 'This term has ended already: a new term is a new appointment.' }
-  if (untilDate < appointment.fromDate) return { code: 'ENDS_BEFORE_START', message: 'A term ends on or after its first day.', field: 'untilDate' }
+  if (appointment.untilDate !== null && appointment.untilDate < today) return { code: 'ENDED', ...inWords('This term has ended already: a new term is a new appointment.', 'Questo incarico è già finito: per continuare serve una nuova nomina.') }
+  if (untilDate < appointment.fromDate) return { code: 'ENDS_BEFORE_START', ...inWords('A term ends on or after its first day.', 'Un incarico finisce il suo primo giorno o dopo.'), field: 'untilDate' }
   return null
 }
 
@@ -151,18 +152,18 @@ export const sameName = (a: string, b: string): boolean => normalName(a) !== '' 
  * (it must be the appointee's name); PAPER: the office records a signed letter, so the letter's scan is on file first.
  */
 export function signRefusal(facts: { readonly signed: boolean; readonly ended: boolean; readonly method: AppointmentSignMethod; readonly signedName: string; readonly appointeeName: string; readonly letterOnFile: boolean }): OrganisationRefusal | null {
-  if (facts.signed) return { code: 'SIGNED_ALREADY', message: "The appointee's signature is recorded already; it is written once." }
-  if (facts.ended) return { code: 'ENDED', message: 'This term has ended: nothing more is signed on it.' }
-  if (facts.method === 'OFFICE' && !sameName(facts.signedName, facts.appointeeName)) return { code: 'NAME_MISMATCH', message: "The name typed is not the appointee's.", field: 'signedName' }
-  if (facts.method === 'PAPER' && !facts.letterOnFile) return { code: 'LETTER_MISSING', message: 'Upload the signed letter first: a paper signature is recorded with its scan.' }
+  if (facts.signed) return { code: 'SIGNED_ALREADY', ...inWords("The appointee's signature is recorded already; it is written once.", 'La firma dell’incaricato è già registrata; si scrive una volta sola.') }
+  if (facts.ended) return { code: 'ENDED', ...inWords('This term has ended: nothing more is signed on it.', 'Questo incarico è finito: non si firma più niente.') }
+  if (facts.method === 'OFFICE' && !sameName(facts.signedName, facts.appointeeName)) return { code: 'NAME_MISMATCH', ...inWords("The name typed is not the appointee's.", 'Il nome scritto non è quello dell’incaricato.'), field: 'signedName' }
+  if (facts.method === 'PAPER' && !facts.letterOnFile) return { code: 'LETTER_MISSING', ...inWords('Upload the signed letter first: a paper signature is recorded with its scan.', 'Prima carica la lettera firmata: una firma su carta si registra con la sua scansione.') }
   return null
 }
 
 /** Recording the notice filed on the INAIL portal (null: it may be recorded). */
 export function filingRefusal(facts: { readonly status: RlsNoticeStatus; readonly filedOn: BusinessDate; readonly appointedFrom: BusinessDate; readonly today: BusinessDate }): OrganisationRefusal | null {
-  if (facts.status !== 'PENDING') return { code: 'NOTICE_NOT_PENDING', message: `This notice is ${facts.status === 'FILED' ? 'filed' : 'cancelled'} already.` }
-  if (facts.filedOn > facts.today) return { code: 'FILED_IN_FUTURE', message: 'The day it was filed is today or before.', field: 'filedOn' }
-  if (facts.filedOn < facts.appointedFrom) return { code: 'FILED_BEFORE_APPOINTMENT', message: 'A notice is filed on or after the day the RLS was elected or designated.', field: 'filedOn' }
+  if (facts.status !== 'PENDING') return { code: 'NOTICE_NOT_PENDING', ...inWords(`This notice is ${facts.status === 'FILED' ? 'filed' : 'cancelled'} already.`, `Questa comunicazione è già ${facts.status === 'FILED' ? 'inviata' : 'annullata'}.`) }
+  if (facts.filedOn > facts.today) return { code: 'FILED_IN_FUTURE', ...inWords('The day it was filed is today or before.', 'Il giorno dell’invio è oggi o prima.'), field: 'filedOn' }
+  if (facts.filedOn < facts.appointedFrom) return { code: 'FILED_BEFORE_APPOINTMENT', ...inWords('A notice is filed on or after the day the RLS was elected or designated.', 'Una comunicazione si invia il giorno dell’elezione o designazione dell’RLS, o dopo.'), field: 'filedOn' }
   return null
 }
 

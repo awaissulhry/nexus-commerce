@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -129,20 +129,20 @@ export interface SaveFloorsInput {
 export async function saveMarginFloors(caller: CommandCaller, body: SaveFloorsInput, idempotencyKey?: string, stepUp: () => void | Promise<void> = () => undefined) {
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined, companyId === null ? 'Le impostazioni di vendita di tutte le aziende le cambia solo chi ha il ruolo su tutte.' : undefined)
   if (companyId !== null) await assertCompany(caller, companyId)
-  if (body.floors === undefined) throw new ValidationError('Send the floors by role (null for none).', [{ path: 'body/floors', message: 'Send the floors.' }])
+  if (body.floors === undefined) throw new ValidationError('Send the floors by role (null for none).', [{ path: 'body/floors', ...inWords('Send the floors.', 'Scrivi i margini minimi.') }], 'Scrivi i margini minimi per ruolo (vuoto: nessuno).')
   const problems = floorsProblems(body.floors)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The margin floors are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The margin floors are not valid.', problems, problems.length === 1 ? undefined : 'I margini minimi non sono validi.')
   const wanted = body.floors === null || Object.keys(body.floors).length === 0 ? null : Object.fromEntries(Object.entries(body.floors).map(([key, value]) => [key, floorText(value)]))
   const id = companyId ?? context.tenantId
   const { existing, roles } = await caller.withClient(async (client) => ({
     existing: await client.salesSettings.findUnique({ where: { id }, select: ROW_SELECT }),
     roles: new Set((await officeRoles(client)).map((role) => role.key)),
   }))
-  if (!existing) throw new ConflictError('Save these sales settings first (the margin floor, the discount limit): the floors by role go with them.')
+  if (!existing) throw new ConflictError('Save these sales settings first (the margin floor, the discount limit): the floors by role go with them.', 'Prima salva queste impostazioni di vendita (il margine minimo, il limite di sconto): i margini per ruolo vanno con loro.')
   const unknown = Object.keys(wanted ?? {}).filter((key) => !roles.has(key))
-  if (unknown.length > 0) throw new ValidationError(`Not an office role of this business: ${unknown.join(', ')}.`, unknown.map((key) => ({ path: `body/floors/${key}`, message: 'Not an office role.' })))
+  if (unknown.length > 0) throw new ValidationError(`Not an office role of this business: ${unknown.join(', ')}.`, unknown.map((key) => ({ path: `body/floors/${key}`, ...inWords('Not an office role.', 'Non è un ruolo d’ufficio.') })), `Non è un ruolo d’ufficio di questa azienda: ${unknown.join(', ')}.`)
   // Against the row's own floor: a role without a floor of its own is held to it.
   if (lowersAFloor(floorsOf(existing.marginFloorByRole), wanted, existing.marginFloorPct.toString())) await stepUp()
 

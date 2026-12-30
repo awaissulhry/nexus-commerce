@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { CommandCaller } from '../../../core/command'
@@ -68,7 +68,7 @@ export const contextOf = (caller: CommandCaller) => {
 function instantOf(value: string | undefined, path: string): Date | undefined {
   if (value === undefined) return undefined
   const parsed = parseInstant(value)
-  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, message: 'Expected an ISO 8601 time with a zone.' }])
+  if (parsed === null) throw new ValidationError('Not a time.', [{ path: `querystring/${path}`, ...inWords('Expected an ISO 8601 time with a zone.', 'Qui va un giorno con la sua ora.') }], 'Non è un’ora.')
   return parsed
 }
 
@@ -122,7 +122,7 @@ export async function searchPage(client: FactoryClient, where: Prisma.AuditLogWh
   let page: Prisma.AuditLogWhereInput = {}
   if (before) {
     const anchor = await client.auditLog.findFirst({ where: { AND: [where, { id: before }] }, select: { id: true, at: true } })
-    if (!anchor) throw new ValidationError('No such entry to page from.', [{ path: 'querystring/before', message: 'Not an entry of this search.' }])
+    if (!anchor) throw new ValidationError('No such entry to page from.', [{ path: 'querystring/before', ...inWords('Not an entry of this search.', 'Questa voce non è di questa ricerca: ricarica la pagina.') }], 'Questa voce non c’è più: ricarica l’elenco.')
     page = { OR: [{ at: { lt: anchor.at } }, { at: anchor.at, id: { lt: anchor.id } }] }
   }
   const rows = await client.auditLog.findMany({ where: { AND: [where, page] }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: limit + 1, select: ENTRY_SELECT })

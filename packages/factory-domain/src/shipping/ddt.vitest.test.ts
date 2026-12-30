@@ -346,7 +346,7 @@ describe('this shipment travels without a DDT (B-OS-017, L13)', () => {
     expect(ddtRequiredRefusal({ ...facts, status: 'DRAFT' }, false)).toBeNull()
     expect(ddtRequiredRefusal({ ...facts, ddtRequired: false }, true)).toBeNull()
     expect(ddtRequiredRefusal(facts, true)?.code).toBe('SAME')
-    expect(ddtRequiredRefusal({ ...facts, liveDdtNumber: '145/2026' }, false)).toEqual({ code: 'DDT_LIVE', message: 'DDT 145/2026 is live for this shipment: cancel the DDT first.' })
+    expect(ddtRequiredRefusal({ ...facts, liveDdtNumber: '145/2026' }, false)).toMatchObject({ code: 'DDT_LIVE', message: 'DDT 145/2026 is live for this shipment: cancel the DDT first.' })
     expect(ddtRequiredRefusal({ ...facts, status: 'SHIPPED' }, false)?.code).toBe('LEFT')
     expect(ddtRequiredRefusal({ ...facts, status: 'CANCELLED' }, false)?.code).toBe('CANCELLED')
     expect(ddtRequiredRefusal({ ...facts, origin: 'ELSEWHERE' }, false)?.code).toBe('ELSEWHERE')

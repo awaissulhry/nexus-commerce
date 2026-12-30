@@ -1,8 +1,8 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
-import { heldWords, type HeldCode } from '@nexus/factory-domain/sales/safety-reports/rules'
+import { heldWords, heldWordsIt, type HeldCode } from '@nexus/factory-domain/sales/safety-reports/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeOf } from '../returns/access'
@@ -40,8 +40,9 @@ export async function officeReport(caller: CommandCaller, reportId: string, perm
 /** A step the report's state holds: 409 invalid_state, the code in `held/<CODE>`, the words here. */
 export function held(code: HeldCode, number: string): DomainError {
   const words = `Safety report ${number} ${heldWords(code)}.`
-  return new DomainError('invalid_state', words, [{ path: `held/${code}`, message: words }])
+  const it = `La segnalazione di sicurezza ${number} ${heldWordsIt(code)}.`
+  return new DomainError('invalid_state', words, [{ path: `held/${code}`, ...inWords(words, it) }], { en: words, it })
 }
 
-export const INJURY_WORDS = 'Whether someone was hurt, and in what words, is read only by the product-safety role, each opening recorded.'
-export const LOG_WORDS = 'The accident log is kept by the product-safety role.'
+export const INJURY_WORDS = saidAlways('Whether someone was hurt, and in what words, is read only by the product-safety role, each opening recorded.', 'Se qualcuno si è fatto male, e con quali parole, lo legge solo chi segue la sicurezza dei prodotti; ogni apertura si registra.')
+export const LOG_WORDS = saidAlways('The accident log is kept by the product-safety role.', 'Il registro infortuni lo tiene chi segue la sicurezza dei prodotti.')

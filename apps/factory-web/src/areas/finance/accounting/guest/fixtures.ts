@@ -39,6 +39,7 @@ const AUDITORS: Firm = { party: { id: id(2), code: 'REVISORI-FITTIZI', name: 'Re
 function answerOf(over: Partial<Accountants> = {}): Accountants {
   return {
     company: { id: id(3), code: 'DEMO', name: 'Officina Demo' },
+    mailReady: true,
     firms: [STUDIO, AUDITORS],
     downloads: [
       { at: at(-3), person: 'Marta Esempio', firm: 'Studio Esempio Commercialisti', what: 'ZIP', period: '2026-10', name: 'DEMO_2026-10_xml.zip', files: 7 },
@@ -72,6 +73,7 @@ function base(over: Partial<AccountantAccessModel> = {}, answer: Accountants = a
       may: answer.may.manage,
       // F-CP-159: the Owner gives the access (the answer's `may.give`); every other role reads it held in words.
       owner: mayGive(answer),
+      mailReady: answer.mailReady,
       rules: null,
       selected: [],
       busy: null,

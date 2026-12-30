@@ -2,7 +2,7 @@ import type { Uom } from '@nexus/factory-db'
 import { z } from 'zod'
 import { businessDate as businessDay, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -56,13 +56,13 @@ export interface CustomerReceiptBody {
 }
 
 const blank = (value: string | null | undefined): string | null => (value === null || value === undefined || value.trim() === '' ? null : value.trim())
-const invalid = (issues: Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The goods cannot be recorded like this.', issues)
+const invalid = (issues: Issue[]) => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The goods cannot be recorded like this.', issues, issues.length === 1 ? undefined : 'La merce non si può registrare così.')
 
 async function siteScope(caller: CommandCaller, siteId: string) {
   const context = officeContextOf(caller)
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }))
   if (!site) throw new NotFoundError('Site not found.')
-  if (!can(actorOf(context), INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("Recording the customer's goods at this site needs the right to receive goods.")
+  if (!can(actorOf(context), INVENTORY_RECEIVE, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("Recording the customer's goods at this site needs the right to receive goods.", 'Per registrare la merce del cliente in questo stabilimento serve il permesso di ricevere.')
   return { context, site }
 }
 
@@ -70,14 +70,14 @@ async function customerOf(tools: CommandTools, partyId: string, scope: { readonl
   const party = await tools.tx.party.findUnique({ where: { id: partyId }, select: { id: true, roles: true, legalName: true } })
   // owr-s5-gh-walls (S5-01, the brand wall): a customer the person's grants do not reach is not found (its name never shown).
   if (!party || !can(actorOf(scope.context), INVENTORY_RECEIVE, { companyId: scope.site.companyId, siteId: scope.site.id, partyId: party.id })) throw new NotFoundError('Customer not found.')
-  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) throw new DomainError('validation_failed', `${party.legalName} is not a customer or a brand: goods it sends are bought, not its own.`, [{ path: 'body/partyId', message: 'A CUSTOMER or BRAND party.' }])
+  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) throw new DomainError('validation_failed', `${party.legalName} is not a customer or a brand: goods it sends are bought, not its own.`, [{ path: 'body/partyId', ...inWords('A CUSTOMER or BRAND party.', 'Un cliente o un marchio.') }], { en: `${party.legalName} is not a customer or a brand: goods it sends are bought, not its own.`, it: `${party.legalName} non è un cliente né un marchio: la merce che manda si compra, non resta sua.` })
   return party
 }
 
 async function orderOf(tools: CommandTools, input: { readonly orderId: string | null | undefined; readonly partyId: string; readonly companyId: string }) {
   if (!input.orderId) return null
   const order = await tools.tx.salesOrder.findUnique({ where: { id: input.orderId }, select: { id: true, number: true, partyId: true, companyId: true, status: true } })
-  if (!order || order.partyId !== input.partyId || order.companyId !== input.companyId) throw new DomainError('validation_failed', "The order is not one of this customer's with this site's company.", [{ path: 'body/orderId', message: "One of the customer's orders." }])
+  if (!order || order.partyId !== input.partyId || order.companyId !== input.companyId) throw new DomainError('validation_failed', "The order is not one of this customer's with this site's company.", [{ path: 'body/orderId', ...inWords("One of the customer's orders.", 'Uno degli ordini del cliente.') }], { en: "The order is not one of this customer's with this site's company.", it: 'L’ordine non è di questo cliente con l’azienda di questo stabilimento.' })
   return order
 }
 
@@ -127,14 +127,14 @@ export async function sayAll(caller: CommandCaller, body: { readonly orderId: st
     return [...sites].some((siteId) => can(actor, INVENTORY_RECEIVE, { companyId: found.companyId, siteId, partyId: found.partyId })) ? found : null
   })
   if (!order) throw new NotFoundError('Order not found.')
-  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: nothing is waited for any more.`)
+  if (order.status === 'CLOSED' || order.status === 'CANCELLED') throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase()}: nothing is waited for any more.`, `${order.number} ${order.status === 'CANCELLED' ? 'è annullato' : 'è chiuso'}: non si aspetta più nulla.`)
   const { result } = await command(caller, { name: 'inventory.customerSaysAll', idempotencyKey, input: body }, async (tools) => {
     const { said: materials, asked } = await sayAllInCommand(tools, order, body.all)
     if (materials === 0 && asked > 0) {
       const words = `Nothing of what is asked for ${order.number} came yet: it stays asked. If the customer never sends it, change who gives it on the order's list of materials.`
       throw new DomainError('conflict', words, [{ path: 'refusal/NOTHING_CAME', message: words }])
     }
-    if (materials === 0) throw new InvalidStateError(body.all ? `Nothing is still to come for ${order.number} from its customer.` : `Nobody said "that is all" for ${order.number}.`)
+    if (materials === 0) throw new InvalidStateError(body.all ? `Nothing is still to come for ${order.number} from its customer.` : `Nobody said "that is all" for ${order.number}.`, body.all ? `Per ${order.number} dal cliente non deve arrivare più nulla.` : `Nessuno ha detto “è tutto” per ${order.number}.`)
     return { orderId: order.id, all: body.all, materials }
   })
   return result
@@ -160,7 +160,7 @@ export async function receiveFromCustomerInCommand(
   const { tx, now } = tools
   const { site, party, order, body, receivedAt, by, key } = input
   const at = receivedAt ?? now
-  if (at > now) throw invalid([{ path: 'body/receivedAt', message: 'Not in the future.' }])
+  if (at > now) throw invalid([{ path: 'body/receivedAt', ...inWords('Not in the future.', 'Non nel futuro.') }])
   // Its materials are written on the order: its row first, before the stock, as whoever changes the order takes them.
   if (order) await lockOrder(tools, order.id)
   // Then one delivery of a customer at a time: two for two of its orders share what is counted below.
@@ -169,8 +169,8 @@ export async function receiveFromCustomerInCommand(
   const lineIssues: Issue[] = []
   body.lines.forEach((line, index) => {
     const item = items.find((entry) => entry.id === line.itemId)
-    if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, message: 'Material not found.' })
-    else if (item.tracking !== 'LOT' && item.tracking !== 'NONE') lineIssues.push({ path: `body/lines/${index}/itemId`, message: `${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'tracked piece by piece'}: a customer's own material is received as lots (the lot carries its owner).` })
+    if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, ...inWords('Material not found.', 'Il materiale non si trova.') })
+    else if (item.tracking !== 'LOT' && item.tracking !== 'NONE') lineIssues.push({ path: `body/lines/${index}/itemId`, ...inWords(`${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'tracked piece by piece'}: a customer's own material is received as lots (the lot carries its owner).`, `${item.code} si tiene ${item.tracking === 'HIDE' ? 'pelle per pelle' : 'pezzo per pezzo'}: il materiale di un cliente si riceve a lotti (il lotto dice di chi è).`) })
   })
   if (lineIssues.length > 0) throw invalid(lineIssues)
   const receiptId = newId()
@@ -227,13 +227,13 @@ export async function receiveFromCustomerInCommand(
 export async function recordCustomerReceipt(caller: CommandCaller, body: CustomerReceiptBody, idempotencyKey?: string) {
   const { context, site } = await siteScope(caller, body.siteId)
   const issues: Issue[] = []
-  if (body.lines.length === 0 || body.lines.length > CUSTOMER_MATERIAL_LIMITS.receiptLines) issues.push({ path: 'body/lines', message: `1 to ${CUSTOMER_MATERIAL_LIMITS.receiptLines} lines.` })
+  if (body.lines.length === 0 || body.lines.length > CUSTOMER_MATERIAL_LIMITS.receiptLines) issues.push({ path: 'body/lines', ...inWords(`1 to ${CUSTOMER_MATERIAL_LIMITS.receiptLines} lines.`, `Da 1 a ${CUSTOMER_MATERIAL_LIMITS.receiptLines} righe.`) })
   body.lines.forEach((line, index) => {
     const problem = quantityProblem(line.quantity, `body/lines/${index}/quantity`)
     if (problem) issues.push(problem)
   })
   const receivedAt = body.receivedAt ? parseInstant(body.receivedAt) : null
-  if (body.receivedAt && !receivedAt) issues.push({ path: 'body/receivedAt', message: 'An instant (ISO 8601 with a zone).' })
+  if (body.receivedAt && !receivedAt) issues.push({ path: 'body/receivedAt', ...inWords('An instant (ISO 8601 with a zone).', 'Un momento con il suo fuso orario.') })
   if (issues.length > 0) throw invalid(issues)
   const { result } = await command(caller, { name: 'inventory.receiveFromCustomer', idempotencyKey, input: body }, async (tools) => {
     const party = await customerOf(tools, body.partyId, { context, site })
@@ -279,7 +279,7 @@ export interface CustomerReturnBody {
 export async function returnToCustomer(caller: CommandCaller, body: CustomerReturnBody, idempotencyKey?: string) {
   const { context, site } = await siteScope(caller, body.siteId)
   const issues: Issue[] = []
-  if (body.lines.length === 0 || body.lines.length > CUSTOMER_MATERIAL_LIMITS.returnLines) issues.push({ path: 'body/lines', message: `1 to ${CUSTOMER_MATERIAL_LIMITS.returnLines} lines.` })
+  if (body.lines.length === 0 || body.lines.length > CUSTOMER_MATERIAL_LIMITS.returnLines) issues.push({ path: 'body/lines', ...inWords(`1 to ${CUSTOMER_MATERIAL_LIMITS.returnLines} lines.`, `Da 1 a ${CUSTOMER_MATERIAL_LIMITS.returnLines} righe.`) })
   body.lines.forEach((line, index) => {
     const problem = quantityProblem(line.quantity, `body/lines/${index}/quantity`)
     if (problem) issues.push(problem)
@@ -295,8 +295,8 @@ export async function returnToCustomer(caller: CommandCaller, body: CustomerRetu
     body.lines.forEach((line, index) => {
       const lot = lots.find((entry) => entry.id === line.lotId)
       // Another customer's own lot is not said: it answers as a lot nobody knows.
-      if (!lot || lot.siteId !== site.id || (lot.ownerPartyId !== null && lot.ownerPartyId !== party.id)) lineIssues.push({ path: `body/lines/${index}/lotId`, message: `Choose a lot of ${party.legalName}'s own material at this site.` })
-      else if (lot.ownerPartyId !== party.id) lineIssues.push({ path: `body/lines/${index}/lotId`, message: `Lot ${lot.code} is not ${party.legalName}'s own material: only its own lots go back to it.` })
+      if (!lot || lot.siteId !== site.id || (lot.ownerPartyId !== null && lot.ownerPartyId !== party.id)) lineIssues.push({ path: `body/lines/${index}/lotId`, ...inWords(`Choose a lot of ${party.legalName}'s own material at this site.`, `Scegli un lotto del materiale di ${party.legalName} in questo stabilimento.`) })
+      else if (lot.ownerPartyId !== party.id) lineIssues.push({ path: `body/lines/${index}/lotId`, ...inWords(`Lot ${lot.code} is not ${party.legalName}'s own material: only its own lots go back to it.`, `Il lotto ${lot.code} non è materiale di ${party.legalName}: gli tornano solo i suoi lotti.`) })
     })
     if (lineIssues.length > 0) throw invalid(lineIssues)
     const reference = order?.number ?? null

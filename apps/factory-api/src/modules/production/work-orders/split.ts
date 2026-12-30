@@ -81,7 +81,7 @@ const splitCellOf = (cell: CellRow): SplitCell => ({ id: cell.id, label: cellLab
 
 /** B-W2b-284: a split work order is never a SAMPLE one (splitRefusal), so each of its cells names its order line. */
 function lineOfCell(cell: CellRow): string {
-  if (cell.salesOrderLineId === null) throw new InvalidStateError(`Cell ${cellLabel(cell)} makes samples for no order line: a sample work order is not split.`)
+  if (cell.salesOrderLineId === null) throw new InvalidStateError(`Cell ${cellLabel(cell)} makes samples for no order line: a sample work order is not split.`, `La cella ${cellLabel(cell)} fa campioni senza una riga d’ordine: un ordine di lavoro di campioni non si divide.`)
   return cell.salesOrderLineId
 }
 
@@ -195,7 +195,7 @@ export async function splitWorkOrderInCommand(tools: CommandTools, context: Retu
   // The order lines' locks, as every draft of these lines takes them (their pieces only move between two work orders).
   await lockOrderLines(tx, context.tenantId, plan.move.map((entry) => lineOfCell(byId.get(entry.fromCellId)!)))
   if (!(await hasSeries(tx, parent.companyId, 'WORK_ORDER'))) {
-    throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+    throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'L’azienda non ha una serie attiva di numeri per gli ordini di lavoro: la crea un amministratore in Numerazione.')
   }
 
   // The parent: cells lowered or removed; a draft's materials go (planned per cell: the release writes them again). owr-ov-b4 (B35):

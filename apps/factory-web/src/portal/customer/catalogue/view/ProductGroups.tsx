@@ -27,6 +27,8 @@ export interface ProductGroupsProps {
   readonly addHeld: string | null
   /** Why a design the factory works on cannot be ordered by this person (a draft is enough for it), or null. */
   readonly draftHeld?: string | null
+  /** The person may order: "Order again" copies the last order. Else every product starts a draft ("Order it…"). */
+  readonly copies?: boolean
   /** The product whose order is being made now. */
   readonly busy?: string | null
   readonly prefix: string
@@ -99,7 +101,7 @@ export function ProductGroups({ styles, startWith = '', ...card }: ProductGroups
   )
 }
 
-function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld = null, busy = null, prefix, onOpen, onOrder }: Omit<ProductGroupsProps, 'styles' | 'startWith'> & { readonly style: StyleCard }) {
+function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld = null, copies = true, busy = null, prefix, onOpen, onOrder }: Omit<ProductGroupsProps, 'styles' | 'startWith'> & { readonly style: StyleCard }) {
   const t = useT('portal-product')
   const words = useOrderingWords()
   const name = styleName(style, words.locale)
@@ -108,7 +110,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld
   const face = cardFaceOf(style, pictures)
   const last = style.last ?? null
   // One press copies the last order: only where there is one to copy.
-  const again = last !== null && !style.worksOnIt
+  const again = last !== null && !style.worksOnIt && copies
   return (
     // The edge is the product's own colour (data from the colour library, a checked six-digit hex), never a design colour.
     <div className="fw-pcat-pcard" style={face.edge ? { ['--fw-pcat-edge' as string]: face.edge } : undefined}>
@@ -130,7 +132,7 @@ function ProductCard({ style, pictures, currency, seesPrices, addHeld, draftHeld
       </div>
       <div className="fw-pcat-pcard-foot">
         {style.waitsFor ? <Pill tone="warning">{t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')}</Pill> : price ? <Pill tone="success">{price.text}</Pill> : <span />}
-        <Button className="fw-pcat-order" variant={again ? 'primary' : 'secondary'} heldReason={busy === style.id ? t('again.busy') : style.worksOnIt ? draftHeld : addHeld} onClick={() => onOrder?.(style)}>
+        <Button className="fw-pcat-order" variant={again ? 'primary' : 'secondary'} heldReason={busy === style.id ? t('again.busy') : style.worksOnIt || !copies ? draftHeld : addHeld} onClick={() => onOrder?.(style)}>
           {again ? <RotateCcw size={14} aria-hidden /> : <Plus size={14} aria-hidden />} {t(again ? 'list.orderAgain' : 'list.orderIt')}
         </Button>
       </div>

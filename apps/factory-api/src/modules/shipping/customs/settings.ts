@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as customsEvents } from '@nexus/factory-domain/shipping-customs/events'
@@ -52,7 +52,7 @@ export async function setEori(caller: CommandCaller, companyId: string, body: { 
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_MANAGE, company ? { companyId: company.id } : null, 'Company')
   const eori = body.eori === null || body.eori.trim() === '' ? null : eoriOf(body.eori)
   if (body.eori !== null && body.eori.trim() !== '' && eori === null) {
-    throw new ValidationError("An EORI is the country's two letters, then 1 to 15 letters or digits (IT then the VAT number, for an Italian company).", [{ path: 'body/eori', message: 'Not an EORI.' }])
+    throw new ValidationError("An EORI is the country's two letters, then 1 to 15 letters or digits (IT then the VAT number, for an Italian company).", [{ path: 'body/eori', ...inWords('Not an EORI.', 'Non è un codice EORI.') }], 'Un codice EORI è fatto di due lettere del paese e poi da 1 a 15 lettere o cifre (per una società italiana IT e la partita IVA).')
   }
   const { result } = await command(caller, { name: 'shipping.setEori', idempotencyKey, input: { companyId, eori, version: body.version }, record: { type: 'Company', id: companyId, expectedVersion: body.version } }, async (tools) => {
     const before = await tools.tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { eori: true } })

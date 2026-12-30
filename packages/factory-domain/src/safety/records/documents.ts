@@ -130,7 +130,7 @@ const hoursOf = (hours: string, language: DocumentLanguage) => formatDecimal(hou
 
 function assertLegal(company: CompanyLegal): void {
   const problems = legalProblems(company)
-  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems, 'Così com’è il documento non si può stampare.')
 }
 
 const footerOf = (company: CompanyLegal, language: DocumentLanguage) => ({

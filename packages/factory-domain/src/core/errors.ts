@@ -71,6 +71,8 @@ export function saidAlways(en: string, it: string): string {
   always.set(en, it)
   return en
 }
+/** One word that many places give for a field that is empty. */
+saidAlways('Required.', 'Obbligatorio.')
 /** A sentence in both languages, if it was said with `said`, `saidAlways` or `inWords`. The ones for a code ("Not found.") are never somebody's own. */
 export function bothOf(en: string): BothWords | undefined {
   if (Object.values(SAID_BY_CODE).some((words) => words.en === en)) return undefined

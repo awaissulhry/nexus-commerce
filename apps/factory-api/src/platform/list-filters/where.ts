@@ -13,8 +13,8 @@ import type { DayRange } from '@nexus/factory-domain/views/quick/relative'
 /** What the term asks, by field. A field the list does not know or a wrong value: 400. A field the person may not use: 403. */
 export function asksOf(actor: Actor, spec: ListFilterSpec, term: string | undefined | null): ReadonlyMap<string, Ask> {
   const { asks, refused, problems } = readTerm(spec, term, (permission) => holds(actor, permission))
-  if (problems.length > 0) throw new ValidationError('This list does not know one of these filters.', problems)
-  if (refused.length > 0) throw new ForbiddenError('One of these filters is not available to you.')
+  if (problems.length > 0) throw new ValidationError('This list does not know one of these filters.', problems, 'Questo elenco non conosce uno di questi filtri.')
+  if (refused.length > 0) throw new ForbiddenError('One of these filters is not available to you.', 'Uno di questi filtri non è per te.')
   return asks
 }
 

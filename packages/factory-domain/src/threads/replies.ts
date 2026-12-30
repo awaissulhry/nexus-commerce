@@ -14,15 +14,15 @@ export type ReplyRefusalCode = (typeof REPLY_REFUSALS)[number]
 
 export const REPLY_REFUSAL_WORDS: Readonly<Record<ReplyRefusalCode, { readonly it: string; readonly en: string }>> = Object.freeze({
   NO_PARTY: {
-    it: 'Questo record non ha ancora un cliente o un fornitore a cui rispondere: crea prima il cliente (un potenziale cliente non ha il portale). Intanto scrivi una nota interna.',
+    it: 'Questa scheda non ha ancora un cliente o un fornitore a cui rispondere: crea prima il cliente (un potenziale cliente non ha il portale). Intanto scrivi una nota interna.',
     en: 'This record has no customer or supplier to reply to yet: make the customer first (a prospect has no portal). Write an internal note meanwhile.',
   },
   NO_PORTAL: {
-    it: 'Nessuno di questo cliente o fornitore legge questo record nel portale: rispondi via e-mail.',
+    it: 'Nessuno di questo cliente o fornitore legge questa scheda nel portale: rispondi per e-mail.',
     en: 'Nobody of this customer or supplier reads this record in the portal: reply by e-mail instead.',
   },
   CLOSED: {
-    it: 'Questa conversazione è chiusa: riaprila per rispondere.',
+    it: 'Questa chat è chiusa: riaprila per rispondere.',
     en: 'This conversation is closed: reopen it to reply.',
   },
   // ---- B-SA-073

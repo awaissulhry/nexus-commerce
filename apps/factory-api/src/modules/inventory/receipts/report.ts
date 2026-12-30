@@ -1,5 +1,5 @@
 import PDFDocument from 'pdfkit'
-import { DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addressLine, legalProblems, letterCompany } from '@nexus/factory-domain/documents/legal'
@@ -243,7 +243,7 @@ function reportOf(receipt: ReceiptRow, facts: Facts, company: Awaited<ReturnType
 
 const photoCounts = (views: readonly DiscrepancyView[]): Map<string, number> => new Map(views.map((view) => [view.id, view.photos.filter((photo) => photo.status === 'AVAILABLE').length]))
 
-const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The report cannot be made as asked.', [...issues])
+const refusal = (issues: readonly Issue[]) => new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'The report cannot be made as asked.', [...issues], issues.length === 1 ? undefined : { en: 'The report cannot be made as asked.', it: 'Il rapporto non si può fare così.' })
 
 // ---- the preview and the check ---------------------------------------------------------------------------------------------
 
@@ -273,7 +273,7 @@ export async function reportCheck(caller: CommandCaller, receiptId: string, quer
     ...facts.selection.problems,
     ...legalProblems(company),
     ...(await mailProblems(caller, receipt.companyId, 'report')),
-    ...(contacts.length === 0 ? [{ path: 'contactIds', message: `${facts.party.legalName} has no active contact with an e-mail: add one to the supplier first.` }] : []),
+    ...(contacts.length === 0 ? [{ path: 'contactIds', ...inWords(`${facts.party.legalName} has no active contact with an e-mail: add one to the supplier first.`, `${facts.party.legalName} non ha un contatto attivo con un’e-mail: prima aggiungine uno al fornitore.`) }] : []),
   ]
   return {
     ready: problems.length === 0,
@@ -333,11 +333,11 @@ export async function sendReport(caller: CommandCaller, receiptId: string, body:
   const problems: Issue[] = []
   const contacts = [...new Set(body.contactIds)].flatMap((contactId, index) => {
     const contact = isUuid(contactId) ? facts.contacts.find((entry) => entry.id === contactId) : undefined
-    if (!contact) problems.push({ path: `body/contactIds/${index}`, message: `Not an active contact of ${facts.party.legalName} with an e-mail.` })
+    if (!contact) problems.push({ path: `body/contactIds/${index}`, ...inWords(`Not an active contact of ${facts.party.legalName} with an e-mail.`, `Non è un contatto attivo di ${facts.party.legalName} con un’e-mail.`) })
     return contact ? [contact] : []
   })
-  if (body.contactIds.length === 0) problems.push({ path: 'body/contactIds', message: 'Choose who gets the report.' })
-  if (contacts.length > DISCREPANCY_LIMITS.reportRecipients) problems.push({ path: 'body/contactIds', message: `At most ${DISCREPANCY_LIMITS.reportRecipients} recipients.` })
+  if (body.contactIds.length === 0) problems.push({ path: 'body/contactIds', ...inWords('Choose who gets the report.', 'Scegli chi riceve il rapporto.') })
+  if (contacts.length > DISCREPANCY_LIMITS.reportRecipients) problems.push({ path: 'body/contactIds', ...inWords(`At most ${DISCREPANCY_LIMITS.reportRecipients} recipients.`, `Al massimo ${DISCREPANCY_LIMITS.reportRecipients} destinatari.`) })
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const first = contacts[0]!
   const language = body.language ?? supplierLanguageOf(first.language, facts.party.language)
@@ -372,7 +372,7 @@ async function reportInCommand(tools: CommandTools, receipt: ReceiptRow, context
     const seen = plan.seen.get(id)
     return !row || !seen || row.status !== seen.status || row.version !== seen.version
   })
-  if (changed.length > 0) throw new InvalidStateError('A discrepancy of the report changed while the report was being made: look at the list again and send it again.')
+  if (changed.length > 0) throw new InvalidStateError('A discrepancy of the report changed while the report was being made: look at the list again and send it again.', 'Una differenza del rapporto è cambiata mentre si preparava: guarda di nuovo l’elenco e rimandalo.')
   const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'DISCREPANCY_REPORT', number: receipt.number, language: plan.language, discrepancies: plan.chosen.length } })
   const toSend = rows.filter((row) => row.status === 'OPEN')
   for (const row of toSend) {
@@ -423,10 +423,9 @@ export async function mailProblems(caller: CommandCaller, companyId: string, wha
     return [
       {
         path: 'identity',
-        message:
-          what === 'report'
+        ...inWords(what === 'report'
             ? 'This company sends no mail from here yet (no sending address ready). Print the report and give it to the supplier yourself, then mark each discrepancy reported by hand.'
-            : 'This company sends no mail from here yet (no sending address ready). Ask the supplier for the documents yourself (phone, your own mail); an administrator sets up the sending address.',
+            : 'This company sends no mail from here yet (no sending address ready). Ask the supplier for the documents yourself (phone, your own mail); an administrator sets up the sending address.', what === 'report' ? 'Questa azienda non manda ancora e-mail da qui (nessun indirizzo di invio è pronto). Stampa il rapporto e dallo tu al fornitore, poi segna ogni differenza come comunicata a mano.' : 'Questa azienda non manda ancora e-mail da qui (nessun indirizzo di invio è pronto). Chiedi tu i documenti al fornitore (telefono, la tua posta); l’indirizzo di invio lo prepara chi amministra.'),
       },
     ]
   }

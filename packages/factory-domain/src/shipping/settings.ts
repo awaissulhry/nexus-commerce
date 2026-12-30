@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 
 /**
  * A site's shipping settings (LOG-117; A2 SCR-068): what a carrier label and a DDT print as the sender, where returns
@@ -46,13 +46,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /** Who the address is, where it is (street, postal code, city, country), and how to reach it when given. */
 export function shippingAddressProblems(address: ShippingAddress | null | undefined, at: string): Issue[] {
-  if (!address || typeof address !== 'object') return [{ path: at, message: 'Give the address.' }]
+  if (!address || typeof address !== 'object') return [{ path: at, ...inWords('Give the address.', 'Indica l’indirizzo.') }]
   const problems: Issue[] = []
   for (const key of ['name', 'line1', 'postalCode', 'city'] as const) {
     if (!filled(address[key])) problems.push({ path: `${at}/${key}`, message: key === 'name' ? 'Name who sends (or receives) the goods.' : 'Required.' })
   }
-  if (!COUNTRY.test(address.country ?? '')) problems.push({ path: `${at}/country`, message: 'Expected a two-letter country code (ISO 3166-1), in capitals.' })
-  if (filled(address.email) && !EMAIL.test(address.email.trim())) problems.push({ path: `${at}/email`, message: 'Expected an email address.' })
+  if (!COUNTRY.test(address.country ?? '')) problems.push({ path: `${at}/country`, ...inWords('Expected a two-letter country code (ISO 3166-1), in capitals.', 'Serve il codice del paese di due lettere maiuscole, ad esempio IT.') })
+  if (filled(address.email) && !EMAIL.test(address.email.trim())) problems.push({ path: `${at}/email`, ...inWords('Expected an email address.', 'Serve un indirizzo e-mail.') })
   return problems
 }
 
@@ -61,16 +61,16 @@ export function shippingSettingsProblems(input: ShippingSettingsInput, at = 'bod
   const problems: Issue[] = [...shippingAddressProblems(input.senderAddress, `${at}/senderAddress`)]
   if (input.returnAddress) problems.push(...shippingAddressProblems(input.returnAddress, `${at}/returnAddress`))
   if (filled(input.defaultCarrierCode) && !CARRIER_CODE.test(input.defaultCarrierCode)) {
-    problems.push({ path: `${at}/defaultCarrierCode`, message: "Expected the carrier's code as the aggregator names it: lower-case letters, digits, '_', '.', '-'." })
+    problems.push({ path: `${at}/defaultCarrierCode`, ...inWords("Expected the carrier's code as the aggregator names it: lower-case letters, digits, '_', '.', '-'.", 'Serve il codice del corriere come lo chiama Sendcloud: lettere minuscole, cifre, "_", "." e "-".') })
   }
   if (filled(input.defaultServiceCode) && !SERVICE_CODE.test(input.defaultServiceCode)) {
-    problems.push({ path: `${at}/defaultServiceCode`, message: 'Expected the shipping method as the aggregator names it: letters, digits, \'_\', \'.\', \':\', \'-\'.' })
+    problems.push({ path: `${at}/defaultServiceCode`, ...inWords('Expected the shipping method as the aggregator names it: letters, digits, \'_\', \'.\', \':\', \'-\'.', 'Serve il servizio come lo chiama Sendcloud: lettere, cifre, "_", ".", ":" e "-".') })
   }
   if (filled(input.defaultServiceCode) && !filled(input.defaultCarrierCode)) {
-    problems.push({ path: `${at}/defaultServiceCode`, message: 'A default service belongs to a default carrier: name the carrier too.' })
+    problems.push({ path: `${at}/defaultServiceCode`, ...inWords('A default service belongs to a default carrier: name the carrier too.', 'Un servizio usuale è di un corriere usuale: indica anche il corriere.') })
   }
   if (input.cutOffTime !== null && input.cutOffTime !== undefined && !CUT_OFF_TIME.test(input.cutOffTime)) {
-    problems.push({ path: `${at}/cutOffTime`, message: 'Expected a time of day, HH:MM.' })
+    problems.push({ path: `${at}/cutOffTime`, ...inWords('Expected a time of day, HH:MM.', 'Serve un’ora del giorno, HH:MM.') })
   }
   return problems
 }
@@ -85,10 +85,10 @@ export function packingPrinterProblems(
   siteId: string,
   at: string,
 ): Issue[] {
-  if (!printer || printer.siteId !== siteId) return [{ path: at, message: 'Not a printer of this site.' }]
+  if (!printer || printer.siteId !== siteId) return [{ path: at, ...inWords('Not a printer of this site.', 'Non è una stampante di questo stabilimento.') }]
   if (printer.kind !== PACKING_PRINTERS[slot]) {
-    return [{ path: at, message: slot === 'labelPrinterId' ? 'Carrier labels print on a label printer (ZPL).' : 'The DDT and the packing list print on an A4 printer.' }]
+    return [{ path: at, ...inWords(slot === 'labelPrinterId' ? 'Carrier labels print on a label printer (ZPL).' : 'The DDT and the packing list print on an A4 printer.', slot === 'labelPrinterId' ? 'Le etichette del corriere si stampano su una stampante per etichette (ZPL).' : 'Il DDT e la packing list si stampano su una stampante A4.') }]
   }
-  if (printer.status === 'ARCHIVED') return [{ path: at, message: 'This printer is archived.' }]
+  if (printer.status === 'ARCHIVED') return [{ path: at, ...inWords('This printer is archived.', 'Questa stampante è archiviata.') }]
   return []
 }

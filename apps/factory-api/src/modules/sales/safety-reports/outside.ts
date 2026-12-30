@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { waitWords } from '@nexus/factory-domain/abuse/policies'
 import { readPublicDocCode } from '@nexus/factory-domain/compliance/public-doc/code'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { intakeProblems, PHOTO_TICKET, SAFETY_LIMITS, sentWords } from '@nexus/factory-domain/sales/safety-reports/rules'
@@ -51,8 +51,8 @@ import { companyDay } from '../../../core/zones'
  * meanwhile. Nothing is mailed to the reporter (no mail carries anything of a report).
  */
 
-export const OUTSIDE_OFF_WORDS = 'Safety reports cannot be sent here yet: their privacy notice is not published. Write to the maker at the address on this page, or call them.'
-export const NO_NOTICE_WORDS = "This company's privacy notice is not published: safety reports cannot be sent here yet. Write to the maker at the address on this page."
+export const OUTSIDE_OFF_WORDS = saidAlways('Safety reports cannot be sent here yet: their privacy notice is not published. Write to the maker at the address on this page, or call them.', 'Qui non si possono ancora mandare segnalazioni di sicurezza: l’informativa sulla privacy non è pubblicata. Scrivete al produttore all’indirizzo di questa pagina, o chiamatelo.')
+export const NO_NOTICE_WORDS = saidAlways("This company's privacy notice is not published: safety reports cannot be sent here yet. Write to the maker at the address on this page.", 'L’informativa sulla privacy di questa azienda non è pubblicata: qui non si possono ancora mandare segnalazioni di sicurezza. Scrivete al produttore all’indirizzo di questa pagina.')
 
 const off = (words: string) => new DomainError('invalid_state', words, [{ path: 'held/OFF', message: words }])
 
@@ -132,7 +132,7 @@ export async function publicStatus(request: FastifyRequest, query: { readonly co
 export async function sendPublicReport(app: FastifyInstance, request: FastifyRequest, reply: FastifyReply, body: PublicBody, idempotencyKey: string | undefined) {
   const guard = abuseGuardOf(app)
   await guard.check(request, reply, 'public.lookup', { proof: body.proof })
-  if (!idempotencyKey) throw new ValidationError('Send the report with an Idempotency-Key: a repeat then answers the same report.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (!idempotencyKey) throw new ValidationError('Send the report with an Idempotency-Key: a repeat then answers the same report.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Ricarica la pagina e invia di nuovo la segnalazione.')
   const code = readPublicDocCode(body.code)
   const found = code ? (await pagesUnder(request, code))[body.n ?? 0] : undefined
   if (!found) {
@@ -156,7 +156,7 @@ export async function sendPublicReport(app: FastifyInstance, request: FastifyReq
   const { proof: _proof, code: _code, n: _n, ...facts } = body
   // The form's own mistakes are said before anything counts (a reader corrects them); the rest is checked in the command.
   const early = intakeProblems({ ...facts, batchNumber: where.fixed.batchNumber ?? facts.batchNumber }, await system.withClient((db) => companyDay(db, where.companyId, appClock(app).now())), true)
-  if (early.length > 0) refuse(early, 'The safety report cannot be sent like this.')
+  if (early.length > 0) refuse(early, 'The safety report cannot be sent like this.', 'La segnalazione di sicurezza non si può inviare così.')
   // At most SAFETY_LIMITS.publicPerHour reports a network an hour (a repeat of the same report counts too).
   const sent = await guard.hit('public.lookup', 'safety-report', networkOf(clientAddressOf(request)), HOUR)
   if (sent.count > SAFETY_LIMITS.publicPerHour) {

@@ -113,12 +113,12 @@ export async function setDocument(
   if (isMeasurementSheet(file) && !(await opensMeasurementSheets(caller, file))) throw new NotFoundError('File not found.')
   mayWrite(caller, FILES_UPLOAD, { companyId: file.companyId, floorSiteId: null, partyId: null })
   assertGenericPath(file.recordType, file.kind, {})
-  if (body.category === undefined && body.expiresOn === undefined) throw new ValidationError('Say what changes: the kind of document or its expiry date.', [{ path: 'body', message: 'Nothing to change.' }])
+  if (body.category === undefined && body.expiresOn === undefined) throw new ValidationError('Say what changes: the kind of document or its expiry date.', [{ path: 'body', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], 'Scegli che cosa cambia: il tipo di documento o la sua scadenza.')
   const today = businessDate(now)
   const problem = body.expiresOn ? expiryDateProblem(body.expiresOn, today) : null
   if (problem) throw new ValidationError('The expiry date is not valid.', [{ path: 'body/expiresOn', ...inWords(problem.en, problem.it) }], 'La scadenza non va bene.')
   if (file.status !== 'AVAILABLE' || !isCurrentVersion({ status: file.status, supersededAt: file.supersededAt ?? null })) {
-    throw new ConflictError('Only the current version of a file says what it is and until when: an earlier version is read-only.')
+    throw new ConflictError('Only the current version of a file says what it is and until when: an earlier version is read-only.', 'Solo la versione di adesso dice che documento è e fino a quando vale: quelle prima si leggono soltanto.')
   }
   const { result } = await command(
     caller,
@@ -126,7 +126,7 @@ export async function setDocument(
     async (tools) => {
       const { tx, audit } = tools
       const before = await tx.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { ...UNTAGGED_SELECT, expiryRemindedAt: true, version: true, seriesId: true, partyId: true } })
-      if (!isCurrentVersion(before)) throw new ConflictError('A later version replaced this file meanwhile: say it on the current version.')
+      if (!isCurrentVersion(before)) throw new ConflictError('A later version replaced this file meanwhile: say it on the current version.', 'Nel frattempo è arrivata una versione più nuova di questo file: scrivilo su quella.')
       const oldDay = before.expiresOn === null ? null : dayOf(before.expiresOn)
       const newDay = body.expiresOn === undefined ? oldDay : body.expiresOn
       const moved = newDay !== oldDay

@@ -1,6 +1,6 @@
 import type { Uom } from '@nexus/factory-db'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -115,16 +115,16 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
     for (const [index, line] of body.lines.entries()) {
       if (line.hideId) {
         const hide = hides.get(line.hideId)
-        if (!hide || hide.siteId !== site.id) throw new ValidationError('Not a hide of this site.', [{ path: prefixed(`lines/${index}/hideId`), message: 'Not a hide of this site.' }])
+        if (!hide || hide.siteId !== site.id) throw new ValidationError('Not a hide of this site.', [{ path: prefixed(`lines/${index}/hideId`), ...inWords('Not a hide of this site.', 'Non è una pelle di questo stabilimento.') }])
         const held = await readSiteStock(tx, site.id, { itemIds: [hide.itemId], hideId: hide.id })
-        if (held.length === 0) throw new ConflictError(`Hide ${hide.code} is not in stock at this site (${hide.state}): only stock in a location is written off.`)
+        if (held.length === 0) throw new ConflictError(`Hide ${hide.code} is not in stock at this site (${hide.state}): only stock in a location is written off.`, `La pelle ${hide.code} non è a magazzino in questo stabilimento: si scarta solo ciò che è in un’ubicazione.`)
         for (const balance of held) {
           drafts.push({ siteId: site.id, reason: 'SCRAP', itemId: hide.itemId, lotId: hide.lotId, hideId: hide.id, fromLocationId: balance.locationId, quantity: quantityText(balance.onHand), note, reasonCode: reason.code, reference: body.reference ?? null })
           lineOf.push(index)
         }
       } else {
         const itemId = line.itemId ?? (line.lotId ? lots.get(line.lotId)?.itemId : undefined)
-        if (!itemId) throw new ValidationError('Name the material.', [{ path: prefixed(`lines/${index}/itemId`), message: 'Name the material, its lot, or a hide.' }])
+        if (!itemId) throw new ValidationError('Name the material.', [{ path: prefixed(`lines/${index}/itemId`), ...inWords('Name the material, its lot, or a hide.', 'Indica il materiale, il suo lotto o una pelle.') }], 'Indica il materiale.')
         const draft: MoveDraft = {
           siteId: site.id,
           reason: 'SCRAP',
@@ -146,7 +146,7 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
         const garments = waits ? await whichParts(tx, { siteId: site.id, itemId, locationId: line.fromLocationId! }, Number(line.baseQuantity ?? line.quantity), line.which, { asks: true, path: prefixed(`lines/${index}/which`) }) : null
         for (const garment of garments ?? [null]) {
           // Each line reads the stock as it was before the write-off: one garment stands in one line only.
-          if (garment?.ofMoveId && named.has(garment.ofMoveId)) throw new ValidationError('The same garment stands in two lines.', [{ path: prefixed(`lines/${index}/which`), message: 'Name each garment in one line only.' }])
+          if (garment?.ofMoveId && named.has(garment.ofMoveId)) throw new ValidationError('The same garment stands in two lines.', [{ path: prefixed(`lines/${index}/which`), ...inWords('Name each garment in one line only.', 'Metti ogni capo in una riga sola.') }], 'Lo stesso capo è in due righe.')
           if (garment?.ofMoveId) named.add(garment.ofMoveId)
           drafts.push(garment ? { ...draft, quantity: String(garment.quantity), baseQuantity: undefined, ofMoveId: garment.ofMoveId, garmentSerial: garment.garmentSerial } : draft)
           lineOf.push(index)
@@ -175,9 +175,13 @@ export async function writeOff(caller: CommandCaller, body: WriteOffInput, idemp
         const demands = await readDemands(tx, holding, { withOrders: true })
         const issues = holding.map((row) => {
           const index = body.lines.findIndex((line) => line.hideId === row.hideId)
-          return { path: prefixed(`lines/${index}/hideId`), message: `Hide ${hides.get(row.hideId!)?.code} is reserved for ${demandWords(row, demands)}: release that reservation first.` }
+          return { path: prefixed(`lines/${index}/hideId`), ...inWords(`Hide ${hides.get(row.hideId!)?.code} is reserved for ${demandWords(row, demands)}: release that reservation first.`, `La pelle ${hides.get(row.hideId!)?.code} è riservata per ${demandWords(row, demands)}: prima libera quella riserva.`) }
         })
-        throw new ReservationRefusedError(issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`, issues)
+        throw new ReservationRefusedError(
+          issues.length === 1 ? issues[0]!.message : `${issues.length} hides are reserved: release their reservations first.`,
+          issues,
+          issues.length === 1 ? issues[0]!.words.it : `${issues.length} pelli sono riservate: prima libera le loro riserve.`,
+        )
       }
     }
 
@@ -345,7 +349,7 @@ export interface PhotoUpload {
 /** May the caller add photos to this write-off: inventory.scrap at its site and files.upload over its company. */
 async function mayAddPhotos(caller: CommandCaller, writeOffId: string) {
   const { context, first } = await writeOffMoves(caller, writeOffId, INVENTORY_SCRAP)
-  if (!can(actorOf(context), FILES_UPLOAD, { companyId: first.companyId, siteId: first.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.')
+  if (!can(actorOf(context), FILES_UPLOAD, { companyId: first.companyId, siteId: first.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il permesso di caricare file per questa azienda.')
   return first
 }
 

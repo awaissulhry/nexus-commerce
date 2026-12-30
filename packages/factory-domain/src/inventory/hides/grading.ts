@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { Dec } from '../../tax/decimal'
 import { USABLE_SHARE } from '../../quality/defects/grades'
 import type { GradeFacts } from './usable'
@@ -29,11 +29,11 @@ const THICKNESS = /^\d{1,4}(\.\d{1,2})?$/
 export function gradingRefusal(hide: { readonly code: string; readonly state: string }): string | null {
   switch (hide.state) {
     case 'CONSUMED':
-      return `Hide ${hide.code} is used up: its grade and shade stay as they were cut.`
+      return said(`Hide ${hide.code} is used up: its grade and shade stay as they were cut.`, `La pelle ${hide.code} è finita: scelta e tonalità restano come quando è stata tagliata.`)
     case 'SCRAPPED':
-      return `Hide ${hide.code} was scrapped: it is read-only.`
+      return said(`Hide ${hide.code} was scrapped: it is read-only.`, `La pelle ${hide.code} è stata scartata: non si cambia più.`)
     case 'RETURNED':
-      return `Hide ${hide.code} went back to the supplier: it is read-only.`
+      return said(`Hide ${hide.code} went back to the supplier: it is read-only.`, `La pelle ${hide.code} è tornata al fornitore: non si cambia più.`)
     default:
       return null
   }
@@ -54,23 +54,23 @@ export interface GradingDraft {
 export function gradingDraftProblems(draft: GradingDraft, needsReason: boolean): Issue[] {
   const problems: Issue[] = []
   const changes = [draft.gradeId, draft.shadeGroupId, draft.thicknessMm, draft.defects].some((value) => value !== undefined)
-  if (!changes) problems.push({ path: 'gradeId', message: 'Change the grade, the shade group, the thickness or the defects.' })
+  if (!changes) problems.push({ path: 'gradeId', ...inWords('Change the grade, the shade group, the thickness or the defects.', 'Cambia la scelta, il gruppo di tonalità, lo spessore o i difetti.') })
   if (draft.thicknessMm !== undefined && draft.thicknessMm !== null && (!THICKNESS.test(draft.thicknessMm.trim()) || new Dec(draft.thicknessMm.trim()).lessThanOrEqualTo(0))) {
-    problems.push({ path: 'thicknessMm', message: 'The thickness is above 0 mm, at most two decimals (1.20).' })
+    problems.push({ path: 'thicknessMm', ...inWords('The thickness is above 0 mm, at most two decimals (1.20).', 'Lo spessore è maggiore di 0 mm, al massimo due decimali (1,20).') })
   }
-  if (draft.defects && draft.defects.trim().length > GRADING_LIMITS.defects) problems.push({ path: 'defects', message: `At most ${GRADING_LIMITS.defects} characters.` })
+  if (draft.defects && draft.defects.trim().length > GRADING_LIMITS.defects) problems.push({ path: 'defects', ...inWords(`At most ${GRADING_LIMITS.defects} characters.`, `Al massimo ${GRADING_LIMITS.defects} caratteri.`) })
   const reason = draft.reason?.trim() ?? ''
-  if (reason.length > GRADING_LIMITS.reason) problems.push({ path: 'reason', message: `At most ${GRADING_LIMITS.reason} characters.` })
-  if (needsReason && reason === '') problems.push({ path: 'reason', message: 'The hide was cut already: say why its grade, shade, thickness or defects change.' })
+  if (reason.length > GRADING_LIMITS.reason) problems.push({ path: 'reason', ...inWords(`At most ${GRADING_LIMITS.reason} characters.`, `Al massimo ${GRADING_LIMITS.reason} caratteri.`) })
+  if (needsReason && reason === '') problems.push({ path: 'reason', ...inWords('The hide was cut already: say why its grade, shade, thickness or defects change.', 'La pelle è già stata tagliata: di’ perché cambiano la scelta, la tonalità, lo spessore o i difetti.') })
   return problems
 }
 
 /** Why a grade cannot be given to this hide, or null. A grade the hide already has may stay even when retired. */
 export function gradeChoiceProblem(grade: GradeFacts, current: string | null, allowed: readonly GradeFacts[], articleCode: string): string | null {
   if (grade.id === current) return null
-  if (!grade.active) return `Grade ${grade.code} is retired: it is given to no hide.`
+  if (!grade.active) return said(`Grade ${grade.code} is retired: it is given to no hide.`, `La scelta ${grade.code} è ritirata: non si dà a nessuna pelle.`)
   if (!allowed.some((entry) => entry.id === grade.id)) {
-    return `Grade ${grade.code} is not one of ${articleCode}'s grades (${allowed.map((entry) => entry.code).join(', ') || 'none'}): add it on the material's Grades and usable area first.`
+    return said(`Grade ${grade.code} is not one of ${articleCode}'s grades (${allowed.map((entry) => entry.code).join(', ') || 'none'}): add it on the material's Grades and usable area first.`, `La scelta ${grade.code} non è tra quelle di ${articleCode} (${allowed.map((entry) => entry.code).join(', ') || 'nessuna'}): prima aggiungila nel materiale, in Scelte e area utile.`)
   }
   return null
 }
@@ -87,10 +87,10 @@ export interface ShadeGroupFacts {
 /** Why a shade group does not fit this hide, or null (the database's factory_shade_group_fits says the same). */
 export function shadeChoiceProblem(group: ShadeGroupFacts, hide: { readonly itemId: string; readonly lotId: string; readonly itemColourId: string | null; readonly shadeGroupId: string | null; readonly code: string }): string | null {
   if (group.id === hide.shadeGroupId) return null
-  if (!group.active) return `Shade group ${group.label} is retired: no hide is sorted into it.`
-  if (group.itemId !== hide.itemId) return `Shade group ${group.label} is of another article than hide ${hide.code}.`
-  if (group.lotId !== null && group.lotId !== hide.lotId) return `Shade group ${group.label} is another lot's.`
-  if (group.itemColourId !== null && group.itemColourId !== hide.itemColourId) return `Shade group ${group.label} is of another colour than hide ${hide.code}.`
+  if (!group.active) return said(`Shade group ${group.label} is retired: no hide is sorted into it.`, `Il gruppo di tonalità ${group.label} non si usa più: non ci va nessuna pelle.`)
+  if (group.itemId !== hide.itemId) return said(`Shade group ${group.label} is of another article than hide ${hide.code}.`, `Il gruppo di tonalità ${group.label} è di un altro articolo, non di quello della pelle ${hide.code}.`)
+  if (group.lotId !== null && group.lotId !== hide.lotId) return said(`Shade group ${group.label} is another lot's.`, `Il gruppo di tonalità ${group.label} è di un altro lotto.`)
+  if (group.itemColourId !== null && group.itemColourId !== hide.itemColourId) return said(`Shade group ${group.label} is of another colour than hide ${hide.code}.`, `Il gruppo di tonalità ${group.label} è di un altro colore, non di quello della pelle ${hide.code}.`)
   return null
 }
 
@@ -122,16 +122,16 @@ export function panelsOf(panels: readonly string[]): string[] {
 /** A new rule (`creating`: a share is required) or a change of one. */
 export function gradeRuleDraftProblems(draft: GradeRuleDraft, creating: boolean): Issue[] {
   const problems: Issue[] = []
-  if (creating && draft.usableShare === undefined) problems.push({ path: 'usableShare', message: 'Say what share of a hide of this grade can be cut, in percent.' })
+  if (creating && draft.usableShare === undefined) problems.push({ path: 'usableShare', ...inWords('Say what share of a hide of this grade can be cut, in percent.', 'Di’ quanta parte di una pelle di questa scelta si può tagliare, in percentuale.') })
   if (draft.usableShare !== undefined) {
     const text = draft.usableShare.trim()
-    if (!USABLE_SHARE.test(text) || new Dec(text).greaterThan(100)) problems.push({ path: 'usableShare', message: 'The usable share is a percent from 0 to 100, at most two decimals ("72.5").' })
+    if (!USABLE_SHARE.test(text) || new Dec(text).greaterThan(100)) problems.push({ path: 'usableShare', ...inWords('The usable share is a percent from 0 to 100, at most two decimals ("72.5").', 'La parte usabile è una percentuale da 0 a 100, al massimo due decimali (72,5).') })
   }
   if (draft.panels !== undefined) {
     const panels = panelsOf(draft.panels)
-    if (panels.length > GRADING_LIMITS.panels) problems.push({ path: 'panels', message: `At most ${GRADING_LIMITS.panels} panels.` })
+    if (panels.length > GRADING_LIMITS.panels) problems.push({ path: 'panels', ...inWords(`At most ${GRADING_LIMITS.panels} panels.`, `Al massimo ${GRADING_LIMITS.panels} pannelli.`) })
     const long = panels.find((panel) => panel.length > GRADING_LIMITS.panel)
-    if (long !== undefined) problems.push({ path: 'panels', message: `A panel is at most ${GRADING_LIMITS.panel} characters ("${long.slice(0, 20)}…").` })
+    if (long !== undefined) problems.push({ path: 'panels', ...inWords(`A panel is at most ${GRADING_LIMITS.panel} characters ("${long.slice(0, 20)}…").`, `Un pannello ha al massimo ${GRADING_LIMITS.panel} caratteri (“${long.slice(0, 20)}…”).`) })
   }
   return problems
 }

@@ -49,6 +49,7 @@ import {
 } from './model'
 import type { AnswerDraft, AskModel, LineDraft, PageFrame, VerbDialog } from './view-model'
 import { DeclarationsView } from './view/DeclarationsView'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const EVENTS = ['compliance_material_tests.', 'supplier_document.']
 
@@ -81,7 +82,7 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
 
   const [list, setList] = useState<Read<DeclarationList>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [busy, setBusy] = useState(false)
@@ -186,7 +187,7 @@ export function DeclarationsPanel({ frame }: { frame: PageFrame }) {
   const live = useLive(
     (change) => {
       if (!can.view || !liveMatches(change, EVENTS)) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (openId) void readers.current.readRecord()
     },
     () => {

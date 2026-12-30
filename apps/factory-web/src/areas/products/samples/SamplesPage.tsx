@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useUpdates } from '../../../shell/live/use-updates'
 import { createRound, decideRound, findStyles, listCustomers, listRounds, moveRound, readApproval, readStyle, type RoundList, type RoundRow } from './api'
 import {
   addressOf,
@@ -70,7 +71,7 @@ function Container() {
   const [list, setList] = useState<RoundList | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const f = SAMPLE_BAR.term(address) // N33: the bar and the older terms, as one
@@ -103,7 +104,7 @@ function Container() {
     {
       onChange: (change) => {
         if (!LIVE_TYPES.some((type) => change.type.startsWith(type))) return
-        if (address.mode === 'table') setUpdates((count) => count + 1)
+        if (address.mode === 'table') news(change)
         else {
           if (later.current) clearTimeout(later.current)
           later.current = setTimeout(() => void load(), 600)

@@ -535,7 +535,7 @@ function Grid({ model, actions, grid }: { readonly model: DraftLinesModel; reado
     ? undefined
     : sent
       ? [t('foot.sent', { count: lines.length }), othersWords].filter(Boolean).join(' · ')
-      : (othersWords ?? (({ rows, empty }: { readonly rows: number; readonly empty: number }) => t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows })))
+      : (othersWords ?? (({ rows, empty, phone }: { readonly rows: number; readonly empty: number; readonly phone: boolean }) => (phone ? t('foot.rowsEmpty', { count: rows }) : t(rows === empty ? 'foot.draftEmpty' : 'foot.draft', { count: rows }))))
   const removed = model.removed
   const putBack = (id: string, line: string, onSelect: () => void) => ({ id, label: t('removed.putBack', { line }), disabled: model.writeHeld !== null, onSelect })
   const linesBack = actions?.onPutBack ? removed.map((line) => putBack(line.id, line.words || t('removed.line', { n: line.seq }), () => actions.onPutBack?.(line.id))) : []

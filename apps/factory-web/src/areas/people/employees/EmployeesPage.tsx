@@ -8,6 +8,7 @@ import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useUpdates } from '../../../shell/live/use-updates'
 import { useOfficeScope } from '../../../shell/scope/scope-context'
 import {
   applyMoves,
@@ -161,7 +162,7 @@ function EmployeesContainer() {
   const [leavers, setLeavers] = useState<Rows<Leaver>>({ items: null, problem: null })
   const [unlinked, setUnlinked] = useState<Rows<UnlinkedWorker> & { complete: boolean }>({ items: null, problem: null, complete: true })
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const query = useMemo(() => employeesQuery(address, address.rows === 'MY_TEAM' ? (myTeam?.id ?? null) : null), [address, myTeam?.id])
@@ -245,7 +246,7 @@ function EmployeesContainer() {
   const live = useLiveBus(
     {
       onChange: (change) => {
-        if (change.type.startsWith('employee.')) setUpdates((count) => count + 1)
+        if (change.type.startsWith('employee.')) news(change)
         if (!/^(employee|team|line_loan|leaver)\./.test(change.type)) return
         if (quiet.current) return
         quiet.current = setTimeout(() => {

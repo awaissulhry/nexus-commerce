@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 
 /**
  * Nobody approves their own quote request (B-W2b-377; follow-up XF5:01; Owner answer Q3 of W2b-5 = A, the Owner included):
@@ -9,7 +9,7 @@ import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
  * (`decidingQuote`), never a 500. A reopen (WITHDRAWN by the asker) passes both.
  */
 
-export const OWN_QUOTE_APPROVAL_WORDS = 'You asked for this approval: another approver decides.'
+export const OWN_QUOTE_APPROVAL_WORDS = saidAlways('You asked for this approval: another approver decides.', 'Questa approvazione l’hai chiesta tu: decide un altro approvatore.')
 const ISSUE: Issue = { path: 'refusal/OWN_REQUEST', message: OWN_QUOTE_APPROVAL_WORDS }
 
 /** 403 in words when the person deciding asked for it (a request asked by nobody — written by the system — passes). */

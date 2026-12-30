@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fixedRatio, QUANTITY_SCALE, UNITS, type Uom } from '../../product/units/units'
 import { Dec, ZERO, type Decimal, type DecimalInput } from '../../tax/decimal'
 
@@ -83,31 +83,31 @@ export interface RollDescription {
 /** The description's problems, paths relative to it. */
 export function descriptionProblems(draft: RollDescription): Issue[] {
   const problems: Issue[] = []
-  if (text(draft.supplierRollRef).length > ROLL_LIMITS.supplierRollRef) problems.push({ path: 'supplierRollRef', message: `At most ${ROLL_LIMITS.supplierRollRef} characters.` })
+  if (text(draft.supplierRollRef).length > ROLL_LIMITS.supplierRollRef) problems.push({ path: 'supplierRollRef', ...inWords(`At most ${ROLL_LIMITS.supplierRollRef} characters.`, `Al massimo ${ROLL_LIMITS.supplierRollRef} caratteri.`) })
   if (draft.widthCm !== undefined && draft.widthCm !== null) {
     const width = decimalOrNull(draft.widthCm)
     if (!width || !/^\d{1,8}(\.\d{1,2})?$/.test(draft.widthCm.trim()) || !width.greaterThan(0) || width.greaterThan(ROLL_LIMITS.widthCm)) {
-      problems.push({ path: 'widthCm', message: `The usable width in centimetres, above 0 and at most ${ROLL_LIMITS.widthCm}, two decimals.` })
+      problems.push({ path: 'widthCm', ...inWords(`The usable width in centimetres, above 0 and at most ${ROLL_LIMITS.widthCm}, two decimals.`, `L’altezza utile in centimetri, maggiore di 0 e al massimo ${ROLL_LIMITS.widthCm}, due decimali.`) })
     }
   }
-  if (text(draft.shade).length > ROLL_LIMITS.shade) problems.push({ path: 'shade', message: `At most ${ROLL_LIMITS.shade} characters.` })
+  if (text(draft.shade).length > ROLL_LIMITS.shade) problems.push({ path: 'shade', ...inWords(`At most ${ROLL_LIMITS.shade} characters.`, `Al massimo ${ROLL_LIMITS.shade} caratteri.`) })
   for (const field of ['shrinkageLengthPercent', 'shrinkageWidthPercent'] as const) {
     const value = draft[field]
     if (value === undefined || value === null) continue
-    if (!PERCENT.test(value.trim()) || new Dec(value.trim()).greaterThan(100)) problems.push({ path: field, message: 'A percent from 0 to 100, two decimals.' })
+    if (!PERCENT.test(value.trim()) || new Dec(value.trim()).greaterThan(100)) problems.push({ path: field, ...inWords('A percent from 0 to 100, two decimals.', 'Una percentuale da 0 a 100, due decimali.') })
   }
   const group = text(draft.shrinkageGroup)
-  if (group.length > ROLL_LIMITS.shrinkageGroup || /\s/.test(group)) problems.push({ path: 'shrinkageGroup', message: `A short code without spaces ("S1"), at most ${ROLL_LIMITS.shrinkageGroup} characters.` })
-  if (text(draft.defects).length > ROLL_LIMITS.defects) problems.push({ path: 'defects', message: `At most ${ROLL_LIMITS.defects} characters.` })
-  if (text(draft.note).length > ROLL_LIMITS.note) problems.push({ path: 'note', message: `At most ${ROLL_LIMITS.note} characters.` })
+  if (group.length > ROLL_LIMITS.shrinkageGroup || /\s/.test(group)) problems.push({ path: 'shrinkageGroup', ...inWords(`A short code without spaces ("S1"), at most ${ROLL_LIMITS.shrinkageGroup} characters.`, `Un codice corto senza spazi (“S1”), al massimo ${ROLL_LIMITS.shrinkageGroup} caratteri.`) })
+  if (text(draft.defects).length > ROLL_LIMITS.defects) problems.push({ path: 'defects', ...inWords(`At most ${ROLL_LIMITS.defects} characters.`, `Al massimo ${ROLL_LIMITS.defects} caratteri.`) })
+  if (text(draft.note).length > ROLL_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${ROLL_LIMITS.note} characters.`, `Al massimo ${ROLL_LIMITS.note} caratteri.`) })
   return problems
 }
 
 /** A length entered for a roll: above 0 (or 0 when `zero` allows it), four decimals, at most the limit in metres. */
 export function lengthProblem(value: string | undefined, uom: LengthUom, path: string, zero = false): Issue | null {
   const length = decimalOrNull(value)
-  if (!length || length.isNegative() || (!zero && length.isZero())) return { path, message: zero ? 'A length of 0 or more, four decimals.' : 'A length above 0, four decimals.' }
-  if (lengthIn(length, uom, 'M').greaterThan(ROLL_LIMITS.lengthM)) return { path, message: `At most ${ROLL_LIMITS.lengthM} m on one roll.` }
+  if (!length || length.isNegative() || (!zero && length.isZero())) return { path, ...inWords(zero ? 'A length of 0 or more, four decimals.' : 'A length above 0, four decimals.', zero ? 'Una lunghezza da 0 in su, quattro decimali.' : 'Una lunghezza maggiore di 0, quattro decimali.') }
+  if (lengthIn(length, uom, 'M').greaterThan(ROLL_LIMITS.lengthM)) return { path, ...inWords(`At most ${ROLL_LIMITS.lengthM} m on one roll.`, `Al massimo ${ROLL_LIMITS.lengthM} m in un rotolo.`) }
   return null
 }
 
@@ -165,14 +165,14 @@ export interface RollAfter {
 
 export type RollDecision = { readonly ok: true; readonly quantity: string; readonly after: RollAfter } | { readonly ok: false; readonly refusal: RollRefusal }
 
-const refuse = (code: RollRefusalCode, message: string): RollDecision => ({ ok: false, refusal: { code, message } })
+const refuse = (code: RollRefusalCode, message: string, it: string): RollDecision => ({ ok: false, refusal: { code, ...inWords(message, it) } })
 const q4 = (value: Decimal): string => value.toFixed(QUANTITY_SCALE)
 const symbolOf = (uom: LengthUom) => UNITS[uom].symbol
 
 function notInStock(roll: RollFacts): RollRefusal | null {
   if (isInStock(roll.state) && roll.locationId !== null && new Dec(roll.lengthLeft).greaterThan(0)) return null
   const where = roll.state === 'CONSUMED' ? 'it went to a work order (nothing of it is in stock)' : roll.state === 'SCRAPPED' ? 'it was scrapped' : roll.state === 'RETURNED' ? 'it went back to the supplier' : 'it lies in no place'
-  return { code: 'ROLL_NOT_IN_STOCK', message: `Roll ${roll.code} is not in stock: ${where}.` }
+  return { code: 'ROLL_NOT_IN_STOCK', ...inWords(`Roll ${roll.code} is not in stock: ${where}.`, `Il rotolo ${roll.code} non è a magazzino.`) }
 }
 
 /**
@@ -184,8 +184,8 @@ export function issueDecision(roll: RollFacts, length?: string): RollDecision {
   if (blocked) return { ok: false, refusal: blocked }
   const left = new Dec(roll.lengthLeft)
   const taken = length === undefined ? left : new Dec(length)
-  if (!taken.greaterThan(0)) return refuse('LENGTH_BEYOND_LEFT', 'Take a length above 0 off the roll.')
-  if (taken.greaterThan(left)) return refuse('LENGTH_BEYOND_LEFT', `Roll ${roll.code} has ${lengthText(left, roll.uom, 'en')} left: take at most that.`)
+  if (!taken.greaterThan(0)) return refuse('LENGTH_BEYOND_LEFT', 'Take a length above 0 off the roll.', 'Togli dal rotolo una lunghezza maggiore di 0.')
+  if (taken.greaterThan(left)) return refuse('LENGTH_BEYOND_LEFT', `Roll ${roll.code} has ${lengthText(left, roll.uom, 'en')} left: take at most that.`, `Al rotolo ${roll.code} restano ${lengthText(left, roll.uom, 'it')}: togline al massimo tanti.`)
   const rest = left.minus(taken)
   return { ok: true, quantity: q4(taken), after: { lengthLeft: q4(rest), state: stateOf(roll.length, rest, roll.state === 'END'), locationId: rest.isZero() ? null : roll.locationId } }
 }
@@ -197,11 +197,11 @@ export function issueDecision(roll: RollFacts, length?: string): RollDecision {
  */
 export function returnDecision(roll: RollFacts, length: string, toLocationId: string): RollDecision {
   if (roll.state !== 'CONSUMED') {
-    return refuse('ROLL_NOT_CONSUMED', `Roll ${roll.code} is ${roll.state}: only a roll that went whole to a work order takes its end back. A length cut off it comes back as the lot's (Pick & issue › Return).`)
+    return refuse('ROLL_NOT_CONSUMED', `Roll ${roll.code} is ${roll.state}: only a roll that went whole to a work order takes its end back. A length cut off it comes back as the lot's (Pick & issue › Return).`, `Il rotolo ${roll.code} non è andato intero a un ordine di lavoro: solo così la sua fine torna su di lui. Un pezzo tagliato torna nel lotto (Prelievo › Reso).`)
   }
   const back = new Dec(length)
-  if (!back.greaterThan(0)) return refuse('LENGTH_BEYOND_ROLL', 'Bring back a length above 0.')
-  if (back.greaterThan(roll.length)) return refuse('LENGTH_BEYOND_ROLL', `Roll ${roll.code} was ${lengthText(roll.length, roll.uom, 'en')} long: more cannot come back on it.`)
+  if (!back.greaterThan(0)) return refuse('LENGTH_BEYOND_ROLL', 'Bring back a length above 0.', 'Riporta una lunghezza maggiore di 0.')
+  if (back.greaterThan(roll.length)) return refuse('LENGTH_BEYOND_ROLL', `Roll ${roll.code} was ${lengthText(roll.length, roll.uom, 'en')} long: more cannot come back on it.`, `Il rotolo ${roll.code} era lungo ${lengthText(roll.length, roll.uom, 'it')}: non può tornarne di più.`)
   return { ok: true, quantity: q4(back), after: { lengthLeft: q4(back), state: stateOf(roll.length, back, true), locationId: toLocationId } }
 }
 
@@ -209,7 +209,7 @@ export function returnDecision(roll: RollFacts, length: string, toLocationId: st
 export function moveDecision(roll: RollFacts, toLocationId: string): RollDecision {
   const blocked = notInStock(roll)
   if (blocked) return { ok: false, refusal: blocked }
-  if (roll.locationId === toLocationId) return refuse('SAME_PLACE', `Roll ${roll.code} already lies there.`)
+  if (roll.locationId === toLocationId) return refuse('SAME_PLACE', `Roll ${roll.code} already lies there.`, `Il rotolo ${roll.code} è già lì.`)
   return { ok: true, quantity: q4(new Dec(roll.lengthLeft)), after: { lengthLeft: q4(new Dec(roll.lengthLeft)), state: roll.state, locationId: toLocationId } }
 }
 
@@ -229,10 +229,10 @@ export function correctDecision(roll: RollFacts, measured: string): RollDecision
   const blocked = notInStock(roll)
   if (blocked) return { ok: false, refusal: blocked }
   const now = new Dec(measured)
-  if (now.isNegative()) return refuse('LENGTH_BEYOND_ROLL', 'A length of 0 or more.')
-  if (now.greaterThan(roll.length)) return refuse('LENGTH_BEYOND_ROLL', `Roll ${roll.code} came in ${lengthText(roll.length, roll.uom, 'en')} long and the length received never changes: measure at most that.`)
+  if (now.isNegative()) return refuse('LENGTH_BEYOND_ROLL', 'A length of 0 or more.', 'Una lunghezza da 0 in su.')
+  if (now.greaterThan(roll.length)) return refuse('LENGTH_BEYOND_ROLL', `Roll ${roll.code} came in ${lengthText(roll.length, roll.uom, 'en')} long and the length received never changes: measure at most that.`, `Il rotolo ${roll.code} è arrivato lungo ${lengthText(roll.length, roll.uom, 'it')} e la lunghezza ricevuta non cambia: misurane al massimo tanti.`)
   const left = new Dec(roll.lengthLeft)
-  if (now.equals(left)) return refuse('NOTHING_CHANGES', `Roll ${roll.code} already says ${lengthText(left, roll.uom, 'en')} left.`)
+  if (now.equals(left)) return refuse('NOTHING_CHANGES', `Roll ${roll.code} already says ${lengthText(left, roll.uom, 'en')} left.`, `Il rotolo ${roll.code} dice già che restano ${lengthText(left, roll.uom, 'it')}.`)
   const difference = now.minus(left)
   return {
     ok: true,
@@ -246,14 +246,14 @@ export function correctDecision(roll: RollFacts, measured: string): RollDecision
 export function endDecision(roll: RollFacts, end: boolean): RollDecision {
   const blocked = notInStock(roll)
   if (blocked) return { ok: false, refusal: blocked }
-  if (roll.state === 'FULL') return refuse('NOT_A_PART_ROLL', `Roll ${roll.code} is untouched: only a roll that was cut from is an end of roll.`)
-  if ((roll.state === 'END') === end) return refuse('NOTHING_CHANGES', end ? `Roll ${roll.code} is an end of roll already.` : `Roll ${roll.code} is not an end of roll.`)
+  if (roll.state === 'FULL') return refuse('NOT_A_PART_ROLL', `Roll ${roll.code} is untouched: only a roll that was cut from is an end of roll.`, `Il rotolo ${roll.code} è intero: è una fine di rotolo solo quello da cui si è tagliato.`)
+  if ((roll.state === 'END') === end) return end ? refuse('NOTHING_CHANGES', `Roll ${roll.code} is an end of roll already.`, `Il rotolo ${roll.code} è già una fine di rotolo.`) : refuse('NOTHING_CHANGES', `Roll ${roll.code} is not an end of roll.`, `Il rotolo ${roll.code} non è una fine di rotolo.`)
   return { ok: true, quantity: q4(ZERO), after: { lengthLeft: q4(new Dec(roll.lengthLeft)), state: end ? 'END' : 'PARTIAL', locationId: roll.locationId } }
 }
 
 /** A roll that left for good (scrapped, back to the supplier) is history: its description stays as it was. */
 export function describeRefusal(roll: Pick<RollFacts, 'code' | 'state'>): RollRefusal | null {
-  if (roll.state === 'SCRAPPED' || roll.state === 'RETURNED') return { code: 'ROLL_GONE', message: `Roll ${roll.code} is ${roll.state}: it is history and stays as it was.` }
+  if (roll.state === 'SCRAPPED' || roll.state === 'RETURNED') return { code: 'ROLL_GONE', ...inWords(`Roll ${roll.code} is ${roll.state}: it is history and stays as it was.`, `Il rotolo ${roll.code} è finito: è storia e resta com’era.`) }
   return null
 }
 
@@ -262,9 +262,9 @@ export function atWorkOrderRefusal(roll: Pick<RollFacts, 'code'>, workOrderNumbe
   if (back.lessThanOrEqualTo(held)) return null
   return {
     code: 'NOT_AT_WORK_ORDER',
-    message: held.greaterThan(0)
+    ...inWords(held.greaterThan(0)
       ? `Work order ${workOrderNumber} holds ${lengthText(held, base, 'en')} of lot ${lotCode}: at most that comes back on roll ${roll.code}.`
-      : `Work order ${workOrderNumber} holds none of lot ${lotCode}: roll ${roll.code} did not go to it.`,
+      : `Work order ${workOrderNumber} holds none of lot ${lotCode}: roll ${roll.code} did not go to it.`, held.greaterThan(0) ? `L’ordine di lavoro ${workOrderNumber} ha ${lengthText(held, base, 'it')} del lotto ${lotCode}: sul rotolo ${roll.code} ne tornano al massimo tanti.` : `L’ordine di lavoro ${workOrderNumber} non ha nulla del lotto ${lotCode}: il rotolo ${roll.code} non è andato lì.`),
   }
 }
 
@@ -274,10 +274,10 @@ export function rollShadeProblem(
   roll: { readonly code: string; readonly itemId: string; readonly lotId: string; readonly itemColourId: string | null; readonly shadeGroupId: string | null },
 ): string | null {
   if (group.id === roll.shadeGroupId) return null
-  if (!group.active) return `Shade group ${group.label} is retired: no roll is sorted into it.`
-  if (group.itemId !== roll.itemId) return `Shade group ${group.label} is of another article than roll ${roll.code}.`
-  if (group.lotId !== null && group.lotId !== roll.lotId) return `Shade group ${group.label} is another lot's.`
-  if (group.itemColourId !== null && group.itemColourId !== roll.itemColourId) return `Shade group ${group.label} is of another colour than roll ${roll.code}.`
+  if (!group.active) return said(`Shade group ${group.label} is retired: no roll is sorted into it.`, `Il gruppo di tonalità ${group.label} non si usa più: non ci va nessun rotolo.`)
+  if (group.itemId !== roll.itemId) return said(`Shade group ${group.label} is of another article than roll ${roll.code}.`, `Il gruppo di tonalità ${group.label} è di un altro articolo, non di quello del rotolo ${roll.code}.`)
+  if (group.lotId !== null && group.lotId !== roll.lotId) return said(`Shade group ${group.label} is another lot's.`, `Il gruppo di tonalità ${group.label} è di un altro lotto.`)
+  if (group.itemColourId !== null && group.itemColourId !== roll.itemColourId) return said(`Shade group ${group.label} is of another colour than roll ${roll.code}.`, `Il gruppo di tonalità ${group.label} è di un altro colore, non di quello del rotolo ${roll.code}.`)
   return null
 }
 
@@ -300,11 +300,11 @@ export const untaggedAt = (place: PlaceCheck): Decimal => Dec.max(ZERO, place.on
 export function tagRefusal(lotCode: string, placeCode: string, place: PlaceCheck | undefined, lengths: readonly Decimal[], base: LengthUom): RollRefusal | null {
   const asked = lengths.reduce((sum, length) => sum.plus(length), ZERO)
   const free = place ? untaggedAt(place) : ZERO
-  if (!free.greaterThan(0)) return { code: 'NOTHING_TO_TAG', message: `Lot ${lotCode} has nothing at ${placeCode} that no roll claims yet.` }
+  if (!free.greaterThan(0)) return { code: 'NOTHING_TO_TAG', ...inWords(`Lot ${lotCode} has nothing at ${placeCode} that no roll claims yet.`, `In ${placeCode} non c’è nulla del lotto ${lotCode} che non sia già di un rotolo.`) }
   if (asked.greaterThan(free)) {
     return {
       code: 'TAGGED_BEYOND_STOCK',
-      message: `${lengths.length === 1 ? 'The roll says' : `The ${lengths.length} rolls say`} ${lengthText(asked, base, 'en')}, but lot ${lotCode} has ${lengthText(free, base, 'en')} at ${placeCode} that no roll claims yet.`,
+      ...inWords(`${lengths.length === 1 ? 'The roll says' : `The ${lengths.length} rolls say`} ${lengthText(asked, base, 'en')}, but lot ${lotCode} has ${lengthText(free, base, 'en')} at ${placeCode} that no roll claims yet.`, `${lengths.length === 1 ? 'Il rotolo dice' : `I ${lengths.length} rotoli dicono`} ${lengthText(asked, base, 'it')}, ma in ${placeCode} del lotto ${lotCode} ci sono ${lengthText(free, base, 'it')} non ancora di un rotolo.`),
     }
   }
   return null

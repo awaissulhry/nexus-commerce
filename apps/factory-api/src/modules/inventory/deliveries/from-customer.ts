@@ -50,7 +50,7 @@ export async function customerWindow(caller: CommandCaller, query: { readonly or
       const known = open.get(key)
       open.set(key, { row, quantity: known ? known.quantity.plus(left) : left, came: here.has(placeKey(row)) })
     }
-    if (open.size === 0) throw new InvalidStateError(`Nothing is still to come from the customer for ${order.number}.`)
+    if (open.size === 0) throw new InvalidStateError(`Nothing is still to come from the customer for ${order.number}.`, `Per ${order.number} dal cliente non deve arrivare più nulla.`)
     const usual = await materialPlaces(client, site.id, [...open.values()].map(({ row }) => ({ itemId: row.itemId, itemColourId: row.itemColourId, itemKind: row.item.kind })))
     return {
       order: { id: order.id, number: order.number, companyId: order.companyId },

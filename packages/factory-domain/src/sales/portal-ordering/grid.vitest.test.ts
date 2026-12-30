@@ -146,10 +146,10 @@ describe('s2-grid: a row laid over its line', () => {
   })
   it('why a row was refused is said in both languages; SIZE_TWICE names its size, PEOPLE_NAMED the people', () => {
     expect(gridRowWords('PEOPLE_NAMED', '', { it: 'Anna, Persona 2', en: 'Anna, Person 2' })).toEqual({
-      it: 'Queste persone sono già compilate: Anna, Persona 2. Togliete quelle che non servono nella finestra delle persone, poi scrivete il numero.',
+      it: 'Queste persone sono già compilate: Anna, Persona 2. Quelle che non servono si tolgono nella finestra delle persone; poi si scrive il numero.',
       en: 'These people are already filled in: Anna, Person 2. Take off the ones you do not need in the people window, then type the number.',
     })
-    expect(gridRowWords('SIZE_TWICE', '48')).toEqual({ it: 'Questa riga ha già la taglia 48: cambiate lì i suoi pezzi.', en: 'This line already has size 48: change its pieces there.' })
+    expect(gridRowWords('SIZE_TWICE', '48')).toEqual({ it: 'Questa riga ha già la taglia 48: i suoi pezzi si cambiano lì.', en: 'This line already has size 48: change its pieces there.' })
     for (const code of GRID_ROW_CODES) expect(gridRowWords(code, 'x').en).not.toMatch(/[{}]/)
   })
 })

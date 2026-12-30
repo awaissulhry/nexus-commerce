@@ -52,6 +52,7 @@ import {
 } from './model'
 import { RequestsView } from './view/RequestsView'
 import { pageTimeZone, SERVER_DAY_ZONE } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /** While a package is being collected and the live stream is away, the open request is read again this often. */
 const COLLECT_POLL_MS = 5000
@@ -78,7 +79,7 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
   const [list, setList] = useState<Read<RequestList>>(LOADING)
   const [now, setNow] = useState(() => Date.now())
   const [selected, setSelected] = useState<readonly string[]>([])
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<RequestDialogModel | null>(null)
   const [creating, setCreating] = useState<NewRequestModel | null>(null)
   const [erase, setErase] = useState<EraseModel | null>(null)
@@ -145,7 +146,7 @@ export function DataRequests({ companyId, companies }: { companyId: string | nul
       const requestId = typeof change.fields.requestId === 'string' ? change.fields.requestId : ''
       if (dialog && requestId === dialog.requestId) void readRequest(dialog.requestId)
       if ((dialog && requestId === dialog.requestId) || Date.now() - (mine.current.get(requestId) ?? 0) < 15_000) refresh()
-      else setUpdates((count) => count + 1)
+      else news(change)
     },
     () => void load(),
     can.view,

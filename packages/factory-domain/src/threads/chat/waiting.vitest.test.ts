@@ -90,6 +90,10 @@ describe('the writer’s own new file', () => {
     it('at the other doors only another customer’s content counts: a colleague’s design or paper is everyday work there', () => {
       expect(anothersContent([twin, { ...twin, category: 'ARTWORK' }, { ...twin, priced: true }], 'me')).toBe('GOES')
       expect(anothersContent([{ ...twin, ...onANote, walled: true }], 'me')).toBe('ASK')
+      // A mail put to the wrong customer and taken out again: asked once; one more that stands there still keeps it there.
+      const wrong = { ...twin, createdById: null, onAMessage: true, walled: true, takenOut: true }
+      expect(anothersContent([wrong], 'me')).toBe('ASK')
+      expect(anothersContent([wrong, { ...wrong, takenOut: false }], 'me')).toBe('STAYS')
     })
   })
 })

@@ -135,6 +135,28 @@ describe('the first-piece hold (QHS-039): exactly the database trigger', () => {
     expect(heldOperations(rows, ['op10', 'op30', 'op40'])).toEqual(['op10', 'op40'])
   })
 
+  it('asked after the work was done, by the server\'s clock, it does not hold that work; what was done later waits, and the hold stays', () => {
+    const rows = [row('fp1', { createdAt: at(5) })]
+    const hold = (workedAt: Date | null) => firstPieceHold(rows, { bundleId: 'b2', workOrderOperationId: 'op30', workedAt })
+    expect(hold(at(4))).toMatchObject({ held: false, holdingIds: [] })
+    expect(hold(at(5)).held).toBe(true)
+    expect(hold(at(6)).held).toBe(true)
+    // Nobody can say when it was done: as if it was done now.
+    expect(hold(null).held).toBe(true)
+    // One that was asked before it still holds it, whatever was asked since.
+    expect(firstPieceHold([row('old', { createdAt: at(1) }), ...rows], { bundleId: 'b2', workOrderOperationId: 'op30', workedAt: at(4) })).toMatchObject({ held: true, holdingIds: ['old'] })
+  })
+
+  it('one that opened by itself lets a bundle begun there be finished while nobody decided; asked by a person, or rejected, it stops that too', () => {
+    const begun = (rows: Parameters<typeof firstPieceHold>[0]) => firstPieceHold(rows, { bundleId: 'b2', workOrderOperationId: 'op30', begun: true })
+    expect(begun([row('fp1', { byItself: true })])).toMatchObject({ held: false, passed: false, holdingIds: [] })
+    expect(begun([row('fp1', {})])).toMatchObject({ held: true, holdingIds: ['fp1'] })
+    expect(begun([row('fp1', { byItself: true, status: 'DECIDED', outcome: 'REJECTED' })])).toMatchObject({ held: true, holdingIds: ['fp1'] })
+    // Asked again after the no: the no still stops it, until a yes.
+    expect(begun([row('fp1', { byItself: true, status: 'DECIDED', outcome: 'REJECTED' }), row('fp2', { byItself: true, createdAt: at(5) })])).toMatchObject({ held: true, holdingIds: ['fp1'] })
+    expect(heldOperations([row('whole', { workOrderOperationId: null, byItself: true })], ['op10', 'op30'], new Set(), new Set(['op30']))).toEqual(['op10'])
+  })
+
   it('the newest first piece is the one shown; stopping and mending work always passes', () => {
     const hold = firstPieceHold([row('old', { status: 'DECIDED', outcome: 'REJECTED' }), row('new', { createdAt: at(9) })], { bundleId: 'b2', workOrderOperationId: 'op30' })
     expect(hold.check?.id).toBe('new')

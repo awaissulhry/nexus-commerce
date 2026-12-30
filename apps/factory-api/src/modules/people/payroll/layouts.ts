@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { definitionProblems, LAYOUT_STARTERS, parseDefinition, PAYROLL_TO_CONFIRM, STARTERS, storedDefinition, type LayoutDefinition, type PayrollFormat } from '@nexus/factory-domain/people/payroll/layouts'
@@ -40,7 +40,7 @@ function viewOf(row: LayoutRow) {
   }
 }
 
-const manageWords = 'Payroll layouts need the right to keep payroll over every site of the company.'
+const manageWords = saidAlways('Payroll layouts need the right to keep payroll over every site of the company.', 'Per i tracciati paghe serve il permesso di gestire le paghe in ogni stabilimento della società.')
 
 /** GET /people/payroll/layouts. */
 export async function listLayouts(caller: CommandCaller, query: LayoutsQuery) {
@@ -66,7 +66,7 @@ async function placeFor(caller: CommandCaller, context: OfficeContext, companyId
 
 async function nameFree(db: Client, companyId: string, name: string, other?: string): Promise<void> {
   const taken = await db.payrollExportLayout.findFirst({ where: { companyId, name, ...(other ? { id: { not: other } } : {}) }, select: { id: true } })
-  if (taken) refusePayroll('NAME_TAKEN', `This company already has a layout called ${name}.`, 'name')
+  if (taken) refusePayroll('NAME_TAKEN', said(`This company already has a layout called ${name}.`, `Questa società ha già un tracciato di nome ${name}.`), 'name')
 }
 
 /** POST /people/payroll/layouts: from a starter, or the whole layout. */
@@ -78,7 +78,7 @@ export async function createLayout(caller: CommandCaller, body: CreateLayoutBody
   const format = body.format ?? starter?.format
   const given = (body.definition ?? starter?.definition) as LayoutDefinition | undefined
   const definition = given ? storedDefinition(given) : undefined
-  if (!name || !format || !definition) throw new ValidationError('Name a starter, or give the layout its name, format and columns.', [{ path: 'body/starter', message: 'Name a starter, or give name, format and definition.' }])
+  if (!name || !format || !definition) throw new ValidationError('Name a starter, or give the layout its name, format and columns.', [{ path: 'body/starter', ...inWords('Name a starter, or give name, format and definition.', 'Indica un modello di partenza, o manda name, format e definition.') }], 'Indica un modello di partenza, o dai al tracciato nome, formato e colonne.')
   assertDefinition(format, definition)
   const provider = body.provider === undefined ? (starter?.provider ?? null) : body.provider
   const { result } = await command(caller, { name: 'people.createPayrollLayout', idempotencyKey: key, input: body }, async (tools) => {
@@ -139,7 +139,7 @@ export async function archiveLayout(caller: CommandCaller, layoutId: string, bod
   const context = officeOf(caller)
   const row = await readForChange(caller, context, layoutId)
   assertVersion('layout', row.version, body.version)
-  if (row.status !== 'ACTIVE') refusePayroll('LAYOUT_ARCHIVED', 'This layout is archived already.')
+  if (row.status !== 'ACTIVE') refusePayroll('LAYOUT_ARCHIVED', said('This layout is archived already.', 'Questo tracciato è già archiviato.'))
   const { result } = await command(caller, { name: 'people.archivePayrollLayout', idempotencyKey: key, input: { layoutId, ...body }, record: { type: 'PayrollExportLayout', id: layoutId, expectedVersion: body.version } }, async (tools) => {
     const updated = await tools.tx.payrollExportLayout.update({ where: { id: layoutId }, data: { status: 'ARCHIVED', updatedAt: tools.now }, select: LAYOUT_SELECT })
     tools.audit({ recordType: 'PayrollExportLayout', recordId: layoutId, companyId: row.companyId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED' } })

@@ -1,5 +1,5 @@
 import { BRANDING_RECORD_TYPE, LOGO_CONTENT_TYPES, LOGO_MAX_BYTES } from '../../branding/rules'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, isCurrencyCode } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
 
@@ -49,23 +49,23 @@ const decimalIn = (value: string, precision: number, scale: number) => (fitsDeci
 export function packagingTypeProblems(kind: PackagingKind, values: PackagingTypeValues, at = 'body'): Issue[] {
   const problems: Issue[] = []
   const name = values.name.trim()
-  if (name === '' || [...name].length > PACKAGING_NAME_MAX || /[\r\n]/.test(values.name)) problems.push({ path: `${at}/name`, message: `A name of 1 to ${PACKAGING_NAME_MAX} characters on one line.` })
+  if (name === '' || [...name].length > PACKAGING_NAME_MAX || /[\r\n]/.test(values.name)) problems.push({ path: `${at}/name`, ...inWords(`A name of 1 to ${PACKAGING_NAME_MAX} characters on one line.`, `Un nome da 1 a ${PACKAGING_NAME_MAX} caratteri su una riga.`) })
   const inner = [values.innerLengthCm, values.innerWidthCm, values.innerHeightCm]
   const given = inner.filter((value) => value !== null)
-  if (given.length > 0 && given.length < 3) problems.push({ path: `${at}/innerLengthCm`, message: 'The inner length, width and height: all three or none.' })
+  if (given.length > 0 && given.length < 3) problems.push({ path: `${at}/innerLengthCm`, ...inWords('The inner length, width and height: all three or none.', 'Lunghezza, larghezza e altezza interne: tutte e tre, oppure nessuna.') })
   for (const [key, value] of [['innerLengthCm', values.innerLengthCm], ['innerWidthCm', values.innerWidthCm], ['innerHeightCm', values.innerHeightCm]] as const) {
-    if (value !== null && !(decimalIn(value, 10, 2)?.greaterThan(0) ?? false)) problems.push({ path: `${at}/${key}`, message: 'Expected centimetres above 0, with at most 2 decimals.' })
+    if (value !== null && !(decimalIn(value, 10, 2)?.greaterThan(0) ?? false)) problems.push({ path: `${at}/${key}`, ...inWords('Expected centimetres above 0, with at most 2 decimals.', 'Servono centimetri sopra 0, con al massimo 2 decimali.') })
   }
   const tare = values.tareKg === null ? null : decimalIn(values.tareKg, 18, 4)
-  if (values.tareKg !== null && (tare === null || tare.isNegative())) problems.push({ path: `${at}/tareKg`, message: 'Expected its own weight in kilograms, 0 or more, with at most 4 decimals.' })
+  if (values.tareKg !== null && (tare === null || tare.isNegative())) problems.push({ path: `${at}/tareKg`, ...inWords('Expected its own weight in kilograms, 0 or more, with at most 4 decimals.', 'Serve il suo peso da vuoto in chilogrammi, 0 o più, con al massimo 4 decimali.') })
   const most = values.maxWeightKg === null ? null : decimalIn(values.maxWeightKg, 18, 4)
-  if (values.maxWeightKg !== null && (most === null || !most.greaterThan(0))) problems.push({ path: `${at}/maxWeightKg`, message: 'Expected the most it may weigh full, in kilograms above 0, with at most 4 decimals.' })
-  else if (most !== null && tare !== null && !tare.isNegative() && !most.greaterThan(tare)) problems.push({ path: `${at}/maxWeightKg`, message: 'The most it may weigh full is more than its own weight.' })
-  if (kind === 'PALLET' && values.palletKind === null) problems.push({ path: `${at}/palletKind`, message: 'A pallet says its kind (EUR or OTHER).' })
-  if (kind !== 'PALLET' && values.palletKind !== null) problems.push({ path: `${at}/palletKind`, message: 'Only a pallet has a pallet kind.' })
-  if ((values.costPerUnit === null) !== (values.costCurrency === null)) problems.push({ path: `${at}/costPerUnit`, message: 'The cost per unit and its currency: both or neither.' })
-  if (values.costPerUnit !== null && (decimalIn(values.costPerUnit, 18, 6)?.isNegative() ?? true)) problems.push({ path: `${at}/costPerUnit`, message: 'Expected a cost per unit of 0 or more, with at most 6 decimals.' })
-  if (values.costCurrency !== null && !isCurrencyCode(values.costCurrency)) problems.push({ path: `${at}/costCurrency`, message: 'Expected an ISO 4217 currency code.' })
+  if (values.maxWeightKg !== null && (most === null || !most.greaterThan(0))) problems.push({ path: `${at}/maxWeightKg`, ...inWords('Expected the most it may weigh full, in kilograms above 0, with at most 4 decimals.', 'Serve il peso massimo da pieno in chilogrammi, sopra 0, con al massimo 4 decimali.') })
+  else if (most !== null && tare !== null && !tare.isNegative() && !most.greaterThan(tare)) problems.push({ path: `${at}/maxWeightKg`, ...inWords('The most it may weigh full is more than its own weight.', 'Il peso massimo da pieno è più del suo peso da vuoto.') })
+  if (kind === 'PALLET' && values.palletKind === null) problems.push({ path: `${at}/palletKind`, ...inWords('A pallet says its kind (EUR or OTHER).', 'Per un pallet indica il tipo: EUR o altro.') })
+  if (kind !== 'PALLET' && values.palletKind !== null) problems.push({ path: `${at}/palletKind`, ...inWords('Only a pallet has a pallet kind.', 'Solo un pallet ha un tipo di pallet.') })
+  if ((values.costPerUnit === null) !== (values.costCurrency === null)) problems.push({ path: `${at}/costPerUnit`, ...inWords('The cost per unit and its currency: both or neither.', 'Il costo per unità e la sua valuta: tutti e due, oppure nessuno.') })
+  if (values.costPerUnit !== null && (decimalIn(values.costPerUnit, 18, 6)?.isNegative() ?? true)) problems.push({ path: `${at}/costPerUnit`, ...inWords('Expected a cost per unit of 0 or more, with at most 6 decimals.', 'Serve un costo per unità di 0 o più, con al massimo 6 decimali.') })
+  if (values.costCurrency !== null && !isCurrencyCode(values.costCurrency)) problems.push({ path: `${at}/costCurrency`, ...inWords('Expected an ISO 4217 currency code.', 'Serve il codice di una valuta, ad esempio EUR.') })
   return problems
 }
 
@@ -100,9 +100,9 @@ export interface DefaultScope {
 /** The shape of a default's scope (the database checks the sizes, the style and the scale against their records). */
 export function defaultScopeProblems(scope: DefaultScope, at = 'body'): Issue[] {
   const problems: Issue[] = []
-  if (scope.styleId === null && scope.sizeScaleId === null) problems.push({ path: `${at}/styleId`, message: 'A default is for a style or a size run (a size scale), at least one.' })
-  if ((scope.fromSize === null) !== (scope.toSize === null)) problems.push({ path: `${at}/fromSize`, message: 'A size run goes from one size to another: both or neither.' })
-  else if (scope.fromSize !== null && scope.sizeScaleId === null) problems.push({ path: `${at}/sizeScaleId`, message: 'A size run names its size scale.' })
+  if (scope.styleId === null && scope.sizeScaleId === null) problems.push({ path: `${at}/styleId`, ...inWords('A default is for a style or a size run (a size scale), at least one.', 'Un valore usuale vale per un modello o per un gruppo di taglie: almeno uno dei due.') })
+  if ((scope.fromSize === null) !== (scope.toSize === null)) problems.push({ path: `${at}/fromSize`, ...inWords('A size run goes from one size to another: both or neither.', 'Un gruppo di taglie va da una taglia a un’altra: tutte e due, oppure nessuna.') })
+  else if (scope.fromSize !== null && scope.sizeScaleId === null) problems.push({ path: `${at}/sizeScaleId`, ...inWords('A size run names its size scale.', 'Un gruppo di taglie indica la sua scala taglie.') })
   return problems
 }
 
@@ -247,26 +247,26 @@ export function markRowsProblems(rows: readonly MarkTemplateRow[], at = 'body/ro
   const problems: Issue[] = []
   const ids = new Set<string>()
   const fields = new Set<string>()
-  if (rows.filter((row) => row.kind === 'OWN').length > MARK_OWN_ROWS_MAX) problems.push({ path: at, message: `A label takes at most ${MARK_OWN_ROWS_MAX} rows of your own.` })
+  if (rows.filter((row) => row.kind === 'OWN').length > MARK_OWN_ROWS_MAX) problems.push({ path: at, ...inWords(`A label takes at most ${MARK_OWN_ROWS_MAX} rows of your own.`, `Un’etichetta ha al massimo ${MARK_OWN_ROWS_MAX} righe tue.`) })
   rows.forEach((row, index) => {
     const here = `${at}/${index}`
-    if (!MARK_ROW_ID.test(row.id) || ids.has(row.id)) problems.push({ path: `${here}/id`, message: 'Each row has an id of its own: 1 to 40 letters, digits, - or _.' })
+    if (!MARK_ROW_ID.test(row.id) || ids.has(row.id)) problems.push({ path: `${here}/id`, ...inWords('Each row has an id of its own: 1 to 40 letters, digits, - or _.', 'Ogni riga ha un codice suo: da 1 a 40 lettere, cifre, - o _.') })
     ids.add(row.id)
     if (row.kind === 'FIELD') {
-      if (!(SHIPPING_MARK_FIELDS as readonly string[]).includes(row.field)) problems.push({ path: `${here}/field`, message: 'Choose one of the label fields.' })
-      else if (fields.has(row.field)) problems.push({ path: `${here}/field`, message: 'This field is on the label already: each one goes on it once.' })
+      if (!(SHIPPING_MARK_FIELDS as readonly string[]).includes(row.field)) problems.push({ path: `${here}/field`, ...inWords('Choose one of the label fields.', 'Scegli uno dei campi dell’etichetta.') })
+      else if (fields.has(row.field)) problems.push({ path: `${here}/field`, ...inWords('This field is on the label already: each one goes on it once.', 'Questo campo è già sull’etichetta: ognuno ci va una volta sola.') })
       fields.add(row.field)
-      if (row.name !== null && !oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, message: `A name of 1 to ${MARK_ROW_NAME_MAX} characters on one line.` })
+      if (row.name !== null && !oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, ...inWords(`A name of 1 to ${MARK_ROW_NAME_MAX} characters on one line.`, `Un nome da 1 a ${MARK_ROW_NAME_MAX} caratteri su una riga.`) })
       return
     }
-    if ((SHIPPING_MARK_FIELDS as readonly string[]).includes(row.id)) problems.push({ path: `${here}/id`, message: "A row of your own does not take a label field's id." })
-    if (!oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, message: `A name of at most ${MARK_ROW_NAME_MAX} characters on one line.` })
+    if ((SHIPPING_MARK_FIELDS as readonly string[]).includes(row.id)) problems.push({ path: `${here}/id`, ...inWords("A row of your own does not take a label field's id.", 'Una riga tua non prende il codice di un campo dell’etichetta.') })
+    if (!oneLineOf(row.name, MARK_ROW_NAME_MAX)) problems.push({ path: `${here}/name`, ...inWords(`A name of at most ${MARK_ROW_NAME_MAX} characters on one line.`, `Un nome di al massimo ${MARK_ROW_NAME_MAX} caratteri su una riga.`) })
     if (row.perShipment) {
-      if (row.name === '') problems.push({ path: `${here}/name`, message: 'A row typed on each shipment needs a name.' })
+      if (row.name === '') problems.push({ path: `${here}/name`, ...inWords('A row typed on each shipment needs a name.', 'Una riga che si scrive su ogni spedizione ha bisogno di un nome.') })
     } else if (row.text === null) {
-      problems.push({ path: `${here}/text`, message: 'Write the text it prints on every box, or choose "Typed on each shipment".' })
+      problems.push({ path: `${here}/text`, ...inWords('Write the text it prints on every box, or choose "Typed on each shipment".', 'Scrivi il testo da stampare su ogni scatola, oppure scegli «Scritto su ogni spedizione».') })
     } else if (!oneLineOf(row.text, MARK_ROW_TEXT_MAX)) {
-      problems.push({ path: `${here}/text`, message: `A text of 1 to ${MARK_ROW_TEXT_MAX} characters on one line.` })
+      problems.push({ path: `${here}/text`, ...inWords(`A text of 1 to ${MARK_ROW_TEXT_MAX} characters on one line.`, `Un testo da 1 a ${MARK_ROW_TEXT_MAX} caratteri su una riga.`) })
     }
   })
   return problems
@@ -275,8 +275,8 @@ export function markRowsProblems(rows: readonly MarkTemplateRow[], at = 'body/ro
 /** Every reason the template cannot be kept: its rows, its logos (their files: `markLogoUsable`), its language (ISO 639-1). */
 export function markTemplateProblems(template: { readonly rows: readonly MarkTemplateRow[]; readonly logos: readonly { readonly fileId: string }[]; readonly language: string }, at = 'body'): Issue[] {
   const problems = markRowsProblems(template.rows, `${at}/rows`)
-  if (template.logos.length > MARK_LOGOS_MAX) problems.push({ path: `${at}/logos`, message: `A label takes at most ${MARK_LOGOS_MAX} logos.` })
-  if (!MARK_LANGUAGE.test(template.language)) problems.push({ path: `${at}/language`, message: 'Expected a language of two lower-case letters (ISO 639-1), such as it or en.' })
+  if (template.logos.length > MARK_LOGOS_MAX) problems.push({ path: `${at}/logos`, ...inWords(`A label takes at most ${MARK_LOGOS_MAX} logos.`, `Un’etichetta ha al massimo ${MARK_LOGOS_MAX} loghi.`) })
+  if (!MARK_LANGUAGE.test(template.language)) problems.push({ path: `${at}/language`, ...inWords('Expected a language of two lower-case letters (ISO 639-1), such as it or en.', 'Serve una lingua di due lettere minuscole, ad esempio it o en.') })
   return problems
 }
 
@@ -292,7 +292,7 @@ export interface MarkLogoFile {
   readonly partyId: string | null
 }
 
-export const MARK_LOGO_WORDS = "Choose a PNG or JPEG picture of at most 1 MiB: the company's own, or this customer's on its own label."
+export const MARK_LOGO_WORDS = saidAlways("Choose a PNG or JPEG picture of at most 1 MiB: the company's own, or this customer's on its own label.", 'Scegli un’immagine PNG o JPEG di al massimo 1 MiB: della società, oppure di questo cliente sulla sua etichetta.')
 
 /**
  * A file may be the logo of this company's label for this customer (null: the company's default): a stored PNG or JPEG of at
@@ -325,8 +325,8 @@ export function markValueProblems(rows: readonly MarkTemplateRow[], values: read
   return values.flatMap((entry, index): Issue[] => {
     const again = seen.has(entry.rowId)
     seen.add(entry.rowId)
-    if (!known.has(entry.rowId) || again) return [{ path: `${at}/${index}/rowId`, message: again ? 'This row is given twice.' : "Not a row of this shipment's label that is typed on each shipment: load the label again." }]
-    return entry.value !== null && !oneLineOf(entry.value.trim(), MARK_VALUE_MAX) ? [{ path: `${at}/${index}/value`, message: `At most ${MARK_VALUE_MAX} characters on one line.` }] : []
+    if (!known.has(entry.rowId) || again) return [{ path: `${at}/${index}/rowId`, ...inWords(again ? 'This row is given twice.' : "Not a row of this shipment's label that is typed on each shipment: load the label again.", again ? 'Questa riga è indicata due volte.' : 'Questa riga non si scrive sull’etichetta di questa spedizione: ricarica l’etichetta.') }]
+    return entry.value !== null && !oneLineOf(entry.value.trim(), MARK_VALUE_MAX) ? [{ path: `${at}/${index}/value`, ...inWords(`At most ${MARK_VALUE_MAX} characters on one line.`, `Al massimo ${MARK_VALUE_MAX} caratteri su una riga.`) }] : []
   })
 }
 

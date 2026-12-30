@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { inWords, type Issue } from '../core/errors'
 
 /**
  * Placeholders in the words of a template (B-W2b-422; PLT-231, PLT-232, COL-016): `{{name}}` or `{{record.name}}` (letters,
@@ -26,10 +26,10 @@ export function placeholdersIn(words: string | null | undefined): string[] {
 
 /** The problems of a template's words: a broken placeholder, or a name its registry does not offer (each once). */
 export function placeholderProblems(words: string | null | undefined, path: string, offered: readonly string[]): Issue[] {
-  if (!placeholderSyntaxOk(words)) return [{ path, message: 'Write each placeholder as {{name}}: every {{ closed by }}.' }]
+  if (!placeholderSyntaxOk(words)) return [{ path, ...inWords('Write each placeholder as {{name}}: every {{ closed by }}.', 'Scrivi ogni segnaposto come {{nome}}: ogni {{ si chiude con }}.') }]
   return placeholdersIn(words)
     .filter((name) => !offered.includes(name))
-    .map((name) => ({ path, message: `{{${name}}} is not offered here: use one of the placeholders listed.` }))
+    .map((name) => ({ path, ...inWords(`{{${name}}} is not offered here: use one of the placeholders listed.`, `{{${name}}} qui non c’è: usa uno dei segnaposto dell’elenco.`) }))
 }
 
 export type PlaceholderValues = Readonly<Record<string, string | null | undefined>>

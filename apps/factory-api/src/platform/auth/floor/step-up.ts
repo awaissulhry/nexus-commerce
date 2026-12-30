@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import type { Clock } from '../../../core/time'
 import { floorSessionOf } from './authenticator'
 
@@ -58,7 +58,7 @@ export async function floorCheckUntil(request: Pick<FastifyRequest, 'withClient'
 export class FloorStepUpRequiredError extends DomainError {
   override name = 'FloorStepUpRequiredError'
   constructor() {
-    super('forbidden', 'Enter your PIN first (step-up).', [{ path: 'stepUp', message: 'Required.' }])
+    super('forbidden', said('Enter your PIN first (step-up).', 'Prima scrivi il tuo PIN.'), [{ path: 'stepUp', message: 'Required.' }])
   }
 }
 

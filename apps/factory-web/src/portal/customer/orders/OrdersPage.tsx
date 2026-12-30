@@ -10,7 +10,7 @@ import { closedHere } from '../../shell/model'
 import { fetchRequests, type RequestRow } from '../requests/api'
 import type { OrderRow, OrdersRead } from './api'
 // B-TH-246: the customer's own sheet — the list's rows with the portal columns, and "Download (Excel)" written by the server.
-import { downloadSheet, fetchSheet } from './api'
+import { downloadSheet, fetchSheet, fetchWholeSheet } from './api'
 import { sheetFileName } from './model'
 import { saveBytes } from './hooks'
 import { listBandOf } from './band'
@@ -58,7 +58,7 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentElsewhere, sentIdsOfAddress, sentLineOf, sentRowOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage, type SentRow } from './sheet/model'
 import { SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { bookOrdersOf, fetchForOrder, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1; owr-portal-fa (L6): For your customer
 import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
@@ -184,9 +184,10 @@ function ListContainer() {
   // owb-po-lm2d: the Sheet reads every row once (ALL) and its tabs filter them here — the counts and the rows follow ONE rule.
   // owr-s2-15 (look round 2, C-P2; prototype portal.js: the List keeps the Sheet's card and tabs): the List reads the same rows.
   const chipNow = 'ALL'
-  const ordersNow = true
 
-  const readList = useCallback((control: { readonly signal?: AbortSignal } = {}) => fetchSheet(api, { chip: chipNow, q, f, ...(ordersNow ? {} : { limit: 1 }), ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control.signal), [api, q, f, chipNow, ordersNow, frame.me.permissions])
+  const readList = useCallback((control: { readonly signal?: AbortSignal; readonly onFirst?: (first: OrdersRead) => void } = {}) => fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control), [api, q, f, chipNow, frame.me.permissions])
+  /** A list stands there: it is read again whole, not in a short first part. */
+  const shown = useRef(false)
   const load = useCallback(async () => {
     reading.current?.abort()
     const control = new AbortController()
@@ -196,16 +197,24 @@ function ListContainer() {
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
       // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
-      const next = await readList(control)
+      // Many orders come in parts: the first part stands there at once when nothing does yet.
+      const onFirst = (first: OrdersRead) => {
+        if (control.signal.aborted) return
+        setRead((now) => now ?? first)
+        setRows((now) => (now.length > 0 ? now : first.items))
+        setState((now) => (now === 'loading' ? 'ready' : now))
+      }
+      const next = await readList({ signal: control.signal, ...(shown.current ? {} : { onFirst }) })
       if (control.signal.aborted) return
+      shown.current = true
       setRead(next)
-      setRows(ordersNow ? next.items : [])
+      setRows(next.items)
       setState('ready')
     } catch (error) {
       if (control.signal.aborted) return
       setState(isApiError(error) && error.kind === 'forbidden' ? 'forbidden' : 'error')
     }
-  }, [readList, ordersNow])
+  }, [readList])
 
   const loadRequests = useCallback(async () => {
     if (!seesRequests) return
@@ -237,7 +246,7 @@ function ListContainer() {
 
   // N9 (owner round 2026-12-17, Session 3 PR 2; contract § 9.4): somebody chose another picture of an order — its row's pictures read again in place.
   const rereadPictures = useCallback(() => {
-    fetchSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
+    fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}) })
       .then((next) => {
         const fresh = new Map(next.items.map((row) => [row.id, row]))
         setRows((current) => current.map((row) => (fresh.has(row.id) ? { ...row, pictures: fresh.get(row.id)!.pictures } : row)))
@@ -257,7 +266,7 @@ function ListContainer() {
   })
 
   const more = async () => {
-    if (!read || loadingMore || !ordersNow) return
+    if (!read || loadingMore) return
     setLoadingMore(true)
     try {
       const next = await fetchSheet(api, { chip: chipNow, q, f, offset: nextOffsetOf(rows) }) // B-TH-246: the server's own offset (no drafts)
@@ -480,7 +489,7 @@ function ListContainer() {
         answers.push({ id, refused: takeBackRefusalOf(error, locale === 'it' ? 'it' : 'en') ?? refusalWords(error) })
       }
     }
-    const outcome = takeBackOutcomeOf(answers, rows, locale === 'it' ? 'it' : 'en')
+    const outcome = takeBackOutcomeOf(answers, [...rows, ...sentAlone], locale === 'it' ? 'it' : 'en')
     setSentState({ busy: false, refused: outcome.why === null ? null : ts('ordersSheet.notTakenBack', { count: outcome.refused, why: outcome.why }) })
     if (outcome.wentBack.length > 0) {
       // the line keeps naming every order still with the factory (refused, or one that could not be taken back); none left: it closes
@@ -531,7 +540,21 @@ function ListContainer() {
     }
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
-  const sentLine = sentLineOf(rows, sentIds, locale === 'it' ? 'it' : 'en')
+  // The list may not hold an order that was just sent (a filter, more orders than one page): it is read by itself, again with every read of the list.
+  const [sentAlone, setSentAlone] = useState<readonly SentRow[]>([])
+  useEffect(() => {
+    const missing = sentElsewhere(rows, sentIds)
+    if (missing.length === 0) return setSentAlone((now) => (now.length === 0 ? now : []))
+    let live = true
+    void Promise.all(missing.map((id) => fetchDraft(api, id).then((record) => sentRowOf(record.request), () => undefined))).then((read) => {
+      // A read that failed says nothing: what is known stays.
+      if (live) setSentAlone((now) => read.flatMap((row, index) => (row === undefined ? now.filter((known) => known.id === missing[index]) : row ? [row] : [])))
+    })
+    return () => {
+      live = false
+    }
+  }, [api, rows, sentIds])
+  const sentLine = sentLineOf([...rows, ...sentAlone], sentIds, locale === 'it' ? 'it' : 'en')
   // owr-s2-7 step 2 (prototype portal.js:128-133): "It is on your Prices page too" + Open Prices — a price holder only (My access's grain).
   const sentPrices = frame.access?.role?.seesPrices === true && seesRequests ? `${frame.prefix}/prices` : null
 

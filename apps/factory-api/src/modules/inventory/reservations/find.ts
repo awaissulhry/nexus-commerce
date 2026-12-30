@@ -1,5 +1,5 @@
 import type { FactoryClient, Uom } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { gradeOfHide } from '@nexus/factory-domain/inventory/hides/usable'
@@ -51,7 +51,7 @@ export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
     workOrder = row
     siteId = row.siteId
   } else {
-    if (!query.itemId) throw new ValidationError('Name a work order, or the article to find.', [{ path: 'query/itemId', message: 'A work order or an article.' }])
+    if (!query.itemId) throw new ValidationError('Name a work order, or the article to find.', [{ path: 'query/itemId', ...inWords('A work order or an article.', 'Un ordine di lavoro o un articolo.') }], 'Indica un ordine di lavoro, oppure l’articolo da cercare.')
     const site = await siteFor(caller, query.siteId, INVENTORY_STOCK_VIEW, 'query/siteId')
     assertWholeWarehouse(context, INVENTORY_STOCK_VIEW, placeOf(site)) // FR-1f: at the site
     siteId = site.id
@@ -74,7 +74,7 @@ export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
       if (chosen.length !== 1) {
         throw new ValidationError(
           leather.length === 0 ? `Work order ${workOrder.number} plans no leather by the hide.` : `Work order ${workOrder.number} plans ${leather.length} leathers by the hide: name the article (and colour).`,
-          [{ path: 'query/itemId', message: leather.length === 0 ? 'No leather by the hide.' : 'Which leather?' }],
+          [{ path: 'query/itemId', ...inWords(leather.length === 0 ? 'No leather by the hide.' : 'Which leather?', leather.length === 0 ? 'Nessuna pelle a pelli intere.' : 'Quale pellame?') }], leather.length === 0 ? `L’ordine di lavoro ${workOrder.number} non prevede pelle a pelli intere.` : `L’ordine di lavoro ${workOrder.number} prevede ${leather.length} pellami a pelli intere: indica l’articolo (e il colore).`,
         )
       }
       itemId = chosen[0]!.itemId
@@ -87,7 +87,7 @@ export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
     }
     const item = (await readItems(db, [itemId!])).get(itemId!)
     if (!item) throw new NotFoundError('Material not found.')
-    if (item.tracking !== 'HIDE') throw new ValidationError(`${item.code} is not tracked hide by hide: there are no hides to find.`, [{ path: 'query/itemId', message: 'Not leather by the hide.' }])
+    if (item.tracking !== 'HIDE') throw new ValidationError(`${item.code} is not tracked hide by hide: there are no hides to find.`, [{ path: 'query/itemId', ...inWords('Not leather by the hide.', 'Non è pelle a pelli intere.') }], `${item.code} non si tiene pelle per pelle: non ci sono pelli da cercare.`)
     const colour = itemColourId ? await client.itemColour.findUnique({ where: { id: itemColourId }, select: { id: true, code: true, name: true, itemId: true } }) : null
     if (itemColourId && colour?.itemId !== item.id) throw new NotFoundError('Colour not found.')
 
@@ -105,7 +105,7 @@ export async function findHidesForJob(caller: CommandCaller, query: FindQuery) {
     }
 
     // The available hides: on hand, not held, reserved for nobody (availableHides below, shared with the leather plan).
-    if (query.minGradeId && !(await gradesOf(client)).some((grade) => grade.id === query.minGradeId)) throw new ValidationError('Not a leather grade of the tenant.', [{ path: 'query/minGradeId', message: 'Not a grade.' }])
+    if (query.minGradeId && !(await gradesOf(client)).some((grade) => grade.id === query.minGradeId)) throw new ValidationError('Not a leather grade of the tenant.', [{ path: 'query/minGradeId', ...inWords('Not a grade.', 'Non è una scelta.') }], 'Non è una nostra scelta di pelle.')
     const hides = await availableHides(client, { siteId, itemId: item.id, itemColourId, shadeGroupId: query.shadeGroupId, minGradeId: query.minGradeId })
     const rule = await shadeRuleFor(db, siteId)
     const held = workOrder ? await heldShades(client, { siteId, workOrderId: workOrder.id, salesOrderLineId: null, itemId: item.id, itemColourId }) : []

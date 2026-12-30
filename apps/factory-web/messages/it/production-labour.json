@@ -528,7 +528,7 @@
     "forbidden": "Il tuo ruolo non può farlo.",
     "gone": "Non c'è più, o è di una sede che non puoi raggiungere.",
     "invalid": "Qualcosa non è valido: controlla e riprova.",
-    "offline": "Nessuna connessione: non è stato inviato nulla.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "everyCustomer": "Questa vista somma tutti i clienti: serve l'accesso a tutti i clienti.",
     "days": "Un elenco mostra al massimo 62 giorni. Scegli un periodo più breve."
   },

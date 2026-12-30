@@ -1,10 +1,10 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, EVERY_PARTY_WORDS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
-import { listCodeOf, listFieldProblems, noLaterDay, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
+import { listCodeOf, listFieldProblems, noLaterDaySaid, validityProblems, type PriceListKind, type PriceListState } from '@nexus/factory-domain/sales/pricelists/pricelists'
 import { PRICE_LISTS_MANAGE, PRICE_LISTS_VIEW } from '@nexus/factory-domain/sales/pricelists/permissions'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -33,8 +33,8 @@ import { ownDay, groupToday, dayToSay } from '../../../core/today'
  */
 
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The price list is not valid.', issues.map((issue) => ({ path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}`, message: issue.message })))
-const codeTaken = (code: string) => new ConflictError(`The price list code ${code} is taken.`)
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The price list is not valid.', issues.map((issue) => ({ path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}`, message: issue.message })), issues.length === 1 ? undefined : 'Il listino non è valido.')
+const codeTaken = (code: string) => new ConflictError(`The price list code ${code} is taken.`, `Il codice ${code} è già di un altro listino.`)
 const isUnique = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 /** The record as the command left it. */
@@ -149,16 +149,16 @@ export async function getList(caller: CommandCaller, listId: string): Promise<{ 
 async function checkBase(tx: CommandTx, actor: Actor, list: { id: string | null; companyId: string | null; currency: string }, baseListId: string): Promise<ListRow> {
   const base = isUuid(baseListId) ? await tx.priceList.findFirst({ where: { AND: [{ id: baseListId }, priceListWall(actor)] }, select: LIST_COLUMNS }) : null
   const at = 'body/baseListId'
-  if (!base) throw new ValidationError('No such price list to fall back to.', [{ path: at, message: 'Not a price list you may see.' }])
-  if (base.id === list.id) throw new ValidationError('A price list never falls back to itself.', [{ path: at, message: 'Choose another list.' }])
-  if (base.status !== 'ACTIVE') throw new ValidationError(`${base.code} is archived.`, [{ path: at, message: 'Fall back to an active list.' }])
-  if (base.currency !== list.currency) throw new ValidationError(`${base.code} is in ${base.currency}, this list in ${list.currency}.`, [{ path: at, message: 'Fall back to a list of the same currency.' }])
-  if (base.companyId !== null && base.companyId !== list.companyId) throw new ValidationError(`${base.code} belongs to another company.`, [{ path: at, message: "Fall back to a list of this list's company, or of every company." }])
+  if (!base) throw new ValidationError('No such price list to fall back to.', [{ path: at, ...inWords('Not a price list you may see.', 'Non è un listino che puoi vedere.') }], 'Il listino di riserva non c’è.')
+  if (base.id === list.id) throw new ValidationError('A price list never falls back to itself.', [{ path: at, ...inWords('Choose another list.', 'Scegli un altro listino.') }], 'Un listino non fa da riserva a sé stesso.')
+  if (base.status !== 'ACTIVE') throw new ValidationError(`${base.code} is archived.`, [{ path: at, ...inWords('Fall back to an active list.', 'Scegli un listino attivo come riserva.') }], `${base.code} è archiviato.`)
+  if (base.currency !== list.currency) throw new ValidationError(`${base.code} is in ${base.currency}, this list in ${list.currency}.`, [{ path: at, ...inWords('Fall back to a list of the same currency.', 'Scegli una riserva nella stessa valuta.') }], `${base.code} è in ${base.currency}, questo listino in ${list.currency}.`)
+  if (base.companyId !== null && base.companyId !== list.companyId) throw new ValidationError(`${base.code} belongs to another company.`, [{ path: at, ...inWords("Fall back to a list of this list's company, or of every company.", 'Scegli una riserva della stessa azienda, o di tutte.') }], `${base.code} è di un’altra azienda.`)
   if (list.id !== null) {
     // No circle: the base (through its own fallbacks) never reaches this list.
     let step: string | null = base.baseListId
     for (let depth = 0; step !== null && depth < 64; depth += 1) {
-      if (step === list.id) throw new ValidationError(`${base.code} falls back to this list already: no circle.`, [{ path: at, message: 'Choose a list that does not fall back to this one.' }])
+      if (step === list.id) throw new ValidationError(`${base.code} falls back to this list already: no circle.`, [{ path: at, ...inWords('Choose a list that does not fall back to this one.', 'Scegli un listino che non usa questo come riserva.') }], `${base.code} usa già questo listino come riserva: girerebbero in tondo.`)
       step = (await tx.priceList.findUnique({ where: { id: step }, select: { baseListId: true } }))?.baseListId ?? null
     }
   }
@@ -174,7 +174,7 @@ export async function lockBase(tx: CommandTx, tenantId: string, list: { companyI
 async function assertOneBase(tx: CommandTx, tenantId: string, list: { id: string; companyId: string | null; currency: string }): Promise<void> {
   await lockBase(tx, tenantId, list)
   const other = await tx.priceList.findFirst({ where: { kind: 'BASE', status: 'ACTIVE', currency: list.currency, companyId: list.companyId, id: { not: list.id } }, select: { code: true } })
-  if (other) throw new ConflictError(`${other.code} is the base list of ${list.companyId === null ? 'every company' : 'this company'} in ${list.currency} already: one base list each (archive it first, or make a customer, group or contract list).`)
+  if (other) throw new ConflictError(`${other.code} is the base list of ${list.companyId === null ? 'every company' : 'this company'} in ${list.currency} already: one base list each (archive it first, or make a customer, group or contract list).`, `${other.code} è già il listino base di ${list.companyId === null ? 'tutte le aziende' : 'questa azienda'} in ${list.currency}, e ce n’è uno solo: prima archivialo, o fai un listino per un cliente, un gruppo o un contratto.`)
 }
 
 export interface CreateListBody {
@@ -202,7 +202,7 @@ export async function createList(caller: CommandCaller, body: CreateListBody, id
   const code = listCodeOf(body.code)
   const { result } = await command(caller, { name: 'priceLists.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
-    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', message: 'No such company.' }])
+    if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) throw new ValidationError('No such company.', [{ path: 'body/companyId', ...inWords('No such company.', 'Questa azienda non c’è.') }])
     if (await tx.priceList.findFirst({ where: { code }, select: { id: true } })) throw codeTaken(code)
     const id = newId()
     const base = body.baseListId ? await checkBase(tx, actorOf(context), { id: null, companyId, currency }, body.baseListId) : null
@@ -236,11 +236,11 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
   await assertMayChange(caller, await readListFor(caller, listId))
   const issues = listFieldProblems({ code: body.code, name: body.name, note: body.note })
   if (issues.length > 0) throw invalid(issues)
-  if (body.code === undefined && body.name === undefined && body.baseListId === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (body.code === undefined && body.name === undefined && body.baseListId === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Cambia almeno un campo.') }], 'Non c’è niente da cambiare.')
   const { result } = await command(caller, { name: 'priceLists.update', idempotencyKey, input: { listId, ...body }, record: { type: 'PriceList', id: listId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const list = await lockList(tx, listId)
-    if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing it.`)
+    if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing it.`, `${list.code} è archiviato: per cambiarlo prima riattivalo.`)
     const code = body.code === undefined ? list.code : listCodeOf(body.code)
     if (code !== list.code && (await tx.priceList.findFirst({ where: { code, id: { not: listId } }, select: { id: true } }))) throw codeTaken(code)
     const baseListId = body.baseListId === undefined ? list.baseListId : body.baseListId === null ? null : (await checkBase(tx, actorOf(context), list, body.baseListId)).id
@@ -251,7 +251,7 @@ export async function updateList(caller: CommandCaller, listId: string, body: Up
     if (fields.length > 0) tools.emit({ type: 'price_list.changed', subject: listId, companyId: list.companyId, payload: { listId, code, change: 'UPDATED', fields: [...fields], partyIds: [] } })
     return detailInCommand(tools, actorOf(context), listId)
   }).catch((error: unknown) => {
-    if (isUnique(error)) throw new ConflictError('The price list code is taken.')
+    if (isUnique(error)) throw new ConflictError('The price list code is taken.', 'Il codice è già di un altro listino.')
     throw error
   })
   return result
@@ -268,18 +268,18 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
   const { result } = await command(caller, { name: `priceLists.${move}`, idempotencyKey, input: { listId, ...body }, record: { type: 'PriceList', id: listId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const list = await lockList(tx, listId)
-    if (list.status === to) throw new InvalidStateError(move === 'archive' ? `${list.code} is archived already.` : `${list.code} is active already.`)
+    if (list.status === to) throw new InvalidStateError(move === 'archive' ? `${list.code} is archived already.` : `${list.code} is active already.`, `${list.code} è già ${move === 'archive' ? 'archiviato' : 'attivo'}.`)
     if (move === 'archive') {
       const customers = await tx.party.count({ where: { OR: [{ priceListId: listId }, { companyTerms: { some: { priceListId: listId, endedAt: null } } }], status: { not: 'ARCHIVED' } } })
-      if (customers > 0) throw new ConflictError(`${customers} ${customers === 1 ? 'customer is' : 'customers are'} priced from ${list.code}: give ${customers === 1 ? 'it' : 'them'} another list first.`)
+      if (customers > 0) throw new ConflictError(`${customers} ${customers === 1 ? 'customer is' : 'customers are'} priced from ${list.code}: give ${customers === 1 ? 'it' : 'them'} another list first.`, customers === 1 ? `Un cliente ha i prezzi da ${list.code}: prima dagli un altro listino.` : `${customers} clienti hanno i prezzi da ${list.code}: prima da’ loro un altro listino.`)
       const lists = await tx.priceList.findMany({ where: { AND: [{ baseListId: listId, status: 'ACTIVE' }, priceListWall(actorOf(context))] }, select: { code: true } })
-      if (lists.length === 0 && (await tx.priceList.count({ where: { baseListId: listId, status: 'ACTIVE' } })) > 0) throw new ConflictError(`Another list falls back to ${list.code}: ask somebody who keeps every price list.`)
-      if (lists.length > 0) throw new ConflictError(`${lists.map((row) => row.code).join(', ')} ${lists.length === 1 ? 'falls' : 'fall'} back to ${list.code}: change ${lists.length === 1 ? 'it' : 'them'} first.`)
+      if (lists.length === 0 && (await tx.priceList.count({ where: { baseListId: listId, status: 'ACTIVE' } })) > 0) throw new ConflictError(`Another list falls back to ${list.code}: ask somebody who keeps every price list.`, `Un altro listino usa ${list.code} come riserva: chiedi a chi cura tutti i listini.`)
+      if (lists.length > 0) throw new ConflictError(`${lists.map((row) => row.code).join(', ')} ${lists.length === 1 ? 'falls' : 'fall'} back to ${list.code}: change ${lists.length === 1 ? 'it' : 'them'} first.`, `${lists.map((row) => row.code).join(', ')} ${lists.length === 1 ? 'usa' : 'usano'} ${list.code} come riserva: prima ${lists.length === 1 ? 'cambialo' : 'cambiali'}.`)
     } else {
       if (list.kind === 'BASE') await assertOneBase(tx, context.tenantId, list)
       if (list.baseListId) {
         const base = await tx.priceList.findUnique({ where: { id: list.baseListId }, select: { code: true, status: true } })
-        if (base?.status === 'ARCHIVED') throw new ConflictError(`${list.code} falls back to ${base.code}, which is archived: reactivate that one first, or change the list it falls back to.`)
+        if (base?.status === 'ARCHIVED') throw new ConflictError(`${list.code} falls back to ${base.code}, which is archived: reactivate that one first, or change the list it falls back to.`, `${list.code} usa come riserva ${base.code}, che è archiviato: prima riattiva quello, o scegli un’altra riserva.`)
       }
     }
     await tx.priceList.update({ where: { id: listId }, data: { status: to, updatedAt: now }, select: { id: true } })
@@ -295,9 +295,9 @@ export async function moveList(caller: CommandCaller, listId: string, move: 'arc
  * customer's company or every company, in the customer's currency.
  */
 export function listProblemFor(list: Pick<ListRow, 'code' | 'status' | 'companyId' | 'currency'>, party: { readonly companyId: string | null; readonly currency: string; readonly code: string }): string | null {
-  if (list.status !== 'ACTIVE') return `${list.code} is archived: a customer is priced from an active list.`
-  if (list.companyId !== null && party.companyId !== null && list.companyId !== party.companyId) return `${list.code} belongs to another company than ${party.code}.`
-  if (list.currency !== party.currency) return `${list.code} is in ${list.currency}; ${party.code}'s documents are in ${party.currency}.`
+  if (list.status !== 'ACTIVE') return said(`${list.code} is archived: a customer is priced from an active list.`, `${list.code} è archiviato: a un cliente va un listino attivo.`)
+  if (list.companyId !== null && party.companyId !== null && list.companyId !== party.companyId) return said(`${list.code} belongs to another company than ${party.code}.`, `${list.code} è di un’altra azienda rispetto a ${party.code}.`)
+  if (list.currency !== party.currency) return said(`${list.code} is in ${list.currency}; ${party.code}'s documents are in ${party.currency}.`, `${list.code} è in ${list.currency}; i documenti di ${party.code} sono in ${party.currency}.`)
   return null
 }
 
@@ -336,17 +336,17 @@ export async function setCustomers(caller: CommandCaller, listId: string, action
       const party = parties.find((row) => row.id === partyId)
       const at = `body/partyIds/${index}`
       // fix-pr-8 (the brand wall): a customer the person is not given reads as no customer at all (its code is never named).
-      if (!party || !can(actorOf(context), PARTIES_MANAGE, { partyId: party.id })) issues.push({ path: at, message: 'No such customer.' })
-      else if (!mayWriteParty(actorOf(context), PARTIES_MANAGE, party)) issues.push({ path: at, message: `You may not change ${party.code}.` })
-      else if (party.status === 'ARCHIVED') issues.push({ path: at, message: `${party.code} is archived.` })
+      if (!party || !can(actorOf(context), PARTIES_MANAGE, { partyId: party.id })) issues.push({ path: at, ...inWords('No such customer.', 'Questo cliente non c’è.') })
+      else if (!mayWriteParty(actorOf(context), PARTIES_MANAGE, party)) issues.push({ path: at, ...inWords(`You may not change ${party.code}.`, `Non puoi cambiare ${party.code}.`) })
+      else if (party.status === 'ARCHIVED') issues.push({ path: at, ...inWords(`${party.code} is archived.`, `${party.code} è archiviato.`) })
       else if (action === 'add') {
         const problem = listProblemFor(list, party)
         if (problem) issues.push({ path: at, message: problem })
-      } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, message: `${party.code} is not priced from ${list.code}.` })
+      } else if (party.priceListId !== listId && !terms.some((row) => row.partyId === party.id)) issues.push({ path: at, ...inWords(`${party.code} is not priced from ${list.code}.`, `${party.code} non ha i prezzi da ${list.code}.`) })
     }
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some customers cannot be changed.', issues, issues.length === 1 ? undefined : 'Alcuni clienti non si possono cambiare.')
     const today = await ownDay(tx, list.companyId, now) // a price list counts on the day of its company
-    if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDay(today), [{ path: 'body/validFrom', message: noLaterDay(today) }])
+    if (action === 'add' && body.validFrom !== undefined && body.validFrom > today) throw new ValidationError(noLaterDaySaid(today).message, [{ path: 'body/validFrom', ...noLaterDaySaid(today) }], noLaterDaySaid(today).words.it)
     // A list of one company says nothing of the others. A customer of every company whose own list is another company's, or every company's, keeps it
     // there: with the company of this one, it goes into their terms. So it does on a day that had a list already, given and taken away: their history
     // keeps one a day.

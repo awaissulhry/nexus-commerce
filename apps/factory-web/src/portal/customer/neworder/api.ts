@@ -33,7 +33,7 @@ export const draftRowSchema = z.object({
   // what is still open and who saved it when.
   subject: z.string().nullable().optional(),
   draft: z
-    .object({ title: z.string().nullable(), savedBy: savedBySchema.optional().catch(undefined), savedAt: z.string().optional(), openCount: z.number().optional() })
+    .object({ title: z.string().nullable(), savedBy: savedBySchema.optional().catch(undefined), startedBy: savedBySchema.nullable().optional().catch(undefined), savedAt: z.string().optional(), openCount: z.number().optional() })
     .nullable()
     .optional()
     .catch(undefined),

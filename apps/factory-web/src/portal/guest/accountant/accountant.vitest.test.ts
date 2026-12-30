@@ -114,8 +114,8 @@ describe('the three lists', () => {
   it('one row per journal file, the re-export after the batch it amends', () => {
     const rows = exportRowsOf(october)
     expect(rows.map((row) => [row.number, row.journal, row.amendedBy, row.amends])).toEqual([
-      ['EXP-2026-0012', 'SALES_JOURNAL', 'EXP-2026-0014', null],
-      ['EXP-2026-0012', 'PURCHASES_JOURNAL', 'EXP-2026-0014', null],
+      ['EXP-2026-0012', 'SALES_JOURNAL', null, null],
+      ['EXP-2026-0012', 'PURCHASES_JOURNAL', null, null],
       ['EXP-2026-0012', 'PAYMENTS', 'EXP-2026-0014', null],
       ['EXP-2026-0014', 'PAYMENTS', null, 'EXP-2026-0012'],
     ])

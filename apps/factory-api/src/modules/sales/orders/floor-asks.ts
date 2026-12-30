@@ -231,7 +231,7 @@ export function customerQuestionOf(code: FloorAskCode, about: string | null, lan
 async function stepOf(caller: CommandCaller, orderId: string, callId: string): Promise<{ context: OfficeContext; order: OrderRow; row: CallRow }> {
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId)
-  if (!mayRelay(context, order)) throw new ForbiddenError('Sales or the designer on this order passes a question to the customer.')
+  if (!mayRelay(context, order)) throw new ForbiddenError('Sales or the designer on this order passes a question to the customer.', 'Una domanda la passa al cliente chi vende, o il designer di questo ordine.')
   const rows = isUuid(callId) ? await caller.withClient((db) => readAsks(db, order, callId)) : []
   const row = rows[0]
   if (!row || !isFloorAskCode(row.type.code)) throw new NotFoundError('Ask not found.')
@@ -242,12 +242,12 @@ async function stepOf(caller: CommandCaller, orderId: string, callId: string): P
 export async function askCustomer(caller: CommandCaller, orderId: string, callId: string, idempotencyKey?: string): Promise<{ ask: FloorAskView; messageId: string }> {
   const { context, order, row } = await stepOf(caller, orderId, callId)
   if (!mayAskCustomer(context, order, await caller.withClient((db) => orderWords(db, order)))) throw onlyOffice('ONLY_OFFICE_ASKS')
-  if (row.customerAskedAt !== null) throw new InvalidStateError('The customer was asked already: give its answer to the floor when it comes.')
+  if (row.customerAskedAt !== null) throw new InvalidStateError('The customer was asked already: give its answer to the floor when it comes.', 'Il cliente è già stato interpellato: quando risponde, di’ la sua risposta al reparto.')
   const party = await caller.withClient((db) => db.party.findUnique({ where: { id: order.partyId }, select: { language: true } }))
   const bodyText = customerQuestionOf(row.type.code as FloorAskCode, aboutOf(row), party?.language ?? null)
   const { result } = await command(caller, { name: 'orders.floorAsk.askCustomer', idempotencyKey, input: { orderId: order.id, callId: row.id } }, async (tools) => {
     const done = await tools.tx.helpCall.updateMany({ where: { id: row.id, customerAskedAt: null, status: { in: [...OPEN_CALL_STATUSES] } }, data: { customerAskedAt: tools.now, customerAskedById: context.actorId, version: { increment: 1 }, updatedAt: tools.now } })
-    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.')
+    if (done.count === 0) throw new ConflictError('This ask changed since you read it. Read it again.', 'Questa domanda è cambiata nel frattempo: rileggila.')
     // ONE factory message in the customer's chat of the order: no author, no name ("The factory"); actorId only in its audit row.
     const posted = await postFactoryMessage(tools, { record: { type: 'SalesOrder', id: order.id }, bodyText, actorId: context.actorId })
     // owr-s3-asks (N14 item 3): a request that waits for the customer (asked as "the factory": no name), done by its reply.
@@ -263,7 +263,7 @@ export async function askCustomer(caller: CommandCaller, orderId: string, callId
 /** POST /sales/orders/:orderId/floor-asks/:callId/customer-answer { answer } (see the file's head). */
 export async function customerAnswer(caller: CommandCaller, orderId: string, callId: string, body: { readonly answer: string }, idempotencyKey?: string): Promise<{ callId: string; done: true }> {
   const { row } = await stepOf(caller, orderId, callId)
-  if (row.customerAskedAt === null) throw new InvalidStateError('Ask the customer first: the answer to the floor is the customer\'s.')
+  if (row.customerAskedAt === null) throw new InvalidStateError('Ask the customer first: the answer to the floor is the customer\'s.', 'Prima chiedi al cliente: al reparto va la sua risposta.')
   // S5's own SOLVED step: the words the worker reads ("An answer for you"); its right and brand wall are answerCall's.
   await answerCall(caller, row.id, 'SOLVED', { resolutionCode: ASK_ANSWERED, resolutionNote: body.answer.trim() }, idempotencyKey)
   return { callId: row.id, done: true }

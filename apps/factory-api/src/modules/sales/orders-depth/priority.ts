@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { ORDERS_DEPTH_LIMITS, priorityOf, type SalesOrderPriorityLevel } from '@nexus/factory-domain/sales/orders-depth/rules'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -46,11 +46,11 @@ export async function setPriority(caller: CommandCaller, orderId: string, body: 
   const wanted = priorityOf(body)
   if (Array.isArray(wanted)) throw invalid(wanted)
   if (body.priority !== undefined && (!Number.isSafeInteger(body.priority) || body.priority < ORDERS_DEPTH_LIMITS.priorityMin || body.priority > ORDERS_DEPTH_LIMITS.priorityMax)) {
-    throw invalid([{ path: 'body/priority', message: `A whole number from ${ORDERS_DEPTH_LIMITS.priorityMin} to ${ORDERS_DEPTH_LIMITS.priorityMax} (higher first within the level).` }])
+    throw invalid([{ path: 'body/priority', ...inWords(`A whole number from ${ORDERS_DEPTH_LIMITS.priorityMin} to ${ORDERS_DEPTH_LIMITS.priorityMax} (higher first within the level).`, `Un numero intero da ${ORDERS_DEPTH_LIMITS.priorityMin} a ${ORDERS_DEPTH_LIMITS.priorityMax} (il più alto viene prima).`) }])
   }
   const { result } = await command(caller, { name: 'orders.priority', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const locked = await lockOrder(tools.tx, order.id, body.version)
-    if (CLOSED.has(locked.status)) throw new InvalidStateError(`${order.number} is ${locked.status}: its priority stays as it was.`)
+    if (CLOSED.has(locked.status)) throw new InvalidStateError(`${order.number} is ${locked.status}: its priority stays as it was.`, `In questo stato la priorità di ${order.number} resta com’era.`)
     const changed = await setInCommand(tools, order, { ...wanted, priority: body.priority })
     if (!changed) tools.audit({ action: 'orders.priority', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { unchanged: true } })
     const row = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { priorityLevel: true, urgentReason: true, priority: true, version: true } })
@@ -63,8 +63,8 @@ export async function setPriority(caller: CommandCaller, orderId: string, body: 
 export async function setPriorities(caller: CommandCaller, body: { readonly orderIds: readonly string[]; readonly priorityLevel: SalesOrderPriorityLevel; readonly urgentReason?: string | null | undefined }, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const ids = [...new Set(body.orderIds)]
-  if (ids.length === 0 || ids.length > ORDERS_DEPTH_LIMITS.bulkPriority) throw invalid([{ path: 'body/orderIds', message: `Choose 1 to ${ORDERS_DEPTH_LIMITS.bulkPriority} orders.` }])
-  if (ids.some((id) => !isUuid(id))) throw invalid([{ path: 'body/orderIds', message: 'Order ids only.' }])
+  if (ids.length === 0 || ids.length > ORDERS_DEPTH_LIMITS.bulkPriority) throw invalid([{ path: 'body/orderIds', ...inWords(`Choose 1 to ${ORDERS_DEPTH_LIMITS.bulkPriority} orders.`, `Scegli da 1 a ${ORDERS_DEPTH_LIMITS.bulkPriority} ordini.`) }])
+  if (ids.some((id) => !isUuid(id))) throw invalid([{ path: 'body/orderIds', ...inWords('Order ids only.', 'Solo ordini.') }])
   const wanted = priorityOf(body)
   if (Array.isArray(wanted)) throw invalid(wanted)
   const rows = await caller.withClient((db) => db.salesOrder.findMany({ where: { id: { in: ids } }, select: { id: true, number: true, companyId: true, partyId: true, status: true }, orderBy: [{ number: 'asc' }, { id: 'asc' }] }))

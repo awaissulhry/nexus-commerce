@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidInOne, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -57,7 +57,7 @@ export interface SourceIssueBody extends SourceDdtRequest {
   readonly transportMode?: TransportMode | null | undefined
 }
 
-const issues = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The DDT cannot be issued as it stands.', problems)
+const issues = (problems: readonly Issue[]) => new ValidationError(problems.length === 1 ? problems[0]!.message : 'The DDT cannot be issued as it stands.', problems, problems.length === 1 ? undefined : 'Il DDT non si può emettere così com’è.')
 
 const day = (date: BusinessDate): Date => new Date(`${date}T00:00:00.000Z`)
 
@@ -107,9 +107,9 @@ export async function previewSourceDdt(caller: CommandCaller, source: SourceRef,
   const { draft, problems } = draftSourceDdt(facts, body, serverClock.now())
   const expectedNumber = await caller.withClient((client) => expectedDdtNumber(client, header.companyId, draft.documentDate))
   const all: Issue[] = [
-    ...sourceIssueStateProblems(facts).map((message) => ({ path: 'state', message })),
+    ...sourceIssueStateProblems(facts).map((message) => ({ path: 'state', ...asSaid(message) })),
     ...problems,
-    ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),
+    ...(expectedNumber === null ? [{ path: 'company/numbering', ...inWords('The company has no single active DDT series: an administrator sets it up under numbering.', 'La società non ha una sola serie attiva per i DDT: un amministratore la imposta nella numerazione.') }] : []),
   ]
   const live = new Map<string, { id: string; number: string }>()
   for (const ddt of facts.liveDdts) for (const lineId of ddt.lineIds) live.set(lineId, { id: ddt.id, number: ddt.number })
@@ -162,11 +162,11 @@ export interface IssuedSource {
  */
 export async function issueSourceDdtInCommand(tools: CommandTools, company: CompanyLegal, source: SourceRef, body: SourceIssueBody): Promise<IssuedSource> {
   const header = await lockSource(tools.tx, source)
-  if (!header) throw new NotFoundError(`${source.type} not found.`)
+  if (!header) throw new NotFoundError(`${source.type} not found.`, 'Questo documento non si trova.')
   if (body.version !== undefined && body.version !== header.version) throw new StaleVersionError(header.type, header.id, header.version, body.version)
   const facts = await readSourceFacts(tools.tx, header, company, tools.now)
   const state = sourceIssueStateProblems(facts)
-  if (state.length > 0) throw new InvalidStateError(state.join(' '))
+  if (state.length > 0) throw new InvalidStateError(saidInOne(state))
   const { draft, problems } = draftSourceDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)

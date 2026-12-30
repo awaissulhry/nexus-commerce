@@ -56,7 +56,7 @@ export function ReorderTab({ host }: { host: TabHost }) {
     (change) => {
       if (change.type !== 'planning.item_parameters_changed' || change.fields.siteId !== site.id) return
       if (echoes.isOurs(rowKeyOf(String(change.fields.itemId), change.fields.itemColourId ? String(change.fields.itemColourId) : null))) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
   )

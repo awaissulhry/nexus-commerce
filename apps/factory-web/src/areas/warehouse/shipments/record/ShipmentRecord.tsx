@@ -492,7 +492,7 @@ function RecordContainer({ shipmentId }: { shipmentId: string }) {
       if (!knownRef.current || !liveTouches(change, knownRef.current)) return
       const open = dialogRef.current
       const typed = ['issueDdt', 'annulDdt', 'cancel', 'delivery', 'parcel', 'sendLink', 'voidLabels', 'freight', 'evidenceFile', 'evidenceComplete', 'evidenceReopen', 'evidenceNeed']
-      if (open && typed.includes(open.kind)) setChanged({ at: new Date().toISOString() })
+      if (open && typed.includes(open.kind)) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

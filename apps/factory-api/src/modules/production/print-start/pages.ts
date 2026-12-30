@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
-import { ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { DRAWING_PAGES_ACTION, pageFileName, pagesSaid } from '@nexus/factory-domain/production/print-start/pages'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -166,7 +166,7 @@ interface ToCut {
 async function bytesOf(system: CommandCaller, fileId: string): Promise<Uint8Array> {
   const file = await system.withClient((db) => db.storedFile.findUniqueOrThrow({ where: { id: fileId }, select: { storeAccountId: true, storageKey: true, sizeBytes: true } }))
   const bytes = await processFiles().storage.read(system, file.storeAccountId, file.storageKey, file.sizeBytes)
-  if (!bytes) throw new ConflictError('The drawing is missing from the file store; nothing was changed.')
+  if (!bytes) throw new ConflictError('The drawing is missing from the file store; nothing was changed.', 'Il disegno manca nell’archivio dei file: non è cambiato nulla.')
   return bytes
 }
 
@@ -226,9 +226,9 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const offerOf = (state: DesignRead, page: { readonly fileId: string; readonly salesOrderLineId: string }) => state.offered.find((one) => one.file.id === page.fileId && one.for.includes(page.salesOrderLineId))
   const lineOf = (id: string) => now.lines.find((line) => line.salesOrderLineId === id)
   const named = [...pages.map((page) => page.salesOrderLineId), ...keep, ...none]
-  const problems: Issue[] = named.flatMap((id) => (lineOf(id) ? [] : [{ path: 'body', message: 'Not a product of this order.' }]))
-  if (new Set(named).size !== named.length) problems.push({ path: 'body', message: 'A product is said once: a page, the page it has, or none.' })
-  if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems)
+  const problems: Issue[] = named.flatMap((id) => (lineOf(id) ? [] : [{ path: 'body', ...inWords('Not a product of this order.', 'Non è un prodotto di questo ordine.') }]))
+  if (new Set(named).size !== named.length) problems.push({ path: 'body', ...inWords('A product is said once: a page, the page it has, or none.', 'Un prodotto si dice una volta sola: una pagina, la pagina che ha, o nessuna.') })
+  if (problems.length > 0) throw new ValidationError('These pages do not fit the order.', problems, 'Queste pagine non vanno bene per l’ordine.')
   /** What does not fit what stands now: asked before anything is cut, and again inside the command. What a person said is about what they saw, and about nothing newer. */
   const check = (state: DesignRead): void => {
     if (seenState(state) !== said.seen) throw refusal('DRAWING_MOVED', MOVED)
@@ -257,7 +257,7 @@ export async function setDrawingPages(request: FastifyRequest, orderId: string, 
   const cut = await cutAll(system, order, wanted)
   await command(caller, { name: DRAWING_PAGES_ACTION, idempotencyKey, input: { orderId: order.id, seen: said.seen, pages: pages.map((page) => ({ ...page })), keep: [...keep], none: [...none] } }, async (tools) => {
     const current = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: order.id }, select: { number: true, status: true } })
-    if (current.status === 'CANCELLED' || current.status === 'CLOSED') throw new InvalidStateError(`Order ${current.number} is ${current.status}: its drawing changes no more.`)
+    if (current.status === 'CANCELLED' || current.status === 'CLOSED') throw new InvalidStateError(`Order ${current.number} is ${current.status}: its drawing changes no more.`, `L’ordine ${current.number} non è più aperto: il suo disegno non cambia più.`)
     // Read again: a yes or a design can have come while the pages were cut.
     const fresh = await readDesigns(tools.tx, order.id)
     check(fresh)

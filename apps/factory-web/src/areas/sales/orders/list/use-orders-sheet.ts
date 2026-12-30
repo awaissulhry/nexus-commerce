@@ -43,6 +43,7 @@ import type { InvoiceDraftsState } from './sheet/overall-parts'
 import { isApiError } from '../../../../lib/api/errors'
 // B-TH-230: the New messages column — one read of the page's rows, again on a live message.
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { useUpdates } from '../../../../shell/live/use-updates'
 import { readUnreadWith } from '../../../../lib/last-message-cell/api'
 import { useUnread } from '../../../../lib/last-message-cell/use-unread'
 import { PIECES_COLUMNS, PRODUCTION_COLUMNS } from './sheet/model' // F-SA-275
@@ -256,7 +257,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
   const [lanes, setLanes] = useState<Lane[]>([])
   const [board, setBoard] = useState<OrderBoard | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<OrdersListModel['notice']>(null)
   const [weekTick, setWeekTick] = useState(0) // B-W2b-323
   // F-CP-108: the rows a command moved out of the view on screen (they stay where they are, greyed, until the next read: "N updates ·
@@ -569,7 +570,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
         const touched = boardRereadOf(change, lanesNow.current)
         if (touched.length === 0) return
         if (boardHeld.current) {
-          setUpdates((count) => count + 1)
+          news(change)
           return
         }
         for (const status of touched) pendingLanes.current.add(status)
@@ -580,7 +581,7 @@ export function useOrdersSheet(host: OrdersSheetHost): { model: OrdersListModel;
         rereadBoard()
         return
       }
-      setUpdates((count) => count + 1)
+      news(change)
       recount()
     },
     () => void load(),

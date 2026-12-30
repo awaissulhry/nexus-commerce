@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -270,13 +270,13 @@ export interface DecideBody {
 export async function decideActionMessages(caller: CommandCaller, body: DecideBody, idempotencyKey?: string) {
   const office = officeContextOf(caller)
   const ids = body.messages.map((entry) => entry.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A message is named twice.', [{ path: 'body/messages', message: 'Name each message once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A message is named twice.', [{ path: 'body/messages', ...inWords('Name each message once.', 'Ogni messaggio una volta sola.') }], 'Un messaggio c’è due volte.')
   const rows = await caller.withClient((db) => db.mrpActionMessage.findMany({ where: { id: { in: ids } }, select: MESSAGE_COLUMNS }))
   // Not seen with planning.view: not found; seen but not decided by the caller: forbidden (all or nothing).
   const missing = ids.filter((id) => !rows.some((row) => row.id === id && mayAt(office, PLANNING_VIEW, { companyId: row.run.companyId, siteId: row.siteId })))
-  if (missing.length > 0) throw new NotFoundError(`${missing.length === 1 ? 'An action message was' : `${missing.length} action messages were`} not found.`)
+  if (missing.length > 0) throw new NotFoundError(`${missing.length === 1 ? 'An action message was' : `${missing.length} action messages were`} not found.`, 'Uno o più messaggi di azione non si trovano: ricarica la pagina.')
   const sites = [...new Set(rows.map((row) => row.siteId))]
-  if (sites.length !== 1) throw new ValidationError('Decide the messages of one site at a time.', [{ path: 'body/messages', message: 'Name messages of one site.' }])
+  if (sites.length !== 1) throw new ValidationError('Decide the messages of one site at a time.', [{ path: 'body/messages', ...inWords('Name messages of one site.', 'Scegli messaggi di un solo stabilimento.') }], 'Decidi i messaggi di uno stabilimento per volta.')
   const first = rows[0]!
   await everyPartySiteFor(caller, first.siteId, PLANNING_ACTIONS_MANAGE) // B-PR-07: the material plan's messages mix customers
   const note = body.note?.trim() ? body.note.trim() : null
@@ -286,12 +286,12 @@ export async function decideActionMessages(caller: CommandCaller, body: DecideBo
     for (const entry of body.messages) {
       const row = current.find((candidate) => candidate.id === entry.id)!
       const problem = decideProblem(row, row.run)
-      if (problem) throw new ConflictError(`Message ${row.seq}: ${problem}`)
+      if (problem) throw new ConflictError(`Message ${row.seq}: ${problem}`, `Il messaggio ${row.seq} così non si può decidere: guardalo di nuovo.`)
       const { count } = await tx.mrpActionMessage.updateMany({
         where: { id: row.id, status: 'OPEN', version: entry.version },
         data: { status: body.status, decidedAt: now, decidedById: context.audience === 'office' ? context.actorId : null, decisionNote: note, version: entry.version + 1, updatedAt: now },
       })
-      if (count !== 1) throw new ConflictError(`Message ${row.seq} changed since you read it (version ${row.version}, you sent ${entry.version}): read it again.`)
+      if (count !== 1) throw new ConflictError(`Message ${row.seq} changed since you read it (version ${row.version}, you sent ${entry.version}): read it again.`, `Il messaggio ${row.seq} è cambiato dopo che l’hai letto: ricarica la pagina.`)
       tools.audit({ action: 'planning.actionMessages.decide', recordType: 'MrpActionMessage', recordId: row.id, companyId: row.run.companyId, siteId: row.siteId, before: { status: 'OPEN' }, after: { status: body.status, note } })
     }
     tools.emit({ type: 'mrp_action_messages.decided', subject: first.runId, companyId: first.run.companyId, siteId: first.siteId, payload: { runId: first.runId, siteId: first.siteId, status: body.status, messageIds: ids } })

@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { asSaid, inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { databaseCostRateRefusal } from '@nexus/factory-domain/costing/cost-per-minute/refusals'
 
 /**
@@ -7,7 +7,7 @@ import { databaseCostRateRefusal } from '@nexus/factory-domain/costing/cost-per-
  * any other error passes as it is.
  */
 
-export const refused = (code: string, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: string, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, ...(it === undefined ? asSaid(message) : inWords(message, it)) }])
 
 /** A check_violation of OverheadRule or CostPerMinuteCalc in words, as a 409; else the error itself. */
 export function costRateRefusalOf(error: unknown): unknown {

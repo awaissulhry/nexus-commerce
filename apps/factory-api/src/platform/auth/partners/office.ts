@@ -21,7 +21,7 @@ import { actorOf, requireContext, type OfficeContext } from '../../../core/conte
 import { requireFreshStepUp, requireStepUp } from '../office/account'
 import { setPortalCookies } from '../portal/cookies'
 import { mayHavePassword } from '../portal/password-set'
-import { portalTermsInForce } from '../portal/terms'
+import { portalRulesState } from '../portal/rules-state'
 import { csrfCookieOf, newCsrfToken } from '../sessions/cookies'
 import type { OfficeAuth } from '../sessions/office-auth'
 import { endPartySessions } from '../sessions/session-store'
@@ -149,7 +149,12 @@ export async function portalAccess(auth: OfficeAuth, request: FastifyRequest, pa
     const settings = await settingsOf(client, party.id)
     const people = await peopleOf(client, party.id, now)
     const heldBy = await heldByOf(client, people)
-    const terms = party.companyId === null ? null : (await portalTermsInForce(client, party.companyId)) !== null
+    // The company an invitation from this screen is for: its rules are said here, before anything is typed.
+    const at = await portalCompanyOf(client, context, party, undefined).catch((error: unknown) => {
+      if (error instanceof ValidationError) return null
+      throw error
+    })
+    const rules = at === null ? null : await portalRulesState(client, context, at.id, now)
     // ── B-CP-011 (follow-up 15, the money wall; Owner O3): the read says before the click which role only the Owner gives (a guest's
     // role that sees prices, people.ts ownerGivesRole) and whether the reader gives it (holdsOwnerRole, the commands' own check).
     // Yes/no only, never an amount; the commands still refuse (403 roleKey/onlyOwnerGivesPrices).
@@ -162,7 +167,8 @@ export async function portalAccess(auth: OfficeAuth, request: FastifyRequest, pa
       seats: { taken: people.filter((person) => person.seat).length, max: settings.maxUsers },
       roles: rolesView(party.kinds, settings.allowedRoleKeys).map((role) => ({ ...role, ownerGives: ownerGivesRole(role.kind, role.key) })), // B-CP-011 (follow-up 15)
       people: people.map((person) => personView(person, now, heldBy.get(person.id) ?? null)),
-      termsInForce: terms,
+      termsInForce: rules?.published ?? null,
+      rulesMissing: at !== null && rules?.published === false ? { company: { id: at.id, name: at.name }, mayPublish: rules.mayPublish, ask: rules.ask } : null,
       mayGivePriceRole, // B-CP-011 (follow-up 15)
       mailReady, // glitch hunt C1
     }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_HEALTH_MANAGE, SAFETY_HEALTH_VIEW } from '@nexus/factory-domain/safety/health/permissions'
@@ -91,7 +91,7 @@ async function planItemInCommand(tools: CommandTools, context: OfficeContext, it
 export async function planVisits(caller: CommandCaller, body: { readonly items: readonly PlanItem[] }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const problems: Issue[] = body.items.flatMap((item, index) => visitProblems(item, `items/${index}`))
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some visits are not as a visit is.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some visits are not as a visit is.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'Alcune visite non sono scritte come si deve.')
   const { result, replayed } = await command(caller, { name: 'safety.planHealthVisits', idempotencyKey, input: body }, async (tools) => {
     const planned = new Set<string>()
     const visits = []
@@ -153,7 +153,7 @@ const MOVE_NAME = { unbook: 'safety.unbookHealthVisit', move: 'safety.moveHealth
 export async function moveVisit(caller: CommandCaller, visitId: string, body: { readonly version: number }, move: Move, idempotencyKey?: string, now: Date = new Date()) {
   const context = officeOf(caller)
   const known = await writableVisit(caller, context, visitId)
-  if (move.kind === 'done' && move.doneOn > (await caller.withClient((client) => placeDay(client, known.employee, now)))) throw bodyIssue('doneOn', 'The visit took place today at the latest.')
+  if (move.kind === 'done' && move.doneOn > (await caller.withClient((client) => placeDay(client, known.employee, now)))) throw bodyIssue('doneOn', said('The visit took place today at the latest.', 'La visita si è fatta al più tardi oggi.'))
   const name = MOVE_NAME[move.kind]
   const { result, replayed } = await command(caller, { name, idempotencyKey, input: { visitId, ...body, ...move } }, async (tools) => {
     const row = await lockVisit(tools, visitId, body.version)

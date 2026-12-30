@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, ForbiddenError, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -283,10 +283,10 @@ export interface PaperBody {
 export async function announcePaper(files: FilesRuntime, caller: CommandCaller, shipmentId: string, body: PaperBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_EVIDENCE_MANAGE)
-  if (!can(actorOf(context), FILES_UPLOAD, { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId })) throw new ForbiddenError('Filing a paper needs the right to upload files over the company.')
+  if (!can(actorOf(context), FILES_UPLOAD, { companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId })) throw new ForbiddenError('Filing a paper needs the right to upload files over the company.', 'Per archiviare un documento serve il diritto di caricare file per la società.')
   const row = await caller.withClient((client) => evidenceRow(client, shipment.id))
   const problems = filingProblems(shipment.status, row.transportEvidence as TransportEvidenceStatus)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const retainUntil = new Date(files.clock.now().getTime())
   retainUntil.setUTCFullYear(retainUntil.getUTCFullYear() + RETAIN_YEARS)
   const upload = await requestUpload(
@@ -339,7 +339,7 @@ export async function completeEvidence(caller: CommandCaller, shipmentId: string
     // Asked again for goods that left later: the papers of those before prove nothing of them.
     const papers = papersThatCount(await papersOf(tools.tx, current.id), await askedAgainOf(tools.tx, current.id))
     const problems = completeProblems(from, papers.map((paper) => paper.kind))
-    if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+    if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
     const note = body.note?.trim() ? body.note.trim() : row.transportEvidenceNote
     await tools.tx.shipment.update({ where: { id: current.id }, data: { transportEvidence: 'COMPLETE', transportEvidenceAt: tools.now, transportEvidenceById: context.actorId, transportEvidenceNote: note }, select: { id: true } })
     tools.audit({ action: 'shipping.evidenceComplete', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { transportEvidence: from }, after: { transportEvidence: 'COMPLETE', papers: papers.map((paper) => ({ fileId: paper.fileId, kind: paper.kind })) } })
@@ -352,7 +352,7 @@ export async function reopenEvidence(caller: CommandCaller, shipmentId: string, 
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_EVIDENCE_MANAGE)
   return onShipment(caller, shipment, { name: 'shipping.evidenceReopen', idempotencyKey, input: { shipmentId, ...body }, version: body.version }, async (tools, current) => {
     const row = await evidenceRow(tools.tx, current.id)
-    if (row.transportEvidence !== 'COMPLETE') throw new InvalidStateError(`The transport evidence is ${row.transportEvidence}: only COMPLETE evidence is reopened.`)
+    if (row.transportEvidence !== 'COMPLETE') throw new InvalidStateError(`The transport evidence is ${row.transportEvidence}: only COMPLETE evidence is reopened.`, 'Si riapre solo una prova di trasporto completa: questa non lo è.')
     const papers = available(await papersOf(tools.tx, current.id)).length
     const to = stateAfterReopen(papers)
     await tools.tx.shipment.update({ where: { id: current.id }, data: { transportEvidence: to, transportEvidenceAt: null, transportEvidenceById: null }, select: { id: true } })
@@ -369,7 +369,7 @@ export async function setEvidenceNeeded(caller: CommandCaller, shipmentId: strin
     const from = row.transportEvidence as TransportEvidenceStatus
     const papers = available(await papersOf(tools.tx, current.id)).length
     const problems = needChangeProblems(current.status, from, body.needed, papers)
-    if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+    if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
     const to: TransportEvidenceStatus = body.needed ? stateWhenNeeded(papers) : 'NOT_NEEDED'
     await tools.tx.shipment.update({ where: { id: current.id }, data: { transportEvidence: to }, select: { id: true } })
     tools.audit({ action: 'shipping.evidenceNeeded', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { transportEvidence: from }, after: { transportEvidence: to, needed: body.needed }, reason: body.reason })

@@ -204,7 +204,6 @@
       "kindsStay": "Used for: {kinds}. What an address is used for stays as it is: add a new one for another use.",
       "nameHint": "A short name (“Pickup warehouse”).",
       "provinceHint": "For Italy the two letters (PI, FI, MI…).",
-      "countryHint": "Two letters (IT, DE, FR…).",
       "notesHint": "Opening hours, the loading bay…"
     },
     "contacts": {
@@ -327,7 +326,7 @@
       "postalCode": "Type the postal code: 1 to 12 letters, digits, spaces or dashes.",
       "cap": "An Italian CAP has 5 digits.",
       "sigla": "Type the two letters of the Italian province (PI, FI, MI…).",
-      "country": "Type the two letters of the country (IT, DE, FR…).",
+      "country": "Choose the country.",
       "phone": "Type a phone number: digits, with + ( ) . / - and spaces.",
       "name": "Type their name.",
       "email": "Type a full e-mail address.",

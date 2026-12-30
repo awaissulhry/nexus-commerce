@@ -309,22 +309,34 @@ export async function revisionOf(db: Reader, workOrderId: string): Promise<strin
   return (await db.workOrder.findUnique({ where: { id: workOrderId }, select: { styleRevisionId: true } }))?.styleRevisionId ?? null
 }
 
-/**
- * What an approved substitute stands for of the plan's own material, as the pick list counts it: the work does not need that part of its own
- * material any more. By item and colour.
- */
-export async function insteadOf(db: Reader, workOrderId: string): Promise<(material: { readonly itemId: string; readonly itemColourId: string | null }) => Decimal> {
+type OwnMaterial = { readonly itemId: string; readonly itemColourId: string | null }
+interface Standing {
+  readonly amount: Decimal
+  /** The substitutes by name and colour, each once. */
+  readonly names: readonly string[]
+}
+
+/** What the approved substitutes of a work order stand for of the plan's own material, and what they are called. By item and colour. */
+export async function substitutesOf(db: Reader, workOrderId: string): Promise<(material: OwnMaterial) => Standing | null> {
   const rows = await db.materialSubstitution.findMany({ where: { workOrderId, status: { in: STANDING_STATUSES.filter((status) => status !== 'WAITING') } }, select: SUBSTITUTION_COLUMNS })
-  const instead = new Map<string, Decimal>()
+  const standing = new Map<string, { amount: Decimal; names: string[] }>()
+  const keyOf = (material: OwnMaterial): string => `${material.itemId}|${material.itemColourId ?? ''}`
   if (rows.length > 0) {
     const lines = new Map((await db.workOrderMaterial.findMany({ where: { workOrderId, bomLineId: { in: rows.map((row) => row.bomLineId) } }, select: { bomLineId: true, itemId: true, itemColourId: true } })).map((line) => [line.bomLineId, line]))
     for (const view of await substitutionViews(db, rows, { requests: false })) {
       const line = lines.get(view.line.id)
       if (!line || !view.replaces) continue
-      const key = `${line.itemId}|${line.itemColourId ?? ''}`
       const ownInLineColour = view.kind === 'OWN_MATERIAL' && (view.substitute.colour?.id ?? null) === line.itemColourId
-      instead.set(key, (instead.get(key) ?? ZERO).plus(standsFor({ replaces: view.replaces.quantity, left: view.left, ownInLineColour })))
+      const now = standing.get(keyOf(line)) ?? { amount: ZERO, names: [] }
+      const name = [view.substitute.item.name, view.substitute.colour?.name].filter(Boolean).join(', ')
+      standing.set(keyOf(line), { amount: now.amount.plus(standsFor({ replaces: view.replaces.quantity, left: view.left, ownInLineColour })), names: ownInLineColour || now.names.includes(name) ? now.names : [...now.names, name] })
     }
   }
-  return (material) => instead.get(`${material.itemId}|${material.itemColourId ?? ''}`) ?? ZERO
+  return (material) => standing.get(keyOf(material)) ?? null
+}
+
+/** The amount alone, as the pick list counts it: the work does not need that part of its own material any more. */
+export async function insteadOf(db: Reader, workOrderId: string): Promise<(material: OwnMaterial) => Decimal> {
+  const standing = await substitutesOf(db, workOrderId)
+  return (material) => standing(material)?.amount ?? ZERO
 }

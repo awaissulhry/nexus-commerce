@@ -154,7 +154,7 @@ export async function switchCurrency(caller: CommandCaller, currencyId: string, 
         const problem = switchOffProblem(row.code, company.currency)
         if (problem) throw refused('BASE_OFF', problem)
       } else if (await tx.currency.findFirst({ where: { companyId: row.companyId, code: row.code, active: true, id: { not: row.id } }, select: { id: true } })) {
-        throw refused('CURRENCY_ON', `${row.code} is one of the company's currencies already.`)
+        throw refused('CURRENCY_ON', `${row.code} is one of the company's currencies already.`, `${row.code} è già tra le valute della società.`)
       }
       if (row.active !== body.active) await tx.currency.update({ where: { id: currencyId }, data: { active: body.active, updatedAt: now }, select: { id: true } })
       tools.audit({ recordType: 'Currency', recordId: currencyId, companyId: row.companyId, before: { code: row.code, active: row.active }, after: { code: row.code, active: body.active } })

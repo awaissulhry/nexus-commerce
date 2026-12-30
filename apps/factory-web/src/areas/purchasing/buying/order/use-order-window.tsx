@@ -339,6 +339,10 @@ export function useOrderWindow(input: { readonly api: ApiClient; readonly prefix
     } catch (error) {
       // A paper that must be there first is named by the server.
       toast(isApiError(error) && error.kind === 'conflict' ? error.message : t('window.potential.failed'), 'danger')
+      // A colleague may have been first: how the supplier stands now is read again, and what is typed stays.
+      const { companyId: company, siteId } = now.current?.draft ?? { companyId: '', siteId: '' }
+      const fresh = await readOrderWindow(api, { companyId: company, siteId, supplierId: facts.supplier.id, requests: [] }).catch(() => null)
+      if (fresh) change((current) => (current.facts.status === 'ready' && current.facts.value.supplier.id === facts.supplier.id ? { ...current, facts: { status: 'ready', value: { ...current.facts.value, potential: fresh.potential } } } : current))
     } finally {
       setApproving(false)
     }

@@ -1,8 +1,8 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
-import { heldWords, type HeldCode } from '@nexus/factory-domain/sales/service/rules'
+import { heldWords, heldWordsIt, type HeldCode } from '@nexus/factory-domain/sales/service/rules'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
 import { officeOf } from '../returns/access'
@@ -43,5 +43,6 @@ export async function officeCase(caller: CommandCaller, caseId: string, permissi
 /** A step the case's state holds: 409 invalid_state, the code in `held/<CODE>` (the screens' words), the words here. */
 export function held(code: HeldCode, number: string): DomainError {
   const words = `Case ${number} ${heldWords(code)}.`
-  return new DomainError('invalid_state', words, [{ path: `held/${code}`, message: words }])
+  const it = `Il caso ${number} ${heldWordsIt(code)}.`
+  return new DomainError('invalid_state', words, [{ path: `held/${code}`, ...inWords(words, it) }], { en: words, it })
 }

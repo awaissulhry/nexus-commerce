@@ -1,6 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import PDFDocument from 'pdfkit'
 import { describe, expect, it } from 'vitest'
+import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
 import { mergePdfs, PdfMergeError, pdfPages, UNPACKED_MAX } from './pdf-merge'
 
 /** A pdfkit PDF of `pages` A4 pages, each saying its text (compressed streams, a classic cross-reference). */
@@ -171,7 +172,8 @@ describe('merging PDFs page by page (one PDF per shipment, LOG-031)', () => {
         expect(took(() => pdfPages(file, 500_000))).toBeLessThan(took(() => pdfPages(file)) / 2)
       }
       expect(pdfPages(byObjects(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', PAGE]), 500_000)).toBe(1)
-    })
+      // It reads the long ones to their end once, to compare: 4 of the usual 5 seconds on GitHub, and more on a slow machine of theirs.
+    }, SLOW_TEST_TIMEOUT_MS)
 
     it('page trees one inside the other, deeper than can be followed', () => {
       const deep = 60_000

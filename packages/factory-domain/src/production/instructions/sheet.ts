@@ -133,7 +133,7 @@ export function instructionSheetDocument(input: SheetInput): ComposedDocument {
   const { language, instruction, version } = input
   const words = WORDS[language]
   const problems = legalProblems(input.company)
-  if (problems.length > 0) throw new ValidationError('The sheet cannot be printed as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The sheet cannot be printed as it stands.', problems, 'Il foglio così com’è non si può stampare.')
   const name = legalName(input.company, language)
   const style = instruction.style ? `${instruction.style.code} ${instruction.style.name} (${words.revision} ${instruction.style.revision})` : words.everyStyle
   const rows = input.steps.map((step, index) => [

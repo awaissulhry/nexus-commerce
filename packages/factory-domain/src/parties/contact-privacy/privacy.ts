@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Personal-data controls on a party's contacts (B-W2b-290; SAL-022; GDPR arts. 6, 7, 15, 17, 21; design sales.customers
@@ -46,18 +46,18 @@ export function basisProblems(input: BasisInput, now: Date): Issue[] {
   const issues: Issue[] = []
   const source = (input.consentSource ?? '').trim()
   const at = input.consentAt ?? null
-  if (input.lawfulBasis === 'CONSENT' && (at === null || source === '')) issues.push({ path: 'consentAt', message: 'Consent is recorded with when and how it was given (GDPR art. 7(1)).' })
-  if ((at === null) !== (source === '')) issues.push({ path: at === null ? 'consentAt' : 'consentSource', message: 'When and how the consent was given go together.' })
-  if (at !== null && at.getTime() > now.getTime()) issues.push({ path: 'consentAt', message: 'Consent is given today or before, not in the future.' })
-  if (source.length > PRIVACY_LIMITS.consentSource) issues.push({ path: 'consentSource', message: `At most ${PRIVACY_LIMITS.consentSource} characters.` })
+  if (input.lawfulBasis === 'CONSENT' && (at === null || source === '')) issues.push({ path: 'consentAt', ...inWords('Consent is recorded with when and how it was given (GDPR art. 7(1)).', 'Il consenso si registra con il giorno e il modo in cui è stato dato (GDPR art. 7(1)).') })
+  if ((at === null) !== (source === '')) issues.push({ path: at === null ? 'consentAt' : 'consentSource', ...inWords('When and how the consent was given go together.', 'Il giorno e il modo del consenso vanno insieme.') })
+  if (at !== null && at.getTime() > now.getTime()) issues.push({ path: 'consentAt', ...inWords('Consent is given today or before, not in the future.', 'Il consenso è stato dato oggi o prima, non in futuro.') })
+  if (source.length > PRIVACY_LIMITS.consentSource) issues.push({ path: 'consentSource', ...inWords(`At most ${PRIVACY_LIMITS.consentSource} characters.`, `Al massimo ${PRIVACY_LIMITS.consentSource} caratteri.`) })
   return issues
 }
 
 /** The words that say why: 1 to 2000 characters (an objection, an erasure request). */
-export function privacyWordsProblem(words: string | null | undefined, what: string): Issue | null {
+export function privacyWordsProblem(words: string | null | undefined, what: string, it: string): Issue | null {
   const text = (words ?? '').trim()
-  if (text === '') return { path: 'words', message: `Say ${what}.` }
-  if (text.length > PRIVACY_LIMITS.words) return { path: 'words', message: `At most ${PRIVACY_LIMITS.words} characters.` }
+  if (text === '') return { path: 'words', ...inWords(`Say ${what}.`, it) }
+  if (text.length > PRIVACY_LIMITS.words) return { path: 'words', ...inWords(`At most ${PRIVACY_LIMITS.words} characters.`, `Al massimo ${PRIVACY_LIMITS.words} caratteri.`) }
   return null
 }
 

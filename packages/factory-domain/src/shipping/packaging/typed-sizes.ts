@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { parseDecimal } from '../../tax/decimal'
 import { parcelMeasureProblems } from '../shipments'
 import type { PackagingTypeValues } from './rules'
@@ -29,7 +29,7 @@ const plain = (value: string): string | null => {
 export function typedSizeProblems(size: BoxSize, at = 'body/size'): Issue[] {
   const problems = parcelMeasureProblems(size, at)
   if (problems.length > 0) return problems
-  return (['lengthCm', 'widthCm', 'heightCm'] as const).flatMap((key) => (Number(size[key]) > TYPED_SIZE_MAX_CM ? [{ path: `${at}/${key}`, message: `Expected at most ${TYPED_SIZE_MAX_CM} centimetres.` }] : []))
+  return (['lengthCm', 'widthCm', 'heightCm'] as const).flatMap((key) => (Number(size[key]) > TYPED_SIZE_MAX_CM ? [{ path: `${at}/${key}`, ...inWords(`Expected at most ${TYPED_SIZE_MAX_CM} centimetres.`, `Al massimo ${TYPED_SIZE_MAX_CM} centimetri.`) }] : []))
 }
 
 /** One box is the same however it lies on the table: length and width are read the longer first. */

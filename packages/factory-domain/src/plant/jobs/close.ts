@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { depthRefusal, type DepthRefusal } from '../requests/refusals'
 
 /**
@@ -92,5 +92,5 @@ export function filesClosed(number: string, status: string): DepthRefusal {
 
 /** A file added to a request that is merged or closed: refused. */
 export function requestFilesClosed(status: string): DepthRefusal {
-  return depthRefusal('FILES_CLOSED', `This request is ${status === 'MERGED' ? 'merged into another' : 'closed'}: it takes no more photos or voice notes.`, status === 'MERGED' ? 'Add them to the request it was merged into, or to its job.' : 'Report a new problem if the machine still has it.')
+  return depthRefusal('FILES_CLOSED', said(`This request is ${status === 'MERGED' ? 'merged into another' : 'closed'}: it takes no more photos or voice notes.`, `Questa segnalazione è ${status === 'MERGED' ? 'unita a un’altra' : 'chiusa'}: non prende altre foto o messaggi vocali.`), status === 'MERGED' ? 'Add them to the request it was merged into, or to its job.' : 'Report a new problem if the machine still has it.')
 }

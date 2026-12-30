@@ -376,7 +376,7 @@ function ChangeRecordContainer({ kind, id }: { kind: RecordKind; id: string }) {
         if (!LIVE_TYPES.some((type) => change.type.startsWith(type))) return
         const fields = change.fields as Record<string, unknown>
         if (fields.changeRequestId !== id && fields.changeOrderId !== id) return
-        if (unsaved) setStale(formatTime(new Date().toISOString(), { locale }))
+        if (unsaved) void (change.own || setStale(formatTime(new Date().toISOString(), { locale })))
         else void load()
       },
       onReconnect: () => void load(),

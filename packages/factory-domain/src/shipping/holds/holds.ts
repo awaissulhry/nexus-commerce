@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import { SHIPPING_HOLDS_MANAGE, SHIPPING_HOLDS_RELEASE } from './permissions'
 
@@ -71,16 +71,16 @@ const clean = (value: string | null | undefined): string => (value ?? '').trim()
 /** The words of a hold to place: required for OTHER, at most 2000 characters (paths are field names). */
 export function placeProblems(input: { readonly reason: ShipmentHoldReason; readonly words?: string | null | undefined }): Issue[] {
   const words = clean(input.words)
-  if (input.reason === 'OTHER' && words === '') return [{ path: 'words', message: 'Say in words why the shipment is held.' }]
-  if (words.length > HOLD_LIMITS.words) return [{ path: 'words', message: `At most ${HOLD_LIMITS.words} characters.` }]
+  if (input.reason === 'OTHER' && words === '') return [{ path: 'words', ...inWords('Say in words why the shipment is held.', 'Scrivi perché la spedizione è bloccata.') }]
+  if (words.length > HOLD_LIMITS.words) return [{ path: 'words', ...inWords(`At most ${HOLD_LIMITS.words} characters.`, `Al massimo ${HOLD_LIMITS.words} caratteri.`) }]
   return []
 }
 
 /** The words of a release: required, at most 2000 characters. */
 export function releaseProblems(words: string | null | undefined): Issue[] {
   const text = clean(words)
-  if (text === '') return [{ path: 'words', message: 'Say in words why the hold is released.' }]
-  if (text.length > HOLD_LIMITS.words) return [{ path: 'words', message: `At most ${HOLD_LIMITS.words} characters.` }]
+  if (text === '') return [{ path: 'words', ...inWords('Say in words why the hold is released.', 'Scrivi perché si toglie il blocco.') }]
+  if (text.length > HOLD_LIMITS.words) return [{ path: 'words', ...inWords(`At most ${HOLD_LIMITS.words} characters.`, `Al massimo ${HOLD_LIMITS.words} caratteri.`) }]
   return []
 }
 
@@ -101,25 +101,25 @@ export const inForce = (hold: Pick<HoldFacts, 'releasedAt'>): boolean => hold.re
 /** Why a hold cannot be placed now (null: it can). */
 export function placeRefusal(shipment: { readonly number: string; readonly status: string }, reason: ShipmentHoldReason, holds: readonly Pick<HoldFacts, 'reason' | 'releasedAt'>[]): { code: HoldRefusalCode; message: string } | null {
   if (!(HOLDABLE_STATUSES as readonly string[]).includes(shipment.status)) {
-    return { code: 'NOT_OPEN', message: `Shipment ${shipment.number} is ${shipment.status}: only a shipment that has not left (DRAFT or PACKED) is held.` }
+    return { code: 'NOT_OPEN', ...inWords(`Shipment ${shipment.number} is ${shipment.status}: only a shipment that has not left (DRAFT or PACKED) is held.`, `La spedizione ${shipment.number} non si può bloccare: si blocca solo quello che non è ancora partito.`) }
   }
   if (holds.some((hold) => inForce(hold) && hold.reason === reason)) {
-    return { code: 'ALREADY_HELD', message: `Shipment ${shipment.number} is already on hold for ${HOLD_REASON_WORDS[reason]}.` }
+    return { code: 'ALREADY_HELD', ...inWords(`Shipment ${shipment.number} is already on hold for ${HOLD_REASON_WORDS[reason]}.`, `La spedizione ${shipment.number} è già bloccata per questo motivo.`) }
   }
   return null
 }
 
 /** Why a hold cannot be released by this person now (null: it can). `may` says whether they hold the permission it needs. */
 export function releaseRefusal(shipmentNumber: string, hold: HoldFacts, may: (permission: Permission) => boolean): { code: HoldRefusalCode; message: string } | null {
-  if (!inForce(hold)) return { code: 'NOT_IN_FORCE', message: `This hold of shipment ${shipmentNumber} was released already.` }
+  if (!inForce(hold)) return { code: 'NOT_IN_FORCE', ...inWords(`This hold of shipment ${shipmentNumber} was released already.`, `Questo blocco della spedizione ${shipmentNumber} è già stato tolto.`) }
   if (goesWithAYes({ reason: hold.reason, bySystem: hold.placedById === null })) {
-    return { code: 'NEEDS_A_YES', message: `Shipment ${shipmentNumber} waits for the customer's credit: it goes with a yes ("Yes, let it go"), with a payment or with a higher limit.` }
+    return { code: 'NEEDS_A_YES', ...inWords(`Shipment ${shipmentNumber} waits for the customer's credit: it goes with a yes ("Yes, let it go"), with a payment or with a higher limit.`, `La spedizione ${shipmentNumber} aspetta il credito del cliente: parte con un sì («Sì, lasciala partire»), con un pagamento o con un limite più alto.`) }
   }
   const permission = releasePermissionFor(hold.reason, hold.placedById === null)
   if (!may(permission)) {
     const who = permission === SHIPPING_HOLDS_RELEASE ? 'finance' : 'the dispatch desk'
     const what = hold.placedById === null ? `the system's hold for ${HOLD_REASON_WORDS[hold.reason]}` : `a hold for ${HOLD_REASON_WORDS[hold.reason]}`
-    return { code: 'MAY_NOT_RELEASE', message: `Only ${who} releases ${what} on shipment ${shipmentNumber}.` }
+    return { code: 'MAY_NOT_RELEASE', ...inWords(`Only ${who} releases ${what} on shipment ${shipmentNumber}.`, `Non puoi togliere tu questo blocco della spedizione ${shipmentNumber}: chiedilo a chi lo può fare.`) }
   }
   return null
 }

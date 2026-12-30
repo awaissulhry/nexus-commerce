@@ -16,6 +16,7 @@ import {
   QUOTE_VERSION_STATUSES,
   SALES_LINE_KINDS,
 } from '@nexus/factory-domain/sales/quotes/quotes'
+import { ANSWER_WAYS, THEIR_ANSWERS, THEIR_ANSWER_LIMITS } from '@nexus/factory-domain/sales/quotes/their-answer'
 // B-W2b-165 (SAL-199): the proofs on the accept link.
 import { linkProofView, shownProofsField } from '../quote-proofs/contract'
 // TH-6 part B: the request's own state on "Made from".
@@ -128,6 +129,8 @@ const currentView = output({
   taxMode: z.enum(PARTY_TAX_MODES).nullable(),
   /** NET for a business, GROSS (VAT included) for a consumer (Codice del Consumo art. 49). */
   priceBasis: notMoney(z.enum(['NET', 'GROSS'])),
+  /** A private customer pays this VAT (percent) on top of a price without it; null: a business. */
+  vatOnTop: notMoney(z.string().nullable()),
   taxIdentityId: id().nullable(),
   billToAddressId: id().nullable(),
   shipToAddressId: id().nullable(),
@@ -448,6 +451,47 @@ export const reopenContract = defineContract({ params: quoteParams, body: input(
 // B-CQ-040 (customer page › Quotes & incoming, C10): `batchId` — one id sent with every quote of one "Cancel N" (one bell per follower).
 export const cancelContract = defineContract({ params: quoteParams, body: input({ version, reason: text(MAX_TEXT.reason).nullish(), batchId: id().optional() }), response: { 200: one } })
 
+// ---- the customer's answer, written down by the office (their-answer.ts) -----------------------------------------------
+
+export const readTheirAnswerContract = defineContract({
+  params: quoteParams,
+  response: {
+    200: output({
+      versionId: id(),
+      revision: z.number().int(),
+      sentOn: z.string(),
+      today: z.string(),
+      validUntil: z.string().nullable(),
+      /** A private person buys: only a yes in writing or signed counts. */
+      person: z.boolean(),
+      yesWays: z.array(z.enum(ANSWER_WAYS)),
+      noWithdrawal: z.boolean(),
+      /** A yes makes an order: the reader may make orders for this customer. */
+      mayYes: z.boolean(),
+      /** The person the offer went to. */
+      name: z.string().nullable(),
+      /** A mail to them confirms the yes; false: none can leave. */
+      confirms: z.boolean(),
+    }),
+  },
+})
+
+export const writeTheirAnswerContract = defineContract({
+  params: quoteParams,
+  body: input({
+    version,
+    versionId: id(),
+    answer: z.enum(THEIR_ANSWERS),
+    way: z.enum(ANSWER_WAYS),
+    name: text(THEIR_ANSWER_LIMITS.name),
+    /** The day they said it (YYYY-MM-DD). */
+    on: z.string().max(10),
+    noWithdrawalAccepted: z.boolean().optional(),
+    reason: text(THEIR_ANSWER_LIMITS.reason).nullish(),
+  }),
+  response: { 200: one },
+})
+
 // ---- the sales settings -----------------------------------------------------------------------------------------------
 
 const settingsView = output({
@@ -695,6 +739,8 @@ export const versionsContract = defineContract({
             evidence: output({ action: z.string(), useNumber: z.number().int().nullable(), ipHash: z.string().nullable(), userAgent: z.string().nullable(), at: instant() }).nullable(),
           }).nullable(),
           deposit: depositView.nullable(),
+          /** The answer to it was written down by somebody of the office (they called, wrote, signed); null: it came through their link, or there is none. */
+          writtenDown: output({ way: z.enum(ANSWER_WAYS), name: z.string(), on: z.string(), by: z.string().nullable(), at: instant() }).nullable(),
         }),
       ),
     }),

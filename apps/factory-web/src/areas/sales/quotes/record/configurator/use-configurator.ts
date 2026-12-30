@@ -9,6 +9,8 @@ import { AsksPassword } from '../../../../../lib/pdf/opens-here'
 import { downloadLink } from '../../../../../record-panels/api'
 import { storeUrl } from '../../../../../record-panels/store'
 import type { QuoteDetail } from '../../api'
+import type { TypedPrices } from '@nexus/factory-domain/sales/order-price/typed'
+import { checkWithoutVat, configuratorWithoutVat } from '../../without-vat'
 import type { Grains } from '../../model'
 import { checkLine, readLineConfigurator, removeArtwork, saveOrderOptions, saveQuoteOptions, uploadArtwork, type ArtworkFile, type CheckAnswer, type LineConfigurator, type LineTarget } from './api'
 import { artworkRefusal, draftChanged, draftKey, draftOf, picksBody, saveHeld, saveProblemOf, setPick, togglePick, type DraftPick, type Say, type Tone } from './model'
@@ -28,6 +30,8 @@ export interface LineConfiguratorInput {
   onOrder?: () => void
   /** A key that moves when the line changes elsewhere (the quote's or the order's version): read again. */
   refreshKey?: string
+  /** The document's prices as the page reads them: without VAT. */
+  prices?: TypedPrices
 }
 
 const readProblem = (error: unknown): Say => ({ key: isApiError(error) && error.kind === 'forbidden' ? 'problem.forbidden' : 'problem.read' })
@@ -215,14 +219,15 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
   // F-CP-160: `blind` while the draft is the one the API held; `price` holds a money-moving save before the click (follow-up 13).
   const held = saveHeld({ held: view && !view.may.configure ? view.may.held : null, changed, checking: preview.status === 'checking', preview: previewValue, saving, offline: !online, keepPrice, kind: target.kind, price: grains.price, blind: blindKey !== null && blindKey === key }, draft, groups)
 
+  const { prices } = input
   const model: ConfiguratorModel = useMemo(
     () => ({
       mode: target.kind,
       read,
       style: view,
-      line: view,
+      line: view && prices ? configuratorWithoutVat(view, prices) : view,
       draft,
-      preview,
+      preview: preview.value && prices ? { ...preview, value: checkWithoutVat(preview.value, prices) } : preview,
       grains,
       changed,
       saveHeld: held,
@@ -233,7 +238,7 @@ export function useLineConfigurator(input: LineConfiguratorInput): { model: Conf
       artwork: { uploading, problem: artworkProblem },
       pictureUrl: view?.picture ? `/api/product/pictures/${encodeURIComponent(view.picture.fileId)}` : null,
     }),
-    [target.kind, read, view, draft, preview, grains, changed, held, saving, keepPrice, notice, anyway, uploading, artworkProblem],
+    [target.kind, read, view, draft, preview, grains, changed, held, saving, keepPrice, notice, anyway, uploading, artworkProblem, prices],
   )
 
   const actions: ConfiguratorActions = {

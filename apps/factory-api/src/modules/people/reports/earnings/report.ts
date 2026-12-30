@@ -80,7 +80,7 @@ function requireMonths(query: EarningsReportQuery): { from: string; to: string }
 export async function earningsReport(caller: CommandCaller, query: EarningsReportQuery) {
   const context = officeOf(caller)
   if (!can(actorOf(context), PEOPLE_EARNINGS_VIEW, { companyId: query.companyId })) throw new ForbiddenError()
-  if (!seesPay(context)) throw new ForbiddenError('The earnings report needs the pay grain.')
+  if (!seesPay(context)) throw new ForbiddenError('The earnings report needs the pay grain.', 'Per il rapporto dei guadagni serve il permesso paghe.')
   const { from, to } = requireMonths(query)
   return caller.withClient(async (db) => {
     const minimum = await minimumGroupSizeFor(db, query.companyId)

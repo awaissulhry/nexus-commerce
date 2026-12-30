@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { customerRefOf } from '@nexus/factory-domain/sales/customer-numbers'
@@ -58,8 +58,8 @@ import { companyDay } from '../../../core/zones'
  * audit row and the line's inspector, inside the one record only; never in a list).
  */
 
-const SEVERAL = 'More than one customer has an open return with this number: scan the code on its paper, or pick it from the list of returns.'
-const NOT_OPEN = 'No open return with this code. Put the parcel aside and tell customer service.'
+const SEVERAL = saidAlways('More than one customer has an open return with this number: scan the code on its paper, or pick it from the list of returns.', 'Più di un cliente ha un reso aperto con questo numero: leggi il codice sul suo foglio, o scegli il reso dall’elenco.')
+const NOT_OPEN = saidAlways('No open return with this code. Put the parcel aside and tell customer service.', 'Nessun reso aperto con questo codice. Metti da parte il pacco e avvisa il servizio clienti.')
 
 function dockContext(caller: CommandCaller): OfficeContext | FloorContext {
   const context = caller.factoryContext
@@ -193,7 +193,7 @@ export type DockView = Awaited<ReturnType<typeof dockView>>
 export async function findAtDock(caller: CommandCaller, code: string): Promise<{ return: DockView }> {
   const context = dockContext(caller)
   const number = code.trim()
-  if (number === '' || number.length > 60) throw new ValidationError('Scan or type the return number.', [{ path: 'querystring/code', message: 'The RMA number from its sheet or box label.' }])
+  if (number === '' || number.length > 60) throw new ValidationError('Scan or type the return number.', [{ path: 'querystring/code', ...inWords('The RMA number from its sheet or box label.', 'Il numero del reso, dal suo foglio o dall’etichetta della scatola.') }], 'Leggi con lo scanner o scrivi il numero del reso.')
   return caller.withClient(async (client) => {
     const rows = await client.returnAuthorisation.findMany({ where: { AND: [openAtDock(context), namedBy(number)] }, select: FLOOR_RMA_COLUMNS, take: 2 })
     if (rows.length === 0) throw new NotFoundError(NOT_OPEN)
@@ -226,8 +226,8 @@ export interface ReceiptBody {
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const tooLong = (value: string | null | undefined, max: number): boolean => (value ?? '').trim().length > max
 
-function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems)
+function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems, problems.length === 1 ? undefined : it)
 }
 
 /** The receipt of the goods inside the caller's command: the office's and the tablet's receipt, and "The goods are here" of the warehouse's phone (./arrival). */
@@ -242,16 +242,16 @@ export async function receiveInCommand(tools: CommandTools, context: OfficeConte
   for (const [index, entry] of body.lines.entries()) {
     const line = byId.get(entry.lineId)
     const at = `body/lines/${index}`
-    if (!line) lineProblems.push({ path: `${at}/lineId`, message: 'Not a line of this return.' })
-    else if (seenLines.has(line.id)) lineProblems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
-    else if (line.grade !== null) lineProblems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is graded already: what else comes of it goes on a new return.` })
+    if (!line) lineProblems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
+    else if (seenLines.has(line.id)) lineProblems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
+    else if (line.grade !== null) lineProblems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is graded already: what else comes of it goes on a new return.`, `La riga ${line.seq} è già valutata: quello che arriva ancora va su un reso nuovo.`) })
     // B-W2b-341 (SAL-342): the …_service_safety_w2b_guards trigger refuses the same.
-    else if (line.creditWithoutReturn) lineProblems.push({ path: `${at}/lineId`, message: `Line ${line.seq} was credited without the goods coming back: put the parcel aside and tell customer service.` })
-    else if (!Number.isInteger(entry.quantity) || entry.quantity < 1) lineProblems.push({ path: `${at}/quantity`, message: 'One piece or more.' })
-    else if (entry.quantity > line.quantity - line.receivedQuantity) lineProblems.push({ path: `${at}/quantity`, message: line.quantity === line.receivedQuantity ? `Every piece of line ${line.seq} arrived already.` : `Line ${line.seq} still expects ${line.quantity - line.receivedQuantity} of ${line.quantity}.` })
+    else if (line.creditWithoutReturn) lineProblems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} was credited without the goods coming back: put the parcel aside and tell customer service.`, `La riga ${line.seq} è stata accreditata senza che la merce torni: metti da parte il pacco e avvisa l’ufficio.`) })
+    else if (!Number.isInteger(entry.quantity) || entry.quantity < 1) lineProblems.push({ path: `${at}/quantity`, ...inWords('One piece or more.', 'Un pezzo o più.') })
+    else if (entry.quantity > line.quantity - line.receivedQuantity) lineProblems.push({ path: `${at}/quantity`, ...inWords(line.quantity === line.receivedQuantity ? `Every piece of line ${line.seq} arrived already.` : `Line ${line.seq} still expects ${line.quantity - line.receivedQuantity} of ${line.quantity}.`, line.quantity === line.receivedQuantity ? `Tutti i pezzi della riga ${line.seq} sono già arrivati.` : `La riga ${line.seq} aspetta ancora ${line.quantity - line.receivedQuantity} pezzi su ${line.quantity}.`) })
     if (line) seenLines.add(line.id)
   }
-  if (lineProblems.length > 0) refuse(lineProblems, 'Some lines cannot be received like this.')
+  if (lineProblems.length > 0) refuse(lineProblems, 'Some lines cannot be received like this.', 'Alcune righe non si possono ricevere così.')
   const receiptId = newId()
   const actorId = actorIdOf(context)
   await tx.returnReceipt.create({
@@ -299,16 +299,16 @@ export async function receiveReturn(caller: CommandCaller, returnId: string, bod
   const context = dockContext(caller)
   const { rma: seen } = await dockReturn(caller, returnId, SALES_RETURNS_RECEIVE)
   const problems: Issue[] = []
-  if (!Number.isInteger(body.parcels) || body.parcels < 1 || body.parcels > RETURN_LIMITS.parcels) problems.push({ path: 'body/parcels', message: `1 to ${RETURN_LIMITS.parcels} parcels.` })
-  if (!PARCEL_CONDITIONS.includes(body.parcelCondition)) problems.push({ path: 'body/parcelCondition', message: 'Box fine, box damaged or opened.' })
-  if (tooLong(body.carrierName, RETURN_LIMITS.carrierName)) problems.push({ path: 'body/carrierName', message: `At most ${RETURN_LIMITS.carrierName} characters.` })
-  if (tooLong(body.trackingNumber, RETURN_LIMITS.trackingNumber)) problems.push({ path: 'body/trackingNumber', message: `At most ${RETURN_LIMITS.trackingNumber} characters.` })
-  if (tooLong(body.customerDdtNumber, RETURN_LIMITS.ddtNumber)) problems.push({ path: 'body/customerDdtNumber', message: `At most ${RETURN_LIMITS.ddtNumber} characters.` })
-  if (tooLong(body.note, RETURN_LIMITS.receiptNote)) problems.push({ path: 'body/note', message: `At most ${RETURN_LIMITS.receiptNote} characters.` })
-  if (body.customerDdtDate && body.customerDdtDate > (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) problems.push({ path: 'body/customerDdtDate', message: 'The DDT is dated today or earlier.' })
-  if (body.customerDdtDate && !blank(body.customerDdtNumber)) problems.push({ path: 'body/customerDdtNumber', message: "The customer's DDT number, with its date." })
-  if (body.lines.length === 0) problems.push({ path: 'body/lines', message: 'Receive at least one piece: scan or pick the lines that came.' })
-  if (problems.length > 0) refuse(problems, 'The receipt is not valid.')
+  if (!Number.isInteger(body.parcels) || body.parcels < 1 || body.parcels > RETURN_LIMITS.parcels) problems.push({ path: 'body/parcels', ...inWords(`1 to ${RETURN_LIMITS.parcels} parcels.`, `Da 1 a ${RETURN_LIMITS.parcels} colli.`) })
+  if (!PARCEL_CONDITIONS.includes(body.parcelCondition)) problems.push({ path: 'body/parcelCondition', ...inWords('Box fine, box damaged or opened.', 'Scatola a posto, danneggiata o aperta.') })
+  if (tooLong(body.carrierName, RETURN_LIMITS.carrierName)) problems.push({ path: 'body/carrierName', ...inWords(`At most ${RETURN_LIMITS.carrierName} characters.`, `Al massimo ${RETURN_LIMITS.carrierName} caratteri.`) })
+  if (tooLong(body.trackingNumber, RETURN_LIMITS.trackingNumber)) problems.push({ path: 'body/trackingNumber', ...inWords(`At most ${RETURN_LIMITS.trackingNumber} characters.`, `Al massimo ${RETURN_LIMITS.trackingNumber} caratteri.`) })
+  if (tooLong(body.customerDdtNumber, RETURN_LIMITS.ddtNumber)) problems.push({ path: 'body/customerDdtNumber', ...inWords(`At most ${RETURN_LIMITS.ddtNumber} characters.`, `Al massimo ${RETURN_LIMITS.ddtNumber} caratteri.`) })
+  if (tooLong(body.note, RETURN_LIMITS.receiptNote)) problems.push({ path: 'body/note', ...inWords(`At most ${RETURN_LIMITS.receiptNote} characters.`, `Al massimo ${RETURN_LIMITS.receiptNote} caratteri.`) })
+  if (body.customerDdtDate && body.customerDdtDate > (await caller.withClient((client) => companyDay(client, seen.companyId, serverClock.now())))) problems.push({ path: 'body/customerDdtDate', ...inWords('The DDT is dated today or earlier.', 'Il DDT ha la data di oggi o di prima.') })
+  if (body.customerDdtDate && !blank(body.customerDdtNumber)) problems.push({ path: 'body/customerDdtNumber', ...inWords("The customer's DDT number, with its date.", 'Il numero del DDT del cliente, con la sua data.') })
+  if (body.lines.length === 0) problems.push({ path: 'body/lines', ...inWords('Receive at least one piece: scan or pick the lines that came.', 'Ricevi almeno un pezzo: leggi con lo scanner o scegli le righe arrivate.') })
+  if (problems.length > 0) refuse(problems, 'The receipt is not valid.', 'L’arrivo non è valido.')
   const { result } = await command(caller, { name: 'returns.receive', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { receiptId } = await receiveInCommand(tools, context, seen.id, body)
     return { receiptId }
@@ -326,7 +326,7 @@ export interface GradesBody {
 export async function gradeReturn(caller: CommandCaller, returnId: string, body: GradesBody, idempotencyKey?: string): Promise<{ return: DockView }> {
   const context = dockContext(caller)
   const { rma: seen } = await dockReturn(caller, returnId, SALES_RETURNS_INSPECT)
-  if (body.lines.length === 0) refuse([{ path: 'body/lines', message: 'Grade at least one line.' }], 'Nothing to grade.')
+  if (body.lines.length === 0) refuse([{ path: 'body/lines', ...inWords('Grade at least one line.', 'Valuta almeno una riga.') }], 'Nothing to grade.', 'Non c’è niente da valutare.')
   await command(caller, { name: 'returns.grade', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const rma = await lockReturn(tools, seen.id, body.version, DECIDING_STATUSES, 'lines are graded')
@@ -337,15 +337,15 @@ export async function gradeReturn(caller: CommandCaller, returnId: string, body:
     for (const [index, entry] of body.lines.entries()) {
       const line = byId.get(entry.lineId)
       const at = `body/lines/${index}`
-      if (!line) problems.push({ path: `${at}/lineId`, message: 'Not a line of this return.' })
-      else if (seenLines.has(line.id)) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is named twice.` })
-      else if (line.receivedQuantity === 0) problems.push({ path: `${at}/lineId`, message: `Nothing of line ${line.seq} arrived yet: receive it first.` })
-      else if (line.disposition !== null) problems.push({ path: `${at}/lineId`, message: `Line ${line.seq} is decided: it keeps its grade.` })
+      if (!line) problems.push({ path: `${at}/lineId`, ...inWords('Not a line of this return.', 'Questa riga non è di questo reso.') })
+      else if (seenLines.has(line.id)) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is named twice.`, `La riga ${line.seq} è indicata due volte.`) })
+      else if (line.receivedQuantity === 0) problems.push({ path: `${at}/lineId`, ...inWords(`Nothing of line ${line.seq} arrived yet: receive it first.`, `Della riga ${line.seq} non è ancora arrivato niente: prima ricevila.`) })
+      else if (line.disposition !== null) problems.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is decided: it keeps its grade.`, `La riga ${line.seq} è decisa: tiene la sua valutazione.`) })
       if (contradictsItself(entry) && entry.noFaultStands !== true) problems.push({ path: `${at}/noFaultStands`, message: WHICH_IS_RIGHT_WORDS })
-      if (tooLong(entry.conditionNote, RETURN_LIMITS.conditionNote)) problems.push({ path: `${at}/conditionNote`, message: `At most ${RETURN_LIMITS.conditionNote} characters.` })
+      if (tooLong(entry.conditionNote, RETURN_LIMITS.conditionNote)) problems.push({ path: `${at}/conditionNote`, ...inWords(`At most ${RETURN_LIMITS.conditionNote} characters.`, `Al massimo ${RETURN_LIMITS.conditionNote} caratteri.`) })
       if (line) seenLines.add(line.id)
     }
-    if (problems.length > 0) refuse(problems, 'Some lines cannot be graded.')
+    if (problems.length > 0) refuse(problems, 'Some lines cannot be graded.', 'Alcune righe non si possono valutare.')
     const actorId = actorIdOf(context)
     for (const entry of body.lines) {
       const line = byId.get(entry.lineId)!

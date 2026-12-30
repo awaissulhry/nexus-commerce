@@ -205,7 +205,7 @@ function checkedAnswers(pack: PackageRow, pieces: CustomerPieces, outlooks: read
     // The same product, colour and size is the same piece, however it was picked: it is told, not asked.
     return answer.answer === 'REPLACED' && same ? { ...answer, answer: 'SAME_PIECE' as const, offers: [] } : answer
   })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This answer can not go like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This answer can not go like this.', problems, problems.length === 1 ? undefined : 'Questa risposta non può andare così.')
   return out
 }
 
@@ -298,7 +298,7 @@ export async function refusePackage(tools: CommandTools, packageId: string, body
   await assertNoOtherName(tools, pack.partyId, body.words)
   assertNoPrice(body.words, body.pricesInWordsOk)
   const words = body.words?.trim() || null
-  if (body.code === 'OTHER' && words === null) throw new ValidationError('Write the reason: the customer reads it.', [{ path: 'body/words', message: 'The customer reads it.' }])
+  if (body.code === 'OTHER' && words === null) throw new ValidationError('Write the reason: the customer reads it.', [{ path: 'body/words', ...inWords('The customer reads it.', 'Il cliente lo legge.') }])
   await closeOffers(tools, pack.id)
   await tools.tx.package.update({ where: { id: pack.id }, data: { state: 'REFUSED', refusalCode: body.code, refusalWords: words, answeredAt: tools.now, answeredById: by.userId, proposalId: null }, select: { id: true } })
   await settleShipments(tools, pack.id, { strict: false })

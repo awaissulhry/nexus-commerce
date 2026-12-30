@@ -373,7 +373,7 @@
   "progress": {
     "title": "Comunica i pezzi finiti",
     "lead": "Per taglia: quello che avete finito oggi. L'ordine di lavoro lo vede subito.",
-    "offline": "Non inviato — nessuna connessione. Il vostro avanzamento resta su questa pagina; premete di nuovo Invia.",
+    "offline": "Nessuna risposta. Il vostro avanzamento resta su questa pagina: controllate la connessione e premete di nuovo Invia.",
     "soFar": "{done} di {total} finiti",
     "allFinished": "Tutti i pezzi di questa fase sono finiti.",
     "today": "Finiti oggi",
@@ -421,7 +421,7 @@
     "changed": "La lavorazione è cambiata nel frattempo: l'abbiamo riletta. Controllate e inviate di nuovo.",
     "state": "La lavorazione non lo consente più: l'abbiamo riletta.",
     "forbidden": "Il vostro accesso non lo consente: chiedete al vostro amministratore.",
-    "offline": "Non inviato — nessuna connessione. Quello che avete scritto resta; premete di nuovo Invia.",
+    "offline": "Nessuna risposta. Quello che avete scritto resta: controllate la connessione e premete di nuovo Invia.",
     "uploadsClosed": "Per ora qui non si possono aggiungere foto. Mandatele al vostro contatto in fabbrica.",
     "slowDown": "Troppi tentativi: aspettate un minuto e inviate di nuovo.",
     "gone": "Questa lavorazione non è più vostra da rispondere.",

@@ -18,6 +18,7 @@ import { MoneyTop } from '../top/MoneyTop'
 import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow, sayKeptDone, type KeptRow } from './api'
 import { bankAsks, bankWords, keepsOf, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
+import { Alone } from '../../../../lib/alone/Alone'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
 /** No link to the tax office, in whatever way that is said. */
@@ -171,13 +172,14 @@ function Container() {
   }
 
   /** The sender of a first invoice becomes a supplier, and the invoice comes in with the same press. */
-  const addSupplier = async (row: NewSupplierRow) => {
+  const addSupplier = async (row: NewSupplierRow, ours?: string | null) => {
     if (busy) return
     setBusy(`new:${row.itemId}`)
     setRefused(null)
     try {
-      const { supplier, invoices, waits } = await addNewSupplier(api, row, newIdempotencyKey())
-      toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      const { supplier, invoices, waits } = await addNewSupplier(api, row, ours, newIdempotencyKey())
+      if (ours) toast(t(waits ? 'ours.addedWaits' : 'ours.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
+      else toast(waits ? t('new.addedWaits', { name: supplier.name }) : t('new.added', { name: supplier.name, number: invoices.map((invoice) => invoice.number).join(', ') }), waits ? 'info' : 'success')
       await Promise.all([read(), readNew()])
       if (invoices[0]) go(invoices[0].id)
     } catch (error) {
@@ -369,6 +371,7 @@ function Container() {
             problem={detailProblem}
             busy={busy}
             me={session.user.id}
+            alone={detail?.id === pick && detail.value?.approval.alone ? <Alone says={detail.value.approval.alone} companyId={detail.value.company.id} onSwitched={() => void Promise.all([readDetail(pick), read()])} /> : null}
             actions={{
               onClose: () => go(null),
               onRetry: () => void readDetail(pick),
@@ -385,7 +388,7 @@ function Container() {
       }
       actions={{
         onPick: go,
-        onAddSupplier: (row) => void addSupplier(row),
+        onAddSupplier: (row, ours) => void addSupplier(row, ours),
         onFetch: () => void fetchNew(),
         onFromFile: fromFile.pick,
         onOpen: (id) => router.push(invoiceHref(prefix, id)),

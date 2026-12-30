@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SERVICE_DECIDE, SALES_SERVICE_MANAGE, SALES_SERVICE_VIEW } from '@nexus/factory-domain/sales/service/permissions'
 import {
@@ -109,7 +109,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     const today = await companyDay(tx, seen.companyId, now)
     const row = await lockCase(tools, seen.id, body.version, { closedToo: true })
     const asked = Object.entries(body).filter(([field, value]) => field !== 'version' && value !== undefined).map(([field]) => field)
-    if (row.status === 'CLOSED' && asked.some((field) => field !== 'internalNote')) throw new InvalidStateError(`Case ${row.number} is closed: only its internal note may still change.`)
+    if (row.status === 'CLOSED' && asked.some((field) => field !== 'internalNote')) throw new InvalidStateError(`Case ${row.number} is closed: only its internal note may still change.`, `Il caso ${row.number} è chiuso: cambia solo la sua nota interna.`)
     const problems: Issue[] = [...factProblems({ problem: body.problem, serial: body.serial, batchNumber: body.batchNumber, size: body.size, internalNote: body.internalNote }, today, false)]
     const warnings: Issue[] = []
     const data: Prisma.ServiceCaseUncheckedUpdateInput = {}
@@ -125,7 +125,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
 
     // The customer and the contact (checked when they change; the current contact read for the status mails).
     const partyChanged = body.partyId !== undefined && blank(body.partyId) !== row.partyId
-    if (partyChanged && (await tx.serviceCaseLink.count({ where: { caseId: row.id } })) > 0) throw new ConflictError(`Case ${row.number} has linked records of its customer: unlink them before naming another customer.`)
+    if (partyChanged && (await tx.serviceCaseLink.count({ where: { caseId: row.id } })) > 0) throw new ConflictError(`Case ${row.number} has linked records of its customer: unlink them before naming another customer.`, `Il caso ${row.number} ha collegamenti del suo cliente: toglili prima di indicare un altro cliente.`)
     const partyId = body.partyId === undefined ? row.partyId : blank(body.partyId)
     if (partyChanged && (await sharedWithAnother(tx, row.id, partyId))) throw held('SHARED_WITH_CUSTOMER', row.number)
     const contactId = body.contactId !== undefined ? blank(body.contactId) : partyChanged ? null : row.contactId
@@ -170,7 +170,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
       const keepsHiddenSerial = !serialChanged && plan.hidden.serial !== null && (garmentBatch === null || garmentBatch === row.garmentBatch)
       const garmentSerial = !garmentChanged || keepsHiddenSerial ? row.garmentSerial : plan.garmentSerial
       Object.assign(data, { serial: plan.serial, garmentSerial, batchNumber: plan.batchNumber, garmentBatch, styleId: plan.styleId, colourwayId: plan.colourwayId, size: plan.size })
-      for (const other of await othersOf(tx, plan, row.id, sight)) warnings.push({ path: 'body/serial', message: `Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.` })
+      for (const other of await othersOf(tx, plan, row.id, sight)) warnings.push({ path: 'body/serial', ...inWords(`Case ${other.number} is open for this ${plan.garmentSerial ? 'garment' : 'batch'} too.`, `Anche il caso ${other.number} è aperto per questo ${plan.garmentSerial ? 'capo' : 'lotto'}.`) })
     }
 
     // The warranty days: typed; a consumer's legal guarantee follows a new delivery day or customer unless typed.
@@ -179,16 +179,16 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     if (body.legalGuaranteeEndsOn === undefined && (body.deliveredOn !== undefined || partyChanged)) legalEnd = legalGuaranteeEndOf(buyerOfParty(party), deliveredOn ?? null)
     const factoryEnd = body.factoryGuaranteeEndsOn !== undefined ? body.factoryGuaranteeEndsOn : dayOrNull(row.factoryGuaranteeEndsOn)
     problems.push(...factProblems({ deliveredOn, legalGuaranteeEndsOn: legalEnd, factoryGuaranteeEndsOn: factoryEnd }, today, false).filter((issue) => !problems.some((seen) => seen.path === issue.path)))
-    if (row.cover === 'LEGAL_GUARANTEE' && !legalEnd) problems.push({ path: 'body/legalGuaranteeEndsOn', message: 'The cover was decided under the legal guarantee: its last day stays.' })
-    if (row.cover === 'FACTORY_GUARANTEE' && !factoryEnd) problems.push({ path: 'body/factoryGuaranteeEndsOn', message: 'The cover was decided under the factory guarantee: its last day stays.' })
+    if (row.cover === 'LEGAL_GUARANTEE' && !legalEnd) problems.push({ path: 'body/legalGuaranteeEndsOn', ...inWords('The cover was decided under the legal guarantee: its last day stays.', 'La copertura è stata decisa con la garanzia legale: il suo ultimo giorno resta.') })
+    if (row.cover === 'FACTORY_GUARANTEE' && !factoryEnd) problems.push({ path: 'body/factoryGuaranteeEndsOn', ...inWords('The cover was decided under the factory guarantee: its last day stays.', 'La copertura è stata decisa con la garanzia della fabbrica: il suo ultimo giorno resta.') })
     if (deliveredOn !== dayOrNull(row.deliveredOn)) data.deliveredOn = deliveredOn ? asDay(deliveredOn) : null
     if (legalEnd !== dayOrNull(row.legalGuaranteeEndsOn)) data.legalGuaranteeEndsOn = legalEnd ? asDay(legalEnd) : null
     if (factoryEnd !== dayOrNull(row.factoryGuaranteeEndsOn)) data.factoryGuaranteeEndsOn = factoryEnd ? asDay(factoryEnd) : null
-    if (row.coverDecision && ('deliveredOn' in data || 'legalGuaranteeEndsOn' in data || 'factoryGuaranteeEndsOn' in data)) warnings.push({ path: 'body/deliveredOn', message: `The cover of case ${row.number} was decided on the earlier days: decide it again if this changes it.` })
+    if (row.coverDecision && ('deliveredOn' in data || 'legalGuaranteeEndsOn' in data || 'factoryGuaranteeEndsOn' in data)) warnings.push({ path: 'body/deliveredOn', ...inWords(`The cover of case ${row.number} was decided on the earlier days: decide it again if this changes it.`, `La copertura del caso ${row.number} è stata decisa con i giorni di prima: se questo la cambia, decidila di nuovo.`) })
 
     // Whether the customer is told at each status change: only with an active contact that has an e-mail.
     const notify = body.notifyCustomer ?? row.notifyCustomer
-    if (notify && !contact?.email) problems.push({ path: body.notifyCustomer !== undefined ? 'body/notifyCustomer' : 'body/contactId', message: "The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail." })
+    if (notify && !contact?.email) problems.push({ path: body.notifyCustomer !== undefined ? 'body/notifyCustomer' : 'body/contactId', ...inWords("The customer is told at each status change by e-mail to the case's contact: name a contact with an e-mail.", 'Il cliente riceve un’e-mail a ogni cambio di stato, sul contatto del caso: indica un contatto con un’e-mail.') })
     if (body.notifyCustomer !== undefined && body.notifyCustomer !== row.notifyCustomer) data.notifyCustomer = body.notifyCustomer
 
     // The owner.
@@ -201,7 +201,7 @@ export async function changeCase(caller: CommandCaller, caseId: string, body: Ch
     if (body.customerWants !== undefined && body.customerWants !== row.customerWants) data.customerWants = body.customerWants
     if (body.priority !== undefined && body.priority !== row.priority) data.priority = body.priority
     if (body.internalNote !== undefined && blank(body.internalNote) !== row.internalNote) data.internalNote = blank(body.internalNote)
-    if (problems.length > 0) refuse(problems, 'The case cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The case cannot be changed like this.', 'Il caso non si può cambiare così.')
 
     const fields = Object.keys(data).filter((field) => (data as Record<string, unknown>)[field] !== (row as Record<string, unknown>)[field])
     if (fields.length === 0) throw new NothingChanged(warnings)
@@ -237,7 +237,7 @@ export async function decideCover(caller: CommandCaller, caseId: string, body: {
     const legalEnd = dayOrNull(days.legalGuaranteeEndsOn)
     const factoryEnd = dayOrNull(days.factoryGuaranteeEndsOn)
     const problems = coverProblems({ cover: body.cover, decision: body.decision, note: body.note, legalGuaranteeEndsOn: legalEnd, factoryGuaranteeEndsOn: factoryEnd })
-    if (problems.length > 0) refuse(problems, 'The cover cannot be decided like this.')
+    if (problems.length > 0) refuse(problems, 'The cover cannot be decided like this.', 'La copertura non si può decidere così.')
     const check = checkOfRow(days, buyerOfParty(await partyOf(tx, row.partyId)), await companyDay(tx, row.companyId, now))
     const warnings = coverWarnings({ cover: body.cover, decision: body.decision, check })
     const note = body.note.trim()
@@ -277,8 +277,8 @@ export async function moveCase(caller: CommandCaller, caseId: string, body: Move
     const code = moveHeld({ from, to: body.to, kind: row.kind as CaseKind, coverDecided: row.coverDecision !== null })
     if (code) throw held(code, row.number)
     const problems = moveProblems({ from, to: body.to, resolution: body.resolution, reason: body.reason, message: body.message })
-    if (body.message && body.message.trim() && !row.notifyCustomer) problems.push({ path: 'body/message', message: 'The customer is not told of this case’s moves: switch the status mails on first, or leave the words out.' })
-    if (problems.length > 0) refuse(problems, 'The case cannot move like this.')
+    if (body.message && body.message.trim() && !row.notifyCustomer) problems.push({ path: 'body/message', ...inWords('The customer is not told of this case’s moves: switch the status mails on first, or leave the words out.', 'Il cliente non riceve gli stati di questo caso: prima accendi le e-mail di stato, o togli le parole per lui.') })
+    if (problems.length > 0) refuse(problems, 'The case cannot move like this.', 'Il caso non può passare a questo stato.')
     const data: Prisma.ServiceCaseUncheckedUpdateInput = { status: body.to }
     if (body.to === 'RESOLVED') Object.assign(data, { resolvedAt: now, resolution: body.resolution!.trim() })
     // Back from resolved: it came back; the resolution goes (the audit keeps it).
@@ -288,7 +288,7 @@ export async function moveCase(caller: CommandCaller, caseId: string, body: Move
     const warnings: Issue[] = []
     if (body.to === 'CLOSED') {
       const open = await openLinkedOf(tx, row)
-      if (open.length > 0) warnings.push({ path: 'links', message: `Closed with ${open.join(', ')} still open: they go on on their own.` })
+      if (open.length > 0) warnings.push({ path: 'links', ...inWords(`Closed with ${open.join(', ')} still open: they go on on their own.`, `Chiuso con ${open.join(', ')} ancora aperti: vanno avanti da soli.`) })
     }
     const notified = row.notifyCustomer ? await tellCustomerInCommand(tools, after, { from, to: body.to, message: body.message }) : null
     if (notified && !notified.sent) warnings.push({ path: 'notified', message: notified.words })

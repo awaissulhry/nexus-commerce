@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { holds, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PriceAgainstCostQuery, PriceAgainstCostView } from '@nexus/factory-domain/costing/keep/contracts'
@@ -39,7 +39,7 @@ const text = (value: { toString(): string }): string => decimalText(value.toStri
 
 /** The grains this read needs, all three: a price, a cost and what one earns over the other. */
 export const PRICE_AGAINST_COST_GRAINS = ['money.price', 'money.cost', 'money.margin'] as const
-export const NO_GRAINS_WORDS = 'Prices against costs need the price, the cost and the margin right.'
+export const NO_GRAINS_WORDS = saidAlways('Prices against costs need the price, the cost and the margin right.', 'Per i prezzi accanto ai costi ti servono i permessi su prezzi, costi e margini.')
 
 interface AgreedRow {
   readonly customer: { readonly id: string; readonly code: string; readonly name: string }

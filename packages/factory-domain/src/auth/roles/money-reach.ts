@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { Grant, ScopeSet } from '../../core/permissions'
 import { GRAINS, type Grain } from '../grains/grains'
 import { grantOf, type AssignmentScope, type HeldRole } from './roles'
@@ -74,8 +74,7 @@ export const reachesOf = (reaches: readonly MoneyReach[], changed: ReadonlySet<s
 /** The refusal. `code` ends its issue path; the web says it in the reader's words, with the two roles. */
 export const MONEY_REACHES_FURTHER = Object.freeze({
   code: 'moneyReachesFurther',
-  message:
-    'This person would see more money than they were given: one of their roles shows it for some customers, companies or sites only, and another of their roles reaches further. Give the role that shows money for everything the other one reaches, or limit the other role to the same customers, companies and sites.',
+  ...inWords('This person would see more money than they were given: one of their roles shows it for some customers, companies or sites only, and another of their roles reaches further. Give the role that shows money for everything the other one reaches, or limit the other role to the same customers, companies and sites.', 'Questa persona vedrebbe più importi di quelli dati: uno dei suoi ruoli li mostra solo per alcuni clienti, società o stabilimenti, e un altro arriva più lontano. Da’ il ruolo che mostra gli importi per tutto ciò che copre l’altro, o limita l’altro agli stessi clienti, società e stabilimenti.'),
 })
 
 /** A role as a page names it: a ready-made one by its key (the page has its words), a custom one as the tenant wrote it. */

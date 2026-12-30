@@ -214,7 +214,9 @@
     "openPayment": "Apri la scheda dell'incasso",
     "acceptedAt": "Accettato il {date}",
     "chosenAt": "Scelto da una persona il {date}",
-    "reverse": "Riprendi"
+    "reverse": "Riprendi",
+    "acceptedCredit": "I soldi sono ora un credito del cliente.",
+    "itsPayment": "Incasso {reference}"
   },
   "period": {
     "soft": "Questo giorno cade in un mese chiuso in modo provvisorio.",
@@ -332,7 +334,8 @@
     "undone_one": "Ripreso: {count} movimento è di nuovo da abbinare.",
     "undone_other": "Ripresi: {count} movimenti sono di nuovo da abbinare.",
     "why": "Ripreso subito",
-    "failed": "Non è tornato tutto indietro. L’elenco mostra ciò che è ancora abbinato: riprendilo lì."
+    "failed": "Non è tornato tutto indietro. L’elenco mostra ciò che è ancora abbinato: riprendilo lì.",
+    "credit": "I soldi restano come credito di {name}."
   },
   "review": {
     "open_one": "Accetta tutti gli Alti ({count})",

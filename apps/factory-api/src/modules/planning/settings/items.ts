@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -54,8 +54,8 @@ export const patchOf = (body: Partial<Record<keyof ItemPlanningValues, unknown>>
   return patch as ItemPlanningPatch
 }
 
-function refuse(problems: readonly Issue[], message: string): void {
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems)
+function refuse(problems: readonly Issue[], message: string, it: string): void {
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : message, problems, problems.length === 1 ? undefined : it)
 }
 
 /** The item; null for another customer's product, as on the page (`reader`: who asks). */
@@ -63,8 +63,8 @@ export const readItem = (db: Reader, itemId: string, reader: Actor): Promise<Ite
 
 /** An ACTIVE item the site may plan: of its company, or of every company. */
 export function assertItemAt(item: ItemRow | null, site: SiteRow, path = 'body/itemId'): asserts item is ItemRow {
-  if (!item || (item.companyId !== null && item.companyId !== site.companyId)) throw new ValidationError('No such item for this site.', [{ path, message: 'Choose an item of the site’s company.' }])
-  if (item.status !== 'ACTIVE') throw new ValidationError('This item is archived: archived items are not planned.', [{ path, message: 'The item is archived.' }])
+  if (!item || (item.companyId !== null && item.companyId !== site.companyId)) throw new ValidationError('No such item for this site.', [{ path, ...inWords('Choose an item of the site’s company.', 'Scegli un articolo della società dello stabilimento.') }], 'Questo articolo non è di questo stabilimento.')
+  if (item.status !== 'ACTIVE') throw new ValidationError('This item is archived: archived items are not planned.', [{ path, ...inWords('The item is archived.', 'L’articolo è archiviato.') }], 'Questo articolo è archiviato: un articolo archiviato non si pianifica.')
 }
 
 /** The facts a row's values name: the supplier and make site, checked in words (400) inside the command. */
@@ -72,8 +72,8 @@ export async function factProblems(tx: Reader, site: SiteRow, item: ItemRow, ite
   const problems: Issue[] = []
   if (values.supplierId !== null && values.supplierId !== before?.supplierId) {
     const party = await tx.party.findUnique({ where: { id: values.supplierId }, select: { id: true, roles: true, status: true } })
-    if (!party || !party.roles.includes('SUPPLIER')) problems.push({ path: 'body/supplierId', message: 'The preferred supplier is a party with the supplier role.' })
-    else if (party.status !== 'ACTIVE') problems.push({ path: 'body/supplierId', message: `This supplier is ${party.status.toLowerCase()}: choose an active one.` })
+    if (!party || !party.roles.includes('SUPPLIER')) problems.push({ path: 'body/supplierId', ...inWords('The preferred supplier is a party with the supplier role.', 'Il fornitore preferito ha il ruolo di fornitore.') })
+    else if (party.status !== 'ACTIVE') problems.push({ path: 'body/supplierId', ...inWords(`This supplier is ${party.status.toLowerCase()}: choose an active one.`, 'Questo fornitore non è attivo: scegline un altro.') })
     else if (item.defaultSupplierId !== party.id) {
       const source = await tx.supplierItem.findFirst({
         where: {
@@ -84,14 +84,14 @@ export async function factProblems(tx: Reader, site: SiteRow, item: ItemRow, ite
         },
         select: { id: true },
       })
-      if (!source) problems.push({ path: 'body/supplierId', message: 'This supplier is not an approved source of the item: add it to the item’s suppliers first, or choose the item’s default supplier.' })
+      if (!source) problems.push({ path: 'body/supplierId', ...inWords('This supplier is not an approved source of the item: add it to the item’s suppliers first, or choose the item’s default supplier.', 'Questo fornitore non è una fonte approvata dell’articolo: prima aggiungilo ai suoi fornitori, o scegli quello predefinito.') })
     }
   }
   if (values.makeSiteId !== null && values.makeSiteId !== before?.makeSiteId) {
     const plant = await tx.site.findUnique({ where: { id: values.makeSiteId }, select: { companyId: true, kind: true, status: true } })
-    if (!plant || plant.companyId !== site.companyId) problems.push({ path: 'body/makeSiteId', message: 'The make site is a plant of the same company.' })
-    else if (plant.kind !== 'PLANT') problems.push({ path: 'body/makeSiteId', message: `The make site is a plant, not a ${plant.kind.toLowerCase()}.` })
-    else if (plant.status !== 'ACTIVE') problems.push({ path: 'body/makeSiteId', message: 'The make site is archived.' })
+    if (!plant || plant.companyId !== site.companyId) problems.push({ path: 'body/makeSiteId', ...inWords('The make site is a plant of the same company.', 'Lo stabilimento che lo fa è della stessa società.') })
+    else if (plant.kind !== 'PLANT') problems.push({ path: 'body/makeSiteId', ...inWords(`The make site is a plant, not a ${plant.kind.toLowerCase()}.`, 'Chi lo fa è uno stabilimento di produzione: scegline uno.') })
+    else if (plant.status !== 'ACTIVE') problems.push({ path: 'body/makeSiteId', ...inWords('The make site is archived.', 'Lo stabilimento che lo fa è archiviato.') })
   }
   return problems
 }
@@ -203,10 +203,10 @@ export async function reorderRules(caller: CommandCaller, siteId: string) {
 export async function createItemParameters(caller: CommandCaller, body: CreateItemParametersBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const site = await siteFor(caller, body.siteId, PLANNING_ITEMS_MANAGE)
-  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.')
+  if (site.status !== 'ACTIVE') throw new InvalidStateError('This site is archived: its planning cannot change.', 'Questo stabilimento è archiviato: la sua pianificazione non cambia.')
   const itemColourId = body.itemColourId ?? null
   const { values, cleared } = mergeItemPlanning(null, patchOf(body))
-  refuse(itemPlanningProblems(values), 'The item parameters cannot be saved this way.')
+  refuse(itemPlanningProblems(values), 'The item parameters cannot be saved this way.', 'I parametri articolo così non si possono salvare.')
   // B-W2b-318: the rules named with it (a plan level also asks planning.strategy.manage).
   const ruled = mergeItemRules(null, rulePatchOf(body))
   assertMayPlanLevel(context, site, null, ruled.values)
@@ -215,12 +215,12 @@ export async function createItemParameters(caller: CommandCaller, body: CreateIt
     assertItemAt(item, site)
     refuseRules(ruled.values, item.kind)
     if (itemColourId !== null && !item.colours.some((colour) => colour.id === itemColourId)) {
-      throw new ValidationError('No such colour of this item.', [{ path: 'body/itemColourId', message: 'Choose one of the item’s active colours, or none for every colour.' }])
+      throw new ValidationError('No such colour of this item.', [{ path: 'body/itemColourId', ...inWords('Choose one of the item’s active colours, or none for every colour.', 'Scegli uno dei colori attivi dell’articolo, o nessuno per tutti.') }], 'Questo articolo non ha questo colore.')
     }
     await lockKey(tools.tx, context.tenantId, site, item.id, itemColourId)
     const taken = await tools.tx.itemPlanning.findFirst({ where: { siteId: site.id, itemId: item.id, itemColourId }, select: { id: true } })
-    if (taken) throw new ConflictError(`This site already plans ${item.code}${itemColourId ? ' in this colour' : ' (every colour)'} with item parameters ${taken.id}; change those instead.`)
-    refuse(await factProblems(tools.tx, site, item, itemColourId, values, null), 'The item parameters name what cannot be used.')
+    if (taken) throw new ConflictError(`This site already plans ${item.code}${itemColourId ? ' in this colour' : ' (every colour)'} with item parameters ${taken.id}; change those instead.`, itemColourId ? `Questo stabilimento ha già i parametri di ${item.code} in questo colore: cambia quelli.` : `Questo stabilimento ha già i parametri di ${item.code} (tutti i colori): cambia quelli.`)
+    refuse(await factProblems(tools.tx, site, item, itemColourId, values, null), 'The item parameters name what cannot be used.', 'Nei parametri articolo c’è qualcosa che non si può usare.')
     const id = newId()
     await tools.tx.itemPlanning.create({ data: { id, companyId: site.companyId, siteId: site.id, itemId: item.id, itemColourId, ...values, ...ruled.values, createdById: context.actorId }, select: { id: true } })
     const row = (await readItemPlanning(tools.tx, id))!
@@ -240,7 +240,7 @@ export async function editItemParameters(caller: CommandCaller, itemPlanningId: 
   const { row, site } = await rowFor(caller, itemPlanningId, PLANNING_ITEMS_MANAGE)
   const current = itemPlanningValuesOf(row)
   const { values } = mergeItemPlanning(current, patchOf(body))
-  refuse(itemPlanningProblems(values), 'The item parameters cannot be saved this way.')
+  refuse(itemPlanningProblems(values), 'The item parameters cannot be saved this way.', 'I parametri articolo così non si possono salvare.')
   // B-W2b-318: the rules named with it (a plan level also asks planning.strategy.manage).
   const currentRules = itemRulesOf(row)
   const nextRules = mergeItemRules(currentRules, rulePatchOf(body))
@@ -258,9 +258,9 @@ export async function editItemParameters(caller: CommandCaller, itemPlanningId: 
       const before = (await readItemPlanning(tools.tx, row.id))!
       const from = itemPlanningValuesOf(before)
       const next = mergeItemPlanning(from, patchOf(body))
-      refuse(itemPlanningProblems(next.values), 'The item parameters cannot be saved this way.')
+      refuse(itemPlanningProblems(next.values), 'The item parameters cannot be saved this way.', 'I parametri articolo così non si possono salvare.')
       const item = await readItem(tools.tx, before.itemId, actorOf(officeContextOf(caller)))
-      refuse(await factProblems(tools.tx, site, item!, before.itemColourId, next.values, from), 'The item parameters name what cannot be used.')
+      refuse(await factProblems(tools.tx, site, item!, before.itemColourId, next.values, from), 'The item parameters name what cannot be used.', 'Nei parametri articolo c’è qualcosa che non si può usare.')
       // B-W2b-318: the rules at the version locked.
       const fromRules = itemRulesOf(before)
       const rules = mergeItemRules(fromRules, rulePatchOf(body))

@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { identityReady } from '@nexus/factory-domain/email/rules'
 import type { CommandTx } from '../../core/command'
@@ -97,7 +97,7 @@ export async function assertOwnPapers(tx: CommandTx, fileIds: readonly string[],
   if (others.length === 0) return
   const names = new Map((await tx.company.findMany({ where: { id: { in: [companyId, others[0]!.of] } }, select: { id: true, legalName: true, tradeName: true } })).map((company) => [company.id, nameOf(company)]))
   const theirs = names.get(others[0]!.of) ?? ''
-  const words = `This is a paper of ${theirs}, and the mail goes from ${names.get(companyId) ?? ''}. Open the customer under ${theirs} to send it.`
+  const words = said(`This is a paper of ${theirs}, and the mail goes from ${names.get(companyId) ?? ''}. Open the customer under ${theirs} to send it.`, `Questo è un documento di ${theirs}, e l’e-mail parte da ${names.get(companyId) ?? ''}. Per inviarlo apri il cliente sotto ${theirs}.`)
   throw new DomainError('conflict', words, [{ path: 'refusal/OTHER_COMPANY_PAPER', message: words }, ...others.map(({ index }) => ({ path: `body/attachments/${index}`, message: words }))])
 }
 
@@ -105,6 +105,10 @@ export async function assertOwnPapers(tx: CommandTx, fileIds: readonly string[],
 export async function assertMaySendAs(tx: CommandTx, context: OfficeContext, companyId: string, partyId: string | null, now: Date): Promise<void> {
   if (can(actorOf(context), EMAIL_SEND, { companyId, partyId })) return
   const who = await whoMaySend(tx, context.tenantId, companyId, partyId, now)
-  const words = `This mail goes in the name of ${nameOf(await tx.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }))}, and your role may not send mail for it. ${who.length > 0 ? `Who may: ${who.join(', ')}.` : 'Ask the Owner.'}`
+  const company = nameOf(await tx.company.findUnique({ where: { id: companyId }, select: { legalName: true, tradeName: true } }))
+  const words = said(
+    `This mail goes in the name of ${company}, and your role may not send mail for it. ${who.length > 0 ? `Who may: ${who.join(', ')}.` : 'Ask the Owner.'}`,
+    `Questa e-mail parte a nome di ${company}, e il tuo ruolo non può inviare per lei. ${who.length > 0 ? `Può farlo: ${who.join(', ')}.` : 'Chiedi al titolare.'}`,
+  )
   throw new DomainError('forbidden', words, [{ path: 'refusal/NOT_THIS_COMPANY', message: words }])
 }

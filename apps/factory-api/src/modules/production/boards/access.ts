@@ -42,7 +42,7 @@ export function readerOf(caller: CommandCaller, context: BoardContext): CommandC
 /** A line the caller may read with the permission (else not found). */
 export async function knownLine(caller: CommandCaller, context: BoardContext, lineId: string, permission: Permission): Promise<LineRow> {
   const line = await caller.withClient((db: Reader) => lineOf(db, lineId))
-  if (!line) throw new NotFoundError('Line not found.')
+  if (!line) throw new NotFoundError('Production line not found.')
   assertMay(context, permission, { companyId: line.companyId, siteId: line.siteId }, 'Line')
   assertEveryCustomer(context, permission, { companyId: line.companyId, siteId: line.siteId }) // B-PR-07
   return line

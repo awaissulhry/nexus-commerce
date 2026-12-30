@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { DomainError, inWords } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
@@ -57,7 +57,8 @@ export interface WhichPart {
 }
 
 export const WHICH_ONE_WORDS = 'Several garments of this size wait there: say which one it is.'
-const refused = (words: string, path: string): DomainError => new DomainError('conflict', words, [{ path: 'refusal/WHICH_ONE', message: words }, { path, message: words }])
+const WHICH_ONE_WORDS_IT = 'Lì aspettano più capi di questa taglia: di’ quale è.'
+const refused = (words: string, it: string, path: string): DomainError => new DomainError('conflict', words, [{ path: 'refusal/WHICH_ONE', ...inWords(words, it) }, { path, ...inWords(words, it) }], { en: words, it })
 
 /**
  * Two people who name the same garment at the same moment: the second one reads what the first one did. Taken once in a command, before `whichParts`,
@@ -78,14 +79,14 @@ export async function whichParts(tx: CommandTx, at: { readonly siteId: string; r
   if (!which || which.length === 0) {
     const [only] = waits.garments
     if (only && waits.garments.length === 1) return [part(only, pieces)]
-    if (waits.asks && pieces < waits.pieces && options.asks) throw refused(WHICH_ONE_WORDS, options.path)
+    if (waits.asks && pieces < waits.pieces && options.asks) throw refused(WHICH_ONE_WORDS, WHICH_ONE_WORDS_IT, options.path)
     // All of them leave, and nobody is in doubt: each one by itself.
     if (waits.garments.length > 1 && pieces === waits.pieces && waits.garments.reduce((sum, garment) => sum + garment.atMost, 0) === pieces) return waits.garments.map((garment) => part(garment, garment.atMost))
     return [{ quantity: pieces, ofMoveId: null, garmentSerial: null }]
   }
   const garments = new Map(waits.garments.map((garment) => [garment.moveId, garment]))
   const said = which.reduce((sum, entry) => sum + entry.quantity, 0)
-  if (new Set(which.map((entry) => entry.moveId)).size !== which.length || which.some((entry) => entry.quantity > (garments.get(entry.moveId)?.atMost ?? 0)) || said > waits.pieces) throw refused('One of them does not lie there any more. Look at the list again.', options.path)
-  if (said !== pieces) throw refused(`You chose ${said}, and ${pieces} go. Choose as many as go.`, options.path)
+  if (new Set(which.map((entry) => entry.moveId)).size !== which.length || which.some((entry) => entry.quantity > (garments.get(entry.moveId)?.atMost ?? 0)) || said > waits.pieces) throw refused('One of them does not lie there any more. Look at the list again.', 'Uno di questi non si trova più lì. Guarda di nuovo l’elenco.', options.path)
+  if (said !== pieces) throw refused(`You chose ${said}, and ${pieces} go. Choose as many as go.`, `Ne hai scelti ${said}, e ne vanno ${pieces}. Scegline tanti quanti ne vanno.`, options.path)
   return which.map((entry) => part(garments.get(entry.moveId)!, entry.quantity))
 }

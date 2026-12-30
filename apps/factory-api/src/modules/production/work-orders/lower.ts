@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { WORKORDERS_MANAGE } from '@nexus/factory-domain/production/work-orders/permissions'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
@@ -127,12 +127,12 @@ export function lowerStateRefusal(workOrder: Pick<Header, 'number' | 'status' | 
 /** The body's own problems: 1 to 400 cells, each once, whole pieces (400 with every one). */
 function bodyProblems(cells: readonly LowerCellInput[]): Issue[] {
   const problems: Issue[] = []
-  if (cells.length === 0) problems.push({ path: 'body/cells', message: 'Name at least one cell to lower.' })
+  if (cells.length === 0) problems.push({ path: 'body/cells', ...inWords('Name at least one cell to lower.', 'Indica almeno una cella da ridurre.') })
   const seen = new Set<string>()
   cells.forEach((cell, index) => {
-    if (seen.has(cell.workOrderSizeId)) problems.push({ path: `body/cells/${index}/workOrderSizeId`, message: 'This cell is named twice.' })
+    if (seen.has(cell.workOrderSizeId)) problems.push({ path: `body/cells/${index}/workOrderSizeId`, ...inWords('This cell is named twice.', 'Questa cella è indicata due volte.') })
     seen.add(cell.workOrderSizeId)
-    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 0) problems.push({ path: `body/cells/${index}/quantity`, message: 'Whole pieces from 0.' })
+    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 0) problems.push({ path: `body/cells/${index}/quantity`, ...inWords('Whole pieces from 0.', 'Pezzi interi, da 0.') })
   })
   return problems
 }
@@ -164,7 +164,7 @@ async function cellsOf(tools: CommandTools, workOrderId: string, asks: readonly 
   const ids = asks.map((ask) => ask.workOrderSizeId)
   const rows = await tools.tx.workOrderSize.findMany({ where: { id: { in: ids.filter(isUuid) }, workOrderId }, select: { id: true, size: true, quantity: true, salesOrderLineId: true } })
   const byId = new Map(rows.map((row) => [row.id, row]))
-  for (const [index, id] of ids.entries()) if (!byId.has(id)) throw new NotFoundError(`Work order cell not found (body/cells/${index}).`)
+  for (const [index, id] of ids.entries()) if (!byId.has(id)) throw new NotFoundError(`Work order cell not found (body/cells/${index}).`, `La cella dell’ordine di lavoro non è stata trovata (body/cells/${index}).`)
   return byId
 }
 
@@ -382,7 +382,7 @@ async function followReservations(tools: CommandTools, context: OfficeContext, w
           : { status: 'RELEASED', releasedAt: now, releasedById: context.actorId, releaseReason: `${reason} (${workOrder.number})`.slice(0, 500), version: { increment: 1 }, updatedAt: now }
         : { quantity: quantity.toFixed(4), version: { increment: 1 }, updatedAt: now }
       const changed = await tx.reservation.updateMany({ where: { id: row.id, status: 'ACTIVE', version: row.version }, data })
-      if (changed.count !== 1) throw new ConflictError('A reservation of this work order changed meanwhile: read it again.')
+      if (changed.count !== 1) throw new ConflictError('A reservation of this work order changed meanwhile: read it again.', 'Una prenotazione di questo ordine di lavoro è cambiata nel frattempo: leggilo di nuovo.')
       if (nothingOpen && issued.gt(0)) counts.issued += 1
       else if (nothingOpen) counts.released += 1
       else counts.lowered += 1

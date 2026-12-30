@@ -6,6 +6,7 @@ import { EVENT_CATALOGUE, type EventCatalogue } from '@nexus/factory-domain/even
 import { eventEnvelope, type EventEnvelope } from '@nexus/factory-domain/events/envelope'
 import { liveMessageFor } from '@nexus/factory-domain/events/live'
 import { callerFor, type CommandCaller } from '../../core/command'
+import { whileHandling } from '../../core/handled-event'
 import { HANDLER_QUEUES, JOB_DEFAULTS, type HandlerQueue, type Log, type QueueKit } from '../../core/queue'
 import { publishLive } from '../../core/sse'
 import { reportError } from '../../observability/tracker'
@@ -132,7 +133,7 @@ export async function runHandler(job: Job<EventEnvelope>, handlers: readonly Eve
     throw new DelayedError()
   }
   const caller = callerFor(database, systemContext(event.tenantId, event.correlationId))
-  await handler.handle(event, { caller, attempt: job.attemptsMade + 1, database, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) })
+  await whileHandling(event.eventId, () => handler.handle(event, { caller, attempt: job.attemptsMade + 1, database, asPartner: partnerCallers(database, event), ...(log ? { log } : {}) }))
 }
 
 export interface EventWorkers {

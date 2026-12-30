@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { AddressRead } from '@nexus/factory-domain/parties/address-approval'
 import type { SizePick } from '@nexus/factory-domain/sales/other-products/planned-sizes'
+import type { OptionPick } from '@nexus/factory-domain/sales/portal-ordering/option-picks'
 import { newIdempotencyKey, type ApiClient } from '../../../../lib/api/client'
 import { closeProductSchema, otherKindSchema } from '../confirm-row/api'
 import type { LineTarget, NewProductBody } from '../confirm-row/model'
@@ -83,6 +84,8 @@ export interface ConfirmBody {
   override?: OverrideInput
   /** What was picked for each size in words that names none. */
   sizePicks?: SizePick[]
+  /** What was picked where a product wants a choice first. */
+  optionPicks?: OptionPick[]
   /** The window said "the price comes later". */
   priceLater?: boolean
   /** The customer's own order number, typed in the window. */

@@ -71,6 +71,7 @@ import { closeProblemCodes } from './hard-lock/model'
 // B-W2b-201: Accountant access (the accountant's guest portal, given from here).
 import { AccountantAccess } from './guest/AccountantAccess'
 import type { AccountingActions, AccountingModel, CancelDialogModel, ExportingState, LockActions, LockDialogModel, LockPanelModel, Part } from './view-model'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const SLOW_MS = 1000
 /** Live changes behind the wizard's checks are read again at most this often. */
@@ -126,7 +127,7 @@ export function AccountingPage() {
   const [years, setYears] = useState<Record<number, Part<Periods>>>({})
   const yearsRef = useRef(years)
   yearsRef.current = years
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [now, setNow] = useState(() => Date.now())
   const [notice, setNotice] = useState<Phrase | null>(null)
 
@@ -289,7 +290,7 @@ export function AccountingPage() {
   const live = useLive(
     (change) => {
       if (historyTouches(change)) {
-        setUpdates((count) => count + 1)
+        news(change)
         void loadYear(thisYear)
         void loadYear(thisYear - 1)
       }

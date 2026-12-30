@@ -51,6 +51,7 @@ import type { ComplaintsRows, Notice, TriageModel } from './view-model'
 import { useLogComplaint } from './use-log-complaint' // F-OS-303
 import { ComplaintsMessages, useWords } from './view/parts'
 import { ComplaintsView } from './view/ComplaintsView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/quality/complaints` (SCR-113 W2a part): reads the view of the address (`GET /quality/complaints` with
@@ -107,7 +108,7 @@ function ComplaintsContainer() {
   const [counts, setCounts] = useState<ComplaintCounts | null>(null)
   const [countsFailed, setCountsFailed] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const readId = useRef(0)
   const countsId = useRef(0)
@@ -380,7 +381,7 @@ function ComplaintsContainer() {
     (change) => {
       if (!liveMatches(change, LIVE)) return
       void refreshCounts.current()
-      setUpdates((count) => count + 1)
+      news(change)
     },
     () => {
       void load()

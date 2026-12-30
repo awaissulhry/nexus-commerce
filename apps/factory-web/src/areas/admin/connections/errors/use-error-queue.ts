@@ -10,6 +10,7 @@ import { problemKey } from '../../shared/model'
 import { dismissError, getError, listErrors, retryError, type ErrorItem, type ErrorView } from './api'
 import { bulkReach, dismissProblem } from './model'
 import type { ErrorQueueActions, ErrorQueueModel } from './view/ErrorQueueSection'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const PAGE = 50
 const LIVE_TYPES = new Set(['integration.error_opened', 'integration.error_retried', 'integration.error_dismissed'])
@@ -36,7 +37,7 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
   const [retryMany, setRetryMany] = useState<ErrorQueueModel['retryMany']>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [notice, setNotice] = useState<ErrorQueueModel['notice']>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const seq = useRef(0)
 
   const load = useCallback(async () => {
@@ -64,7 +65,7 @@ export function useErrorQueue(api: ApiClient, options: { readonly canView: boole
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [load])
-  useLive((change) => (LIVE_TYPES.has(change.type) ? setUpdates((count) => count + 1) : undefined), () => void load(), options.canView)
+  useLive((change) => (LIVE_TYPES.has(change.type) ? news(change) : undefined), () => void load(), options.canView)
 
   const go = useCallback(
     (id: string | null) => {

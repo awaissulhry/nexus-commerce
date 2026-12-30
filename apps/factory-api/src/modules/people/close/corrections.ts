@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PEOPLE_ATTENDANCE_VIEW } from '@nexus/factory-domain/people/clock/permissions'
@@ -63,7 +63,7 @@ async function dayRecord(db: Client, context: OfficeContext, dayId: string) {
     differs: differingCells(figures.cells, figures.corrections).length > 0,
     corrections: rows.map((row) => ({ id: row.id, kind: row.kind as CorrectionKind, absenceCode: row.absenceCodeId ? (codes.get(row.absenceCodeId)?.code ?? '?') : null, minutesBefore: row.minutesBefore, minutesAfter: row.minutesAfter, reason: row.reason, at: toUtcIso(row.createdAt), by: row.createdById ? (names.get(row.createdById) ?? null) : null })),
     actions: { correct: closed && !own && may(context, PEOPLE_ATTENDANCE_CORRECT, { companyId: head.companyId, siteId: head.siteId }) },
-    words: closed ? [CORRECT_WORDS] : ['This day is not closed: it is fixed, not corrected.'],
+    words: closed ? [CORRECT_WORDS] : [said('This day is not closed: it is fixed, not corrected.', 'Questa giornata non è chiusa: si sistema, non si corregge.')],
   }
 }
 
@@ -86,7 +86,7 @@ export async function correctDay(caller: CommandCaller, dayId: string, body: Cor
   if (problems.length > 0) throw problemsError(problems, 'Check the correction.')
   const head = await caller.withClient(async (db) => {
     const found = await headOf(db, context, dayId)
-    if (!may(context, PEOPLE_ATTENDANCE_CORRECT, { companyId: found.companyId, siteId: found.siteId })) throw new DomainError('forbidden', 'Correcting a closed day needs the right to correct closed days.')
+    if (!may(context, PEOPLE_ATTENDANCE_CORRECT, { companyId: found.companyId, siteId: found.siteId })) throw new DomainError('forbidden', 'Correcting a closed day needs the right to correct closed days.', undefined, { en: 'Correcting a closed day needs the right to correct closed days.', it: 'Per correggere un giorno chiuso serve il permesso di correggere i giorni chiusi.' })
     await requireAttendance(db, found.siteId)
     return found
   })
@@ -99,17 +99,17 @@ export async function correctDay(caller: CommandCaller, dayId: string, body: Cor
     await refuseOwnDay(tx, context, head.employeeId)
     const row = await tx.attendanceDay.findUnique({ where: { id: head.id }, select: HEAD })
     if (!row) throw new NotFoundError('Day not found.')
-    if (row.status !== 'CLOSED' || !row.monthCloseId) refuse('NOT_CLOSED', 'This day is not closed: fix it, a correction is for a closed month.')
+    if (row.status !== 'CLOSED' || !row.monthCloseId) refuse('NOT_CLOSED', said('This day is not closed: fix it, a correction is for a closed month.', 'Questa giornata non è chiusa: sistemala, una correzione è per un mese chiuso.'))
     if (absenceCodeId !== null) {
       const code = await tx.absenceCode.findFirst({ where: { id: absenceCodeId, OR: [{ companyId: null }, { companyId: row!.companyId }] }, select: { id: true } })
-      if (!code) refuse('NO_SUCH_CODE', 'This absence code is not one of this company.', 'absenceCodeId')
+      if (!code) refuse('NO_SUCH_CODE', said('This absence code is not one of this company.', 'Questo codice di assenza non è di questa società.'), 'absenceCodeId')
     }
     const date = dayOf(row!.date)
     const figures = (await monthDays(tx, { employeeId: row!.employeeId, from: date, to: date })).find((day) => day.id === row!.id)
     if (!figures) throw new NotFoundError('Day not found.')
     const now = figureNow(figures, body.kind, absenceCodeId)
-    if (now !== body.minutesBefore) refuse('CHANGED', `Someone corrected this figure first: it is now ${now} minutes, not ${body.minutesBefore}. Read it again.`, 'minutesBefore')
-    if (now === body.minutesAfter) refuse('NO_CHANGE', 'The figure already says this: there is nothing to correct.', 'minutesAfter')
+    if (now !== body.minutesBefore) refuse('CHANGED', said(`Someone corrected this figure first: it is now ${now} minutes, not ${body.minutesBefore}. Read it again.`, `Qualcuno ha già corretto questo dato: ora è ${now} minuti, non ${body.minutesBefore}. Leggi di nuovo.`), 'minutesBefore')
+    if (now === body.minutesAfter) refuse('NO_CHANGE', said('The figure already says this: there is nothing to correct.', 'Il dato è già così: non c’è niente da correggere.'), 'minutesAfter')
     const id = newId()
     await tx.attendanceCorrection.create({ data: { id, companyId: row!.companyId, employeeId: row!.employeeId, dayId: row!.id, monthCloseId: row!.monthCloseId!, kind: body.kind, absenceCodeId, minutesBefore: now, minutesAfter: body.minutesAfter, reason, createdById: context.actorId }, select: { id: true } })
     tools.audit({ recordType: 'AttendanceCorrection', recordId: id, companyId: row!.companyId, siteId: row!.siteId, before: { minutes: now }, after: { dayId: row!.id, employeeId: row!.employeeId, date, kind: body.kind, absenceCodeId, minutes: body.minutesAfter }, reason })

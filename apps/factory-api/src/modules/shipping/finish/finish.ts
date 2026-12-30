@@ -1,5 +1,5 @@
 import { GATES_OVERRIDE } from '@nexus/factory-domain/compliance/requirements/permissions'
-import { DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { collectionProblems, collectorOf, plateOf } from '@nexus/factory-domain/shipping/collection/rules'
 import { finishRefusalPath, takeBackRefusal, TAKEN_BACK_WORDS, type FinishNote } from '@nexus/factory-domain/shipping/finish/rules'
 import { BOX_LABEL_BY_HAND } from '@nexus/factory-domain/shipping/leaving/door'
@@ -93,7 +93,7 @@ async function dueAmong(tx: CommandTx, shipmentId: string, boxes: Awaited<Return
 async function finishInCommand(tools: CommandTools, shipmentId: string, body: Omit<FinishBody, 'version'>, plan: Plan) {
   const { tx } = tools
   let shipment = (await readShipment(tx, shipmentId))!
-  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', `Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`)
+  if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') finishRefused('LEFT', said(`Shipment ${shipment.number} is ${shipment.status.toLowerCase()}: nothing of it is packed any more.`, `La spedizione ${shipment.number} non si imballa più.`))
   // What is to be asked of the boxes' labels, before this press weighs or fills one: a label lost before is lost, whatever the press changes.
   const labelsBefore = body.leaves ? await labelsToAskNow(tx, shipment, tools.now) : []
   const openedAgain = body.leaves ? await boxesOpenedAgain(tx, shipment) : []
@@ -110,13 +110,13 @@ async function finishInCommand(tools: CommandTools, shipmentId: string, body: Om
   if (body.newNote && waits === null) {
     const old = await liveDdtOf(tx, shipment.id)
     if (old && packedBefore) {
-      if (!plan.company || !mayOn(plan.context, SHIPPING_DDT_CANCEL, shipment)) finishRefused('NOTE_RIGHT', `Delivery note ${old.number} of shipment ${shipment.number} is made: a person who may annul it makes it again.`)
+      if (!plan.company || !mayOn(plan.context, SHIPPING_DDT_CANCEL, shipment)) finishRefused('NOTE_RIGHT', said(`Delivery note ${old.number} of shipment ${shipment.number} is made: a person who may annul it makes it again.`, `Il documento di trasporto ${old.number} della spedizione ${shipment.number} è fatto: lo rifà chi lo può annullare.`))
       await cancelDdtInCommand(tools, { ...old, companyId: shipment.companyId, siteId: shipment.siteId, partyId: shipment.partyId, shipmentId: shipment.id }, NEW_DAY_WORDS)
     }
   }
   const note = await noteOf(tx, shipment, plan.company !== null)
   const makesNote = note === 'MADE'
-  if (shipment.status === 'PACKED' && !makesNote && !body.leaves) finishRefused('NOTHING_TO_DO', note === 'OFFICE' ? `Shipment ${shipment.number} is packed already: the office makes its delivery note.` : `Shipment ${shipment.number} is packed and has its paper.`)
+  if (shipment.status === 'PACKED' && !makesNote && !body.leaves) finishRefused('NOTHING_TO_DO', note === 'OFFICE' ? said(`Shipment ${shipment.number} is packed already: the office makes its delivery note.`, `La spedizione ${shipment.number} è già imballata: il documento di trasporto lo fa l’ufficio.`) : said(`Shipment ${shipment.number} is packed and has its paper.`, `La spedizione ${shipment.number} è imballata e ha il suo documento.`))
 
   await sayTransport(tools, plan.context, shipment, body.transport)
   if (body.transport) shipment = (await readShipment(tx, shipmentId))!
@@ -169,7 +169,7 @@ export async function finishBox(deps: FinishDeps, callers: PackCallers, shipment
   assertOffice(context, body, shipment!)
   checkWeights(body.boxes)
   const { packer } = await whoPacks(caller, shipmentId)
-  if (packer && !packer.mine && !body.takeOver) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
+  if (packer && !packer.mine && !body.takeOver) finishRefused('PACKED_BY_OTHER', packer.name ? said(`${packer.name} packs this box now.`, `Adesso questa scatola la imballa ${packer.name}.`) : said('Somebody else packs this box now.', 'Adesso questa scatola la imballa qualcun altro.'))
   const plan: Plan = {
     context,
     company: mayIssueOn(context, shipment!) && shipment!.ddtRequired ? await companyLegalOf(caller, shipment!.companyId) : null,
@@ -281,7 +281,7 @@ export async function takeBack(carrier: () => CarrierRuntime, caller: CommandCal
     const refusal = takeBackRefusal({ number: now.number, status: now.status, liveNote: live?.number ?? null, labelled, mayCancelNote: office && mayOn(context, SHIPPING_DDT_CANCEL, now), mayVoidLabels: office && mayOn(context, SHIPPING_LABELS_VOID, now) })
     // The shipment would go too: not while an invoice bills its goods (they travel with it, there is no note).
     const invoiced = cancels && !refusal && !now.ddtRequired && (await billedWithoutDdt(tx, now.id))
-    return { now, live, labelled, refusal: invoiced ? { code: 'INVOICED' as const, message: `An invoice bills the goods of shipment ${now.number}: discard the draft first, or credit the invoice.` } : refusal }
+    return { now, live, labelled, refusal: invoiced ? { code: 'INVOICED' as const, ...inWords(`An invoice bills the goods of shipment ${now.number}: discard the draft first, or credit the invoice.`, `Una fattura riguarda la merce della spedizione ${now.number}: prima elimina la bozza, oppure fai una nota di credito.`) } : refusal }
   }
   const before = await caller.withClient((client) => factsOf(client))
   if (before.refusal) finishRefused(before.refusal.code, before.refusal.message)
@@ -291,7 +291,7 @@ export async function takeBack(carrier: () => CarrierRuntime, caller: CommandCal
   const { result } = await command(caller, { name: 'shipping.takeBackPacking', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment!.id, expectedVersion: version } }, async (tools) => {
     const { now, live, labelled, refusal } = await factsOf(tools.tx)
     if (refusal) finishRefused(refusal.code, refusal.message)
-    if (labelled > 0) throw new DomainError('conflict', 'The courier keeps a label of this shipment: it stays packed.', [{ path: finishRefusalPath('LABEL_RIGHT'), message: 'The courier keeps a label of this shipment: it stays packed.' }])
+    if (labelled > 0) throw new DomainError('conflict', 'The courier keeps a label of this shipment: it stays packed.', [{ path: finishRefusalPath('LABEL_RIGHT'), ...inWords('The courier keeps a label of this shipment: it stays packed.', 'Il corriere ha già un’etichetta di questa spedizione: resta imballata.') }])
     if (live) await cancelDdtInCommand(tools, { ...live, companyId: now.companyId, siteId: now.siteId, partyId: now.partyId, shipmentId: now.id }, reason)
     await moveInCommand(tools, now, 'PACKED', 'DRAFT')
     if (cancels) await cancelInCommand(tools, now.id, reason)

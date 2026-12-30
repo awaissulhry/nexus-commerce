@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -108,7 +108,7 @@ export function materialCheckOf(world: ScheduleWorld, start: MaterialStart, lane
  */
 export async function workOrderMaterial(caller: CommandCaller, workOrderId: string, query: MaterialQuery) {
   const context = officeContextOf(caller)
-  if ((query.laneKind === undefined) !== (query.laneId === undefined)) throw new ValidationError('Name the lane by its kind and id together.', [{ path: query.laneKind === undefined ? 'querystring/laneKind' : 'querystring/laneId', message: 'Give both, or neither.' }])
+  if ((query.laneKind === undefined) !== (query.laneId === undefined)) throw new ValidationError('Name the lane by its kind and id together.', [{ path: query.laneKind === undefined ? 'querystring/laneKind' : 'querystring/laneId', ...inWords('Give both, or neither.', 'Tutti e due, o nessuno.') }], 'Scegli la corsia dall’elenco.')
   return caller.withClient(async (db) => {
     const found = isUuid(workOrderId) ? await db.workOrder.findUnique({ where: { id: workOrderId }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, site: { select: SITE_COLUMNS } } }) : null
     // B-PR-10: another customer's work order answers as an unknown one (its customer too).

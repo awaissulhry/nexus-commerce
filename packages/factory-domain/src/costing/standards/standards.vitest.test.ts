@@ -10,15 +10,15 @@ describe('a standard cost', () => {
     expect(unitCostOf({ materialCost: '4.2', labourCost: '0.5', subcontractCost: '0', overheadCost: '0.123456' })).toBe('4.823456')
     expect(unitCostOf({ materialCost: '0', labourCost: '0', subcontractCost: '0', overheadCost: '0' })).toBe('0')
     expect(partsProblems({ materialCost: '-1', labourCost: '0.1234567' })).toEqual([
-      { path: 'body/materialCost', message: 'A cost is 0 or more.' },
-      { path: 'body/labourCost', message: 'Expected a decimal with at most 12 digits before and 6 after the dot.' },
+      { path: 'body/materialCost', message: 'A cost is 0 or more.', words: { en: 'A cost is 0 or more.', it: 'Un costo è 0 o più.' } },
+      { path: 'body/labourCost', message: 'Expected a decimal with at most 12 digits before and 6 after the dot.', words: { en: 'Expected a decimal with at most 12 digits before and 6 after the dot.', it: 'Qui va un numero con al massimo 12 cifre prima e 6 dopo la virgola.' } },
     ])
     expect(partsProblems({ materialCost: '4.2' })).toEqual([])
   })
 
   it('has a period whose end is not before its start', () => {
     expect(periodProblems('2026-10-01', null)).toEqual([])
-    expect(periodProblems('2026-10-01', '2026-09-30')).toEqual([{ path: 'body/validTo', message: 'The last day is not before the first day (2026-10-01).' }])
+    expect(periodProblems('2026-10-01', '2026-09-30')).toEqual([{ path: 'body/validTo', message: 'The last day is not before the first day (2026-10-01).', words: { en: expect.any(String), it: expect.stringContaining('L’ultimo giorno non è prima del primo') } }])
     expect(periodProblems('2026-13-01', null)[0]?.path).toBe('body/validFrom')
     expect(dayBefore('2027-01-01')).toBe('2026-12-31')
     expect(dayBefore('2026-03-01')).toBe('2026-02-28')

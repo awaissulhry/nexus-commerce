@@ -1,3 +1,4 @@
+import { PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
 import { addDays, dayOf, endOfDay } from '../../../admin/users/partners/model'
 import type { Accountant, Accountants, Firm } from './api'
 
@@ -69,20 +70,19 @@ export function inviteHeld(answer: { readonly firms: readonly Firm[]; readonly m
 }
 
 export const changeHeld = (row: AccountantRow, may: boolean): string | null => (!may ? 'office.held.noManage' : row.status === 'DEACTIVATED' ? 'office.held.left' : null)
+/** "New link": for somebody who never came in; it gives the access anew, so it is the Owner's. */
+export const againHeld = (row: AccountantRow, may: boolean, give: boolean): string | null => (!may ? 'office.held.noManage' : !give ? OWNER_GIVES : row.status !== 'INVITED' ? 'office.held.cameIn' : null)
 export const endHeld = (row: AccountantRow, may: boolean): string | null => (!may ? 'office.held.noManage' : row.status === 'DEACTIVATED' ? 'office.held.left' : row.status === 'INVITED' && !row.invitationExpiresAt ? 'office.held.expired' : null)
 
 // ── the invite ───────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The choice "another firm": it is named below. */
 export const OTHER_FIRM = 'other'
-export const CUSTOMER_TOO = 'office.problem.customerToo'
 
 export interface InviteDraft {
   /** A firm that is here, or OTHER_FIRM. */
   partyId: string
   /** Its name, when it is not in the list. */
   firmName: string
-  /** The name is a customer here, and the person was told: the next press says yes. */
-  customerToo?: boolean
   displayName: string
   email: string
   locale: 'it' | 'en'
@@ -111,7 +111,7 @@ export function inviteProblems(draft: InviteDraft, today: string): Record<string
 
 export const inviteBody = (companyId: string, draft: InviteDraft) => ({
   companyId,
-  ...(draft.partyId === OTHER_FIRM ? { firmName: draft.firmName.trim(), ...(draft.customerToo ? { customerToo: true } : {}) } : { partyId: draft.partyId }),
+  ...(draft.partyId === OTHER_FIRM ? { firmName: draft.firmName.trim() } : { partyId: draft.partyId }),
   email: draft.email.trim(),
   displayName: draft.displayName.trim(),
   locale: draft.locale,
@@ -130,8 +130,14 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('roleKey/onlyOwnerGivesPrices')) return OWNER_GIVES
   if (paths.includes('accessUntil/onlyOwnerGivesPrices')) return OWNER_LATER
   if (paths.includes('partyId')) return 'office.problem.firm'
-  if (paths.includes('firmName/CUSTOMER')) return CUSTOMER_TOO
+  // The firm chosen is our customer or our supplier too.
+  if (paths.includes('kind') || paths.includes('roleKey')) return 'office.problem.notAlone'
   if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
+  // Invited already, and the link still works: that is not somebody else's address.
+  if (paths.includes('refusal/STILL_INVITED')) return 'office.problem.stillInvited'
+  const says = (sentence: string) => issues.some((issue) => (issue as { message?: unknown }).message === sentence)
+  if (says(PARTNER_WORDS.alreadyIn)) return 'office.problem.alreadyIn'
+  if (says(PARTNER_WORDS.otherOrganisation) || says(PARTNER_WORDS.otherOrganisationEnded)) return 'office.problem.elsewhere'
   if (paths.includes('email')) return 'office.problem.email'
   if (paths.includes('accessUntil')) return 'office.problem.until'
   const kind = (error as { kind?: string } | null)?.kind
