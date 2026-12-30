@@ -77,5 +77,11 @@
   }
   .fw-bk-used-acts > .fw-bk-used-yes.fw-bk-used-yes {
     flex: 1 1 auto;
+    min-width: 5rem;
+  }
+  /* "Other…" on one line. */
+  .fw-bk-used-acts > .fw-bk-inl:not(.fw-bk-used-yes) {
+    flex: none;
+    white-space: nowrap;
   }
 }
