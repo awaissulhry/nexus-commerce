@@ -597,6 +597,9 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     const body = (over: Json = {}) => ({ ...place, lines: [{ itemId: glue, quantity: '4', uom: 'PCS', unitPrice: '2.00' }], needDate: addDays(today(), 20), how: 'LATER', ...over })
     const first = () => buyer.post('/purchasing/order-now', body(), { headers: { 'idempotency-key': key() } }).then((answer) => ({ status: answer.status, body: answer.body as Json }))
     const second = () => walls.inject({ method: 'POST', url: '/purchasing/order-now', headers: { 'x-test-session': 'helper', 'idempotency-key': key() }, payload: body() }).then((answer) => ({ status: answer.statusCode, body: answer.json() as Json }))
+    // Half a piece is not sold: it says which whole ones, and nothing is ordered.
+    const half = await buyer.post('/purchasing/order-now', body({ lines: [{ itemId: glue, quantity: '3.5', uom: 'PCS', unitPrice: '2.00' }] }), { headers: { 'idempotency-key': key() } })
+    expect([half.status, (half.body as Json).error.issues[0]]).toMatchObject([400, { path: 'body/lines/0/quantity', words: { en: 'Only whole ones: 3 or 4.', it: 'Solo numeri interi: 3 o 4.' } }])
     const both = await Promise.all([first(), second()])
     expect(both.map((answer) => answer.status).sort(), JSON.stringify(both.map((answer) => answer.body))).toEqual([201, 409])
     const made = both.find((answer) => answer.status === 201)!.body.order

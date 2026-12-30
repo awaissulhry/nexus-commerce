@@ -54,6 +54,7 @@
   "no": "No…",
   "pick": "Choose {thing}",
   "pickAll": "Choose everything from {supplier}",
+  "pickAllBare": "Select everything without a supplier",
   "waitsYes": "waits for a yes",
   "left": "{quantity} {uom} left",
   "always": "you want {quantity} always",
@@ -170,7 +171,8 @@
       "quantity": "Say how many of {thing}.",
       "price": "The price of {thing} is no number.",
       "day": "Say when you need it.",
-      "past": "That day is past."
+      "past": "That day is past.",
+      "whole": "{thing} is ordered only whole."
     },
     "problem": {
       "lost": "No answer came. Look under Ordered before you try again.",
@@ -216,6 +218,13 @@
       "approve": "Approve as supplier",
       "done": "{supplier} is approved. You can change it on the supplier’s page.",
       "failed": "It could not be approved. Try again, or open the supplier’s page."
+    },
+    "daysUnknown": "We do not know how long this supplier takes: choose the day yourself.",
+    "wrong": {
+      "quantity": "Write a number above zero.",
+      "whole": "Only whole ones: {less} or {more}.",
+      "wholeOne": "Only whole ones: 1 or more.",
+      "price": "Write a price, for example 9.80, or leave it empty."
     }
   },
   "how": {
@@ -274,7 +283,8 @@
   "supplierWindow": {
     "title": "From whom?",
     "remember": "Buy it there next time too",
-    "failed": "That did not work. Nothing was changed: try again."
+    "failed": "It did not go through to the end. Try again.",
+    "notKept": "You order {things} from {supplier} too, but it does not stay the usual supplier. {why}"
   },
   "noWindow": {
     "titleAsked": "Do not buy it",

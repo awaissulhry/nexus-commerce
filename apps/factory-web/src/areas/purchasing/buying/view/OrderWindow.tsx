@@ -16,7 +16,8 @@ import { noSiteYet } from '../../../_shared/no-site-yet'
 import { companyNeedHref } from '../../../warehouse/pack-window/company-needs'
 import type { OrderThing } from '../api'
 import type { OrderWindowState } from '../order/use-order-window'
-import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, type OrderDraft, type WindowLine } from '../model'
+import type { Phrase } from '../../../_shared/buying/model'
+import { badPrice, lineSum, orderHeld, orderSum, pricesFrom, supplierReads, typedQuantity, withoutPrice, wrongQuantity, type OrderDraft, type WindowLine } from '../model'
 import { useBuyingWords } from '../words'
 import { NewSupplier } from './NewSupplier'
 import { Doubt } from '../../../../lib/doubt/Doubt'
@@ -131,7 +132,7 @@ export function OrderWindow({ model, actions }: { readonly model: OrderWindowMod
           {ready.held.length > 0 ? <Banner tone="warning" title={t('window.left', { count: ready.held.length })} /> : null}
           <Lines model={model} currency={ready.currency} actions={actions} />
           <div className="fw-bn-two">
-            <Field label={t('window.day')} hint={[ready.neededOn !== null && draft.needDate > ready.neededOn ? t('window.neededOn', { day: formatDate(dayAt(ready.neededOn), { locale }) }) : null, ready.making ? t('window.making', { day: formatDate(dayAt(ready.making.promised), { locale }), count: ready.making.days }) : null, ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : null].filter(Boolean).join(' ') || undefined}>
+            <Field label={t('window.day')} hint={[ready.neededOn !== null && (draft.needDate === '' || draft.needDate > ready.neededOn) ? t('window.neededOn', { day: formatDate(dayAt(ready.neededOn), { locale }) }) : null, ready.making ? t('window.making', { day: formatDate(dayAt(ready.making.promised), { locale }), count: ready.making.days }) : null, ready.usualDays !== null ? t('window.usualDays', { count: ready.usualDays }) : draft.needDate === '' ? t('window.daysUnknown') : null].filter(Boolean).join(' ') || undefined}>
               <DateField value={draft.needDate} min={model.today} clearable={false} disabled={model.kind === 'DRAFT'} onChange={(needDate) => actions.onDraft({ needDate })} />
             </Field>
             <Field label={t('window.word')} hint={ready.language === 'it' ? t('window.wordItalian') : t('window.wordEnglish')}>
@@ -192,16 +193,18 @@ function Lines({ model, currency, actions }: { readonly model: OrderWindowModel;
                 </td>
                 <td className="fw-bn-num" data-label={t('col.howMany')}>
                   <span className="fw-bn-amount">
-                    <Input size="sm" inputMode="decimal" disabled={locked} aria-label={t('window.howManyOf', { thing: line.item.name })} aria-invalid={typedQuantity(line.quantity) === null} value={line.quantity} onChange={(event) => set(line.key, { quantity: event.target.value })} />
+                    <Input size="sm" inputMode="decimal" disabled={locked} aria-label={t('window.howManyOf', { thing: line.item.name })} aria-invalid={typedQuantity(line.quantity) === null || wrongQuantity(line) !== null} value={line.quantity} onChange={(event) => set(line.key, { quantity: event.target.value })} />
                     <span className="fw-bn-hint">{t(`uom.${line.uom}`)}</span>
                   </span>
                   <Doubt text={line.quantity} />
+                  <Wrong said={wrongQuantity(line)} />
                 </td>
                 {seesCost ? (
                   <>
                     <td className="fw-bn-num" data-label={t('col.price')}>
                       <Input size="sm" inputMode="decimal" disabled={locked} suffix={currency === 'EUR' ? '€' : currency} aria-label={t('window.priceOf', { thing: line.item.name })} aria-invalid={badPrice(line)} placeholder={t('window.asAgreed')} value={line.price} onChange={(event) => set(line.key, { price: event.target.value })} />
                       <Doubt text={line.price} />
+                      <Wrong said={badPrice(line) ? { key: 'window.wrong.price' } : null} />
                     </td>
                     <td className="fw-bn-num" data-label={t('col.sum')}>
                       {sum === null ? '–' : money(sum, currency, locale)}
@@ -385,4 +388,14 @@ function WhyNot({ model }: { readonly model: OrderWindowModel }) {
       {t(mayWriteCompany ? 'window.company.then' : 'window.company.ask')}
     </Banner>
   )
+}
+
+/** Under a field: what is wrong with the number in it, where the eye is. */
+function Wrong({ said }: { readonly said: Phrase | null }) {
+  const t = useBuyingWords()
+  return said ? (
+    <span className="fw-bn-wrong" role="status">
+      {t(said.key, said.params)}
+    </span>
+  ) : null
 }

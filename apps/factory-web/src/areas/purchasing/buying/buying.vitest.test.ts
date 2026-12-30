@@ -9,7 +9,7 @@ import type { BuyRequest } from '../requests/api'
 import { askedRow, buyRow, orderedRow, orderThing, shelfRow, windowFacts } from './fixtures'
 import { lateLinesOf } from './late'
 import { opensLongList } from './long-list'
-import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, comesToday, countedAt, countIsOld, groupsOf, hurryOf, joined, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine } from './model'
+import { alsoCounted, badPrice, bodyOf, buyingRights, cameAsks, canOrder, canPick, comesToday, countedAt, countIsOld, groupsOf, hurryOf, joined, leftOf, linesOf, lineSum, linesFrom, matches, oneDot, orderedShown, orderedTag, orderHeld, orderRefusal, ordersSaid, orderSum, pricesFrom, supplierReads, tabsFor, typedQuantity, usualHow, usualTicks, wantedAlwaysOf, withoutPrice, type OrderDraft, type WindowLine, wrongQuantity } from './model'
 import { OrderedView, type OrderedModel } from './view/OrderedView'
 import { OrderWindow, type OrderWindowModel } from './view/OrderWindow'
 import { ToBuyView, type ToBuyModel } from './view/ToBuyView'
@@ -57,7 +57,9 @@ describe('To buy', () => {
     const leather = buyRow({ id: 'plan:r-2', refId: 'r-2', supplier: { id: 'sup-tan', code: 'SEED-S2', name: 'Seed Tannery', status: 'ACTIVE' }, orderBy: { date: '2027-01-01', leadTimeDays: 14, passed: false, closedDaysSkipped: 0 } })
     const rows = [askedRow(), leather, shelfRow(), buyRow()]
     expect(groupsOf(rows, TODAY).map((group) => [group.supplier?.name ?? null, group.rows.length, group.days])).toEqual([['Seed Zips', 2, 5], ['Seed Tannery', 1, 14], [null, 1, 5]])
-    expect(usualTicks(rows)).toEqual(['plan:r-2', 'reorder:p-1', 'plan:r-1'])
+    // Also what has no supplier yet: one is picked for all that stay ticked; one with a stopped supplier waits.
+    expect(usualTicks(rows)).toEqual(['asked:q-1', 'plan:r-2', 'reorder:p-1', 'plan:r-1'])
+    expect(rows.filter(canPick).map((row) => row.id)).toEqual(['asked:q-1'])
     expect(groupsOf([buyRow(), buyRow({ id: 'plan:r-9', siteId: 'site-2' })], TODAY)).toHaveLength(2)
     // The same thing twice on the list, or ordered since somebody asked for it: nobody buys it twice by forgetting to look.
     const zip = (over: Partial<NonNullable<BuyRequest['asked']>> = {}) => askedRow({ item: buyRow().item, supplier: buyRow().supplier, hold: null, asked: { ...askedRow().asked!, ...over } })
@@ -121,6 +123,13 @@ describe('the order window', () => {
     expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, quantity: '' }] }), TODAY, true)?.key).toBe('window.held.quantity')
     expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, price: 'abc' }] }), TODAY, true)?.key).toBe('window.held.price')
     expect(orderHeld(draftOf({ needDate: '2026-12-21' }), TODAY, true)?.key).toBe('window.held.past')
+    // No day known: a person says one. Half a hide is not sold, and the words stand under the number.
+    expect(orderHeld(draftOf({ needDate: '' }), TODAY, true)?.key).toBe('window.held.day')
+    expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, quantity: '3,5', uom: 'HIDE' }] }), TODAY, true)?.key).toBe('window.held.whole')
+    expect(wrongQuantity({ quantity: '3,5', uom: 'HIDE' })).toEqual({ key: 'window.wrong.whole', params: { less: 3, more: 4 } })
+    expect(wrongQuantity({ quantity: '0,5', uom: 'PCS' })?.key).toBe('window.wrong.wholeOne')
+    expect(wrongQuantity({ quantity: '0', uom: 'M' })?.key).toBe('window.wrong.quantity')
+    for (const quantity of ['', '3,5']) expect(wrongQuantity({ quantity, uom: 'M' })).toBeNull()
   })
 
   it('sends each thing at the version read; a person without the cost right sends no price at all', () => {

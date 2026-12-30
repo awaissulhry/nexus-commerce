@@ -1108,10 +1108,12 @@ export function IdentityModal({
   initial,
   first = false,
   plain = false,
+  side,
   onSave,
   onClose,
 }: {
   open: boolean
+  side?: Side
   mode: 'new' | 'correct'
   busy?: boolean
   problem?: string | null
@@ -1173,7 +1175,7 @@ export function IdentityModal({
         onKeyDown={submitKeys(submit)}
       >
         {problem && <Banner tone={problem === 'problem.conflict' ? 'warning' : 'danger'} title={t(problem)} />}
-        <IdentityFields draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} plain={plain} />
+        <IdentityFields side={side} draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} plain={plain} />
         <p className="fw-pty-hint">{t('identity.documentsKeep')}</p>
       </form>
     </Modal>
