@@ -12,7 +12,7 @@ import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { useLocale } from '../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, hasNothingElse, heldBy, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, isDone, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
 import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
 import { useUndo } from '../../../lib/undo/use-undo'
 
@@ -80,8 +80,8 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
   const [work, setWork] = useState<BroughtWork | null>(null)
   const [writers, setWriters] = useState<Writer[] | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  /** The e-invoices of one mail (`mail`), while Finance's window has them; `taken`: at least one is in. */
-  const [invoices, setInvoices] = useState<{ readonly mail: File; readonly files: readonly File[]; readonly taken: boolean } | null>(null)
+  /** The e-invoices of one mail (`mail`), while Finance's window has them; `taken`: the ones that lie in the books, by name. */
+  const [invoices, setInvoices] = useState<{ readonly mail: File; readonly files: readonly File[]; readonly taken: readonly string[] } | null>(null)
   const [asking, setAsking] = useState(false)
   const file = useRef<File | null>(null)
   const partyId = party?.id ?? null
@@ -150,7 +150,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     try {
       const { files } = await api.post(`${mailsOf(record)}/invoices`, { file: mail, reread: true, schema: invoicesSchema })
       // Another mail stands here now, or none: this answer is nobody's.
-      if (file.current === mail) setInvoices({ mail, files: files.map(fileOf), taken: false })
+      if (file.current === mail) setInvoices({ mail, files: files.map(fileOf), taken: [] })
     } catch (error) {
       if (file.current === mail) setWork((now) => now && { ...now, said: saidOf(error) ?? t('notOut') })
     } finally {
@@ -158,11 +158,11 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     }
   }
 
-  /** One of them is in, or its Undo was answered (`out`): that says something of its own mail alone, also when another one stands here by then. */
-  function taken(mail: File, only: boolean, out: boolean): void {
+  /** Some of them are in, or their Undo was answered (`out`): that says something of its own mail alone, also when another one stands here by then. */
+  function taken(mail: File, names: readonly string[], out: boolean): void {
     if (file.current !== mail) return
-    if (!out && only && work && hasNothingElse(work)) return leave()
-    setInvoices((now) => (now?.mail === mail ? { ...now, taken: !out } : now))
+    if (!out && work && isDone(work, names)) return leave()
+    setInvoices((now) => (now?.mail === mail ? { ...now, taken: out ? now.taken.filter((name) => !names.includes(name)) : names } : now))
   }
 
   async function put(): Promise<void> {
@@ -171,7 +171,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     try {
       const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
       // An e-invoice that is in went another way: it is no file that was lost.
-      const without = notKept({ leftOut: out, invoices: invoices?.taken && invoices.mail === file.current && work.file?.state === 'read' ? work.file.look.invoices : [] })
+      const without = notKept({ leftOut: out, invoices: invoices?.mail === file.current ? invoices.taken : [] })
       const takeBack = onPutIn?.(said)
       leave()
       onDone()
@@ -220,7 +220,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
         />
         {invoices && companyId && (
           <Suspense fallback={null}>
-            <InvoiceFromMail api={api} companyId={companyId} files={invoices.files} onTaken={(out = false) => taken(invoices.mail, invoices.files.length === 1, out)} />
+            <InvoiceFromMail api={api} companyId={companyId} files={invoices.files} onTaken={(names, out = false) => taken(invoices.mail, names, out)} />
           </Suspense>
         )}
       </>

@@ -24,6 +24,7 @@ import { openPartnerRecord } from '../partner/service'
 import { groupFactsOf, mayOnThread, type WallScope } from '../records'
 import { contextOf, officeRecord } from '../threads'
 import { conversationRowOf, officeRowReader, portalRowReader, unreadOf, type ChatRowReader, type ConversationRow } from './conversations'
+import { noTakenOutMail } from './deleted'
 import { facesOf } from './faces'
 import { designersAmong } from './known-people' // the designer's wall
 import { chatRefusal, OFFICE_DOOR, type RefusedDoor } from './refusals'
@@ -201,7 +202,7 @@ export async function groupRow(client: Reader, rowReader: ChatRowReader, groupId
   const office = rowReader.door === 'OFFICE'
   const thread = await client.thread.findFirst({ where: { recordType: CHAT_GROUP_RECORD, recordId: groupId }, select: { id: true } })
   const last = thread
-    ? await client.message.findFirst({ where: { threadId: thread.id, ...(office ? {} : { audience: 'PARTNER' as const }), hides: { none: { userId: rowReader.userId } } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true } })
+    ? await client.message.findFirst({ where: { threadId: thread.id, AND: office ? [] : [{ audience: 'PARTNER' }, noTakenOutMail], hides: { none: { userId: rowReader.userId } } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { id: true } })
     : null
   const counts = thread ? await unreadOf(client, office ? { userId: rowReader.userId, office, actor: rowReader.actor } : { userId: rowReader.userId, office }, [thread.id]) : new Map()
   return conversationRowOf(client, rowReader, { recordType: CHAT_GROUP_RECORD, recordId: groupId, threadId: thread?.id ?? null, lastMessageId: last?.id ?? null }, counts)
