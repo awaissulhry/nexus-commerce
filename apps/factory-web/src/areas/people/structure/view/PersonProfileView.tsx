@@ -53,6 +53,8 @@ export interface PersonProfileModel {
   readonly history: UnitProfileModel['history']
   /** Edit the person (today's people.employees.manage). */
   readonly edit: boolean
+  /** Make the badge of a person who does not work on the floor yet: the floor sign-in, its roles and its badge are three rights. Absent: no button. */
+  readonly badge?: boolean
   /** Move the person (today's people.teams.manage). */
   readonly move: boolean
   readonly notice: Words | null
@@ -328,7 +330,7 @@ export function PersonProfileView({ model, actions }: { model: PersonProfileMode
                 answer={model.canWorkIn && model.canWorkIn.length === 0 && facts ? t(facts.onFloor ? 'person.canWorkInNone' : 'person.notOnFloor') : undefined}
                 info={t('person.canWorkInInfo')}
                 buttons={
-                  facts && !facts.onFloor && model.edit
+                  facts && !facts.onFloor && model.edit && model.badge
                     ? [
                         <Button key="badge" size="sm" asChild>
                           <Link href={`${model.path.replace(/\/people\/structure\/?$/, '')}/people/employees?who=${encodeURIComponent(row.employeeId)}`}>{t('person.giveBadge')}</Link>

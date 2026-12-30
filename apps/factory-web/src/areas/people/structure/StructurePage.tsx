@@ -694,6 +694,7 @@ function StructureContainer() {
             phone: rights.phone,
             history,
             edit: rights.editPerson && !left,
+            badge: ['workers.manage', 'workers.roles', 'workers.credentials'].every((right) => session.permissions.includes(right)),
             move: peopleRight && !left,
             notice,
             canWorkIn: skillsRight ? (departments ? departments.departments.map((row) => departmentOfAnswer(row, locale)) : null) : undefined,
