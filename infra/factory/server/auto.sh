@@ -380,7 +380,20 @@ on() {
     sudo -n systemctl start "$UNIT.service" || say "it did not end well: read the words above"
     sleep 1; kill "$follow" 2>/dev/null; wait "$follow" 2>/dev/null
   fi
-  say "DONE. The factory runs the build $(running). From now on you do nothing"
+  if read_live && [ "$(running)" != "sha-${commit:0:10}" ]; then
+    say "it is on, but a finished build waits and did not go in: sha-${commit:0:10}. $(why_it_waits)"
+    say "The factory runs the build $(running), as before"
+  else say "DONE. The factory runs the build $(running). From now on you do nothing"; fi
+}
+# Said to the person who switched it on, after the first look; `when` is the one read_live just read.
+why_it_waits() {
+  local code='' free='' need=''
+  read -r code _ _ free need 2>/dev/null <"$place/trouble" || true
+  case "$code" in
+    DISK) echo "The disk is too full: $free GB free, it needs $need GB. Make room; it is tried again each hour" ;;
+    '') if [ "$when" = quiet ]; then echo "It goes in by itself at a quiet hour"; else echo "Read the words above. It looks again every ten minutes"; fi ;;
+    *) echo "Read the words above, and send them to the one who helps you" ;;
+  esac
 }
 
 off() {
