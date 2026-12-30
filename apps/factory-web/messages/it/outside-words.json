@@ -890,7 +890,7 @@
       "body": "Il vostro ruolo non lo mostra. Chiedete a un amministratore se vi serve."
     },
     "keys": {
-      "edit": "Modificate la cella (o inizia a scrivere; Invio salva, Esc annulla)",
+      "edit": "Modificate la cella (o iniziate a scrivere; Invio salva, Esc annulla)",
       "undo": "Andate ad «Annulla» di quello che avete appena fatto"
     },
     "tools": {

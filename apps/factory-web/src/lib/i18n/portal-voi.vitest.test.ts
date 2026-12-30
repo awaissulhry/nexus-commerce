@@ -281,7 +281,7 @@ describe('the shared lists, as far as the programs of the portal and its links n
   const OFFICE = /(^|\.)office(\.|$)|Office$|^lines-grid:foot\.others|^shell:links\.state\.valid\.body$/
   const TU_WORD = /\b(tu|tuo|tua|tuoi|tue|ti|te|hai|puoi|vuoi|devi|stai)\b/i
   const COMMAND =
-    /(?:^|[.;:,]\s+|[—·]\s+|\b(?:e|o|poi|oppure|prima)\s+)(aggiungi|apri|aspetta|carica|chiedi|chiudi|continua|controlla|correggi|esporta|guarda|incolla|leggi|manda|metti|mostra|premi|prova|rimuovi|risolvi|riapri|riprova|salva|scarica|scrivi|seleziona|spunta|tieni|togli|torna|trascina|usa)(l[oaie]|ne)?\b/i
+    /(?:^|[.;:,]\s+|[—·]\s+|\b(?:e|o|poi|oppure|prima)\s+)(aggiungi|apri|aspetta|carica|chiedi|chiudi|continua|controlla|correggi|esporta|guarda|incolla|inizia(?= a )|leggi|manda|metti|mostra|premi|prova|rimuovi|risolvi|riapri|riprova|salva|scarica|scrivi|seleziona|spunta|tieni|togli|torna|trascina|usa)(l[oaie]|ne)?\b/i
   const PROMPT = /\b(scegli(l[oaie]|ne)?|cambiala)\b/i
   const isSentence = (text: string): boolean => /[.!?]\s*$/.test(text) && !text.endsWith('…')
 
