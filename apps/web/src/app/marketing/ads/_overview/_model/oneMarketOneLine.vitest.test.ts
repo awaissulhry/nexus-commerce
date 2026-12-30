@@ -24,6 +24,11 @@ it('🔴 a market that Nexus holds at its limit is never "does not fit" too, wha
     expect(said(row(x))).toEqual({ over: true, stops: true, doesNotFit: false, tag, needs: ['stopped-amazon-IT'] })
   expect(said(row({ ...ebay, heldSince: since }))).toEqual({ over: true, stops: false, doesNotFit: false, tag: 'Nexus stopped, the ads go on', needs: [] })
 })
+it('🔴 "Look" opens a list that this market is in: low bids, or, when nothing else is held, what is paused', () => {
+  const look = (x: Partial<AdsMonthRow>) => needsOf({ month: { month: '2026-03', days: 31, done: 20, engine: { state: 'on' }, rows: [row(x)] } as unknown as AdsMonthAnswer }, () => true)[0]!.look
+  const list = '/marketing/ads/budget-manager?tab=campaigns&f=low'
+  expect([low, { ...low, ...paused(false) }, paused(false)].map(look)).toEqual([list, list, '/marketing/ads/budget-manager?win=paused&market=amazon-IT'])
+})
 it('a market that nothing holds yet, or not any more, says once that it goes over', () => {
   for (const x of [{}, paused(true)]) expect(said(row(x))).toMatchObject({ over: true, stops: false, doesNotFit: true, tag: expect.stringMatching(/^Stops/), needs: ['month-amazon-IT'] })
   // On eBay nothing stops the ads, so the word is by how much, never "Stops".
