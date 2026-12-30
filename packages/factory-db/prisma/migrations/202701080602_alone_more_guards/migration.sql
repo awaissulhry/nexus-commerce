@@ -41,19 +41,27 @@ BEGIN
 END
 $$;
 
--- What a check, or a non-conformity, is about protects its rider: a garment by its product, a material by its own word (a part that protects). What
--- names neither, or is not there: yes, the strict side. A material that is a part made here (an insert) also by what stands in it.
+-- What a check, or a non-conformity, is about protects its rider: a garment by its product, a material by its own word (a part that protects) and by
+-- what it goes into, as ..._alone_hold_on_material_guards has it: it stands among the materials of a product, or may be used there instead of one, and
+-- that product protects, nobody said yet that it does not, or a part that protects stands in that version. A material that is a part made here (an
+-- insert) also by what stands in it. What names nothing, or is not there: yes, the strict side.
 CREATE FUNCTION "factory_material_protects"(tenant uuid, item uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR coalesce((
-    SELECT i."isPpeComponent" OR i."kind" = 'PROTECTOR'
+    SELECT i."isPpeComponent" OR i."kind" = 'PROTECTOR' OR EXISTS (
+             SELECT 1 FROM (SELECT b."styleId", b."revisionId" FROM public."BomLine" b WHERE b."tenantId" = tenant AND b."itemId" = i."id"
+                            UNION SELECT b."styleId", b."revisionId" FROM public."BomLineAlternate" a
+                                    JOIN public."BomLine" b ON b."tenantId" = a."tenantId" AND b."revisionId" = a."revisionId" AND b."id" = a."bomLineId"
+                                   WHERE a."tenantId" = tenant AND a."itemId" = i."id") used
+               JOIN public."Style" s ON s."tenantId" = tenant AND s."id" = used."styleId"
+              WHERE NOT s."protectionSaid" OR s."ppeCategory" <> 'NOT_PPE' OR public."factory_version_protects"(tenant, used."revisionId"))
            OR EXISTS (SELECT 1 FROM public."BomLine" b LEFT JOIN public."Style" part ON part."tenantId" = tenant AND part."id" = b."subAssemblyStyleId"
                        WHERE b."tenantId" = tenant AND b."itemId" = item AND b."subAssemblyRevisionId" IS NOT NULL
                          AND (part."ppeCategory" <> 'NOT_PPE' OR NOT part."protectionSaid" OR public."factory_version_protects"(tenant, b."subAssemblyRevisionId")))
       FROM public."Item" i WHERE i."tenantId" = tenant AND i."id" = item), true)
 $$;
 
--- A hold on a lot or a hide asks it too (as in ..._alone_made_guards, but for the last lines).
+-- A hold on a lot or a hide asks it too (as in ..._alone_hold_on_material_guards, but for the last lines).
 CREATE OR REPLACE FUNCTION "factory_held_protects"(tenant uuid, subject_type text, subjects uuid[]) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR subject_type NOT IN ('Lot', 'Hide')
@@ -66,6 +74,23 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
        SELECT unnest(subjects) WHERE subject_type = 'Lot'
        UNION SELECT h."lotId" FROM public."Hide" h WHERE subject_type = 'Hide' AND h."tenantId" = tenant AND h."id" = ANY (subjects))), true)
 $$;
+-- A product protects its rider: it is a class of protective clothing, nobody said yet that it is not, or a part that protects stands in one of its
+-- versions. None, or not there: yes, the strict side.
+CREATE FUNCTION "factory_style_protects"(tenant uuid, style uuid) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT coalesce(NULLIF(current_setting('factory.tenant_id', true), '')::uuid <> tenant, false) OR coalesce((
+    SELECT NOT s."protectionSaid" OR s."ppeCategory" <> 'NOT_PPE'
+           OR EXISTS (SELECT 1 FROM public."StyleRevision" v WHERE v."tenantId" = tenant AND v."styleId" = s."id" AND public."factory_version_protects"(tenant, v."id"))
+      FROM public."Style" s WHERE s."tenantId" = tenant AND s."id" = style), true)
+$$;
+-- What an inspection plan applies to ("applies to": rule chips) protects its rider: it names no product, or one that protects. The chips of one kind
+-- widen and the kinds narrow (factory-domain quality/plans chipsMatch), so a plan that names products is for these alone.
+CREATE FUNCTION "factory_chips_protect"(tenant uuid, chips jsonb) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
+  SELECT count(*) = 0 OR bool_or(s."id" IS NULL OR public."factory_style_protects"(tenant, s."id"))
+    FROM jsonb_array_elements(chips) chip LEFT JOIN public."Style" s ON s."tenantId" = tenant AND s."id"::text = lower(chip ->> 'value')
+   WHERE chip ->> 'kind' = 'STYLE'
+$$;
 CREATE FUNCTION "factory_checked_protects"(tenant uuid, record_type text, record uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_temp AS $$
   SELECT coalesce(CASE record_type
@@ -74,11 +99,12 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, public, pg_te
     WHEN 'IncomingInspection' THEN (SELECT CASE WHEN r."workOrderId" IS NOT NULL THEN public."factory_order_protects"(tenant, r."workOrderId")
                                                 ELSE public."factory_material_protects"(tenant, coalesce(r."itemId", (SELECT l."itemId" FROM public."Lot" l WHERE l."tenantId" = tenant AND l."id" = r."lotId"))) END
                                       FROM public."IncomingInspection" r WHERE r."tenantId" = tenant AND r."id" = record)
-    WHEN 'Nonconformance' THEN (SELECT CASE WHEN r."workOrderId" IS NOT NULL THEN public."factory_order_protects"(tenant, r."workOrderId")
-                                            WHEN r."styleId" IS NOT NULL THEN (SELECT NOT s."protectionSaid" OR s."ppeCategory" <> 'NOT_PPE'
-                                                                                  OR EXISTS (SELECT 1 FROM public."StyleRevision" v WHERE v."tenantId" = tenant AND v."styleId" = s."id" AND public."factory_version_protects"(tenant, v."id"))
-                                                                             FROM public."Style" s WHERE s."tenantId" = tenant AND s."id" = r."styleId")
-                                            ELSE public."factory_material_protects"(tenant, coalesce(r."itemId", (SELECT l."itemId" FROM public."Lot" l WHERE l."tenantId" = tenant AND l."id" = r."lotId"))) END
+    -- Any one of the things it names is enough; one that names none of them protects.
+    WHEN 'Nonconformance' THEN (SELECT coalesce(r."workOrderId", r."styleId", r."itemId", r."lotId") IS NULL
+                                       OR (r."workOrderId" IS NOT NULL AND public."factory_order_protects"(tenant, r."workOrderId"))
+                                       OR (r."styleId" IS NOT NULL AND public."factory_style_protects"(tenant, r."styleId"))
+                                       OR (r."itemId" IS NOT NULL AND public."factory_material_protects"(tenant, r."itemId"))
+                                       OR (r."lotId" IS NOT NULL AND public."factory_material_protects"(tenant, (SELECT l."itemId" FROM public."Lot" l WHERE l."tenantId" = tenant AND l."id" = r."lotId")))
                                   FROM public."Nonconformance" r WHERE r."tenantId" = tenant AND r."id" = record)
     END, true)
 $$;
@@ -88,8 +114,12 @@ REVOKE ALL ON FUNCTION "factory_alone_says"(uuid, uuid, integer, text, uuid) FRO
 REVOKE ALL ON FUNCTION "factory_alone_door_all"(uuid, uuid, integer, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_alone_says_all"(uuid, uuid, integer, text, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_material_protects"(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_style_protects"(uuid, uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION "factory_chips_protect"(uuid, jsonb) FROM PUBLIC;
 REVOKE ALL ON FUNCTION "factory_checked_protects"(uuid, text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION "factory_material_protects"(uuid, uuid) TO "factory_runtime";
+GRANT EXECUTE ON FUNCTION "factory_style_protects"(uuid, uuid) TO "factory_runtime";
+GRANT EXECUTE ON FUNCTION "factory_chips_protect"(uuid, jsonb) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_checked_protects"(uuid, text, uuid) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_alone_door_all"(uuid, uuid, integer, text, uuid) TO "factory_runtime";
 GRANT EXECUTE ON FUNCTION "factory_alone_says_all"(uuid, uuid, integer, text, uuid) TO "factory_runtime";

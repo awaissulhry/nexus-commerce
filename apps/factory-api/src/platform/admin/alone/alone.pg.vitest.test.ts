@@ -9,7 +9,7 @@ import { businessDate } from '@nexus/factory-domain/core/time'
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { addRole, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../auth/sessions/testing/harness'
-import { companyOfOne, keptStyle, saidToProtect } from '../../approvals/testing/alone'
+import { companyOfOne, inNoProduct, keptStyle, saidToProtect } from '../../approvals/testing/alone'
 import { ALONE_LIST } from '@nexus/factory-domain/approvals/alone'
 
 /**
@@ -520,6 +520,8 @@ describe('what protects its rider keeps its second person', () => {
       insert.push(made)
     }
     const set = (id: string, kind: string, part: boolean) => force(`UPDATE "Item" SET kind = $2::"ItemKind", "isPpeComponent" = $3 WHERE id = $1`, [id, kind, part])
+    // The other products of the practice company leave this material for the time of the case: what they say of their riders is about it too.
+    const elsewhere = await inNoProduct(admin, line!.itemId, order!.revisionId)
     try {
       for (const item of items) await set(item.id, 'TRIM', false)
       await saidToProtect(admin, order!.styleId, false)
@@ -593,6 +595,7 @@ describe('what protects its rider keeps its second person', () => {
       await force(`DELETE FROM "Item" WHERE id = ANY($1::uuid[])`, [insert.map((made) => made.itemId)])
       await force(`UPDATE "BomLine" SET "subAssemblyStyleId" = NULL, "subAssemblyRevisionId" = NULL WHERE id = $1`, [line!.id])
       for (const item of items) await set(item.id, item.kind, item.part)
+      await elsewhere.back()
       await kept.back()
     }
   })
@@ -655,6 +658,75 @@ describe('what protects its rider keeps its second person', () => {
       await force(`UPDATE "BomLineAlternate" SET "itemId" = $2 WHERE id = ANY($1::uuid[])`, [alternates.map((row) => row.id), lot!.itemId])
       await force(`DELETE FROM "Item" WHERE id = $1`, [other.itemId])
       await set(lot!.part)
+    }
+  })
+
+  it('a lot, an incoming check and a non-conformity about such a leather keep theirs too; of all that a non-conformity names, one thing is enough', async () => {
+    const [lot] = await admin<{ id: string; itemId: string; companyId: string; siteId: string; part: boolean }>(
+      `SELECT l.id, l."itemId", l."companyId", l."siteId", i."isPpeComponent" AS part FROM "Lot" l JOIN "Item" i ON i.id = l."itemId" WHERE l."tenantId" = $1 AND EXISTS (SELECT 1 FROM "Hide" h WHERE h."lotId" = l.id) ORDER BY l.id LIMIT 1`, [A.tenant])
+    const [order] = await admin<{ id: string; styleId: string; revisionId: string; lineId: string }>(
+      `SELECT w.id, w."styleId", w."styleRevisionId" AS "revisionId", b.id AS "lineId" FROM "WorkOrder" w JOIN "BomLine" b ON b."revisionId" = w."styleRevisionId" AND b."subAssemblyRevisionId" IS NULL WHERE w."tenantId" = $1 ORDER BY w.id, b.seq LIMIT 1`, [A.tenant])
+    const [product, ncr, check] = [{ styleId: newId(), revisionId: newId(), lineId: newId() }, newId(), newId()]
+    const copy = (table: string, from: string, change: Record<string, unknown>) =>
+      force(`INSERT INTO "${table}" SELECT (jsonb_populate_record(x, $2::jsonb)).* FROM "${table}" x WHERE x.id = $1`, [from, JSON.stringify(change)])
+    const kept = await keptStyle(admin, order!.styleId)
+    const free = await inNoProduct(admin, lot!.itemId)
+    const say = (said: boolean, category: string) => force(`UPDATE "Style" SET "protectionSaid" = $2, "ppeCategory" = $3::"PpeCategory" WHERE id = $1`, [product.styleId, said, category])
+    const whole = { workOrderId: order!.id, styleId: order!.styleId, itemId: lot!.itemId, lotId: lot!.id }
+    const about = async (named: Partial<typeof whole>) => {
+      await force('UPDATE "Nonconformance" SET "workOrderId" = $2, "styleId" = $3, "itemId" = $4, "lotId" = $5 WHERE id = $1', [ncr, named.workOrderId ?? null, named.styleId ?? null, named.itemId ?? null, named.lotId ?? null])
+      return asked('"factory_checked_protects"($1, $2, $3)', [A.tenant, 'Nonconformance', ncr])
+    }
+    const incoming = async (named: { itemId?: string; lotId?: string }) => {
+      await force('UPDATE "IncomingInspection" SET "itemId" = $2, "lotId" = $3, "workOrderId" = NULL WHERE id = $1', [check, named.itemId ?? null, named.lotId ?? null])
+      return asked('"factory_checked_protects"($1, $2, $3)', [A.tenant, 'IncomingInspection', check])
+    }
+    // The leather by itself (what the release of its lot asks), a check of it by its lot and by its name, and non-conformities that name it last.
+    const leather = async () => [
+      await asked('"factory_material_protects"($1, $2)', [A.tenant, lot!.itemId]),
+      await incoming({ lotId: lot!.id }),
+      await incoming({ itemId: lot!.itemId }),
+      await about({ lotId: lot!.id }),
+      await about({ workOrderId: order!.id, itemId: lot!.itemId }),
+      await about({ styleId: order!.styleId, lotId: lot!.id }),
+      await about(whole),
+    ]
+    const all = (yes: boolean) => Array.from({ length: 7 }, () => yes)
+    try {
+      await force(`UPDATE "Item" SET "isPpeComponent" = false WHERE id = $1`, [lot!.itemId])
+      await saidToProtect(admin, order!.styleId, false)
+      await force(
+        `INSERT INTO "Nonconformance" (id, "tenantId", "companyId", "siteId", number, title, source, "foundAt", "foundOn", "quantityAffected", uom, severity)
+         VALUES ($1, $2, $3, $4, 'MADE-UP-NCR', 'Made up', (enum_range(NULL::"NcrSource"))[1], (enum_range(NULL::"QualityStage"))[1], now(), 1, 'PCS', 'MAJOR')`, [ncr, A.tenant, lot!.companyId, lot!.siteId])
+      await force(`INSERT INTO "IncomingInspection" (id, "tenantId", "companyId", "siteId", number, "planVersionId", "lotSize", uom, "sampleSize") VALUES ($1, $2, $3, $4, 'MADE-UP-CHECK', $5, 1, 'FT2', 1)`, [check, A.tenant, lot!.companyId, lot!.siteId, newId()])
+      expect(await leather()).toEqual(all(false))
+      // It names nothing: nobody knows what it is about.
+      expect(await about({})).toBe(true)
+      // A made-up garment of this leather: it protects; nobody said yet that it does not; it does not.
+      await copy('Style', order!.styleId, { id: product.styleId, code: 'MADE-UP-SUIT', protectionSaid: true, ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null })
+      await copy('StyleRevision', order!.revisionId, { id: product.revisionId, styleId: product.styleId })
+      await copy('BomLine', order!.lineId, { id: product.lineId, styleId: product.styleId, revisionId: product.revisionId, itemId: lot!.itemId })
+      expect(await leather()).toEqual(all(false))
+      await say(true, 'CATEGORY_II')
+      expect(await leather()).toEqual(all(true))
+      // Beside an order that does not protect, the product it names is enough; so is the order beside a product that does not.
+      expect(await about({ workOrderId: order!.id, styleId: product.styleId })).toBe(true)
+      expect(await about({ workOrderId: order!.id, styleId: order!.styleId })).toBe(false)
+      await say(false, 'NOT_PPE')
+      expect(await leather()).toEqual(all(true))
+      await say(true, 'NOT_PPE')
+      expect(await leather()).toEqual(all(false))
+      await saidToProtect(admin, order!.styleId, true)
+      expect(await about({ workOrderId: order!.id, styleId: product.styleId, lotId: lot!.id })).toBe(true)
+    } finally {
+      await force('DELETE FROM "Nonconformance" WHERE id = $1', [ncr])
+      await force('DELETE FROM "IncomingInspection" WHERE id = $1', [check])
+      await force('DELETE FROM "BomLine" WHERE id = $1', [product.lineId])
+      await force('DELETE FROM "StyleRevision" WHERE id = $1', [product.revisionId])
+      await force('DELETE FROM "Style" WHERE id = $1', [product.styleId])
+      await force('UPDATE "Item" SET "isPpeComponent" = $2 WHERE id = $1', [lot!.itemId, lot!.part])
+      await free.back()
+      await kept.back()
     }
   })
 
