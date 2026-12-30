@@ -142,6 +142,20 @@ describe('the answer', () => {
     await store.undo(api)
     expect(store.getSnapshot()).toMatchObject({ step: 'ask', materials: [LEATHER, LINING], gone: [], actId: null, failed: null })
   })
+  it('a second yes has its whole minutes: those of the first one ended with the put-back', async () => {
+    vi.useFakeTimers()
+    const { store, api } = await asked()
+    await store.say(api, null)
+    vi.advanceTimersByTime(180_000)
+    await store.undo(api)
+    vi.advanceTimersByTime(60_000)
+    await store.say(api, null)
+    vi.advanceTimersByTime(SAID_MS - 1)
+    expect(store.getSnapshot()?.step).toBe('said')
+    vi.advanceTimersByTime(1)
+    expect(store.getSnapshot()).toBeNull()
+    vi.useRealTimers()
+  })
   it('put back, and the answer is lost: the same press again, never "tell the warehouse"', async () => {
     let lost = true
     const { store, api, calls } = await asked(office((method, path) => (path.endsWith('/back') && lost ? networkError(null) : answers(method, path))))

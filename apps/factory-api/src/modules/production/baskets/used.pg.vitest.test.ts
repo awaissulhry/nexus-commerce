@@ -102,7 +102,7 @@ const line = (answer: Json, list: 'given' | 'leftOut', itemId: string, colourId:
 /** A made-up second lot of the lining, or a hide of the black leather, found in the store. */
 async function lotOfLining(code: string, quantity: string): Promise<string> {
   const id = newId()
-  await past(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', $2::text, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l."itemId" = $3 AND l."itemColourId" = $4 LIMIT 1`, [id, code, A.lining, A.grey])
+  await past(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', $2::text, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l."itemId" = $3 AND l."itemColourId" = $4 AND l.code = 'SEED-LOT-LIN-01'`, [id, code, A.lining, A.grey])
   await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.lining, itemColourId: A.grey, lotId: id, locationId: A.bin, direction: 'IN', quantity, note: 'Made-up stock.' })
   return id
 }
@@ -204,6 +204,8 @@ describe('give all to this work', { timeout: 120_000 }, () => {
     expect(line(answer, 'given', A.lining, A.grey)).toBeUndefined()
     expect(line(answer, 'leftOut', A.lining, A.grey)).toBeUndefined()
     expect((await back('warehouse', answer.actId)).statusCode).toBe(200)
+    const cut = (await ok('cutter', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).materials as Json[]
+    expect(cut.find((row) => row.itemId === A.lining)).toMatchObject({ given: false, lots: [], places: [], why: null, instead: [expect.any(String)] })
     await past('DELETE FROM "MaterialSubstitution" WHERE id = $1', [substitute])
     const again = await giveAll()
     expect(line(again, 'given', A.lining, A.grey)).toMatchObject({ quantity: '13.2300' })
@@ -249,6 +251,10 @@ describe('what is cut, before the first cut', { timeout: 120_000 }, () => {
   it('what the work was given already says so, with its own lots', async () => {
     const all = await giveAll()
     expect((await cutFrom()).find((row) => row.itemId === A.lining)).toMatchObject({ quantity: '1.8900', given: true, lots: ['SEED-LOT-LIN-01'], places: [] })
+    // Stopped by quality since: it is not cut, though it is with the work.
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED' WHERE code = 'SEED-LOT-LIN-01' AND "itemId" = $1`, [A.lining])
+    expect((await cutFrom()).find((row) => row.itemId === A.lining)).toMatchObject({ given: true, why: 'ON_HOLD' })
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED' WHERE code = 'SEED-LOT-LIN-01' AND "itemId" = $1`, [A.lining])
     expect((await back('warehouse', all.actId)).statusCode).toBe(200)
   })
 

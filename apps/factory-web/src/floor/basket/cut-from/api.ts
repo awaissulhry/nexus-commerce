@@ -11,6 +11,8 @@ const line = z.object({
   colour: z.string().nullable(),
   uom: z.string(),
   quantity: z.string(),
+  /** Cut in its place, by name. */
+  instead: z.array(z.string()),
   given: z.boolean(),
   hides: z.number(),
   lots: z.array(z.string()),

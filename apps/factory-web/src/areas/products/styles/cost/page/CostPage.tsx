@@ -18,6 +18,7 @@ import { addOtherCost, changeOtherCost, keepCost, readCostLog, readLeatherCosts,
 import { leatherChipsOf, leatherStandardOf, priceInLeatherOf } from '../now/leathers'
 import { addRefusalOf, amountOf, EMPTY_OTHER, isOtherCostLine, kindOf, otherRefusalOf, rowChangeOf, type OtherDraft } from '../now/other'
 import { costOfOne, costSizeOf, howOf, keepCostNowOf, keepDoneOf, keepHeldOf, keepsAlone, kindWord, linesOfPart, nowReadOf, overheadOf, priceAgainstCostOpen, problemKeyOf, refusalOf, roughOf, topLineOf, type Kept, type Words } from '../now/model'
+import { costGaps, type CostGap } from '../now/gaps'
 import { readRates, readSettings, type RateRow } from '../rates/api'
 import { deptRatesOf, settingsInForce } from '../rates/model'
 import { RatesDoor } from '../rates/RatesDoor'
@@ -342,6 +343,17 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
     },
     onRetry: () => setOtherRound((value) => value + 1),
   }
+  /** What the cost does not know, in words that name it, and the page where it is written. */
+  const gapsNow = view && size ? costGaps(view, size, routeSteps ?? [], { material: (itemId) => bomItems?.find((entry) => entry.item.id === itemId)?.item.name ?? null, department: (kind) => tp(`department.${kind}`), step: (stepId) => stepDepts.get(stepId)?.shortName ?? null }) : []
+  const gapWords = (gap: CostGap): string => {
+    const of = new Intl.ListFormat(locale, { type: 'conjunction' }).format(gap.of)
+    if (gap.code === 'NO_MINUTES') return t('now.gap.NO_MINUTES', { of })
+    if (gap.code === 'LABOUR_RATE' && of) return t('now.gap.LABOUR_RATE', { of, door: t('rates.open') })
+    if (gap.code === 'MATERIAL_PRICE' && of) return t('now.gap.MATERIAL_PRICE', { of })
+    return of ? `${of}: ${ts(`stepMissing.${gap.code}`)}` : ts(`stepMissing.${gap.code}`)
+  }
+  const gapHref = (gap: CostGap): string | null =>
+    gap.at === 'material' && gap.itemId ? `${model.prefix}/products/materials/${encodeURIComponent(gap.itemId)}?tab=suppliers` : gap.at === 'route' ? recordHref('made') : gap.at === 'materials' ? recordHref('bom') : null
   const recordHref = (tab: string) => `${model.prefix}/products/styles/${style.id}?tab=${tab}${model.revisionId ? `&rev=${model.revisionId}` : ''}`
 
   // owb-pd-f4w: the garments per carton typed under More go with Keep (the table counts with them); else the server's cost now.
@@ -397,6 +409,7 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
       cost,
       rows,
       missing: view ? view.missing.filter((entry) => entry.size === null || entry.size === size).length : 0,
+      gaps: gapsNow.map((gap) => ({ key: gap.key, words: gapWords(gap), href: gapHref(gap) })),
       money,
       tabs: { materials: recordHref('bom'), route: recordHref('routing'), overview: recordHref('overview') },
       mtm: style.mtmAllowed && style.sizes.length === 0, // owr-s4-f10 (W2): costed in its middle size
@@ -480,6 +493,8 @@ function Page({ style, model, actions, detail, api, companyId, can }: CostPagePr
           overhead={overheadNow}
           onSaved={() => {
             again()
+            // The table counts with the new rates at once, as the line above it does.
+            sheets.actions.steps?.onRetry?.()
             actions?.onReload?.()
           }}
         />

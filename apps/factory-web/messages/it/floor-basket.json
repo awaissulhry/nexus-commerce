@@ -383,6 +383,7 @@
     "hide_one": "Pelle {code}",
     "hide_other": "Pelli {code}",
     "given": "Già data a questo lavoro",
+    "instead": "Al suo posto si taglia: {name}",
     "more_one": "Più giù ce n’è un altro.",
     "more_other": "Più giù ce ne sono altri {count}.",
     "why": {

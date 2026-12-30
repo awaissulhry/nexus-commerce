@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { Scissors, TriangleAlert } from 'lucide-react'
+import { Replace, Scissors, TriangleAlert } from 'lucide-react'
 import type { ApiClient } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import { amount, dotted, own, Shelf } from '../../warehouse/view/parts'
@@ -71,6 +71,11 @@ export function CutFrom({ materials, locale }: { readonly materials: readonly Cu
                 <b>{own(nameOf(row), locale)}</b>
                 <span className="fw-bk-cut-much">{row.hides > 0 ? t('cutFrom.much', { count: row.hides, quantity }) : quantity}</span>
               </div>
+              {row.instead.length > 0 ? (
+                <p className="fw-bk-cut-why">
+                  <Replace aria-hidden="true" /> {t('cutFrom.instead', { name: row.instead.map((name) => own(name, locale)).join(', ') })}
+                </p>
+              ) : null}
               {row.why ? (
                 <p className="fw-bk-cut-why">
                   <TriangleAlert aria-hidden="true" /> {t(`cutFrom.why.${row.why}`)}

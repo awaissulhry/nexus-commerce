@@ -1060,6 +1060,9 @@ model OperationScan {
   clientScanId         String
   /// The device's clock, kept for the record (more than 24 h of skew is flagged by the API); serverTime orders rows.
   deviceTime           DateTime? @db.Timestamptz(3)
+  /// Sent later than it was done (a tablet without a network): when the work was done, by the server's clock (factory-domain
+  /// scans/worked-at); null: it came at once, or nobody can say. A first piece asked after it does not hold this work.
+  workedAt             DateTime? @db.Timestamptz(3)
   serverTime           DateTime  @default(now()) @db.Timestamptz(3)
   createdById          String?   @db.Uuid
 

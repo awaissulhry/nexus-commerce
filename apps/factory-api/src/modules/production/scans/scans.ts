@@ -59,6 +59,7 @@ import { newCountWaits } from '../baskets/new-count-waits'
 import { declarePasses } from '../baskets/pass-declare'
 import { firstPieceAt } from '../terminal/first-piece'
 import { floorOf, mayScan, officeOf, ScanRefusedError, refuse, systemView } from './access'
+import { workedAtOfSend } from './worked-at'
 import { insertCorrectionRequest, readCorrectionRequests, type CorrectionRequest } from './corrections-store'
 import { readDefects, writeDefects } from './defects-store'
 import { readReasons } from './reasons-store'
@@ -147,6 +148,8 @@ export interface ReportInput {
   readonly kindReason?: string | undefined
   /** When it happened, by the device's clock. */
   readonly occurredAt?: string | undefined
+  /** From the queue: when it was done, by the server's clock (./worked-at). Never the caller's own word, and not part of "the same request". */
+  readonly workedAt?: Date | null | undefined
   /** B-W2b-46 (MES-114): the lots scanned at the operation, each with the garments it traces. */
   readonly components?: readonly ComponentInput[] | undefined
   /** B-W2b-46: a team leader's verified override of the held checks (POST /production/guards/override; never a PIN). */
@@ -477,7 +480,7 @@ async function report(caller: CommandCaller, session: ReportSession, input: Repo
   const timeZone = session.timeZone ?? (session.timeZone = await caller.withClient((client) => siteTimeZone(client, context.siteId)))
   // S5 N26: an entry on behalf writes its history row; what the floor role cannot read of it is read now (history/track.ts).
   const track = input.onBehalf ? await prefetchTrack(caller, { workOrderIds: [bundle.workOrderId], bundleIds: [bundle.id] }) : undefined
-  const { ownTeam: _checked, handOverride: _reason, ...same } = input
+  const { ownTeam: _checked, handOverride: _reason, workedAt: _done, ...same } = input
   // Something is bad: if the basket came back, its count is asked anew and the team leader called to it in the same command.
   const callToCount = counts.scrap + counts.rework > 0 && !input.onBehalf && context.deviceId !== null ? await callToNewCount(caller, session, bundle, { clientScanId: input.clientScanId, workerId: context.actorId }) : null
 
@@ -654,7 +657,8 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
   }
   // B-W2b-99 hooks (terminal/first-piece.ts; QHS-039, MES-127): a run waiting for its first piece takes no other bundle's
   // report; a defect is charged to an operation of this work order only. owr-s5-c15-fold (C19): a passed run declares its passes.
-  const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id })
+  // Queued work that was done before the first piece was asked is taken: only work after it waits.
+  const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: decision.operation.id, workedAt: work.input.workedAt })
   if (firstPiece.refusal) refuse(firstPiece.refusal)
   await declarePasses(tools, firstPiece.covering)
   const charged = chargedOperationRefusal(work.lines, operations.map((operation) => operation.id))
@@ -689,6 +693,7 @@ export async function reportInCommand(tools: CommandTools, work: ReportWork): Pr
       deviceId: context.deviceId,
       clientScanId: work.input.clientScanId,
       deviceTime: work.deviceTime,
+      workedAt: work.input.workedAt ?? null,
       serverTime: tools.now,
       createdById,
     },
@@ -1259,19 +1264,20 @@ async function recordedAlready(caller: CommandCaller, session: Session, item: Ba
  * accepted, duplicate or refused (with the refusal kept for the queue and the office). `sentAt`: the device's clock at
  * the send, for the clock check (PLT-240).
  */
-export async function sendBatch(caller: CommandCaller, body: { readonly sentAt?: string | undefined; readonly items: readonly BatchItem[] }) {
+export async function sendBatch(caller: CommandCaller, body: { readonly sentAt?: string | undefined; readonly items: readonly BatchItem[] }, /** The queue of all events read it already (platform/floor-sync). */ known?: { readonly workedAt: Date | null }) {
   const session = sessionOf(caller, 'batch')
   const { context } = session
   const subject = await subjectOf(caller, session)
   const stationId = await stationOf(caller, session)
   const acknowledged = subject === 'WORKER' ? await caller.withClient((client) => hasAcknowledgedNotice(client, context.siteId, context.actorId)) : false
+  const doneAt = known ? () => known.workedAt : await caller.withClient((client) => workedAtOfSend(client, { deviceId: context.deviceId, sentAt: body.sentAt, events: body.items, receivedAt: serverClock.now() }))
   const answers = []
   for (const item of body.items) {
     let outcome: Outcome
     // A scan is recorded only under the name of the person who took it: another person's queued scan waits for them (a
     // resend of one recorded already is still a duplicate).
     if (subject === 'WORKER' && item.workerId !== undefined && item.workerId !== context.actorId && !(await recordedAlready(caller, session, item))) outcome = refused(otherWorkerRefusal())
-    else if (item.action === 'REPORT') outcome = await report(caller, session, item)
+    else if (item.action === 'REPORT') outcome = await report(caller, session, { ...item, workedAt: doneAt({ occurredAt: item.occurredAt }) })
     else if (item.action === 'UNDO') outcome = await undo(caller, session, item)
     else outcome = await ask(caller, session, item)
     // Counted while the basket waited for its final inspection, or before anybody knew that it does: the inspection wrote that Done, and there is
