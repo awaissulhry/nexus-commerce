@@ -1,4 +1,4 @@
-import { ConflictError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError } from '@nexus/factory-domain/core/errors'
 import { reversalOf } from '@nexus/factory-domain/inventory/ledger/moves'
 import { quantityOut, statusAfterReceipt, type TransferStatus } from '@nexus/factory-domain/inventory/transfers/rules'
 import type { CommandTools } from '../../../core/command'
@@ -45,7 +45,7 @@ export async function leavingBackInCommand(tools: CommandTools, row: TransferRow
   const lines = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: { id: true } })
   const left = await tools.tx.stockMove.findMany({ where: { transferLineId: { in: lines.map((line) => line.id) }, reason: 'TRANSFER' }, select: { id: true, reversalOfId: true } })
   const back = new Set(left.flatMap((move) => (move.reversalOfId ? [move.reversalOfId] : [])))
-  await reverse(tools, left.filter((move) => move.reversalOfId === null && !back.has(move.id)).map((move) => move.id), `Transfer ${row.number}: it did not leave.`, key)
+  await reverse(tools, left.filter((move) => move.reversalOfId === null && !back.has(move.id)).map((move) => move.id), said(`Transfer ${row.number}: it did not leave.`, `Trasferimento ${row.number}: non è partito.`), key)
   await tools.tx.transferOrder.update({ where: { id: row.id }, data: { status: 'DRAFT', shippedAt: null, shippedById: null }, select: { id: true } })
   await tools.tx.transferLine.updateMany({ where: { transferId: row.id }, data: { shippedQuantity: null } })
   tools.audit({ action: 'inventory.transfers.leaveBack', recordType: 'TransferOrder', recordId: row.id, companyId: row.companyId, siteId: row.fromSiteId, before: { status: 'SHIPPED' }, after: { status: 'DRAFT', paper: true, ddtNumber: row.ddtNumber, by: by.id, ...(by.deviceId ? { deviceId: by.deviceId } : {}) } })
@@ -54,7 +54,7 @@ export async function leavingBackInCommand(tools: CommandTools, row: TransferRow
 
 /** What one press took in did not come after all: it is on its way again; what other presses took in stays here. */
 export async function arrivalBackInCommand(tools: CommandTools, row: TransferRowData, moveIds: readonly string[], by: Presser, key: string): Promise<void> {
-  const moves = await reverse(tools, moveIds, `Transfer ${row.number}: it did not come.`, key)
+  const moves = await reverse(tools, moveIds, said(`Transfer ${row.number}: it did not come.`, `Trasferimento ${row.number}: non è arrivato.`), key)
   const lines = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: { id: true, shippedQuantity: true, receivedQuantity: true, differenceReasonCode: true } })
   const after = lines.map((line) => ({ ...line, received: moves.filter((move) => move.reason === 'TRANSFER_IN' && move.transferLineId === line.id).reduce((left, move) => left.minus(decOf(move.baseQuantity)), decOf(line.receivedQuantity)) }))
   const previous = row.status as TransferStatus

@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type BothWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { ITEM_KINDS } from '../../product/materials/rules'
 import { QUANTITY_SCALE, type Uom } from '../../product/units/units'
@@ -118,13 +118,23 @@ export function receiptToleranceOf(line: { readonly areaTolerancePct: string | n
  * The refusal of a receipt line beyond its tolerance over (the receipt's words of the difference first), or null when the
  * W1 rule decides (the receiver's reason). `upTo` is the most the line may hold, in the base unit's words.
  */
-export function beyondToleranceRefusal(words: string, tolerance: ReceiptTolerance, upTo: string): string | null {
+export function beyondToleranceRefusal(words: BothWords, tolerance: ReceiptTolerance, upTo: BothWords): ReturnType<typeof inWords> | null {
   if (tolerance.whenBeyond === 'REASON') return null
-  if (tolerance.whenBeyond === 'BLOCK') return `${words} Beyond the delivery tolerance (+${tolerance.overPct} %) the extra is refused: receive at most ${upTo} in all; the rest goes back to the supplier.`
+  if (tolerance.whenBeyond === 'BLOCK')
+    return inWords(
+      `${words.en} Beyond the delivery tolerance (+${tolerance.overPct} %) the extra is refused: receive at most ${upTo.en} in all; the rest goes back to the supplier.`,
+      `${words.it} Oltre la tolleranza di consegna (+${tolerance.overPct} %) il di più è rifiutato: ricevine al massimo ${upTo.it} in tutto; il resto torna al fornitore.`,
+    )
   // B-W2b-377: the office's receipt waits for the yes (modules/inventory/receiving/tolerance-hold.ts); these words are the goods-in
   // tablet's and goods without a PO's, which ask no yes.
-  return `${words} Beyond the delivery tolerance (+${tolerance.overPct} %) the extra needs a person's yes: the office records this receipt to ask it, or receive at most ${upTo} in all here.`
+  return inWords(
+    `${words.en} Beyond the delivery tolerance (+${tolerance.overPct} %) the extra needs a person's yes: the office records this receipt to ask it, or receive at most ${upTo.en} in all here.`,
+    `${words.it} Oltre la tolleranza di consegna (+${tolerance.overPct} %) il di più ha bisogno del sì di una persona: lo registra l’ufficio per chiederlo, oppure qui ricevine al massimo ${upTo.it} in tutto.`,
+  )
 }
 
 /** The most a line may hold, in words ("110 m²"), for the refusal. */
-export const upToWords = (upTo: string, baseUom: Uom): string => `${withUnit(new Dec(upTo).toDecimalPlaces(QUANTITY_SCALE).toString(), baseUom, 'en')}`
+export const upToWords = (upTo: string, baseUom: Uom): BothWords => {
+  const most = new Dec(upTo).toDecimalPlaces(QUANTITY_SCALE).toString()
+  return { en: withUnit(most, baseUom, 'en'), it: withUnit(most, baseUom, 'it') }
+}

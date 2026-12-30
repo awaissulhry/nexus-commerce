@@ -1,9 +1,9 @@
 import { askersOf, chooseRules } from '@nexus/factory-domain/approvals/rules'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { quantityText } from '@nexus/factory-domain/inventory/ledger/moves'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { askAnswer, noApproverWords, replacesOwn, standingTotal, standsFor, stillOpen, type SubstituteKind } from '@nexus/factory-domain/inventory/substitutions/rules'
-import { NOT_COUNTED_WORDS, usabilityOf } from '@nexus/factory-domain/planning/usable'
+import { NOT_COUNTED_WORDS, NOT_COUNTED_WORDS_IT, usabilityOf } from '@nexus/factory-domain/planning/usable'
 import type { AlternateUse } from '@nexus/factory-domain/product/bom-lines/rules'
 import { Dec, ZERO, type Decimal } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller } from '../../../core/command'
@@ -127,7 +127,7 @@ async function stockOf(db: Reader, header: PickHeader, itemId: string, itemColou
     const usability = usabilityOf(lot ?? null)
     const onHold = entry.held.gt(0)
     const usable = usability.usable && !onHold
-    const words = !usability.usable ? `Lot ${lot?.code ?? '?'}: ${NOT_COUNTED_WORDS[usability.reason]}; it is not used until quality releases it.` : onHold ? `Lot ${lot?.code ?? '?'} is on a quality hold: it is not used until quality releases it.` : null
+    const words = !usability.usable ? said(`Lot ${lot?.code ?? '?'}: ${NOT_COUNTED_WORDS[usability.reason]}; it is not used until quality releases it.`, `Lotto ${lot?.code ?? '?'}: ${NOT_COUNTED_WORDS_IT[usability.reason]}; non si usa finché la Qualità non lo rilascia.`) : onHold ? said(`Lot ${lot?.code ?? '?'} is on a quality hold: it is not used until quality releases it.`, `Il lotto ${lot?.code ?? '?'} è in sospeso per la Qualità: non si usa finché non lo rilascia.`) : null
     return {
       lot: lot ? { id: lot.id, code: lot.code, qualityStatus: lot.qualityStatus, crViStatus: lot.crViStatus, requiresCrViTest: lot.requiresCrViTest } : null,
       colour: entry.colourId ? (colours.get(entry.colourId) ?? null) : null,
@@ -186,9 +186,9 @@ export async function substituteOptions(caller: CommandCaller, query: { readonly
       const stock = await stockOf(db, header, item.id, alternate ? (alternate.itemColourId ?? undefined) : undefined)
       const held =
         answer.refusal?.message ??
-        (openOwn.lte(ZERO) ? `Nothing of ${own.code} is left to replace on line ${line.seq}.` : null) ??
+        (openOwn.lte(ZERO) ? said(`Nothing of ${own.code} is left to replace on line ${line.seq}.`, `Sulla riga ${line.seq} non resta niente di ${own.code} da sostituire.`) : null) ??
         (answer.needsPerson && !route.asks ? noApproverWords(alternate ? `Alternate ${alternate.priority} (${item.code})` : `Another lot of ${own.code}`) : null) ??
-        (stock.lots.every((lot) => !lot.usable) ? `No usable stock of ${item.code} lies at ${site.code}.` : null)
+        (stock.lots.every((lot) => !lot.usable) ? said(`No usable stock of ${item.code} lies at ${site.code}.`, `In ${site.code} non c’è ${item.code} che si possa usare.`) : null)
       return {
         kind,
         alternate: alternate ? { id: alternate.id, priority: alternate.priority, allowedWhen: alternate.allowedWhen, certificateCheck: alternate.certificateCheck, qty: alternate.qty, note: alternate.note, colourId: alternate.itemColourId } : null,

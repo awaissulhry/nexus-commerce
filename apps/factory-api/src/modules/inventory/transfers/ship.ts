@@ -1,3 +1,4 @@
+import { said, inWords } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Prisma } from '@nexus/factory-db'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
@@ -39,17 +40,17 @@ import { siteZone } from '../../../core/zones'
 
 const carrierProblems = (body: ShipBody) => {
   const fields: { path: string; message: string }[] = []
-  if (body.transportBy === 'CARRIER' && !body.carrierName?.trim()) fields.push({ path: 'carrierName', message: 'Name the carrier that carries the goods.' })
-  if ((body.reason ?? 'TRANSFER') === 'OTHER' && !body.reasonText?.trim()) fields.push({ path: 'reasonText', message: 'Say the reason in words.' })
+  if (body.transportBy === 'CARRIER' && !body.carrierName?.trim()) fields.push({ path: 'carrierName', ...inWords('Name the carrier that carries the goods.', 'Indica il vettore che porta la merce.') })
+  if ((body.reason ?? 'TRANSFER') === 'OTHER' && !body.reasonText?.trim()) fields.push({ path: 'reasonText', ...inWords('Say the reason in words.', 'Scrivi il motivo a parole.') })
   const weight = typedQuantity(body.grossWeightKg)
-  if (!weight) fields.push({ path: 'grossWeightKg', message: 'The gross weight in kilograms, above 0.' })
+  if (!weight) fields.push({ path: 'grossWeightKg', ...inWords('The gross weight in kilograms, above 0.', 'Il peso lordo in chilogrammi, maggiore di 0.') })
   return fields
 }
 
 /** Goods put on hold since they were written on the transfer stay. */
 async function refuseHeld(client: Parameters<typeof heldAtPlaces>[0], row: { readonly fromLocationId: string | null }, lines: readonly { readonly seq: number; readonly fromLocationId: string | null; readonly lotId: string | null; readonly hideId: string | null }[]): Promise<void> {
   const held = await heldAtPlaces(client, lines.map((line) => ({ locationId: (line.fromLocationId ?? row.fromLocationId)!, lotId: line.lotId, hideId: line.hideId })))
-  if (held.size > 0) refuse(lines.flatMap((line, index) => (held.has(index) ? [problem('LOT_NOT_SENT', `Line ${line.seq} is on hold: Quality releases it before it travels.`)] : [])))
+  if (held.size > 0) refuse(lines.flatMap((line, index) => (held.has(index) ? [problem('LOT_NOT_SENT', said(`Line ${line.seq} is on hold: Quality releases it before it travels.`, `La riga ${line.seq} è bloccata: prima di partire la Qualità la rilascia.`))] : [])))
 }
 
 type Drafted = Awaited<ReturnType<typeof draftToSend>>
@@ -66,7 +67,7 @@ async function draftToSend(caller: CommandCaller, context: OfficeContext, transf
     if (row.status === 'DRAFT' && row.preparedAt) refuse([problem('PAPER_MADE')])
     invalid(carrierProblems(body))
     const expectedOn = body.expectedOn !== undefined ? body.expectedOn : dayOf(row.expectedOn)
-    if (expectedOn && expectedOn < day) invalid([{ path: 'expectedOn', message: 'The day it is expected is today or later.' }])
+    if (expectedOn && expectedOn < day) invalid([{ path: 'expectedOn', ...inWords('The day it is expected is today or later.', 'Il giorno in cui è atteso è oggi o dopo.') }])
     const lines = await linesToLeave(client, row)
     const settings = await client.shippingSettings.findFirst({ where: { siteId: row.fromSiteId }, select: { defaultGoodsAppearance: true } })
     const appearance = body.appearance?.trim() || settings?.defaultGoodsAppearance?.trim() || DEFAULT_APPEARANCE[language]
@@ -113,7 +114,7 @@ async function stillThatDraft(tools: CommandTools, row: TransferRowData, lines: 
   if (current.status !== 'DRAFT') refuse([problem('NOT_DRAFT')])
   if ((current.preparedAt !== null) !== paper) refuse([problem(paper ? 'NO_PAPER' : 'PAPER_MADE')])
   const now = await tools.tx.transferLine.findMany({ where: { transferId: row.id }, select: { id: true, version: true }, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
-  if (now.length !== lines.length || now.some((line, index) => line.id !== lines[index]!.id || line.version !== lines[index]!.version)) refuse([problem('NOT_DRAFT', 'Its lines changed meanwhile: read the transfer again.')])
+  if (now.length !== lines.length || now.some((line, index) => line.id !== lines[index]!.id || line.version !== lines[index]!.version)) refuse([problem('NOT_DRAFT', said('Its lines changed meanwhile: read the transfer again.', 'Intanto le sue righe sono cambiate: rileggi il trasferimento.'))])
 }
 
 /** Its goods go onto the transit place, a move for each line, and each line says what left. The key: one leaving; after one taken back, the next. */
@@ -246,7 +247,7 @@ export async function leaveTransferBack(caller: CommandCaller, transferId: strin
   await command(caller, { name: 'inventory.transfers.leaveBack', idempotencyKey, input: { transferId, ...body }, record: { type: 'TransferOrder', id: transferId, expectedVersion: body.version } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT 1 FROM "TransferOrder" WHERE "id" = ${transferId}::uuid FOR UPDATE`
     const now = await tools.tx.transferOrder.findUniqueOrThrow({ where: { id: transferId }, select: { status: true, preparedAt: true, shippedAt: true, shippedById: true } })
-    if (now.status !== 'SHIPPED' || !now.preparedAt || !now.shippedAt) refuse([problem('NOT_IN_TRANSIT', 'It did not leave, or the other plant took it in already.')])
+    if (now.status !== 'SHIPPED' || !now.preparedAt || !now.shippedAt) refuse([problem('NOT_IN_TRANSIT', said('It did not leave, or the other plant took it in already.', 'Non è partito, oppure l’altra sede l’ha già ricevuto.'))])
     if (now.shippedById !== context.actorId || tools.now.getTime() - now.shippedAt!.getTime() > OWN_UNDO_MINUTES * 60_000) refuse([problem('UNDO_OVER')])
     await leavingBackInCommand(tools, { ...before, status: now.status }, { id: context.actorId }, key)
     return { id: transferId }

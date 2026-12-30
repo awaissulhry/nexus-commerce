@@ -78,7 +78,7 @@ export function placeRefusals(moves: readonly MovePlaces[], facts: PlaceFacts, a
     const refusal = holdRefusal(into, item.kind, item.kind === 'FINISHED' ? `finished garments (${item.code})` : `materials (${item.code})`)
     if (refusal) holds.push({ path: `${at(index)}/toLocationId`, message: refusal })
   })
-  if (holds.length > 0) throw new ValidationError(holds.length === 1 ? holds[0]!.message : 'These moves put goods where they do not belong.', holds)
+  if (holds.length > 0) throw new ValidationError(holds.length === 1 ? holds[0]!.message : 'These moves put goods where they do not belong.', holds, holds.length === 1 ? undefined : 'Questi movimenti mettono la merce dove non deve stare.')
 
   const warnings: CheckResult[] = []
   for (const [index, move] of moves.entries()) {

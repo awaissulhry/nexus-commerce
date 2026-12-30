@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { INVENTORY_COUNTS_MANAGE } from '@nexus/factory-domain/inventory/counts/permissions'
@@ -59,7 +59,7 @@ export interface CountBody extends CountScope {
 const DEFAULT_REASONS = ['COUNT_ERROR', 'COUNT', 'RECOUNT'] as const
 
 type CountRefusal = 'CHANGED' | 'TOO_MANY' | 'NOTHING' | 'BEING_COUNTED'
-const refused = (code: CountRefusal, words: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }, ...issues])
+const refused = (code: CountRefusal, words: string, it: string, issues: readonly Issue[] = []): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, ...inWords(words, it) }, ...issues], { en: words, it })
 
 const keyOf = (row: LocatedKey): string => locatedKeyOf(row)
 const locatedOf = (siteId: string, line: Omit<CountLine, 'says' | 'counted'>): LocatedKey => ({ siteId, locationId: line.locationId, itemId: line.itemId, itemColourId: line.itemColourId ?? null, lotId: line.lotId ?? null, hideId: line.hideId ?? null })
@@ -68,7 +68,7 @@ async function scoped(caller: CommandCaller, scope: CountScope) {
   const context = officeContextOf(caller)
   const site = await siteFor(caller, scope.siteId, INVENTORY_COUNTS_MANAGE, 'siteId')
   assertWholeWarehouse(context, INVENTORY_COUNTS_MANAGE, placeOf(site))
-  if (!scope.locationId && !scope.itemId) throw new ValidationError('Say what is counted: a place or a material.', [{ path: 'locationId', message: 'A place or a material.' }])
+  if (!scope.locationId && !scope.itemId) throw new ValidationError('Say what is counted: a place or a material.', [{ path: 'locationId', ...inWords('A place or a material.', 'Un posto o un materiale.') }], 'Di’ che cosa si conta: un posto o un materiale.')
   return { context, site, mayCorrect: can(actorOf(context), INVENTORY_ADJUST, { companyId: site.companyId, siteId: site.id }) }
 }
 
@@ -118,14 +118,14 @@ export async function countWindow(caller: CommandCaller, scope: CountScope) {
 /** POST /inventory/now/count: the whole count in one press. */
 export async function countNow(caller: CommandCaller, body: CountBody, idempotencyKey?: string) {
   const { context, site, mayCorrect } = await scoped(caller, body)
-  if (body.lines.length > COUNT_NOW.lines) throw new ValidationError(`At most ${COUNT_NOW.lines} lines in one press.`, [{ path: 'body/lines', message: `At most ${COUNT_NOW.lines}.` }])
+  if (body.lines.length > COUNT_NOW.lines) throw new ValidationError(`At most ${COUNT_NOW.lines} lines in one press.`, [{ path: 'body/lines', ...inWords(`At most ${COUNT_NOW.lines}.`, `Al massimo ${COUNT_NOW.lines}.`) }], `Al massimo ${COUNT_NOW.lines} righe in una volta.`)
   const typed = new Map<string, { readonly line: CountLine; readonly index: number }>()
   const issues: Issue[] = []
   body.lines.forEach((line, index) => {
     const problem = quantityProblem(line.counted, `body/lines/${index}/counted`, line.hideId ? line.says : null)
     if (problem) issues.push(problem)
     const key = keyOf(locatedOf(site.id, line))
-    if (typed.has(key)) issues.push({ path: `body/lines/${index}`, message: 'This is in the count twice.' })
+    if (typed.has(key)) issues.push({ path: `body/lines/${index}`, ...inWords('This is in the count twice.', 'È due volte nella conta.') })
     typed.set(key, { line, index })
   })
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
@@ -188,8 +188,8 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
         differences.push({ name: line.itemId, by: quantityText(line.counted) })
         await foundLine(line, index, seq)
       }
-      if (moved.length > 0) throw refused('CHANGED', 'Something there was moved or used while you counted. Look at the new numbers.', moved)
-      if (lines.length === 0 && differences.length === 0) throw refused('NOTHING', 'Nothing lies there and nothing was found there.')
+      if (moved.length > 0) throw refused('CHANGED', 'Something there was moved or used while you counted. Look at the new numbers.', 'Lì qualcosa è stato spostato o usato mentre contavi. Guarda i numeri nuovi.', moved)
+      if (lines.length === 0 && differences.length === 0) throw refused('NOTHING', 'Nothing lies there and nothing was found there.', 'Lì non c’è nulla e nulla è stato trovato.')
       const { row: submitted, asked } = await submitInCommand(tools, started, context.actorId)
       const waits = asked || submitted.approvalRequired ? ('SECOND_PERSON' as const) : !mayCorrect ? ('CORRECTION' as const) : null
       const applied = waits === null ? await applyInCommand(tools, submitted, context.actorId) : null
@@ -198,12 +198,12 @@ export async function countNow(caller: CommandCaller, body: CountBody, idempoten
       async function foundLine(line: CountLine, index: number, at: number): Promise<void> {
         const path = `body/lines/${index}`
         const item = isUuid(line.itemId) ? await tx.item.findUnique({ where: { id: line.itemId }, select: { id: true, tracking: true } }) : null
-        if (!item || !locations.has(line.locationId) || (inside && !inside.has(line.locationId)) || (body.itemId && body.itemId !== line.itemId)) throw new ValidationError('This is outside the count.', [{ path, message: 'Outside the count.' }])
+        if (!item || !locations.has(line.locationId) || (inside && !inside.has(line.locationId)) || (body.itemId && body.itemId !== line.itemId)) throw new ValidationError('This is outside the count.', [{ path, ...inWords('Outside the count.', 'Fuori dalla conta.') }], 'È fuori dalla conta.')
         // A lot or a hide found where none was has its own code to name: the count's page adds it.
-        if (item.tracking !== 'NONE' || line.lotId || line.hideId) throw new ValidationError('A lot or a hide that was found is added on the page of the count.', [{ path, message: 'Add it on the page of the count.' }])
+        if (item.tracking !== 'NONE' || line.lotId || line.hideId) throw new ValidationError('A lot or a hide that was found is added on the page of the count.', [{ path, ...inWords('Add it on the page of the count.', 'Aggiungilo nella pagina della conta.') }], 'Un lotto o una pelle trovati si aggiungono nella pagina della conta.')
         const key = locatedOf(site.id, line)
         const others = await heldByOtherCounts(tx, site.id, started.id, [key])
-        if (others.length > 0) throw refused('BEING_COUNTED', `Count ${others[0]!.number} counts it now.`)
+        if (others.length > 0) throw refused('BEING_COUNTED', `Count ${others[0]!.number} counts it now.`, `La conta ${others[0]!.number} lo sta contando proprio ora.`)
         await insertLine(tools, { id: newId(), siteId: site.id, countId: started.id, seq: at, locationId: line.locationId, itemId: line.itemId, itemColourId: line.itemColourId ?? null, lotId: null, hideId: null, origin: 'ADDED', expectedQuantity: quantityText('0'), countedQuantity: quantityText(line.counted), countedAt: now, countedById: context.actorId, reasonCode, reasonNote: null, createdById: context.actorId })
       }
     },

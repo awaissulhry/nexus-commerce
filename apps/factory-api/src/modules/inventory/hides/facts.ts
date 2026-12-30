@@ -104,7 +104,7 @@ export async function hideFor(caller: CommandCaller, hideId: string, permission?
   // only where it reaches that customer (lotWalled), so another customer's hide is not found, exactly as a wrong id.
   const reaches = (right: Permission, row: HideData): boolean => mayAt(context, right, scopeOf(row)) && !lotWalled(actorOf(context), right, { ...scopeOf(row), ownerPartyId: row.lot.ownerPartyId })
   if (!hide || !reaches(INVENTORY_STOCK_VIEW, hide)) throw new NotFoundError('Hide not found.')
-  if (permission && !reaches(permission, hide)) throw new ForbiddenError("This needs a right your role does not hold at the hide's site.")
+  if (permission && !reaches(permission, hide)) throw new ForbiddenError("This needs a right your role does not hold at the hide's site.", 'Per questo serve un permesso che il tuo ruolo non ha nello stabilimento della pelle.')
   return { hide, context }
 }
 
