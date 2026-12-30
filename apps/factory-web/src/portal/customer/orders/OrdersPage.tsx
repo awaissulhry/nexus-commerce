@@ -186,6 +186,8 @@ function ListContainer() {
   const chipNow = 'ALL'
 
   const readList = useCallback((control: { readonly signal?: AbortSignal; readonly onFirst?: (first: OrdersRead) => void } = {}) => fetchWholeSheet(api, { chip: chipNow, q, f, ...(frame.me.permissions.includes('portal.orderDrafts.edit') ? { drafts: true } : {}), withdrawn: true }, control), [api, q, f, chipNow, frame.me.permissions])
+  /** A list stands there: it is read again whole, not in a short first part. */
+  const shown = useRef(false)
   const load = useCallback(async () => {
     reading.current?.abort()
     const control = new AbortController()
@@ -195,15 +197,16 @@ function ListContainer() {
       // requests hold no order: the read then brings the band's numbers only.
       // owb-po7: the drafts come with the sheet (the drafts bar holds them) for a reader who keeps drafts.
       // PR-16: and the withdrawn and refused requests (the ‹Withdrawn n› chip shows them; the server never counts them).
-      // Many orders come in parts: the first part stands there at once when nothing does yet; a list that is there waits for the whole.
+      // Many orders come in parts: the first part stands there at once when nothing does yet.
       const onFirst = (first: OrdersRead) => {
         if (control.signal.aborted) return
         setRead((now) => now ?? first)
         setRows((now) => (now.length > 0 ? now : first.items))
         setState((now) => (now === 'loading' ? 'ready' : now))
       }
-      const next = await readList({ signal: control.signal, onFirst })
+      const next = await readList({ signal: control.signal, ...(shown.current ? {} : { onFirst }) })
       if (control.signal.aborted) return
+      shown.current = true
       setRead(next)
       setRows(next.items)
       setState('ready')

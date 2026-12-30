@@ -245,32 +245,45 @@ export const fetchSheet = (api: ApiClient, query: { chip?: string | null; q?: st
     signal,
   })
 
-/** The most rows one read brings (the server's own limit), and the most the page brings by itself: more come with "Show more". */
+/** The most rows one read brings (the server's own limit). */
 const READ_MAX = 200
+/** The page reads on by itself until it holds this many; more come with "Show more". */
 export const WHOLE_MAX = 1000
 
 /**
- * Every order of the reader: the first page, then the rest. The page's tabs, its board and the line after Send count and look in what was
- * read, so they need all of it. `onFirst` gives the first page at once. A later page that fails: what came is shown, with "Show more".
+ * Every order of the reader. The page's tabs, its board and the line after Send count and look in what was read, so they need all of it.
+ * `onFirst`: nothing stands there yet, so a short first part is given at once. A later part that fails: what came is shown, with "Show
+ * more". An order that changed its place between two parts is in neither: then all is read once more, one time.
  */
 export async function fetchWholeSheet(api: ApiClient, query: Parameters<typeof fetchSheet>[1], options: { readonly signal?: AbortSignal | undefined; readonly onFirst?: ((first: OrdersRead) => void) | undefined } = {}): Promise<OrdersRead> {
-  const first = await fetchSheet(api, query, options.signal)
-  if (nextOffsetOf(first.items) >= first.count) return first
-  options.onFirst?.(first)
-  let whole = first
-  try {
-    while (nextOffsetOf(whole.items) < Math.min(first.count, WHOLE_MAX)) {
-      const next = await fetchSheet(api, { chip: query.chip, q: query.q, f: query.f, offset: nextOffsetOf(whole.items), limit: READ_MAX }, options.signal)
-      const items = whole.items
-      const fresh = next.items.filter((row) => !items.some((old) => old.id === row.id))
-      if (fresh.length === 0) break
-      const columns = whole.ownColumns ?? []
-      whole = { ...whole, items: [...items, ...fresh], ownColumns: [...columns, ...(next.ownColumns ?? []).filter((column) => !columns.some((old) => old.id === column.id))] }
+  const { signal, onFirst } = options
+  const missing = (read: OrdersRead) => Math.min(read.count, WHOLE_MAX) - nextOffsetOf(read.items)
+  const read = async (limit: number): Promise<{ readonly whole: OrdersRead; readonly failed: boolean }> => {
+    let whole = await fetchSheet(api, { ...query, limit }, signal)
+    if (missing(whole) > 0 && limit < READ_MAX) onFirst?.(whole)
+    try {
+      while (missing(whole) > 0) {
+        const next = await fetchSheet(api, { chip: query.chip, q: query.q, f: query.f, offset: nextOffsetOf(whole.items), limit: READ_MAX }, signal)
+        const { items, ownColumns: columns = [] } = whole
+        const fresh = next.items.filter((row) => !items.some((old) => old.id === row.id))
+        whole = { ...whole, count: next.count, items: [...items, ...fresh], ownColumns: [...columns, ...(next.ownColumns ?? []).filter((column) => !columns.some((old) => old.id === column.id))] }
+        if (fresh.length === 0) break
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error
+      return { whole, failed: true }
     }
-  } catch (error) {
-    if (options.signal?.aborted) throw error
+    return { whole, failed: false }
   }
-  return whole
+  const once = await read(onFirst ? PAGE_SIZE : READ_MAX)
+  if (once.failed || missing(once.whole) <= 0) return once.whole
+  try {
+    const again = await read(READ_MAX)
+    return missing(again.whole) < missing(once.whole) ? again.whole : once.whole
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return once.whole
+  }
 }
 
 /**

@@ -109,9 +109,26 @@ describe('owb-po7.1: the adapter', () => {
     expect(first).toEqual([51])
     expect(asked).toEqual([{ offset: 0, limit: 50, drafts: 'true' }, { offset: 50, limit: 200 }, { offset: 250, limit: 200 }])
     expect(new Set(whole.items.map((entry) => entry.id)).size).toBe(261)
+    // A list that stands there already is read again in the largest parts.
+    asked.length = 0
+    await fetchWholeSheet(api, { chip: 'ALL' })
+    expect(asked).toEqual([{ offset: 0, limit: 200 }, { offset: 200, limit: 200 }])
+    // An order that moves to the front between two parts is in neither of them: all is read once more, and it is there.
+    let moved = false
+    const moving = {
+      get: async (_path: string, init: { query: { offset: number; limit: number } }) => {
+        const { offset, limit } = init.query
+        if (offset > 0 && !moved) {
+          moved = true
+          all.unshift(all.pop()!)
+        }
+        return { asOf: 'x', seesPrices: false, chip: 'ALL', chips: [], count: all.length, items: all.slice(offset, offset + limit), live: { events: [] } }
+      },
+    } as unknown as Parameters<typeof fetchSheet>[0]
+    expect(new Set((await fetchWholeSheet(moving, { chip: 'ALL' })).items.map((entry) => entry.id)).size).toBe(260)
     // A later page that fails: what came stands there, and "Show more" goes on from it.
     failFrom = 250
-    expect(nextOffsetOf((await fetchWholeSheet(api, { chip: 'ALL' })).items)).toBe(250)
+    expect(nextOffsetOf((await fetchWholeSheet(api, { chip: 'ALL' }, { onFirst: () => undefined })).items)).toBe(250)
     // The first page that fails is an error, as before.
     failFrom = 0
     await expect(fetchWholeSheet(api, { chip: 'ALL' })).rejects.toThrow('no network')
@@ -150,7 +167,7 @@ describe('owb-po7.2: drafts and Send', () => {
     // Confirmed meanwhile: its page is the order's, and nothing goes back.
     const confirmed = sentRowOf({ ...sent, status: 'ACCEPTED', salesOrder: { id: 'o-9', number: 'x' }, may: { send: false, withdraw: false, discard: false, takeBack: false } })
     expect(sentLineOf([confirmed!], ['r-9'])).toMatchObject({ titles: ['Test suits'], takeBack: [], page: { kind: 'order', id: 'o-9' } })
-    expect([sentRowOf({ ...sent, status: 'DRAFT' }), sentRowOf({ ...sent, status: 'WITHDRAWN' })]).toEqual([null, null])
+    for (const status of ['DRAFT', 'WITHDRAWN', 'REFUSED'] as const) expect(sentRowOf({ ...sent, status }), status).toBeNull()
   })
 
   // owr-s2-6 (P16; prototype portal.js `sentBanner`; moved on purpose — was "Take it back + OK"): the green line after Send says "Open the

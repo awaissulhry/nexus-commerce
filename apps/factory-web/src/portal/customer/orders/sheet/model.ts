@@ -54,9 +54,9 @@ export type SentRow = Pick<OrderRow, 'id' | 'kind' | 'life' | 'subject' | 'custo
 /** Orders just sent that the list does not hold (a filter, a tab's own rows, more orders than one page): each is read by itself, so the line keeps its name. */
 export const sentElsewhere = (rows: readonly Pick<OrderRow, 'id'>[], sentIds: readonly string[]): string[] => sentIds.filter((id) => !rows.some((row) => row.id === id))
 
-/** Such an order from its own page's read; null: it is a draft again, or was withdrawn. */
+/** Such an order from its own page's read; null: it is a draft again, or was withdrawn or refused. */
 export function sentRowOf(request: Pick<DraftRequest, 'id' | 'status' | 'subject' | 'customerRef' | 'yourNumber' | 'remakeOf' | 'may' | 'salesOrder'>): SentRow | null {
-  if (request.status === 'DRAFT' || request.status === 'WITHDRAWN') return null
+  if (request.status === 'DRAFT' || request.status === 'WITHDRAWN' || request.status === 'REFUSED') return null
   return {
     id: request.id,
     kind: 'REQUEST',
