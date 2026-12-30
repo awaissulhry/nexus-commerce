@@ -282,12 +282,11 @@ export function filtersOf(counts: SheetCounts | null, t: Translate, withdrawn = 
 /** owb-of-lm1 (LOOK MATCH, prototype office.js O_FILTERS): each tab's count chip tone. */
 export const FILTER_TONE: Readonly<Partial<Record<SheetFilter, SheetTabTone>>> = Object.freeze({ drafts: 'slate', incoming: 'blue', confirmed: 'emerald', production: 'orange', ready: 'emerald', shipped: 'slate', delivered: 'emerald' })
 
-/** The tiles as the sheet draws them: a press hands over the tile's tab and its own field of the bar (`tileDoorOf`). */
-export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter, bar?: TileAsk) => void, seesWork = false): Array<{ id: string; words: string; count: number; tone: GridTone; onPick(): void }> {
-  if (!tiles) return []
+/** The tiles as the sheet draws them: a press hands over the tile's tab and its own field of the bar (`tileDoorOf`). Without the counts yet: no number. */
+export function tilesOf(tiles: SheetTiles | null, t: Translate, onPick: (filter: SheetFilter, bar?: TileAsk) => void, seesWork = false): Array<{ id: string; words: string; count: number | null; tone: GridTone; onPick(): void }> {
   return TILES.map((tile) => {
     const door = tileDoorOf(tile, seesWork)
-    return { id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles[tile.id], tone: tile.tone, onPick: () => onPick(door.filter, door.bar) }
+    return { id: tile.id, words: t(`office.tile.${tile.id}`), count: tiles?.[tile.id] ?? null, tone: tile.tone, onPick: () => onPick(door.filter, door.bar) }
   })
 }
 

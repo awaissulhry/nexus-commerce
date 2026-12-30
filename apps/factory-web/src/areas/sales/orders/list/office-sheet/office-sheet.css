@@ -5,6 +5,8 @@
   flex-direction: column;
   gap: var(--nds-space-16);
   min-width: 0;
+  /* Until it is measured (lib/sheet-room): the top bars, the counters and the closed filters stand above the sheet. */
+  --nds-grid-sheet-dock: 18rem;
 }
 /* A phone (the room in which the orders are cards, lib/orders-sheet isPhoneRoom): search, Filters and a new order in one line; the six counters as one row
    that slides; then the orders. So the first whole order stands in the upper half of the screen (it stood under three rows of tiles). Every control is
