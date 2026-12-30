@@ -123,7 +123,7 @@ export async function refreshRoute(caller: CommandCaller, body: { readonly compa
 }
 
 /** What makes the suggestions of a company's lines change. */
-const SUGGESTION_EVENTS = ['payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'invoice.issued', 'deposit_request.created', 'deposit_request.created_for_order', 'deposit_request.waived', 'supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.voided'] as const
+const SUGGESTION_EVENTS = ['payment.recorded', 'payment.allocated', 'payment.allocation_reversed', 'payment.voided', 'invoice.issued', 'deposit_request.created', 'deposit_request.created_for_order', 'deposit_request.waived', 'old_invoice.written', 'supplier_invoice.received', 'supplier_invoice.changed', 'supplier_invoice.voided'] as const
 
 /** The worker's handler: the event's company, as the system; nothing is written when nothing changed. */
 export function suggestionHandlers(): EventHandler[] {

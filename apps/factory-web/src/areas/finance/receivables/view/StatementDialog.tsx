@@ -1,5 +1,6 @@
 'use client'
 
+import { FROM_BEFORE_RULE } from '@nexus/factory-domain/payments/from-before/rules'
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
 import { Mail, Printer } from 'lucide-react'
@@ -304,7 +305,7 @@ export function StatementBody({
                 rows={statement.openItems.map((item) => ({
                   id: item.invoiceId,
                   cells: [
-                    can.invoices ? (
+                    can.invoices && item.docType !== FROM_BEFORE_RULE ? (
                       <Link key="n" className="fw-frv-link" href={`${prefix}/finance/invoices/${encodeURIComponent(item.invoiceId)}`}>
                         {item.number}
                       </Link>

@@ -642,7 +642,7 @@
     "read": {
       "signed_out": "Your session ended: sign in again.",
       "forbidden": "You may not see this company's accounting.",
-      "not_found": "This batch or month no longer exists.",
+      "not_found": "This month or batch was not found: perhaps it is not for you, or it is gone.",
       "unavailable": "The factory system did not answer: try again.",
       "rate_limited": "Too many reads at once: wait a moment.",
       "invalid": "The month or a filter is not valid.",
@@ -651,7 +651,7 @@
     "write": {
       "signed_out": "Your session ended: sign in again, then try once more.",
       "forbidden": "You may not do this (a permission or a grain is missing).",
-      "not_found": "This batch or lock no longer exists: the page is read again.",
+      "not_found": "What you pressed was not found: perhaps somebody changed it, or it is not for you. The page is read again.",
       "rate_limited": "Too many tries: wait a moment.",
       "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "step_up": "A fresh code from your authenticator app is needed.",

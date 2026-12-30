@@ -40,7 +40,7 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
     ? []
     : await db.depositRequest.findMany({
         where: { companyId, status: 'OPEN', ...(only.depositRequestIds ? { id: { in: [...only.depositRequestIds] } } : {}) },
-        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, order: { select: { number: true, customerRef: true } }, quoteVersion: { select: { quote: { select: { number: true } } } } },
+        select: { id: true, partyId: true, currency: true, amount: true, createdAt: true, oldNumber: true, oldDate: true, order: { select: { number: true, customerRef: true } }, quoteVersion: { select: { quote: { select: { number: true } } } } },
       })
   const requestIds = requests.map((request) => request.id)
   const paidRequests = await paidOnDeposits(db, requestIds)
@@ -58,13 +58,14 @@ export async function openItemsOf(db: Reader, companyId: string, only: { readonl
       kind: 'DEPOSIT_REQUEST' as const,
       id: request.id,
       partyId: request.partyId,
-      number: request.order?.number ?? null,
+      // An invoice of before the first day here is found by its own number, as every invoice is.
+      number: request.order?.number ?? request.oldNumber,
       code: depositCode(request.id),
       quoteNumber: request.quoteVersion?.quote.number ?? null,
       ownNumber: request.order?.customerRef?.trim() || null,
       currency: request.currency,
       open: openOnDeposit(request.amount, paidRequests.get(request.id) ?? 0),
-      date: businessDate(request.createdAt, zone),
+      date: request.oldDate ? day(request.oldDate) : businessDate(request.createdAt, zone),
     })),
   ]
   return items.filter((item) => item.open > 0).sort((a, b) => a.date.localeCompare(b.date) || a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id))

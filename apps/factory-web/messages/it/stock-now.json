@@ -355,7 +355,7 @@
     "aside": "Non è sicuro",
     "asideHint": "Resta da parte finché qualcuno dice che cos’è.",
     "full": "In una consegna stanno al massimo {count} cose. Prendi queste, poi il resto.",
-    "noSite": "La tua azienda non ha ancora uno stabilimento. Prima crealo in Amministrazione.",
+    "noSite": "La tua azienda non ha ancora uno stabilimento. Prima crealo in Sistema.",
     "noPrinter_one": "{count} etichetta per la pelle aspetta: non c’è ancora una stampante di etichette.",
     "noPrinter_other": "{count} etichette per le pelli aspettano: non c’è ancora una stampante di etichette.",
     "undone": "Non è più a magazzino.",

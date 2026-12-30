@@ -217,7 +217,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
       currency: true,
       amount: true,
       party: { select: { code: true, legalName: true } },
-      allocations: { select: { amount: true, invoiceId: true, depositRequestId: true, invoice: { select: { number: true } } } },
+      allocations: { select: { amount: true, invoiceId: true, depositRequestId: true, invoice: { select: { number: true } }, depositRequest: { select: { oldNumber: true } } } },
       refunds: { where: { status: { in: ['DUE', 'PAID'] } }, select: { amount: true } },
     },
     orderBy: [{ receivedOn: 'asc' }, { externalRef: 'asc' }],
@@ -230,6 +230,11 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
         const entry = perInvoice.get(allocation.invoiceId) ?? { number: allocation.invoice?.number ?? allocation.invoiceId, net: 0 }
         entry.net += allocation.amount
         perInvoice.set(allocation.invoiceId, entry)
+      } else if (allocation.depositRequest?.oldNumber) {
+        // An invoice of the program before this one: its VAT was accounted for there. Never called a deposit, whose VAT is due when it is paid.
+        const entry = perInvoice.get(allocation.depositRequestId!) ?? { number: `${allocation.depositRequest.oldNumber} (before the first day)`, net: 0 }
+        entry.net += allocation.amount
+        perInvoice.set(allocation.depositRequestId!, entry)
       } else if (allocation.depositRequestId) {
         perDeposit.set(allocation.depositRequestId, (perDeposit.get(allocation.depositRequestId) ?? 0) + allocation.amount)
       }
@@ -268,10 +273,11 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
     customerName: refund.party.legalName,
   }))
 
-  // B-W2b-408: the VAT registers' purchases register reads the month's supplier invoices too.
+  // B-W2b-408: the VAT registers' purchases register reads the month's supplier invoices too. Never what was open before the first day here
+  // (payments/from-before): its own books had it, and its VAT, already.
   const purchases = wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS') ? await readPurchases(db, company, period) : null
   const waiting = wanted.has('PURCHASES_JOURNAL')
-    ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED' }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
+    ? await db.supplierInvoice.findMany({ where: { companyId: company.id, receivedOn: inPeriod(period), status: 'RECEIVED', fromBefore: false }, select: { id: true, number: true }, orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }] })
     : []
   const own = wanted.has('VAT_REGISTERS') || wanted.has('PURCHASES_JOURNAL') ? await readOwnDocuments(db, company, period) : []
   const asksSelf = (wanted.has('PURCHASES_JOURNAL') || wanted.has('VAT_REGISTERS')) && (await madeByOf(db, [company.id])).get(company.id) !== 'ACCOUNTANT'
@@ -324,7 +330,7 @@ export const registersOfMonth = (facts: Pick<PeriodFacts, 'sales' | 'purchases' 
 
 async function readPurchases(db: Reader, company: CompanyRow, period: Period): Promise<SupplierInvoiceFacts[]> {
   const rows = await db.supplierInvoice.findMany({
-    where: { companyId: company.id, receivedOn: inPeriod(period), status: { not: 'VOIDED' } },
+    where: { companyId: company.id, receivedOn: inPeriod(period), status: { not: 'VOIDED' }, fromBefore: false },
     select: {
       id: true,
       number: true,

@@ -21,6 +21,8 @@ const base = {
   issueDate: businessDate(),
   /** What it is for: its first line's words, and the orders it names. */
   what: z.string().nullable(),
+  /** Of the old program: there is no order of it here, and nobody looks for one. */
+  fromBefore: z.boolean(),
   orders: z.array(output({ kind: z.enum(['PURCHASE', 'SUBCONTRACT']), id: id(), number: z.string() })),
   /** What it asks: its total less the tax held back. */
   amount: money.cost(z.number().int()),

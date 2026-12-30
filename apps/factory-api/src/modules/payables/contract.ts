@@ -40,6 +40,8 @@ const summary = {
   source: z.enum(INVOICE_SOURCES),
   /** A person brought the supplier's own XML: what it says is read, never typed (./from-file). */
   fromFile: z.boolean(),
+  /** Of the old program: only what was still open of it is here. */
+  fromBefore: z.boolean(),
   kind: z.enum(INVOICE_KINDS),
   docType: z.string().nullable(),
   number: z.string(),

@@ -38,7 +38,7 @@ export async function moneyNumbers(caller: CommandCaller, query: { readonly comp
     const today = dayToSay(days, query.companyId)
     let owed = null
     if (price && holds(actor, RECEIVABLES_VIEW)) {
-      const open = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: null, asOf: days })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+      const open = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: null, asOf: days, fromBefore: true })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
       const late = open.flatMap((row) => row.instalments.filter((instalment) => instalment.open > 0 && instalment.dueDate !== null && instalment.dueDate < days.of(row.companyId)).map((instalment) => ({ currency: row.currency, amount: instalment.open, partyId: row.partyId })))
       owed = {
         sums: sums('price', open.map((row) => ({ currency: row.currency, amount: row.instalments.reduce((sum, instalment) => sum + instalment.open, 0) }))),

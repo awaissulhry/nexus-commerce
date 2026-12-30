@@ -31,7 +31,7 @@ export function MoneyTop({ tab }: { readonly tab: MoneyTab }) {
   }, [read])
   const again = useCoalesced(() => void read(), 1200)
   useLive((change) => {
-    if (/^(payment|refund|bank_match|bank_statement|supplier_invoice|invoice)\./.test(change.type)) again()
+    if (/^(payment|refund|old_invoice|bank_match|bank_statement|supplier_invoice|invoice)\./.test(change.type)) again()
   }, () => void read())
   return (
     <WithMessages namespaces={['finance-money', 'finance-desk', 'finance']}>

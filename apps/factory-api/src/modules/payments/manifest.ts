@@ -11,6 +11,10 @@ export const manifest = defineManifest({
   'GET /payments/:paymentId': { audiences: ['office'], permission: 'payments.view', scope: 'record' },
   // A customer's open deposit requests and invoices, oldest first (SCR-082 "Record a payment"; open-items.ts).
   'GET /payments/open-items': { audiences: ['office'], permission: 'payments.view', scope: 'record' },
+  // What customers owed on the first day here (./from-before); somebody nobody typed in yet asks parties.manage too, inside.
+  'GET /payments/from-before': { audiences: ['office'], permission: 'payments.view', scope: 'record' },
+  'POST /payments/from-before': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
+  'POST /payments/from-before/out': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /payments': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /payments/deposit-received': { audiences: ['office'], permission: 'payments.record', scope: 'record' },
   'POST /payments/:paymentId/allocations': { audiences: ['office'], permission: 'payments.record', scope: 'record' },

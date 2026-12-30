@@ -286,8 +286,9 @@ export const openItemsContract = defineContract({
         output({
           target,
           id: id(),
-          /** The invoice's number; a deposit request has none (its order's number names it). */
+          /** The invoice's number; a deposit request has none (its order's number names it), but for one that stands for an invoice of before the first day here. */
           number: z.string().nullable(),
+          fromBefore: z.boolean(),
           /** A deposit's own code, which its customer writes in the transfer; null for an invoice. */
           code: z.string().nullable(),
           docType: z.string().nullable(),

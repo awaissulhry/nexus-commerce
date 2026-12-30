@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CalendarCheck, Download, FileUp, Keyboard, Landmark, MoreHorizontal, Plus } from 'lucide-react'
+import { CalendarCheck, Download, FileUp, History, Keyboard, Landmark, MoreHorizontal, Plus } from 'lucide-react'
 import { Banner, EmptyState, Menu } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, FilterChip, Pill, Tag } from '@nexus/ui/primitives'
@@ -146,9 +146,13 @@ function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsL
       title={t('payments.empty.title')}
       description={t('payments.empty.body')}
       action={
-        <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onCameIn?.()}>
-          {m('in.open')}
-        </Button>
+        <span className="fw-fin-inline">
+          <Button size="sm" heldReason={recordHeld} onClick={() => actions?.onCameIn?.()}>
+            {m('in.open')}
+          </Button>
+          {/* A company that begins here: what customers owed before. */}
+          {model.can.recordPayments && <Link className="fw-fin-link" href={`${model.prefix}/finance/payments/first-day`}>{m('more.firstDay')}</Link>}
+        </span>
       }
     />
   ) : undefined
@@ -209,6 +213,7 @@ function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsL
             items={[
               { id: 'riba', icon: <Landmark size={14} aria-hidden />, label: p('band.riba'), disabled: !!model.ribaHeld, description: model.ribaHeld ? s(model.ribaHeld) : undefined, onSelect: () => actions?.onRiba?.() },
               ...(model.closeMonth ? [{ id: 'month', icon: <CalendarCheck size={14} aria-hidden />, label: m('more.month'), href: `${model.prefix}/finance/accounting?lock=1` }] : []),
+              ...(model.can.recordPayments ? [{ id: 'first', icon: <History size={14} aria-hidden />, label: m('more.firstDay'), description: m('more.firstDayNote'), href: `${model.prefix}/finance/payments/first-day` }] : []),
               { id: 'keys', icon: <Keyboard size={14} aria-hidden />, label: p('band.keys'), onSelect: () => setHelp(true) },
             ]}
           />

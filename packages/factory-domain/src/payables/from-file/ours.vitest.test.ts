@@ -40,6 +40,11 @@ describe('is the sender a supplier we have already, without a tax number', () =>
     expect(mayBeOurs({ name: 'Rossini Tessuti S.r.l.' }, [], short)).toBeNull()
   })
 
+  it('one word of ours in their name, and our order: asked, and no answer stands there', () => {
+    expect(mayBeOurs({ name: 'CARRIERS OF THE NORTH S.R.L.' }, ['PO-2026-00011'], [one('k', 'Carriers', { orders: ['PO-2026-00011'] })])).toEqual({ id: 'k', by: 'ORDER', order: 'PO-2026-00011', sure: false })
+    expect(mayBeOurs({ name: 'CARRIERS S.R.L.' }, ['PO-2026-00011'], [one('k', 'Carriers', { orders: ['PO-2026-00011'] })])?.sure).toBe(true)
+  })
+
   it('the order goes to one whose name is near, and another of ours has the very name: a person says who', () => {
     const two = [one('h', 'Demo Yarns', { orders: ['PO-2026-00009'] }), one('i', 'Demo Yarn')]
     expect(mayBeOurs({ name: 'Demo Yarn' }, ['PO-2026-00009'], two)).toEqual({ id: 'i', by: 'NAME', order: null, sure: false })

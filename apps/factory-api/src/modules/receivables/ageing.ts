@@ -46,7 +46,7 @@ export async function overduePartyIds(caller: CommandCaller): Promise<ReadonlySe
   const context = officeContextOf(caller)
   const { asOf, open } = await caller.withClient(async (db) => {
     const asOf = await todays(db)
-    return { asOf, open: await openInvoices(db, { companyId: null, partyId: null, asOf }) }
+    return { asOf, open: await openInvoices(db, { companyId: null, partyId: null, asOf, fromBefore: true }) }
   })
   const rows = open.filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
   return new Set(rows.filter((row) => row.instalments.some((instalment) => instalment.open > 0 && bucketOf(instalment.dueDate, asOf.of(row.companyId)) !== 'NOT_DUE')).map((row) => row.partyId))
@@ -54,7 +54,7 @@ export async function overduePartyIds(caller: CommandCaller): Promise<ReadonlySe
 
 /** N33: the customers of the list as it opens (they owe today), for the filter bar's choices: through the list's own wall. */
 export async function owingParties(db: Reader, actor: Actor): Promise<{ id: string; name: string; country: string | null }[]> {
-  const rows = (await openInvoices(db, { companyId: null, partyId: null })).filter((row) => can(actor, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: row.partyId }))
+  const rows = (await openInvoices(db, { companyId: null, partyId: null, fromBefore: true })).filter((row) => can(actor, RECEIVABLES_VIEW, { companyId: row.companyId, partyId: row.partyId }))
   return (await db.party.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.partyId))] } }, select: { id: true, legalName: true, tradeName: true, country: true } })).map((party) => ({ id: party.id, name: partyNameOf(party), country: party.country }))
 }
 
@@ -64,7 +64,7 @@ export async function ageing(caller: CommandCaller, query: AgeingQuery) {
   return caller.withClient(async (db) => {
     // Without a day of its own the page ages each company's invoices on that company's today.
     const days = query.asOf ? oneDay(query.asOf) : await todays(db)
-    const rows = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: query.partyId ?? null, asOf: days })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
+    const rows = (await openInvoices(db, { companyId: query.companyId ?? null, partyId: query.partyId ?? null, asOf: days, fromBefore: true })).filter((row) => mayOn(context, RECEIVABLES_VIEW, row))
     const groups = new Map<string, Group>()
     for (const row of rows) {
       const key = `${row.companyId}|${row.partyId}|${row.currency}`

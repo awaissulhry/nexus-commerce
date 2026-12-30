@@ -166,6 +166,7 @@
       "varianceReport": "Variance report",
       "invoice": "Invoice",
       "invoiceXml": "Invoice XML",
+      "firstDay": "What was open on the first day",
       "supplierInvoice": "Supplier invoice",
       "supplierInvoiceAsReceived": "Supplier invoice as received",
       "stockValuation": "Stock valuation"

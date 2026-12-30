@@ -1,5 +1,6 @@
 'use client'
 
+import { FROM_BEFORE_RULE } from '@nexus/factory-domain/payments/from-before/rules'
 import { useEffect, useRef, type KeyboardEvent } from 'react'
 import Link from 'next/link'
 import { ArrowDown, ArrowUp, Check, Scissors, Undo2 } from 'lucide-react'
@@ -332,7 +333,7 @@ function ItemsList({ match, model, currency, done = false }: { match: BankMatch;
               {t('panel.invoice', { number: item.number ?? '—' })}
             </Link>
           ) : (
-            <span>{t('panel.deposit', { number: item.number ?? '—' })}</span>
+            <span>{t(item.docType === FROM_BEFORE_RULE ? 'panel.before' : 'panel.deposit', { number: item.number ?? '—' })}</span>
           )}
           <span className="fw-bank-muted"> · {t('panel.open', { amount: model.can.price ? money(item.openAmount === undefined ? null : item.openAmount, currency, locale) : '—' })}</span>
         </li>

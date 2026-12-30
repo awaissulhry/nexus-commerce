@@ -1,4 +1,5 @@
 import { formatDate } from '@nexus/factory-domain/documents/format'
+import { OLD_INVOICE, oldInvoicesOf } from '../payments/from-before/owed'
 import { inItaly } from '@nexus/factory-domain/documents/legal'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
@@ -95,7 +96,9 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
   })
   const payments = await db.payment.findMany({ where: { companyId: scope.companyId, partyId: scope.partyId, status: 'RECEIVED', receivedOn: { lte: end } }, select: { id: true, receivedOn: true, currency: true, amount: true, externalRef: true } })
   const refunds = await db.refund.findMany({ where: { companyId: scope.companyId, partyId: scope.partyId, status: 'PAID', paidOn: { lte: end } }, select: { id: true, paidOn: true, currency: true, amount: true, externalRef: true } })
-  const currencies = [...new Set([...invoices, ...payments, ...refunds].map((row) => row.currency))].sort()
+  // What was open on the first day here is theirs to pay too: without it the money that came for it would stand alone.
+  const olds = (await oldInvoicesOf(db, { companyIds: [scope.companyId], partyId: scope.partyId })).filter((row) => row.day <= to)
+  const currencies = [...new Set([...invoices, ...olds, ...payments, ...refunds].map((row) => row.currency))].sort()
   const currency = query.currency ?? (currencies.includes(company.currency) || currencies.length === 0 ? company.currency : currencies[0]!)
   const movements: Movement[] = [
     ...invoices
@@ -113,11 +116,12 @@ export async function statementData(db: Reader, scope: CustomerScope, query: { f
           amount: row.grossTotal,
         }
       }),
+    ...olds.filter((row) => row.currency === currency).map((row) => ({ kind: 'INVOICE' as const, date: row.day, recordType: 'DepositRequest' as const, recordId: row.id, reference: row.number, docType: OLD_INVOICE, dueDate: row.due, amount: row.amount })),
     ...payments.filter((row) => row.currency === currency).map((row) => ({ kind: 'PAYMENT' as const, date: day(row.receivedOn), recordType: 'Payment' as const, recordId: row.id, reference: row.externalRef, docType: null, dueDate: null, amount: row.amount })),
     ...refunds.filter((row) => row.currency === currency && row.paidOn).map((row) => ({ kind: 'REFUND' as const, date: day(row.paidOn!), recordType: 'Refund' as const, recordId: row.id, reference: row.externalRef, docType: null, dueDate: null, amount: row.amount })),
   ].filter((movement) => movement.amount > 0)
   const statement = statementOf(movements, from, to)
-  const openItems = (await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: to })).filter((invoice) => invoice.currency === currency)
+  const openItems = (await openInvoices(db, { companyId: scope.companyId, partyId: scope.partyId, asOf: to, fromBefore: true })).filter((invoice) => invoice.currency === currency)
   const ageing = openItems.reduce((totals, invoice) => addToAgeing(totals, invoice.instalments, to), emptyAgeing())
   // What a customer reads as overdue: only what has a day they agreed to.
   const agreed = openItems.filter((invoice) => invoice.dueDateKnown).reduce((totals, invoice) => addToAgeing(totals, invoice.instalments, to), emptyAgeing())

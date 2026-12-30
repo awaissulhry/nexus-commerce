@@ -193,6 +193,7 @@
     "howSure": "How sure:",
     "reasons": "Why it matches",
     "invoice": "Invoice {number}",
+    "before": "Old invoice {number}",
     "deposit": "Deposit request of order {number}",
     "open": "open {amount}",
     "supplierInvoice": "Supplier invoice {number}",

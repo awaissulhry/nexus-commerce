@@ -112,7 +112,8 @@ export type Ageing = z.infer<typeof ageingSchema>
 export const statementLineSchema = z.object({
   kind: z.enum(MOVEMENT_KINDS),
   date: z.string(),
-  recordType: z.enum(['Invoice', 'Payment', 'Refund']),
+  /** DepositRequest: an invoice of before the first day here; it has no page of its own. */
+  recordType: z.enum(['Invoice', 'DepositRequest', 'Payment', 'Refund']),
   recordId: z.string(),
   reference: z.string().nullable(),
   docType: z.string().nullable(),

@@ -332,9 +332,13 @@
     "why": "Why not",
     "whyNeed": "Say why, in a few words.",
     "yes": "Say yes",
+    "fromBefore": "Invoice of the old program",
+    "fromBeforeSum": "only what was still open",
     "youSaidNo": "You said no"
   },
   "more": {
+    "firstDay": "What was open on the first day…",
+    "firstDayNote": "The old program’s invoices that are still to pay",
     "all": "All supplier invoices",
     "label": "More",
     "month": "Close the month…",
@@ -449,6 +453,7 @@
     "menu": "More about invoice {number}",
     "mine": "You added it",
     "noDay": "no day",
+    "fromBefore": "from the old program",
     "noOrder": "no order",
     "number": "No. {number}",
     "open": "Open the invoice"

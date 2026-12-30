@@ -1,0 +1,108 @@
+{
+  "intro": "Le fatture del vecchio programma che aspettano ancora i soldi. Scrivi solo quanto manca da pagare. L’IVA e la merce restano nei vecchi libri: qui non contano più.",
+  "back": {
+    "CUSTOMER": "Torna ad Arrivati",
+    "SUPPLIER": "Torna a Dobbiamo pagare"
+  },
+  "reading": "Leggo cosa c’è già…",
+  "sides": "Da che parte stanno i soldi",
+  "side": {
+    "CUSTOMER": "I clienti ci devono",
+    "SUPPLIER": "Dobbiamo pagare"
+  },
+  "noRight": "Questa pagina è per chi vede gli incassi o le fatture dei fornitori.",
+  "sheet": "Scrivi una riga per fattura. Hai un foglio Excel? Copia le colonne chi, numero, data, scadenza e importo, poi incollale nella prima riga.",
+  "who": {
+    "CUSTOMER": "Cliente",
+    "SUPPLIER": "Fornitore"
+  },
+  "like": {
+    "CUSTOMER": "Rossi Moto S.r.l.",
+    "SUPPLIER": "Conceria Esempio S.p.A."
+  },
+  "cell": {
+    "number": "Numero fattura",
+    "day": "Data",
+    "due": "Scadenza (se c’è)",
+    "amount": "Ancora aperto €"
+  },
+  "dayLike": "gg/mm/aaaa",
+  "cellOf": "{cell}, riga {line}",
+  "inCurrency": "Viene scritta come {sum} ({code}).",
+  "clear": "Svuota la riga {line}",
+  "new": {
+    "CUSTOMER": "cliente nuovo",
+    "SUPPLIER": "fornitore nuovo"
+  },
+  "newNotYou": "nome nuovo: lo aggiunge chi gestisce clienti e fornitori",
+  "newMany": {
+    "CUSTOMER_one": "Il cliente nuovo viene aggiunto con lo stesso clic.",
+    "CUSTOMER_other": "I {count} clienti nuovi vengono aggiunti con lo stesso clic.",
+    "SUPPLIER_one": "Il fornitore nuovo viene aggiunto con lo stesso clic.",
+    "SUPPLIER_other": "I {count} fornitori nuovi vengono aggiunti con lo stesso clic."
+  },
+  "after": {
+    "CUSTOMER": "Senza scadenza contano i giorni accordati con il cliente, o 30 giorni. Poi la banca le trova da sola quando arrivano i soldi.",
+    "SUPPLIER": "Poi le fatture stanno in “Dobbiamo pagare”. Come per ogni fattura, dice di sì un’altra persona."
+  },
+  "write_one": "Metti {count} fattura",
+  "write_other": "Metti {count} fatture",
+  "writeNone": "Metti le fatture",
+  "none": {
+    "CUSTOMER": "Nessuna vecchia fattura di un cliente.",
+    "SUPPLIER": "Nessuna vecchia fattura di un fornitore."
+  },
+  "noneHint": "Tutto pagato prima di cominciare qui? Allora non serve niente.",
+  "here": "Già qui",
+  "stillOpen": "ancora aperto {sum}",
+  "of": "N. {number} del {day}",
+  "due": "entro il {day}",
+  "noDue": "senza scadenza",
+  "ofAll": "su {sum}",
+  "done": {
+    "CUSTOMER": "incassata",
+    "SUPPLIER": "pagata"
+  },
+  "out": "Togli",
+  "outOf": "Togli la fattura {number} di {name}",
+  "outReason": "Tolta dalla lista del primo giorno",
+  "undoReason": "Annullata subito dopo averla scritta",
+  "said": {
+    "in_one": "C’è {count} vecchia fattura in più.",
+    "in_other": "Ci sono {count} vecchie fatture in più.",
+    "here_one": "{count} c’era già.",
+    "here_other": "{count} c’erano già.",
+    "undone_one": "Annullato: la fattura non c’è più.",
+    "undone_other": "Annullato: le fatture non ci sono più.",
+    "newStay": {
+      "CUSTOMER": "I nomi nuovi restano tra i clienti.",
+      "SUPPLIER": "I nomi nuovi restano tra i fornitori."
+    },
+    "partBack": "Restano qui, perché nel frattempo qualcuno le ha pagate o approvate: {numbers}.",
+    "noBack": "Non si può più annullare: qualcuno le ha già pagate o approvate.",
+    "out": "La fattura {number} non è più qui.",
+    "outUndone": "La fattura {number} è di nuovo qui.",
+    "noOut": "La fattura {number} resta: è già pagata o approvata.",
+    "noOutBack": "Non è tornata. Scrivila di nuovo in una riga."
+  },
+  "why": {
+    "who": "Scrivi il nome.",
+    "number": "Scrivi il numero della fattura.",
+    "day": "Scrivi la data, per esempio 3/12/2026.",
+    "dayNone": "Questo giorno non esiste. Scrivilo così: 3/12/2026.",
+    "dayLater": "Questa data deve ancora venire. Qui vanno le fatture di prima.",
+    "due": "La scadenza non è un giorno, o viene prima della data.",
+    "amount": "Scrivi quanto è ancora aperto, per esempio 1250,50.",
+    "NOT_FOUND": "Questo nome non è tra quelli che puoi usare.",
+    "OTHER_ROLE": "Questo nome c’è già, ma con un altro ruolo. Aprilo e aggiungi il ruolo che manca.",
+    "NEW_NOT_YOU": "È un nome nuovo: chiedi a chi gestisce clienti e fornitori di aggiungerlo.",
+    "NAME": "Questo nome non va bene. Scrivilo per intero.",
+    "OTHER": "Non è entrata. Controlla la riga e riprova."
+  },
+  "problem": {
+    "forbidden": "Non puoi scrivere qui. Chiedi a chi gestisce i permessi.",
+    "lost": "Non sappiamo se è arrivato. Premi di nuovo: niente viene scritto due volte.",
+    "other": "Non è andata. Riprova tra poco."
+  },
+  "title": "Cosa era aperto il primo giorno"
+}

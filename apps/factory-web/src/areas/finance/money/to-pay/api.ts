@@ -14,6 +14,7 @@ const base = {
   number: z.string(),
   issueDate: z.string(),
   what: z.string().nullable(),
+  fromBefore: z.boolean().optional(),
   orders: z.array(z.object({ kind: z.enum(['PURCHASE', 'SUBCONTRACT']), id: z.string(), number: z.string() })),
   amount: z.number().optional(),
   currency: z.string(),

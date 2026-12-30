@@ -43,9 +43,9 @@ export async function sendPaymentNotice(caller: CommandCaller, paymentId: string
     const payment = check.payment
     const party = await tx.party.findUniqueOrThrow({ where: { id: payment.partyId }, select: { legalName: true, language: true } })
     const company = await tx.company.findUniqueOrThrow({ where: { id: payment.companyId }, select: { legalName: true, tradeName: true } })
-    const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: payment.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { amount: true, invoice: { select: { number: true } }, depositRequest: { select: { order: { select: { customerRef: true, customerSeq: true } } } } } })
+    const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: payment.id }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { amount: true, invoice: { select: { number: true } }, depositRequest: { select: { oldNumber: true, order: { select: { customerRef: true, customerSeq: true } } } } } })
     const placed = allocations.flatMap((row) => {
-      const number = row.invoice?.number ?? (row.depositRequest?.order ? customerOrderRefOf(row.depositRequest.order) : null)
+      const number = row.invoice?.number ?? (row.depositRequest?.order ? customerOrderRefOf(row.depositRequest.order) : (row.depositRequest?.oldNumber ?? null))
       return number ? [{ number, amount: row.amount }] : []
     })
     const placedTotal = allocations.reduce((sum, row) => sum + row.amount, 0)
