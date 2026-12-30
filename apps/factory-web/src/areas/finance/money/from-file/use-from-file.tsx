@@ -7,7 +7,7 @@ import { isApiError } from '../../../../lib/api/errors'
 import { useT } from '../../../../lib/i18n/provider'
 import { useUndo } from '../../../../lib/undo/use-undo'
 import { lookAtFiles, takeBackFiles, takeFiles, type FileRow, type FileSent, type Given } from './api'
-import { answered, cameNow, comesIn, joined, LARGEST, newOnes, oursSaid, oursWaits, partsOfFiles, TAKES } from './model'
+import { answered, cameNow, comesIn, countOf, joined, LARGEST, newOnes, oursSaid, oursWaits, partsOfFiles, TAKES } from './model'
 import { FilesWindow, type FilesState } from './view/FilesWindow'
 
 const base64Of = (file: File): Promise<string> =>
@@ -99,7 +99,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
   }
 
   const take = async () => {
-    if (!state || !companyId || state.phase !== 'seen' || comesIn(state.rows).length === 0 || oursWaits(state.rows, state.ours)) return
+    if (!state || !companyId || state.phase !== 'seen' || countOf(state.rows, state.ours) === 0 || oursWaits(state.rows, state.ours)) return
     const asked = state
     setState({ ...asked, phase: 'taking', problem: null })
     let rows: readonly FileRow[] = asked.rows
@@ -116,6 +116,20 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
       failed = problemOf(error)
     }
     const came = cameNow(asked.rows, rows)
+    if (came.length === 0 && given.length > 0) {
+      // The number was written, and then the bill was refused: that alone goes back too.
+      const names = [...new Set(asked.rows.flatMap((row) => (row.maybe && given.some((one) => one.partyId === row.maybe!.id) ? [row.maybe.name] : [])))].join(', ')
+      onTaken()
+      doneWithUndo({
+        message: t('file.onlyNumbers', { names }),
+        undo: async (undoKey) => {
+          if ((await takeBackFiles(api, companyId, [], given, t('back.undone'), undoKey)).numbersStay.length > 0) throw new Error('refused')
+        },
+        undone: t('file.undoneOnlyNumbers', { names }),
+        refusal: () => t('file.numbersStay', { names }),
+        onAnswer: onTaken,
+      })
+    }
     if (came.length > 0) {
       const inNow = asked.rows.filter((row) => rows.some((now) => now.key === row.key && now.state === 'IN'))
       const suppliers = newOnes(inNow, asked.ours).length
@@ -123,7 +137,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
       doneWithUndo({
         message: [t('file.done', { count: came.length }), ...(suppliers > 0 ? [t('file.doneNew', { count: suppliers })] : [])].join(' '),
         undo: async (undoKey) => {
-          const { back, stay, numbersStay } = await takeBackFiles(api, came, given, t('back.undone'), undoKey)
+          const { back, stay, numbersStay } = await takeBackFiles(api, companyId, came, given, t('back.undone'), undoKey)
           if (back === 0) throw new Error('refused')
           if (stay.length > 0 || numbersStay.length > 0) {
             toast([...(stay.length > 0 ? [t('file.partBack', { numbers: stay.join(', ') })] : [t('file.undone')]), ...(numbersStay.length > 0 ? [t('file.numbersStay', { names: numbersStay.join(', ') })] : [])].join(' '), 'danger')
