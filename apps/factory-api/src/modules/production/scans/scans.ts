@@ -1270,14 +1270,14 @@ export async function sendBatch(caller: CommandCaller, body: { readonly sentAt?:
   const subject = await subjectOf(caller, session)
   const stationId = await stationOf(caller, session)
   const acknowledged = subject === 'WORKER' ? await caller.withClient((client) => hasAcknowledgedNotice(client, context.siteId, context.actorId)) : false
-  const doneAt = known ? () => known.workedAt : await caller.withClient((client) => workedAtOfSend(client, { deviceId: context.deviceId, sentAt: body.sentAt, occurredAt: body.items.map((item) => item.occurredAt), receivedAt: serverClock.now() }))
+  const doneAt = known ? () => known.workedAt : await caller.withClient((client) => workedAtOfSend(client, { deviceId: context.deviceId, sentAt: body.sentAt, events: body.items, receivedAt: serverClock.now() }))
   const answers = []
   for (const item of body.items) {
     let outcome: Outcome
     // A scan is recorded only under the name of the person who took it: another person's queued scan waits for them (a
     // resend of one recorded already is still a duplicate).
     if (subject === 'WORKER' && item.workerId !== undefined && item.workerId !== context.actorId && !(await recordedAlready(caller, session, item))) outcome = refused(otherWorkerRefusal())
-    else if (item.action === 'REPORT') outcome = await report(caller, session, { ...item, workedAt: doneAt(item.occurredAt) })
+    else if (item.action === 'REPORT') outcome = await report(caller, session, { ...item, workedAt: doneAt({ occurredAt: item.occurredAt }) })
     else if (item.action === 'UNDO') outcome = await undo(caller, session, item)
     else outcome = await ask(caller, session, item)
     // Counted while the basket waited for its final inspection, or before anybody knew that it does: the inspection wrote that Done, and there is

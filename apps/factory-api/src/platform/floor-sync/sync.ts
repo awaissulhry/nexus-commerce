@@ -119,10 +119,10 @@ export async function syncQueue(callers: SyncCallers, body: SyncBody, idempotenc
   const facts = ordered.events.length > 0 ? await factsOf(caller, context) : null
   const known = await caller.withClient((db) => readLedger(db, context.deviceId, ordered.events.map((event) => event.clientEventId)))
   // Read before anything of this send is written: what the office knew of the tablet's clock until now.
-  const doneAt = await caller.withClient((db) => workedAtOfSend(db, { deviceId: context.deviceId, sentAt: body.sentAt, occurredAt: ordered.events.map((event) => event.occurredAt), receivedAt: now }))
+  const doneAt = await caller.withClient((db) => workedAtOfSend(db, { deviceId: context.deviceId, sentAt: body.sentAt, events: ordered.events, receivedAt: now }))
 
   const answers: Answer[] = []
-  const apply = async (event: SentEvent) => void answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt, doneAt(event.occurredAt)))
+  const apply = async (event: SentEvent) => void answers.push(await one(callers, context, facts!, known, event, clock?.skewSeconds ?? null, body.sentAt, doneAt(event)))
   const { calls, rest } = callsFirst(ordered.events)
   const failures: unknown[] = []
   for (const event of calls) await apply(event).catch((error: unknown) => failures.push(error))

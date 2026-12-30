@@ -540,6 +540,16 @@ describe('a first piece asked while the tablet had no network holds what is done
     await past(`DELETE FROM "FloorSyncEvent" WHERE "deviceId" = $1 AND "clockSkewSeconds" = 3600`, [A.cut2])
   })
 
+  it('a clock that went back between two presses opens nothing, though it is right at the send', async () => {
+    // Pressed first: five minutes ago. Pressed after it, by a clock that says twenty.
+    const answers = await away([{ bundle: mine[4]!, ago: 5 }, { bundle: mine[4]!, ago: 20 }])
+    expect(answers.map((answer) => [answer.status, answer.refusal?.code])).toEqual([['refused', 'FIRST_PIECE'], ['refused', 'FIRST_PIECE']])
+    // And heard to be wrong after that work, before this send.
+    await heard(3600, 14)
+    expect((await away([{ bundle: mine[4]!, ago: 20 }]))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    await past(`DELETE FROM "FloorSyncEvent" WHERE "deviceId" = $1 AND "clockSkewSeconds" = 3600`, [A.cut2])
+  })
+
   it('a start of before is taken too, and without the time of the send nobody can say when it was', async () => {
     const start = { kind: 'production.scan.start', bundle: mine[3]!, payload: { code: mine[3]!.code, workOrderOperationId: opOf(work, 10) } }
     expect((await away([{ ...start, ago: 5 }]))[0]).toMatchObject({ status: 'refused' })
