@@ -200,6 +200,17 @@ describe('whose pause is it', () => {
     await guard(); pass(15 * MINUTE); await watch(); shop.mode = 'no'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })); await send(); clock('2027-04-02T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-01', 7)
     shop.mode = 'ok'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })); await send(); await next(); expect([states('sb', 'sv'), (await notes('sb')).map((n) => [n.month, n.endedWhy])]).toEqual([['ENABLED', 'PAUSED'], [['2027-04', 'back']]])
   })
+  it.each(['at Amazon', 'at Amazon, after a lost answer', 'in Nexus', 'left off first'] as const)('🔴 switched on in April, %s, while a pause of March still holds it: on for the rest of April', async (how) => {
+    if (how.endsWith('lost answer')) shop.mode = 'lost'; await guard(); shop.mode = 'ok'; pass(15 * MINUTE); await watch(); await inside(() => haltAutomation('test', KIM)); clock('2027-04-01T00:00:00Z'); await watch(); pass(15 * MINUTE); await watch(); clock('2027-04-02T09:00:00Z')
+    if (how === 'left off first') { await inside(() => keepOff({ campaignIds: ['sb'], actor: KIM })); pass(HOUR) }
+    if (how === 'in Nexus') { await inside(() => updateCampaignWithSync({ campaignId: 'sb', patch: { status: 'ENABLED' }, actor: KIM, reason: 'test', manual: true, applyImmediately: true, askGate: true, allowSbSd: true })); await send() } else set('sb', 'ENABLED', 'person')
+    pass(15 * MINUTE); await read(); await watch(); expect((await notes('sb')).map((n) => n.month)).toEqual(['2027-04']); await inside(() => resumeAutomation(KIM)); if (how.endsWith('lost answer')) await inside(() => bringBack({ campaignIds: ['sv'], actor: KIM })); await next(2)
+    clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb')).toEqual(['ENABLED'])
+  })
+  it('switched on in the last minutes of March, and first seen in April: it was for March, so the limit of April counts', async () => {
+    await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(5 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); await guard(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']]); await next(2)
+    clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2)
+  })
   it('🔴 only the pause and its way back are sent once: bids, and every other write, keep their tries in the queue', async () => {
     await guard(); await inside(() => updateCampaignWithSync({ campaignId: 'de', patch: { status: 'PAUSED' }, actor: KIM, reason: 'test', manual: true, applyImmediately: true, askGate: true, allowSbSd: true })); clock('2027-04-01T00:00:00Z'); await inside(() => runBudgetEnforceOnce())
     const rows = await inside(() => db().outboundSyncQueue.findMany({ select: { maxRetries: true, payload: true } })) as Array<{ maxRetries: number; payload: { actor: string; fieldChanges: Array<{ field: string }>; oneTry?: true } }>, by = (one: boolean) => rows.filter((r) => (r.payload.oneTry === true) === one)

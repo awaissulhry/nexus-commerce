@@ -101,9 +101,14 @@ const HELD = 'Nexus had paused it at the month limit'
 /** What the changes of the campaign say when somebody else decided. Nothing is sent. */
 const endNote = (why: EndWhy, by: string | null): string | null => why === 'somebody_on' ? `Somebody switched it on again. ${HELD}; now it stays on until the month is over`
   : why !== 'stays_paused' ? null : by && by !== 'amazon' ? `It stays off. ${HELD}, and does not switch it on again` : 'Somebody else switched it off, so Nexus does not switch it on again when the month limit is over'
+/**
+ * The month for which it counts that somebody switched it on: the one in which they did. This month, when an earlier look of this month still had it off; on the
+ * first look of a new month nobody knows if it was before midnight, so it is the month of the pause.
+ */
+const monthOfWord = (n: Pick<AdsLimitPause, 'month' | 'backAt'>, now: Date): string => (n.backAt && adsMonthOf(n.backAt) === adsMonthOf(now) ? adsMonthOf(now) : n.month)
 /** The note is over. True for the one look that ended it. */
-async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null): Promise<boolean> {
-  if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by } })).count) return false
+async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null, month: string = n.month): Promise<boolean> {
+  if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by, month } })).count) return false
   const note = endNote(why, by)
   if (note) await prisma.advertisingActionLog.create({ data: { actionType: 'custom_event', entityType: 'CAMPAIGN', entityId: n.campaignId, userId: by && by !== 'amazon' ? by : LIMIT_PAUSE_ACTOR, amazonResponseStatus: 'SUCCESS', payloadBefore: { pausedBy: n.by, month: n.month }, payloadAfter: { note: `${note}. Nothing was sent to Amazon` } } })
   return true
@@ -148,7 +153,7 @@ export function overWhy(n: Pick<AdsLimitPause, 'month' | 'capCents'>, r: { acts:
 const undecided = (n: AdsLimitPause) => n.backWhy !== NOT_SURE && (!n.backAt || (n.tries === 0 && n.backWhy !== 'person'))
 
 async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, out: LimitPauseLook): Promise<void> {
-  const ends = async (why: EndWhy, by: string | null = null) => { if (await end(n, why, now, by)) out.ended[why] = (out.ended[why] ?? 0) + 1 }
+  const ends = async (why: EndWhy, by: string | null = null, month = n.month) => { if (await end(n, why, now, by, month)) out.ended[why] = (out.ended[why] ?? 0) + 1 }
   let n = note
   if (!c) return ends('gone')
   if (c.status === 'ARCHIVED') return ends('archived')
@@ -182,13 +187,15 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
   // Somebody else has written its state after Nexus did: theirs is the last word.
   if (theirs && (!ours || theirs.at > ours.at)) {
     if (theirs.fate === 'waits') { out.waiting++; return }
-    return ends(theirs.to === 'ENABLED' ? 'somebody_on' : theirs.to === 'ARCHIVED' ? 'archived' : 'stays_paused', theirs.by)
+    return ends(theirs.to === 'ENABLED' ? 'somebody_on' : theirs.to === 'ARCHIVED' ? 'archived' : 'stays_paused', theirs.by, adsMonthOf(theirs.at))
   }
   if (real === 'ARCHIVED') return ends('archived')
   // Nobody knows who switched it off: it waits for a person. When it is on, somebody did that, and it stays on.
   if (n.backWhy === NOT_SURE) {
     if (real === 'ENABLED') { if (c.status !== real) await sayAgain(c, real); return ends('somebody_on', 'amazon') }
     if (real === 'PAUSED' && c.status !== real) await sayAgain(c, real)
+    // It waits over the end of a month: whoever chooses then, chooses for the new one.
+    if (real === 'PAUSED' && n.month !== r.month) await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, backWhy: NOT_SURE }, data: { month: r.month } })
     out.unsure++; return
   }
   if (ours?.fate === 'waits') { out.waiting++; return }
@@ -207,7 +214,7 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
     if (!byNexus && now.getTime() - n.arrivedAt.getTime() < FRESH_MS) { out.waiting++; return }
     if (c.status !== real) await sayAgain(c, real)
     if (byNexus) out.back++
-    return byNexus ? ends('back', n.backBy) : ends('somebody_on', 'amazon')
+    return byNexus ? ends('back', n.backBy) : ends('somebody_on', 'amazon', monthOfWord(note, now))
   } else if (asks && ours!.fate === 'unknown') {
     // Nexus switched it on, no answer came, and it is off: either that never arrived, or a person switched it off since.
     if (!real) { out.waiting++; return }
@@ -372,11 +379,11 @@ export async function keepOff(args: { campaignIds: readonly string[]; actor: Ads
     } else if (!n.arrivedAt && !writes.some((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived')) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
     // Switched on there since, and no look has seen it. When Amazon does not say it now, what Nexus knows counts: it is off.
     else if (real === 'ENABLED') {
-      if (n.arrivedAt && now.getTime() - n.arrivedAt.getTime() >= FRESH_MS) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon') }
+      if (n.arrivedAt && now.getTime() - n.arrivedAt.getTime() >= FRESH_MS) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon', monthOfWord(n, now)) }
       await no('Somebody switched it on at Amazon. To keep it off, switch it off there'); continue
     }
     if (c.status !== 'PAUSED') await sayAgain(c, 'PAUSED')
-    await end(n, 'stays_paused', now, args.actor)
+    await end(n, 'stays_paused', now, args.actor, adsMonthOf(now))
     out.push({ campaignId: c.id, name: c.name, ok: true, why: null })
   }
   return out
