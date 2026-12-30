@@ -13,6 +13,7 @@ import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
 import { freshGuard, mailedCode, portalBrowser } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
+import { orderLinesPrinted } from '../configurator/printed'
 import { addUser, Browser, enrolTotp, startHarness, type Answer, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 
 /**
@@ -420,6 +421,32 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
       const line = await madeLine('ORDER', draft.id)
       expect([Number(line.unit), line.options]).toEqual([AGREED, [seeded.leather.cow, LINING.warm].sort()])
     })
+  })
+
+  it('a product of two materials that must both be chosen: its leather is the one that stands first on it, for the office and the customer; the other stays on the line under its own name', async () => {
+    const first = (await one<{ seq: number }>(`SELECT seq FROM "StyleOptionGroup" WHERE "styleId" = $1 AND "groupId" = $2`, [S.jkt02, seeded.leather.groupId])).seq
+    await admin('UPDATE "StyleOptionGroup" SET "minPicks" = 1 WHERE id = $1', [HIDES.offer])
+    try {
+      // The other hide stands after the leather on the product, then before it: by its place, never by chance of an id.
+      for (const [place, leather] of [[first + 1, 'Cowhide'], [first - 1, 'Suede']] as const) {
+        await admin('UPDATE "StyleOptionGroup" SET seq = $2 WHERE id = $1', [HIDES.offer, place])
+        const draft = await draftWith('buyer', `Made-up jacket of two hides, ${leather} first`, [{ styleId: S.jkt02, colourwayId: S.blk02, size: S.size01 }])
+        const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']) })
+        const version = await sendAsBuyer(draft.id, picked.request.version)
+        const look = await ok('owner', 'POST', `${door(draft.id)}/confirm/look`, { version, as: 'ORDER' })
+        expect(look.choices.map((choice: Json) => [choice.group.it, choice.values.map((value: Json) => value.id)])).toEqual([['Pelli inventate', [HIDES.kangaroo, HIDES.suede]]])
+        await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'ORDER', optionPicks: [{ lineId: draft.lineIds[0]!, groupId: HIDES.group, valueIds: [HIDES.suede] }] })
+        const { id } = await one<{ id: string }>(`SELECT "salesOrderId" AS id FROM "PortalOrderRequest" WHERE id = $1`, [draft.id])
+        const order = await ok('owner', 'GET', `/sales/orders/${id}`)
+        expect(order.order.lines.map((line: Json) => line.material?.name)).toEqual([leather])
+        expect((await ok('buyer', 'GET', `/portal/sales-orders/${id}`)).lines.map((line: Json) => line.material)).toEqual([{ name: leather }])
+        const lineId = order.order.lines[0].id as string
+        const printed = await h.database.withScope({ audience: 'office', tenantId: T, actorId: ownerId }, (client) => orderLinesPrinted(client as never, [lineId], 'en'))
+        expect((printed.get(lineId) ?? []).map((option) => [option.group, option.value])).toEqual(expect.arrayContaining([['Leather', 'Cowhide'], ['Made-up hides', 'Suede']]))
+      }
+    } finally {
+      await admin('UPDATE "StyleOptionGroup" SET "minPicks" = NULL, seq = $2 WHERE id = $1', [HIDES.offer, 91])
+    }
   })
 
   it('made an offer: only the leather that is the option leaves the words; a second material stays in them', async () => {

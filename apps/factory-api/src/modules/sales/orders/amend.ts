@@ -412,7 +412,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     const line = input.id === undefined ? undefined : byId.get(input.id)
     return line && !(line.closedShortQuantity !== null && !reopen.has(line.id)) ? [{ input, line }] : []
   })
-  const freshLeathers = await leathersOfPicks(db, fresh.map(({ input }) => input.options))
+  const freshLeathers = await leathersOfPicks(db, fresh.map(({ input }) => ({ styleId: input.styleId!, picks: input.options })))
   const keptLeathers = fresh.length === 0 && restyles.size === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, keptLines.map(({ line }) => line.id))
   const piecesOf = (sizes: readonly { readonly quantity: number }[]): number => sizes.reduce((total, size) => total + size.quantity, 0)
   const agreed: Awaited<ReturnType<typeof agreedOrListPrices>> =

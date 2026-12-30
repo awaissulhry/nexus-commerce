@@ -7,7 +7,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { DEFAULT_STEP_FROMS, priceText, upToOf } from '@nexus/factory-domain/pricing/agreed'
 import type { AgreedRef, AgreedSheetView } from '@nexus/factory-domain/pricing/contracts'
 import type { CommandTx } from '../../core/command'
-import { agreedBeforeOffers } from './agreed-or-list'
+import { agreedBeforeOffers, orderLineLeathers } from './agreed-or-list'
 
 /**
  * owr-s4-2 steps 2.1–2.2 — ONE CUSTOMER'S AGREED SHEET, as both doors read it (§ Shape `AgreedSheet`; design § 5e, prototype sheet.js
@@ -199,14 +199,10 @@ async function linesUsingOf(db: Reader, partyIds: readonly string[]): Promise<Ma
   const orders = await db.salesOrder.findMany({ where: { partyId: { in: [...partyIds] }, status: { not: 'CANCELLED' } }, select: { id: true } })
   if (orders.length > 0) {
     const lines = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: { in: orders.map((order) => order.id) } }, select: { id: true, partyId: true, styleId: true } })
-    const byId = new Map(lines.map((line) => [line.id, line]))
-    const options = lines.length === 0 ? [] : await db.salesOrderLineOption.findMany({ where: { lineId: { in: lines.map((line) => line.id) }, group: { is: { takes: 'MATERIAL' } } }, select: { lineId: true, valueId: true }, orderBy: [{ lineId: 'asc' }, { valueId: 'asc' }] })
-    const counted = new Set<string>()
-    for (const option of options) {
-      if (counted.has(option.lineId)) continue
-      counted.add(option.lineId)
-      const line = byId.get(option.lineId)
-      if (line) add(line.partyId, line.styleId, option.valueId)
+    const leathers = await orderLineLeathers(db, lines.map((line) => line.id))
+    for (const line of lines) {
+      const leather = leathers.get(line.id)
+      if (leather) add(line.partyId, line.styleId, leather)
     }
   }
   return out
