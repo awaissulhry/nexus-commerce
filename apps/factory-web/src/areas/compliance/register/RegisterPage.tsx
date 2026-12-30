@@ -33,6 +33,7 @@ import { RegisterListView } from './view/RegisterListView'
 // B-W2b-357: the header's ⋯ › Accident log.
 import { accidentLogLink } from '../../../lib/safety-reports/words'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * The PPE register's list container (`/w/<company>/compliance/register`, SCR-113): reads the view (`GET
@@ -75,7 +76,7 @@ function RegisterContainer() {
   // B-W2b-271: the API's own tiles for authority notices and recalls (null: could not be read).
   const [depthTiles, setDepthTiles] = useState<{ notices: NoticeTiles | null; recalls: RecallTiles | null } | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const wantsNew = params?.get('new') === '1' && can.registerManage
@@ -141,7 +142,7 @@ function RegisterContainer() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIVE_TYPES)) setUpdates((count) => count + 1)
+      if (liveMatches(change, LIVE_TYPES)) news(change)
     },
     () => {
       void load()

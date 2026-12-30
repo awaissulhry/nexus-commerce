@@ -18,6 +18,7 @@ import { useProductionParty } from '../_shared/customer/use-customers'
 import { addressOf, addressText, BUNDLE_BAR, BUNDLES_NAMESPACE, BUNDLES_NAMESPACES, bundlesCanOf, csvCell, isBundleChange, oneHit, reviewProblem, viewQuery, whoProblem, type BundlesAddress, type FindingsAsk, type WhoPurpose } from './model'
 import { BundlesView } from './view/BundlesView'
 import { sizedCsv } from '../../../lib/size'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/production/bundles?stuck=true|place=LINE|status=VOID|view=all&q=&check=&checkLine=&checkOp=` (SCR-259):
@@ -57,7 +58,7 @@ function Container() {
   const [cursor, setCursor] = useState<string | null>(null)
   const [tiles, setTiles] = useState<BundleTiles | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<BundlesModel['notice']>(null)
   const [summary, setSummary] = useState<BundlesModel['summary']>({ value: null, problem: null })
   const [findings, setFindings] = useState<FindingsDialog | null>(null)
@@ -132,7 +133,7 @@ function Container() {
   const live = useLive(
     (change) => {
       if (!isBundleChange(change.type)) return
-      setUpdates((count) => count + 1)
+      news(change)
       refresh()
     },
     () => void load(),

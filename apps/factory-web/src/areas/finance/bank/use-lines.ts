@@ -14,6 +14,7 @@ import type { ChooseModel } from './view/ChooseDialog'
 import { MATCH_IDLE, type MatchState } from './view/MatchPanel'
 import type { ReverseModel } from './view/ReverseDialog'
 import type { Part } from './view/BankView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const SLOW_MS = 1000
 
@@ -33,7 +34,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
   const [statement, setStatement] = useState<BankStatement['statement'] | null>(null)
   const [alone, setAlone] = useState<Part<BankLine>>({ value: null, problem: null })
   const [readAt, setReadAt] = useState<number | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [match, setMatch] = useState<MatchState>(MATCH_IDLE)
   const [review, setReview] = useState<ReviewModel | null>(null)
   const [choose, setChoose] = useState<ChooseModel | null>(null)
@@ -366,7 +367,7 @@ export function useLines(api: ApiClient, can: BankCan, companyId: string | null,
     loadLines,
     loadAlone,
     reload,
-    bump: () => setUpdates((count) => count + 1),
+    bump: news,
     more,
     step,
     accept,

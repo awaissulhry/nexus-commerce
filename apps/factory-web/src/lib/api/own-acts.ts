@@ -58,9 +58,15 @@ export function noteLost(now: number = Date.now()): void {
   lostAt = now
 }
 
+/** When the answer of the act came that a hint is about; null: it is not known to be an act of this page. */
+export function ownSince(mark: string | undefined, now: number = Date.now()): number | null {
+  const at = mark === undefined ? undefined : own.get(mark)
+  return at !== undefined && now - at < KEPT_MS ? at : null
+}
+
 /** Whether a hint of the live line is about what this page did itself, or may be. */
 export function isOwn(mark: string | undefined, now: number = Date.now()): boolean {
-  if (mark !== undefined && now - (own.get(mark) ?? Number.NEGATIVE_INFINITY) < KEPT_MS) return true
+  if (ownSince(mark, now) !== null) return true
   return now - lostAt < MAYBE_OWN_MS || [...going].some((act) => now - act.since >= WAITS_AT_MOST_MS)
 }
 

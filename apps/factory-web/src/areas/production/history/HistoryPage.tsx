@@ -12,6 +12,7 @@ import { readProblem } from '../_shared/model'
 import { readHistory, type HistoryRow } from './api'
 import { addressOf, addressText, HISTORY_NAMESPACES, HISTORY_RIGHT, isHistoryChange, type HistoryAddress } from './model'
 import { HistoryView } from './view/HistoryView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/production/history?q=&f=` — Who had what (S5 N26): every give, take back, start for, done for and move, newest first, of
@@ -47,7 +48,7 @@ function Container() {
 
   const [rows, setRows] = useState<Rows>(READING)
   const [moreProblem, setMoreProblem] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const readId = useRef(0)
 
   const go = useCallback((next: Partial<HistoryAddress>) => router.replace(`${pathname}${addressText({ q, f, ...next })}`, { scroll: false }), [router, pathname, q, f])
@@ -78,7 +79,7 @@ function Container() {
       .catch((error: unknown) => id === readId.current && setMoreProblem(readProblem(error)))
   }, [api, q, f, site, rows.next])
 
-  useLive((change) => isHistoryChange(change.type) && setUpdates((count) => count + 1), load, canView)
+  useLive((change) => isHistoryChange(change.type) && news(change), load, canView)
 
   // The file holds the rows of the screen: the top bar's site is not in the address, so Export is told it.
   const outer = useListToolsTransport()

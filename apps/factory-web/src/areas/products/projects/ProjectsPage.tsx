@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
 import { companyPrefix } from '../../../lib/session/session'
 import { useLiveBus } from '../../../shell/live/use-live'
+import { useUpdates } from '../../../shell/live/use-updates'
 import { addPerson, createProject, listProjects, moveProject, peopleChoices, similarProjects, type ProjectRow, type ShortProject } from './api'
 import { listOutsideCompanies, listSeasons, type PartyOption, type SeasonOption } from './list-api'
 import { addressOf, addressText, asksSimilar, bulkReceipt, bulkStatusPlan, emptyNewDraft, HOME_ADDRESS, newBodyOf, newDraftHeld, queryOf, type BulkStatus, type ListAddress, type ListNotice, type NewDraft } from './list-model'
@@ -54,7 +55,7 @@ function Container() {
   const [moreBusy, setMoreBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<ListNotice | null>(null)
   const readId = useRef(0)
   const queryKey = JSON.stringify(queryOf(address))
@@ -145,7 +146,7 @@ function Container() {
   const live = useLiveBus(
     {
       onChange: (change) => {
-        if (change.type.startsWith('project.')) setUpdates((value) => value + 1)
+        if (change.type.startsWith('project.')) news(change)
       },
       onReconnect: () => void load(),
     },

@@ -27,6 +27,7 @@ import { OFFICE_PAGES } from '../../../shell/nav/office-nav'
 import { DEPTH_NAMESPACE } from './depth/model'
 import { useDepth } from './depth/use-depth'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/planning/mrp` (SCR-055): the company's sites (`?site=`, else the first), the site's latest plan with its
@@ -60,7 +61,7 @@ function PlanContainer() {
   const [plan, setPlan] = useState<Loaded<Plan>>({ status: 'loading' })
   const [held, setHeld] = useState<StockLine[] | null>(null)
   const [heldProblem, setHeldProblem] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [running, setRunning] = useState(false)
   const [drafting, setDrafting] = useState<string[]>([])
   const [notice, setNotice] = useState<PlanNotice | null>(null)
@@ -191,7 +192,7 @@ function PlanContainer() {
     (change) => {
       const own = change.fields.siteId === undefined || change.fields.siteId === siteId
       depth.onLive(change.type, change.fields.siteId)
-      if (change.type === 'planning.run_finished' && own) setUpdates((count) => count + 1)
+      if (change.type === 'planning.run_finished' && own) news(change)
       else if ((change.type.startsWith('planning.') && own) || change.type.startsWith('purchase_order.')) reread()
     },
     () => void load(),

@@ -19,6 +19,7 @@ import { factsOf, listLotsDepth, type DepthCounts, type DepthFacts } from '../de
 import { DEPTH_NAMESPACE, depthViewQuery, isDepthView } from '../depth/model'
 import { useT } from '../../../../lib/i18n/provider'
 import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/lots` (SCR-201): the view (`?view=`, or the API's own `?onHold=true` `?quality=` `?crVi=`), the
@@ -55,7 +56,7 @@ function LotsContainer() {
   const [counts, setCounts] = useState<LotCounts | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const readId = useRef(0)
   const searched = useRef(false)
   const [facts, setFacts] = useState<Record<string, DepthFacts> | null>(null)
@@ -177,7 +178,7 @@ function LotsContainer() {
   const live = useLive(
     (change) => {
       if (change.type.startsWith('inventory.') || change.type.startsWith('lot.')) {
-        setUpdates((count) => count + 1)
+        news(change)
         refreshCounts()
       }
     },

@@ -243,6 +243,8 @@ export interface LiveChange {
   fields: Readonly<Record<string, unknown>>
   /** This page did it itself, or may have done it (shell/live/bus.ts). */
   own?: boolean
+  /** When this page heard the answer of its own act. */
+  ownSince?: number
 }
 
 export type PanelPart = 'thread' | 'files' | 'timeline' | 'emails'

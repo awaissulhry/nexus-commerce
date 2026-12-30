@@ -27,6 +27,7 @@ import { CapaMessages, type CapaNotice } from '../parts'
 import type { CloseDialogModel } from '../view/CloseCapaDialog'
 import type { CapaListModel, ListDialog } from './view-model'
 import { CapaListView } from './view/CapaListView'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/quality/capa` (SCR-146): the saved row (`?view=`), the search (`?q=`), the type and priority, table or board
@@ -62,7 +63,7 @@ function Container() {
   const [people, setPeople] = useState<readonly Person[] | null>(null)
   const [counts, setCounts] = useState<CapaCounts | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<CapaNotice | null>(null)
   const cursor = useRef<string | null>(null)
   const readId = useRef(0)
@@ -127,7 +128,7 @@ function Container() {
       if (!change.type.startsWith('capa.')) return
       if (address.mode === 'board') soon(() => void load())
       else {
-        setUpdates((count) => count + 1)
+        news(change)
         soon(readCounts)
       }
     },

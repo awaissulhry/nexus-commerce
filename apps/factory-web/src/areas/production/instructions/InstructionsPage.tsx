@@ -13,6 +13,7 @@ import { EMPTY_NEW, instructionsCan, askOf, listAddressOf, listCsv, listQueryTex
 import { InstructionsListView, type InstructionsListModel, type NewInstructionModel, type TypedModel } from './view/InstructionsListView'
 // F-PR-02: the customer of the address (N33: picked in the filter bar).
 import { useProductionParty } from '../_shared/customer/use-customers'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 function downloadCsv(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([`﻿${text}`], { type: 'text/csv;charset=utf-8' }))
@@ -63,7 +64,7 @@ function Container() {
   const [tiles, setTiles] = useState(() => tileCounts(null))
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [creating, setCreating] = useState<NewInstructionModel | null>(null)
@@ -97,9 +98,9 @@ function Container() {
 
   useLiveChanges({
     onChange: (change) => {
-      if (change.type.startsWith('production.instruction_')) setUpdates((count) => count + 1)
+      if (change.type.startsWith('production.instruction_')) news(change)
     },
-    onReconnect: () => setUpdates((count) => count + 1),
+    onReconnect: () => news({}),
   })
 
   // ---- New instruction: the pickers are read when it opens ----

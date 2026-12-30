@@ -65,7 +65,8 @@ export function liveMessageFor(envelope: EventEnvelope, definition: EventDefinit
     occurredAt: envelope.occurredAt,
     fields: liveFields(definition, envelope.payload),
     partyIds: livePartiesOf(envelope.payload),
-    act: actMark(envelope.correlationId),
+    // What a job wrote later, under the number of the request that began it, is news to the one who pressed as well.
+    ...(envelope.causationId === null ? { act: actMark(envelope.correlationId) } : {}),
   }
 }
 

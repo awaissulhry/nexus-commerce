@@ -17,6 +17,7 @@ import { useMeasurementsDialog } from './use-measurements'
 import { useLinkDialog, useQuoteDialog } from './use-dialogs'
 import type { MtmListModel } from './view-model'
 import { MtmListView } from './view/MtmListView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/sales/made-to-measure` (SCR-036): the saved row or tile (`?view=`), the garment type (`?garment=`), the search
@@ -104,7 +105,7 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   const [tilesFailed, setTilesFailed] = useState(false)
   const [templates, setTemplates] = useState<readonly TemplateOption[] | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const offset = useRef(0)
   const readId = useRef(0)
@@ -162,7 +163,7 @@ function RidersSegment({ segmented }: { segmented: boolean }) {
   const live = useLive(
     (change) => {
       if (!liveMatches(change, ['measurement_profile.', 'measurements.submitted', 'appointment.', 'fitting_result.', 'measurement_template.'])) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (change.type === 'measurements.submitted') setNotice({ key: 'live.linkAnswered', tone: 'info' })
     },
     () => void load(),

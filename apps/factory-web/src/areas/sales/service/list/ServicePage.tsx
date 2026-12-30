@@ -10,6 +10,7 @@ import { serialCamera } from '../camera'
 import { addressOf, addressText, emptyNewDraft, HOME_ADDRESS, newBodyOf, previewBodyOf, readProblem, recordHref, refusalOf, SERVICE_BAR, serviceCan, todayOf, type ListAddress, type NewDraft, type Notice, type RowVerb } from '../model'
 import type { NewCaseModel, ServiceListModel } from './view-model'
 import { ServiceListView } from './view/ServiceListView'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const DISMISSED = 'factory:sales.service:dismissed'
 const readDismissed = (): string[] => {
@@ -49,7 +50,7 @@ export function ServicePage() {
   const [counts, setCounts] = useState<CaseCounts | null>(null)
   const [countsFailed, setCountsFailed] = useState(false)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dismissed, setDismissed] = useState<readonly string[]>([])
   useEffect(() => setDismissed(readDismissed()), [])
@@ -117,7 +118,7 @@ export function ServicePage() {
   const live = useLive(
     (change) => {
       if (!liveMatches(change, ['service_case.'])) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (later.current) clearTimeout(later.current)
       later.current = setTimeout(readCounts, 800)
     },

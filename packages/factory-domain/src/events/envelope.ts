@@ -57,7 +57,7 @@ export const liveMessage = z.strictObject({
    * none, and a party-limited viewer then receives nothing of it (fail closed).
    */
   partyIds: z.array(uuid()).optional(),
-  /** Which request it comes from, as a mark only the page that made the request can read (./act-mark.ts). Optional: a message of an older worker has none. */
+  /** Which request it comes from, as a mark the page that made the request knows (./act-mark.ts). None when a job wrote it later, and from an older worker. */
   act: z.string().optional(),
 })
 export type LiveMessage = z.infer<typeof liveMessage>

@@ -6,6 +6,7 @@ import { newIdempotencyKey } from '../../../../lib/api/client'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useLiveBus } from '../../../../shell/live/use-live'
+import { useUpdates } from '../../../../shell/live/use-updates'
 import { createTransfer, listTransfers, readOptions, type TransferList, type TransferOptions } from '../api'
 import { addressOf, addressText, barAddress, emptyNewDraft, fieldOfPath, HOME_ADDRESS, newBodyOf, readProblem, recordHref, sendingSites, TRANSFER_BAR, transfersCan, writeProblem, type ListAddress, type Notice } from '../model'
 import { TransfersMessages } from '../parts'
@@ -42,7 +43,7 @@ function Container() {
   const [list, setList] = useState<TransferList | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<Notice | null>(null)
   const [options, setOptions] = useState<TransferOptions | null>(null)
   const readId = useRef(0)
@@ -81,7 +82,7 @@ function Container() {
   const live = useLiveBus(
     {
       onChange: (change) => {
-        if (LIVE_TYPES.some((type) => change.type === type)) setUpdates((count) => count + 1)
+        if (LIVE_TYPES.some((type) => change.type === type)) news(change)
       },
       onReconnect: () => void load(),
     },

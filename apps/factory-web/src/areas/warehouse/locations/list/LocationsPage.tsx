@@ -18,6 +18,7 @@ import { blockProblemOf } from '../depth/model'
 import { DEPTH_WORDS } from '../depth/view/DepthDialogs'
 import { usePrint } from '../depth/usePrint'
 import { pageTimeZone, pageDayOf, plantDayOf } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * `/w/<company>/warehouse/locations` (SCR-065): reads this company's sites with their places (`GET /inventory/locations`,
@@ -54,7 +55,7 @@ function Container() {
   const [sites, setSites] = useState<LocationsListModel['sites']>({ status: 'loading' })
   const [stock, setStock] = useState<LocationsListModel['stock']>({ value: null, problem: null })
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<LocationsListModel['notice']>(null)
   const [defaults, setDefaults] = useState<DefaultView[] | null>(null)
   const [parties, setParties] = useState<LocationsListModel['parties']>(null)
@@ -106,9 +107,9 @@ function Container() {
   const refresh = useCoalesced(() => setUpdates((count) => count + 1), 800)
   const live = useLive(
     (change) => {
-      if (change.type === 'inventory.moved') refresh()
+      if (change.type === 'inventory.moved') void (change.ownSince === undefined ? refresh() : news(change))
       // B-W2b-327: a block, a label code or a default changed: the tree reads again behind "N updates · Show".
-      if (change.type === 'inventory.location_blocked' || change.type === 'inventory.location_label_changed' || change.type === 'inventory.default_location_changed') refresh()
+      if (change.type === 'inventory.location_blocked' || change.type === 'inventory.location_label_changed' || change.type === 'inventory.default_location_changed') void (change.ownSince === undefined ? refresh() : news(change))
     },
     () => void load(),
     can.view,

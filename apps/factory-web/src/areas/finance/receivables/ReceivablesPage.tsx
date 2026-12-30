@@ -56,6 +56,7 @@ import { ReminderStops } from './reminder-stops/ReminderStops'
 // B-TH-271 (PL6): the reminder's own thread docked in its window.
 import { OfficeRecordThread } from '../../_shared/record-thread/OfficeRecordThread'
 import type { StatementState } from './view/StatementDialog'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const SLOW_MS = 1000
 const SEARCH_MS = 300
@@ -88,7 +89,7 @@ export function ReceivablesPage() {
   const [rows, setRows] = useState<AgeingRow[] | null>(null)
   const [next, setNext] = useState<number | null>(null)
   const [readAt, setReadAt] = useState<number | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [counts, setCounts] = useState<ReminderCounts | null>(null)
   const [reminders, setReminders] = useState<ReceivablesModel['reminders']>({
     value: null,
@@ -227,7 +228,7 @@ export function ReceivablesPage() {
   const live = useLive(
     (change) => {
       if (!liveTouches(change)) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (change.type.startsWith('payment_reminder.') || change.type === 'receivables_settings.changed') {
         void loadReminders()
         if (change.type === 'receivables_settings.changed') void loadSettings()

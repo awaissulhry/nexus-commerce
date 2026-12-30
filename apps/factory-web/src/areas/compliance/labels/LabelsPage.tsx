@@ -15,6 +15,7 @@ import type { NewLabelModel } from './view-model'
 import { readMarkets, readPhraseTexts, readWaitingArtwork } from './depth/api'
 import { DEPTH_EVENTS, gapsOf, listPhraseKeys, marketLabelLanguages, NO_DEPTH, type ListDepth } from './depth/model'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * The Labels & marking container (`/w/<company>/compliance/labels`, SCR-053): reads every label the person may see
@@ -43,7 +44,7 @@ function LabelsContainer() {
   const filters = useMemo(() => labelFiltersOf(params), [params])
   const [rows, setRows] = useState<Read<LabelTemplate[]>>(reading())
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<readonly string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [newLabel, setNewLabel] = useState<NewLabelModel | null>(null)
@@ -100,7 +101,7 @@ function LabelsContainer() {
   const live = useLive(
     (change) => {
       // B-W2b-270: a proof added or approved, a phrase or a market changed, count as updates too.
-      if (liveMatches(change, LABEL_EVENTS) || liveMatches(change, DEPTH_EVENTS)) setUpdates((count) => count + 1)
+      if (liveMatches(change, LABEL_EVENTS) || liveMatches(change, DEPTH_EVENTS)) news(change)
     },
     () => void load(),
   )

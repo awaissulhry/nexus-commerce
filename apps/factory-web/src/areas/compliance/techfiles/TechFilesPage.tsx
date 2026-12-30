@@ -17,6 +17,7 @@ import { usePackDialog } from './use-pack-dialog'
 import type { Notice } from './view/parts'
 import { TechFilesView, type ArchiveManyState, type NewFileState } from './view/TechFilesView'
 import { readsLists } from '../../../lib/i18n/program-lists'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 readsLists(NAMESPACE)
 
@@ -39,7 +40,7 @@ export function TechFilesPage() {
   const online = useOnline()
   const [list, setList] = useState<Read<ListAnswer>>(LOADING)
   const [readAt, setReadAt] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<string[]>([])
   const [notice, setNotice] = useState<Notice | null>(null)
   const [add, setAdd] = useState<NewFileState | null>(null)
@@ -84,7 +85,7 @@ export function TechFilesPage() {
     (change) => {
       if (!liveMatches(change, ['technical_file.'])) return
       if (change.type === 'technical_file.pack_changed' && typeof change.fields.packId === 'string') pack.onLive(change.fields.packId)
-      setUpdates((count) => count + 1)
+      news(change)
     },
     () => read(true),
   )

@@ -12,6 +12,7 @@ import { creditCanOf, creditCsv, creditLiveTouches, creditViewOf, readProblem } 
 import { termOfAddress } from '../../../../list-frame/filters/model'
 import { CreditLimitsView, type CreditLimitsModel } from './view/CreditLimitsView'
 import type { ChangeState } from './view/ChangeLimitDialog'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 const SLOW_MS = 1000
 const SEARCH_MS = 300
@@ -38,7 +39,7 @@ export function CreditLimits({ prefix }: { prefix: string }) {
   const go = (next: Readonly<Record<string, string | null>>) => router.replace(`${pathname}${withParams(params.toString(), next)}`, { scroll: false })
   const [q, setQ] = useState<string | null>(null)
   const [state, setState] = useState<Pick<CreditLimitsModel, 'limits' | 'rows' | 'problem' | 'slow'>>({ limits: null, rows: null, problem: null, slow: false })
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [change, setChange] = useState<ChangeState | null>(null)
   const [customers, setCustomers] = useState<CustomerOption[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -78,7 +79,7 @@ export function CreditLimits({ prefix }: { prefix: string }) {
 
   const live = useLive(
     (event) => {
-      if (creditLiveTouches(event)) setUpdates((count) => count + 1)
+      if (creditLiveTouches(event)) news(event)
     },
     () => void load(),
     can.view,

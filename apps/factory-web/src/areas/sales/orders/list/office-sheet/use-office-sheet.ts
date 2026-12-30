@@ -52,6 +52,7 @@ import { sheetMaterialWords } from '@nexus/factory-domain/sales/orders-sheet/rul
 import { useChatPanel } from '../../../../../lib/record-frame/chat-panel' // owr-s5-f1011 (row 43): the office's ONE chat panel
 import { deskChatOf } from '../../../../home/design-desk/model' // owr-s5-f1011 (row 43): the record a chat opens at (the design desk's rule)
 import { pageDayOf } from '../../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../../shell/live/use-updates'
 
 /**
  * owb-of3 steps 3–4 — the office Orders sheet's state: its read (`GET /sales/orders/sheet`, the filter and the search in the address:
@@ -211,7 +212,7 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
   const [cursor, setCursor] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [problem, setProblem] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [lastChange, setLastChange] = useState<string | null>(null)
   const [flashKeys, setFlashKeys] = useState<readonly string[]>([])
   // What an act did is said at the foot of the page, where every message stands: never a line over the list, which moved the rows and stood out of
@@ -316,9 +317,9 @@ export function useOfficeSheet(): { model: OfficeSheetModel; actions: OfficeShee
       // What this person just did here is no news to them: their row is read again where it stands, and nothing waits behind "Show".
       const own = mine.current.of(change)
       if (own.length > 0) return rereadRows(own)
-      setUpdates((count) => count + 1)
+      news(change)
     },
-    () => setUpdates((count) => count + 1),
+    () => news({}),
   )
 
   const address = useMemo<SheetAddress>(() => ({ f, life: filter, party: partyId }), [f, filter, partyId]) // N33

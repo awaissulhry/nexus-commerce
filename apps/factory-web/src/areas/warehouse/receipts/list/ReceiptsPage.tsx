@@ -19,6 +19,7 @@ import { InboundBoard, useInboundOn } from '../inbound/InboundBoard'
 import { InboundMenu } from '../inbound/view/InboundBoardView'
 import { pageTimeZone, pageDayOf } from '../../../../lib/i18n/clock'
 import { counted } from '@nexus/factory-domain/product/units/words'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 
 /**
@@ -60,7 +61,7 @@ function ReceiptsContainer() {
   const [expectedCursor, setExpectedCursor] = useState<string | null>(null)
   const [counts, setCounts] = useState<ReceiptCounts | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<ReceiptsListModel['notice']>(null)
   const readId = useRef(0)
   const countsId = useRef(0)
@@ -149,7 +150,7 @@ function ReceiptsContainer() {
   const live = useLive(
     (change) => {
       if (change.type.startsWith('inventory.receipt_')) {
-        setUpdates((count) => count + 1)
+        news(change)
         refresh()
       } else if (change.type.startsWith('purchase_order.')) refresh()
     },
