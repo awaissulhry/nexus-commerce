@@ -21,6 +21,8 @@ export interface BroughtMailWindowProps {
   /** The customer's own page, for a contact that is missing. */
   readonly partyHref: string | null
   readonly busy: boolean
+  /** The e-invoices are on their way out of the mail. */
+  readonly asking: boolean
   readonly now: string
   readonly onChange: (by: Partial<Pick<BroughtWork, 'text' | 'contactId' | 'at'>>) => void
   readonly onSure: (sure: boolean) => void
@@ -47,7 +49,7 @@ export function BroughtMailWindow(props: BroughtMailWindowProps) {
   )
 }
 
-function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, onPriced, onInvoices, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
+function Window({ work, party, writers, partyHref, busy, asking, now, onChange, onSure, onPriced, onInvoices, onFile, onNoFile, onAgain, onPut, onClose }: BroughtMailWindowProps) {
   const t = useT(BROUGHT_MAIL_NS)
   const locale = useLocale()
   const it = locale === 'it' ? 'it' : 'en'
@@ -106,7 +108,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
             {file.why ?? t('unread')}
           </Banner>
         )}
-        {look && <Look look={look} priced={work.priced} onPriced={onPriced} onInvoices={onInvoices} />}
+        {look && <Look look={look} priced={work.priced} onPriced={onPriced} asking={asking} onInvoices={onInvoices} />}
         {(file === null || look) && (asksWho(work) || asksWhen(work)) && (
           <div className="fw-brm-two">
             {asksWho(work) && (
@@ -150,7 +152,7 @@ function Window({ work, party, writers, partyHref, busy, now, onChange, onSure, 
 }
 
 /** The mail as it will stand: who, when, its words, its files, and what of it is not kept. */
-function Look({ look, priced, onPriced, onInvoices }: { readonly look: MailLook; readonly onInvoices: () => void; readonly priced: readonly string[]; readonly onPriced: BroughtMailWindowProps['onPriced'] }) {
+function Look({ look, priced, onPriced, asking, onInvoices }: { readonly look: MailLook; readonly asking: boolean; readonly onInvoices: () => void; readonly priced: readonly string[]; readonly onPriced: BroughtMailWindowProps['onPriced'] }) {
   const t = useT(BROUGHT_MAIL_NS)
   const cardWords = useT('record-thread-card')
   const locale = useLocale()
@@ -179,8 +181,8 @@ function Look({ look, priced, onPriced, onInvoices }: { readonly look: MailLook;
           <span>
             <ReceiptText size={13} aria-hidden /> {t('invoice', { count: look.invoices.length, files: look.invoices.join(', ') })}
           </span>
-          <Button size="sm" variant="secondary" onClick={onInvoices}>
-            {t('readIn')}
+          <Button size="sm" variant="secondary" heldReason={asking ? t('held.asking') : null} onClick={onInvoices}>
+            {t(asking ? 'asking' : 'readIn')}
           </Button>
         </div>
       )}

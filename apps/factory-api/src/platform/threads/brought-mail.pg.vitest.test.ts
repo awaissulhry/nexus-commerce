@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { createHash } from 'node:crypto'
 import { callerFor, command } from '../../core/command'
 import { sendEmail } from '../email-out/outbound'
+import { strictestWord } from '../files/known-content'
 import { systemContext } from '../outbox/system'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant } from '../auth/sessions/testing/harness'
 import { rawMail, type RawMailInput } from '../email-in/testing'
@@ -332,6 +334,17 @@ describe('its files go the way of every file from outside', () => {
     const put = await putFile(raw, `?priced=${files.find((file) => file.name === 'their-order.pdf')!.key}`)
     expect(put.status, JSON.stringify(put.body)).toBe(201)
     expect(await admin(`SELECT "originalName" AS name, priced FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" LIKE 'their-%' ORDER BY 1`, [quoteOne])).toEqual([{ name: 'their-order.pdf', priced: true }, { name: 'their-sketch.pdf', priced: false }])
+    // The sketch comes once more, with the tick this time: the one that lies there says it too.
+    const again = await putFile(mail({ subject: 'Priced again', text: 'Priced again.', attachments: [{ filename: 'their-sketch.pdf', contentType: 'application/pdf', content: photo }] }), `?priced=${files.find((file) => file.name === 'their-sketch.pdf')!.key}`)
+    expect(again.status, JSON.stringify(again.body)).toBe(201)
+    const sketch = await admin(`SELECT id, priced FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" = 'their-sketch.pdf'`, [quoteOne])
+    expect(sketch).toEqual([{ id: expect.any(String), priced: true }])
+    expect(await admin(`SELECT "actorId" FROM "AuditLog" WHERE action = 'files.setPriced' AND "recordId" = $1`, [sketch[0]!.id])).toEqual([{ actorId: saraId }])
+    expect(await admin(`SELECT payload->>'priced' AS priced FROM "OutboxEvent" WHERE type = 'file.priced_changed' AND subject = $1`, [sketch[0]!.id])).toEqual([{ priced: 'true' }])
+    // A tick for a file that is not in the mail is refused, and nothing is put in.
+    const lost = await putFile(mail({ subject: 'No such file', text: 'No such file.' }), `?priced=${'a'.repeat(64)}`)
+    expect(lost.status).toBe(400)
+    expect((await messages(quoteOne)).filter((row) => row.bodyText.startsWith('No such file'))).toEqual([])
   })
 
   it('a mail put to the wrong customer and taken out again goes to the right one with its files, once somebody says that it is the right mail', async () => {
@@ -344,6 +357,17 @@ describe('its files go the way of every file from outside', () => {
     expect((await sara.post(`/chat/messages/${(wrong.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
     expect(codeOf(await putFile(raw, `?contactId=${contacts.get('anna')}`))).toBe('SAME_FILE')
     expect((await putFile(raw, `?contactId=${contacts.get('anna')}&sure=true`)).status).toBe(201)
+  })
+
+  it('what a customer wrote and we took out again stays theirs at every door where we send', async () => {
+    const design = Buffer.from('%PDF-1.7\n% a made-up design of the first buyer\n')
+    const put = await putFile(mail({ subject: 'Re: design', text: 'Our design.', attachments: [{ filename: 'our-design.pdf', contentType: 'application/pdf', content: design }] }))
+    expect(put.status, JSON.stringify(put.body)).toBe(201)
+    expect((await sara.post(`/chat/messages/${(put.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
+    const files = [{ id: newId(), sha256: createHash('sha256').update(design).digest('hex'), companyId: tenant.companies[0]!.id }]
+    const actor = { audience: 'office' as const, tenantId: tenant.id, userId: saraId, grants: [] }
+    const word = (theyWrote?: true) => h.database.withScope({ audience: 'office', tenantId: tenant.id, actorId: saraId }, (client) => strictestWord(client, actor, files, { partyId: two, writerId: saraId, ...(theyWrote ? { theyWrote } : {}) }))
+    expect([await word(), await word(true)]).toEqual(['STAYS', 'ASK'])
   })
 
   it('a file whose content is another customer’s is never taken, and nothing of the mail stands', async () => {

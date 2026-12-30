@@ -538,7 +538,7 @@ export const lookAtMailContract = defineContract({
 export const invoicesOfMailContract = defineContract({ params: recordParams, response: { 200: output({ files: z.array(output({ name: z.string(), content: z.string() })) }) } })
 export const putMailInContract = defineContract({
   params: recordParams,
-  querystring: z.strictObject({ contactId: id().optional(), at: instant().optional(), sure: z.enum(['true']).optional(), /** The keys (…/read) of its files that show prices, with a comma between. */ priced: z.string().regex(/^[0-9a-f]{64}(,[0-9a-f]{64}){0,19}$/).optional() }),
+  querystring: z.strictObject({ contactId: id().optional(), at: instant().optional(), sure: z.enum(['true']).optional(), /** The keys (…/read) of its files that show prices, with a comma between. */ priced: notMoney(z.string().regex(/^[0-9a-f]{64}(,[0-9a-f]{64}){0,19}$/).optional()) }),
   response: mailPutIn,
 })
 

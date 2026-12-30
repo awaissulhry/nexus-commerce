@@ -7,7 +7,7 @@ import type { InboundAttachment, SkipReason } from '@nexus/factory-domain/email-
 import type { CommandCaller, CommandTools, CommandTx } from '../../core/command'
 import type { FilesRuntime } from '../files/service'
 import { storageKeyFor, type FileAudience } from '../files/rules'
-import { tenantOf } from '../files/files' // B-SA-002
+import { pricedInCommand, tenantOf } from '../files/files' // B-SA-002
 import type { ParsedMail } from './parse'
 import { fileLivePartyId } from '../files/record-scope' // B-SA-002
 import { ScannerBrokeError, ScanNotFinishedError, ScannerUnavailableError } from '../files/scan/port'
@@ -166,6 +166,8 @@ export async function recordFiles(tools: Pick<CommandTools, 'tx' | 'context' | '
       select: { id: true },
     })
     if (same) {
+      // The person said that it shows prices: the one that lies here already says it too from now on.
+      if (priced.has(part.sha256)) await pricedInCommand(tools, same.id)
       ids.push(same.id)
       continue
     }
@@ -201,7 +203,7 @@ export async function recordFiles(tools: Pick<CommandTools, 'tx' | 'context' | '
       recordType: 'StoredFile',
       recordId: id,
       companyId: home.companyId,
-      after: { recordType: home.recordType, recordId: home.recordId, kind: 'ATTACHMENT', originalName: part.name, contentType: part.contentType, sizeBytes: part.sizeBytes, sha256: part.sha256, status: 'AVAILABLE', visibility, partyId: home.partyId },
+      after: { recordType: home.recordType, recordId: home.recordId, kind: 'ATTACHMENT', originalName: part.name, contentType: part.contentType, sizeBytes: part.sizeBytes, sha256: part.sha256, status: 'AVAILABLE', ...(priced.has(part.sha256) ? { showsPrices: 'said' } : {}), visibility, partyId: home.partyId },
     })
     // B-SA-002: the record's customer for the office's live wall (the file record's own, as the office's file reads judge it).
     tools.emit({ type: 'file.available', subject: id, companyId: home.companyId, payload: { fileId: id, recordType: home.recordType, recordId: home.recordId, kind: 'ATTACHMENT', partyId: await fileLivePartyId(tx, tenantOf(tools.context), home) } })

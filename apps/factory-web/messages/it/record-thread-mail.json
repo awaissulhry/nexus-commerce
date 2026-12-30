@@ -20,6 +20,8 @@
   "invoice_one": "Con la mail è arrivata una fattura elettronica: {files}",
   "invoice_other": "Con la mail sono arrivate {count} fatture elettroniche: {files}",
   "readIn": "Leggi e registra…",
+  "asking": "Un momento…",
+  "notOut": "La fattura non è uscita dalla mail. Riprova.",
   "cut": "È più lunga di quanto può essere un messaggio: la fine resta fuori.",
   "files": "File della mail",
   "other": "Togli",
@@ -28,6 +30,7 @@
   "cancel": "Annulla",
   "held": {
     "busy": "Sta entrando…",
+    "asking": "La fattura esce dalla mail",
     "invoiceOnly": "In questa mail c'è solo la fattura: leggi quella",
     "reading": "La mail è in lettura",
     "refused": "Questa mail qui non può stare",

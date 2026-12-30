@@ -79,7 +79,9 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
   const [work, setWork] = useState<BroughtWork | null>(null)
   const [writers, setWriters] = useState<Writer[] | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const [invoices, setInvoices] = useState<readonly File[] | null>(null)
+  /** The e-invoices of one mail (`mail`), while Finance's window has them; `taken`: at least one is in. */
+  const [invoices, setInvoices] = useState<{ readonly mail: File; readonly files: readonly File[]; readonly taken: boolean } | null>(null)
+  const [asking, setAsking] = useState(false)
   const file = useRef<File | null>(null)
   const partyId = party?.id ?? null
   // Another record's chat: nothing typed for the one before goes there.
@@ -108,6 +110,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
   const read = useCallback(
     async (mail: File) => {
       file.current = mail
+      setInvoices(null)
       const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, priced: [], said: null })
       if (tooLarge(mail)) return void put({ state: 'refused', name: mail.name, why: BROUGHT_MAIL_WORDS.TOO_BIG[it] })
       put({ state: 'reading', name: mail.name })
@@ -140,13 +143,25 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
   }
 
   async function readIn(): Promise<void> {
-    if (!file.current) return
+    const mail = file.current
+    if (!mail || asking) return
+    setAsking(true)
     try {
-      const { files } = await api.post(`${mailsOf(record)}/invoices`, { file: file.current, reread: true, schema: invoicesSchema })
-      setInvoices(files.map(fileOf))
+      const { files } = await api.post(`${mailsOf(record)}/invoices`, { file: mail, reread: true, schema: invoicesSchema })
+      // Another mail stands here now, or none: this answer is nobody's.
+      if (file.current === mail) setInvoices({ mail, files: files.map(fileOf), taken: false })
     } catch (error) {
-      setWork((now) => now && { ...now, said: saidOf(error) ?? t('failed') })
+      if (file.current === mail) setWork((now) => now && { ...now, said: saidOf(error) ?? t('notOut') })
+    } finally {
+      setAsking(false)
     }
+  }
+
+  /** One of them is in, or its Undo was answered (`out`): that says something of its own mail alone, also when another one stands here by then. */
+  function taken(mail: File, only: boolean, out: boolean): void {
+    if (file.current !== mail) return
+    if (!out && only && work && hasNothingElse(work)) return leave()
+    setInvoices((now) => (now?.mail === mail ? { ...now, taken: !out } : now))
   }
 
   async function put(): Promise<void> {
@@ -154,8 +169,8 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     setBusy(true)
     try {
       const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
-      // An e-invoice whose window was opened went another way: it is no file that was lost.
-      const without = notKept({ leftOut: out, invoices: invoices && work.file?.state === 'read' ? work.file.look.invoices : [] })
+      // An e-invoice that is in went another way: it is no file that was lost.
+      const without = notKept({ leftOut: out, invoices: invoices?.taken && invoices.mail === file.current && work.file?.state === 'read' ? work.file.look.invoices : [] })
       const takeBack = onPutIn?.(said)
       leave()
       onDone()
@@ -186,6 +201,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
           writers={writers === undefined ? [] : writers}
           partyHref={partyHref}
           busy={busy}
+          asking={asking}
           now={window.shown.now}
           onChange={(by) => setWork((now) => now && changed(now, by))}
           onSure={(sure) => setWork((now) => now && { ...now, sure })}
@@ -195,6 +211,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
           onAgain={() => file.current && void read(file.current)}
           onNoFile={() => {
             file.current = null
+            setInvoices(null)
             setWork((now) => now && { ...now, file: null, asks: [], sure: false, priced: [], said: null })
           }}
           onPut={() => void put()}
@@ -202,7 +219,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
         />
         {invoices && companyId && (
           <Suspense fallback={null}>
-            <InvoiceFromMail api={api} companyId={companyId} files={invoices} onTaken={() => invoices.length === 1 && hasNothingElse(window.work) && leave()} />
+            <InvoiceFromMail api={api} companyId={companyId} files={invoices.files} onTaken={(out = false) => taken(invoices.mail, invoices.files.length === 1, out)} />
           </Suspense>
         )}
       </>

@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
-import { can } from '@nexus/factory-domain/core/permissions'
+import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { PAYABLES_MANAGE } from '@nexus/factory-domain/payables/permissions'
 import { FILES_UPLOAD, THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, ForbiddenError, inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { companyDomainOf, type InboundAttachment, type SkipReason } from '@nexus/factory-domain/email-in/rules'
@@ -153,7 +153,8 @@ const contentsOf = (parts: ParsedMail['parts']): string[] => [...new Set(parts.f
 /** An Italian e-invoice as it is saved or sent (.xml, or signed .p7m): no file of a chat, and Finance reads it in from its file (modules/payables/from-file). */
 const isInvoice = (part: { readonly name: string; readonly contentType: string }): boolean => /\.(xml|p7m)$/i.test(part.name) || /^(application|text)\/xml$|pkcs7-mime$/i.test(part.contentType)
 const invoicesOf = (parts: ParsedMail['parts']) => parts.flatMap((entry) => (!entry.kept && isInvoice(entry.part) && entry.body.length > 0 ? [{ name: entry.part.name, body: entry.body }] : []))
-const readsInvoices = (place: Place): boolean => place.scope.companyId !== null && can(actorOf(place.context), PAYABLES_MANAGE, { companyId: place.scope.companyId })
+/** At the record's company; a conversation of every company (a supplier's own) offers it to who may anywhere: Finance's window asks again, for the company it reads into. */
+const readsInvoices = (place: Place): boolean => (place.scope.companyId !== null ? can(actorOf(place.context), PAYABLES_MANAGE, { companyId: place.scope.companyId }) : holds(actorOf(place.context), PAYABLES_MANAGE))
 
 export interface MailLook {
   readonly from: { readonly address: string; readonly name: string | null }
@@ -248,7 +249,7 @@ async function askAgainst(tx: CommandTx | FactoryClient, place: Place, mail: Ask
   const gone = same.length === 0 ? 0 : await tx.messageErasure.count({ where: { messageId: { in: same.map((row) => row.id) } } })
   if (same.length > gone) throw refusal('ALREADY_HERE')
   const files = mail.contents.map((sha256) => ({ id: newId(), sha256, companyId }))
-  const word = files.length === 0 ? 'GOES' : await strictestWord(tx, actorOf(place.context), files, { partyId, writerId: place.context.actorId })
+  const word = files.length === 0 ? 'GOES' : await strictestWord(tx, actorOf(place.context), files, { partyId, writerId: place.context.actorId, theyWrote: true })
   if (word === 'STAYS') throw refusal('OTHER_FILE')
   const named = (await otherCustomers(tx, [mail.body, ...mail.names].join('\n'), partyId, companyId)).length > 0
   return { name: contact.name, asks: [...(named ? ['NAMES_OTHER_CUSTOMER' as const] : []), ...(word === 'ASK' ? ['SAME_FILE' as const] : [])] }
@@ -280,6 +281,7 @@ async function putIn(caller: CommandCaller, place: Place, input: PutIn, mailPart
   const problem = broughtTimeProblem(input.at, serverClock.now())
   if (problem) throw refusal(problem)
   const wanted = mailParts.filter((entry) => entry.kept)
+  if (input.priced.some((key) => !wanted.some((entry) => entry.kept && entry.part.sha256 === key))) throw new ValidationError('One of the ticked files is not in this mail.', [{ path: 'querystring/priced', ...inWords('One of the ticked files is not in this mail.', 'Uno dei file spuntati non è in questa mail.') }], 'Uno dei file spuntati non è in questa mail.')
   if (input.body === '' && wanted.length === 0) throw refusal('EMPTY')
   if (wanted.length > 0 && !mayOnThread(actor, FILES_UPLOAD, record.type, scope)) throw new ForbiddenError()
   const asked: Asked = { contactId: input.contactId, at: input.at, body: input.body, mailId: input.mailId, contents: contentsOf(mailParts), names: namesOf(mailParts) }
