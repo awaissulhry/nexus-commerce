@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { ConflictError, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { ConflictError, DomainError, inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { dispositionOf, PREVIEW_URL_SECONDS, previewModeOf, type PreviewMode } from '@nexus/factory-domain/files/preview/rules'
 import { maySee, type PortalDocumentKind } from '@nexus/factory-domain/sales/portal-documents/library'
 import { requireContext } from '../../../core/context'
@@ -30,8 +30,10 @@ export type OpenMode = 'download' | 'preview'
 export const INVOICE_KINDS: readonly PortalDocumentKind[] = ['INVOICE', 'DEPOSIT_INVOICE', 'CREDIT_NOTE']
 
 function withdrawnError(replacedBy: Replacement | null): DomainError {
-  const words = replacedBy ? `This version was withdrawn: open ${replacedBy.title.en} (version ${replacedBy.version}) instead.` : 'This version was withdrawn: ask us for the current one.'
-  return new DomainError('conflict', words, [{ path: 'document/WITHDRAWN', message: words }])
+  const said = replacedBy
+    ? inWords(`This version was withdrawn: open ${replacedBy.title.en} (version ${replacedBy.version}) instead.`, `Questa versione è stata ritirata: aprite invece ${replacedBy.title.it} (versione ${replacedBy.version}).`)
+    : inWords('This version was withdrawn: ask us for the current one.', 'Questa versione è stata ritirata: chiedeteci quella di adesso.')
+  return new DomainError('conflict', said.message, [{ path: 'document/WITHDRAWN', ...said }], said.words)
 }
 
 export async function openDocument(app: FastifyInstance, files: FilesRuntime, request: FastifyRequest, fileId: string, body: { readonly mode: OpenMode }, idempotencyKey: string | undefined) {

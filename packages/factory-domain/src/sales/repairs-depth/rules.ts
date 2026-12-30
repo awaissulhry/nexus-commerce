@@ -1,4 +1,4 @@
-import { said, inWords, type Issue } from '../../core/errors'
+import { said, inWords, type BothWords, type Issue } from '../../core/errors'
 import { fitsDecimal, QUANTITY, toMinorUnits, UNIT_PRICE, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -213,7 +213,7 @@ export interface EstimateFacts {
   readonly today: BusinessDate
 }
 
-const label = (facts: Pick<EstimateFacts, 'repairNumber' | 'revision'>): string => `Estimate ${facts.revision} of repair ${facts.repairNumber}`
+const label = (facts: Pick<EstimateFacts, 'repairNumber' | 'revision'>): BothWords => ({ en: `Estimate ${facts.revision} of repair ${facts.repairNumber}`, it: `Il preventivo ${facts.revision} della riparazione ${facts.repairNumber}` })
 
 export function draftHeld(facts: { readonly repairNumber: string; readonly stage: RepairStage; readonly live: { readonly revision: number; readonly status: EstimateStatus } | null; readonly replaces?: boolean }): string | null {
   if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: it takes no estimate.`, `La riparazione ${facts.repairNumber} non prende un preventivo a questo punto.`)
@@ -226,7 +226,7 @@ export function draftHeld(facts: { readonly repairNumber: string; readonly stage
 /** Lines and terms change only while the estimate is a draft (from sending on, it is what the customer saw). */
 export function editHeld(facts: Pick<EstimateFacts, 'repairNumber' | 'revision' | 'status' | 'stage'>): string | null {
   if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate changes no more.`, `Il preventivo della riparazione ${facts.repairNumber} non cambia più.`)
-  if (facts.status !== 'DRAFT') return `${label(facts)} is ${statusWord(facts.status)}: it changes no more (make a new version to change it).`
+  if (facts.status !== 'DRAFT') return said(`${label(facts).en} is ${statusWord(facts.status).en}: it changes no more (make a new version to change it).`, `${label(facts).it} è ${statusWord(facts.status).it}: non cambia più (per cambiarlo fai una versione nuova).`)
   return null
 }
 
@@ -234,28 +234,34 @@ export function sendHeld(facts: EstimateFacts): string | null {
   const edit = editHeld(facts)
   if (edit) return edit
   if (!SEND_STAGES.includes(facts.stage)) return facts.stage === 'AWAITING_GOODS' ? said(`The garment of repair ${facts.repairNumber} has not arrived: send the estimate once it is here.`, `Il capo della riparazione ${facts.repairNumber} non è arrivato: manda il preventivo quando è qui.`) : said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate is sent before the work starts.`, `Riparazione ${facts.repairNumber}: il preventivo si manda prima che cominci il lavoro.`)
-  if (facts.lines === 0) return `${label(facts)} has no lines: add the parts and the work first.`
-  if (facts.lines > DEPTH_LIMITS.lines) return `${label(facts)} has more than ${DEPTH_LIMITS.lines} lines.`
-  if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: give it a later day.`
+  if (facts.lines === 0) return said(`${label(facts).en} has no lines: add the parts and the work first.`, `${label(facts).it} non ha righe: prima aggiungi i ricambi e il lavoro.`)
+  if (facts.lines > DEPTH_LIMITS.lines) return said(`${label(facts).en} has more than ${DEPTH_LIMITS.lines} lines.`, `${label(facts).it} ha più di ${DEPTH_LIMITS.lines} righe.`)
+  if (facts.validUntil !== null && facts.validUntil < facts.today) return said(`${label(facts).en} was valid until ${facts.validUntil}: give it a later day.`, `${label(facts).it} è scaduto: scegli un giorno più avanti.`)
   return null
 }
 
-/** The customer's answer is recorded (or given) once sent, while the repair waits for it and by its last day. */
+/** The customer's answer is recorded (or given) once sent, while the repair waits for it and by its last day. The office and the customer read it: neither "tu" nor "voi". */
 export function answerHeld(facts: EstimateFacts): string | null {
   if (isFinalRepair(facts.stage)) return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: its estimate is no longer answered.`, `Al preventivo della riparazione ${facts.repairNumber} non si risponde più.`)
-  if (facts.status !== 'SENT') return facts.status === 'DRAFT' ? `${label(facts)} is not sent yet.` : `${label(facts)} is ${statusWord(facts.status)} already.`
+  if (facts.status !== 'SENT') return facts.status === 'DRAFT' ? said(`${label(facts).en} is not sent yet.`, `${label(facts).it} non è ancora inviato.`) : said(`${label(facts).en} is ${statusWord(facts.status).en} already.`, `${label(facts).it} è già ${statusWord(facts.status).it}.`)
   if (facts.stage !== 'ESTIMATED') return said(`Repair ${facts.repairNumber} is ${stageWords(facts.stage)}: the estimate's answer is no longer asked.`, `Per la riparazione ${facts.repairNumber} la risposta al preventivo non serve più.`)
-  if (facts.validUntil !== null && facts.validUntil < facts.today) return `${label(facts)} was valid until ${facts.validUntil}: send a new version.`
+  if (facts.validUntil !== null && facts.validUntil < facts.today) return said(`${label(facts).en} was valid until ${facts.validUntil}: send a new version.`, `${label(facts).it} è scaduto: serve una versione nuova.`)
   return null
 }
 
 export function withdrawHeld(facts: Pick<EstimateFacts, 'repairNumber' | 'revision' | 'status' | 'stage'>): string | null {
-  if (!LIVE_ESTIMATE.includes(facts.status)) return `${label(facts)} is ${statusWord(facts.status)}: only a draft or a sent estimate is withdrawn.`
+  if (!LIVE_ESTIMATE.includes(facts.status)) return said(`${label(facts).en} is ${statusWord(facts.status).en}: only a draft or a sent estimate is withdrawn.`, `${label(facts).it} è ${statusWord(facts.status).it}: si ritira solo una bozza o un preventivo inviato.`)
   return null
 }
 
-const STATUS_WORDS: Readonly<Record<EstimateStatus, string>> = Object.freeze({ DRAFT: 'a draft', SENT: 'sent', ACCEPTED: 'accepted', DECLINED: 'declined', WITHDRAWN: 'withdrawn' })
-export const statusWord = (status: EstimateStatus): string => STATUS_WORDS[status]
+const STATUS_WORDS: Readonly<Record<EstimateStatus, BothWords>> = Object.freeze({
+  DRAFT: { en: 'a draft', it: 'una bozza' },
+  SENT: { en: 'sent', it: 'inviato' },
+  ACCEPTED: { en: 'accepted', it: 'accettato' },
+  DECLINED: { en: 'declined', it: 'rifiutato' },
+  WITHDRAWN: { en: 'withdrawn', it: 'ritirato' },
+})
+const statusWord = (status: EstimateStatus): BothWords => STATUS_WORDS[status]
 
 /**
  * "Approved by the customer before work starts" (SAL-387; B-W2b-291's gap: the database does not refuse it): the newest
@@ -282,7 +288,7 @@ export type EstimateAction = (typeof ESTIMATE_ACTIONS)[number]
 /** Each action on an estimate: allowed, or held with the same words its route answers. */
 export function estimateActions(facts: EstimateFacts & { readonly newest: boolean }): { action: EstimateAction; allowed: boolean; held: string | null }[] {
   const state = (action: EstimateAction, held: string | null) => ({ action, allowed: held === null, held })
-  const revise = !facts.newest ? `${label(facts)} is an older version.` : draftHeld({ repairNumber: facts.repairNumber, stage: facts.stage, live: LIVE_ESTIMATE.includes(facts.status) ? { revision: facts.revision, status: facts.status } : null, replaces: true })
+  const revise = !facts.newest ? said(`${label(facts).en} is an older version.`, `${label(facts).it} è una versione vecchia.`) : draftHeld({ repairNumber: facts.repairNumber, stage: facts.stage, live: LIVE_ESTIMATE.includes(facts.status) ? { revision: facts.revision, status: facts.status } : null, replaces: true })
   return [state('edit', editHeld(facts)), state('send', sendHeld(facts)), state('answer', answerHeld(facts)), state('withdraw', withdrawHeld(facts)), state('revise', revise)]
 }
 

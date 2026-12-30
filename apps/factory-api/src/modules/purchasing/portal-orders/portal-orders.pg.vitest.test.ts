@@ -458,7 +458,7 @@ describe('what changed in a revision; the decline (SCM-086)', () => {
     expect((await tasksOf(order.id)).map((task) => task.status)).toEqual(['DONE', 'DONE'])
     const again = await anna.send('POST', `/portal/purchase-orders/${order.id}/confirm`, { version: end.order.version, mode: 'ALL_AS_ASKED' }, { headers: { 'idempotency-key': key() } })
     expect(again.status).toBe(409)
-    expect(JSON.stringify(again.body)).toMatch(/You declined this order/)
+    expect((again.body as Json).error).toMatchObject({ message: 'You declined this order: the buyer changes it or cancels it.', words: { it: 'Avete rifiutato questo ordine: chi compra lo cambia o lo annulla.' } })
     const [event] = await outboxOf(order.id, 'purchase_order.declined')
     expect(event!.source).toBe('purchasing.portalDecline')
   })

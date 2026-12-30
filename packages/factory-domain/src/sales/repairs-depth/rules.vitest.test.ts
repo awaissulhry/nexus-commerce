@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { bothOf } from '../../core/errors'
 import {
   answerHeld,
   coverWords,
@@ -86,6 +87,22 @@ describe('the estimate from parts and labour (SAL-387)', () => {
     expect(answerHeld({ ...FACTS, status: 'ACCEPTED', stage: 'APPROVED' })).toBe('Estimate 2 of repair REP-2026-0007 is accepted already.')
     expect(answerHeld({ ...FACTS, status: 'SENT', stage: 'SHIPPED' })).toBe('Repair REP-2026-0007 is shipped back: its estimate is no longer answered.')
     expect(withdrawHeld({ ...FACTS, status: 'DECLINED' })).toContain('only a draft or a sent estimate is withdrawn')
+  })
+
+  it('says each of them in Italian too; what the customer may read calls nobody by name', () => {
+    const italian = (held: string | null) => bothOf(held!)?.it
+    const NAME = 'Il preventivo 2 della riparazione REP-2026-0007'
+    expect(italian(answerHeld({ ...FACTS, status: 'ACCEPTED', stage: 'APPROVED' }))).toBe(`${NAME} è già accettato.`)
+    expect(italian(answerHeld({ ...FACTS, status: 'DECLINED', stage: 'ESTIMATED' }))).toBe(`${NAME} è già rifiutato.`)
+    expect(italian(answerHeld({ ...FACTS, status: 'WITHDRAWN', stage: 'ESTIMATED' }))).toBe(`${NAME} è già ritirato.`)
+    expect(italian(answerHeld({ ...FACTS, stage: 'ESTIMATED' }))).toBe(`${NAME} non è ancora inviato.`)
+    expect(italian(answerHeld({ ...FACTS, status: 'SENT', stage: 'ESTIMATED', validUntil: '2026-11-10' }))).toBe(`${NAME} è scaduto: serve una versione nuova.`)
+    expect(italian(editHeld({ ...FACTS, status: 'SENT' }))).toBe(`${NAME} è inviato: non cambia più (per cambiarlo fai una versione nuova).`)
+    expect(italian(sendHeld({ ...FACTS, lines: 0 }))).toBe(`${NAME} non ha righe: prima aggiungi i ricambi e il lavoro.`)
+    expect(italian(sendHeld({ ...FACTS, lines: 1_000 }))).toMatch(/^Il preventivo 2 della riparazione REP-2026-0007 ha più di \d+ righe\.$/)
+    expect(italian(sendHeld({ ...FACTS, validUntil: '2026-11-11' }))).toBe(`${NAME} è scaduto: scegli un giorno più avanti.`)
+    expect(italian(withdrawHeld({ ...FACTS, status: 'DECLINED' }))).toBe(`${NAME} è rifiutato: si ritira solo una bozza o un preventivo inviato.`)
+    expect(italian(estimateActions({ ...FACTS, newest: false }).find((entry) => entry.action === 'revise')!.held)).toBe(`${NAME} è una versione vecchia.`)
   })
 
   it('names every action with the same words', () => {

@@ -28,6 +28,7 @@ const VOI: Readonly<Record<string, string>> = Object.freeze({
   'La pagina è rimasta aperta troppo a lungo. Ricaricala e riprova.': 'La pagina è rimasta aperta troppo a lungo. Ricaricatela e riprovate.',
   'Hai mandato troppe richieste in un minuto. Riprova tra poco.': 'Avete mandato troppe richieste in un minuto. Riprovate tra poco.',
   'Qui ci sono molte persone insieme: riprova tra un minuto.': 'Qui ci sono molte persone insieme: riprovate tra un minuto.',
+  'Adesso controlliamo troppe persone insieme. Riprova tra un minuto: resti nell’app.': 'Adesso controlliamo troppe persone insieme. Riprovate tra un minuto: restate nell’app.',
   // A file.
   'Questo formato qui non si può caricare: scegline un altro.': 'Questo formato qui non si può caricare: sceglietene un altro.',
   'L’impronta del file non va bene: scegli di nuovo il file.': 'L’impronta del file non va bene: scegliete di nuovo il file.',
@@ -41,6 +42,10 @@ const VOI: Readonly<Record<string, string>> = Object.freeze({
   'I segni sono troppi da salvare: togline qualcuno.': 'I segni sono troppi da salvare: toglietene qualcuno.',
   'Su un PDF si disegna su una pagina: scegli quale.': 'Su un PDF si disegna su una pagina: scegliete quale.',
   'Un’immagine con i segni diventa una versione nuova: ricarica la pagina e riprova.': 'Un’immagine con i segni diventa una versione nuova: ricaricate la pagina e riprovate.',
+  // A sheet that is read (an order, a delivery).
+  'Il file non è un testo UTF-8: scegli Windows-1252 (quello che salva Excel su Windows) e riprova.': 'Il file non è un testo UTF-8: scegliete Windows-1252 (quello che salva Excel su Windows) e riprovate.',
+  'Il file CSV non va bene: controlla le virgolette ("…") e salvalo di nuovo.': 'Il file CSV non va bene: controllate le virgolette ("…") e salvatelo di nuovo.',
+  'Il file non è una cartella di Excel (.xlsx). Salvalo di nuovo da Excel come .xlsx, o come .csv.': 'Il file non è una cartella di Excel (.xlsx). Salvatelo di nuovo da Excel come .xlsx, o come .csv.',
   // An address, a contact, the tax facts of one's own firm.
   'Scegli a che cosa serve l’indirizzo: fatturazione, consegna o altro.': 'Scegliete a che cosa serve l’indirizzo: fatturazione, consegna o altro.',
   'Scegli i tipi di indirizzo dall’elenco.': 'Scegliete i tipi di indirizzo dall’elenco.',
@@ -66,6 +71,8 @@ const VOI: Readonly<Record<string, string>> = Object.freeze({
 const VOI_WITH: readonly (readonly [tu: RegExp, voi: string])[] = Object.freeze([
   [/^Questi dati sono cambiati dopo che li hai letti (\(.*)\. Ricarica la pagina e rifai la modifica\.$/, 'Questi dati sono cambiati dopo che li avete letti $1. Ricaricate la pagina e rifate la modifica.'],
   [/^(Il pezzo .* non è ancora arrivato): mandalo, poi finisci\.$/, '$1: mandatelo, poi finite.'],
+  [/^(Il file CSV non va bene vicino alla riga \d+): controlla le virgolette \("…"\) e salvalo di nuovo\.$/, '$1: controllate le virgolette ("…") e salvatelo di nuovo.'],
+  [/^(Il foglio (?:è più grande di|ha) .*[:.] [Dd]ivid)ilo in fogli più piccoli\.$/, '$1etelo in fogli più piccoli.'],
   [/^([^ :]+): scegli (dei valori|un valore dall’elenco|dall’elenco|un periodo dall’elenco)\.$/, '$1: scegliete $2.'],
 ])
 

@@ -229,12 +229,15 @@ export interface SoldLine {
 
 export const leftOf = (line: SoldLine): number => Math.max(0, Math.min(line.sold - line.taken, line.shippedLeft ?? Number.POSITIVE_INFINITY) - (line.here ?? 0))
 
-/** The words of a quantity above what may come back (the cell's refusal: "with the sold number"). */
+/** The words of a quantity above what may come back (the cell's refusal: "with the sold number"). The office reads them and the customer too: neither "tu" nor "voi". */
 export function aboveSoldWords(wanted: number, line: SoldLine): string | null {
   const left = leftOf(line)
   if (wanted <= left) return null
   const taken = `${line.taken > 0 ? `, ${line.taken} already on other returns` : ''}${line.here ? `, ${line.here} on other rows of this return` : ''}`
-  return left === 0 ? `Nothing of it can come back: ${line.sold} sold${taken}.` : `At most ${left} can come back: ${line.sold} sold${taken}.`
+  const facts = { en: `${line.sold} sold${taken}`, it: `venduti ${line.sold}${line.taken > 0 ? `, già su altri resi ${line.taken}` : ''}${line.here ? `, in altre righe di questo reso ${line.here}` : ''}` }
+  return left === 0
+    ? said(`Nothing of it can come back: ${facts.en}.`, `Non può tornare niente: ${facts.it}.`)
+    : said(`At most ${left} can come back: ${facts.en}.`, `${left === 1 ? 'Ne può' : 'Ne possono'} tornare al massimo ${left}: ${facts.it}.`)
 }
 
 // ---- protective garments --------------------------------------------------------------------------------------------
