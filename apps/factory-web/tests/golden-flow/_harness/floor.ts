@@ -45,6 +45,7 @@ export const TABLETS = {
   WH: { station: null, name: 'Warehouse tablet A1' },
   CUT: { station: 'CUT-01', name: 'Tablet · Cutting table 1' },
   SEW: { station: 'SEW-01', name: 'Tablet · Sewing station 1' },
+  SEW2: { station: 'SEW-02', name: 'Tablet · Sewing station 2' },
   QC: { station: 'QC-01', name: 'Tablet · Inspection bench 1' },
   PACK: { station: 'PACK-01', name: 'Tablet · Packing bench 1' },
 } as const satisfies Record<string, TabletSpec>
@@ -53,6 +54,7 @@ export const WORKERS = {
   wh: { name: 'Walter Wh Golden', roles: ['Operator'], pin: '481537' },
   cutter: { name: 'Carla Cutter Golden', roles: ['Operator'], pin: '592648' },
   sewer: { name: 'Sergio Sewer Golden', roles: ['Operator'], pin: '603759' },
+  sewer2: { name: 'Sonia Second Golden', roles: ['Operator'], pin: '258316' },
   qc: { name: 'Quinto Qc Golden', roles: ['Operator'], pin: '714860' },
   packer: { name: 'Pia Packer Golden', roles: ['Operator'], pin: '825971' },
   bench: { name: 'Ilaria Bench Golden', roles: ['Floor inspector', 'Team leader'], pin: '936182' },
