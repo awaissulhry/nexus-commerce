@@ -89,7 +89,7 @@ describe('what holds a change', () => {
   })
 
   it('a waiting row cannot change again; our invoice address is ours to set; a removed row cannot be edited', () => {
-    const rows = addressLines(profile(), withAddressEdit(NO_EDITS, { op: 'REMOVE', id: 'a1', version: 3 }), null)
+    const rows = addressLines(profile(), withAddressEdit(NO_EDITS, { op: 'REMOVE', id: 'a1', version: 3 }), null, 'en')
     expect(rows.map((row) => [row.id, row.state, row.editHeld, row.removeHeld])).toEqual([
       ['a1', 'REMOVE', 'held.removing', null],
       ['b1', 'CURRENT', null, 'held.ours'],
@@ -120,11 +120,21 @@ describe('requests in our words', () => {
     const lines = changeLines([
       { target: 'CONTACT', op: 'CHANGE', id: 'c1', before: { name: 'Anna', phone: null }, after: { name: 'Anna', phone: '+39 1' }, changed: ['phone'] },
       { target: 'COMPANY', op: 'CHANGE', id: 'p', before: { website: null }, after: { website: 'https://s.example' }, changed: ['website'] },
-    ])
+    ], 'en')
     expect(lines).toEqual([
       { words: { key: 'profile.change.CONTACT.CHANGE', params: { what: 'Anna' } }, fields: [{ field: 'phone', before: '—', after: '+39 1' }] },
       { words: { key: 'profile.change.website' }, fields: [{ field: 'website', before: '—', after: 'https://s.example' }] },
     ])
+  })
+})
+
+describe('a supplier outside Italy', () => {
+  it('reads the country by its name, in the address and in a change of it, in the page’s language', () => {
+    const abroad = { ...EMPTY_ADDRESS, line1: 'Musterweg 3', postalCode: '80331', city: 'Munich', country: 'de' }
+    const lineOf = (locale: string) => addressLines(profile(), withAddressEdit(NO_EDITS, { op: 'ADD', key: 'n', draft: abroad }), null, locale).at(-1)?.line
+    expect([lineOf('en'), lineOf('it')]).toEqual(['Musterweg 3, 80331 Munich (Germany)', 'Musterweg 3, 80331 Munich (Germania)'])
+    const moved = changeLines([{ target: 'ADDRESS', op: 'CHANGE', id: 'a1', before: { name: 'Store', country: 'IT' }, after: { name: 'Store', country: 'DE' }, changed: ['country'] }], 'en')
+    expect(moved[0]?.fields).toEqual([{ field: 'country', before: 'Italy', after: 'Germany' }])
   })
 })
 

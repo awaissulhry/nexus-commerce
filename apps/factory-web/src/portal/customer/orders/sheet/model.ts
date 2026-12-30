@@ -3,6 +3,7 @@ import { TAKE_BACK_WORDS, type TakeBackRefusal } from '@nexus/factory-domain/sal
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { OwnColumn, OwnValue } from '../../../../lib/order-lines/schema'
 import type { OrderRow, SheetWaitKind } from '../api'
+import type { DraftRequest } from '../../neworder/api'
 
 /**
  * owb-po7.2 + po7.3 (design § 5b, § 5h, § 5zj A; prototype sheet.js `newsChips`, `sheetBulk`, portal.js `draftsBar`, `sentBanner`) —
@@ -47,13 +48,36 @@ export function rowNameOf(row: { readonly kind: 'ORDER' | 'REQUEST' | 'DRAFT'; r
   return row.kind === 'DRAFT' ? { kind: 'DRAFT' } : { kind: 'YOUR_ORDER' }
 }
 
+/** What the line after Send reads of an order. */
+export type SentRow = Pick<OrderRow, 'id' | 'kind' | 'life' | 'subject' | 'customerRef' | 'yourNumber' | 'remakeOf' | 'page'> & { readonly may?: { readonly takeBack: boolean } | undefined }
+
+/** Orders just sent that the list does not hold (a filter, a tab's own rows, more orders than one page): each is read by itself, so the line keeps its name. */
+export const sentElsewhere = (rows: readonly Pick<OrderRow, 'id'>[], sentIds: readonly string[]): string[] => sentIds.filter((id) => !rows.some((row) => row.id === id))
+
+/** Such an order from its own page's read; null: it is a draft again, or was withdrawn or refused. */
+export function sentRowOf(request: Pick<DraftRequest, 'id' | 'status' | 'subject' | 'customerRef' | 'yourNumber' | 'remakeOf' | 'may' | 'salesOrder'>): SentRow | null {
+  if (request.status === 'DRAFT' || request.status === 'WITHDRAWN' || request.status === 'REFUSED') return null
+  return {
+    id: request.id,
+    kind: 'REQUEST',
+    life: 'SENT',
+    subject: request.subject ?? null,
+    customerRef: request.customerRef,
+    yourNumber: request.yourNumber,
+    remakeOf: request.remakeOf ?? null,
+    may: { takeBack: request.may?.takeBack === true },
+    // The factory confirmed it meanwhile: its page is the order's.
+    page: request.salesOrder ? { kind: 'order', id: request.salesOrder.id } : { kind: 'request', id: request.id },
+  }
+}
+
 /**
  * The line after Send: the orders just sent and which of them may still be taken back (the factory has not confirmed: the row is
  * still a REQUEST and the server says `may.takeBack`). Gone when none of them is in the read any more as a request. owr-s2-6 (P16,
  * prototype portal.js `sentBanner`): ONE order sent — its page, for "Open the order" (several: none, as the design's line).
  */
 export function sentLineOf(
-  rows: readonly OrderRow[],
+  rows: readonly SentRow[],
   sentIds: readonly string[],
   locale: 'it' | 'en' = 'en',
 ): { readonly ids: readonly string[]; readonly titles: readonly (string | null)[]; readonly numbers: readonly (string | null)[]; readonly remakeOf: string | null; readonly takeBack: readonly string[]; readonly page: RowPage | null } | null {
@@ -98,7 +122,7 @@ export function takeBackRefusalOf(error: unknown, locale: 'it' | 'en'): string |
  */
 export function takeBackOutcomeOf(
   answers: readonly { readonly id: string; readonly refused: string | null }[],
-  rows: readonly OrderRow[],
+  rows: readonly SentRow[],
   locale: 'it' | 'en' = 'en',
 ): { readonly wentBack: readonly string[]; readonly refused: number; readonly why: string | null } {
   const refused = answers.filter((answer) => answer.refused !== null)

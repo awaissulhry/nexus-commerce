@@ -42,6 +42,8 @@ export function PortalDesign({ model }: { model: PortalAccessModel }) {
 }
 
 const base = (over: Partial<PortalAccessModel> = {}) => portalModel('customers', over)
+/** The portal rules of the company are not published; who may change that. */
+const RULES: NonNullable<PortalAccessModel['rules']> = { companyId: 'c-demo', mayPublish: false, ask: { id: 'u-olivia', name: 'Olivia Demo' }, asked: 'no', href: '/w/DEMO/admin/privacy?write=PORTAL_TERMS' }
 const marco = CUSTOMER_PEOPLE[1]!
 const sara = CUSTOMER_PEOPLE[2]!
 
@@ -72,6 +74,8 @@ export const designScreen = defineDesignScreen<PortalAccessModel>({
     { id: 'settings-mtm-off', label: 'F-CP-155 · Portal card: Made-to-measure drafts being switched off (save bar)', model: base({ settingsDraft: { ...settingsDraftOf(customerAccess().settings), mtmDraftsOn: false } }) },
     { id: 'settings-mtm-saved-off', label: 'F-CP-155 · Portal card: Made-to-measure drafts off for this customer (they ask in the messages)', model: base({ access: customerAccess({ settings: { ...customerAccess().settings, mtmDraftsOn: false } }) }) },
     { id: 'no-terms', label: 'Portal terms not published: Invite held with the reason', model: base({ access: customerAccess({ termsInForce: false }) }) },
+    { id: 'no-terms-publish', label: 'Portal terms not published, the reader may publish them: the way there', model: base({ access: customerAccess({ termsInForce: false }), rules: { ...RULES, mayPublish: true, ask: null } }) },
+    { id: 'no-terms-invite', label: 'Portal terms not published, the invite window open: said first, whom to ask, Send held', model: base({ access: customerAccess({ termsInForce: false }), rules: RULES, dialog: { kind: 'invite' } }) },
     { id: 'seats-full', label: 'Every seat taken: Invite held', model: base({ access: customerAccess({ seats: { taken: 5, max: 5 }, settings: { ...customerAccess().settings, maxUsers: 5 } }) }) },
     { id: 'read-only', label: 'Read only (partners.view): every action held with the right it needs', model: base({ can: READ_ONLY }) },
     { id: 'invite', label: 'Invite: role cards with prices, what they may also do, until, language', model: base({ dialog: { kind: 'invite' } }) },
