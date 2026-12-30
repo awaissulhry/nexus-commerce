@@ -6,7 +6,7 @@ import { press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing: the first basket, its first piece approved by the inspector, then the others with the network off, then on; then the baskets wait for the final inspection',
+  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing, with the network off, then on: all taken, then the first piece approved by the inspector; then the baskets wait for the final inspection',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
 
@@ -39,21 +39,15 @@ export default defineStage({
     })
     flow.state.bundles = bundles
 
-    // Once the first basket is sewn the factory asks for its first piece, and no other basket of the run is worked there before the inspector approved it.
-    const [first, ...rest] = [...bundles].reverse() as [string, ...string[]]
+    // All of it is sewn while the network is away, so nobody could ask for a first piece meanwhile: every basket is taken when the network is back. Only then
+    // the factory asks for the first piece, and holds what would be sewn from there on until the inspector approved it.
+    const sewn = [...bundles].reverse()
     const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean, readonly string[]][] = [
       ['CUT', 'cutter', 'Op 10', false, bundles],
-      ['SEW', 'sewer', 'Op 20', false, [first]],
-      ['SEW', 'sewer', 'Op 20', true, rest],
+      ['SEW', 'sewer', 'Op 20', true, sewn],
     ]
     for (const [key, who, op, offline, codes] of stations) {
-      if (codes === rest)
-        await flow.step('the first basket is sewn: the inspector approves its first piece, and the run is free', async () => {
-          await flow.settle()
-          await approveFirstPiece(flow, { workOrder: workOrder.number, bundle: first })
-          await flow.settle()
-        })
-      await flow.step(`${op} at ${key}: ${codes === bundles ? 'every bundle' : codes === rest ? 'the other bundles' : 'the first bundle'} reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
+      await flow.step(`${op} at ${key}: every bundle reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
         const device = await tablet(flow, key)
         const { page, context } = device
         await signIn(flow, device, await worker(flow, who))
@@ -97,6 +91,12 @@ export default defineStage({
           await context.setOffline(false)
           await expect.poll(() => waiting(page).catch(() => -1), { timeout: 60_000 }).toBe(0)
           await flow.shot(page, `scans-${key}-after-the-network`)
+          // Sent, and nothing of it came back: the frame has no word of a refused act.
+          await flow.settle()
+          await page.reload()
+          await expect(page.locator('input.nds-floor-scan-input:visible').first()).toBeVisible({ timeout: 60_000 })
+          await quiet(page)
+          await expect(page.getByRole('button', { name: words('floor')('frame.openQueue'), exact: true })).toHaveCount(0)
           return
         } else {
           for (const code of codes) {
@@ -107,9 +107,15 @@ export default defineStage({
         }
         await drained(page)
         await expect(page.getByText('Sent and saved').first()).toBeVisible()
-        await flow.shot(page, `scans-${key}${codes.length === 1 ? '-first' : ''}`)
+        await flow.shot(page, `scans-${key}`)
       })
     }
+
+    await flow.step('the factory asks for the first piece of what was sewn, and the inspector approves it', async () => {
+      await flow.settle()
+      await approveFirstPiece(flow, { workOrder: workOrder.number, bundle: sewn[0]! })
+      await flow.settle()
+    })
 
     await flow.step('at the quality bench a ticket says that its basket waits for the final inspection, before anybody presses', async () => {
       const device = await tablet(flow, 'QC')
