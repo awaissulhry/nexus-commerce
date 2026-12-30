@@ -1,3 +1,4 @@
+import { saidAlways, said, type BothWords, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import { isUuid } from '../../core/ids'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
@@ -202,8 +203,7 @@ export type RequestHoldCode = (typeof REQUEST_HOLDS)[number]
 export interface RequestHold {
   readonly code: RequestHoldCode
   readonly message: string
-  /** The same in Italian, of a hold somebody may pass. */
-  readonly it?: string
+  readonly words?: BothWords | undefined
 }
 
 export interface HoldFacts {
@@ -228,26 +228,26 @@ export interface HoldFacts {
 }
 
 /** The words of a supplier that is not an approved source of the material (BLOCKS F1). */
-export const notApprovedWords = (supplierName: string, materialCode: string): string => `${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`
+export const notApprovedWords = (supplierName: string, materialCode: string): string => said(`${supplierName} is not an approved source of ${materialCode}: pick one of its sources, or add this supplier to them first.`, `${supplierName} non è una fonte approvata di ${materialCode}: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.`)
 
 export const notApprovedWordsIt = (supplierName: string, materialCode: string): string => `${supplierName} non è una fonte approvata di ${materialCode}: scegli una delle sue fonti, oppure prima aggiungi questo fornitore.`
 
 /** Why the request cannot be drafted into a purchase order now; null when it can. */
 export function holdOf(facts: HoldFacts): RequestHold | null {
-  if (!facts.latest) return { code: 'PLAN_REPLACED', message: 'A newer plan replaced this one: draft the lines of the latest plan.' }
-  if (!facts.needed && facts.planned) return { code: 'NOT_NEEDED', message: 'It is here, on its way, or on an order that did not go yet: nothing to buy.' }
-  if (!facts.needed) return { code: 'NOT_NEEDED', message: 'The stock is above its reorder level now (the reorder point, or the minimum): nothing to buy.' }
+  if (!facts.latest) return { code: 'PLAN_REPLACED', ...inWords('A newer plan replaced this one: draft the lines of the latest plan.', 'C’è un piano più nuovo: usa le righe dell’ultimo piano.') }
+  if (!facts.needed && facts.planned) return { code: 'NOT_NEEDED', ...inWords('It is here, on its way, or on an order that did not go yet: nothing to buy.', 'C’è già, sta arrivando, o è in un ordine non ancora partito: non c’è niente da comprare.') }
+  if (!facts.needed) return { code: 'NOT_NEEDED', ...inWords('The stock is above its reorder level now (the reorder point, or the minimum): nothing to buy.', 'Ora la scorta è sopra il suo livello di riordino: non c’è niente da comprare.') }
   // B-W2b-332: an ASKED request whose yes is awaited.
-  if (facts.status === 'WAITING_APPROVAL') return { code: 'WAITING_APPROVAL', message: 'It waits for a yes first: it can be drafted once it is approved.' }
-  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', message: facts.status === 'CONVERTED' ? 'It is on a purchase order already.' : 'It was set aside: open it again first.' }
-  if (!facts.material.active) return { code: 'MATERIAL_ARCHIVED', message: `${facts.material.code} is archived: it is not bought any more.` }
+  if (facts.status === 'WAITING_APPROVAL') return { code: 'WAITING_APPROVAL', ...inWords('It waits for a yes first: it can be drafted once it is approved.', 'Prima aspetta un sì: si mette in un ordine quando è approvata.') }
+  if (facts.status !== 'OPEN') return { code: 'NOT_OPEN', ...inWords(facts.status === 'CONVERTED' ? 'It is on a purchase order already.' : 'It was set aside: open it again first.', facts.status === 'CONVERTED' ? 'È già in un ordine d’acquisto.' : 'È stata messa da parte: prima riaprila.') }
+  if (!facts.material.active) return { code: 'MATERIAL_ARCHIVED', ...inWords(`${facts.material.code} is archived: it is not bought any more.`, `${facts.material.code} è archiviato: non si compra più.`) }
   const supplier = facts.supplier
-  if (!supplier) return { code: 'NO_SUPPLIER', message: `Pick a supplier first: ${facts.material.code} has no approved source or default supplier.` }
-  if (!isPurchaseParty(supplier.roles)) return { code: 'NOT_A_SUPPLIER', message: `${supplier.name} is not a supplier: pick an approved source.` }
-  if (supplier.status === 'BLOCKED') return { code: 'SUPPLIER_BLOCKED', message: `${supplier.name} is blocked: pick another approved source.`, it: `${supplier.name} è bloccato: scegli un’altra fonte approvata.` }
-  if (supplier.status === 'ARCHIVED') return { code: 'SUPPLIER_ARCHIVED', message: `${supplier.name} is archived: pick another approved source.` }
-  if (supplier.newOrderProblem) return { code: 'SUPPLIER_BLOCKED', message: supplier.newOrderProblem, ...(supplier.newOrderProblemIt ? { it: supplier.newOrderProblemIt } : {}) }
-  if (!facts.approved) return { code: 'NOT_APPROVED', message: notApprovedWords(supplier.name, facts.material.code), it: notApprovedWordsIt(supplier.name, facts.material.code) }
+  if (!supplier) return { code: 'NO_SUPPLIER', ...inWords(`Pick a supplier first: ${facts.material.code} has no approved source or default supplier.`, `Prima scegli un fornitore: ${facts.material.code} non ha una fonte approvata né un fornitore predefinito.`) }
+  if (!isPurchaseParty(supplier.roles)) return { code: 'NOT_A_SUPPLIER', ...inWords(`${supplier.name} is not a supplier: pick an approved source.`, `${supplier.name} non è un fornitore: scegli una fonte approvata.`) }
+  if (supplier.status === 'BLOCKED') return { code: 'SUPPLIER_BLOCKED', ...inWords(`${supplier.name} is blocked: pick another approved source.`, `${supplier.name} è bloccato: scegli un’altra fonte approvata.`) }
+  if (supplier.status === 'ARCHIVED') return { code: 'SUPPLIER_ARCHIVED', ...inWords(`${supplier.name} is archived: pick another approved source.`, `${supplier.name} è archiviato: scegli un’altra fonte approvata.`) }
+  if (supplier.newOrderProblem) return { code: 'SUPPLIER_BLOCKED', ...(supplier.newOrderProblemIt ? inWords(supplier.newOrderProblem, supplier.newOrderProblemIt) : { message: supplier.newOrderProblem }) }
+  if (!facts.approved) return { code: 'NOT_APPROVED', ...inWords(notApprovedWords(supplier.name, facts.material.code), notApprovedWordsIt(supplier.name, facts.material.code)) }
   return null
 }
 
@@ -260,13 +260,13 @@ export const REQUEST_WARNINGS = ['SUPPLIER_PROSPECT', 'NO_PRICE', 'ORDER_BY_PASS
 export type RequestWarningCode = (typeof REQUEST_WARNINGS)[number]
 
 export const WARNING_WORDS: Readonly<Record<RequestWarningCode, string>> = Object.freeze({
-  SUPPLIER_PROSPECT: 'The supplier is a prospect: the order can be drafted, not sent, until it is active.',
-  NO_PRICE: 'No price on record for this supplier: the buyer types it on the order before sending it.',
-  ORDER_BY_PASSED: 'The day to order by has passed: the goods may come after the need date.',
-  NO_LEAD_TIME: 'No lead time on record: the day to order by is the need date itself.',
-  SOURCE_UNIT_NOT_CONVERTED: "The material no longer converts the supplier's unit: bought in the material's own purchase unit.",
-  SOURCE_NOT_APPROVED: 'The supplier is not an approved source of the material: it is drafted only with a reason.',
-  SUPPLIER_NOT_ACTIVE: 'The supplier is on hold, blocked or inactive: it is drafted only with a reason.',
+  SUPPLIER_PROSPECT: saidAlways('The supplier is a prospect: the order can be drafted, not sent, until it is active.', 'Il fornitore è ancora un potenziale fornitore: l’ordine si può preparare, ma parte solo quando è attivo.'),
+  NO_PRICE: saidAlways('No price on record for this supplier: the buyer types it on the order before sending it.', 'Per questo fornitore non c’è un prezzo: chi compra lo scrive nell’ordine prima di mandarlo.'),
+  ORDER_BY_PASSED: saidAlways('The day to order by has passed: the goods may come after the need date.', 'Il giorno entro cui ordinare è passato: la merce può arrivare dopo il giorno in cui serve.'),
+  NO_LEAD_TIME: saidAlways('No lead time on record: the day to order by is the need date itself.', 'Non ci sono giorni di consegna: il giorno entro cui ordinare è quello in cui serve.'),
+  SOURCE_UNIT_NOT_CONVERTED: saidAlways("The material no longer converts the supplier's unit: bought in the material's own purchase unit.", 'Il materiale non si converte più nell’unità del fornitore: si compra nella sua unità d’acquisto.'),
+  SOURCE_NOT_APPROVED: saidAlways('The supplier is not an approved source of the material: it is drafted only with a reason.', 'Il fornitore non è una fonte approvata del materiale: si prepara solo con un motivo.'),
+  SUPPLIER_NOT_ACTIVE: saidAlways('The supplier is on hold, blocked or inactive: it is drafted only with a reason.', 'Il fornitore è in sospeso, bloccato o non attivo: si prepara solo con un motivo.'),
 })
 
 // ---- the queue --------------------------------------------------------------------------------------------------------

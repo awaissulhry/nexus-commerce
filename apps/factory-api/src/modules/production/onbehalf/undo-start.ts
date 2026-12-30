@@ -26,7 +26,7 @@ export async function undoStartFor(caller: CommandCaller, scanId: string, input:
   const deviceId = context.audience === 'floor' ? context.deviceId : null
   const target = await caller.withClient((db: Reader) => readRow(db, scanId))
   const header = target ? await caller.withClient((db: Reader) => readHeader(db, target.workOrderId)) : null
-  if (!target || !header || !mayScan(context, PRODUCTION_SCAN_BEHALF, header)) throw new NotFoundError('Start not found.')
+  if (!target || !header || !mayScan(context, PRODUCTION_SCAN_BEHALF, header)) throw new NotFoundError('Start not found.', 'Inizio non trovato.')
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   const track = await prefetchTrack(caller, { workOrderIds: [target.workOrderId], bundleIds: [target.bundleId] })
   const { result, replayed } = await command(

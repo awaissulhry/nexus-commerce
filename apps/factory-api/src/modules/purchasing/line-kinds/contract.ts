@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { CERTIFICATE_STATUSES } from '@nexus/factory-domain/compliance/certificates/rules'
 import { ITEM_KINDS, ITEM_TRACKINGS } from '@nexus/factory-domain/product/materials/rules'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
@@ -36,7 +36,7 @@ const variantView = output({
   status: z.enum(['ACTIVE', 'ARCHIVED']),
 })
 
-const checkView = output({ code: z.enum(LINE_KIND_SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string() })
+const checkView = output({ code: z.enum(LINE_KIND_SEND_CHECK_CODES), severity: z.enum(['BLOCKS', 'WARNING']), path: z.string(), message: z.string(), words: bothWords().optional() })
 
 export const lineKindsView = output({
   orderId: id(),

@@ -252,22 +252,42 @@ describe('B-OP-025: a production task is ticked off from the order only by its o
     expect((await taskOf(ownTask)).status).toBe('OPEN')
   })
 
-  it('the customer refused a new date: the follow-up stays while other lines change, and closes with the whole order\'s promise change (+ audit)', async () => {
-    const world = await inWork(0, 4)
+  /** The customer said no to a new day of this order: the follow-up of that no is open. */
+  async function refusedDay(world: { readonly order: string }): Promise<string> {
     const request = newId()
     await planted([
       { sql: `INSERT INTO "ApprovalRequest" (id, "tenantId", "companyId", "recordType", "recordId", "partyId", kind, question, "dueAt", status, "answeredAt", answer) VALUES ($1, $2, $3, 'SalesOrder', $4, $5, 'REPROMISE', 'Made-up: may line 10 move to a later date?', now() + interval '2 days', 'REFUSED', now(), 'Made-up: no, we need it.')`, values: [request, T, companyA, world.order, P1] },
       { sql: `INSERT INTO "Task" (id, "tenantId", "companyId", "partyId", title, "recordType", "recordId", "recordLabel", status) VALUES ($1, $2, $3, $4, 'Made-up: the customer refused the new date', 'SalesOrder', $5, 'SO', 'OPEN')`, values: [request, T, companyA, P1, world.order] },
     ])
-    const later = new Date(h.clock.now().getTime() + 60 * 86_400_000).toISOString().slice(0, 10)
-    const versionOf = async () => (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [world.order])).version
+    return request
+  }
+  const later = () => new Date(h.clock.now().getTime() + 60 * 86_400_000).toISOString().slice(0, 10)
+  const versionOf = async (orderId: string) => (await one<{ version: number }>('SELECT version FROM "SalesOrder" WHERE id = $1', [orderId])).version
+
+  it('the customer refused a new date: the follow-up stays while another line gets its day, and closes with the whole order\'s promise change (+ audit)', async () => {
+    const world = await inWork(0, 4)
+    // A second line: a day for one of two is not the order's.
+    const second = newId()
+    await planted([
+      copy('SalesOrderLine', world.line, { id: second, seq: 20, version: 1 }),
+      { sql: `INSERT INTO "SalesOrderLineSize" (id, "tenantId", "lineId", "partyId", size, quantity) VALUES ($1, $2, $3, $4, '52', 4)`, values: [newId(), T, second, P1] },
+    ])
+    const request = await refusedDay(world)
     // A change of a line the refusal is not about (its ask names none here): the follow-up stays.
-    await changePromise(salesOnly(), world.order, { version: await versionOf(), promiseDate: later, reason: 'Made-up: line 10 later.', lineIds: [world.line] })
+    await changePromise(salesOnly(), world.order, { version: await versionOf(world.order), promiseDate: later(), reason: 'Made-up: line 10 later.', lineIds: [world.line] })
     expect((await taskOf(request)).status).toBe('OPEN')
     // The whole order's new promise answers the refusal: closed in the same command, audited on the order.
-    await changePromise(salesOnly(), world.order, { version: await versionOf(), promiseDate: later, reason: 'Made-up: we agree a new date with the customer.' })
+    await changePromise(salesOnly(), world.order, { version: await versionOf(world.order), promiseDate: later(), reason: 'Made-up: we agree a new date with the customer.' })
     expect(await taskOf(request)).toMatchObject({ status: 'DONE', closedById: officeId })
     expect(await one(`SELECT after, reason FROM "AuditLog" WHERE action = 'orders.repromiseFollowUpsClosed' AND "recordId" = $1`, [world.order])).toMatchObject({ after: { taskIds: [request], lineIds: [] }, reason: 'Made-up: we agree a new date with the customer.' })
+  })
+
+  it('a new day for the only line of an order is the order\'s day: it answers the refusal', async () => {
+    const world = await inWork(0, 4)
+    const request = await refusedDay(world)
+    await changePromise(salesOnly(), world.order, { version: await versionOf(world.order), promiseDate: later(), reason: 'Made-up: line 10 later.', lineIds: [world.line] })
+    expect(await taskOf(request)).toMatchObject({ status: 'DONE', closedById: officeId })
+    expect(await one('SELECT o."promiseDate"::date::text AS "orderDay", l."promiseDate" AS "lineDay" FROM "SalesOrder" o JOIN "SalesOrderLine" l ON l."orderId" = o.id WHERE o.id = $1', [world.order])).toEqual({ orderDay: later(), lineDay: null })
   })
 })
 // ── end B-OP-025 ──

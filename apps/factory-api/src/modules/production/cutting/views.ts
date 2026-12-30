@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUALITY_LOTS_OVERRIDE } from '@nexus/factory-domain/inventory/overrides/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -115,7 +115,7 @@ const printedAs = (code: string): Prisma.WorkOrderWhereInput => {
 /** RELEASED and IN_PROGRESS work orders with parts cut from hides, at the caller's sites: the most urgent first. */
 export async function cuttingWorkOrders(caller: CommandCaller, query: CuttingQuery) {
   const context = caller.factoryContext
-  if (!context || (context.audience !== 'floor' && context.audience !== 'office')) throw new NotFoundError('Work order not found.')
+  if (!context || (context.audience !== 'floor' && context.audience !== 'office')) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   const where: Prisma.WorkOrderWhereInput = {
     AND: [
       // B-PR-04b (the brand wall): the work orders the caller reaches, by company, site and customer.
@@ -221,15 +221,15 @@ async function heldHides(db: Reader, workOrder: CutHeader): Promise<string[]> {
 /** A scanned hide at the cutting table (MES-051): what it is, where it is, and what it can still cut for which work order. */
 export async function scanHide(caller: CommandCaller, query: { readonly code: string; readonly workOrderId?: string | undefined }) {
   const context = caller.factoryContext
-  if (!context || (context.audience !== 'floor' && context.audience !== 'office')) throw new NotFoundError('Hide not found.')
+  if (!context || (context.audience !== 'floor' && context.audience !== 'office')) throw new NotFoundError('Hide not found.', 'Pelle non trovata.')
   return caller.withClient(async (db) => {
     const hide = await readHideByCode(db, query.code)
-    if (!hide || (context.audience === 'floor' && hide.siteId !== context.siteId)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
+    if (!hide || (context.audience === 'floor' && hide.siteId !== context.siteId)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.", 'Non è una pelle di questo stabilimento: scansiona l’etichetta della pelle.')
     const lot = (await readLot(db, hide.lotId))!
     const item = (await readItem(db, hide.itemId))!
     const site = await db.site.findUnique({ where: { id: hide.siteId }, select: { id: true, companyId: true } })
     // A hide names no customer: its site (B-PR-04b: the work orders below are walled by their customer).
-    if (!site || !maySite(context, PRODUCTION_CUT, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
+    if (!site || !maySite(context, PRODUCTION_CUT, { companyId: site.companyId, siteId: site.id })) throw new NotFoundError("Not a hide of this site: scan the hide's tag.", 'Non è una pelle di questo stabilimento: scansiona l’etichetta della pelle.')
     const colour = lot.itemColourId ? await db.itemColour.findUnique({ where: { id: lot.itemColourId }, select: { code: true, name: true } }) : null
     const usability = usabilityOf(lot)
     // owr-ov-ffloor (BLOCKS F22): a lot in plain quarantine or blocked that this person may cut under concession (quality.lots.override):
@@ -277,7 +277,7 @@ export async function scanHide(caller: CommandCaller, query: { readonly code: st
         })
         if (!decision.ok) refusal = { code: 'NOT_AT_WORK_ORDER', message: decision.refusal.message }
       } else if (!refusal && left.lte(0)) {
-        refusal = { code: 'NOTHING_LEFT', message: `Hide ${hide.code} has nothing left for work order ${workOrder.number}: all of it was cut.` }
+        refusal = { code: 'NOTHING_LEFT', ...inWords(`Hide ${hide.code} has nothing left for work order ${workOrder.number}: all of it was cut.`, `Della pelle ${hide.code} non resta niente per l’ordine di lavoro ${workOrder.number}: è stata tagliata tutta.`) }
       }
       // B-W2b-103: the hide check against this work order, for the card (every piece of its leather; no thickness typed yet).
       let checks = null

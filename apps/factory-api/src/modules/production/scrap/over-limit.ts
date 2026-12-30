@@ -1,5 +1,5 @@
 import { besideTransaction, type Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, UnauthenticatedError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -373,7 +373,7 @@ async function writeDecision(tools: Pick<CommandTools, 'tx' | 'now'>, scan: Appr
   }
   // The locks and the facts read under them make this the one decision; the row's own state stays the last word.
   const { count } = await tools.tx.scrapApproval.updateMany({ where: { id: row.id, status: 'WAITING' }, data: { ...decided, version: { increment: 1 } } })
-  if (count !== 1) refused({ code: 'DECIDED_ALREADY', message: 'The scrap of this scan was decided already.' })
+  if (count !== 1) refused({ code: 'DECIDED_ALREADY', ...inWords('The scrap of this scan was decided already.', 'Per lo scarto di questa scansione è già stato deciso.') })
 }
 
 const judge = (input: DecideInput, scan: ApprovalScanRow, facts: Awaited<ReturnType<typeof factsOf>>, involved: Set<string>, actorId: string) =>

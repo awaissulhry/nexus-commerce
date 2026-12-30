@@ -86,7 +86,7 @@ function assertMayAccept(context: OfficeContext, line: Pick<LineRow, 'companyId'
   // gh-c WS-PA-1 (wall sweep 12-07): a bank line is the company's money before it is matched — every customer's — and every bank
   // read refuses a person limited to some (bank/store.ts bankAccess). Matching, accepting or taking back a match writes on that
   // line, so it asks the same: every party, else 403 in words that name none.
-  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_MATCH, { companyId: line.companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actorOf(context), PAYMENTS_BANK_MATCH, { companyId: line.companyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   if (line.amount > 0) {
     mayOn(context, PAYMENTS_VIEW, line.companyId, match.partyId)
     if (match.items > 0) mayOn(context, PAYMENTS_RECORD, line.companyId, match.partyId)
@@ -95,7 +95,7 @@ function assertMayAccept(context: OfficeContext, line: Pick<LineRow, 'companyId'
 }
 
 /** Why the money stays, with the code the page words (the same codes as POST /payments/:id/take-back). */
-const takeBackRefusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
+const takeBackRefusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }], { en: words.en, it: words.it })
 const writeOffRefused = (code: keyof typeof WRITE_OFF_REFUSAL_WORDS): DomainError => new DomainError('conflict', WRITE_OFF_REFUSAL_WORDS[code], [{ path: `writeOff/${code}`, message: WRITE_OFF_REFUSAL_WORDS[code] }])
 
 /** The bank reference the recorded payment carries: the line's (one form), else one made of the line's id. */

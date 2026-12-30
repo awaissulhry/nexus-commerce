@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
 import type { CsvEncoding } from '@nexus/factory-domain/imports/job'
@@ -87,7 +87,7 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
   try {
     sheet = await readSheet(bytes, { contentType, sheetName: body.sheetName ?? null, encoding: body.encoding ?? null, maxRows: importer.maxRows })
   } catch (error) {
-    if (error instanceof SheetError) throw unreadable(error.issues.map((issue) => issue.message).join(' '), error.issues.map((issue) => ({ path: 'body/content', message: issue.message })))
+    if (error instanceof SheetError) throw unreadable(error.issues.map((issue) => issue.message).join(' '), error.issues.map((issue) => ({ path: 'body/content', ...saidOf(issue) })))
     throw unreadable('it is not a CSV or Excel (.xlsx) sheet.')
   }
   const mapping = mapHeaders(importer.columns, sheet.headers, {})

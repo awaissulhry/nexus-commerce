@@ -38,7 +38,7 @@ import { contextOf } from '../threads'
 
 type Reader = FactoryClient | CommandTx
 
-const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+const notFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 function officeOf(caller: CommandCaller): OfficeContext {
   const context = contextOf(caller)
@@ -134,7 +134,7 @@ export async function listFloorRooms(caller: CommandCaller, query: { readonly si
   })
 }
 
-const closed = (): DomainError => new DomainError('invalid_state', OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, [{ path: 'refusal/FLOOR_ROOM_CLOSED', message: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en }])
+const closed = (): DomainError => new DomainError('invalid_state', OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, [{ path: 'refusal/FLOOR_ROOM_CLOSED', ...inWords(OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.it) }], { en: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.en, it: OFFICE_FLOOR_WORDS.TEAM_ROOM_CLOSED.it })
 
 /** POST /chat/floor-rooms (see the module's head): { teamId } a team's room, or { siteId } a site's "Floor · everybody". */
 export async function openFloorRoom(caller: CommandCaller, body: { readonly teamId?: string | undefined; readonly siteId?: string | undefined }, idempotencyKey?: string): Promise<{ readonly recordType: 'FloorRoom' | 'TeamRoom'; readonly recordId: string; readonly created: boolean }> {

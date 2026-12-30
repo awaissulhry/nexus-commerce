@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { saidOf, inWords } from '../../core/errors'
 import { cell, foldWord, type CellValue } from '../../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../../imports/importer'
 import {
@@ -254,7 +254,7 @@ const substanceIssues = (fields: Omit<ImportedSubstance, 'status' | 'foreign'>):
   substanceProblems({ ...fields, svhcListVersionId: fields.svhcAddedOn ? 'given' : null }).map((issue) => {
     const head = issue.path.split('/')[1] ?? ''
     const column = head === 'nameI18n' ? 'nameIt' : (SUBSTANCE_COLUMN_OF[head] ?? head)
-    return Object.hasOwn(substancesImporter.columns, column) ? { column, message: issue.message } : { message: issue.message }
+    return Object.hasOwn(substancesImporter.columns, column) ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 /** What one substance row does (the importer's `plan`): see the module comment. */
@@ -480,7 +480,7 @@ const ruleIssues = (rule: ImportedRule): RowIssue[] =>
   ruleProblems({ ...rule, substanceId: rule.substance ? 'named' : null, customerPartyId: rule.customer ? 'named' : null }).map((issue) => {
     const head = issue.path.split('/')[1] ?? ''
     const column = RULE_COLUMN_OF[head] ?? head
-    return Object.hasOwn(substanceRulesImporter.columns, column) ? { column, message: issue.message } : { message: issue.message }
+    return Object.hasOwn(substanceRulesImporter.columns, column) ? { column, ...saidOf(issue) } : saidOf(issue)
   })
 
 /** What one rule row does (the importer's `plan`): see the module comment. */

@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_BOM_RELEASE } from '@nexus/factory-domain/product/bom/permissions'
 import type { GateView, ReleasedScopeView, SetScopeBody } from '@nexus/factory-domain/product/release/contracts'
@@ -55,8 +55,8 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
     const { tx, now } = tools
     const locked = await lockStyleRow(tx, styleId)
     const row = await findRevision(tx, styleId, revisionId)
-    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before a release.`)
-    if (row.status === 'OBSOLETE') throw new InvalidStateError(`Version ${row.revision} is obsolete: what it was released for never changes.`)
+    if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before a release.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi rilascia.`)
+    if (row.status === 'OBSOLETE') throw new InvalidStateError(`Version ${row.revision} is obsolete: what it was released for never changes.`, `La versione ${row.revision} è superata: per che cosa era rilasciata non cambia più.`)
     const draft = row.status === 'DRAFT'
     // B-W2b-221: planning is a change of the draft (and so meets B-W2b-226's change order that holds it); a later release is a release.
     await requireEditRule(tx, styleId, draft ? 'DRAFT' : 'RELEASE')
@@ -72,7 +72,7 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
     if (problems.length > 0) {
       throw new ValidationError(
         draft ? 'The release scope is not valid.' : `Version ${row.revision} cannot be released for that.`,
-        problems.map((problem) => ({ path: `body/${problem.path}`, message: problem.message })),
+        problems.map((problem) => ({ path: `body/${problem.path}`, ...saidOf(problem) })), draft ? 'Ciò che si rilascia così non va bene.' : `La versione ${row.revision} non si può rilasciare per questo.`,
       )
     }
 
@@ -113,7 +113,7 @@ export async function setScope(caller: CommandCaller, styleId: string, revisionI
 /** What the style's RELEASED revision is released for, with its cells (null revision: none released). */
 export async function releasedScopeOf(db: Reader, styleId: string): Promise<ReleasedScopeView> {
   const style = await db.style.findUnique({ where: { id: styleId }, select: { id: true, code: true, sizes: true, mtmAllowed: true } })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const revision = await db.styleRevision.findFirst({ where: { styleId, status: 'RELEASED' }, select: { id: true, revision: true } })
   if (!revision) return { style: { id: style.id, code: style.code }, revision: null, scope: null, cells: [], waiting: null }
   const held = await readScopeRow(db, revision.id)
@@ -136,7 +136,7 @@ export async function releasedScopeFor(caller: CommandCaller, styleId: string): 
   const actor = actorOf(contextOf(caller))
   return caller.withClient(async (client) => {
     const style = await client.style.findUnique({ where: { id: styleId }, select: { companyId: true, brandPartyId: true } })
-    if (!style || !can(actor, PRODUCT_STYLES_VIEW, styleScope(style))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+    if (!style || !can(actor, PRODUCT_STYLES_VIEW, styleScope(style))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
     return releasedScopeOf(client, styleId)
   })
 }

@@ -106,7 +106,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   }
   // B-PR-06 (the brand wall): a quality report counts every customer's work at the site: it needs every customer (403 in words
   // that name none).
-  if (!reachesEveryParty(actor, QUALITY_REPORTS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (!reachesEveryParty(actor, QUALITY_REPORTS_VIEW, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
   const period = periodOf(query, today)

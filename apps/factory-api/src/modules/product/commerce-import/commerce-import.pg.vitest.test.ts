@@ -426,7 +426,7 @@ describe('a Commerce family becomes a draft style (PRD-265)', () => {
     const late = await upload('product', csv([...EXPORT, 'DEMO-TOUR-ROS-56;DEMO-TOUR;x;Rosso;56;;;']), { companyId: companyA })
     expect(late).toMatchObject({ createCount: 0, unchangedCount: 5, errorCount: 1 })
     expect((await rowsOf('product', late.id)).find((row) => row.action === 'ERROR')!.errors).toEqual([
-      { column: 'style', message: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.' },
+      { column: 'style', message: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.', words: { en: 'Style DEMO-TOUR is past development (sampling): add its new colours and sizes on the style itself.', it: 'Il modello DEMO-TOUR non è più in sviluppo: aggiungi i colori e le taglie nuovi nella sua pagina.' } },
     ])
 
     const other = await upload(

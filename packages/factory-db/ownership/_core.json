@@ -12,14 +12,14 @@
       }
     },
     "Company": {
-      "about": "Office keeps the legal entities. The floor reads names, address and logo (labels printed at a station carry the manufacturer), not the fiscal identifiers (W2b-6: nor the EORI), the share capital, the payroll code or the bank account (written by the office only with a step-up; deposit pages and documents read it in the system scope).",
+      "about": "Office keeps the legal entities. The floor reads names, address and logo (labels printed at a station carry the manufacturer), not the fiscal identifiers (W2b-6: nor the EORI), the share capital, the payroll code or the bank account (written by the office only with a step-up; deposit pages and documents read it in the system scope), nor who switched on that one person alone may say yes (factory_alone_may answers yes or no).",
       "kind": "tenant",
       "keyColumns": { "tenant": "tenantId" },
       "access": {
         "factory_runtime": { "privileges": ["select", "insert", "update"] },
         "factory_floor_runtime": {
           "privileges": ["select"],
-          "hiddenColumns": ["vatNumber", "fiscalCode", "regimeFiscale", "reaOffice", "reaNumber", "shareCapital", "soleShareholder", "inLiquidation", "pec", "sdiReceiverCode", "documentFooter", "bankAccountHolder", "iban", "bic", "bankName", "bankAccountNumber", "homeTaxRatePct", "payrollCode", "eori"]
+          "hiddenColumns": ["vatNumber", "fiscalCode", "regimeFiscale", "reaOffice", "reaNumber", "shareCapital", "soleShareholder", "inLiquidation", "pec", "sdiReceiverCode", "documentFooter", "bankAccountHolder", "iban", "bic", "bankName", "bankAccountNumber", "homeTaxRatePct", "payrollCode", "eori", "aloneYesAt", "aloneYesById", "aloneYesOffAt", "aloneSaidAt", "aloneSaidById", "aloneUntold"]
         }
       }
     },

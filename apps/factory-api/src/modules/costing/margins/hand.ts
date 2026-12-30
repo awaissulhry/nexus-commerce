@@ -1,5 +1,5 @@
 import { grainPermission } from '@nexus/factory-domain/auth/grains/grains'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -35,7 +35,7 @@ const NOT_A_COST_HOLDER = 'Shown to people who see costs.'
 const NOT_A_MARGIN_HOLDER = 'Shown to people who see margins.'
 const NOT_FOUND = 'Sales order not found.'
 
-const refused = (code: HandMarginRefusal): DomainError => new DomainError('conflict', HAND_MARGIN_WORDS[code].en, [{ path: `handMargin/${code}`, message: HAND_MARGIN_WORDS[code].en }])
+const refused = (code: HandMarginRefusal): DomainError => new DomainError('conflict', HAND_MARGIN_WORDS[code].en, [{ path: `handMargin/${code}`, ...inWords(HAND_MARGIN_WORDS[code].en, HAND_MARGIN_WORDS[code].it) }], { en: HAND_MARGIN_WORDS[code].en, it: HAND_MARGIN_WORDS[code].it })
 const isFinal = (status: string): boolean => status === 'CLOSED' || status === 'CANCELLED'
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string => (tools.context.audience === 'office' ? tools.context.actorId : SYSTEM_ACTOR_ID)
 const missing = (path: string, message: string): ValidationError => new ValidationError(message, [{ path: `body/${path}`, message }])
@@ -123,7 +123,7 @@ export async function setOrderMarginTarget(caller: CommandCaller, orderId: strin
   if (body.targetPct === undefined) throw missing('targetPct', 'Name the target margin %, or null for the floor.')
   if (body.reason === undefined) throw missing('reason', 'Say why (3 to 500 characters): it is kept in the history.')
   const target = body.targetPct === null ? null : targetPctOf(body.targetPct)
-  if (body.targetPct !== null && target === null) throw new ValidationError(HAND_MARGIN_WORDS.TARGET_RANGE.en, [{ path: 'body/targetPct', message: HAND_MARGIN_WORDS.TARGET_RANGE.en }])
+  if (body.targetPct !== null && target === null) throw new ValidationError(HAND_MARGIN_WORDS.TARGET_RANGE.en, [{ path: 'body/targetPct', ...inWords(HAND_MARGIN_WORDS.TARGET_RANGE.en, HAND_MARGIN_WORDS.TARGET_RANGE.it) }], HAND_MARGIN_WORDS.TARGET_RANGE.it)
   const reason = body.reason.trim()
   const before = order.targetMarginPct === null ? null : order.targetMarginPct.toString()
   // The same target again: nothing to write (no history row, no event).

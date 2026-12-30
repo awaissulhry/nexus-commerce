@@ -17,7 +17,7 @@ describe('planBundles ATTACH (baskets made at print)', () => {
 
   it('nothing new cut for the baskets: refused in the print words', () => {
     const plan = planBundles(facts([cell({ printBaskets: 4, toAttach: 0 })]))
-    expect(plan).toEqual({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: printBasketsWords('BLK 52') } })
+    expect(plan).toMatchObject({ ok: false, refusal: { code: 'NOTHING_TO_BUNDLE', message: printBasketsWords('BLK 52') } })
     const asked = planBundles(facts([cell({ printBaskets: 4, toAttach: 0 })], [{ cellId: 'c1' }]))
     expect(asked.ok ? null : asked.refusal.message).toBe('Baskets were made at print: the cuts go on them. BLK 52: nothing new is cut for them yet.')
   })

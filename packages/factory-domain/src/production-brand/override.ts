@@ -93,7 +93,7 @@ export type ReverseVerdict =
 const possible = (effects: readonly ReverseEffect[]): ReverseVerdict => ({
   possible: true,
   effects: Object.freeze([...effects]),
-  words: { it: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].it).join(' '), en: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].en).join(' ') },
+  words: { it: effects.map((effect) => REVERSE_EFFECT_WORDS[effect].it).join(' '), en: effects.map((effect) => said(REVERSE_EFFECT_WORDS[effect].en, REVERSE_EFFECT_WORDS[effect].it)).join(' ') },
 })
 
 function cutRefusal(cut: CutStart, what: Words): ReverseVerdict {

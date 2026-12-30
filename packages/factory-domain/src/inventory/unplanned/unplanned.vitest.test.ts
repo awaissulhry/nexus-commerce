@@ -30,7 +30,7 @@ describe('the floor takes goods without a PO in', () => {
 
   it('counts hides only on leather', () => {
     expect(unplannedLineProblems({ itemId: 'x', quantity: '40', hideCount: 3 }, { code: 'LEA', tracking: 'HIDE' })).toEqual([])
-    expect(unplannedLineProblems({ itemId: 'x', quantity: '40', hideCount: 3 }, { code: 'LIN', tracking: 'LOT' })).toEqual([{ path: 'hideCount', message: 'LIN is not leather: it has no hides to count.' }])
+    expect(unplannedLineProblems({ itemId: 'x', quantity: '40', hideCount: 3 }, { code: 'LIN', tracking: 'LOT' })).toMatchObject([{ path: 'hideCount', message: 'LIN is not leather: it has no hides to count.' }])
     expect(unplannedLineProblems({ itemId: 'x', quantity: '0', hideCount: 0 }, { code: 'LEA', tracking: 'HIDE' }).map((issue) => issue.path)).toEqual(['quantity', 'hideCount'])
   })
 
@@ -59,10 +59,10 @@ describe('the buyer names the order', () => {
   })
 
   it('refuses another colour, an ended line, a line named twice and a line left out', () => {
-    expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o40' }, { receiptLineId: 'r2', purchaseOrderLineId: 'o20' }])[0]).toEqual({ path: 'lines/0/purchaseOrderLineId', message: 'Line 10 (SEED-LIN GRY): order line 40 is of another material or colour.' })
+    expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o40' }, { receiptLineId: 'r2', purchaseOrderLineId: 'o20' }])[0]).toMatchObject({ path: 'lines/0/purchaseOrderLineId', message: 'Line 10 (SEED-LIN GRY): order line 40 is of another material or colour.' })
     expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o10' }, { receiptLineId: 'r2', purchaseOrderLineId: 'o30' }])[0]!.message).toMatch(/cancelled or closed short/)
     expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o10' }, { receiptLineId: 'r1', purchaseOrderLineId: 'o10' }]).map((issue) => issue.path)).toEqual(['lines/1/receiptLineId', 'lines'])
-    expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o10' }])).toEqual([{ path: 'lines', message: 'Name an order line for Line 20 (SEED-ZIP): every line of the goods goes to the order.' }])
+    expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'r1', purchaseOrderLineId: 'o10' }])).toMatchObject([{ path: 'lines', message: 'Name an order line for Line 20 (SEED-ZIP): every line of the goods goes to the order.' }])
     expect(namingProblems(waiting, orderLines, [{ receiptLineId: 'nope', purchaseOrderLineId: 'o10' }, { receiptLineId: 'r1', purchaseOrderLineId: 'o10' }, { receiptLineId: 'r2', purchaseOrderLineId: 'o20' }])[0]!.path).toBe('lines/0/receiptLineId')
   })
 

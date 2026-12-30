@@ -66,7 +66,7 @@ const SESSIONS: Record<string, () => SessionContext> = {
   // Prepares orders, does not send them.
   helper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
   // A real person: the database keeps who approved a supplier.
-  approver: () => ({ audience: 'office', tenantId: tenant, actorId: buyerUser.id, grants: [grant(['purchasing.view', 'purchasing.manage', 'parties.view', 'purchasing.suppliers.status'])] }),
+  approver: () => ({ audience: 'office', tenantId: tenant, actorId: buyerUser.id, grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost', 'parties.view', 'parties.manage', 'purchasing.suppliers.status'])] }),
   owner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['approvals.view', 'approvals.rules.manage', 'money.cost'])] }),
   // Works in the other company only.
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
@@ -698,14 +698,31 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     expect(await planned()).toMatchObject({ needDate: before.needDate, plan: { toBuy: before.plan.toBuy, orders: before.plan.orders } })
   })
   it('a potential supplier is approved in the window, once, by who may; then no order asks why', async () => {
-    await replica(`UPDATE "Party" SET "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
     const seen = async (session: string) => (await wall(session, 'POST', '/purchasing/order-now/window', { ...place, requests: [] })).potential
-    expect(await seen('approver')).toEqual({ mayApprove: true, version: expect.any(Number) })
-    expect(await seen('helper')).toMatchObject({ mayApprove: false })
+    // What the send of an order to it asks: the supplier's state, or nothing of it.
+    const draft = (await as('POST', '/purchasing/order-now', { ...place, lines: [{ itemId: ZIP, quantity: '5', uom: 'PCS', unitPrice: '2.00' }], needDate: addDays(today(), 30), how: 'LATER' }, 201)).order
+    const asked = async () => JSON.stringify(await as('GET', `/purchasing/orders/${draft.id}/send-check`)).includes('still a prospect')
+    // Made in place: the party itself is a potential one.
+    await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toEqual({ of: 'PARTY', mayApprove: true, version: expect.any(Number) })
+    expect(await seen('helper')).toMatchObject({ of: 'PARTY', mayApprove: false })
+    expect(await asked()).toBe(true)
+    await wall('helper', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version }, 403)
+    await wall('approver', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version })
+    expect(await seen('approver')).toBeNull()
+    expect(await asked()).toBe(false)
+    // Approved on the supplier's side only, as it was pressed once: the party is still asked for.
+    await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'APPROVED' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toMatchObject({ of: 'PARTY' })
+    await wall('approver', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version })
+    // An active party whose status with us is a potential one.
+    await replica(`UPDATE "Party" SET "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toMatchObject({ of: 'SUPPLIER', mayApprove: true })
     const yes = async (session: string, status?: number) => wall(session, 'POST', `/purchasing/suppliers/${P2}/status`, { version: (await seen('approver')).version, status: 'APPROVED', reason: null }, status)
     await yes('helper', 403)
     await yes('approver')
     expect(await seen('approver')).toBeNull()
+    expect(await asked()).toBe(false)
   })
 })
 

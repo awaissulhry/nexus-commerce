@@ -1,6 +1,6 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { COMMERCE_IMPORT_ACTION } from './action'
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { CellValue } from '@nexus/factory-domain/imports/cells'
 import { isAwayCode } from '@nexus/factory-domain/imports/take-back'
@@ -283,7 +283,7 @@ async function insertSkus(tools: CommandTools, style: { id: string; code: string
     return { id: newId(), styleId: style.id, colourwayId, size: entry.size, sku: entry.sku, gtin: entry.gtin, createdAt: now, updatedAt: now, createdById: null }
   })
   const clash = rows.length === 0 ? null : await tx.variant.findFirst({ where: { OR: [{ sku: { in: rows.map((row) => row.sku) } }, { gtin: { in: rows.flatMap((row) => (row.gtin ? [row.gtin] : [])) } }] }, select: { sku: true } })
-  if (clash) throw new FamilyRefused(plan.family, `SKU ${clash.sku} (or its barcode) was made meanwhile.`)
+  if (clash) throw new FamilyRefused(plan.family, said(`SKU ${clash.sku} (or its barcode) was made meanwhile.`, `Lo SKU ${clash.sku} (o il suo codice a barre) è stato fatto nel frattempo.`))
   // One cell is one SKU for good: the one that was taken back from it comes on again, with the code and the barcode of this file.
   const off = new Map((await tx.variant.findMany({ where: { styleId: style.id, status: 'ARCHIVED' }, select: { id: true, sku: true, colourwayId: true, size: true } })).filter((row) => isAwayCode(row.sku, row.id)).map((row) => [`${row.colourwayId}|${row.size}`, row.id]))
   const again = rows.filter((row) => off.has(`${row.colourwayId}|${row.size}`))
@@ -309,7 +309,7 @@ export const commerceStylesImportAdapter: ImportAdapter = Object.freeze({
     // A code of the sheet answers its style, colour and size, whatever customer the product is of.
     const issues: Issue[] = asksEveryCustomer(actor, [PRODUCT_STYLES_VIEW, PRODUCT_STYLES_MANAGE], job.companyId)
     if (job.companyId === null && !mayWrite(actor, PRODUCT_STYLES_MANAGE, null)) {
-      issues.push({ path: 'companyId', message: 'Styles for every company are started only by a role over every company: import for one company instead.' })
+      issues.push({ path: 'companyId', ...inWords('Styles for every company are started only by a role over every company: import for one company instead.', 'I modelli di tutte le società li inizia solo chi lavora per tutte: importa per una società sola.') })
     }
     return issues
   },

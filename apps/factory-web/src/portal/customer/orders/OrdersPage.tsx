@@ -43,12 +43,12 @@ import { pickedColumnsOf, pickedOfPreferences, preferencesOfPicked } from '../..
 import { newIdempotencyKey } from '../../../lib/api/client'
 import { useT } from '../../../lib/i18n/provider'
 import { DRAFT_NS } from '../../../lib/order-draft/words'
-import { joinedNoteOf, reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../lib/order-draft/review-send'
+import { afterSend, joinedNoteOf, reviewDraftOf, sendResultsOf, type ReviewDraft } from '../../../lib/order-draft/review-send'
 import { ReviewSendWindow } from '../../../lib/order-draft/view/ReviewSendWindow'
 import { OrderPictureWindow } from '../../../lib/record-picture/OrderPictureWindow'
 import { orderPicturePath, orderPictureSaver } from '../../../lib/record-picture/api'
 import { pictureKindOf, type PictureChoice } from '../../../lib/record-picture/order-picture'
-import { bulkSend, fetchColleagues, fetchDraft, sendDraft, takeBack, withdrawSent } from '../neworder/api'
+import { bulkSend, fetchColleagues, fetchDraft, sendDraft, takeBack, takeTodaysPrices, withdrawSent } from '../neworder/api'
 import { ORDERING_LIMITS } from '@nexus/factory-domain/sales/portal-ordering/rules'
 import { draftsFull, whoMayOrder } from '../neworder/model' // owr-portal-fa (H2): who sends a Designer's drafts (as the New order window names them)
 import { askRequest, fetchOrder } from './api'
@@ -327,7 +327,7 @@ function ListContainer() {
   const [sentIds, setSentIds] = useState<string[]>([])
   const [sentState, setSentState] = useState<{ busy: boolean; refused: string | null }>({ busy: false, refused: null })
   const [notice, setNotice] = useState<string | null>(null)
-  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; subjects: Record<string, string>; results: ReturnType<typeof sendResultsOf> | null } | null>(null)
+  const [review, setReview] = useState<{ drafts: ReviewDraft[]; currency: string; busy: boolean; note: string; subjects: Record<string, string>; results: ReturnType<typeof sendResultsOf> | null; refused?: unknown; pricesRefused?: unknown } | null>(null)
   // owr-portal-fa (L2; prototype portal.js:128 `listed`): the lines of ONE order just sent that have the agreed price (a price holder only).
   const [sentListed, setSentListed] = useState<Readonly<Record<string, number>>>({})
   // owr-portal-fa (H1; prototype app.js:148 draftSend → `UI.sentNote = id`): the New order window's Close after Send lands here with
@@ -393,7 +393,7 @@ function ListContainer() {
   }
   const sendReviewed = async () => {
     if (!review || review.busy) return
-    setReview({ ...review, busy: true })
+    setReview({ ...review, busy: true, refused: null, pricesRefused: null })
     try {
       // owr-s2-3 (walk 33): "A note to the factory (if you want)" joins each draft's own note first (the draft's message), then Send.
       // owr-portal-fa (L6; prototype sheet.js:138 `data-sendsub`): a subject typed on the card of a draft that had none is saved with it.
@@ -424,7 +424,43 @@ function ListContainer() {
       frame.refreshTasks()
       void load()
     } catch (error) {
-      setReview((now) => (now ? { ...now, busy: false, results: { sent: 0, refused: now.drafts.map((draft) => ({ id: draft.id, title: draft.title, words: refusalWords(error) })) } } : now))
+      const only = review.drafts.length === 1 ? review.drafts[0]! : null
+      if (only) {
+        // One order: why is said in the window, beside what it is now.
+        const now = afterSend(only, review.note, await fetchDraft(api, only.id).catch(() => null), locale)
+        if (now.gone) {
+          setReview(null)
+          if (now.sent) setSentIds([only.id])
+          void load()
+        } else setReview((shown) => (shown ? { ...shown, busy: false, refused: error, note: now.note, drafts: [now.draft] } : shown))
+        return
+      }
+      // Many, and no answer: some may have gone. Each is read again.
+      const read = await Promise.all(review.drafts.map((draft) => fetchDraft(api, draft.id).then((record) => record.request.status, () => null)))
+      const went = review.drafts.filter((_, index) => read[index] === 'SENT').map((draft) => draft.id)
+      if (went.length > 0) {
+        setSentIds(went)
+        void load()
+      }
+      setReview((now) => (now ? { ...now, busy: false, results: { sent: went.length, refused: now.drafts.filter((draft) => !went.includes(draft.id)).map((draft) => ({ id: draft.id, title: draft.title, words: refusalWords(error) })) } } : now))
+    }
+  }
+  /** A price changed since it was shown: today's are taken here, and the order can be sent. */
+  const takePrices = async (draft: ReviewDraft) => {
+    setReview((now) => (now ? { ...now, busy: true, refused: null, pricesRefused: null } : now))
+    try {
+      const record = await takeTodaysPrices(api, draft.id, draft.version)
+      setReview((now) => (now ? { ...now, busy: false, drafts: now.drafts.map((one) => (one.id === draft.id ? { ...one, ...reviewDraftOf(record, one.title, locale) } : one)) } : now))
+    } catch (error) {
+      // A colleague may have changed it: read again, or every next press would be refused as well.
+      const fresh = afterSend(draft, '', await fetchDraft(api, draft.id).catch(() => null), locale)
+      setReview((now) => {
+        if (!now) return now
+        const drafts = now.drafts.flatMap((one) => (one.id !== draft.id ? [one] : fresh.gone ? [] : [fresh.draft]))
+        return drafts.length === 0 ? null : { ...now, busy: false, pricesRefused: error, drafts }
+      })
+      if (fresh.sent) setSentIds([draft.id])
+      if (fresh.gone) void load()
     }
   }
   /**
@@ -1109,12 +1145,16 @@ function ListContainer() {
             to: frame.me.company.name, // owr-portal-fa (L6): "To Seed Factory A · Sales. …"
             noSend: mayOrder ? null : { names: orderers && orderers.length > 0 ? orderers.join(', ') : null }, // owr-portal-fa (H2 / L6)
             subjects: review.subjects,
+            refused: review.refused,
+            pricesRefused: review.pricesRefused,
           }}
           actions={{
             onClose: () => setReview((now) => (now?.busy ? now : null)),
             onNote: (text) => setReview((now) => (now ? { ...now, note: text } : now)),
             onSubject: (id, text) => setReview((now) => (now ? { ...now, subjects: { ...now.subjects, [id]: text } } : now)),
             onSend: () => void sendReviewed(),
+            onTakePrices: (draft) => void takePrices(draft),
+            onOpenDraft: (draft) => router.push(`${frame.prefix}/orders/requests/${draft.id}`),
           }}
         />
       ) : null}

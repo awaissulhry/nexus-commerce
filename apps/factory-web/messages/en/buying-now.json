@@ -207,8 +207,8 @@
       "yetBody": "Goods come to a plant. Add the first one, then order.",
       "add": "Add your factory’s address…"
     },
-    "making_one": "Your garments are promised for {day}; making them takes {count} working day.",
-    "making_other": "Your garments are promised for {day}; making them takes {count} working days.",
+    "making_one": "Your garments are due on {day}; making them takes {count} working day.",
+    "making_other": "Your garments are due on {day}; making them takes {count} working days.",
     "potential": {
       "title": "{supplier} is still a potential supplier",
       "once": "Every order asks why until somebody approves it. Once is enough.",

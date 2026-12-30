@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { defineMachine } from '../../state/machine'
 import type { StyleStatus } from './rules'
 
@@ -32,9 +33,9 @@ export const nextRevisionNumber = (revisions: readonly RevisionSummary[]): numbe
 
 /** Why a new DRAFT revision cannot be made now (a 409), or null. */
 export function newRevisionRefusal(styleStatus: StyleStatus, revisions: readonly RevisionSummary[]): string | null {
-  if (styleStatus === 'ARCHIVED') return 'This style is archived: reactivate it before starting a version.'
+  if (styleStatus === 'ARCHIVED') return said('This style is archived: reactivate it before starting a version.', 'Questo modello è archiviato: prima riattivalo, poi inizia una versione.')
   const open = revisions.find((entry) => entry.status === 'DRAFT')
-  if (open) return `Version ${open.revision} is still a draft: change it, or release or abandon it, before starting another.`
+  if (open) return said(`Version ${open.revision} is still a draft: change it, or release or abandon it, before starting another.`, `La versione ${open.revision} è ancora una bozza: cambiala, rilasciala o lasciala, poi iniziane un’altra.`)
   return null
 }
 

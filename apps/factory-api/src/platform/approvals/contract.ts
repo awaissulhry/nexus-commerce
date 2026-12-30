@@ -267,12 +267,19 @@ export const taskDetail = taskRow.extend({
     reasonLabel: words.nullable(),
     reason: z.string().nullable(),
     stepUpAt: instant().nullable(),
+    /** The person who asked said the yes: nobody else in the company could (factory-domain approvals/alone). */
+    alone: z.boolean(),
   }).nullable(),
   withdrawn: output({ at: instant(), by: person.nullable() }).nullable(),
   staleAt: instant().nullable(),
   history: z.array(historyLineView),
   reject: decision,
   withdraw: decision,
+  /**
+   * Their own ask, and they are alone: MAY, the yes is theirs to say and the history says so; SWITCH, it would be if the company switched it
+   * on, and this person keeps its settings. Null: neither.
+   */
+  alone: z.enum(['MAY', 'SWITCH']).nullable(),
   /** What the customer was asked, of a request for the second yes to an answer in their name; `question` null: its words can hold an amount, and this person reads none. Null: no such request. */
   asked: output({ question: z.string().nullable() }).nullable(),
   /** Why this person may not say yes though it waits for them (who reads prices does), in words. */

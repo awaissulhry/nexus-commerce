@@ -1,5 +1,6 @@
+import { countIs, materialIs } from '@nexus/factory-domain/core/italian-states'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, saidOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -54,8 +55,8 @@ export class CountScanRefusedError extends DomainError {
     super(kind, refusal.message, [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }])
   }
 }
-const refuse = (code: string, message: string, kind: 'conflict' | 'validation_failed' = 'conflict'): never => {
-  throw new CountScanRefusedError({ code, message }, kind)
+const refuse = (code: string, en: string, it: string, kind: 'conflict' | 'validation_failed' = 'conflict'): never => {
+  throw new CountScanRefusedError({ code, ...inWords(en, it) }, kind)
 }
 
 const factsOfLine = (line: LineRow) => ({
@@ -122,7 +123,7 @@ export async function toCount(caller: CommandCaller, query: { readonly siteId?: 
   const context = stockContextOf(caller)
   assertWholeAnywhere(context, INVENTORY_COUNTS_SCAN) // B-PR-10: the warehouse needs every customer
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
-  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'siteId', message: 'Name the site.' }])
+  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'siteId', ...inWords('Name the site.', 'Indica lo stabilimento.') }])
   await assertWholeWarehouseList(caller, context, INVENTORY_COUNTS_SCAN, siteId) // FR-1f (review S1): at the site
   return caller.withClient(async (db) => {
     const counts = (await db.stockCount.findMany({ where: { siteId, status: 'COUNTING' }, select: COUNT_FIELDS, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }] })).filter((count) => mayCount(context, count))
@@ -178,14 +179,14 @@ export async function binOf(caller: CommandCaller, query: { readonly placeCode: 
   return caller.withClient(async (db) => {
     const named = query.countId ? await countFor(db, context, query.countId) : null
     const siteId = named?.siteId ?? siteOfCaller(context)
-    if (!siteId) throw new ValidationError('Name the count (countId): a bin label is read at a count\'s site.', [{ path: 'countId', message: 'Name the count.' }])
+    if (!siteId) throw new ValidationError('Name the count (countId): a bin label is read at a count\'s site.', [{ path: 'countId', ...inWords('Name the count.', 'Indica l’inventario.') }], 'Indica l’inventario: l’etichetta di un posto si legge nello stabilimento di un inventario.')
     const place = await placeOfScan(db, siteId, query.placeCode, 'placeCode')
     const located = { ...place, siteId }
     const counts = named ? [named] : await countsOfPlace(db, context, located)
     if (named) {
       const places = await countPlaces(db, named)
-      if (named.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${named.number} is ${named.status}: its bins are counted while it is COUNTING.`)
-      if (places && !places.has(place.id)) refuse('OUTSIDE_COUNT', `Count ${named.number} does not count ${place.code}.`)
+      if (named.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${named.number} is ${named.status}: its bins are counted while it is COUNTING.`, `L’inventario ${named.number} è ${countIs(named.status)}: i suoi posti si contano solo mentre è in conteggio.`)
+      if (places && !places.has(place.id)) refuse('OUTSIDE_COUNT', `Count ${named.number} does not count ${place.code}.`, `L’inventario ${named.number} non conta ${place.code}.`)
     }
     const count = counts.length === 1 ? counts[0]! : null
     if (!count) return { location: placeRef(place), counts: counts.map(countRef), count: null, lines: [] }
@@ -227,7 +228,7 @@ async function unitOfCode(db: Reader, code: string, siteId: string): Promise<Uni
   }
   const lot = await db.lot.findFirst({ where: { siteId, code: { in: codes } }, select: { id: true, code: true, itemId: true, itemColourId: true } })
   if (lot) return { kind: 'LOT', code: lot.code, itemId: lot.itemId, lotId: lot.id, hideId: null, itemColourId: lot.itemColourId, holds: null, hideArea: null, tagged: false }
-  return refuse('UNKNOWN_LABEL', `Nothing at this site carries the label ${code}: scan a hide, a roll, a remnant or a lot's label, or type the pieces on the number pad.`, 'validation_failed')
+  return refuse('UNKNOWN_LABEL', `Nothing at this site carries the label ${code}: scan a hide, a roll, a remnant or a lot's label, or type the pieces on the number pad.`, `In questo stabilimento niente ha l’etichetta ${code}: scansiona l’etichetta di una pelle, un rotolo, un ritaglio o un lotto, oppure scrivi i pezzi con i tasti.`, 'validation_failed')
 }
 
 export interface ScanBody {
@@ -246,21 +247,21 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
   const context = stockContextOf(caller)
   assertWholeAnywhere(context, INVENTORY_COUNTS_SCAN) // B-PR-10: the warehouse needs every customer (FR-1f: countFor asks it at the count's site)
   if (context.audience !== 'office' && context.audience !== 'floor') throw new ForbiddenError()
-  if (!body.code && !body.lineId) throw new ValidationError('Scan a unit, or name the line its pieces are typed for.', [{ path: 'body/code', message: 'Scan a label, or send lineId with the quantity.' }])
+  if (!body.code && !body.lineId) throw new ValidationError('Scan a unit, or name the line its pieces are typed for.', [{ path: 'body/code', ...inWords('Scan a label, or send lineId with the quantity.', 'Scansiona un’etichetta, o scegli la riga e scrivi la quantità.') }], 'Scansiona qualcosa, o indica la riga per cui scrivi i pezzi.')
   const scannedAt = body.scannedAt ? parseInstant(body.scannedAt) : null
   const deviceTime = context.audience === 'floor' && scannedAt ? { deviceTime: scannedAt } : {}
   const { result } = await command(caller, { name: 'inventory.counts.scan', idempotencyKey, input: { countId, ...body }, ...deviceTime }, async (tools) => {
     const { tx, now } = tools
     const count = await countFor(tx, context, countId)
-    if (count.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${count.number} is ${count.status}: units are scanned while it is COUNTING.`)
+    if (count.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${count.number} is ${count.status}: units are scanned while it is COUNTING.`, `L’inventario ${count.number} è ${countIs(count.status)}: si scansiona solo mentre è in conteggio.`)
     const place = await placeOfScan(tx, count.siteId, body.placeCode)
     const places = await countPlaces(tx, count)
-    if (places && !places.has(place.id)) refuse('OUTSIDE_COUNT', `Count ${count.number} does not count ${place.code}: scan a bin of the count.`)
+    if (places && !places.has(place.id)) refuse('OUTSIDE_COUNT', `Count ${count.number} does not count ${place.code}: scan a bin of the count.`, `L’inventario ${count.number} non conta ${place.code}: scansiona un posto di questo inventario.`)
     const unit: Unit = body.code ? await unitOfCode(tx, body.code.trim(), count.siteId) : await typedUnit(tx, count.id, body.lineId!, place)
     const item = await tx.item.findUniqueOrThrow({ where: { id: unit.itemId }, select: { id: true, code: true, kind: true, tracking: true } })
-    if (count.itemId && count.itemId !== item.id) refuse('OUTSIDE_COUNT', `Count ${count.number} counts another material, not ${item.code}.`)
-    if (count.itemKind && count.itemKind !== item.kind) refuse('OUTSIDE_COUNT', `Count ${count.number} counts ${count.itemKind}; ${item.code} is ${item.kind}.`)
-    if (count.lotId && count.lotId !== unit.lotId) refuse('OUTSIDE_COUNT', `Count ${count.number} counts another lot.`)
+    if (count.itemId && count.itemId !== item.id) refuse('OUTSIDE_COUNT', `Count ${count.number} counts another material, not ${item.code}.`, `L’inventario ${count.number} conta un altro materiale, non ${item.code}.`)
+    if (count.itemKind && count.itemKind !== item.kind) refuse('OUTSIDE_COUNT', `Count ${count.number} counts ${count.itemKind}; ${item.code} is ${item.kind}.`, `L’inventario ${count.number} conta ${materialIs(count.itemKind)}; ${item.code} è un’altra cosa (${materialIs(item.kind)}).`)
+    if (count.lotId && count.lotId !== unit.lotId) refuse('OUTSIDE_COUNT', `Count ${count.number} counts another lot.`, `L’inventario ${count.number} conta un altro lotto.`)
     const tenantId = tenantOf(tools.context)
     if (unit.code) await scanLock(tx, tenantId, count.id, unit.code.toUpperCase())
 
@@ -271,7 +272,7 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
       : await tx.stockCountLine.findFirst({ where: { countId: count.id, ...key, ...(key.lotId === null && unit.itemColourId ? { itemColourId: unit.itemColourId } : {}) }, select: LINE_COLUMNS, orderBy: { seq: 'asc' } })
     let added = false
     if (!line) {
-      if (item.tracking === 'HIDE' && !unit.hideId) refuse('NAME_THE_HIDE', `${item.code} is counted hide by hide: scan each hide's tag.`, 'validation_failed')
+      if (item.tracking === 'HIDE' && !unit.hideId) refuse('NAME_THE_HIDE', `${item.code} is counted hide by hide: scan each hide's tag.`, `${item.code} si conta pelle per pelle: scansiona il cartellino di ogni pelle.`, 'validation_failed')
       const last = await tx.stockCountLine.findFirst({ where: { countId: count.id }, orderBy: { seq: 'desc' }, select: { seq: true } })
       const id = newId()
       await tx.stockCountLine.create({
@@ -299,20 +300,20 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
     }
     const facts = factsOfLine(line)
     const pass = passOf(facts)
-    if (pass === null) refuse('LINE_COUNTED', `Line ${line.seq} at ${place.code} is counted: the office asks a recount to count it again.`)
+    if (pass === null) refuse('LINE_COUNTED', `Line ${line.seq} at ${place.code} is counted: the office asks a recount to count it again.`, `La riga ${line.seq} in ${place.code} è già contata: per contarla di nuovo, l’ufficio chiede un riconteggio.`)
     const scans = await scansOf(tx, count.id)
-    if (unit.tagged && alreadyScanned(scanFacts(scans), unit.code, pass!)) refuse('ALREADY_COUNTED', `${unit.code} is counted already in this ${pass === 'RECOUNT' ? 'recount' : 'count'}.`)
+    if (unit.tagged && alreadyScanned(scanFacts(scans), unit.code, pass!)) refuse('ALREADY_COUNTED', `${unit.code} is counted already in this ${pass === 'RECOUNT' ? 'recount' : 'count'}.`, `${unit.code} è già contato in questo ${pass === 'RECOUNT' ? 'riconteggio' : 'conteggio'}.`)
     const me = context.audience === 'floor' ? { userId: null, workerId: context.actorId } : { userId: context.actorId, workerId: null }
     if (pass === 'RECOUNT') {
       const separation = await separationFor(tx, tenantId, count.companyId)
       const counters = [{ userId: line.countedById, workerId: null }, ...scans.filter((scan) => scan.lineId === line!.id && scan.pass === 'COUNT').map((scan) => ({ userId: scan.scannedById, workerId: scan.scannedByWorkerId }))]
       const own = recountByAnotherProblem({ switchOn: separation.COUNTER_NOT_APPROVER.on, seq: line.seq, scanner: me, counters })
-      if (own) refuse(own.code, own.message)
+      if (own) throw new CountScanRefusedError(own)
     }
     const typed = body.quantity !== undefined ? new Dec(body.quantity) : null
     const holds = typed ?? unit.holds ?? (unit.kind === 'HIDE' ? await hideHolds(tx, line, unit) : null)
     const problem = scanQuantityProblem(holds, unit.hideArea)
-    if (problem) refuse('QUANTITY', problem, 'validation_failed')
+    if (problem) throw new CountScanRefusedError({ code: 'QUANTITY', message: problem }, 'validation_failed')
     const scanId = newId()
     await tx.stockCountScan.create({
       data: {
@@ -344,8 +345,8 @@ export async function scanUnit(caller: CommandCaller, countId: string, body: Sca
 /** The number pad: the line named (an item without a label), of this count and bin. */
 async function typedUnit(db: Reader, countId: string, lineId: string, place: PlaceRef): Promise<Unit> {
   const line = isUuid(lineId) ? await db.stockCountLine.findFirst({ where: { id: lineId, countId }, select: { itemId: true, lotId: true, hideId: true, itemColourId: true, locationId: true } }) : null
-  if (!line || line.locationId !== place.id) return refuse('NOT_IN_BIN', `That line is not one of ${place.code}: scan the bin of the line.`, 'validation_failed')
-  if (line.hideId) return refuse('SCAN_THE_HIDE', 'A hide is counted by its tag: scan it.', 'validation_failed')
+  if (!line || line.locationId !== place.id) return refuse('NOT_IN_BIN', `That line is not one of ${place.code}: scan the bin of the line.`, `Quella riga non è di ${place.code}: scansiona il posto della riga.`, 'validation_failed')
+  if (line.hideId) return refuse('SCAN_THE_HIDE', 'A hide is counted by its tag: scan it.', 'Una pelle si conta con il suo cartellino: scansionalo.', 'validation_failed')
   return { kind: 'TYPED', code: null, itemId: line.itemId, lotId: line.lotId, hideId: null, itemColourId: line.itemColourId, holds: null, hideArea: null, tagged: false }
 }
 
@@ -408,9 +409,9 @@ export async function finishBin(caller: CommandCaller, countId: string, location
   const { result } = await command(caller, { name: 'inventory.counts.finishBin', idempotencyKey, input: { countId, locationId, ...body }, ...deviceTime }, async (tools) => {
     const { tx, now } = tools
     const { count, place, lines, scans } = await binFacts(tx, context, countId, locationId)
-    if (count.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${count.number} is ${count.status}: its bins are finished while it is COUNTING.`)
+    if (count.status !== 'COUNTING') refuse('NOT_COUNTING', `Count ${count.number} is ${count.status}: its bins are finished while it is COUNTING.`, `L’inventario ${count.number} è ${countIs(count.status)}: i suoi posti si chiudono solo mentre è in conteggio.`)
     const writes = finishWrites(lines.map(binLineOf), scans)
-    if (writes.length === 0) refuse('NOTHING_TO_FINISH', `Every line of ${place.code} is counted already.`)
+    if (writes.length === 0) refuse('NOTHING_TO_FINISH', `Every line of ${place.code} is counted already.`, `Tutte le righe di ${place.code} sono già contate.`)
     const byId = new Map(lines.map((line) => [line.id, line]))
     const officeUser = context.audience === 'office' ? context.actorId : null
     const written: LineRow[] = []

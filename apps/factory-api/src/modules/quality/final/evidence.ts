@@ -41,7 +41,7 @@ const day = (value: Date | null): string | null => (value ? value.toISOString().
 
 async function subjectOf(db: Reader, query: EvidenceQuery) {
   if ((query.serial === undefined) === (query.batch === undefined)) {
-    throw new ValidationError('Ask for one garment serial or one batch.', [{ path: 'querystring/serial', ...inWords('Exactly one of serial and batch.', 'O la matricola o il lotto, non tutti e due.') }], 'Chiedi una sola matricola o un solo lotto.')
+    throw new ValidationError('Ask for one garment serial or one batch.', [{ path: 'querystring/serial', ...inWords('Exactly one of serial and batch.', 'Uno dei due: la matricola o il lotto.') }], 'Chiedi una sola matricola o un solo lotto.')
   }
   if (query.serial !== undefined) {
     const serial = await db.garmentSerial.findFirst({ where: { serial: query.serial.trim().toUpperCase() }, select: { id: true, serial: true, status: true, workOrderId: true, workOrderSizeId: true, releaseId: true, bundleId: true, shipmentLineId: true, createdAt: true } })

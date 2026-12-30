@@ -218,6 +218,22 @@ describe('give all to this work', { timeout: 120_000 }, () => {
   })
 })
 
+/** The order of the work is for named people while `work` runs; `named`: the cutter was given the whole cutting step today. */
+async function forNamedPeople(named: boolean, work: () => Promise<void>): Promise<void> {
+  const [order] = await admin<{ id: string }>('SELECT l."orderId"::text AS id FROM "Bundle" b JOIN "WorkOrderSize" c ON c.id = b."workOrderSizeId" JOIN "SalesOrderLine" l ON l.id = c."salesOrderLineId" WHERE b.id = $1', [A.bundle1])
+  const [step] = await admin<{ id: string }>('SELECT id::text AS id FROM "WorkOrderOperation" WHERE "workOrderId" = $1 ORDER BY seq LIMIT 1', [A.wo1])
+  const give = newId()
+  await past('UPDATE "SalesOrder" SET "floorRestricted" = true, "floorRestrictedAt" = now() WHERE id = $1', [order!.id])
+  if (named) await past(`INSERT INTO "DispatchAssignment" (id, "tenantId", "siteId", "workDate", "workOrderId", "workOrderOperationId", "bundleIds", "workerId", "updatedAt") VALUES ($1, $2, $3, (now() AT TIME ZONE 'Europe/Rome')::date, $4, $5, '{}', $6, now())`, [give, A.tenant, A.siteA1, A.wo1, step!.id, A.operator])
+  try {
+    await work()
+  } finally {
+    await past('DELETE FROM "DispatchAssignment" WHERE id = $1', [give])
+    await past('UPDATE "SalesOrder" SET "floorRestricted" = false, "floorRestrictedAt" = NULL WHERE id = $1', [order!.id])
+  }
+}
+const NAMED_ONLY = { code: 'forbidden', message: 'This order is need to know: ask your team leader for its materials.', words: { it: 'Quest’ordine è solo per le persone indicate: chiedi i materiali al tuo capo squadra.' } }
+
 describe('what is cut, before the first cut', { timeout: 120_000 }, () => {
   const cutFrom = async (session = 'cutter') => (await ok(session, 'GET', `/production/baskets/${A.bundle1}/cut-from`)).materials as Json[]
 
@@ -240,6 +256,14 @@ describe('what is cut, before the first cut', { timeout: 120_000 }, () => {
     expect((await call('guest', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).statusCode).toBe(403)
     expect((await call('elsewhere', 'GET', `/production/baskets/${A.bundle1}/cut-from`)).statusCode).toBe(404)
   })
+
+  it('the materials of an order for named people are said to who was named for it, and to nobody else', async () => {
+    await forNamedPeople(false, async () => {
+      const refused = await call('cutter', 'GET', `/production/baskets/${A.bundle1}/cut-from`)
+      expect([refused.statusCode, refused.json().error]).toMatchObject([403, NAMED_ONLY])
+    })
+    await forNamedPeople(true, async () => expect(await cutFrom()).toHaveLength(2))
+  })
 })
 
 describe('all used? asked where the basket was cut', { timeout: 120_000 }, () => {
@@ -259,6 +283,14 @@ describe('all used? asked where the basket was cut', { timeout: 120_000 }, () =>
     expect(leather.hides[0]).toMatchObject({ hideId: leather.hideIds[0], quantity: leather.quantity, place: 'A1-STORE-01' })
     expect(leather.hides.length).toBeGreaterThan(3)
     expect(Number(leather.quantity)).toBeGreaterThan(48.16)
+  })
+
+  it('of an order for named people only they are asked, also when the basket stands at the next step already', async () => {
+    await forNamedPeople(false, async () => {
+      for (const refused of [await call('cutter', 'GET', `/production/baskets/${A.bundle1}/used`), await call('cutter', 'POST', `/production/baskets/${A.bundle1}/used`, {})]) expect([refused.statusCode, refused.json().error]).toMatchObject([403, NAMED_ONLY])
+    })
+    await forNamedPeople(true, async () => expect(await asks()).toHaveLength(2))
+    expect(await asks()).toHaveLength(2)
   })
 
   it('yes: it leaves the stock, and no tablet asks for this basket again; who said it takes it back', async () => {

@@ -4,7 +4,7 @@ import { designerState, designerWords, DESIGNER_WORDS, personRefusals, portalDes
 import { PARTNERS_VIEW } from '@nexus/factory-domain/auth/partners/permissions'
 import { THREADS_POST, THREADS_READ } from '@nexus/factory-domain/auth/permissions/catalogue'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { saidAlways, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -154,7 +154,7 @@ export async function setFactoryDesigner(auth: OfficeAuth, request: FastifyReque
   const { context, party, mayManage } = await reachCustomer(request, partyId)
   if (!mayManage) throw new ForbiddenError(MANAGE_HELD)
   if (!isCustomer(party)) {
-    const message = DESIGNER_WORDS.ONLY_CUSTOMERS.en
+    const message = said(DESIGNER_WORDS.ONLY_CUSTOMERS.en, DESIGNER_WORDS.ONLY_CUSTOMERS.it)
     throw new DomainError('conflict', message, [{ path: 'params/partyId', message }])
   }
   const shape = refusalIssues(slotRefusals(body), 'body/backupId', party.name)

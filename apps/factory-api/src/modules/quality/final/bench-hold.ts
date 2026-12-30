@@ -81,9 +81,9 @@ export async function benchHolds(db: Reader, workOrderId: string) {
 /** POST /quality/final/work-orders/:workOrderId/hold (floor). */
 export async function holdAtBench(caller: CommandCaller, workOrderId: string, body: BenchHoldBody, idempotencyKey?: string) {
   const context = inspectorOf(caller)
-  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.', 'Blocca lotto è per il banco: l’ufficio mette i blocchi in Qualità › Blocchi.')
+  if (context.audience !== 'floor') throw new ForbiddenError('Hold lot is the bench’s: the office places holds on Quality › Holds.', '«Blocca il lotto» è solo per il banco: l’ufficio mette i blocchi in Qualità › Blocchi.')
   const floor: FloorContext = context
-  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Manca il numero della richiesta: riprova.')
+  if (!idempotencyKey) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Il tablet non ha mandato la chiave di questa azione. Riprova; se succede ancora, chiama l’ufficio.')
   const header = await finalWorkOrder(caller, workOrderId, QUALITY_INSPECTIONS_RECORD)
   await assertFloorReady(caller, header.siteId)
   const reasonNote = body.reasonNote?.trim() || null

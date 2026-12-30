@@ -262,6 +262,23 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     await admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2C' WHERE "partyId" = $1`, [P1])
     try {
       expect((await offered('Made-up jacket for a private rider')).unit).toBeCloseTo(AGREED * 1.22, 2)
+      // Our own price is typed without VAT, like every price beside it: the order and the offer take it with VAT, and the office reads so before the press.
+      for (const as of ['ORDER', 'QUOTE'] as const) {
+        const draft = await draftWith('buyer', `Made-up jacket at our own price, ${as}`, [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+        const version = await sendAsBuyer(draft.id, draft.version)
+        expect((await ok('owner', 'GET', door(draft.id))).vatOnTop).toBe('22.00')
+        const typed = { version, as, lines: [{ lineId: draft.lineIds[0]!, unitPrice: '450' }] }
+        const look = await ok('owner', 'POST', `${door(draft.id)}/confirm/look`, typed)
+        expect(look.vatOnTop).toBe('22.00')
+        await ok('owner', 'POST', `${door(draft.id)}/accept`, typed)
+        const [line] = await admin<{ unit: string }>(
+          as === 'ORDER'
+            ? `SELECT l."unitPrice"::text AS unit FROM "SalesOrderLine" l JOIN "PortalOrderRequest" r ON r."salesOrderId" = l."orderId" WHERE r.id = $1`
+            : `SELECT l."unitPrice"::text AS unit FROM "QuoteLine" l JOIN "QuoteVersion" v ON v.id = l."versionId" JOIN "PortalOrderRequest" r ON r."quoteId" = v."quoteId" WHERE r.id = $1`,
+          [draft.id],
+        )
+        expect([as, Number(line!.unit)]).toEqual([as, 549])
+      }
     } finally {
       await admin(`UPDATE "PartyTaxIdentity" SET "taxMode" = 'IT_B2B' WHERE "partyId" = $1`, [P1])
     }

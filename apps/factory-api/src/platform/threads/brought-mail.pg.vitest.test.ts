@@ -126,7 +126,7 @@ describe('the dropped file', () => {
     expect(answer.body).toMatchObject({ leftOut: [{ name: 'setup.exe', reason: 'type_not_allowed' }], subject: 'Order PO-118', text: 'Please make 15 jackets.\nAnna' })
     messageId = (answer.body as Json).messageId
     // Where it came from stays with the contact it was put down to, for the office alone.
-    expect(await admin(`SELECT "actorId", "recordId", after FROM "AuditLog" WHERE action = 'threads.mailPutIn'`)).toEqual([{ actorId: saraId, recordId: contacts.get('anna'), after: { messageId, email: 'anna@buyer-one.example.com', pasted: false, mailId: '<po-118@buyer-one.example.com>', content: expect.stringMatching(/^[0-9a-f]{64}$/) } }])
+    expect(await admin(`SELECT "actorId", "recordId", after FROM "AuditLog" WHERE action = 'threads.mailPutIn'`)).toEqual([{ actorId: saraId, recordId: contacts.get('anna'), after: { messageId, email: 'anna@buyer-one.example.com', pasted: false, mailId: expect.stringMatching(/^[0-9a-f]{64}$/), content: expect.stringMatching(/^[0-9a-f]{64}$/) } }])
     const [row, ...more] = await messages(quoteOne)
     expect(more).toEqual([])
     expect(row).toMatchObject({ id: messageId, direction: 'INBOUND', channel: 'EMAIL', audience: 'PARTNER', partyId: one, authorKind: 'PARTY', authorId: contacts.get('anna'), authorName: 'Contact anna', broughtById: saraId, bodyHtml: null })
@@ -173,6 +173,9 @@ describe('the dropped file', () => {
     const key = { headers: { ...bytes.headers, 'idempotency-key': newId() } }
     const raw = mail({ subject: 'Twice', text: 'Once.' })
     const answers = [await sara.send('POST', `/threads/Quote/${quoteWalk}/mails/file`, raw, key), await sara.send('POST', `/threads/Quote/${quoteWalk}/mails/file`, raw, key)]
+    // The words come with every answer, and lie in no receipt.
+    expect(answers.map((answer) => (answer.body as Json).text)).toEqual(['Once.', 'Once.'])
+    expect(JSON.stringify(await admin(`SELECT response FROM "IdempotencyReceipt" WHERE scope = 'threads.putMailIn'`))).not.toContain('Once.')
     expect(answers.map((answer) => (answer.body as Json).messageId)).toEqual(Array(2).fill((answers[0]!.body as Json).messageId))
     expect((await messages(quoteWalk)).filter((row) => row.bodyText.startsWith('Twice'))).toHaveLength(1)
   })
@@ -281,6 +284,22 @@ describe('its files go the way of every file from outside', () => {
     expect(answer.status, JSON.stringify(answer.body)).toBe(201)
     expect((answer.body as Json).leftOut).toEqual([{ name: 'sizes.txt', reason: 'virus' }])
     expect((await messages(quoteOne)).at(-1)).toMatchObject({ attachmentFileIds: [] })
+  })
+
+  it('its files came from them, whoever put it in; our own paper with prices that comes back is that paper still, and goes with the mail when it is taken out', async () => {
+    const [plain, ours] = [Buffer.from('%PDF-1.7\n% their own made-up drawing\n'), Buffer.from('%PDF-1.7\n% our made-up confirmation with prices\n')]
+    // Ours lies on another record of theirs, and says that it shows prices.
+    expect((await putFile(mail({ subject: 'Zero', text: 'Zero.', attachments: [{ filename: 'confirmation.pdf', contentType: 'application/pdf', content: ours }] }), '', quoteWalk)).status).toBe(201)
+    await admin(`UPDATE "StoredFile" SET priced = true WHERE "originalName" = 'confirmation.pdf'`)
+    const back = await putFile(mail({ subject: 'Back', text: 'Back.', attachments: [{ filename: 'drawing-of-mine.pdf', contentType: 'application/pdf', content: plain }, { filename: 'see-here.pdf', contentType: 'application/pdf', content: ours }] }))
+    expect(back.status, JSON.stringify(back.body)).toBe(201)
+    const state = () => admin(`SELECT "originalName" AS name, priced, "createdById" AS by, status::text FROM "StoredFile" WHERE "recordId" = $1 AND "originalName" IN ('drawing-of-mine.pdf', 'see-here.pdf') ORDER BY 1`, [quoteOne])
+    expect(await state()).toEqual([
+      { name: 'drawing-of-mine.pdf', priced: false, by: null, status: 'AVAILABLE' },
+      { name: 'see-here.pdf', priced: true, by: null, status: 'AVAILABLE' },
+    ])
+    expect((await sara.post(`/chat/messages/${(back.body as Json).messageId}/delete`, { for: 'EVERYONE' })).status).toBe(200)
+    expect((await state()).map((row) => row.status)).toEqual(['DELETED', 'DELETED'])
   })
 
   it('a file whose content is another customer’s is never taken, and nothing of the mail stands', async () => {

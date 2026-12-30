@@ -15,11 +15,14 @@ import { seed as seedInventory } from '../../../../../../packages/factory-db/see
 import { seedUuid } from '../../../../../../packages/factory-db/src/seeding'
 import { FakeSdi } from '../../../adapters/sdi/fake'
 import { buildApp } from '../../../core/app'
+import { callerFor } from '../../../core/command'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../../platform/gateway/gateway'
+import { readableText } from '../../../testing/readable'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
+import { approveProposal, recordProposalPaid } from '../proposal/proposals'
 
 /**
  * Suppliers' e-invoices from their files, through the app's routes on a throwaway PostgreSQL 17 database: what is in each file, what comes in, what
@@ -33,10 +36,12 @@ const id = (key: string): string => seedUuid(NS, key)
 const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), P2: id('party:P2'), sdi: id('integration:account:sdi') }
 const VAT = { company: '00000003038', P2: '00000002022', stranger: '00000004044', fresh: '00000006064', other: '00000007070', later: '00000008086', soft: '00000009092' } as const
 const TODAY = businessDate(new Date())
+/** The Monday of a day's week. */
+const monday = (day: string): string => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
 
 const grant = (permissions: Permission[], parties: Grant['parties'] = 'all'): Grant => ({ permissions, companies: 'all', sites: 'all', parties })
 const office = (grants: Grant[]): SessionContext => ({ audience: 'office', tenantId: A.tenant, actorId: newId(), grants })
-const BRINGS: Permission[] = ['payables.view', 'payables.manage', 'payables.approve', 'money.cost']
+const BRINGS: Permission[] = ['payables.view', 'payables.manage', 'payables.approve', 'payables.pay', 'payables.proposals.manage', 'payables.proposals.approve', 'money.cost']
 const SESSIONS: Record<string, SessionContext> = {
   /** Brings the files in, and may add suppliers. */
   owner: office([grant([...BRINGS, 'parties.view', 'parties.manage'])]),
@@ -53,7 +58,7 @@ const SESSIONS: Record<string, SessionContext> = {
 let h: Harness
 let app: FastifyInstance
 const admin = async <T = Json>(sql: string, values: unknown[] = []): Promise<T[]> => (await h.db.admin.query(sql, values)).rows as T[]
-async function call(session: string, method: 'GET' | 'POST', url: string, payload?: unknown, status = 200, key: string = newId()): Promise<Json> {
+async function call(session: string, method: 'GET' | 'POST' | 'PUT', url: string, payload?: unknown, status = 200, key: string = newId()): Promise<Json> {
   const answer = await app.inject({ method, url, headers: { 'x-test-session': session, 'idempotency-key': key }, ...(payload === undefined ? {} : { payload: payload as object }) })
   expect(answer.statusCode, `${method} ${url} ${answer.body}`).toBe(status)
   return answer.json() as Json
@@ -182,7 +187,7 @@ describe('looking at files', () => {
   })
 
   it('no amount travels without the right to see costs; who looks after one supplier is told nothing of the others; who only reads brings nothing', async () => {
-    expect(JSON.stringify(await look('blind', [invoice('BLIND/1')]))).not.toMatch(/4880|"amount"/)
+    expect(readableText(await look('blind', [invoice('BLIND/1')]))).not.toMatch(/4880|"amount"/)
     // The same answer for a supplier that is there and for one that nobody knows.
     const answer = await look('limited', [invoice('WALL/1'), invoice('WALL/2', { supplierVat: VAT.other })])
     expect(said(answer).map((row: unknown[]) => row.slice(1))).toEqual([['NO', 'NOT_YOURS'], ['NO', 'NOT_YOURS']])
@@ -321,13 +326,65 @@ describe('the way back, and the tax office later', () => {
       // The sums are for who may see what things cost: neither in the words nor beside them.
       const blind = [await inbox('ZZ', 'blind'), await row('blind')]
       expect(blind.map((entry) => entry === undefined)).toEqual([false, false])
-      expect(JSON.stringify(blind)).not.toMatch(/4880|488000|48\.80|"amount"|Amount/)
+      expect(readableText(blind)).not.toMatch(/4880|488000|48\.80|"amount"|Amount/)
       // The real file dropped on the page is no quiet "here already" either.
       expect(said(await take('owner', [file('real.xml', real)]))).toEqual([['real.xml', 'NO', 'OTHER_SUM']])
       await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [id], reason: 'Made up: the file was changed' })
       expect((await pickup()).recorded).toHaveLength(1)
       expect((await rowsOf('ZZ/1')).filter((entry) => entry.status !== 'VOIDED')).toMatchObject([{ source: 'SDI', gross: 4_880 }])
       expect(await inbox('ZZ')).toMatchObject({ status: 'RECORDED', beside: null })
+    })
+
+    it('while it says another sum nobody says yes and nobody pays: one by one, many at once, by hand, in a list; both ways out stay open', async () => {
+      const real = { lines: [{ description: 'Trasporto di prova', quantity: '1', unitPrice: '4.00' }] }
+      const wrong = { lines: [{ description: 'Trasporto di prova', quantity: '1', unitPrice: '400.00' }] }
+      const bring = async (number: string) => {
+        const [row] = (await take('owner', [file(`${number.replace(/\W/g, '')}.xml`, xmlOf(number, wrong))])).rows
+        await admin(`UPDATE "SupplierInvoiceLine" SET kind = 'SERVICE' WHERE "invoiceId" = $1`, [row.invoices[0].id])
+        await admin(`UPDATE "SupplierInvoice" SET "matchStatus" = 'NO_PO' WHERE id = $1`, [row.invoices[0].id])
+        return row.invoices[0].id as string
+      }
+      const version = async (id: string) => (await call('owner', 'GET', `/payables/invoices/${id}`)).invoice.version as number
+      const why = (answer: Json) => (answer.error.issues as Json[]).map((issue) => issue.path)
+      const STOP = 'refusal/TAX_OFFICE_OTHER'
+      // One has its yes already when the tax office's copy comes; the other waits for it.
+      const [yes, waits] = [await bring('STOP/1'), await bring('STOP/2')]
+      await call('second', 'POST', `/payables/invoices/${yes}/approve`, { version: await version(yes) })
+      const list = (await call('owner', 'POST', '/payables/proposals', { companyId: A.company, weekStart: monday(TODAY), currency: 'EUR', lines: [{ invoiceId: yes }] }, 201)).proposal
+      for (const number of ['STOP/1', 'STOP/2']) deliver(xmlOf(number, real), number.replace('/', ''))
+      await pickup()
+
+      expect(why(await call('second', 'POST', `/payables/invoices/${waits}/approve`, { version: await version(waits) }, 409))).toEqual([STOP])
+      expect((await call('second', 'POST', '/payables/invoices/approve', { items: [{ id: waits, version: await version(waits) }] })).results[0]).toMatchObject({ approved: false, refusals: [{ code: 'TAX_OFFICE_OTHER' }] })
+      expect((await call('second', 'GET', `/payables/invoices/${waits}`)).invoice.approval).toMatchObject({ ready: false, problems: [{ code: 'TAX_OFFICE_OTHER' }] })
+      expect(why(await call('owner', 'POST', `/payables/invoices/${yes}/pay`, { version: await version(yes), paidOn: TODAY }, 409))).toEqual([STOP])
+      expect((await call('owner', 'POST', '/payables/invoices/pay', { items: [{ id: yes, version: await version(yes) }], paidOn: TODAY })).results[0].refusals.map((entry: Json) => entry.code)).toEqual(['TAX_OFFICE_OTHER'])
+      // The list that holds it gets no yes, no other list takes it, and it is not offered.
+      // (Called without the route: the fresh code it asks for is not what is looked at here.)
+      const issues = async (act: Promise<unknown>) => ((await act.then(() => null, (error: unknown) => error)) as { issues?: Json[] } | null)?.issues?.map((issue) => issue.path) ?? []
+      const second = callerFor(h.database, { ...SESSIONS.second!, requestId: newId() } as never)
+      expect(await issues(approveProposal(second, list.id, { version: list.version }, () => undefined, newId()))).toContain(STOP)
+      // One that had its yes before the tax office's copy came is not said paid either.
+      const setList = async (sql: string, values: unknown[] = []) => {
+        await admin('ALTER TABLE "PaymentProposal" DISABLE TRIGGER USER')
+        await admin(`UPDATE "PaymentProposal" SET ${sql} WHERE id = $1`, [list.id, ...values])
+        await admin('ALTER TABLE "PaymentProposal" ENABLE TRIGGER USER')
+      }
+      await setList(`status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2`, [newId()])
+      expect(await issues(recordProposalPaid(second, list.id, { version: list.version, paidOn: TODAY, paymentRef: 'Made-up transfers' }, newId()))).toEqual([STOP])
+      await setList(`status = 'DRAFT', "approvedAt" = NULL, "approvedById" = NULL`)
+      expect(JSON.stringify(await call('owner', 'PUT', `/payables/proposals/${list.id}/lines`, { version: list.version, lines: [{ invoiceId: yes }] }, 400))).toContain('TAX_OFFICE_OTHER')
+      const offered = await call('owner', 'GET', `/payables/proposals/candidates?companyId=${A.company}&currency=EUR&weekStart=${monday(TODAY)}`)
+      expect([offered.items, offered.waiting].map((rows: Json[]) => rows.some((entry) => entry.invoiceId === yes))).toEqual([false, true])
+
+      // A yes can be taken back, and the one from the file cancelled: then the real one comes in.
+      await call('second', 'POST', `/payables/invoices/${yes}/withdraw-approval`, { version: await version(yes), reason: 'Made up: the tax office says another sum' })
+      await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [yes], reason: 'Made up: a changed file' })
+      expect((await pickup()).recorded).toHaveLength(1)
+      // Or a person says, with a reason, that the tax office's one is not to be looked at: then it goes on.
+      const item = (await inbox('STOP2'))!
+      await call('owner', 'POST', `/payables/sdi/inbox/${item.id}/dismiss`, { version: item.version, reason: 'Made up: the supplier sent a wrong one' })
+      expect((await call('second', 'POST', `/payables/invoices/${waits}/approve`, { version: await version(waits) })).invoice.status).toBe('APPROVED')
     })
 
     it('says another bank account: that too is told, and which one counts', async () => {

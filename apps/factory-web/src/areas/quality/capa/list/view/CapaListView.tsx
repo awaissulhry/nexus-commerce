@@ -132,6 +132,8 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       // The value of the number and the title: the phone card's title and the sort read them (the cell draws the link).
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.6, valueGetter: (params) => params.data?.number ?? '', cellRenderer: NumberCell },
       { colId: 'title', headerName: t('col.title'), minWidth: 220, flex: 1.5, valueGetter: (params) => params.data?.title ?? '', cellRenderer: TitleCell },
+      { colId: 'nextDue', headerName: t('col.nextDue'), minWidth: 130, flex: 0.5, cellRenderer: NextDueCell },
+      { colId: 'priority', headerName: t('col.priority'), minWidth: 100, flex: 0.35, cellRenderer: PriorityCell },
       { colId: 'stage', headerName: t('col.stage'), minWidth: 150, flex: 0.6, cellRenderer: StageCell },
       { colId: 'type', headerName: t('col.type'), minWidth: 84, flex: 0.3, cellRenderer: TypeCell },
       // owr-gh-s2-nl-quality (V08-P02): two source ids whole ("SEED-NCR-0001, SEED-CMP-0001", ~192 px in the code font); the 40 px come
@@ -140,10 +142,8 @@ function CapaList({ model, actions }: { model: CapaListModel; actions?: CapaList
       { colId: 'customer', headerName: t('col.customer'), minWidth: 130, flex: 0.7, cellRenderer: CustomerCell },
       { colId: 'owner', headerName: t('col.owner'), minWidth: 130, flex: 0.7, cellRenderer: OwnerCell },
       { colId: 'team', headerName: t('col.team'), minWidth: 96, flex: 0.35, cellRenderer: TeamCell },
-      { colId: 'nextDue', headerName: t('col.nextDue'), minWidth: 130, flex: 0.5, cellRenderer: NextDueCell },
       // The CAPA's own actions (a count): not 'actions', the id of the row's ⋯ column (actionsColumn), so the two never share an id.
       { colId: 'capaActions', headerName: t('col.actions'), minWidth: 130, flex: 0.5, cellRenderer: ActionsCell },
-      { colId: 'priority', headerName: t('col.priority'), minWidth: 100, flex: 0.35, cellRenderer: PriorityCell },
       { colId: 'age', headerName: t('col.age'), minWidth: 84, flex: 0.3, cellRenderer: AgeCell },
       actionsColumn<CapaRow>({
         items: (data) => {

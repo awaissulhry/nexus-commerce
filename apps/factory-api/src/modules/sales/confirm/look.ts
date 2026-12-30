@@ -7,7 +7,8 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { AddressShown } from '@nexus/factory-domain/parties/address-approval'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
 import { command, StaleVersionError, type CommandCaller } from '../../../core/command'
-import type { OfficeContext } from '../../../core/context'
+import { actorOf, type OfficeContext } from '../../../core/context'
+import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { officePeopleWho, officePeopleWhoEach } from '../../../platform/auth/who-may'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PRODUCT_STYLES_MANAGE } from '@nexus/factory-domain/product/styles/permissions'
@@ -19,6 +20,8 @@ import { askedWhenPriced, willWaitFor, type WillWait } from './will-wait'
 import { assertMay } from '../orders/access'
 import { PRICE_TO_FOLLOW } from '../orders/pricing'
 import { usualDayFor } from '../orders/usual-day'
+import { vatOnTopOf } from '../../pricing/on-basis'
+import { quotePartyOf } from '../quotes/store'
 import { lookAtConfirmIn, officeRequest, type ConfirmPrices, type SentAcceptBody } from '../portal-ordering/office'
 
 
@@ -87,6 +90,8 @@ export async function lookAtConfirm(caller: CommandCaller, requestId: string, bo
       lineAddresses: met.lineAddresses.flatMap(({ seq, addressId, words }) => (met.newAddresses.some((address) => address.id === addressId) ? [] : [{ seq, words }])),
       // What each line costs and where that comes from; the amounts only for who sees prices.
       prices: met.prices ? { currency: met.prices.currency, lines: met.prices.lines.map((line) => ({ ...line, price: asMoney('price', line.price) })), depositAmount: asMoney('price', met.prices.depositAmount) } : null,
+      // A private customer pays VAT on top of each price that is typed here; for who sees prices.
+      vatOnTop: seesPrices(actorOf(context)) ? vatOnTopOf(await quotePartyOf(client, row.partyId, now, row.companyId)) : null,
       held: met.held,
       heldIt: met.held === null ? null : met.heldIt,
       ahead: [...met.ahead],

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 
 /**
  * A style's names and descriptions per language (B-W2b-227; PRD-019), pure. One StyleText row per style and language
@@ -36,10 +36,10 @@ export interface StyleTextInput {
 const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
 
 function textProblem(value: string, max: number, lines: boolean): string | null {
-  if (value.trim().length === 0) return 'Write something, or leave it out.'
-  if (value.length > max) return `At most ${max} characters (${value.length} now).`
-  if (!lines && /[\r\n]/.test(value)) return 'One line, without line breaks.'
-  if (CONTROL.test(value) || (!lines && /\t/.test(value))) return lines ? 'Remove the hidden control characters.' : 'Remove the hidden control characters (tabs too).'
+  if (value.trim().length === 0) return said('Write something, or leave it out.', 'Scrivi qualcosa, o lascialo vuoto.')
+  if (value.length > max) return said(`At most ${max} characters (${value.length} now).`, `Al massimo ${max} caratteri (ora ${value.length}).`)
+  if (!lines && /[\r\n]/.test(value)) return said('One line, without line breaks.', 'Una riga sola, senza andare a capo.')
+  if (CONTROL.test(value) || (!lines && /\t/.test(value))) return lines ? said('Remove the hidden control characters.', 'Nel testo c’è un segno nascosto: riscrivilo.') : said('Remove the hidden control characters (tabs too).', 'Nel testo c’è un segno nascosto o una tabulazione: riscrivilo.')
   return null
 }
 

@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { requireContext } from '../../../core/context'
 import { readFactoryVariables } from '../../../env'
 import { systemCallerOf, tenantOf } from '../files'
@@ -115,5 +115,5 @@ export async function outsideUploadsWordsFor(request: FastifyRequest, locale: st
  */
 export async function assertOutsideUploadsOpen(request: FastifyRequest, tenantId?: string, environment: string | undefined = environmentNow()): Promise<void> {
   const read = () => systemCallerOf(request)(tenantId ?? tenantOf(requireContext(request))).withClient(yesOf)
-  if (await shutNow(read, environment)) throw new DomainError('not_ready', CLOSED_WORDS.en, [{ path: UPLOADS_CLOSED_ISSUE, message: CLOSED_WORDS.en }])
+  if (await shutNow(read, environment)) throw new DomainError('not_ready', CLOSED_WORDS.en, [{ path: UPLOADS_CLOSED_ISSUE, ...inWords(CLOSED_WORDS.en, CLOSED_WORDS.it) }], { en: CLOSED_WORDS.en, it: CLOSED_WORDS.it })
 }

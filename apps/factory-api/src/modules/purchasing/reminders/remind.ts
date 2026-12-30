@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { purchaseOrderDocumentNumber } from '@nexus/factory-domain/purchasing/document'
@@ -45,7 +45,7 @@ export async function remindInCommand(tools: CommandTools, current: OrderRow, in
   const problem = remindProblem(current.status)
   if (problem) throw new InvalidStateError(problem)
   const contact = current.contactId ? await tx.partyContact.findUnique({ where: { id: current.contactId }, select: { name: true, email: true, language: true, status: true } }) : null
-  if (!contact?.email || contact.status !== 'ACTIVE') throw new InvalidStateError('Choose an active contact with an e-mail: the reminder goes to them.')
+  if (!contact?.email || contact.status !== 'ACTIVE') throw new InvalidStateError('Choose an active contact with an e-mail: the reminder goes to them.', 'Scegli un contatto attivo con una e-mail: il sollecito va a lui.')
   const party = await tx.party.findUniqueOrThrow({ where: { id: current.partyId }, select: { language: true } })
   const language = supplierLanguageOf(contact.language, party.language)
   // The PDF of the revision the supplier holds (the revision row's, else the order's newest print).
@@ -87,7 +87,7 @@ export async function remindSupplier(caller: CommandCaller, orderId: string, bod
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const message = body.message?.trim() ? body.message.trim() : null
-  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', message: `At most ${MAX_TEXT.message} characters.` }])
+  if (message !== null && message.length > MAX_TEXT.message) throw new ValidationError('The message is too long.', [{ path: 'body/message', ...inWords(`At most ${MAX_TEXT.message} characters.`, `Al massimo ${MAX_TEXT.message} caratteri.`) }], 'Il messaggio è troppo lungo.')
   return onOrder(caller, order, { name: 'purchasing.remind', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     const reminder = await remindInCommand(tools, current, { sender: await senderOf(tools.tx, context), sentById: context.actorId, message })
     return { ...(await detailInCommand(tools, current.id)), reminder }

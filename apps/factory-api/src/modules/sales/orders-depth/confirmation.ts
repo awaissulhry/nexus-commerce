@@ -164,7 +164,7 @@ const VERSION_COLUMNS = { id: true, version: true, fingerprint: true, language: 
 /** Our promise in writing holds no price that a second person of the factory has not said yes to. */
 async function refusePaperBeforeYes(db: Reader, orderId: string): Promise<void> {
   const open = await priceYesOpen(db, orderId)
-  if (open) throw new InvalidStateError(PAPER_AFTER_YES_WORDS[open].en)
+  if (open) throw new InvalidStateError(PAPER_AFTER_YES_WORDS[open].en, PAPER_AFTER_YES_WORDS[open].it)
 }
 
 /** Prepares the order's confirmation OUTSIDE any transaction (the store put); refused in words while it may not have one. */

@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { can } from '@nexus/factory-domain/core/permissions'
-import { ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { refuseWhatStands, StandsOnItError, takeBackDoor } from '@nexus/factory-domain/core/take-back'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -77,7 +77,7 @@ export async function cancelBackFactsOf(db: Reader, order: Pick<OrderRow, 'id' |
 
 const reasonOf = (body: BackBody, told: boolean): string | null => {
   const reason = body.reason?.trim() || null
-  if (told && reason === null) throw new ValidationError(BACK_REASON_WORDS.en, [{ path: 'body/reason', message: BACK_REASON_WORDS.en }])
+  if (told && reason === null) throw new ValidationError(BACK_REASON_WORDS.en, [{ path: 'body/reason', ...inWords(BACK_REASON_WORDS.en, BACK_REASON_WORDS.it) }], BACK_REASON_WORDS.it)
   return reason
 }
 const allow = (tools: CommandTools, code: string, reason: string | null, words: string) => tools.tx.$queryRaw`SELECT "factory_override_allow"(ARRAY[${code}]::text[], ${reason && reason.length >= 3 ? reason : words}) AS ok`

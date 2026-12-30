@@ -106,10 +106,10 @@ export function ProtectorsSection({ model, actions, words }: { model: LeatherMod
     { colId: 'style', headerName: t('col.style'), minWidth: 172, flex: 1.1, cellRenderer: StyleCell },
     { colId: 'part', headerName: t('col.protector'), minWidth: 200, flex: 1.2, cellRenderer: PartCell },
     { colId: 'need', headerName: t('col.needed'), minWidth: 132, flex: 0.6, cellRenderer: NeedCell },
-    { colId: 'certificate', headerName: t('col.certificate'), minWidth: 246, flex: 1.3, cellRenderer: CertificateCell },
-    { colId: 'lots', headerName: t('col.lots'), minWidth: 170, flex: 1, cellRenderer: LotsCell },
     { colId: 'state', headerName: t('col.state'), minWidth: 170, flex: 0.9, cellRenderer: StateCell },
     { colId: 'substitute', headerName: t('col.substitute'), minWidth: 170, flex: 0.9, cellRenderer: SubstituteCell },
+    { colId: 'certificate', headerName: t('col.certificate'), minWidth: 246, flex: 1.3, cellRenderer: CertificateCell },
+    { colId: 'lots', headerName: t('col.lots'), minWidth: 170, flex: 1, cellRenderer: LotsCell },
   ]
 
   let state: ReactNode = undefined

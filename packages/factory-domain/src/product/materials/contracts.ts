@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { currency, id, input, instant, output, unitPrice } from '../../core/contracts'
+import { bothWords, currency, id, input, instant, output, unitPrice } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
 import { LOCALES } from '../../email/rules'
 import { money } from '../../money/marked'
@@ -243,7 +243,7 @@ export const materialView = output({
   attributes: attributes().nullable(),
   colours: z.array(colourView),
   /** What the page points out without refusing it (no default supplier, leather without a Cr VI test). */
-  warnings: z.array(output({ code: z.enum(MATERIAL_WARNINGS), message: z.string() })),
+  warnings: z.array(output({ code: z.enum(MATERIAL_WARNINGS), message: z.string(), words: bothWords().optional() })),
   createdAt: instant(),
   createdById: id().nullable(),
 })

@@ -341,12 +341,14 @@ describe('one PIN for ten minutes', () => {
   })
 
   it('says whose name a check is signed in, on the points of a basket, never on the ticks of packing', () => {
-    const card = (packing: boolean) => draw(createElement(QcCard, { model: { steps: [LABELS], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing }, onAction: () => undefined }))
+    const card = (packing: boolean, asksPin = false) => draw(createElement(QcCard, { model: { steps: [LABELS], progress: { done: 0, total: 1, complete: false }, back: null, busy: false, tiles: true, packing, asksPin }, onAction: () => undefined }))
     keepCheckPin({ name: 'Ines Inspector', until: null })
     expect(card(false)).not.toContain('Ines Inspector')
     checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())
     expect(card(false)).toContain('Quality: Ines Inspector, 10 minutes left.')
     expect(card(true)).not.toContain('Ines Inspector')
+    // Where the signature asks the PIN each time ("I made none of these", a release that is left), nothing promises that it does not.
+    expect(card(false, true)).not.toContain('Ines Inspector')
     // Gone with the person.
     keepCheckPin(null)
     checkPinTyped(new Date(Date.now() + 10 * 60_000).toISOString())

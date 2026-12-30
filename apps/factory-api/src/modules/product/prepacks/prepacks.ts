@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { CreatePrepackBody, PrepackStatusBody, PrepackView, StylePrepacksView, UpdatePrepackBody } from '@nexus/factory-domain/product/prepacks/contracts'
@@ -50,13 +50,13 @@ const auditedLines = (lines: readonly Pick<LineRow, 'size' | 'colourwayId' | 'qu
 
 function assertManage(caller: CommandCaller, companyId: string | null): void {
   if (!mayWrite(actorOf(contextOf(caller)), PRODUCT_PREPACKS_MANAGE, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'A prepack for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'A prepack for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Un assortimento di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
 /** The prepack as the caller may see it, with whose company it is; another company's or tenant's is not found. */
 async function readPrepackFor(caller: CommandCaller, prepackId: string): Promise<{ row: PrepackRow; scale: ScaleRow; companyId: string | null; range: string[] | null }> {
-  if (!isUuid(prepackId)) throw new NotFoundError('Prepack not found.')
+  if (!isUuid(prepackId)) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
   const found = await caller.withClient(async (client) => {
     const row = await client.prepack.findUnique({ where: { id: prepackId }, select: PREPACK_COLUMNS })
     if (!row) return null
@@ -64,11 +64,11 @@ async function readPrepackFor(caller: CommandCaller, prepackId: string): Promise
     const style = row.styleId ? await client.style.findUnique({ where: { id: row.styleId }, select: { ...STYLE_COLUMNS, brandPartyId: true } }) : null
     return { row, scale, style }
   })
-  if (!found) throw new NotFoundError('Prepack not found.')
+  if (!found) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
   const companyId = found.style ? found.style.companyId : found.scale.companyId
-  if (!can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Prepack not found.')
+  if (!can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { companyId })) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
   // fix-pr-8 (the brand wall): a prepack of another customer's private-label style is that customer's.
-  if (found.style && !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { partyId: found.style.brandPartyId })) throw new NotFoundError('Prepack not found.')
+  if (found.style && !can(actorOf(contextOf(caller)), PRODUCT_STYLES_VIEW, { partyId: found.style.brandPartyId })) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
   return { row: found.row, scale: found.scale, companyId, range: found.style ? [...found.style.sizes] : null }
 }
 
@@ -100,13 +100,13 @@ export async function getPrepack(caller: CommandCaller, prepackId: string): Prom
 async function lockOwner(tx: CommandTx, row: Pick<PrepackRow, 'styleId' | 'sizeScaleId'>): Promise<void> {
   if (row.styleId) {
     const style = await lockStyle(tx, row.styleId)
-    if (style.status === 'ARCHIVED') throw new InvalidStateError(`Style ${style.code} is archived: reactivate it before changing its prepacks.`)
+    if (style.status === 'ARCHIVED') throw new InvalidStateError(`Style ${style.code} is archived: reactivate it before changing its prepacks.`, `Il modello ${style.code} è archiviato: prima riattivalo, poi cambia i suoi assortimenti.`)
     await requireEditRule(tx, row.styleId, 'DETAILS')
     return
   }
   const scale = await lockScale(tx, row.sizeScaleId, 'share')
-  if (!scale) throw new NotFoundError('Size scale not found.')
-  if (scale.status === 'ARCHIVED') throw new InvalidStateError(`Size scale ${scale.code} is archived: its prepacks do not change.`)
+  if (!scale) throw new NotFoundError('Size scale not found.', 'La scala taglie non si trova.')
+  if (scale.status === 'ARCHIVED') throw new InvalidStateError(`Size scale ${scale.code} is archived: its prepacks do not change.`, `La scala taglie ${scale.code} è archiviata: i suoi assortimenti non cambiano.`)
 }
 
 /** What a line may name: the style's range and colourways (a style's prepack) or the scale's sizes. */
@@ -125,7 +125,7 @@ async function codeTaken(tx: CommandTx, scaleId: string, code: string, exceptId:
   return rows.length > 0
 }
 
-const takenWords = (code: string, scaleCode: string) => `The prepack code ${code} is taken in size scale ${scaleCode}: pick another.`
+const takenWords = (code: string, scaleCode: string) => said(`The prepack code ${code} is taken in size scale ${scaleCode}: pick another.`, `Il codice ${code} è già di un altro assortimento nella scala taglie ${scaleCode}: scegline uno diverso.`)
 
 async function writeLines(tools: CommandTools, prepack: Pick<PrepackRow, 'id' | 'styleId'>, existing: readonly LineRow[], wanted: readonly PrepackLineInput[]): Promise<boolean> {
   const { tx, now } = tools
@@ -133,7 +133,7 @@ async function writeLines(tools: CommandTools, prepack: Pick<PrepackRow, 'id' | 
   if (plan.removed.length > 0) await tx.prepackLine.deleteMany({ where: { id: { in: plan.removed.map((line) => line.id) }, prepackId: prepack.id } })
   for (const change of plan.changed) {
     const { count } = await tx.prepackLine.updateMany({ where: { id: change.from.id, version: change.from.version }, data: { quantity: change.quantity, version: change.from.version + 1, updatedAt: now } })
-    if (count !== 1) throw new ConflictError('Someone changed this prepack at the same time: load it again.')
+    if (count !== 1) throw new ConflictError('Someone changed this prepack at the same time: load it again.', 'Qualcuno ha cambiato questo assortimento nello stesso momento: rileggilo.')
   }
   if (plan.added.length > 0) {
     const createdById = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -168,7 +168,7 @@ export async function createPrepack(caller: CommandCaller, styleId: string, body
         const fresh = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: STYLE_COLUMNS })
         const owner = { styleId: body.scope === 'STYLE' ? styleId : null, sizeScaleId: fresh.sizeScaleId }
         if (body.scope === 'STYLE') {
-          if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its prepacks.`)
+          if (locked.status === 'ARCHIVED') throw new InvalidStateError(`Style ${locked.code} is archived: reactivate it before changing its prepacks.`, `Il modello ${locked.code} è archiviato: prima riattivalo, poi cambia i suoi assortimenti.`)
           await requireEditRule(tx, styleId, 'DETAILS')
         } else await lockOwner(tx, owner)
         const lines = body.lines.map((line) => ({ size: line.size, colourwayId: line.colourwayId, quantity: line.quantity }))
@@ -186,7 +186,7 @@ export async function createPrepack(caller: CommandCaller, styleId: string, body
         emitChange(tools, row, companyId, 'CREATED')
         return prepackViewInTx(tx, id)
       }),
-    `The prepack code ${body.code} is taken in this size scale: pick another.`,
+    said(`The prepack code ${body.code} is taken in this size scale: pick another.`, `Il codice ${body.code} è già di un altro assortimento in questa scala taglie: scegline uno diverso.`),
   )
   return result
 }
@@ -196,16 +196,16 @@ export async function updatePrepack(caller: CommandCaller, prepackId: string, bo
   const seen = await readPrepackFor(caller, prepackId)
   assertManage(caller, seen.companyId)
   const { version, ...patch } = body
-  if (Object.keys(patch).length === 0) throw invalid([{ path: 'body', message: 'Nothing changes: name the code, the name or the lines.' }])
+  if (Object.keys(patch).length === 0) throw invalid([{ path: 'body', ...inWords('Nothing changes: name the code, the name or the lines.', 'Non cambia niente: scrivi il codice, il nome o le righe.') }])
   const { result } = await prepacksGuarded(() =>
     command(caller, { name: 'product.prepacks.update', idempotencyKey, input: { prepackId, ...body } }, async (tools) => {
       const { tx, now } = tools
       await lockOwner(tx, seen.row)
       const [current] = await tx.$queryRaw<{ version: number; status: string }[]>`SELECT "version", "status"::text AS "status" FROM "Prepack" WHERE "id" = ${prepackId}::uuid FOR UPDATE`
-      if (!current) throw new NotFoundError('Prepack not found.')
+      if (!current) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
       if (current.version !== version) throw new StaleVersionError('Prepack', prepackId, current.version, version)
       const before = await tx.prepack.findUniqueOrThrow({ where: { id: prepackId }, select: PREPACK_COLUMNS })
-      if (current.status !== 'ACTIVE') throw new InvalidStateError(`Prepack ${before.code} is archived: restore it to change it.`)
+      if (current.status !== 'ACTIVE') throw new InvalidStateError(`Prepack ${before.code} is archived: restore it to change it.`, `L’assortimento ${before.code} è archiviato: ripristinalo per cambiarlo.`)
       const existing = await readLines(tx, [prepackId])
       const problems: Issue[] = []
       if (patch.code !== undefined) problems.push(...prefixed(codeProblems(patch.code)))
@@ -253,7 +253,7 @@ export async function setPrepackStatus(caller: CommandCaller, body: PrepackStatu
       const out: string[] = []
       for (const one of seen) {
         const row = rows.find((candidate) => candidate.id === one.row.id)
-        if (!row) throw new NotFoundError('Prepack not found.')
+        if (!row) throw new NotFoundError('Prepack not found.', 'L’assortimento non si trova.')
         if (row.version !== one.version) throw new StaleVersionError('Prepack', one.row.id, row.version, one.version)
         if (row.status === body.status) {
           out.push(one.row.id)

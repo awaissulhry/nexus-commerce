@@ -122,7 +122,7 @@ export function blockOf(facts: BlockFacts, today: string): Block {
         rank: 0,
         needBy: null,
         count: null,
-        words: { it: `Ferma la produzione di ${facts.workOrder}${at ? ` in${at}` : ''}: gli altri fasci aspettano questo primo capo.`, en: `Holds the run of ${facts.workOrder}${at ? ` at${at}` : ''}: the other bundles wait for this first piece.` },
+        words: { it: `Ferma la produzione di ${facts.workOrder}${at ? ` in${at}` : ''}: gli altri cesti aspettano questo primo capo.`, en: `Holds the run of ${facts.workOrder}${at ? ` at${at}` : ''}: the other bundles wait for this first piece.` },
       }
     }
     case 'INCOMING': {
@@ -250,7 +250,7 @@ export type ScanTarget = 'INCOMING' | 'IN_LINE' | 'FINAL'
 const NAME: Readonly<Record<FoundType, Words>> = Object.freeze({
   LOT: { it: 'un lotto', en: 'a lot' },
   HIDE: { it: 'una pelle', en: 'a hide' },
-  BUNDLE: { it: 'un fascio', en: 'a bundle' },
+  BUNDLE: { it: 'un cesto', en: 'a bundle' },
   SERIAL: { it: 'un numero di serie', en: 'a garment serial' },
   CARTON: { it: 'un collo', en: 'a carton' },
   WORK_ORDER: { it: 'un ordine di lavoro', en: 'a work order' },
@@ -260,8 +260,8 @@ const NAME: Readonly<Record<FoundType, Words>> = Object.freeze({
 
 const STAGE_TAKES: Readonly<Record<ScanStage, Words>> = Object.freeze({
   INCOMING: { it: 'Qui si scansiona il lotto o una sua pelle.', en: 'Scan the lot or one of its hides here.' },
-  IN_LINE: { it: 'Qui si scansiona il fascio (o l’ordine di lavoro per il taglio).', en: 'Scan the bundle here (or the work order for a cutting inspection).' },
-  FINAL: { it: 'Qui si scansiona l’ordine di lavoro, un fascio, un numero di serie o un collo.', en: 'Scan the work order, a bundle, a garment serial or a carton here.' },
+  IN_LINE: { it: 'Qui si scansiona il cesto (o l’ordine di lavoro per il taglio).', en: 'Scan the bundle here (or the work order for a cutting inspection).' },
+  FINAL: { it: 'Qui si scansiona l’ordine di lavoro, un cesto, un numero di serie o un collo.', en: 'Scan the work order, a bundle, a garment serial or a carton here.' },
 })
 
 /** Which inspections a code can lead to, before the stage picks one. */
@@ -292,7 +292,7 @@ export function scanTargets(found: FoundType, stage: ScanStage | null): { readon
 
 /** A code that names nothing the viewer may inspect. */
 export const unknownCodeWords = (code: string): Words => ({
-  it: `Nessun lotto, pelle, fascio, numero di serie, collo, ordine di lavoro o collaudo ha il codice ${code}.`,
+  it: `Nessun lotto, pelle, cesto, numero di serie, collo, ordine di lavoro o collaudo ha il codice ${code}.`,
   en: `No lot, hide, bundle, garment serial, carton, work order or inspection has the code ${code}.`,
 })
 

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors' // owr-s2-1 O16
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors' // owr-s2-1 O16
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { ORDERS_VIEW, ORDERS_VIEW_OWN } from '@nexus/factory-domain/sales/orders/permissions'
@@ -129,7 +129,7 @@ export const ORDER_WITH_SALES = Object.freeze({ en: 'This order is with sales.',
 export class NotOnOrderError extends DomainError {
   override name = 'NotOnOrderError'
   constructor() {
-    super('forbidden', ORDER_WITH_SALES.en, [{ path: NOT_ON_ORDER_ISSUE, message: ORDER_WITH_SALES.en }])
+    super('forbidden', ORDER_WITH_SALES.en, [{ path: NOT_ON_ORDER_ISSUE, ...inWords(ORDER_WITH_SALES.en, ORDER_WITH_SALES.it) }])
   }
 }
 

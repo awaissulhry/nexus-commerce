@@ -57,7 +57,7 @@ export async function newProductOffer(caller: CommandCaller, query: { readonly d
     const asked = query.designId && !oldest.some((draft) => draft.id === query.designId) ? await db.style.findFirst({ where: { AND: [waiting, { id: query.designId }] }, select: designColumns }) : null
     const designs = asked ? [asked, ...oldest] : oldest
     const design = query.designId ? (designs.find((draft) => draft.id === query.designId) ?? null) : null
-    if (query.designId && !design) throw new NotFoundError('Style not found.')
+    if (query.designId && !design) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
 
     const revisions = new Map((await db.styleRevision.findMany({ where: { styleId: { in: active.map((style) => style.id) }, status: 'RELEASED' }, select: { id: true, styleId: true, labelTemplate: { select: { name: true, styleId: true, status: true } } } })).map((row) => [row.styleId, row]))
     const revisionIds = [...revisions.values()].map((row) => row.id)

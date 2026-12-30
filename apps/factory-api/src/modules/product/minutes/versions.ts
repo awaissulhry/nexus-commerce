@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import type { ApproveBody, OperationMinutesView, ProposeBody, RejectBody, WaitingQuery, WaitingView } from '@nexus/factory-domain/product/minutes/contracts'
@@ -31,8 +31,8 @@ import { actorIdOf, contextOf, dateOf, dayOf, lockOperation, mayDecide, mayPropo
  * The operation row is locked FOR UPDATE first in each; a decision sends the version's `version` (compared under that lock).
  */
 
-const invalid = (message: string, issues: readonly Issue[]) => new ValidationError(message, issues)
-const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+const invalid = (message: string, it: string, issues: readonly Issue[]) => new ValidationError(message, issues, it)
+const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
 
 function assertOffice(caller: CommandCaller) {
   const context = contextOf(caller)
@@ -140,7 +140,7 @@ export async function listWaiting(caller: CommandCaller, query: WaitingQuery): P
 function assertMayPropose(caller: CommandCaller, operation: MinutesOperationRow) {
   const context = assertOffice(caller)
   if (!mayPropose(context, operation.companyId)) {
-    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is proposed only by a role over every company.' : undefined)
+    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is proposed only by a role over every company.' : undefined, operation.companyId === null ? 'I minuti di un’operazione di tutte le società li propone solo chi lavora per tutte.' : undefined)
   }
   return context
 }
@@ -154,18 +154,18 @@ export async function proposeChange(caller: CommandCaller, operationId: string, 
   const { result } = await command(caller, { name: 'product.smv.propose', idempotencyKey, input: { operationId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const operation = await lockOperation(tx, operationId)
-    if (operation.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${operation.code} is archived: reactivate it before changing its SMV.`)
+    if (operation.status !== 'ACTIVE') throw new InvalidStateError(`Operation ${operation.code} is archived: reactivate it before changing its SMV.`, `L’operazione ${operation.code} è archiviata: prima riattivala, poi cambia i suoi minuti.`)
     const today = await ownDay(tx, operation.companyId, now)
     const versions = await readVersions(tx, operationId)
     const pending = pendingOf(versions)
     if (pending && body.replaces !== pending.id) {
       throw new DomainError('conflict', `SMV version ${pending.number} of operation ${operation.code} waits for approval: a second person decides it first, or the new proposal replaces it (replaces: its id).`, [
-        { path: 'body/replaces', message: `Version ${pending.number} (${pending.id}) waits for approval.` },
-      ])
+        { path: 'body/replaces', ...inWords(`Version ${pending.number} (${pending.id}) waits for approval.`, `La versione ${pending.number} aspetta un sì.`) },
+      ], { en: `SMV version ${pending.number} of operation ${operation.code} waits for approval: a second person decides it first, or the new proposal replaces it (replaces: its id).`, it: `La versione ${pending.number} dei minuti dell’operazione ${operation.code} aspetta un sì: prima decide una seconda persona, oppure la proposta nuova la sostituisce.` })
     }
-    if (!pending && body.replaces !== undefined) throw invalid('Nothing to replace.', [{ path: 'body/replaces', message: 'No proposal of this operation waits for approval.' }])
+    if (!pending && body.replaces !== undefined) throw invalid('Nothing to replace.', 'Non c’è niente da sostituire.', [{ path: 'body/replaces', ...inWords('No proposal of this operation waits for approval.', 'Nessuna proposta di questa operazione aspetta un sì.') }])
     const plan = planProposal(body, today, versions)
-    if (!plan.ok) throw invalid('The SMV change is not valid.', prefixed(plan.issues))
+    if (!plan.ok) throw invalid('The SMV change is not valid.', 'Questi minuti così non vanno bene.', prefixed(plan.issues))
     const { proposal } = plan
 
     if (pending) {
@@ -214,7 +214,7 @@ export async function proposeChange(caller: CommandCaller, operationId: string, 
 }
 
 const onDuplicateNumber = (error: unknown): never => {
-  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another SMV version of this operation was proposed at the same time: load it again.')
+  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Another SMV version of this operation was proposed at the same time: load it again.', 'Un’altra versione dei minuti di questa operazione è stata proposta nello stesso momento: rileggila.')
   throw error
 }
 
@@ -232,16 +232,16 @@ function emitVersion(tools: CommandTools, operation: MinutesOperationRow, versio
 /** The version of this operation (404 otherwise), read before the command. */
 async function versionFor(caller: CommandCaller, operationId: string, versionId: string): Promise<MinutesOperationRow> {
   const operation = await readOperationFor(caller, operationId)
-  if (!isUuid(versionId)) throw new NotFoundError('SMV version not found.')
+  if (!isUuid(versionId)) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   const found = await caller.withClient((client) => client.operationTimeVersion.findUnique({ where: { id: versionId }, select: { operationId: true } }))
-  if (!found || found.operationId !== operationId) throw new NotFoundError('SMV version not found.')
+  if (!found || found.operationId !== operationId) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   return operation
 }
 
 function assertMayDecide(caller: CommandCaller, operation: MinutesOperationRow) {
   const context = assertOffice(caller)
   if (!mayDecide(context, operation.companyId)) {
-    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is decided only by a role over every company.' : undefined)
+    throw new ForbiddenError(operation.companyId === null ? 'An SMV change of an operation for every company is decided only by a role over every company.' : undefined, operation.companyId === null ? 'Sui minuti di un’operazione di tutte le società decide solo chi lavora per tutte.' : undefined)
   }
   return context
 }
@@ -253,11 +253,11 @@ function assertMayDecide(caller: CommandCaller, operation: MinutesOperationRow) 
 async function decidable(tools: CommandTools, operationId: string, versionId: string, deciderId: string, decision: 'APPROVE' | 'REJECT', sentVersion: number) {
   const versions = await readVersions(tools.tx, operationId)
   const version = versions.find((entry) => entry.id === versionId)
-  if (!version) throw new NotFoundError('SMV version not found.')
+  if (!version) throw new NotFoundError('SMV version not found.', 'Questa versione dei minuti non si trova.')
   if (version.row.version !== sentVersion) throw new StaleVersionError('OperationTimeVersion', versionId, version.row.version, sentVersion)
   const refusal = decisionRefusal(version, deciderId, decision, versions)
-  if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message)
-  if (refusal) throw new InvalidStateError(refusal.message)
+  if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message, saidOf(refusal).words?.it)
+  if (refusal) throw new InvalidStateError(refusal.message, saidOf(refusal).words?.it)
   return version
 }
 
@@ -290,7 +290,7 @@ export async function rejectVersion(caller: CommandCaller, operationId: string, 
   const context = assertMayDecide(caller, seen)
   const deciderId = actorIdOf(context)!
   const problems = rejectionProblems(body.note)
-  if (problems.length > 0) throw invalid('Say why the proposal is rejected.', prefixed(problems))
+  if (problems.length > 0) throw invalid('Say why the proposal is rejected.', 'Scrivi perché la proposta è rifiutata.', prefixed(problems))
   const { result } = await command(
     caller,
     { name: 'product.smv.reject', idempotencyKey, input: { operationId, versionId, ...body } },

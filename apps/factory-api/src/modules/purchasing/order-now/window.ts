@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -9,6 +9,7 @@ import { priceIn, sourceFor, type SourceFacts } from '@nexus/factory-domain/purc
 import { convertibleUnits, decimalOf, type Uom } from '@nexus/factory-domain/product/units/units'
 import { arrivalDate, leadTimeWindow } from '@nexus/factory-domain/calendars/suppliers'
 import { effectiveStatus } from '@nexus/factory-domain/purchasing/suppliers-depth/rules'
+import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { PURCHASING_SUPPLIERS_STATUS } from '@nexus/factory-domain/purchasing/suppliers-depth/permissions'
 import type { CommandCaller } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -109,7 +110,7 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       client.company.findUnique({ where: { id: body.companyId }, select: { legalName: true, tradeName: true } }),
     ])
     if (!site || site.companyId !== body.companyId || !company) throw new NotFoundError('Site not found.')
-    if (!party || (party.companyId !== null && party.companyId !== body.companyId) || !isPurchaseParty(party.roles)) throw new NotFoundError('Supplier not found.')
+    if (!party || (party.companyId !== null && party.companyId !== body.companyId) || !isPurchaseParty(party.roles)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     const contacts = await client.partyContact.findMany({ where: { partyId: party.id, status: 'ACTIVE' }, select: PERSON, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     const picked = ordersContactOf(contacts)
     // Nobody gets our orders by mail: WhatsApp and the phone still know whom to ask for.
@@ -147,7 +148,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
     const first = await firstDayOf(client, party.id, today, usualDays)
     // What the first need is counted from, for the words beside the day.
     const way = [...ways.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))[0] ?? null
-    const standing = effectiveStatus(party.status, party.supplierStatus).status
+    // Two states say it, and the send asks both: a supplier made in place is a potential PARTY; one made on its own page may be a potential supplier only.
+    const potential = party.status === 'PROSPECT' ? ('PARTY' as const) : effectiveStatus(party.status, party.supplierStatus).status === 'PROSPECT' ? ('SUPPLIER' as const) : null
     return {
       companyName: company.tradeName ?? company.legalName,
       site: { id: site.id, code: site.code, name: site.name },
@@ -160,9 +162,9 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       neededOn,
       usualDays,
       making: way !== null && (way.day === neededOn || way.day < today) ? { promised: way.promised, days: way.days } : null,
-      potential: standing === 'PROSPECT' ? { mayApprove: mayWrite(actorOf(context), PURCHASING_SUPPLIERS_STATUS, party), version: party.version } : null,
+      potential: potential ? { of: potential, mayApprove: mayWrite(actorOf(context), potential === 'PARTY' ? PARTIES_MANAGE : PURCHASING_SUPPLIERS_STATUS, party), version: party.version } : null,
       lines,
-      held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? 'It is for another site: order it from there.' })),
+      held: built.filter((entry) => !goes(entry)).map((entry) => ({ requestId: entry.id, message: entry.hold?.message ?? said('It is for another site: order it from there.', 'È per un’altra sede: ordinalo da lì.') })),
     }
   })
 }
@@ -171,12 +173,12 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
 export async function orderThings(caller: CommandCaller, query: { readonly companyId: string; readonly supplierId: string; readonly q?: string | undefined; readonly itemId?: string | undefined; readonly limit: number }) {
   const context = officeContextOf(caller)
   const place = { companyId: query.companyId, partyId: query.supplierId }
-  if (!can(actorOf(context), PURCHASING_VIEW, place)) throw new NotFoundError('Supplier not found.')
+  if (!can(actorOf(context), PURCHASING_VIEW, place)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
   if (!can(actorOf(context), PURCHASING_MANAGE, place)) throw new ForbiddenError()
   const withCost = seesCost(context)
   return caller.withClient(async (client) => {
     const party = await client.party.findUnique({ where: { id: query.supplierId }, select: PARTY_COLUMNS })
-    if (!party || (party.companyId !== null && party.companyId !== query.companyId)) throw new NotFoundError('Supplier not found.')
+    if (!party || (party.companyId !== null && party.companyId !== query.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
     const own: Prisma.ItemWhereInput = { OR: [{ companyId: null }, { companyId: query.companyId }] }
     const words: Prisma.ItemWhereInput = query.itemId ? { id: query.itemId } : query.q ? { OR: [{ code: { contains: query.q, mode: 'insensitive' } }, { name: { contains: query.q, mode: 'insensitive' } }] } : {}
     const base: Prisma.ItemWhereInput = { AND: [own, words, { status: 'ACTIVE', sourcing: { in: ['BUY', 'MAKE_OR_BUY'] }, kind: { not: 'FINISHED' } }] }

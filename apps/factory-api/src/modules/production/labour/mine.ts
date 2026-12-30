@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { addDays, changesOf, DISPUTE_REASONS_FOR, LABOUR_LIMITS, rangeProblems, STATION_SITE } from '@nexus/factory-domain/production/labour/rules'
 import { enteredByOf } from '@nexus/factory-domain/production/onbehalf/rules'
@@ -31,11 +31,11 @@ export async function mine(caller: CommandCaller, query: MineQuery) {
   const context = floorOf(caller)
   const now = serverClock.now()
   const site = await caller.withClient(async (db) => (await sitesById(db, [context.siteId])).get(context.siteId) ?? null)
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   const today = businessDate(now, site.timezone)
   const from = query.from ?? query.to ?? today
   const to = query.to ?? (query.from ? query.from : today)
-  const problems = [...rangeProblems(from, to), ...(addDays(from, LABOUR_LIMITS.mineDays - 1) < to ? [{ path: 'querystring/to', message: `Your records show at most ${LABOUR_LIMITS.mineDays} days at a time.` }] : [])]
+  const problems = [...rangeProblems(from, to), ...(addDays(from, LABOUR_LIMITS.mineDays - 1) < to ? [{ path: 'querystring/to', ...inWords(`Your records show at most ${LABOUR_LIMITS.mineDays} days at a time.`, `Le tue registrazioni si vedono per ${LABOUR_LIMITS.mineDays} giorni alla volta, al massimo.`) }] : [])]
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)
   const reasons = { OperationScan: [...DISPUTE_REASONS_FOR.OperationScan], OffStandardEntry: [...DISPUTE_REASONS_FOR.OffStandardEntry] }
   const subject = await caller.withClient((db) => scanSubjectFor(db, context.siteId))

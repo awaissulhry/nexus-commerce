@@ -1,6 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -104,7 +104,7 @@ export async function undoDepositPayment(caller: CommandCaller, paymentId: strin
       const invoiceIds = [...new Set(live.flatMap((row) => (row.invoiceId ? [row.invoiceId] : [])))].sort()
       await lockAll(tx, tools.context, 'invoice', invoiceIds)
       const verdict = await depositUndoVerdict(tx, request, standing !== null, live.reduce((sum, row) => sum + (row.depositRequestId ? row.amount : 0), 0))
-      if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, message: verdict.why!.en }])
+      if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `undo/${verdict.code}`, ...inWords(verdict.why!.en, verdict.why!.it) }], { en: verdict.why!.en, it: verdict.why!.it })
       // Said paid in full by this money: asked for again, before its money comes off.
       await reopenDepositInCommand(tools, request.id, reason)
       // Its places reversed, on the request and on the invoices it moved onto (append-only rows).

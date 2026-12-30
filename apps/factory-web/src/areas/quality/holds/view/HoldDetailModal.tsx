@@ -88,6 +88,7 @@ export function HoldDetailModal({
   tab,
   model,
   thread,
+  alone,
   nav,
   actions,
 }: {
@@ -98,6 +99,8 @@ export function HoldDetailModal({
   model: HoldsListModel
   /** B-TH-270 (PL6): the hold's thread docked in the window (the page's OfficeRecordThread, or a design case's); none without threads.read. */
   thread?: ReactNode
+  /** Beside one's own hold that nobody else could release (lib/alone/Alone). */
+  alone?: ReactNode
   nav: readonly string[] | null
   actions?: HoldsListActions
 }) {
@@ -195,7 +198,7 @@ export function HoldDetailModal({
             {tab === 'affected' && (
               <AffectedTab affected={model.depth?.affected ?? null} prefix={model.prefix} reasons={model.reasons} onExtend={(start) => actions?.onGenealogy?.(start, hold.id)} onRetry={actions?.onRetryAffected} onOpenHold={(holdId) => actions?.onOpen?.(holdId)} />
             )}
-            {tab === 'decision' && <DecisionTab value={value} model={model} actions={actions} releaseText={releaseText} />}
+            {tab === 'decision' && <DecisionTab value={value} model={model} actions={actions} releaseText={releaseText} alone={alone} />}
           </div>
           {thread && (
             <aside className="fw-hd-window-thread" aria-label={t('detail.threadLabel', { hold: title })}>
@@ -414,7 +417,7 @@ function QuarantineSection({ value, model, actions }: { value: HoldDetail; model
   )
 }
 
-function DecisionTab({ value, model, actions, releaseText }: { value: HoldDetail; model: HoldsListModel; actions?: HoldsListActions; releaseText: string | null }) {
+function DecisionTab({ value, model, actions, releaseText, alone }: { value: HoldDetail; model: HoldsListModel; actions?: HoldsListActions; releaseText: string | null; alone?: ReactNode }) {
   const t = useT('holds')
   const hold = value.hold
   const ncrHref = hold.ncrId ? `${model.prefix}${recordAddress({ type: 'Nonconformance', id: hold.ncrId }, OFFICE_PAGES)}` : null
@@ -433,6 +436,7 @@ function DecisionTab({ value, model, actions, releaseText }: { value: HoldDetail
           <strong>{t('decision.checks')}</strong>
         </div>
         <CheckList checks={checkLines(value, t, model.me)} label={t('decision.checks')} />
+        {alone}
       </div>
       <div className="fw-q-section">
         <div className="fw-q-section-title">

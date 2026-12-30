@@ -288,7 +288,7 @@ describe('FR-1f: the reception report — a person limited to P2 gets no demand 
     expect(walled.statusCode, walled.body).toBe(400)
     expect(madeUp.statusCode, madeUp.body).toBe(400)
     expect(said(walled.json())).toEqual(said(madeUp.json()))
-    expect(said(walled.json()).issues).toMatchObject([{ path: 'body/demands/0', message: 'Not a work order or order these goods serve.' }])
+    expect(said(walled.json()).issues?.map(({ words: _words, ...issue }: { words?: unknown }) => issue)).toEqual([{ path: 'body/demands/0', message: 'Not a work order or order these goods serve.' }])
     holdsNothingOfP1(walled.json())
     expect(await admin(`SELECT id FROM "Reservation" WHERE "workOrderId" = $1 AND "lotId" IN (SELECT l.id FROM "Lot" l JOIN "GoodsReceiptLine" r ON r.id = l."receiptLineId" WHERE r."receiptId" = $2)`, [p1Order.id, receiptId])).toEqual([])
   })
@@ -418,7 +418,7 @@ describe("FR-1f: the warehouse tasks — P1's task is not listed, not counted, i
     const madeUp = await call('limited', 'POST', '/inventory/tasks', { siteId: A.siteA1, kind: 'PICK', source: { type: 'WorkOrder', id: newId() } })
     expect(walled.statusCode, walled.body).toBe(400)
     expect(said(walled.json())).toEqual(said(madeUp.json()))
-    expect(said(walled.json()).issues).toMatchObject([{ path: 'body/source/id', message: 'Not a record of this site.' }])
+    expect(said(walled.json()).issues?.map(({ words: _words, ...issue }: { words?: unknown }) => issue)).toEqual([{ path: 'body/source/id', message: 'Not a record of this site.' }])
     expect(await admin(`SELECT id FROM "WarehouseTask" WHERE "sourceId" = $1 AND id <> $2`, [p1Order.id, task.id])).toEqual([])
   })
 

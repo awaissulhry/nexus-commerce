@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { ApprovalKind, ApprovalStatus } from '@nexus/factory-domain/approvals-out/kinds'
 import { COUNTS_AGAIN_WORDS, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules'
-import { ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isOrderDesign, UNDO_REVERSE_WORDS } from '@nexus/factory-domain/production-brand/override'
 import { runCommand, type CommandTools } from '../../core/command'
@@ -55,7 +55,7 @@ async function undoInCommand(tools: CommandTools, requestId: string, version: nu
   const { tx, now } = tools
   const current = await lockRequest(tx, requestId, version)
   const refusal = await undoRefusalOf(tx, current)
-  if (refusal) refuse({ code: refusal, message: UNDO_REVERSE_WORDS[refusal].en })
+  if (refusal) refuse({ code: refusal, ...inWords(UNDO_REVERSE_WORDS[refusal].en, UNDO_REVERSE_WORDS[refusal].it) })
   const reversedAt = current.reversedAt!
   const { count } = await tx.approvalRequest.updateMany({
     where: { id: current.id, reversedAt, version: current.version },

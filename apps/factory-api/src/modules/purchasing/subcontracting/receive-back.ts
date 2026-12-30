@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { REASON_CODE } from '@nexus/factory-domain/production/scans/reasons'
@@ -129,7 +129,7 @@ export async function recordBundlesSentInCommand(tools: CommandTools, order: Pic
   if (bundles.length === 0) return
   const out = await bundlesSentOf(tools.tx, order.id)
   const again = bundles.findIndex((bundle) => out.has(bundle.id))
-  if (again >= 0) throw new ValidationError(`Bundle ${bundles[again]!.code} went out with this order already.`, [{ path: `body/bundles/${again}/bundleId`, message: `Bundle ${bundles[again]!.code} went out with this order already.` }])
+  if (again >= 0) throw new ValidationError(`Bundle ${bundles[again]!.code} went out with this order already.`, [{ path: `body/bundles/${again}/bundleId`, ...inWords(`Bundle ${bundles[again]!.code} went out with this order already.`, `Il fascio ${bundles[again]!.code} è già uscito con questo ordine.`) }])
   await tools.tx.subcontractBundle.createMany({
     data: bundles.map((bundle) => ({
       id: newId(),

@@ -1,3 +1,4 @@
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import { lotBasketsOf, type LotBasket } from '@nexus/factory-domain/quality/final/lots'
 import { createHash } from 'node:crypto'
 import type { Prisma } from '@nexus/factory-db'
@@ -31,6 +32,7 @@ import {
   type DefectLine,
   type InspectionResult,
   type SamplingPlan,
+  inspectionIs,
 } from '@nexus/factory-domain/quality/final/rules'
 import { basketRoute } from '@nexus/factory-domain/production/baskets/route'
 import { finalOperationOf, NOT_MAKING_KINDS, scannedOperations, standingKey, standingScans, stepsFromChecked, type ScanFact } from '@nexus/factory-domain/production/scans/rules'
@@ -70,7 +72,8 @@ import { aqlPlanFor, customersOf } from '../aql/chain'
 import { holdOnInspection } from '../holds/checks'
 import { finalWorkOrder, inspectorOf, mayOn, postedBy, signerOf, type FinalHeader, type Inspector } from './access'
 import { assertAssignable, assignedView, assigneeNames, assigneeOf, isAssigned, isAssignee, type Assignee } from './assign'
-import { identityOf, MakerRefusedError, makerCheck, type Identity } from './facts'
+import { identityOf, madeInItalian, MakerRefusedError, makerCheck, type Identity, madeAny } from './facts'
+import { madeAlone, madeAloneSays } from './alone'
 import { bindingOf, factsReader, finalPlans, identityFacts, measurementRow, measurementsOf, namedPlan, photosOf, readBinding, resultRow, resultsOf, stopRule, workOrderFacts, type Binding } from './plan'
 import { makersOf, readDefects, readInspection, readWorkOrderInspections, type DefectRow, type InspectionRow, type Makers, type Reader, lockFinalInspections } from './store'
 
@@ -100,13 +103,13 @@ export class SamplingRefusedError extends ConflictError {
   override readonly issues: readonly Issue[]
   constructor(code: 'PROFILE_BOUND' | 'PLAN_BOUND' | 'PLAN_CHECKS', message: string, fields: readonly string[], it?: string) {
     super(message, it)
-    this.issues = [{ path: `refusal/${code}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...fields.map((field) => ({ path: `body/${field}`, message }))]
+    this.issues = [{ path: `refusal/${code}`, message, ...(it ? { words: { en: message, it } } : {}) }, ...fields.map((field) => ({ path: `body/${field}`, message, ...(it ? { words: { en: message, it } } : {}) }))]
   }
 }
 
 /** A decided or cancelled inspection never changes (409 before the trigger). */
 export const assertOpen = (inspection: Pick<InspectionRow, 'status'>) => {
-  if (inspection.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${inspection.status}; a signed or cancelled inspection never changes (a correction is an amendment, W2b).`, 'Questa ispezione è firmata o annullata e non cambia più: per correggerla chiedi una correzione.')
+  if (inspection.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${inspection.status}; a signed or cancelled inspection never changes (a correction is an amendment, W2b).`, `Questo collaudo è ${inspectionIs(inspection.status, 'm')}: non si cambia più. Per correggerlo serve una rettifica.`)
 }
 
 /**
@@ -123,9 +126,6 @@ export async function lockInspection(tx: CommandTx, inspectionId: string, expect
 }
 
 export const invalid = (message: string, it: string | undefined, problems: readonly Issue[]) => new ValidationError(message, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), it)
-
-/** What `makerCheck` says, in Italian. */
-const MADE_THEM_IT = 'Hai lavorato ai capi di questo ordine: li controlla un ispettore che non ne ha fatto nessuno.'
 
 /** The inspection and its work order, as the caller may reach them. */
 export async function inspectionFor(caller: CommandCaller, inspectionId: string, permission: Permission = QUALITY_INSPECTIONS_VIEW): Promise<{ inspection: InspectionRow; header: LabelHeader }> {
@@ -152,8 +152,11 @@ export const isOwn = (context: Inspector, inspection: Pick<InspectionRow, 'inspe
 /** Only its inspector — or, once assigned, its assignee — records and signs an inspection. */
 export function assertOwnInspection(context: Inspector, inspection: InspectionRow) {
   if (isOwn(context, inspection)) return
-  throw new ForbiddenError(isAssigned(assigneeOf(inspection)) ? 'This inspection is assigned to another inspector: they record and sign it.' : 'This inspection is recorded and signed by the inspector who opened it.', isAssigned(assigneeOf(inspection)) ? 'Questa ispezione è di un altro ispettore: la registra e la firma chi l’ha avuta.' : 'Registra e firma questa ispezione chi l’ha aperta.')
+  throw new ForbiddenError(isAssigned(assigneeOf(inspection)) ? 'This inspection is assigned to another inspector: they record and sign it.' : 'This inspection is recorded and signed by the inspector who opened it.', isAssigned(assigneeOf(inspection)) ? 'Questo collaudo è assegnato a un’altra persona: lo registra e lo firma lei.' : 'Questo collaudo lo registra e lo firma chi lo ha aperto.')
 }
+
+/** May this person judge garments they made themselves (./alone.ts)? */
+const aloneAt = (db: Reader, identity: Identity, workOrderId: string): Promise<boolean> => madeAlone(db, { identity, workOrderIds: [workOrderId], permission: QUALITY_INSPECTIONS_RECORD })
 
 /**
  * B-W2b-213: taking an inspection a rule opened. The write that takes it writes the caller as its inspector (`takeOver`),
@@ -162,8 +165,8 @@ export function assertOwnInspection(context: Inspector, inspection: InspectionRo
 export async function assertMayTake(caller: CommandCaller, inspection: InspectionRow, header: LabelHeader): Promise<void> {
   if (!untaken(inspection)) return
   const identity = await callerIdentity(caller)
-  const maker = await caller.withClient(async (db) => makerCheck(identity, await makersOf(db, header.id), header.number))
-  if (maker.made) throw new MakerRefusedError(`${maker.words} An inspection a rule opened is taken by an inspector who made none of its garments.`, 'Hai lavorato a questi capi: un’ispezione creata da una regola la prende chi non ne ha fatto nessuno.')
+  const maker = await caller.withClient(async (db) => makerCheck(identity, await makersOf(db, header.id), header.number, await aloneAt(db, identity, header.id)))
+  if (maker.made) throw new MakerRefusedError(`${maker.words} An inspection a rule opened is taken by an inspector who made none of its garments.`, `${madeInItalian(header.number)} Un collaudo aperto da una regola lo prende un ispettore che non ha fatto nessuno dei suoi capi.`)
 }
 
 /**
@@ -173,7 +176,7 @@ export async function assertMayTake(caller: CommandCaller, inspection: Inspectio
 export function takeOver(context: Inspector, row: Pick<InspectionRow, 'inspectorWorkerId' | 'inspectorUserId' | 'assignedInspectorId' | 'assignedInspectorWorkerId'>): { inspectorWorkerId: string | null; inspectorUserId: string | null } | Record<string, never> {
   // B-W2b-213: said again on the locked row, so two inspectors never both take an inspection a rule opened (a queued write
   // applies on the row as it stands).
-  if (!isOwn(context, row)) throw new ConflictError('Another inspector took this inspection meanwhile: it is theirs to record and sign.', 'Intanto un altro ispettore ha preso questa ispezione: la registra e la firma chi l’ha presa.')
+  if (!isOwn(context, row)) throw new ConflictError('Another inspector took this inspection meanwhile: it is theirs to record and sign.', 'Un’altra persona ha preso intanto questo collaudo: lo registra e lo firma lei.')
   const signer = signerOf(context)
   if (signer.workerId === row.inspectorWorkerId && signer.userId === row.inspectorUserId) return {}
   return { inspectorWorkerId: signer.workerId, inspectorUserId: signer.userId }
@@ -303,6 +306,8 @@ export function inspectionView(row: InspectionRow, defects: readonly DefectRow[]
     dueAt: row.dueAt ? toUtcIso(row.dueAt) : null,
     overdue: inspectionOverdue(row, context.now ?? new Date()),
     notMakerStatement: row.notMakerStatement,
+    /** Signed by who worked on these garments: nobody else in the company could (./alone.ts). */
+    saidAlone: row.saidAlone,
     decidedAt: row.decidedAt ? toUtcIso(row.decidedAt) : null,
     signatureSha256: row.signatureSha256,
     note: row.note,
@@ -350,7 +355,7 @@ export async function qualityNumber(tools: CommandTools, kind: 'INSPECTION' | 'R
     await assertNumberUniqueInTenant(tools, issued)
     return issued.formatted
   } catch (error) {
-    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (${kind === 'INSPECTION' ? 'final inspections' : 'quality releases'} are numbered from it).`, `Manca la numerazione ${kind === 'INSPECTION' ? 'delle ispezioni finali' : 'dei rilasci'}: aggiungila in Impostazioni.`)
+    if (error instanceof NotFoundError) throw new InvalidStateError(`${error.message} (${kind === 'INSPECTION' ? 'final inspections' : 'quality releases'} are numbered from it).`, `${error.words?.it ?? error.message} (${kind === 'INSPECTION' ? 'i collaudi finali' : 'i rilasci'} prendono il numero da questa serie).`)
     throw error
   }
 }
@@ -390,30 +395,30 @@ async function samplingAtOpening(tx: CommandTx, header: LabelHeader, body: OpenB
   const typed = given.length === TYPED_FIELDS.length
   const acceptOnly = given.every((field) => field === 'acceptMajor' || field === 'acceptMinor')
   if (version?.samplingMethod === 'FIXED') {
-    if (body.profileId) throw invalid('The plan samples a fixed number of units: no AQL profile applies.', 'Il piano controlla un numero fisso di unità: qui non serve un profilo AQL.', [{ path: 'profileId', ...inWords('The plan samples a fixed number of units: no AQL profile applies.', 'Il piano controlla un numero fisso di unità: qui non serve un profilo AQL.') }])
+    if (body.profileId) throw invalid('The plan samples a fixed number of units: no AQL profile applies.', 'Il piano controlla un numero fisso di capi: qui non si usa nessun profilo AQL.', [{ path: 'profileId', ...inWords('The plan samples a fixed number of units: no AQL profile applies.', 'Il piano controlla un numero fisso di capi: qui non si usa nessun profilo AQL.') }])
     const plan = fixedSampling(version.fixedSampleSize ?? 1, body.lotSize, { acceptMajor: body.acceptMajor, acceptMinor: body.acceptMinor })
     if (!acceptOnly && !(typed && body.sampleSize === plan.sampleSize)) {
-      throw invalid("The plan's fixed sample sets the sampling plan: give only the lot (and the acceptance numbers, when any are accepted).", 'Il campione fisso del piano decide già: indica solo il lotto (e i numeri di accettazione, se ne accetti).', given.filter((field) => field !== 'acceptMajor' && field !== 'acceptMinor').map((field) => ({ path: field, ...inWords(`The plan inspects ${plan.sampleSize} unit(s) of the lot: ${field} is not typed.`, `Il piano controlla ${plan.sampleSize} unità del lotto: ${field} non si scrive a mano.`) })))
+      throw invalid("The plan's fixed sample sets the sampling plan: give only the lot (and the acceptance numbers, when any are accepted).", 'Il numero fisso di capi del piano decide già il campionamento: scrivi solo il lotto (e i numeri di accettazione, se qualche difetto è ammesso).', given.filter((field) => field !== 'acceptMajor' && field !== 'acceptMinor').map((field) => ({ path: field, ...inWords(`The plan inspects ${plan.sampleSize} unit(s) of the lot: ${field} is not typed.`, `Il piano controlla ${plan.sampleSize} capi del lotto: ${field} non si scrive a mano.`) })))
     }
     return { plan, aqlProfileId: null, codeLetter: null, profileCode: null, source: 'FIXED', named: false }
   }
   if (typed && !version) {
-    if (body.profileId) throw invalid('A typed sampling plan names no AQL profile: leave one of the two out.', 'Un piano di campionamento scritto a mano non ha un profilo AQL: togli uno dei due.', [{ path: 'profileId', ...inWords('A typed sampling plan names no AQL profile.', 'Un piano di campionamento scritto a mano non ha un profilo AQL.') }])
+    if (body.profileId) throw invalid('A typed sampling plan names no AQL profile: leave one of the two out.', 'Se scrivi a mano il piano di campionamento, non scegliere un profilo AQL: togli uno dei due.', [{ path: 'profileId', ...inWords('A typed sampling plan names no AQL profile.', 'Con un piano di campionamento scritto a mano non si sceglie un profilo AQL.') }])
     return { plan: { lotSize: body.lotSize, sampleSize: body.sampleSize!, inspectionLevel: body.inspectionLevel!, aqlMajor: body.aqlMajor!, aqlMinor: body.aqlMinor!, acceptMajor: body.acceptMajor!, acceptMinor: body.acceptMinor! }, aqlProfileId: null, codeLetter: null, profileCode: null, source: 'TYPED', named: false }
   }
   if (given.length > 0) {
     const problems = version
-      ? given.map((field) => ({ path: field, ...inWords(`The plan takes its sample from the AQL profile: ${field} is not typed (name another profile with the reason instead).`, `Il piano prende il campione dal profilo AQL: ${field} non si scrive a mano (indica invece un altro profilo, con il motivo).`) }))
-      : TYPED_FIELDS.filter((field) => !given.includes(field)).map((field) => ({ path: field, ...inWords('Type every field of the sampling plan, or none (the AQL profile then gives it).', 'Compila tutti i campi del piano di campionamento, o nessuno (allora lo dà il profilo AQL).') }))
-    throw invalid(version ? 'The plan takes its sample from the AQL profile.' : 'Type every field of the sampling plan, or none.', version ? 'Il piano prende il campione dal profilo AQL.' : 'Compila tutti i campi del piano di campionamento, o nessuno.', problems)
+      ? given.map((field) => ({ path: field, ...inWords(`The plan takes its sample from the AQL profile: ${field} is not typed (name another profile with the reason instead).`, `Il campione viene dal profilo AQL: ${field} non si scrive a mano (se serve, scegli un altro profilo e scrivi il motivo).`) }))
+      : TYPED_FIELDS.filter((field) => !given.includes(field)).map((field) => ({ path: field, ...inWords('Type every field of the sampling plan, or none (the AQL profile then gives it).', 'Scrivi tutti i campi del piano di campionamento, o nessuno (allora lo dà il profilo AQL).') }))
+    throw invalid(version ? 'The plan takes its sample from the AQL profile.' : 'Type every field of the sampling plan, or none.', version ? 'Il campione viene dal profilo AQL del piano.' : 'Scrivi tutti i campi del piano di campionamento, o nessuno.', problems)
   }
   const answer = await aqlPlanFor(tx, { companyId: header.companyId, planVersionId: version?.id ?? null, styleId: header.styleId, customerIds: await customersOf(tx, header.id), lotSize: body.lotSize, profileId: body.profileId ?? null, at: 'body/profileId' })
-  if (!answer.profile || !answer.plan) throw new InvalidStateError('No AQL profile applies (the company has no default and no assignment answers): name a profile with the reason, or type the sampling plan.', 'Nessun profilo AQL vale qui (la società non ne ha uno predefinito e nessuna assegnazione risponde): indica un profilo e il motivo, oppure scrivi il piano di campionamento.')
+  if (!answer.profile || !answer.plan) throw new InvalidStateError('No AQL profile applies (the company has no default and no assignment answers): name a profile with the reason, or type the sampling plan.', 'Non c’è un profilo AQL da usare (l’azienda non ne ha uno predefinito e nessuna regola ne indica uno): scegli un profilo e scrivi il motivo, o scrivi a mano il piano di campionamento.')
   const reason = answer.named ? aqlReasonProblem(body.profileReason, 'profileReason') : null
   if (reason) {
     const words = `${answer.profile.code} is not the profile the chain gives (${answer.chain.answer.words.replace(/\.$/, '')}): say why${body.profileReason?.trim() ? ` (${reason.message.toLowerCase().replace(/\.$/, '')})` : ''}.`
-    const it = `${answer.profile.code} non è il profilo previsto qui: scrivi perché lo usi.`
-    throw invalid(words, it, [{ ...reason, ...inWords(words, it) }])
+    const wordsIt = `${answer.profile.code} non è il profilo previsto: scrivi perché lo scegli${body.profileReason?.trim() && reason.words ? ` (${reason.words.it.toLowerCase().replace(/\.$/, '')})` : ''}.`
+    throw invalid(words, wordsIt, [{ ...reason, ...inWords(words, wordsIt) }])
   }
   if (!answer.named && body.profileReason?.trim()) throw invalid('This is the profile the chain gives: no reason is needed.', 'È già il profilo previsto: non serve un motivo.', [{ path: 'profileReason', ...inWords('This is the profile the chain gives: no reason is needed.', 'È già il profilo previsto: non serve un motivo.') }])
   const accept = acceptanceOf(answer.plan)
@@ -433,10 +438,10 @@ export async function openInspection(caller: CommandCaller, body: OpenBody, idem
   if (context.audience === 'floor') await assertFloorReady(caller, header.siteId)
   const identity = await callerIdentity(caller)
   const assignee: Assignee = { userId: body.assigneeId ?? null, workerId: body.assigneeWorkerId ?? null }
-  if (isAssigned(assignee) && context.audience !== 'office') throw new ForbiddenError('The office assigns an inspection to its inspector; the floor does not.', 'L’ispezione la assegna l’ufficio, non il reparto.')
+  if (isAssigned(assignee) && context.audience !== 'office') throw new ForbiddenError('The office assigns an inspection to its inspector; the floor does not.', 'L’ispettore lo assegna l’ufficio, non il reparto.')
   const dueAt = body.dueAt ? new Date(body.dueAt) : null
-  if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.', 'La scadenza di un’ispezione la decide l’ufficio, non il reparto.')
-  if (!body.planId && body.planReason?.trim()) throw invalid('A reason goes with a plan that is not the one that applies.', 'Il motivo serve solo se scegli un piano diverso da quello previsto.', [{ path: 'planReason', ...inWords('No plan is named: no reason is needed.', 'Non hai indicato un piano: non serve un motivo.') }])
+  if (dueAt && context.audience !== 'office') throw new ForbiddenError('The office sets by when an inspection is due; the floor does not.', 'La scadenza la decide l’ufficio, non il reparto.')
+  if (!body.planId && body.planReason?.trim()) throw invalid('A reason goes with a plan that is not the one that applies.', 'Il motivo serve solo se scegli un piano diverso da quello previsto.', [{ path: 'planReason', ...inWords('No plan is named: no reason is needed.', 'Non hai scelto un piano: il motivo non serve.') }])
   const { result } = await command(caller, { name: 'quality.inspection.open', idempotencyKey, input: body }, (tools) => openInCommand(tools, { context, header, identity, assignee, dueAt }, body))
   return caller.withClient(async (db) => ({ inspection: await viewOf(db, (await readInspection(db, result.id))!, header.number) }))
 }
@@ -464,14 +469,14 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   const { tx, now } = tools
   if (isAssigned(assignee) && context.audience === 'office') await assertAssignable(tx, context, assignee, header, now)
   const due = dueProblem(dueAt, now)
-  if (due) throw invalid(due.message, undefined, [due])
+  if (due) throw invalid(due.message, due.words?.it, [due])
   // B-W2a-F1 hook (quality/holds checks.ts): a work order ON_HOLD, in its hold's words (wave 5's Inspection_awaits_hold).
   const held = await holdOnInspection(tx, tools.context, { workOrderId: header.id })
   if (held) throw new InvalidStateError(held, 'Questo ordine di lavoro è bloccato: prima va tolto il blocco (Qualità › Blocchi).')
   const order = await tx.workOrder.findUnique({ where: { id: header.id }, select: { status: true, kind: true } })
   if (order?.kind === 'REPAIR') throw new InvalidStateError(REPAIR_WORDS(header.number), `L’ordine di lavoro ${header.number} è una riparazione: il suo capo si controlla sulla pagina della riparazione, non qui.`)
   const current = order?.status ?? header.status
-  if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`, `L’ordine di lavoro ${header.number} non è in lavorazione: i suoi capi si controllano quando è rilasciato, in corso o completato.`)
+  if (!(RELEASE_STATUSES as readonly string[]).includes(current)) throw new InvalidStateError(`Work order ${header.number} is ${current.toLowerCase()}: its garments are inspected while it is released, in progress or completed.`, `L’ordine di lavoro ${header.number} è ${workOrderIs(current)}: i suoi capi si collaudano quando è rilasciato, in corso o completato.`)
   // B-W2b-97: the plan it runs on (the one that applies, or another with the reason kept), frozen at the opening.
   const named = body.planId ? await namedPlan(tx, header.companyId, body.planId) : null
   let planWords: string | null = null
@@ -482,8 +487,8 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
       const suggested = fit.plans.find((plan) => plan.id === fit.suggestedId)
       if (reason) {
         const words = `${named.plan.code} is not the plan that applies to this work order (${suggested ? `${suggested.code} does` : 'none does'}): say why${body.planReason?.trim() ? ` (${reason.message.toLowerCase().replace(/\.$/, '')})` : ''}.`
-        const it = `${named.plan.code} non è il piano previsto per questo ordine di lavoro${suggested ? ` (è ${suggested.code})` : ''}: scrivi perché lo usi.`
-        throw invalid(words, it, [{ ...reason, ...inWords(words, it) }])
+        const wordsIt = `${named.plan.code} non è il piano previsto per questo ordine di lavoro (${suggested ? `è ${suggested.code}` : 'non ce n’è uno'}): scrivi perché lo scegli${body.planReason?.trim() && reason.words ? ` (${reason.words.it.toLowerCase().replace(/\.$/, '')})` : ''}.`
+        throw invalid(words, wordsIt, [{ ...reason, ...inWords(words, wordsIt) }])
       }
       planWords = `${named.plan.code} v${named.version.number} named instead of ${suggested ? `${suggested.code} v${suggested.approved?.number}` : 'no plan'}`
     } else if (body.planReason?.trim()) {
@@ -494,7 +499,7 @@ export async function openInCommand(tools: CommandTools, work: OpenWork, body: O
   const problems = planProblems(sampling.plan, { pieces: await piecesOf(tx, header.id) })
   if (problems.length > 0) throw invalid('The sampling plan is not valid.', 'Il piano di campionamento non è valido.', problems)
   const maker = makerCheck(identity, work.makers ?? (await makersOf(tx, header.id)), header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words, MADE_THEM_IT)
+  if (maker.made && !(await aloneAt(tx, identity, header.id))) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
   // owr-ov-d1 (BLOCKS D1 + D2): above the garments scanned as finished → 409 override/INSPECTION_LOT_OVER_FINISHED until the
   // inspector says why ("Inspect anyway"); a routing with no scanned operation counts the pieces as finished (no stop).
   const lotCheck = lotFinishedCheck(sampling.plan.lotSize, await finishedOf(tx, header))
@@ -599,10 +604,10 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
         before.aqlProfileId ? 'PROFILE_BOUND' : 'PLAN_BOUND',
         `The sampling plan comes from the ${source}: it is not typed by hand. ${before.aqlProfileId ? 'Change the profile, with the reason, before counting starts (Sample & AQL › Change profile).' : 'Cancel the inspection and open another for another lot.'}`,
         moved,
-        `Il piano di campionamento viene da ${before.aqlProfileId ? 'un profilo AQL' : 'un numero fisso'}: non si scrive a mano. ${before.aqlProfileId ? 'Cambia il profilo, con il motivo, prima di iniziare a contare.' : 'Annulla l’ispezione e aprine un’altra per un altro lotto.'}`,
+        `Il piano di campionamento viene ${before.aqlProfileId ? `dal profilo AQL${before.codeLetter ? ` (lettera ${before.codeLetter})` : ''}` : 'dal numero fisso di capi del piano'}: non si scrive a mano. ${before.aqlProfileId ? 'Cambia il profilo, con il motivo, prima di iniziare a contare (Campione e AQL › Cambia profilo).' : 'Annulla questa ispezione e aprine un’altra per un altro lotto.'}`,
       )
     }
-    if (body.checklist && before.planVersionId) throw new SamplingRefusedError('PLAN_CHECKS', "This inspection runs on its plan: record each check's result (PUT …/results), not W1's checklist.", ['checklist'], 'Questa ispezione segue il suo piano: registra il risultato di ogni controllo, non la vecchia lista.')
+    if (body.checklist && before.planVersionId) throw new SamplingRefusedError('PLAN_CHECKS', "This inspection runs on its plan: record each check's result (PUT …/results), not W1's checklist.", ['checklist'], 'Questo collaudo segue il suo piano: registra il risultato di ogni controllo, non l’elenco fisso.')
     const plan: SamplingPlan = {
       lotSize: body.lotSize ?? was.lotSize,
       sampleSize: body.sampleSize ?? was.sampleSize,
@@ -620,9 +625,9 @@ export async function updateInspection(caller: CommandCaller, inspectionId: stri
     const problems = [
       ...planProblems(plan, { pieces: await piecesOf(tx, header.id) }),
       ...(body.checklist ? checklistProblems(body.checklist, { forDecision: false }) : []),
-      ...(most > plan.sampleSize ? [{ path: 'sampleSize', ...inWords(`The defects recorded name ${most} garments of one class: the sample is at least that.`, `I difetti registrati indicano ${most} capi di una sola gravità: il campione è almeno così grande.`) }] : []),
+      ...(most > plan.sampleSize ? [{ path: 'sampleSize', ...inWords(`The defects recorded name ${most} garments of one class: the sample is at least that.`, `I difetti registrati riguardano ${most} capi della stessa classe: il campione deve averne almeno altrettanti.`) }] : []),
     ]
-    if (problems.length > 0) throw invalid('The inspection is not valid.', 'L’ispezione non è valida.', problems)
+    if (problems.length > 0) throw invalid('The inspection is not valid.', 'Il collaudo non è valido.', problems)
     await passChecks(tools, lotCheck ? [lotCheck] : [], body.override)
     const renamed = before.bundleId === null && (body.basketIds !== undefined || plan.lotSize !== was.lotSize)
     if (renamed) await lockFinalInspections(tx, header.id)
@@ -669,7 +674,7 @@ async function causeProblems(tx: CommandTx, lines: DefectsBody['defects'], exist
     if (!line.causeCodeId) return
     const found = causes.get(line.causeCodeId)
     const at = `defects/${index}/causeCodeId`
-    if (!found) problems.push({ path: at, ...inWords('Not a cause code of the list.', 'Non è una causa dell’elenco.') })
+    if (!found) problems.push({ path: at, ...inWords('Not a cause code of the list.', 'Non è un codice causa dell’elenco.') })
     else if (!found.active && !existing.some((row) => row.defectClass === line.defectClass && row.code === line.code && row.causeCodeId === line.causeCodeId)) problems.push({ path: at, ...inWords(`${found.code} is retired: it is no longer picked.`, `${found.code} è ritirato: non si sceglie più.`) })
   })
   return problems
@@ -688,9 +693,9 @@ async function libraryProblems(tx: CommandTx, lines: readonly DefectLine[], exis
     if (!line.defectCodeId) return
     const found = library.get(line.defectCodeId)
     const at = `defects/${index}/defectCodeId`
-    if (!found) problems.push({ path: at, ...inWords('Not a defect of the library.', 'Non è un difetto della libreria.') })
+    if (!found) problems.push({ path: at, ...inWords('Not a defect of the library.', 'Non è un difetto dell’elenco.') })
     else if (found.parentId === null) problems.push({ path: at, ...inWords(`${found.code} is a category: pick one of its defects.`, `${found.code} è una categoria: scegli uno dei suoi difetti.`) })
-    else if (found.code !== line.code) problems.push({ path: `defects/${index}/code`, ...inWords(`The library names this defect ${found.code}.`, `Nella libreria questo difetto si chiama ${found.code}.`) })
+    else if (found.code !== line.code) problems.push({ path: `defects/${index}/code`, ...inWords(`The library names this defect ${found.code}.`, `Nell’elenco questo difetto si chiama ${found.code}.`) })
     // A retired defect stays on the lines that already name it (only a new pick is refused).
     else if (!found.active && !existing.some((row) => row.defectClass === line.defectClass && row.code === line.code && row.defectCodeId === line.defectCodeId)) problems.push({ path: at, ...inWords(`${found.code} is retired: it is no longer picked.`, `${found.code} è ritirato: non si sceglie più.`) })
     // B-W2b-97 (B-W2b-90's SAFETY rule, Reg. (EU) 2016/425): a defect the library classes CRITICAL is recorded critical, never
@@ -797,13 +802,13 @@ export async function decideInspection(
   const asked = body.checklist ?? []
   // B-W2b-97: on a plan, the results are the checks' answers (W1's checklist is written from them).
   const binding = inspection.planVersionId ? await caller.withClient((db) => bindingOf(db, inspection)) : null
-  if (binding && asked.length > 0) throw new SamplingRefusedError('PLAN_CHECKS', "This inspection runs on its plan: its results are the checks' answers; send no checklist.", ['checklist'], 'Questa ispezione segue il suo piano: contano le risposte ai controlli, non una lista.')
+  if (binding && asked.length > 0) throw new SamplingRefusedError('PLAN_CHECKS', "This inspection runs on its plan: its results are the checks' answers; send no checklist.", ['checklist'], 'Questo collaudo segue il suo piano: contano le risposte ai controlli, non mandare l’elenco fisso.')
   const photoCounts = binding
     ? await factsReader(caller).withClient(async (client) => new Map([...(await photosOf(client, (await resultsOf(client, inspection.id)).map((result) => result.id))).entries()].map(([id, files]) => [id, files.filter((file) => file.status === 'AVAILABLE').length])))
     : new Map<string, number>()
   if (!binding) {
     const checklistIssues = checklistProblems(asked, { forDecision: true, packaging: await caller.withClient((db) => asksPackaging(db, inspection, header)) })
-    if (checklistIssues.length > 0) throw invalid('Answer the checklist before signing.', 'Rispondi a tutta la lista di controllo prima di firmare.', checklistIssues)
+    if (checklistIssues.length > 0) throw invalid('Answer the checklist before signing.', 'Prima di firmare rispondi a tutto l’elenco di controllo.', checklistIssues)
   }
   const planned = binding ? await caller.withClient((db) => planDecision(db, inspection, header, binding, body.result, photoCounts, context.tenantId)) : null
   const defects = await caller.withClient((db) => readDefects(db, [inspection.id]))
@@ -811,7 +816,7 @@ export async function decideInspection(
   // owr-ov-d (BLOCKS D8): failed soft checklist items pass for who holds quality.inspections.override (the office, the bench).
   const may = { softChecks: mayOn(context, QUALITY_INSPECTIONS_OVERRIDE, header) }
   const decisionIssues = [...decisionProblems(body.result, computed, body.overrideReason, may), ...(planned?.problems ?? [])]
-  if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues.length === 1 ? undefined : 'La decisione non è valida.', decisionIssues)
+  if (decisionIssues.length > 0) throw invalid(decisionIssues.length === 1 ? decisionIssues[0]!.message : 'The decision is not valid.', decisionIssues.length === 1 ? decisionIssues[0]!.words?.it : 'La decisione non è valida.', decisionIssues)
   const identity = await callerIdentity(caller)
   await options.sign()
   const goesOn = body.result === 'PASS' && inspection.bundleId === null ? await options.passed?.(context, header, { id: inspection.id, baskets: lotBasketsOf(inspection.lotBaskets) }) : undefined
@@ -852,16 +857,19 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   const plannedNow = binding ? await planDecision(tx, current, header, binding, body.result, photoCounts, context.tenantId) : null
   const again = computedResult({ counts, plan: planOf(current), checklist: plannedNow ? plannedNow.checklist : asked, onPlan: binding !== null })
   const problems = [...decisionProblems(body.result, again, body.overrideReason, may), ...(plannedNow?.problems ?? [])]
-  if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`, `L’ispezione è cambiata mentre firmavi: ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
+  if (problems.length > 0) throw new ConflictError(`The inspection changed while you signed: ${problems.map((problem) => problem.message).join(' ')}`, `Il collaudo è cambiato mentre firmavi: ${problems.map((problem) => problem.words?.it ?? problem.message).join(' ')}`)
   // owr-ov-d (BLOCKS D8): the sign's own reason box is the kit's reason; the database's Inspection guard reads the same code.
   const softChecks = checklistOverride(body.result, again)
   if (softChecks) await passChecks(tools, [softChecks], { reason: body.overrideReason ?? '', codes: [softChecks.code] })
   const makers = work.makers ?? (await makersOf(tx, current.workOrderId))
   const maker = makerCheck(identity, makers, header.number)
-  if (maker.made) throw new MakerRefusedError(maker.words, MADE_THEM_IT)
-  const statement = body.notMakerStatement ?? current.notMakerStatement
-  if (makers.unnamed && !statement) {
-    throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).", 'Non si sa chi ha lavorato a tutti questi capi (è segnata solo la postazione, o un cesto è stato spostato a mano): firma anche la frase "Non ho fatto io questi capi".')
+  // The records name them: "I made none of these" is not written, whatever was ticked.
+  const statement = maker.made ? false : (body.notMakerStatement ?? current.notMakerStatement)
+  // Alone in the company, a garment that does not protect: who made it signs it, the row says so, and no sentence "I made none" is asked.
+  const alone = (maker.made || (makers.unnamed && !statement)) && (await aloneAt(tx, identity, header.id))
+  if (maker.made && !alone) throw new MakerRefusedError(maker.words, madeInItalian(header.number))
+  if (makers.unnamed && !statement && !alone) {
+    throw new MakerRefusedError("The records do not name everybody who worked on these garments (the site records the station, or a mended basket was moved on by hand): sign the statement 'I did not make these garments' (notMakerStatement).", 'Le registrazioni non dicono tutti quelli che hanno lavorato a questi capi (lo stabilimento scrive la postazione, o un cesto riparato è andato avanti a mano): firma la dichiarazione «Non ho fatto io questi capi».')
   }
   const checklist = plannedNow ? plannedNow.checklist.map((entry) => ({ ...entry })) : checklistOf(asked)
   const overrideReason = isOverride(body.result, again) ? body.overrideReason!.trim() : null
@@ -869,17 +877,17 @@ export async function decideInCommand(tools: CommandTools, work: DecideWork, bod
   const signature = signatureOf({ inspectionId: current.id, workOrderId: current.workOrderId, status, computed: again.result, counts, plan: planOf(current), checklist, overrideReason, notMakerStatement: statement, signer: signerOf(context), at: toUtcIso(now), ...(plannedNow ? { onPlan: plannedNow.digest } : {}) })
   const decided = await tx.inspection.update({
     where: { id: current.id },
-    data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
+    data: { status, checklist: checklist as unknown as Prisma.InputJsonValue, decidedAt: now, signatureSha256: signature, overrideReason, notMakerStatement: statement, saidAlone: alone, ...(body.note !== undefined ? { note: body.note?.trim() || null } : {}), ...takeOver(context, current), version: { increment: 1 }, updatedAt: now },
     select: { computedResult: true },
   })
-  if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato non è più quello: ricarica l’ispezione.')
+  if (decided.computedResult !== again.result) throw new ConflictError('The computed result differs from the rules: reload the inspection.', 'Il risultato calcolato è diverso da quello delle regole: ricarica il collaudo.')
   tools.audit({
     recordType: 'Inspection',
     recordId: current.id,
     companyId: header.companyId,
     siteId: header.siteId,
     before: { status: 'OPEN' },
-    after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
+    after: { status, computedResult: again.result, counts, checklist, overrideReason, notMakerStatement: statement, ...(alone ? { alone: true } : {}), signatureSha256: signature, signedBy: postedBy(context), ...(plannedNow ? { planVersionId: plannedNow.digest.planVersionId, inspected: plannedNow.inspected, identity: plannedNow.digest.identity } : {}) },
     ...(overrideReason ? { reason: overrideReason } : {}),
   })
   tools.emit({
@@ -897,7 +905,7 @@ export async function cancelInspection(caller: CommandCaller, inspectionId: stri
   const { inspection, header } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
   assertOwnInspection(context, inspection)
   const problem = reasonProblem(body.reason)
-  if (problem) throw invalid('Say why the inspection is cancelled.', 'Scrivi perché annulli l’ispezione.', [problem])
+  if (problem) throw invalid('Say why the inspection is cancelled.', 'Scrivi perché annulli il collaudo.', [problem])
   const { result } = await command(caller, { name: 'quality.inspection.cancel', idempotencyKey, input: body }, async (tools) => {
     const current = await lockInspection(tools.tx, inspection.id, body.version)
     // B-W2b-213: an inspection a rule opened that nobody took is cancelled as it is (no inspector: the database allows it).
@@ -917,13 +925,17 @@ export async function getInspection(caller: CommandCaller, inspectionId: string)
   const identity = await callerIdentity(caller)
   return caller.withClient(async (db) => {
     const makers = await makersOf(db, header.id)
+    const made = madeAny(identity, makers)
+    const alone = (made || makers.unnamed) && inspection.status === 'OPEN' ? await aloneAt(db, identity, header.id) : false
     return {
       inspection: await viewOf(db, inspection, header.number),
       workOrder: { id: header.id, number: header.number, status: header.status, batchNumber: header.batchNumber },
       /** The viewer's maker check (design ins-side "You are not among them"). */
-      maker: makerCheck(identity, makers, header.number),
+      maker: makerCheck(identity, makers, header.number, alone),
+      /** Their own work stops them, and they are alone: what they may do about it (platform/approvals/alone). */
+      alone: context.audience === 'office' && made && inspection.status === 'OPEN' ? await madeAloneSays(db, context, { companyId: header.companyId, workOrderId: header.id, permission: QUALITY_INSPECTIONS_RECORD }) : null,
       /** Where the floor's records name only the station, the signer ticks the statement. */
-      statementNeeded: makers.unnamed,
+      statementNeeded: makers.unnamed && !alone,
       /** The viewer is its inspector: they record and sign it. */
       yours: isOwn(context, inspection),
       /** Hang tag, user information and packaging are asked in this check (else they are ticked where it is packed); a signed one says what it holds. */

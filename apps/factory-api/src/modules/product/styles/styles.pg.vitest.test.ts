@@ -1031,7 +1031,7 @@ describe('a product for one customer', () => {
     expect(await admin('SELECT "brandPartyId"::text AS brand FROM "Style" WHERE id = $1', [own.id])).toEqual([{ brand: customer }])
     await admin(`UPDATE "Party" SET roles = '{SUPPLIER}' WHERE id = $1`, [customer])
     try {
-      expect((await refused('maker', 'POST', '/product/styles', { ...base, code: 'GT-OWN-2', brandPartyId: customer, ownCustomer: true }, 400)).issues).toEqual([{ path: 'body/brandPartyId', message: 'This party is not a customer.' }])
+      expect((await refused('maker', 'POST', '/product/styles', { ...base, code: 'GT-OWN-2', brandPartyId: customer, ownCustomer: true }, 400)).issues).toMatchObject([{ path: 'body/brandPartyId', message: 'This party is not a customer.' }])
     } finally {
       await admin(`UPDATE "Party" SET roles = '{CUSTOMER}' WHERE id = $1`, [customer])
     }

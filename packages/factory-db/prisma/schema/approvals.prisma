@@ -211,6 +211,8 @@ model ApprovalTask {
   /// APPROVED or REJECTED: when and by whom (an office user who neither asked nor wrote the request).
   decidedAt           DateTime?          @db.Timestamptz(3)
   decidedById         String?            @db.Uuid
+  /// APPROVED by the person who asked, while nobody else in the company could (Company.aloneYesAt). Never of another's yes.
+  decidedAlone        Boolean            @default(false)
   /// APPROVED: the approver's comment (optional, 1 to 2000 characters).
   comment             String?
   /// REJECTED: a code of the APPROVAL_REJECT reason list (`^[A-Z][A-Z0-9_]*$`) and the words (1 to 2000), both required.

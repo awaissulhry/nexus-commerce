@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { bomRevisionView } from '../bom/contracts'
 import { MATERIAL_APPROVALS } from '../bom-structure/rules'
 import { STYLE_STATUSES } from '../styles/rules'
@@ -81,6 +81,7 @@ export const placementFindingView = output({
   sizes: z.array(z.string()),
   params: z.record(z.string(), z.string()),
   message: z.string(),
+  words: bothWords().optional(),
 })
 export type PlacementFindingView = z.output<typeof placementFindingView>
 

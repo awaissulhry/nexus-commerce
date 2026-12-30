@@ -72,7 +72,7 @@ export function inTenant<T>(reader: ChatReader, work: (client: FactoryClient) =>
 export const localeOf = (reader: ChatReader): string | null => (reader.door === 'portal' ? reader.caller.session.person.locale : 'en')
 
 /** 404 "Chat not found." (S1-contract § 0). */
-export const chatNotFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+export const chatNotFound = (): NotFoundError => new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
 
 
 /** A route's (type, id) or a '<recordType>:<recordId>' as a chat key; anything else is not found. */

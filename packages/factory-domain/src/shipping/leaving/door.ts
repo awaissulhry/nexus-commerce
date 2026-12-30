@@ -1,5 +1,5 @@
 import { overrideIssues, overrideOutcome, OverrideNeededError, type CheckResult, type OverrideInput } from '../../core/overrides'
-import { DomainError, type Issue } from '../../core/errors'
+import { inWords, DomainError, type Issue } from '../../core/errors'
 import { PACK_POINTS_NOT_TICKED } from '../../quality/final/rules'
 import { PAPERS_NOT_ON_FILE } from '../../quality/release/rules'
 import { ORDER_WARNING_KINDS, ORDER_WARNING_WORDS, type OrderWarningKind } from '../../sales/warnings/kinds'
@@ -138,7 +138,7 @@ export function doorRefusal(asked: { readonly stops: readonly CheckResult[]; rea
   const { refused } = overrideOutcome(asked.stops, passed.override)
   const open = ORDER_WARNING_KINDS.filter((kind) => asked.warnings.includes(kind) && !(passed.overrides ?? []).includes(kind))
   if (open.length === 0) return refused.length === 0 ? null : new OverrideNeededError(refused)
-  const issues: Issue[] = open.map((kind) => ({ path: `${WARNING_ISSUE}${kind}`, message: ORDER_WARNING_WORDS[kind].en }))
+  const issues: Issue[] = open.map((kind) => ({ path: `${WARNING_ISSUE}${kind}`, ...inWords(ORDER_WARNING_WORDS[kind].en, ORDER_WARNING_WORDS[kind].it) }))
   const list = [...refused.map((stop) => stop.words), ...issues.map((issue) => issue.message)].join(' ')
   return new DomainError('conflict', `Check before you go on: ${list} Go on only if you mean it.`, [...overrideIssues(refused), ...issues])
 }

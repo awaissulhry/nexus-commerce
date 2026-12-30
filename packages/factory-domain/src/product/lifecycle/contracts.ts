@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output } from '../../core/contracts'
+import { bothWords, id, input, instant, output } from '../../core/contracts'
 import { STYLE_STATUSES } from '../styles/rules'
 import { EDIT_KINDS, EDIT_REFUSALS, EDIT_RULES, LIFECYCLE_REFUSALS, RULE_SOURCES, STYLE_LIFECYCLES } from './rules'
 
@@ -11,7 +11,7 @@ import { EDIT_KINDS, EDIT_REFUSALS, EDIT_RULES, LIFECYCLE_REFUSALS, RULE_SOURCES
 
 const version = () => z.number().int().min(1)
 const ref = output({ id: id(), code: z.string(), name: z.string() })
-const refusal = output({ code: z.enum([...LIFECYCLE_REFUSALS, ...EDIT_REFUSALS]), message: z.string() })
+const refusal = output({ code: z.enum([...LIFECYCLE_REFUSALS, ...EDIT_REFUSALS]), message: z.string(), words: bothWords().optional() })
 
 export const styleParams = input({ styleId: id() })
 

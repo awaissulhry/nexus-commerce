@@ -1190,6 +1190,7 @@ function OfficeDraftContainer({ onMade }: { /** The start page made its order: t
           holds: saidMissing(officeLineWarningsOf(record?.request, { t, price: () => null, locale }), record?.request.missing ?? [], (entry) => flow(`missing.${entry.what}`, { product: entry.style.name, customer: office?.request.party.name ?? '' }), flow('missing.goOn')),
           onOptions: (rowId) => setOptionsWin({ rowId, topic: '', typed: '', busy: false, failed: null }),
           ...(mayTypePrice ? { saveFactoryPrice } : {}),
+          vatOnTop: office?.vatOnTop ?? null,
           readColours,
           ...(lineHistory ? { history: lineHistory } : {}),
           onDoor: linesDoor.onDoor,

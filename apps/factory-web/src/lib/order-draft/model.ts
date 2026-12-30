@@ -1,6 +1,7 @@
 import { formatNumber } from '../i18n/format'
 import type { Locale } from '../i18n/locales'
 import { addressLine } from '../address-line'
+import { isApiError, issuePath } from '../api/errors'
 import { LIMITS, STILL_OPEN_KINDS, type CustomLine, type CustomLineKind, type DraftChoice, type DraftFile, type DraftLine, type DraftPerson, type DraftRecord, type DraftRequest, type HeaderBody, type MeasureBy, type NoticeCode, type OwnNumber, type PersonFields, type Problem, type SavedBy, type ShipTo, type SizeAsk, type Sizing, type StillOpen, type StillOpenKind } from './schema'
 import { DRAFT_FILES_MAX } from '@nexus/factory-domain/sales/portal-ordering/draft-files'
 import { isBlankPerson, PEOPLE_LIMITS, personPlaceWords } from '@nexus/factory-domain/sales/portal-ordering/people'
@@ -714,7 +715,33 @@ export const lineHoldsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | '
  */
 export const officeLineWarningsOf = (request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'> | null | undefined, kit: WordsKit): LineHold[] =>
   request ? lineHoldsOf({ ...request, problems: request.problems.filter((problem) => problem.code === 'STYLE_NOT_SOLD') }, kit) : []
-export function sendHoldOf(request: Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
+/** What a draft holds that says whether it may be sent. */
+export type HoldFacts = Pick<DraftRequest, 'problems' | 'lines' | 'customLines'>
+const onLine = (request: HoldFacts, lineId: string | null, words: string, t: WordsKit['t']): string => {
+  const seq = [...request.lines, ...(request.customLines ?? [])].find((line) => line.id === lineId)?.seq
+  return seq === undefined ? words : t('window.holdLine', { seq, words })
+}
+/** Everything that holds Send, each with its line, said before the press ("Line 2: … is no longer sold to you: remove the line."). `prices`: today's prices can be taken. */
+export function sendHoldsOf(request: HoldFacts, kit: WordsKit): { readonly words: readonly string[]; readonly prices: boolean } {
+  const holding = request.problems.filter((problem) => holdsSend(problem.code))
+  return { words: holding.map((problem) => onLine(request, problem.lineId, problemWords(problem, request.lines, kit, request.customLines ?? []), kit.t)), prices: holding.some((problem) => problem.code === 'PRICE_CHANGED') }
+}
+/**
+ * What the server said when it did not send, in the reader's language: each reason with its line, else its sentence. Null: it gave no reason that can be read
+ * here (no answer came, or its sentence is not known in this language); then the page has words of its own.
+ */
+export function sendRefusedOf(error: unknown, request: HoldFacts | null, kit: WordsKit): readonly string[] | null {
+  if (!isApiError(error) || !['conflict', 'invalid', 'forbidden', 'not_found'].includes(error.kind)) return null
+  const read = (sentence: string | undefined, words: { readonly en: string; readonly it: string } | undefined) => words?.[kit.locale === 'it' ? 'it' : 'en'] ?? (kit.locale === 'it' ? undefined : sentence)
+  const reasons = error.issues.flatMap((issue) => {
+    const path = issuePath(issue)
+    const words = path === 'request' || path.startsWith('lines/') ? read(issue.message, issue.words) : undefined
+    return words === undefined ? [] : [request ? onLine(request, path.startsWith('lines/') ? path.slice('lines/'.length) : null, words, kit.t) : words]
+  })
+  if (reasons.length > 0) return reasons
+  return kit.locale === 'it' && error.message === error.english ? null : [error.message]
+}
+export function sendHoldOf(request: HoldFacts, rows: readonly Pick<ProductRow, 'id' | 'seq'>[], kit: WordsKit): SendHold | null {
   const holding = request.problems.filter((problem) => holdsSend(problem.code))
   const first = holding[0]
   if (!first) return null

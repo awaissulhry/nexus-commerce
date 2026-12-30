@@ -45,6 +45,7 @@ import type { LineDraft, Loaded, RecordDialog, SupplierInvoiceModel } from './re
 import { SupplierInvoiceView } from './view/SupplierInvoiceView'
 // ---- B-TH-268: the docked thread on the supplier invoice (RecordFrame; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * `/w/<company>/finance/payables/<id>` (SCR-153 record): reads the invoice (payables.view over its company AND supplier;
@@ -262,7 +263,8 @@ export function SupplierInvoiceRecord({ invoiceId }: { invoiceId: string }) {
               goods: <GoodsBesideInvoice invoice={value} onWritten={() => void load()} />,
               claims: value.status === 'VOIDED' ? null : <InvoiceClaimsBeside invoice={value} prefix={prefix} onSettled={() => void load()} />,
               area: tab === 'match' ? <AreaCheck invoiceId={value.id} prefix={prefix} version={value.version} /> : null,
-              dual: tab === 'approval' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,
+              alone: tab === 'approval' && value.approval.alone ? <Alone says={value.approval.alone} companyId={value.company.id} onSwitched={() => void load()} /> : null,
+              dual: tab === 'approval' && value.approval.alone !== 'MAY' ? <DualApproval invoiceId={value.id} version={value.version} /> : null,
               // B-TH-268: the payment batch lives in Approval & payment.
               payment: tab === 'approval' ? <PaymentBatch invoiceId={value.id} companyId={value.company.id} prefix={prefix} version={value.version} /> : null,
             }

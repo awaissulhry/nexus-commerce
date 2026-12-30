@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
 import { certificateWords, isPpeLine } from '@nexus/factory-domain/purchasing/line-kinds/certificates'
@@ -46,7 +46,7 @@ const kindAudit = (row: { rolls: number | null; rollLengthM: { toString(): strin
 /** purchasing.manage: the line's rolls, certificate and variant (each sent replaces the one before; null clears it). */
 export async function putLineKind(caller: CommandCaller, orderId: string, lineId: string, body: KindBody, idempotencyKey?: string): Promise<{ kinds: LineKindsView }> {
   if (body.rolls === undefined && body.certificateId === undefined && body.variantCode === undefined) {
-    throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send the rolls, the certificate or the variant.' }])
+    throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send the rolls, the certificate or the variant.', 'Scrivi i rotoli, il certificato o la variante.') }], 'Non cambia niente.')
   }
   const order = await officeOrder(caller, orderId, PURCHASING_MANAGE)
   return onOrder(caller, order, { name: 'purchasing.lines.kind', idempotencyKey, input: { orderId, lineId, ...body }, version: body.version }, async (tools, current) => {
@@ -54,7 +54,7 @@ export async function putLineKind(caller: CommandCaller, orderId: string, lineId
     const { tx, now } = tools
     const line = isUuid(lineId) ? await tx.purchaseOrderLine.findUnique({ where: { id: lineId }, select: LINE_COLUMNS }) : null
     if (!line || line.purchaseOrderId !== current.id) throw new NotFoundError('Line not found.')
-    if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it changes no more.`)
+    if (line.cancelledAt !== null) throw new ConflictError(`Line ${line.seq} is cancelled: it changes no more.`, `La riga ${line.seq} è annullata: non cambia più.`)
     const item = await itemFor(tools, current, line.itemId)
     const before = (await tx.purchaseOrderLine.findUniqueOrThrow({ where: { id: line.id }, select: KIND_COLUMNS }))
     const facts = await readKindFacts(tx, current, [line])
@@ -100,12 +100,12 @@ export async function putLineKind(caller: CommandCaller, orderId: string, lineId
     if (body.certificateId !== undefined) {
       if (body.certificateId !== null) {
         if (!isPpeLine(kindItem)) {
-          throw new ValidationError(`${item.code} is no PPE component: only a protector's line names a certificate.`, [{ path: 'body/certificateId', message: 'Only on a protector line.' }])
+          throw new ValidationError(`${item.code} is no PPE component: only a protector's line names a certificate.`, [{ path: 'body/certificateId', ...inWords('Only on a protector line.', 'Solo nella riga di una protezione.') }], `${item.code} non è un componente di un DPI: solo la riga di una protezione dice un certificato.`)
         }
         if (!facts.certificates.has(body.certificateId)) {
           const known = await tx.certificate.findUnique({ where: { id: body.certificateId }, select: { id: true, companyId: true } })
           if (!known || (known.companyId !== null && known.companyId !== current.companyId)) {
-            throw new ValidationError('Not a certificate of the PPE register.', [{ path: 'body/certificateId', message: 'A certificate of the register, of this company or of every company.' }])
+            throw new ValidationError('Not a certificate of the PPE register.', [{ path: 'body/certificateId', ...inWords('A certificate of the register, of this company or of every company.', 'Un certificato del registro, di questa società o di tutte.') }], 'Questo certificato non è nel registro dei DPI.')
           }
         }
         const named = certificateCheckOf(facts, line, body.certificateId, current.partyId, today)!
@@ -121,14 +121,14 @@ export async function putLineKind(caller: CommandCaller, orderId: string, lineId
     if (body.variantCode !== undefined) {
       if (body.variantCode !== null) {
         const variant = variantOf(facts, { itemId: line.itemId, itemColourId: line.itemColourId }, body.variantCode)!
-        if (!variant.row) throw new ValidationError(`${item.code} has no variant ${body.variantCode}.`, [{ path: 'body/variantCode', message: 'A variant of the line’s material.' }])
+        if (!variant.row) throw new ValidationError(`${item.code} has no variant ${body.variantCode}.`, [{ path: 'body/variantCode', ...inWords('A variant of the line’s material.', 'Una variante del materiale di questa riga.') }], `${item.code} non ha la variante ${body.variantCode}.`)
         if (variant.row.status !== 'ACTIVE') throw new DomainError('conflict', variant.problem!, [{ path: 'body/variantCode', message: variant.problem! }])
         if (variant.row.itemColourId !== null && line.itemColourId === null) {
           if ((await tx.materialRequirement.count({ where: { purchaseOrderLineId: line.id } })) > 0) {
-            throw new ConflictError(`Line ${line.seq} buys a line of the plan without a colour: variant ${body.variantCode} is of one colour; add a line in that colour instead.`)
+            throw new ConflictError(`Line ${line.seq} buys a line of the plan without a colour: variant ${body.variantCode} is of one colour; add a line in that colour instead.`, `La riga ${line.seq} compra una riga del piano senza colore, e la variante ${body.variantCode} è di un solo colore: aggiungi invece una riga in quel colore.`)
           }
           const colour = await tx.itemColour.findUniqueOrThrow({ where: { id: variant.row.itemColourId }, select: { id: true, status: true, supplierColourCode: true } })
-          if (colour.status !== 'ACTIVE') throw new ConflictError(`Variant ${body.variantCode} is of an archived colour of ${item.code}.`)
+          if (colour.status !== 'ACTIVE') throw new ConflictError(`Variant ${body.variantCode} is of an archived colour of ${item.code}.`, `La variante ${body.variantCode} è di un colore archiviato di ${item.code}.`)
           data.itemColourId = colour.id
           if (line.supplierColourCode === null) data.supplierColourCode = colour.supplierColourCode
         } else if (variant.problem) {

@@ -692,6 +692,8 @@ model InProcessCheck {
   /// names only a worker.
   inspectorWorkerId    String?              @db.Uuid
   inspectorUserId      String?              @db.Uuid
+  /// A first piece decided by who worked on its order: it does not protect, and nobody else in the company could decide it.
+  saidAlone            Boolean              @default(false)
   /// The operator it is about: only behind the gate (above). Their employee: Worker.employeeId, as it stands then.
   workerId             String?              @db.Uuid
   employeeId           String?              @db.Uuid

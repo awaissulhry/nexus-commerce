@@ -3,7 +3,7 @@ import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/fact
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answerWords, decideForChecks, decideForPartyProblems, decideForRefusal, reverseProblems, reverseRefusal, typedNameOf } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
-import { saidAlways, ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // owr-buildc-ns9f: the money wall on the mail or PDF
@@ -119,7 +119,7 @@ async function evidenceProblem(client: Client, actor: Actor, requestId: string, 
 /** A question that can hold an amount is answered in the customer's name, or its answer taken back, only by who reads its words. */
 async function readsItsMoney(request: FastifyRequest, actor: Actor, row: OfficeRow): Promise<void> {
   const words = await request.withClient((client) => moneyAnswerHeld(client, actor, row, new Date()))
-  if (words) refuse({ code: 'MONEY', message: words.en }, 'forbidden')
+  if (words) refuse({ code: 'MONEY', ...inWords(words.en, words.it) }, 'forbidden')
 }
 
 /** Before anything: a request already waiting for a second person, or changed since the page read it. */
@@ -230,7 +230,7 @@ export async function reverseAnswer(request: FastifyRequest, requestId: string, 
   await notWaiting(request, row, body.version)
   // What it would do to the record, or why it cannot be put back any more (a cut, a counter carried out, the record keeps it).
   const check = await request.withClient((client) => reverseCheckOf(client, adapter, row))
-  if (!check.ok) refuse({ code: check.code, message: check.words.en })
+  if (!check.ok) refuse({ code: check.code, ...inWords(check.words.en, check.words.it) })
 
   const order: OverrideOrder = { act: 'REVERSE', reason: body.reason.trim() }
   const plan = overridePlan('REVERSE', await request.withClient((client) => fourEyesOf(client, row.partyId)))

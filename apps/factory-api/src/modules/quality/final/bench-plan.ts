@@ -23,7 +23,7 @@ import {
   type MeasurementInput,
   type ResultInput,
 } from '@nexus/factory-domain/quality/final/plan'
-import { defectCounts } from '@nexus/factory-domain/quality/final/rules'
+import { defectCounts, inspectionIs } from '@nexus/factory-domain/quality/final/rules'
 import type { RecordedWhat } from '@nexus/factory-domain/quality-final/events'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { actorOf, SYSTEM_ACTOR_ID, type SystemContext } from '../../../core/context'
@@ -69,7 +69,7 @@ async function recordable(caller: CommandCaller, inspectionId: string): Promise<
   const context = inspectorOf(caller)
   const { inspection, header } = await inspectionFor(caller, inspectionId, QUALITY_INSPECTIONS_RECORD)
   assertOwnInspection(context, inspection)
-  if (inspection.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${inspection.status}; a signed or cancelled inspection never changes (a correction is an amendment).`, 'Questa ispezione è firmata o annullata e non cambia più: per correggerla chiedi una correzione.')
+  if (inspection.status !== 'OPEN') throw new InvalidStateError(`This inspection is ${inspection.status}; a signed or cancelled inspection never changes (a correction is an amendment).`, `Questo collaudo è ${inspectionIs(inspection.status, 'm')}: non si cambia più. Per correggerlo serve una rettifica.`)
   // B-W2b-213: the first write of an inspection a rule opened takes it (never by one who made its garments).
   await assertMayTake(caller, inspection, header)
   const binding = await caller.withClient((client) => bindingOf(client, inspection))
@@ -115,7 +115,7 @@ export interface ResultsBody {
 export async function recordResults(caller: CommandCaller, inspectionId: string, body: ResultsBody, idempotencyKey: string | undefined) {
   const { context, inspection, binding } = await recordable(caller, inspectionId)
   const problems = resultProblems(body.results, binding.checks, { sampleSize: inspection.sampleSize })
-  if (problems.length > 0) throw invalid(problems.length === 1 ? problems[0]!.message : 'The results are not valid.', problems.length === 1 ? undefined : 'I risultati non sono validi.', problems)
+  if (problems.length > 0) throw invalid(problems.length === 1 ? problems[0]!.message : 'The results are not valid.', problems.length === 1 ? problems[0]!.words?.it : 'I risultati non sono validi.', problems)
   const recorder = recorderOf(context)
   await command(caller, { name: 'quality.inspection.results', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -162,7 +162,7 @@ export async function recordMeasurements(caller: CommandCaller, inspectionId: st
   const sizes = (await caller.withClient((client) => readCells(client, header.id))).map((cell) => cell.size)
   const graded = mtm ? null : (await factsReader(caller).withClient((client) => sizeSpecFor(client, header))).spec
   const { rows, problems } = resolveMeasurements(body.measurements, { checks: binding.checks, sampleSize: inspection.sampleSize, sizes, mtm: mtm ? { size: mtm.size, points: mtm.points } : null, spec: graded })
-  if (problems.length > 0) throw invalid(problems.length === 1 ? problems[0]!.message : 'The measurements are not valid.', problems.length === 1 ? undefined : 'Le misure non sono valide.', problems)
+  if (problems.length > 0) throw invalid(problems.length === 1 ? problems[0]!.message : 'The measurements are not valid.', problems.length === 1 ? problems[0]!.words?.it : 'Le misure non sono valide.', problems)
   const recorder = recorderOf(context)
   await command(caller, { name: 'quality.inspection.measurements', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -213,14 +213,14 @@ export interface CountBody {
  */
 export async function setCount(caller: CommandCaller, inspectionId: string, body: CountBody, idempotencyKey: string | undefined) {
   const { context, inspection, binding } = await recordable(caller, inspectionId)
-  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Indica le unità controllate, o quante aggiungerne.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Indica il totale controllato oppure quante aggiungerne, uno dei due.') }])
+  if ((body.inspected === undefined) === (body.add === undefined)) throw invalid('Give the units inspected, or how many to add.', 'Scrivi quanti capi hai controllato, o quanti ne aggiungi.', [{ path: 'inspected', ...inWords('Give `inspected` (the count) or `add` (units to add), one of the two.', 'Scrivi il numero totale o quanti capi aggiungere, uno dei due.') }])
   await command(caller, { name: 'quality.inspection.count', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockInspection(tx, inspection.id, body.version)
     const was = inspectedNow(row)
     const inspected = body.inspected ?? was + (body.add ?? 0)
     const problem = countProblem(inspected, row.sampleSize)
-    if (problem) throw invalid(problem.message, undefined, [problem])
+    if (problem) throw invalid(problem.message, problem.words?.it, [problem])
     const copied = row.inspectedCount === null && keepsSampleEntry(row.checklist)
     await bump(tx, context, row, now, { inspectedCount: inspected, ...(copied ? { checklist: withoutEntry(row.checklist, SAMPLE_ENTRY) } : {}) })
     tools.audit({ recordType: 'Inspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { inspected: was }, after: { inspected, ...(copied ? { copiedFrom: SAMPLE_ENTRY } : {}) } })
@@ -238,14 +238,14 @@ export interface IdentityBody extends IdentityChange {
 
 export async function changeIdentity(caller: CommandCaller, inspectionId: string, body: IdentityBody, idempotencyKey: string | undefined) {
   const { context, inspection, header, binding } = await recordable(caller, inspectionId)
-  if ((body.add?.length ?? 0) + (body.remove?.length ?? 0) === 0) throw invalid('Scan a number, tick a garment without one, or take a scan back.', 'Leggi un numero, spunta un capo che non ne ha, o togli una lettura.', [{ path: 'add', ...inWords('Nothing to record.', 'Niente da registrare.') }])
+  if ((body.add?.length ?? 0) + (body.remove?.length ?? 0) === 0) throw invalid('Scan a number, tick a garment without one, or take a scan back.', 'Scansiona una matricola, spunta un capo senza matricola o togli una scansione.', [{ path: 'add', ...inWords('Nothing to record.', 'Niente da registrare.') }])
   await command(caller, { name: 'quality.inspection.identity', idempotencyKey, input: { inspectionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockInspection(tx, inspection.id, body.version)
     const facts = await identityFacts(tx, header, row)
-    if (facts.unlabelled && (body.add?.length ?? 0) > 0) throw invalid(LABELS_COME_LATER, "Le etichette arrivano dopo questa ispezione. Una persona le guarda una per una quando si cuciono.", [{ path: 'add', ...inWords('No garment has a label yet.', 'Nessun capo ha ancora un’etichetta.') }])
+    if (facts.unlabelled && (body.add?.length ?? 0) > 0) throw invalid(LABELS_COME_LATER, 'Le etichette arrivano dopo questo collaudo. Una persona le guarda una per una quando si cuciono.', [{ path: 'add', ...inWords('No garment has a label yet.', 'Nessun capo ha ancora un’etichetta.') }])
     const changed = changeScans(facts.scans, body, { at: now.toISOString(), by: context.audience === 'floor' ? 'FLOOR' : 'OFFICE' })
-    if (changed.problems.length > 0) throw invalid(changed.problems.length === 1 ? changed.problems[0]!.message : 'The scans are not valid.', changed.problems.length === 1 ? undefined : 'Le letture non sono valide.', changed.problems)
+    if (changed.problems.length > 0) throw invalid(changed.problems.length === 1 ? changed.problems[0]!.message : 'The scans are not valid.', changed.problems.length === 1 ? changed.problems[0]!.words?.it : 'Le scansioni non sono valide.', changed.problems)
     const summary = identitySummary({ mode: facts.mode, expected: facts.expected.map((serial) => serial.serial), batchNumber: header.batchNumber, lotSize: row.lotSize, scans: changed.scans, unlabelled: facts.unlabelled })
     await bump(tx, context, row, now, { checklist: withEntry(row.checklist, identityEntry(facts.mode, changed.scans, summary)) })
     tools.audit({ recordType: 'Inspection', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { identity: facts.summary.words }, after: { identity: summary.words, added: body.add ?? [], removed: body.remove ?? [], duplicates: changed.duplicates } })
@@ -281,9 +281,9 @@ function siteUploader(request: FastifyRequest, tenantId: string, row: Pick<Inspe
 async function photoTarget(request: FastifyRequest, inspectionId: string, resultId: string) {
   const { context, inspection } = await recordable(request, inspectionId)
   const result = isUuid(resultId) ? await request.withClient((client) => client.inspectionCheckResult.findFirst({ where: { id: resultId, inspectionId: inspection.id }, select: { id: true, sampleIndex: true } })) : null
-  if (!result) throw new NotFoundError('Result not found.')
+  if (!result) throw new NotFoundError('Result not found.', 'Risultato non trovato.')
   if (context.audience === 'floor') return { inspection, result, uploader: siteUploader(request, context.tenantId, inspection), floor: true }
-  if (!can(actorOf(context), FILES_UPLOAD, { companyId: inspection.companyId, siteId: inspection.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il permesso di caricare file per la società.')
+  if (!can(actorOf(context), FILES_UPLOAD, { companyId: inspection.companyId, siteId: inspection.siteId })) throw new ForbiddenError('Adding a photo needs the right to upload files over the company.', 'Per aggiungere una foto serve il diritto di caricare file per questa azienda.')
   return { inspection, result, uploader: request as CommandCaller, floor: false }
 }
 
@@ -305,7 +305,7 @@ export async function announceResultPhoto(request: FastifyRequest, inspectionId:
       ...(floor ? { visibility: ['OFFICE', 'FLOOR'] as const, floorSiteId: inspection.siteId } : {}),
     },
     idempotencyKey,
-    { viaModule: true, room: { at: result.id, where: { recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO' }, most: PLAN_LIMITS.photosPerResult, full: () => new InvalidStateError(`This result holds ${PLAN_LIMITS.photosPerResult} photos already.`, `Questo risultato ha già ${PLAN_LIMITS.photosPerResult} foto.`) } },
+    { viaModule: true, room: { at: result.id, where: { recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO' }, most: PLAN_LIMITS.photosPerResult, full: () => new InvalidStateError(`This result holds ${PLAN_LIMITS.photosPerResult} photos already.`, `Questo risultato ha già ${PLAN_LIMITS.photosPerResult} foto: è il massimo.`) } },
   )
 }
 
@@ -316,7 +316,7 @@ export async function completeResultPhoto(request: FastifyRequest, inspectionId:
   // office-only photo of the result — available or pending — is "Photo not found." as an unknown id: no audit row, no event. The office
   // completes as before.
   const file = isUuid(fileId) ? await uploader.withClient((client) => client.storedFile.findFirst({ where: { id: fileId, recordType: RESULT_RECORD, recordId: result.id, kind: 'PHOTO', ...(floor ? sharedWithFloorAt(inspection.siteId) : {}) }, select: { id: true } })) : null
-  if (!file) throw new NotFoundError('Photo not found.')
+  if (!file) throw new NotFoundError('Photo not found.', 'Foto non trovata.')
   const stored = await completeUpload(processFiles(), uploader, fileId, idempotencyKey, { viaModule: true })
   // The live message for the office's photo set and another bench (one command on the inspection: no version is asked of a
   // photo, so the row is locked as it stands; a key derived from the completion's makes a resend the same command).

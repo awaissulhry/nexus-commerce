@@ -1,6 +1,6 @@
 import { filterTerm } from '../../views/filters/term' // N33
 import { z } from 'zod'
-import { id, input, instant, output, unitPrice } from '../../core/contracts'
+import { bothWords, id, input, instant, output, unitPrice } from '../../core/contracts'
 import { fitsDecimal } from '../../core/money'
 import { money } from '../../money/marked'
 import { bomRevisionView } from '../bom/contracts'
@@ -245,7 +245,7 @@ export type CopyStepsBody = z.output<typeof copyStepsBody>
 export const compareRoutingQuery = input({ from: id(), to: id() })
 export type CompareRoutingQuery = z.output<typeof compareRoutingQuery>
 
-const issue = output({ code: z.enum(ROUTING_ISSUE_CODES), stepId: id().nullable(), message: z.string() })
+const issue = output({ code: z.enum(ROUTING_ISSUE_CODES), stepId: id().nullable(), message: z.string(), words: bothWords().optional() })
 
 export const stepView = output({
   id: id(),

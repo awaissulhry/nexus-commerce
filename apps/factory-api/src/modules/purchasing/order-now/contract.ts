@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField, quantity, unitPrice } from '@nexus/factory-domain/core/contracts'
 import { money } from '@nexus/factory-domain/money/marked'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { MAX_LINES, PURCHASE_ORDER_STATUSES } from '@nexus/factory-domain/purchasing/orders'
@@ -56,7 +56,7 @@ export const orderWindowContract = defineContract({
       /** `neededOn` is so many days before the day the garments are promised, for their making takes that long; null: it is the need itself. */
       making: output({ promised: z.string(), days: z.number().int() }).nullable(),
       /** The supplier is still a potential one: an order to it asks why each time, until somebody approves it. Null: it is approved. */
-      potential: output({ mayApprove: z.boolean(), version: z.number().int() }).nullable(),
+      potential: output({ /** What is potential: PARTY: it is activated (POST /parties/:partyId/activate); SUPPLIER: its status with us is set. */ of: z.enum(['PARTY', 'SUPPLIER']), mayApprove: z.boolean(), version: z.number().int() }).nullable(),
       lines: z.array(
         output({
           request: output({ kind: z.enum(REQUEST_KINDS), id: id(), version: z.number().int() }),
@@ -72,7 +72,7 @@ export const orderWindowContract = defineContract({
         }),
       ),
       /** What cannot be ordered here now, and why (it left the list, its supplier is held). */
-      held: z.array(output({ requestId: z.string(), message: z.string() })),
+      held: z.array(output({ requestId: z.string(), message: z.string(), words: bothWords().optional() })),
     }),
   },
 })

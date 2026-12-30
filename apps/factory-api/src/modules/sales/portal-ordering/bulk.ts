@@ -36,6 +36,9 @@ function wordsOf(error: DomainError): BulkWords {
   if (error instanceof NotFoundError) return BULK_WORDS.NOT_FOUND
   if (error instanceof ForbiddenError && error.message === 'You may not do this.') return BULK_WORDS.FORBIDDEN
   if (error instanceof ConflictError && /version/i.test(error.message)) return BULK_WORDS.STALE
+  // What stops the send of one, not only how many things do: beside the others that went, nobody opens it to find out.
+  const reasons = (error.issues ?? []).flatMap(({ path, words }) => (words && (path === 'request' || path.startsWith('lines/')) ? [words] : []))
+  if (reasons.length > 0) return { it: reasons.map((words) => words.it).join(' '), en: reasons.map((words) => words.en).join(' ') }
   return saidInBoth(error)
 }
 

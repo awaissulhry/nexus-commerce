@@ -182,6 +182,7 @@
     "cost": {
       "title": "The price",
       "each": "{price} a piece",
+      "eachVat": "{price} a piece, with VAT",
       "AGREED": "agreed with this customer",
       "LIST": "from the price list",
       "HAND": "typed for this order",
@@ -412,6 +413,8 @@
     "price": "Factory price",
     "priceHint": "Empty: the agreed price, else the list’s.",
     "priceHintNew": "Empty: the price follows.",
+    "priceVat": "Without VAT: the customer pays {price}.",
+    "priceNoVat": "Without VAT: the customer pays it on top.",
     "priceNow": "Empty: {price} stays.",
     "files_one": "{count} file: {names}",
     "files_other": "{count} files: {names}",

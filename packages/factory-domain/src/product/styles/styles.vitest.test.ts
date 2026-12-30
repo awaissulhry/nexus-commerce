@@ -132,11 +132,11 @@ describe('a new style (PRD-001, PRD-048)', () => {
 
   it('refuses sizes outside the scale, twice, archived ones, and a base size outside the range', () => {
     expect(issuesOf({ ...JACKET, sizes: ['50', '60'] })).toEqual([
-      { path: 'sizes/1', message: "The style's size scale has no size 60." },
+      { path: 'sizes/1', message: "The style's size scale has no size 60.", words: { en: "The style's size scale has no size 60.", it: 'La scala taglie del modello non ha la taglia 60.' } },
       { path: 'baseSize', message: 'The base size is one of the range: 50, 60.' },
     ])
-    expect(issuesOf({ ...JACKET, sizes: ['50', '50', '52'] })).toEqual([{ path: 'sizes/1', message: 'Size 50 is listed twice.' }])
-    expect(issuesOf({ ...JACKET, sizes: ['46', '52'] })).toEqual([{ path: 'sizes/0', message: 'Size 46 is archived in the scale: it is no longer added to a range.' }])
+    expect(issuesOf({ ...JACKET, sizes: ['50', '50', '52'] })).toEqual([{ path: 'sizes/1', message: 'Size 50 is listed twice.', words: { en: 'Size 50 is listed twice.', it: 'La taglia 50 c’è due volte.' } }])
+    expect(issuesOf({ ...JACKET, sizes: ['46', '52'] })).toEqual([{ path: 'sizes/0', message: 'Size 46 is archived in the scale: it is no longer added to a range.', words: { en: 'Size 46 is archived in the scale: it is no longer added to a range.', it: 'La taglia 46 è archiviata nella scala: non si aggiunge più.' } }])
     expect(issuesOf({ ...JACKET, sizes: [], baseSize: '52' })).toEqual([{ path: 'baseSize', message: 'Choose the range before its base size.' }])
     expect(issuesOf({ ...JACKET, code: 'GT JKT' }).map((issue) => issue.path)).toEqual(['code'])
   })
@@ -160,23 +160,23 @@ describe('the PPE classification of a style (PRD-270; Reg. (EU) 2016/425 Annex I
   it('reads the EN 17092 class from its part, and refuses another class or a glove', () => {
     expect(['2', '3', '4', '5', '6'].map((part) => classOfStandard(`EN 17092-${part}:2020`))).toEqual(['AAA', 'AA', 'A', 'B', 'C'])
     expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092-3:2020', 'AA')).toEqual([])
-    expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092-3:2020', 'A')).toEqual([{ path: 'ppeClass', message: 'EN 17092-3:2020 is class AA.' }])
+    expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092-3:2020', 'A')).toEqual([{ path: 'ppeClass', message: 'EN 17092-3:2020 is class AA.', words: { en: 'EN 17092-3:2020 is class AA.', it: 'EN 17092-3:2020 è la classe AA.' } }])
     expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092:2020', 'AAA')).toEqual([])
-    expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092:2020', 'D')).toEqual([{ path: 'ppeClass', message: 'EN 17092 classes are AAA, AA, A, B, C.' }])
+    expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092:2020', 'D')).toEqual([{ path: 'ppeClass', message: 'EN 17092 classes are AAA, AA, A, B, C.', words: { en: 'EN 17092 classes are AAA, AA, A, B, C.', it: 'Le classi della EN 17092 sono AAA, AA, A, B, C.' } }])
     expect(ppe('JACKET', 'CATEGORY_II', 'EN 17092-1:2020', null)[0]!.path).toBe('ppeStandard')
-    expect(ppe('GLOVES', 'CATEGORY_II', 'EN 17092-4:2020', 'A')).toEqual([{ path: 'ppeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.' }])
+    expect(ppe('GLOVES', 'CATEGORY_II', 'EN 17092-4:2020', 'A')).toEqual([{ path: 'ppeStandard', message: 'Rider gloves are made to EN 13594, not EN 17092.', words: { en: 'Rider gloves are made to EN 13594, not EN 17092.', it: 'I guanti da moto seguono la EN 13594, non la EN 17092.' } }])
     expect(ppe('JACKET', 'CATEGORY_I', 'EN 17092-4:2020', 'A')[0]!.path).toBe('ppeCategory')
   })
 
   it('keeps EN 13594 to gloves, with its levels', () => {
     expect(ppe('GLOVES', 'CATEGORY_II', 'EN 13594:2015', '1KP')).toEqual([])
-    expect(ppe('GLOVES', 'CATEGORY_II', 'EN 13594:2015', 'A')).toEqual([{ path: 'ppeClass', message: 'EN 13594 levels are 1, 2, 1KP, 2KP.' }])
-    expect(ppe('TROUSERS', 'CATEGORY_II', 'EN 13594:2015', '1')).toEqual([{ path: 'ppeStandard', message: 'EN 13594 is the standard of rider gloves.' }])
+    expect(ppe('GLOVES', 'CATEGORY_II', 'EN 13594:2015', 'A')).toEqual([{ path: 'ppeClass', message: 'EN 13594 levels are 1, 2, 1KP, 2KP.', words: { en: 'EN 13594 levels are 1, 2, 1KP, 2KP.', it: 'I livelli della EN 13594 sono 1, 2, 1KP, 2KP.' } }])
+    expect(ppe('TROUSERS', 'CATEGORY_II', 'EN 13594:2015', '1')).toEqual([{ path: 'ppeStandard', message: 'EN 13594 is the standard of rider gloves.', words: { en: 'EN 13594 is the standard of rider gloves.', it: 'La EN 13594 è la norma dei guanti da moto.' } }])
   })
 
   it('takes another standard as written, and refuses a class without a standard', () => {
     expect(ppe('VEST', 'CATEGORY_III', 'EN 1621-4:2013', null)).toEqual([])
-    expect(ppe('VEST', 'CATEGORY_II', null, 'A')).toEqual([{ path: 'ppeClass', message: 'Name the standard the class is of.' }])
+    expect(ppe('VEST', 'CATEGORY_II', null, 'A')).toEqual([{ path: 'ppeClass', message: 'Name the standard the class is of.', words: { en: 'Name the standard the class is of.', it: 'Scrivi la norma a cui appartiene la classe.' } }])
     expect(ppe('VEST', 'CATEGORY_II', 'something odd', null)[0]!.path).toBe('ppeStandard')
   })
 
@@ -246,8 +246,8 @@ describe('colourways (PRD-004)', () => {
   it('normalise and check codes, never with the SKU separator', () => {
     expect(normaliseColourway({ code: ' blk ', name: ' Black ', description: ' ' })).toEqual({ code: 'BLK', name: 'Black', colourId: null, description: null })
     expect(colourwayListProblems([normaliseColourway({ code: 'BLK', name: 'Black' }), normaliseColourway({ code: 'BLK-RED', name: 'x' }), normaliseColourway({ code: 'blk', name: 'Again' })])).toEqual([
-      { path: 'colourways/1/code', message: 'Expected 1 to 12 capital letters or digits, with . or _ inside (no -).' },
-      { path: 'colourways/2/code', message: 'The style has colourway BLK already.' },
+      { path: 'colourways/1/code', message: 'Expected 1 to 12 capital letters or digits, with . or _ inside (no -).', words: { en: 'Expected 1 to 12 capital letters or digits, with . or _ inside (no -).', it: 'Il codice del colore: 1 to 12 capital letters or digits, with . or _ inside (no -).' } },
+      { path: 'colourways/2/code', message: 'The style has colourway BLK already.', words: { en: 'The style has colourway BLK already.', it: 'Il modello ha già il colore BLK.' } },
     ])
     expect(colourwayListProblems([normaliseColourway({ code: 'RED', name: 'Red' })], ['RED'])[0]!.message).toBe('The style has colourway RED already.')
     expect(colourwayCodeChangeRefusal('BLK', 3)).toMatch(/^Colourway BLK is in use/)

@@ -89,10 +89,10 @@ export async function holdNotAcceptedHides(caller: CommandCaller, context: Inspe
       if (!row) throw new NotFoundError('Incoming inspection not found.')
       const holdable = (await notAcceptedHidesOf(tx, row)).unheld.filter((hide) => unholdableWords('Hide', { label: hide.code, state: hide.state }) === null)
       // Refusals in words, rolled back and caught below: the decision stands and the record offers the office's hold.
-      if (holdable.length === 0) throw new ConflictError('Every hide the inspection did not accept is on hold already, or cannot be held now.', 'Ogni pelle non accettata è già bloccata, o ora non si può bloccare.')
+      if (holdable.length === 0) throw new ConflictError('Every hide the inspection did not accept is on hold already, or cannot be held now.', 'Tutte le pelli che l’ispezione non ha accettato sono già bloccate, o adesso non si possono bloccare.')
       const reasons = await tx.reasonCode.findMany({ where: { list: 'HOLD', code: { in: [...INCOMING_HOLD_REASONS] }, active: true }, select: { code: true } })
       const reasonCode = INCOMING_HOLD_REASONS.find((code) => reasons.some((reason) => reason.code === code))
-      if (!reasonCode) throw new ConflictError(`No hold reason ${INCOMING_HOLD_REASONS.join(', ')} is active: the office holds the hides with a reason of its own.`, `Nessun motivo ${INCOMING_HOLD_REASONS.join(', ')} è attivo: l’ufficio blocca le pelli con un motivo suo.`)
+      if (!reasonCode) throw new ConflictError(`No hold reason ${INCOMING_HOLD_REASONS.join(', ')} is active: the office holds the hides with a reason of its own.`, `Nessuno dei motivi di blocco ${INCOMING_HOLD_REASONS.join(', ')} è attivo: le pelli le blocca l’ufficio, con un suo motivo.`)
       const placed: { id: string; number: string | null }[] = []
       for (const chunk of holdChunks(holdable)) {
         const { hold } = await placeHoldInCommand(tools, {

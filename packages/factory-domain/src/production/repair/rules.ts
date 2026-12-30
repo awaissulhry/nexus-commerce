@@ -1,3 +1,5 @@
+import { workOrderIs } from '../../production/work-orders/status-words'
+import { inWords } from '../../core/errors'
 import type { ReworkStatus } from '../rework/rules'
 import type { WorkOrderStatus } from '../work-orders/machine'
 
@@ -134,27 +136,27 @@ export interface ScanFacts {
 export function scanRefusal(facts: ScanFacts): RepairRefusal | null {
   const { rework, workOrder } = facts
   if (rework.status !== 'OPEN' && rework.status !== 'IN_PROGRESS') {
-    return { code: 'WRONG_STATE', message: `This rework is ${rework.status}: nothing is repaired on it any more.`, fix: 'Pick another bundle of the queue.' }
+    return { code: 'WRONG_STATE', ...inWords(`This rework is ${rework.status}: nothing is repaired on it any more.`, `Questa rilavorazione è ${rework.status === 'CANCELLED' ? 'annullata' : 'già finita'}: qui non si ripara più niente.`), fix: 'Pick another bundle of the queue.' }
   }
   if (facts.step === 'IN' && rework.repairInAt) {
-    return { code: 'ALREADY_IN', message: `This bundle was scanned in already${rework.stationCode ? ` at ${rework.stationCode}` : ''}.`, fix: 'Scan it out when the repair is done.' }
+    return { code: 'ALREADY_IN', ...inWords(`This bundle was scanned in already${rework.stationCode ? ` at ${rework.stationCode}` : ''}.`, `Questo cesto è già stato scansionato in entrata${rework.stationCode ? ` alla postazione ${rework.stationCode}` : ''}.`), fix: 'Scan it out when the repair is done.' }
   }
-  if (facts.step === 'OUT' && !rework.repairInAt) return { code: 'NOT_IN', message: 'This bundle was not scanned in at a repair station.', fix: 'Scan it in first.' }
-  if (facts.step === 'IN' && !facts.station) return { code: 'NO_STATION', message: 'This tablet belongs to no station: a repair is scanned in at a station.', fix: 'Use the tablet of the repair station.' }
+  if (facts.step === 'OUT' && !rework.repairInAt) return { code: 'NOT_IN', ...inWords('This bundle was not scanned in at a repair station.', 'Questo cesto non è stato scansionato in entrata a una postazione di riparazione.'), fix: 'Scan it in first.' }
+  if (facts.step === 'IN' && !facts.station) return { code: 'NO_STATION', ...inWords('This tablet belongs to no station: a repair is scanned in at a station.', 'Questo tablet non è di nessuna postazione: una riparazione si scansiona in entrata a una postazione.'), fix: 'Use the tablet of the repair station.' }
   if (facts.code && rework.bundleCode && normalCode(facts.code) !== normalCode(rework.bundleCode)) {
-    return { code: 'NOT_THIS_BUNDLE', message: `That is not bundle ${rework.bundleCode} of this repair.`, fix: `Scan the ticket of bundle ${rework.bundleCode}.` }
+    return { code: 'NOT_THIS_BUNDLE', ...inWords(`That is not bundle ${rework.bundleCode} of this repair.`, `Non è il cesto ${rework.bundleCode} di questa riparazione.`), fix: `Scan the ticket of bundle ${rework.bundleCode}.` }
   }
   if (workOrder.status === 'ON_HOLD') {
-    return { code: 'WORK_ORDER_ON_HOLD', message: `Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its repair waits until the hold is lifted.` }
+    return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: its repair waits until the hold is lifted.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: la sua riparazione aspetta che torni attivo.`) }
   }
   if (workOrder.status !== 'RELEASED' && workOrder.status !== 'IN_PROGRESS') {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${workOrder.number} is ${workOrder.status}: its rework is repaired while it is RELEASED or IN_PROGRESS.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${workOrder.status}: its rework is repaired while it is RELEASED or IN_PROGRESS.`, `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: si ripara quando è rilasciato o in lavorazione.`) }
   }
   if (facts.step === 'OUT') {
     const good = facts.good ?? 0
     const scrap = facts.scrap ?? 0
     if (!Number.isInteger(good) || !Number.isInteger(scrap) || good < 0 || scrap < 0 || good + scrap !== rework.quantity) {
-      return { code: 'COUNTS_DO_NOT_ADD_UP', message: `This repair has ${garments(rework.quantity)}: good and scrapped add up to them (${good} + ${scrap} given).` }
+      return { code: 'COUNTS_DO_NOT_ADD_UP', ...inWords(`This repair has ${garments(rework.quantity)}: good and scrapped add up to them (${good} + ${scrap} given).`, `Questa riparazione ha ${rework.quantity} capi: buoni e scartati insieme devono fare questo numero (hai scritto ${good} + ${scrap}).`) }
     }
   }
   return null
@@ -249,39 +251,39 @@ export function downgradedFrom(rows: readonly { readonly sourceScanId: string | 
 /** Why these garments may not go to second quality, or null. */
 export function downgradeRefusal(facts: DowngradeFacts): DowngradeRefusal | null {
   if (!DOWNGRADE_STATUSES.includes(facts.workOrder.status)) {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${facts.workOrder.number} is ${facts.workOrder.status}: its garments go to second quality while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${facts.workOrder.number} is ${facts.workOrder.status}: its garments go to second quality while it is RELEASED, IN_PROGRESS, ON_HOLD or COMPLETED.`, `L’ordine di lavoro ${facts.workOrder.number} è ${workOrderIs(facts.workOrder.status)}: i suoi capi passano a seconda scelta quando è rilasciato, in lavorazione, in sospeso o completato.`) }
   }
-  if (facts.scrapped < 1) return { code: 'NOT_SCRAP', message: 'That row scrapped no garment: only scrapped garments go to second quality.' }
-  if (facts.part) return { code: 'NOT_A_GARMENT', message: `A cut piece (${facts.part}) is not a garment: only whole garments go to second quality.`, fix: 'Replace the piece with a recut instead.' }
-  if (facts.approval === 'WAITING') return { code: 'SCRAP_WAITS_APPROVAL', message: 'This scrap is above the limit and waits for the team leader’s approval: nothing goes to second quality before.', fix: 'Approve or refuse the scrap first.' }
-  if (facts.approval === 'REFUSED') return { code: 'SCRAP_REFUSED', message: 'The team leader refused this scrap count: there is nothing scrapped to send to second quality.' }
+  if (facts.scrapped < 1) return { code: 'NOT_SCRAP', ...inWords('That row scrapped no garment: only scrapped garments go to second quality.', 'Quella riga non ha scartato nessun capo: solo i capi scartati passano a seconda scelta.') }
+  if (facts.part) return { code: 'NOT_A_GARMENT', ...inWords(`A cut piece (${facts.part}) is not a garment: only whole garments go to second quality.`, `Un pezzo tagliato (${facts.part}) non è un capo: solo i capi interi passano a seconda scelta.`), fix: 'Replace the piece with a recut instead.' }
+  if (facts.approval === 'WAITING') return { code: 'SCRAP_WAITS_APPROVAL', ...inWords('This scrap is above the limit and waits for the team leader’s approval: nothing goes to second quality before.', 'Questo scarto supera il limite e aspetta l’approvazione del capo squadra: prima non passa niente a seconda scelta.'), fix: 'Approve or refuse the scrap first.' }
+  if (facts.approval === 'REFUSED') return { code: 'SCRAP_REFUSED', ...inWords('The team leader refused this scrap count: there is nothing scrapped to send to second quality.', 'Il capo squadra ha rifiutato questo conteggio di scarti: non c’è niente da passare a seconda scelta.') }
   const left = downgradeLeft(facts)
   if (!Number.isInteger(facts.quantity) || facts.quantity < 1 || facts.quantity > left) {
     return {
       code: 'MORE_THAN_SCRAPPED',
-      message: left === 0 ? `Every garment this row scrapped (${facts.scrapped}) went to second quality already.` : `This row scrapped ${garments(facts.scrapped)}; ${left} can still go to second quality, ${facts.quantity} asked.`,
+      ...inWords(left === 0 ? `Every garment this row scrapped (${facts.scrapped}) went to second quality already.` : `This row scrapped ${garments(facts.scrapped)}; ${left} can still go to second quality, ${facts.quantity} asked.`, left === 0 ? `Tutti i capi scartati in questa riga (${facts.scrapped}) sono già passati a seconda scelta.` : `Questa riga ha scartato ${facts.scrapped} capi: a seconda scelta ne possono passare ancora ${left}, ne hai chiesti ${facts.quantity}.`),
     }
   }
-  if (!isDowngradeReason(facts.reasonCode)) return { code: 'NOT_A_REASON', message: `${facts.reasonCode} is not a second-quality reason: pick one of ${DOWNGRADE_REASONS.join(', ')}.` }
-  if (facts.reasonCode === 'OTHER' && (facts.note ?? '').trim().length < 3) return { code: 'REASON_WORDS', message: 'Say in words why the garments go to second quality.' }
+  if (!isDowngradeReason(facts.reasonCode)) return { code: 'NOT_A_REASON', ...inWords(`${facts.reasonCode} is not a second-quality reason: pick one of ${DOWNGRADE_REASONS.join(', ')}.`, `${facts.reasonCode} non è un motivo per la seconda scelta: scegline uno fra ${DOWNGRADE_REASONS.join(', ')}.`) }
+  if (facts.reasonCode === 'OTHER' && (facts.note ?? '').trim().length < 3) return { code: 'REASON_WORDS', ...inWords('Say in words why the garments go to second quality.', 'Scrivi perché i capi passano a seconda scelta.') }
   if (facts.ppe && !facts.ppeConfirmed) {
     return {
       code: 'PPE_CONFIRM',
-      message: 'This is protective clothing: it goes to second quality only when the fault does not touch its protection (seams, armour, abrasion zones). A safety fault is scrapped.',
+      ...inWords('This is protective clothing: it goes to second quality only when the fault does not touch its protection (seams, armour, abrasion zones). A safety fault is scrapped.', 'Questo è un capo di protezione: passa a seconda scelta solo se il difetto non tocca la protezione (cuciture, protettori, zone di abrasione). Con un difetto di sicurezza si scarta.'),
       fix: 'Confirm the fault does not touch the protection.',
     }
   }
-  if (facts.target === 'SKU' && !facts.skuKnown) return { code: 'NO_SKU', message: 'The garments of this cell have no SKU yet: keep them as a second-quality item.' }
+  if (facts.target === 'SKU' && !facts.skuKnown) return { code: 'NO_SKU', ...inWords('The garments of this cell have no SKU yet: keep them as a second-quality item.', 'I capi di questo colore e taglia non hanno ancora un codice articolo (SKU): tienili come articolo di seconda scelta.') }
   if (facts.target === 'SKU' && facts.placeInFinishedGoods) {
-    return { code: 'SKU_IN_FINISHED_GOODS', message: 'Second-quality garments kept as the SKU go into a place outside finished-goods stock, so they never ship as first quality.', fix: 'Pick a second-quality place.' }
+    return { code: 'SKU_IN_FINISHED_GOODS', ...inWords('Second-quality garments kept as the SKU go into a place outside finished-goods stock, so they never ship as first quality.', 'I capi di seconda scelta tenuti con lo stesso codice vanno in un posto fuori dal magazzino dei prodotti finiti, così non partono mai come prima scelta.'), fix: 'Pick a second-quality place.' }
   }
-  if (facts.target === 'ITEM' && facts.itemFits === false) return { code: 'NOT_A_SECOND_QUALITY_ITEM', message: 'That item is not kept for second quality: pick a finished item of kind FINISHED with no SKU of its own, counted in pieces.' }
+  if (facts.target === 'ITEM' && facts.itemFits === false) return { code: 'NOT_A_SECOND_QUALITY_ITEM', ...inWords('That item is not kept for second quality: pick a finished item of kind FINISHED with no SKU of its own, counted in pieces.', 'Quell’articolo non è per la seconda scelta: scegli un prodotto finito senza un suo SKU, contato in pezzi.') }
   return null
 }
 
 /** Why a downgrade may not be withdrawn, or null. */
 export function withdrawRefusal(downgrade: { readonly voidedAt: unknown }): DowngradeRefusal | null {
-  return downgrade.voidedAt ? { code: 'ALREADY_WITHDRAWN', message: 'This downgrade is withdrawn already.' } : null
+  return downgrade.voidedAt ? { code: 'ALREADY_WITHDRAWN', ...inWords('This downgrade is withdrawn already.', 'Questo passaggio a seconda scelta è già stato ritirato.') } : null
 }
 
 /** The key of a downgrade's stock move (no move column on GarmentDowngrade: the move is found by its key). */

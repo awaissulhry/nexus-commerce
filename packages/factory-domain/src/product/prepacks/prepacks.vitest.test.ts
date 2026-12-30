@@ -31,13 +31,13 @@ describe('prepack lines (PRD-055)', () => {
   })
 
   it('refuses in words: no line, a size outside, a bad quantity, a colourway on a scale pack, twice, both ways', () => {
-    expect(linesProblems([], STYLE)).toEqual([{ path: 'lines', message: 'A prepack has at least one size with its pieces.' }])
-    expect(linesProblems([line('56', 1)], STYLE)).toEqual([{ path: 'lines/0/size', message: "Size 56 is not one of the style's sizes (50, 52, 54)." }])
+    expect(linesProblems([], STYLE)).toEqual([{ path: 'lines', message: 'A prepack has at least one size with its pieces.', words: { en: 'A prepack has at least one size with its pieces.', it: 'Un assortimento ha almeno una taglia con i suoi pezzi.' } }])
+    expect(linesProblems([line('56', 1)], STYLE)).toEqual([{ path: 'lines/0/size', message: "Size 56 is not one of the style's sizes (50, 52, 54).", words: { en: "Size 56 is not one of the style's sizes (50, 52, 54).", it: 'La taglia 56 non è tra quelle possibili (50, 52, 54).' } }])
     expect(linesProblems([line('50', 0)], STYLE)[0]!.path).toBe('lines/0/quantity')
     expect(linesProblems([line('50', 10_001)], STYLE)[0]!.message).toBe('Size 50 has 1 to 10,000 pieces, a whole number.')
     expect(linesProblems([line('50', 1, BLK)], SCALE)[0]!.path).toBe('lines/0/colourwayId')
-    expect(linesProblems([line('50', 1), line('50', 2)], STYLE)).toEqual([{ path: 'lines/1/size', message: 'Size 50 is given twice.' }])
-    expect(linesProblems([line('52', 1), line('52', 1, RED)], STYLE)).toEqual([{ path: 'lines/1/colourwayId', message: 'Size 52 is given both for any colourway and per colourway: give it one way.' }])
+    expect(linesProblems([line('50', 1), line('50', 2)], STYLE)).toEqual([{ path: 'lines/1/size', message: 'Size 50 is given twice.', words: { en: 'Size 50 is given twice.', it: 'La taglia 50 c’è due volte.' } }])
+    expect(linesProblems([line('52', 1), line('52', 1, RED)], STYLE)).toEqual([{ path: 'lines/1/colourwayId', message: 'Size 52 is given both for any colourway and per colourway: give it one way.', words: { en: 'Size 52 is given both for any colourway and per colourway: give it one way.', it: 'La taglia 52 c’è sia per tutti i colori sia per un colore: scrivila in un modo solo.' } }])
     expect(linesProblems([line('52', 1, OLD)], STYLE)[0]!.message).toBe('Colourway OLD is archived: a new line names an active colourway.')
     expect(linesProblems([line('52', 1, 'not-a-colourway')], STYLE)[0]!.message).toBe("The colourway of size 52 is not one of the style's.")
   })

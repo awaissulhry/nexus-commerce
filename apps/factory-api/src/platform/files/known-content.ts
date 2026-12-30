@@ -161,6 +161,6 @@ export async function passKnownContent(tools: OverrideTools & Pick<CommandTools,
   const context = tools.context as OfficeContext
   const word = await strictestWord(tools.tx, actorOf(context), files, { partyId, writerId: context.actorId })
   const { SAME_FILE_HERE, SAME_FILE_ASK } = CHAT_DOOR_WORDS
-  if (word === 'STAYS') throw new DomainError('conflict', SAME_FILE_HERE.office.en, [{ path: 'refusal/SAME_FILE_HERE', message: SAME_FILE_HERE.office.en, words: SAME_FILE_HERE.office }])
+  if (word === 'STAYS') throw new DomainError('conflict', SAME_FILE_HERE.office.en, [{ path: 'refusal/SAME_FILE_HERE', message: SAME_FILE_HERE.office.en, words: SAME_FILE_HERE.office }], { en: SAME_FILE_HERE.office.en, it: SAME_FILE_HERE.office.it })
   await passChecks(tools, [...besides, ...(word === 'ASK' ? [sameFileKnownCheck(SAME_FILE_ASK.office)] : [])], override)
 }

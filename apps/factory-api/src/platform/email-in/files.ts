@@ -1,3 +1,4 @@
+import { isMoneyPaper, MONEY_PAPERS } from '@nexus/factory-domain/files/priced'
 import { randomUUID } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
@@ -142,6 +143,12 @@ async function sayScanned(tx: CommandTx, id: string, scannedBy: string | null, n
   if (scannedBy) await tx.storedFile.update({ where: { id }, data: { scanStatus: 'CLEAN', scannedAt: now, scanEngine: scannedBy }, select: { id: true } })
 }
 
+/** Our own paper with prices that comes back with their mail is that paper still, whatever its name is now: only who sees prices opens it. */
+async function showsOurPrices(tx: CommandTx, sha256: string): Promise<boolean> {
+  const where = { sha256, OR: [{ priced: true }, { recordType: { in: Object.keys(MONEY_PAPERS) } }] }
+  return (await tx.storedFile.findMany({ where, select: { priced: true, recordType: true, kind: true }, take: 100 })).some((file) => file.priced || isMoneyPaper(file))
+}
+
 /**
  * Records stored parts as AVAILABLE ATTACHMENT files of `home`, inside the command; answers the file id of each part, in
  * order (a file of the record with the same SHA-256, name and sharing is reused: two parts may answer one id). Each new
@@ -180,7 +187,9 @@ export async function recordFiles(tools: Pick<CommandTools, 'tx' | 'context' | '
         partyId: home.partyId,
         createdAt: now,
         updatedAt: now,
-        createdById: tools.context.audience === 'office' ? tools.context.actorId : null,
+        // Whoever of us sorted the mail, or put it in by hand: its files came from them (a supplier never reads the name that a customer gave a file).
+        createdById: null,
+        ...((await showsOurPrices(tx, part.sha256)) ? { priced: true } : {}),
       },
       select: { id: true },
     })

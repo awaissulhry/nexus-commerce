@@ -1,4 +1,4 @@
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { InvalidStateError, type BothWords } from '@nexus/factory-domain/core/errors'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { CONFIRM_AGAIN_ACTION, CONFIRM_ASKED_ACTION } from '@nexus/factory-domain/sales/orders/confirm-back'
@@ -50,15 +50,16 @@ export async function lookAtWaiting(caller: CommandCaller, orderId: string) {
   waitingOnly(order)
   return caller.withClient(async (client) => {
     const { questions } = questionsOf(await customerChecksOf(client, context, order))
-    const held = await otherWaitWordsOf(client, order.id)
-    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
+    const waits = await otherWaitWordsOf(client, order.id)
+    const held = waits?.en ?? null
+    return { usualDay: await usualDayFor(client, order, serverClock.now()), sizes: [], questions, notes: await waitNotesOf(client, context, order), newAddresses: [], lineAddresses: [], held, heldIt: waits?.it ?? null, prices: null, ahead: [], version: order.version, promiseDate: dayOrNull(order.promiseDate) }
   })
 }
 
 /** A wait somebody else ends (credit, a second person's yes): the office's own yes does not jump over it. Open measures hold no yes: the order then waits for them alone. */
-async function otherWaitWordsOf(db: Reader, orderId: string): Promise<string | null> {
-  if (await creditHoldOf(db, orderId)) return "It waits for a yes on the customer's credit."
-  if ((await db.approvalTask.count({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId, status: 'PENDING' } })) > 0) return 'A second person has to say yes first: it is asked.'
+async function otherWaitWordsOf(db: Reader, orderId: string): Promise<BothWords | null> {
+  if (await creditHoldOf(db, orderId)) return { en: "It waits for a yes on the customer's credit.", it: 'Aspetta un sì sul credito del cliente.' }
+  if ((await db.approvalTask.count({ where: { kind: 'SALES_ORDER', recordType: 'SalesOrder', recordId: orderId, status: 'PENDING' } })) > 0) return { en: 'A second person has to say yes first: it is asked.', it: 'Prima deve dire di sì una seconda persona: gliel’abbiamo chiesto.' }
   return null
 }
 
@@ -83,7 +84,7 @@ export async function confirmWaiting(caller: CommandCaller, orderId: string, bod
     const locked = await lockOrder(tx, seen.id, body.version)
     waitingOnly({ status: locked.status, number: seen.number })
     const words = await otherWaitWordsOf(tx, seen.id)
-    if (words) throw new InvalidStateError(words)
+    if (words) throw new InvalidStateError(words.en, words.it)
     const order = (await readOrder(tx, seen.id))!
     await passChecks(tools, await customerChecksOf(tx, context, order), body.override)
     // The day, said with the yes: the customer reads one message, not two.

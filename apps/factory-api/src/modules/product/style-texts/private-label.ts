@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma, QuoteStatus, SalesOrderStatus } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import type { EveryCustomerBody, PrivateLabelBody, PrivateLabelView } from '@nexus/factory-domain/product/style-texts/contracts'
 import { declarationSender, EVERY_CUSTOMER_STOP_WORDS, everyCustomerStop, privateLabelRefusal, shownTo } from '@nexus/factory-domain/product/style-texts/private-label'
@@ -105,7 +105,7 @@ export async function privateLabelViewOf(db: Reader, context: RequestContext, st
       ? [
           {
             code: 'OTHER_CUSTOMERS_OPEN',
-            message: `${others.openQuotes} open quote(s) and ${others.openOrders} open order(s) of other customers (${others.parties.map((party) => party.code).join(', ')}) name this private-label style: they go on as they are, but the portal offers the style to its brand only.`,
+            ...inWords(`${others.openQuotes} open quote(s) and ${others.openOrders} open order(s) of other customers (${others.parties.map((party) => party.code).join(', ')}) name this private-label style: they go on as they are, but the portal offers the style to its brand only.`, `${others.openQuotes} offerte aperte e ${others.openOrders} ordini aperti di altri clienti (${others.parties.map((party) => party.code).join(', ')}) usano questo modello a marchio privato: vanno avanti così, ma il portale offre il modello solo al suo marchio.`),
           },
         ]
       : []
@@ -141,18 +141,18 @@ export async function setPrivateLabel(caller: CommandCaller, styleId: string, bo
     async (tools) => {
       const { tx } = tools
       const row = await tx.style.findUniqueOrThrow({ where: { id: styleId }, select: { code: true, companyId: true, status: true, brandPartyId: true, soldUnderOurName: true } })
-      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Style ${row.code} is archived: reactivate it before changing who it is made for.`)
+      if (row.status === 'ARCHIVED') throw new InvalidStateError(`Style ${row.code} is archived: reactivate it before changing who it is made for.`, `Il modello ${row.code} è archiviato: prima riattivalo, poi cambia per chi è fatto.`)
       const changed = [...(body.brandPartyId !== row.brandPartyId ? ['brandPartyId'] : []), ...(body.soldUnderOurName !== row.soldUnderOurName ? ['soldUnderOurName'] : [])]
       if (changed.length > 0) {
         // Who a style is made for and under whose name it is sold are its spec (its label, its declaration's sender).
         await requireEditRule(tx, styleId, 'SPEC')
         if (changed.includes('brandPartyId')) {
           const problems = await brandProblems(tx, body.brandPartyId, row.companyId)
-          if (problems.length > 0) throw new ValidationError('The private label is not valid.', problems)
+          if (problems.length > 0) throw new ValidationError('The private label is not valid.', problems, 'Il marchio privato così non va bene.')
           if (row.brandPartyId !== null) {
             // As W1's PATCH: the style's thread shares its messages with the brand it had; another brand would read them.
             const shared = await tx.thread.findFirst({ where: { recordType: 'Style', recordId: styleId, partyId: row.brandPartyId }, select: { id: true } })
-            if (shared) throw new ConflictError(`Style ${row.code}'s thread is shared with its brand: its brand stays (another brand's style is a new style).`)
+            if (shared) throw new ConflictError(`Style ${row.code}'s thread is shared with its brand: its brand stays (another brand's style is a new style).`, `La chat del modello ${row.code} è condivisa con il suo marchio: il marchio resta (per un altro marchio fai un modello nuovo).`)
           }
         }
         // A product of one brand is never for every customer: the tick goes with the label.

@@ -11,6 +11,8 @@ export interface OpenedCell {
   readonly knows: readonly string[]
   /** This person's own value was on its way into it as it was opened: what comes in is theirs. */
   readonly mine: boolean
+  /** A number is typed in it: 1280.5 and 1280.50 are one price there. In every other cell 1.1 and 1.10 are two codes. */
+  readonly number?: boolean
   /** The value held back in it as it was opened: Enter writes it, Esc lets it go. */
   readonly held?: CellInput | undefined
 }
@@ -19,19 +21,21 @@ export interface OpenedCell {
 export type CellState = 'saved' | 'going' | 'waits'
 
 export const cellKey = (row: string, column: string): string => `${row}|${column}`
+/** The column of a cell. */
+export const columnIn = (cell: string): string => cell.slice(cell.lastIndexOf('|') + 1)
 
-/** A plain number as this app writes it; "007" is a code. */
+/** A plain number as this app writes it. */
 const NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
 
-/** The same words; or the same number, however many places it is written with: a price is typed as 1280.5 and comes home as 1280.50. */
-const same = (one: string, other: string): boolean => {
+/** The same words; or, where a number is typed, the same number, however many places it is written with: a price is typed as 1280.5 and comes home as 1280.50. */
+const same = (one: string, other: string, number: boolean): boolean => {
   const [a, b] = [one.trim(), other.trim()]
-  return a === b || (NUMBER.test(a) && NUMBER.test(b) && Number(a) === Number(b))
+  return a === b || (number && NUMBER.test(a) && NUMBER.test(b) && Number(a) === Number(b))
 }
 
 /** Somebody else wrote in the cell since, and something else than what is typed now. */
 export const writtenMeanwhile = (opened: OpenedCell | null, cell: string, savedNow: string, typed: string): boolean =>
-  opened !== null && opened.cell === cell && !opened.mine && !same(savedNow, typed) && !opened.knows.some((says) => same(says, savedNow))
+  opened !== null && opened.cell === cell && !opened.mine && !same(savedNow, typed, opened.number === true) && !opened.knows.some((says) => same(says, savedNow, opened.number === true))
 
 /** What is typed stays in its cell, unsaved, and the cell says what stands there now and how to keep one's own: Enter in the open cell, or typed again (a phone). */
 export const heldBack = (typed: string, savedNow: string, keep: 'enter' | 'again'): CellInput => ({
@@ -53,11 +57,12 @@ export interface WaitingCells {
   readonly again: (cell: string, savedNow: string, typed: string) => boolean
 }
 
-export function waitingCells(): WaitingCells {
+/** `number`: is a number typed in this cell? */
+export function waitingCells(number: (cell: string) => boolean): WaitingCells {
   const known = new Map<string, readonly string[]>()
   const held = new Map<string, CellInput>()
   return {
-    opens: (cell, savedNow, state) => ({ cell, knows: (state === 'waits' ? known.get(cell) : null) ?? [savedNow], mine: state === 'going', held: state === 'waits' ? held.get(cell) : undefined }),
+    opens: (cell, savedNow, state) => ({ cell, knows: (state === 'waits' ? known.get(cell) : null) ?? [savedNow], mine: state === 'going', held: state === 'waits' ? held.get(cell) : undefined, number: number(cell) }),
     goes: (cell, knows) => {
       held.delete(cell)
       // While a value of one's own is in the cell the knowledge grows: of three quick values the first may be saved when the third has its turn.
@@ -71,6 +76,6 @@ export function waitingCells(): WaitingCells {
       held.delete(cell)
       known.delete(cell)
     },
-    again: (cell, savedNow, typed) => writtenMeanwhile({ cell, knows: known.get(cell) ?? [savedNow], mine: false }, cell, savedNow, typed),
+    again: (cell, savedNow, typed) => writtenMeanwhile({ cell, knows: known.get(cell) ?? [savedNow], mine: false, number: number(cell) }, cell, savedNow, typed),
   }
 }

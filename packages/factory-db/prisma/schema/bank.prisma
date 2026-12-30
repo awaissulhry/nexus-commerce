@@ -561,6 +561,8 @@ model PaymentProposal {
   /// Q3 = A) and when.
   approvedAt   DateTime?             @db.Timestamptz(3)
   approvedById String?               @db.Uuid
+  /// Approved by the person who made it, while nobody else in the company could (Company.aloneYesAt).
+  approvedAlone Boolean              @default(false)
   /// Set exactly when PAID: when the transfers were made.
   paidAt       DateTime?             @db.Timestamptz(3)
   /// Set exactly when CANCELLED, and why.

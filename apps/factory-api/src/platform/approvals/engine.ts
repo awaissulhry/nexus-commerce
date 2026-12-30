@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { ALONE_WORDS } from '@nexus/factory-domain/approvals/alone'
 import { events as approvalEvents } from '@nexus/factory-domain/approvals/events'
 import {
   APPROVAL_LIMITS,
@@ -279,10 +280,11 @@ export async function markWithdrawn(tools: CommandTools, task: TaskRow, byId: st
 }
 
 /** The yes: APPROVED (comment, step-up time), its APPROVED line (and SIGNED with the meaning), approval.decided, the kind's hook. */
-export async function markApproved(tools: CommandTools, task: TaskRow, input: { readonly deciderId: string; readonly comment: string | null; readonly stepUpAt: Date | null }): Promise<void> {
+export async function markApproved(tools: CommandTools, task: TaskRow, input: { readonly deciderId: string; readonly comment: string | null; readonly stepUpAt: Date | null; /** Their own ask, and nobody else in the company could say it (./alone.ts). */ readonly alone?: boolean }): Promise<void> {
   const meaning = task.signatureMeaning as ApprovalMeaning | null
-  await tools.tx.approvalTask.update({ where: { id: task.id }, data: { status: 'APPROVED', decidedAt: tools.now, decidedById: input.deciderId, comment: input.comment, stepUpAt: task.requireStepUp ? input.stepUpAt : null } })
-  await line(tools, task, { action: 'APPROVED', byId: input.deciderId, words: input.comment, meaning })
+  await tools.tx.approvalTask.update({ where: { id: task.id }, data: { status: 'APPROVED', decidedAt: tools.now, decidedById: input.deciderId, decidedAlone: input.alone === true, comment: input.comment, stepUpAt: task.requireStepUp ? input.stepUpAt : null } })
+  // The history says it in words: one person asked and said yes, and why that was right.
+  await line(tools, task, { action: 'APPROVED', byId: input.deciderId, words: input.alone ? [ALONE_WORDS.record.it, ALONE_WORDS.record.en, input.comment].filter(Boolean).join(' · ') : input.comment, meaning })
   if (meaning) await line(tools, task, { action: 'SIGNED', byId: input.deciderId, meaning })
   tools.audit({
     action: 'approvals.approve',
@@ -291,7 +293,7 @@ export async function markApproved(tools: CommandTools, task: TaskRow, input: { 
     companyId: task.companyId,
     siteId: task.siteId,
     before: { status: 'PENDING' },
-    after: { status: 'APPROVED', decidedById: input.deciderId, signatureMeaning: meaning, stepUp: task.requireStepUp, fingerprint: task.fingerprint },
+    after: { status: 'APPROVED', decidedById: input.deciderId, signatureMeaning: meaning, stepUp: task.requireStepUp, fingerprint: task.fingerprint, ...(input.alone ? { alone: true } : {}) },
   })
   tools.emit(eventFor(decided, { subject: task.id, companyId: task.companyId, siteId: task.siteId, payload: { ...subjectOf(task), status: 'APPROVED', meaning, requestedById: task.requestedById, decidedById: input.deciderId } }))
   await kindOf(task.kind)?.onApproved?.(tools, { ...taskRefOf(task), decidedById: input.deciderId })

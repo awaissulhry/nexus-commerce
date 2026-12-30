@@ -145,7 +145,7 @@ const sitePage = (id: string, locale: (typeof LOCALES)[number] = 'en') => {
 
 describe('the address of a site on its page', () => {
   it('stands in one line with its press; a place without one says what waits for it, an office only that it has none', () => {
-    expect(sitePage('structure')).toMatch(/Via Esempio 11, 00000 Demoville MI<\/span><button[^>]*>Change…/)
+    expect(sitePage('structure')).toMatch(/Via Esempio 11, 00000 Demoville MI<\/span><\/span><button[^>]*>Change…/)
     expect(sitePage('structure-empty')).toMatch(/No order to a supplier can go without it\..*Write the address…/)
     expect(sitePage('structure-empty', 'it')).toMatch(/nessun ordine a un fornitore può partire\..*Scrivi l’indirizzo…/)
     expect(sitePage('no-address-office')).toContain('No address yet')

@@ -1,5 +1,5 @@
 import type { Uom } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { inBoth, OverrideNeededError, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -90,6 +90,8 @@ import {
   type LotRow,
   type Reader,
 } from './store'
+import { madeAlone } from '../../quality/final/alone'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The cutting log per hide (B-W1-40; MES-051, MES-056, MES-058, SCM-194, SCM-253; PLAN §4.7 stage 11b-cut; A2 SCR-094).
@@ -146,7 +148,7 @@ export class CutWarningsError extends CutRefusedError {
     readonly warnings: readonly CutWarning[],
   ) {
     super(refusal)
-    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...warnings.map((warning) => ({ path: `warnings/${warning.kind}/${warning.code}`, message: warning.message }))]
+    this.issues = [{ path: `refusal/${refusal.code}`, ...saidOf(refusal) }, ...warnings.map((warning) => ({ path: `warnings/${warning.kind}/${warning.code}`, ...saidOf(warning) }))]
   }
 }
 const text = (value: { toString(): string }) => quantityText(value.toString())
@@ -186,7 +188,7 @@ export async function cuttingWorkOrder(caller: CommandCaller, workOrderId: strin
   const context = caller.factoryContext
   if (!context || (context.audience !== 'floor' && context.audience !== 'office')) throw new ForbiddenError()
   const workOrder = await caller.withClient((client) => readHeader(client, workOrderId))
-  if (!workOrder || !mayCut(context, permission, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayCut(context, permission, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   return workOrder
 }
 
@@ -296,16 +298,16 @@ export interface CutResult {
 /** The hide a request names, at the work order's site (another site's is not found). */
 async function resolveHide(db: Reader, body: Pick<CutInput, 'code' | 'hideId'>, siteId: string): Promise<HideRow> {
   const named = [body.code, body.hideId].filter((value) => value !== undefined).length
-  if (named !== 1) throw new ValidationError('Name the hide once: its scanned tag or its id.', [{ path: 'body', message: 'Exactly one of code, hideId.' }])
+  if (named !== 1) throw new ValidationError('Name the hide once: its scanned tag or its id.', [{ path: 'body', ...inWords('Exactly one of code, hideId.', 'Solo uno dei due: code o hideId.') }], 'Indica la pelle una volta sola: la sua etichetta scansionata, o la pelle scelta.')
   const hide = body.code !== undefined ? await readHideByCode(db, body.code) : await readHideById(db, body.hideId!)
-  if (!hide || hide.siteId !== siteId) throw new ValidationError("Scan the hide's tag: this is not a hide of the work order's site.", [{ path: body.code !== undefined ? 'body/code' : 'body/hideId', message: 'Not a hide of this site.' }])
+  if (!hide || hide.siteId !== siteId) throw new ValidationError("Scan the hide's tag: this is not a hide of the work order's site.", [{ path: body.code !== undefined ? 'body/code' : 'body/hideId', ...inWords('Not a hide of this site.', 'Non è una pelle di questo stabilimento.') }], 'Scansiona l’etichetta della pelle: questa non è una pelle dello stabilimento dell’ordine di lavoro.')
   return hide
 }
 
 /** An area as the item's base unit (leather counts in an area unit; m², dm² and ft² convert by fixed factors). */
 function baseAreaOf(item: ItemRow, area: AreaInput, path: string): string {
   const uom = area.uom ?? item.baseUom
-  if (!['M2', 'DM2', 'FT2'].includes(uom)) throw new ValidationError('An area is given in m², dm² or ft².', [{ path: `${path}/uom`, message: 'M2, DM2 or FT2.' }])
+  if (!['M2', 'DM2', 'FT2'].includes(uom)) throw new ValidationError('An area is given in m², dm² or ft².', [{ path: `${path}/uom`, ...inWords('M2, DM2 or FT2.', 'M2, DM2 o FT2.') }], 'Un’area si scrive in m², dm² o ft².')
   const base = baseQuantityOf({ quantity: area.area, uom }, unitsOf(item))
   if (base.problem) throw new ValidationError(base.problem.message, [{ path: `${path}/${base.problem.path}`, message: base.problem.message }])
   return base.baseQuantity
@@ -317,7 +319,7 @@ const material = (hide: HideRow, lot: LotRow): Material => ({ itemId: hide.itemI
 async function assertHidePhoto(tx: CommandTools['tx'], hide: HideRow, photoFileId: string): Promise<void> {
   const file = await tx.storedFile.findFirst({ where: { id: photoFileId, recordType: 'Hide', recordId: hide.id, kind: 'PHOTO', floorSiteId: hide.siteId }, select: { status: true, scanStatus: true } })
   if (!file || !(file.status === 'AVAILABLE' || (file.status === 'QUARANTINED' && file.scanStatus === 'PENDING'))) {
-    throw new ValidationError(`This is not a photo of hide ${hide.code} taken at this table: take the photo again.`, [{ path: 'body/photoFileId', message: 'Not a stored photo of this hide.' }])
+    throw new ValidationError(`This is not a photo of hide ${hide.code} taken at this table: take the photo again.`, [{ path: 'body/photoFileId', ...inWords('Not a stored photo of this hide.', 'Non è una foto salvata di questa pelle.') }], `Questa non è una foto della pelle ${hide.code} fatta a questo tavolo: fai di nuovo la foto.`)
   }
 }
 
@@ -327,7 +329,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   const { tx } = tools
   await lockWorkOrderIssues(tx, context.tenantId, workOrderId)
   const workOrder = await readHeader(tx, workOrderId)
-  if (!workOrder || !mayCut(context, PRODUCTION_CUT, workOrder)) throw new NotFoundError('Work order not found.')
+  if (!workOrder || !mayCut(context, PRODUCTION_CUT, workOrder)) throw new NotFoundError('Work order not found.', 'Ordine di lavoro non trovato.')
   const hide = await resolveHide(tx, body, workOrder.siteId)
   await lockHideCuts(tx, context.tenantId, workOrder.siteId, hide.id)
   const lot = (await readLot(tx, hide.lotId))!
@@ -384,7 +386,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
   const cutCells = new Map<string, CutCell>()
   for (const [index, line] of body.lines.entries()) {
     const cell = cellOf.get(line.workOrderSizeId)
-    if (!cell) throw new ValidationError('This is not a cell of the work order.', [{ path: `body/lines/${index}/workOrderSizeId`, message: 'Not a cell of this work order.' }])
+    if (!cell) throw new ValidationError('This is not a cell of the work order.', [{ path: `body/lines/${index}/workOrderSizeId`, ...inWords('Not a cell of this work order.', 'Questa taglia non è di questo ordine di lavoro.') }], 'Questa taglia non è di questo ordine di lavoro.')
     const need = planned.filter((row) => row.cellId === cell.id && row.itemId === leather.itemId && row.itemColourId === leather.itemColourId).reduce((sum, row) => sum.plus(row.baseQuantity), ZERO)
     cutCells.set(cell.id, { id: cell.id, label: cellLabel(cell.colourwayCode, cell.size), quantity: cell.quantity, parts: partsOf(planned, cell.id, leather), need: need.toFixed(4), cut: piecesOf(pieces, cell.id) })
   }
@@ -442,7 +444,7 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
       const unsigned = checks.standingWarnings.filter((warning) => !override.signed.includes(warning.kind))
       if (unsigned.length > 0) throw new CutWarningsError(warningsRefusal(unsigned, override.signed), unsigned)
       if (checks.standing.includes('THICKNESS') && measuredMm === null) {
-        throw new ValidationError('Measure the hide\'s thickness at the table first: "Cut anyway" on the thickness records the measure the lead saw.', [{ path: 'body/cut/measuredThicknessMm', message: 'Required to cut anyway on the thickness.' }])
+        throw new ValidationError('Measure the hide\'s thickness at the table first: "Cut anyway" on the thickness records the measure the lead saw.', [{ path: 'body/cut/measuredThicknessMm', ...inWords('Required to cut anyway on the thickness.', 'Serve per tagliare comunque con questo spessore.') }], 'Prima misura lo spessore della pelle al tavolo: «Taglia comunque» sullo spessore salva la misura che il capo ha visto.')
       }
       overrides = kindsOf(checks.standingWarnings)
       lead = override
@@ -513,10 +515,12 @@ async function cutInCommand(tools: CommandTools, workOrderId: string, body: CutI
         // B-W2b-103: the photo, the thickness measured, and "Cut anyway" (the lead, the tile, the warnings).
         photoFileId: body.photoFileId ?? null,
         measuredThicknessMm: measuredMm,
-        ...(lead ? { overrides, overrideLeadWorkerId: lead.leadWorkerId, overrideReasonCode: lead.reasonCode } : {}),
+        ...(lead ? { overrides, overrideLeadWorkerId: lead.leadWorkerId, overrideReasonCode: lead.reasonCode, ...(lead.leadWorkerId === context.actorId ? { alone: true } : {}) } : {}),
       },
       ...(lead ? { reason: lead.reason } : {}),
     })
+    // The cutter signed for their own cut: they are alone (cutAnyway asked it), and a second person who comes is told once.
+    if (lead && lead.leadWorkerId === context.actorId) await markSaidAlone(tx, workOrder.companyId, context.actorId)
   }
 
   // The remnant goes back to stock AFTER the entry (the trigger's area check counts it at the work order).
@@ -646,7 +650,7 @@ async function recordedBefore(caller: CommandCaller, context: FloorContext, work
   if (!found) return null
   const sameHide = body.hideId !== undefined ? body.hideId === found.hide.id : body.code?.trim() === found.hide.code
   if (found.entry.workOrderId !== workOrderId || !sameHide) {
-    throw new ConflictError(`This device recorded client event ${body.clientEventId} for another cut; send a new client event id for a new cut.`)
+    throw new ConflictError(`This device recorded client event ${body.clientEventId} for another cut; send a new client event id for a new cut.`, 'Questo dispositivo ha già salvato questa azione per un altro taglio: fai una nuova azione per un nuovo taglio.')
   }
   return {
     cut: entryView(found.entry, found.pieces),
@@ -721,17 +725,19 @@ export interface CutAnywayInput {
 export async function cutAnyway(request: FastifyRequest, workOrderId: string, body: CutAnywayInput, idempotencyKey?: string) {
   const context = floorOf(request)
   if ((body.lead.badgeCode === undefined) === (body.lead.workerId === undefined)) {
-    throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
+    throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Manda il badge o la persona, non tutti e due.') }], 'Il capo scansiona il suo badge o sceglie il suo nome, poi digita il PIN.')
   }
   // owr-ov-c6 (C58): the lead signs a warning, "Cut extra", or both.
   if (body.warnings.length === 0 && body.extra !== true) {
-    throw new ValidationError('Name the warnings the lead signs for, or "Cut extra".', [{ path: 'body/warnings', message: 'At least one warning, or extra.' }])
+    throw new ValidationError('Name the warnings the lead signs for, or "Cut extra".', [{ path: 'body/warnings', ...inWords('At least one warning, or extra.', 'Almeno un avviso, o il taglio in più.') }], 'Di’ per quali avvisi firma il capo, o «Taglio extra».')
   }
   await cuttingWorkOrder(request, workOrderId, PRODUCTION_CUT)
   const proved = await proveLead(request, context, body.lead, PRODUCTION_CUT_OVERRIDE)
   if (!proved) refused(leadPinWrong())
   const note = body.note?.trim() || null
-  const refusal = cutOverrideRefusal({ leadId: proved!.workerId, cutterId: context.actorId, mayOverride: proved!.may, reasonCode: body.reasonCode, note })
+  const self = proved!.workerId === context.actorId
+  const alone = self && (await request.withClient((db) => madeAlone(db, { identity: { workerIds: new Set([context.actorId]), userIds: new Set() }, workOrderIds: [workOrderId], permission: PRODUCTION_CUT_OVERRIDE })))
+  const refusal = cutOverrideRefusal({ leadId: proved!.workerId, cutterId: context.actorId, alone, mayOverride: proved!.may, reasonCode: body.reasonCode, note })
   if (refusal) refused(refusal)
   const result = await logCut(request, workOrderId, body.cut, idempotencyKey, { leadWorkerId: proved!.workerId, reasonCode: body.reasonCode, reason: cutOverrideReasonText(body.reasonCode, note), signed: [...new Set(body.warnings)], ...(body.extra ? { extra: true } : {}) /* owr-ov-c6 (C58) */ })
   const overrides = result.cut?.overrides ?? []
@@ -861,10 +867,10 @@ const UNDO_NOTE = 'Undone by the cutter before the next cut (logged by mistake).
 /** The entry a reversal names, visible to the caller with the permission (else not found). */
 async function namedEntry(caller: CommandCaller, cutLogId: string, permission: Permission): Promise<EntryRow> {
   const entry = await caller.withClient((client) => readEntry(client, cutLogId))
-  if (!entry) throw new NotFoundError('Cut log entry not found.')
+  if (!entry) throw new NotFoundError('Cut log entry not found.', 'Registrazione di taglio non trovata.')
   // B-PR-04b (the brand wall): an entry of a work order the caller does not reach answers as an unknown entry.
   await cuttingWorkOrder(caller, entry.workOrderId, permission).catch((error: unknown) => {
-    throw error instanceof NotFoundError ? new NotFoundError('Cut log entry not found.') : error
+    throw error instanceof NotFoundError ? new NotFoundError('Cut log entry not found.', 'Registrazione di taglio non trovata.') : error
   })
   return entry
 }

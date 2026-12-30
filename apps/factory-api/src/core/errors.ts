@@ -1,7 +1,7 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -184,7 +184,7 @@ function orderLineRefusal(error: unknown): MappedError | null {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if (cause?.originalCode !== '23514' || typeof cause.originalMessage !== 'string') return null
   const refusal = databaseLineRefusal(cause.originalMessage)
-  return refusal ? { status: STATUS_OF.conflict, code: 'conflict', message: refusal.words.en, issues: [{ path: refusal.path, message: refusal.words.en, words: refusal.words }], unexpected: false } : null
+  return refusal ? { status: STATUS_OF.conflict, code: 'conflict', ...inWords(refusal.words.en, refusal.words.it), issues: [{ path: refusal.path, message: refusal.words.en, words: refusal.words }], unexpected: false } : null
 }
 
 /**

@@ -1,6 +1,6 @@
 import { certificateGate, CERTIFIED_CATEGORIES, type GateReason, type SizeGateRequest } from '../../compliance/cert-gate/gate'
 import { daysToExpiry, type CertificateStatus } from '../../compliance/certificates/rules'
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type Issue, said } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { isLanguageCode } from '../../parties/geo'
 import { certificateCheck, labelCheck, revisionCheck, type CellGate, type LabelFacts, type ReleaseCheck, type RevisionFacts } from '../../production/work-orders/release'
@@ -230,7 +230,7 @@ export function coverageCell(base: SizeGateRequest, cell: GridCell): CoverageCel
       coverageId: result.coverageId,
       daysToExpiry: days,
       expiringSoon: days <= EXPIRING_SOON_DAYS,
-      message: `Covered by certificate ${result.certificate.number} (${result.certificate.standard}${result.certificate.ppeClass ? `, class ${result.certificate.ppeClass}` : ''}), valid until ${result.certificate.validTo}.`,
+      message: said(`Covered by certificate ${result.certificate.number} (${result.certificate.standard}${result.certificate.ppeClass ? `, class ${result.certificate.ppeClass}` : ''}), valid until ${result.certificate.validTo}.`, `Coperto dal certificato ${result.certificate.number} (${result.certificate.standard}${result.certificate.ppeClass ? `, classe ${result.certificate.ppeClass}` : ''}), valido fino al ${result.certificate.validTo}.`),
       reasons: [],
     }
   }

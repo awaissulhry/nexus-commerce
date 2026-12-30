@@ -58,12 +58,14 @@
       "open": "L'esito del Cr VI non è ancora CONFORME."
     },
     "NOT_MAKER": {
+      "alone": "Su questi capi hai lavorato tu. Nell’azienda nessun altro potrebbe togliere il blocco: resta scritto.",
       "fix": "Chiedi a un ispettore che non ne ha prodotto nessuno.",
       "name": "Non chi ha prodotto",
       "ok": "Non hai prodotto nessuno dei capi bloccati.",
       "open": "Hai prodotto alcuni dei capi bloccati: lo sblocca chi non ne ha prodotto nessuno."
     },
     "NOT_PLACER": {
+      "alone": "Questo blocco l’hai messo tu. Nell’azienda nessun altro potrebbe toglierlo: resta scritto.",
       "fix": "Chiedi a un altro ispettore qualità.",
       "name": "Un’altra persona",
       "ok": "Sbloccato da qualcuno diverso da chi lo ha messo.",

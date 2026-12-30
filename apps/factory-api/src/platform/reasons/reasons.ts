@@ -37,7 +37,7 @@ const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({
 export const keepsReasons = (who: Actor): boolean => grantsFor(who, REASONS_MANAGE).some((grant) => grant.companies === 'all' && grant.sites === 'all')
 
 function mayKeep(who: Actor): void {
-  if (!keepsReasons(who)) throw new ForbiddenError("The reason lists are the whole group's: keeping them needs the right to keep the reason lists over every company and site.")
+  if (!keepsReasons(who)) throw new ForbiddenError("The reason lists are the whole group's: keeping them needs the right to keep the reason lists over every company and site.", 'Gli elenchi dei motivi valgono per tutto il gruppo: li cambia solo chi ha questo diritto su tutte le aziende e tutti gli stabilimenti.')
 }
 
 /** `?list=A,B` → the lists asked, once each, in the order asked; none: every list. */
@@ -48,7 +48,7 @@ export function listsOf(query: string | undefined): ReasonList[] {
 
 function checkDraft(list: ReasonList, draft: ReasonDraft): void {
   const problems = reasonDraftProblems(list, draft)
-  if (problems.length > 0) throw new ValidationError('The reason is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The reason is not valid.', prefixed(problems), 'Il motivo non è valido.')
 }
 
 // ---- views ----------------------------------------------------------------------------------------------------------
@@ -145,7 +145,7 @@ export async function createReason(caller: CommandCaller, list: ReasonList, body
   checkDraft(list, draft)
   const store = storeOf(list)
   const taken = (code: string, active: boolean) =>
-    new DomainError('conflict', active ? `The list already has the code ${code}.` : `The list already has the code ${code}, set inactive: set it active again instead of adding it.`, [{ path: 'body/code', message: active ? 'taken' : 'taken, inactive' }])
+    new DomainError('conflict', active ? `The list already has the code ${code}.` : `The list already has the code ${code}, set inactive: set it active again instead of adding it.`, [{ path: 'body/code', message: active ? 'taken' : 'taken, inactive' }], { en: active ? `The list already has the code ${code}.` : `The list already has the code ${code}, set inactive: set it active again instead of adding it.`, it: active ? `L’elenco ha già il codice ${code}.` : `L’elenco ha già il codice ${code}, non attivo: rendilo di nuovo attivo invece di aggiungerlo.` })
   try {
     const { result } = await command(caller, { name: 'reasons.create', idempotencyKey, input: { list, ...body } }, async (tools) => {
       // Inside the work: a repeated Idempotency-Key gets its stored answer before this check.
@@ -210,7 +210,7 @@ export async function editReason(caller: CommandCaller, list: ReasonList, reason
 }
 
 function staleAt(index: number, code: string): DomainError {
-  return new DomainError('conflict', `The reason ${code} changed since the list was read: reload it and try again.`, [{ path: `body/reasons/${index}/version`, message: 'changed since it was read' }])
+  return new DomainError('conflict', `The reason ${code} changed since the list was read: reload it and try again.`, [{ path: `body/reasons/${index}/version`, message: 'changed since it was read' }], { en: `The reason ${code} changed since the list was read: reload it and try again.`, it: `Il motivo ${code} è cambiato da quando hai letto l’elenco: ricarica e riprova.` })
 }
 
 /** reasons.deactivate | reasons.reactivate: many reasons of one list at once (the editor's bulk action). */
@@ -221,7 +221,7 @@ export async function setActive(caller: CommandCaller, list: ReasonList, body: {
     const changed: string[] = []
     for (const [index, sent] of body.reasons.entries()) {
       const current = await store.row(tools.tx, list, sent.id)
-      if (!current) throw new DomainError('not_found', 'A reason was not found in this list.', [{ path: `body/reasons/${index}/id`, message: 'not of this list' }])
+      if (!current) throw new DomainError('not_found', 'A reason was not found in this list.', [{ path: `body/reasons/${index}/id`, message: 'not of this list' }], { en: 'A reason was not found in this list.', it: 'Un motivo non è in questo elenco.' })
       if (current.version !== sent.version) throw staleAt(index, current.code)
       if (current.active === body.active) continue
       const row = await store.updateAtVersion(tools.tx, list, sent.id, sent.version, { active: body.active }, tools.now)
@@ -246,7 +246,7 @@ export async function reorder(caller: CommandCaller, list: ReasonList, body: { r
       rows.map((row) => row.id),
       body.reasons.map((entry) => entry.id),
     )
-    if (problems.length > 0) throw new ValidationError('The order does not name every reason of the list once.', prefixed(problems))
+    if (problems.length > 0) throw new ValidationError('The order does not name every reason of the list once.', prefixed(problems), 'L’ordine deve indicare ogni motivo dell’elenco una sola volta.')
     const orders = sortOrdersOf(body.reasons.map((entry) => entry.id))
     const byId = new Map(rows.map((row) => [row.id, row]))
     let moved = 0

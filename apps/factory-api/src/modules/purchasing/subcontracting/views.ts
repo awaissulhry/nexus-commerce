@@ -1,3 +1,4 @@
+import { saidInOne, said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -272,7 +273,7 @@ async function ddtsOf(db: Reader, orderId: string) {
   }))
 }
 
-const heldOf = (problems: readonly string[]): string | null => (problems.length === 0 ? null : problems.join(' '))
+const heldOf = (problems: readonly string[]): string | null => (problems.length === 0 ? null : saidInOne(problems))
 
 /** The whole order as the record shows it. */
 /** owr-ov-f2 (BLOCKS F37): `supplierOverride` — the reader may pass a workshop's standing (its Issue is not held by it). */
@@ -368,7 +369,7 @@ export async function orderDetailOf(db: Reader, order: OrderRow, today: Business
       cancel: heldOf(cancelProblems(facts)),
       close: heldOf(closeProblems(facts)),
       send: heldOf(sendProblems(facts)),
-      receive: heldOf(somethingAtWorkshop ? receiveProblems(facts, true) : [order.status === 'RECEIVED' ? 'Every piece is back.' : 'Nothing is at the workshop yet: send the kit or the pieces first.']),
+      receive: heldOf(somethingAtWorkshop ? receiveProblems(facts, true) : [order.status === 'RECEIVED' ? said('Every piece is back.', 'Sono tornati tutti i pezzi.') : said('Nothing is at the workshop yet: send the kit or the pieces first.', 'Al terzista non c’è ancora niente: prima manda il kit o i pezzi.')]),
     },
   }
 }

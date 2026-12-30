@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, InvalidStateError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { GroupView, RulesBody } from '@nexus/factory-domain/product/options/contracts'
 import { rulesProblems, subjectOfDraft, type PlannedRule } from '@nexus/factory-domain/product/options/rules'
@@ -31,8 +31,8 @@ export async function setRules(caller: CommandCaller, groupId: string, body: Rul
   const planned: PlannedRule[] = body.rules.map((rule, index) => {
     const subject = subjectOfDraft(rule.when)
     let valueId: string | null = null
-    if (!subject.ok) issues.push({ path: `body/rules/${index}/${subject.issue.path}`, message: subject.issue.message })
-    else if (subject.valueId !== null && !isUuid(subject.valueId)) issues.push({ path: `body/rules/${index}/when/rows/0/value`, message: 'Pick an option of the group, or any option of it (*).' })
+    if (!subject.ok) issues.push({ path: `body/rules/${index}/${subject.issue.path}`, ...saidOf(subject.issue) })
+    else if (subject.valueId !== null && !isUuid(subject.valueId)) issues.push({ path: `body/rules/${index}/when/rows/0/value`, ...inWords('Pick an option of the group, or any option of it (*).', 'Scegli un’opzione del gruppo, oppure una qualsiasi (*).') })
     else valueId = subject.valueId
     return { id: rule.id ?? null, valueId, kind: rule.kind, otherValueId: rule.otherValueId, severity: rule.severity }
   })
@@ -42,13 +42,13 @@ export async function setRules(caller: CommandCaller, groupId: string, body: Rul
     command(caller, { name: 'product.options.setRules', idempotencyKey, input: { groupId, ...body }, record: { type: 'OptionGroup', id: groupId, expectedVersion: body.version } }, async (tools) => {
       const { tx, now } = tools
       const group = await tx.optionGroup.findUniqueOrThrow({ where: { id: groupId }, select: GROUP_COLUMNS })
-      if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing its rules.`)
+      if (group.status === 'ARCHIVED') throw new InvalidStateError(`Option group ${group.code} is archived: restore it before changing its rules.`, `Il gruppo di opzioni ${group.code} è archiviato: prima ripristinalo, poi cambia le sue regole.`)
       const existing = await tx.optionRule.findMany({ where: { groupId }, select: RULE_COLUMNS })
       const named = [...planned.flatMap((rule) => [rule.valueId, rule.otherValueId].filter((id): id is string => id !== null))]
       await lockValuesShared(tx, named)
       const values = await valueNames(tx, named)
       const before = new Map(existing.map((rule) => [rule.id, { valueId: rule.valueId, otherValueId: rule.otherValueId }]))
-      const problems = rulesProblems({ id: groupId, companyId: group.companyId }, planned, (id) => values.get(id), before).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
+      const problems = rulesProblems({ id: groupId, companyId: group.companyId }, planned, (id) => values.get(id), before).map((issue) => ({ path: `body/${issue.path}`, ...saidOf(issue) }))
       if (problems.length > 0) throw invalid(problems, 'rule set')
 
       const keep = new Set(planned.flatMap((rule) => (rule.id ? [rule.id] : [])))

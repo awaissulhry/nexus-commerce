@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PAYABLES_APPROVE } from '@nexus/factory-domain/payables/permissions'
@@ -59,7 +60,7 @@ export async function dualApprovalInCommand(tools: CommandTools, invoice: Invoic
   const found = tools.record?.previousVersion ?? invoice.version
   const { first, standing } = await firstYesOf(tools.tx, invoice, found)
   if (first && standing) {
-    if (first.byId === actorId) throw new RefusedError([{ code: 'SECOND_APPROVER', message: PROPOSAL_WORDS.SECOND_APPROVER.en }])
+    if (first.byId === actorId) throw new RefusedError([{ code: 'SECOND_APPROVER', ...inWords(PROPOSAL_WORDS.SECOND_APPROVER.en, PROPOSAL_WORDS.SECOND_APPROVER.it) }])
     await historyLine(tools, { companyId: invoice.companyId, recordType: RECORD, recordId: invoice.id, action: 'APPROVED', byId: actorId, words: SECOND_APPROVAL_LINE })
     return { step: 'SECOND', firstById: first.byId }
   }

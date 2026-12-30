@@ -5,7 +5,8 @@
  * stack trace or SQL.
  */
 
-import { notFoundInItalian } from './not-found'
+// By the package's own door: every server gets the list, a browser none (package.json `exports`).
+import { notFoundInItalian } from '@nexus/factory-domain/core/not-found'
 
 /** Every code the API answers with. Codes are part of the contract: add new ones, never rename or reuse one. */
 export const ERROR_CODES = [
@@ -86,6 +87,16 @@ export function saidInOne(sentences: readonly string[]): string {
 
 /** The words of an issue in both languages: `{ path, ...inWords(en, it) }`. */
 export const inWords = (en: string, it: string): { readonly message: string; readonly words: BothWords } => ({ message: said(en, it), words: { en, it } })
+/** The words of a sentence that somebody else made: in both languages if it is known in both. `{ code, ...asSaid(problem) }` */
+export const asSaid = (sentence: string): { readonly message: string; readonly words?: BothWords } => {
+  const words = bothOf(sentence)
+  return words ? { message: sentence, words } : { message: sentence }
+}
+/** The same for a sentence that stands in something already (a problem of a row): its second language beside it, if it is known. */
+export const alsoInItalian = <One extends { readonly message: string; readonly words?: BothWords | undefined }>(one: One): One => {
+  const words = one.words ?? bothOf(one.message)
+  return words && !one.words ? { ...one, words } : one
+}
 /** What a refusal of a module says (`{ code, message, … }`), with its second language if it was written with `inWords`. */
 export const saidOf = (refusal: { readonly message: string; readonly words?: BothWords | undefined }): { readonly message: string; readonly words?: BothWords } =>
   refusal.words ? { message: refusal.message, words: refusal.words } : { message: refusal.message }
@@ -197,7 +208,8 @@ export const BUSY_WORDS: BothWords = Object.freeze({ en: 'The factory is busy. T
 export const ARRIVED_PATH = 'request/arrived'
 export const ARRIVED_WORDS: BothWords = Object.freeze({
   en: 'Your press arrived. Only the answer was lost on the way: open the page again and see how it stands.',
-  it: 'Il tuo clic è arrivato. Si è persa solo la risposta: riapri la pagina e guarda a che punto è.',
+  // Neither "tu" nor "voi": the office reads it, and so do the portal and whoever holds a link.
+  it: 'Il clic è arrivato. Si è persa solo la risposta: la pagina riaperta mostra a che punto\u00a0è.',
 })
 
 /** A sentence that may hide a record has one Italian, whatever the place that refused gave: that of the list; "Not found." alone has none of its own. */

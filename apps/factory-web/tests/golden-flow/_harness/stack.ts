@@ -26,7 +26,7 @@
  * every part listens.
  */
 import { randomBytes } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -60,7 +60,7 @@ const { timeStepAt } = await import('@nexus/factory-domain/auth/totp/totp')
 const { newId } = await import('@nexus/factory-domain/core/ids')
 const { Redis } = await import('ioredis')
 const { appConfig, buildApp } = await imp<typeof import('../../../../factory-api/src/core/app')>('core/app.ts')
-const { openQueues, queueConnection } = await imp<typeof import('../../../../factory-api/src/core/queue')>('core/queue.ts')
+const { HANDLER_QUEUES, openQueues, queueConnection } = await imp<typeof import('../../../../factory-api/src/core/queue')>('core/queue.ts')
 const { assertNoFakeAccountsInProduction } = await imp<typeof import('../../../../factory-api/src/platform/gateway/boot')>('platform/gateway/boot.ts')
 const { createOfficeAuth } = await imp<typeof import('../../../../factory-api/src/platform/auth/sessions/office-auth')>('platform/auth/sessions/office-auth.ts')
 const { codesFor } = await imp<typeof import('../../../../factory-api/src/platform/auth/office/second-factor')>('platform/auth/office/second-factor.ts')
@@ -239,22 +239,28 @@ async function nextCode(email: string): Promise<{ code: string; step: number }> 
   }
 }
 
-/** A job that is due later than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
+/** A job that was told to wait longer than this is not part of what a stage just did. (An order follows its delivery after 75 seconds: for a minute it can be taken back.) */
 const SOON_MS = 80_000
 
 /** Waits until nothing waits in the outbox and the worker's queues are idle (twice in a row). */
-async function settle(timeoutMs = 90_000): Promise<{ failures: string[]; retried: string[] }> {
+async function settle(timeoutMs = 170_000): Promise<{ failures: string[]; retried: string[] }> {
   const until = Date.now() + timeoutMs
   let quiet = 0
+  let events = -1
   while (Date.now() < until) {
-    const pending = (await db.admin.query(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE status = 'PENDING'`)).rows as { n: number }[]
-    let busy = pending[0]?.n ?? 0
-    for (const name of ['events', 'event-handlers'] as const) {
+    const outbox = (await db.admin.query(`SELECT count(*) FILTER (WHERE status = 'PENDING')::int AS pending, count(*)::int AS total FROM "OutboxEvent"`)).rows as { pending: number; total: number }[]
+    // A job that ended between two looks and wrote its next event is work too: with one event more than at the last look, nothing was idle.
+    const total = outbox[0]?.total ?? 0
+    let busy = (outbox[0]?.pending ?? 0) + (total === events ? 0 : 1)
+    events = total
+    // Every queue of the worker: what visits a mail service has its own.
+    for (const name of ['events', ...HANDLER_QUEUES] as const) {
+      // What was told to wait for minutes (an invoice that comes by itself, a notice for who did not look yet, a reminder of tomorrow) is not waited for here,
+      // also when its moment happens to be near; what waits a minute or so (an Undo that runs out, an order that follows its delivery, a second try) is.
+      busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && (job.delay ?? 0) <= SOON_MS).length
+      // After the ones that wait for their moment: a job goes from there to here, never back unseen.
       const counts = await kit.queue(name).getJobCounts('waiting', 'active', 'prioritized', 'waiting-children')
       busy += Object.values(counts).reduce((sum, value) => sum + value, 0)
-      // What waits for its moment on purpose (an invoice that comes by itself some minutes later, a reminder of tomorrow) is not waited for here; what is due
-      // within the minute (an Undo that runs out, a second try) is.
-      busy += (await kit.queue(name).getDelayed(0, 500)).filter((job) => job && job.timestamp + (job.delay ?? 0) - Date.now() < SOON_MS).length
     }
     quiet = busy === 0 ? quiet + 1 : 0
     if (quiet >= 2) return { failures: [...failures], retried: [...retried] }

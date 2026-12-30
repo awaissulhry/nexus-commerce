@@ -165,6 +165,7 @@ export const ATTENTION_KINDS = [
   'HURT_REPORT',
   // Somebody who left can still sign in to the office: for whoever may close it, until they do.
   'LEFT_SIGN_IN_OPEN',
+  'SAID_ALONE',
   // No mail reaches an Owner, or the news of the bank account did not: for the other Owners, until they know.
   'OWNER_UNREACHED',
   // Pieces passed their check and lie still because a paper is missing: for the one who adds it, until it is there.
@@ -734,6 +735,16 @@ export const KIND_RULES: Readonly<Record<AttentionKind, KindRule>> = Object.free
     act: ['users.deactivate'],
     decide: 'OPEN',
     live: ['leaver.started', 'leaver.step_done', 'leaver.ended'],
+  }),
+  // Yeses one person said to their own asks while nobody else could (modules/insights/sources/said-alone.ts): a second person looks at them once.
+  SAID_ALONE: rule({
+    kind: 'SAID_ALONE',
+    category: 'ALERT',
+    label: 'Yeses one person said alone',
+    view: 'audit.read',
+    act: ['approvals.decide'],
+    decide: 'OPEN',
+    live: [],
   }),
   // An Owner no mail reaches (modules/insights/sources/owners-unreached.ts), opened on their page.
   OWNER_UNREACHED: rule({

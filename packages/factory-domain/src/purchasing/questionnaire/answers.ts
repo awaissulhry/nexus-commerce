@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { isCountryCode } from '../../parties/geo'
@@ -90,7 +90,7 @@ const SECTION_OF_SITES: Readonly<Record<'SITES' | 'SUB_TIER_SITES', 'sites' | 's
 /** What is wrong with a VAT number as typed; null when it may go. An EU number is checked for its shape (and Italy's digit). */
 export function vatProblem(value: string): string | null {
   const compact = compactTaxNumber(value)
-  if (compact.length < 4 || compact.length > 30) return 'A VAT number with its country prefix, 4 to 30 characters.'
+  if (compact.length < 4 || compact.length > 30) return said('A VAT number with its country prefix, 4 to 30 characters.', 'Una partita IVA con le lettere del paese, da 4 a 30 caratteri.')
   const split = splitEuVatNumber(compact)
   if (!split) return null
   const country = split.prefix === 'EL' ? 'GR' : split.prefix
@@ -121,16 +121,16 @@ export interface AnswerCheck extends Issue {
 const check = (path: string, code: CheckCode, message: string): AnswerCheck => ({ path, code, message })
 
 function siteProblems(rows: readonly unknown[], field: 'sites' | 'subTierSites'): AnswerCheck[] {
-  if (rows.length > ANSWER_LIMITS.sites) return [check(field, 'tooMany', `At most ${ANSWER_LIMITS.sites} sites.`)]
+  if (rows.length > ANSWER_LIMITS.sites) return [check(field, 'tooMany', said(`At most ${ANSWER_LIMITS.sites} sites.`, `Al massimo ${ANSWER_LIMITS.sites} sedi.`))]
   return rows.flatMap((row, index): AnswerCheck[] => {
     const at = `${field}/${index}`
-    if (!isRecord(row)) return [check(at, 'site', 'A site: its name, country and steps.')]
+    if (!isRecord(row)) return [check(at, 'site', said('A site: its name, country and steps.', 'Una sede: il nome, il paese e che cosa vi si fa.'))]
     const issues: AnswerCheck[] = []
     const name = trimmed(row.name)
-    if (name === '' || name.length > ANSWER_LIMITS.siteName) issues.push(check(`${at}/name`, 'siteName', `The site's name, 1 to ${ANSWER_LIMITS.siteName} characters.`))
-    if (typeof row.country !== 'string' || !isCountryCode(row.country)) issues.push(check(`${at}/country`, 'country', 'The country (two letters).'))
-    if (row.town !== undefined && row.town !== null && (typeof row.town !== 'string' || row.town.length > ANSWER_LIMITS.town)) issues.push(check(`${at}/town`, 'tooLong', `At most ${ANSWER_LIMITS.town} characters.`))
-    if (!Array.isArray(row.steps) || !row.steps.every((step) => (SITE_STEPS as readonly unknown[]).includes(step)) || new Set(row.steps).size !== row.steps.length) issues.push(check(`${at}/steps`, 'steps', `Steps from ${SITE_STEPS.join(', ')}, each once.`))
+    if (name === '' || name.length > ANSWER_LIMITS.siteName) issues.push(check(`${at}/name`, 'siteName', said(`The site's name, 1 to ${ANSWER_LIMITS.siteName} characters.`, `Il nome della sede, da 1 a ${ANSWER_LIMITS.siteName} caratteri.`)))
+    if (typeof row.country !== 'string' || !isCountryCode(row.country)) issues.push(check(`${at}/country`, 'country', said('The country (two letters).', 'Il paese (due lettere).')))
+    if (row.town !== undefined && row.town !== null && (typeof row.town !== 'string' || row.town.length > ANSWER_LIMITS.town)) issues.push(check(`${at}/town`, 'tooLong', said(`At most ${ANSWER_LIMITS.town} characters.`, `Al massimo ${ANSWER_LIMITS.town} caratteri.`)))
+    if (!Array.isArray(row.steps) || !row.steps.every((step) => (SITE_STEPS as readonly unknown[]).includes(step)) || new Set(row.steps).size !== row.steps.length) issues.push(check(`${at}/steps`, 'steps', said(`Steps from ${SITE_STEPS.join(', ')}, each once.`, 'Scegliete che cosa si fa nella sede, ogni cosa una volta.')))
     return issues
   })
 }
@@ -138,7 +138,7 @@ function siteProblems(rows: readonly unknown[], field: 'sites' | 'subTierSites')
 function textProblem(question: Question, value: unknown, max: number, path: string): AnswerCheck[] {
   const text = trimmed(value)
   if (text === '') return question.required ? [check(path, 'required', 'Required.')] : []
-  if (text.length > max) return [check(path, 'tooLong', `At most ${max} characters.`)]
+  if (text.length > max) return [check(path, 'tooLong', said(`At most ${max} characters.`, `Al massimo ${max} caratteri.`))]
   return []
 }
 
@@ -157,7 +157,7 @@ export function entryProblems(question: Question, entry: AnswerEntry | undefined
     case 'URL': {
       const empty = textProblem(question, value, ANSWER_LIMITS.url, path)
       if (empty.length > 0 || trimmed(value) === '') return empty
-      return URL_SHAPE.test(trimmed(value)) ? [] : [check(path, 'url', 'A web address, for example www.example.com.')]
+      return URL_SHAPE.test(trimmed(value)) ? [] : [check(path, 'url', said('A web address, for example www.example.com.', 'Un indirizzo web, per esempio www.example.com.'))]
     }
     case 'VAT': {
       const empty = textProblem(question, value, 40, path)
@@ -169,42 +169,42 @@ export function entryProblems(question: Question, entry: AnswerEntry | undefined
       if (!isRecord(value) || (trimmed(value.name) === '' && trimmed(value.email) === '' && trimmed(value.phone) === '')) return question.required ? [check(`${path}/name`, 'required', 'Required.')] : []
       const issues: AnswerCheck[] = []
       const name = trimmed(value.name)
-      if (name === '' || name.length > ANSWER_LIMITS.name) issues.push(check(`${path}/name`, 'name', `A name, 1 to ${ANSWER_LIMITS.name} characters.`))
+      if (name === '' || name.length > ANSWER_LIMITS.name) issues.push(check(`${path}/name`, 'name', said(`A name, 1 to ${ANSWER_LIMITS.name} characters.`, `Un nome, da 1 a ${ANSWER_LIMITS.name} caratteri.`)))
       const email = trimmed(value.email)
-      if (!EMAIL.test(email) || email.length > ANSWER_LIMITS.email) issues.push(check(`${path}/email`, 'email', 'An e-mail address.'))
+      if (!EMAIL.test(email) || email.length > ANSWER_LIMITS.email) issues.push(check(`${path}/email`, 'email', said('An e-mail address.', 'Un indirizzo e-mail.')))
       const phone = trimmed(value.phone)
       if (phone !== '' && !PHONE.test(phone)) issues.push(check(`${path}/phone`, 'phone', 'A phone number: digits, spaces, + ( ) . -'))
       return issues
     }
     case 'FILE': {
-      if (value === undefined || value === null) return question.required ? [check(path, 'file', 'Required: upload the document.')] : []
-      if (!isRecord(value) || typeof value.fileId !== 'string' || !isUuid(value.fileId)) return [check(path, 'file', 'Upload the document.')]
+      if (value === undefined || value === null) return question.required ? [check(path, 'file', said('Required: upload the document.', 'Serve: caricate il documento.'))] : []
+      if (!isRecord(value) || typeof value.fileId !== 'string' || !isUuid(value.fileId)) return [check(path, 'file', said('Upload the document.', 'Caricate il documento.'))]
       const issues: AnswerCheck[] = []
-      if (value.issuer !== undefined && value.issuer !== null && (typeof value.issuer !== 'string' || value.issuer.length > ANSWER_LIMITS.issuer)) issues.push(check(`${path}/issuer`, 'tooLong', `At most ${ANSWER_LIMITS.issuer} characters.`))
-      if (value.number !== undefined && value.number !== null && (typeof value.number !== 'string' || value.number.length > ANSWER_LIMITS.number)) issues.push(check(`${path}/number`, 'tooLong', `At most ${ANSWER_LIMITS.number} characters.`))
+      if (value.issuer !== undefined && value.issuer !== null && (typeof value.issuer !== 'string' || value.issuer.length > ANSWER_LIMITS.issuer)) issues.push(check(`${path}/issuer`, 'tooLong', said(`At most ${ANSWER_LIMITS.issuer} characters.`, `Al massimo ${ANSWER_LIMITS.issuer} caratteri.`)))
+      if (value.number !== undefined && value.number !== null && (typeof value.number !== 'string' || value.number.length > ANSWER_LIMITS.number)) issues.push(check(`${path}/number`, 'tooLong', said(`At most ${ANSWER_LIMITS.number} characters.`, `Al massimo ${ANSWER_LIMITS.number} caratteri.`)))
       const issued = value.issuedOn ?? null
       const expires = value.expiresOn ?? null
-      if (issued !== null && !isBusinessDate(issued)) issues.push(check(`${path}/issuedOn`, 'day', 'A day, YYYY-MM-DD.'))
-      else if (issued !== null && issued > today) issues.push(check(`${path}/issuedOn`, 'issuedFuture', 'The day it was issued is today or before.'))
-      if (expires !== null && !isBusinessDate(expires)) issues.push(check(`${path}/expiresOn`, 'day', 'A day, YYYY-MM-DD.'))
-      else if (expires !== null && expires < today) issues.push(check(`${path}/expiresOn`, 'expired', 'This document has expired: upload the one in force.'))
-      else if (expires !== null && isBusinessDate(issued) && expires < issued) issues.push(check(`${path}/expiresOn`, 'expiresBefore', 'It expires after the day it was issued.'))
+      if (issued !== null && !isBusinessDate(issued)) issues.push(check(`${path}/issuedOn`, 'day', said('A day, YYYY-MM-DD.', 'Qui va un giorno.')))
+      else if (issued !== null && issued > today) issues.push(check(`${path}/issuedOn`, 'issuedFuture', said('The day it was issued is today or before.', 'Il giorno del documento è oggi o prima.')))
+      if (expires !== null && !isBusinessDate(expires)) issues.push(check(`${path}/expiresOn`, 'day', said('A day, YYYY-MM-DD.', 'Qui va un giorno.')))
+      else if (expires !== null && expires < today) issues.push(check(`${path}/expiresOn`, 'expired', said('This document has expired: upload the one in force.', 'Questo documento è scaduto: caricate quello in vigore.')))
+      else if (expires !== null && isBusinessDate(issued) && expires < issued) issues.push(check(`${path}/expiresOn`, 'expiresBefore', said('It expires after the day it was issued.', 'Scade dopo il giorno in cui è stato fatto.')))
       return issues
     }
     case 'YES_NO': {
-      if (value !== 'YES' && value !== 'NO') return question.required || (value !== undefined && value !== null) ? [check(path, 'yesNo', 'Yes or No.')] : []
+      if (value !== 'YES' && value !== 'NO') return question.required || (value !== undefined && value !== null) ? [check(path, 'yesNo', said('Yes or No.', 'Sì o no.'))] : []
       const explain = trimmed(entry?.explain)
-      if (explain.length > ANSWER_LIMITS.explain) return [check(`${at}/explain`, 'tooLong', `At most ${ANSWER_LIMITS.explain} characters.`)]
-      if (question.explain === value && explain === '') return [check(`${at}/explain`, 'explain', 'Tell us more about this answer.')]
+      if (explain.length > ANSWER_LIMITS.explain) return [check(`${at}/explain`, 'tooLong', said(`At most ${ANSWER_LIMITS.explain} characters.`, `Al massimo ${ANSWER_LIMITS.explain} caratteri.`))]
+      if (question.explain === value && explain === '') return [check(`${at}/explain`, 'explain', said('Tell us more about this answer.', 'Scriveteci due parole su questa risposta.'))]
       return []
     }
     case 'CHOICE': {
       if (value === undefined || value === null || value === '') return question.required ? [check(path, 'choice', 'Choose one.')] : []
-      return (question.options ?? []).some((option) => option.code === value) ? [] : [check(path, 'choice', 'Choose one of the choices.')]
+      return (question.options ?? []).some((option) => option.code === value) ? [] : [check(path, 'choice', said('Choose one of the choices.', 'Scegliete una delle risposte.'))]
     }
     case 'SIGN':
       if (value === 'SIGNED') return []
-      return question.required || (value !== undefined && value !== null) ? [check(path, 'sign', 'Read and sign it.')] : []
+      return question.required || (value !== undefined && value !== null) ? [check(path, 'sign', said('Read and sign it.', 'Leggetelo e firmatelo.'))] : []
     case 'SITES':
     case 'SUB_TIER_SITES':
       return []
@@ -220,19 +220,19 @@ export const strayKeys = (questions: readonly Question[], answers: Readonly<Reco
 /** Every problem of an answer to a version, in the version's order; the statement last. */
 export function answerProblems(questions: readonly Question[], form: AnswerForm, today: BusinessDate): AnswerCheck[] {
   const issues: AnswerCheck[] = []
-  for (const key of strayKeys(questions, form.answers)) issues.push(check(`answers/${key}`, 'stray', 'Not a question of this questionnaire.'))
+  for (const key of strayKeys(questions, form.answers)) issues.push(check(`answers/${key}`, 'stray', said('Not a question of this questionnaire.', 'Questa domanda non è di questo questionario.')))
   for (const question of questions) {
     if (question.kind === 'SITES' || question.kind === 'SUB_TIER_SITES') {
       const field = SECTION_OF_SITES[question.kind]
       const rows = form[field]
-      if (question.required && rows.length === 0) issues.push(check(field, 'sites', 'Add at least one site.'))
+      if (question.required && rows.length === 0) issues.push(check(field, 'sites', said('Add at least one site.', 'Aggiungete almeno una sede.')))
       continue
     }
     issues.push(...entryProblems(question, form.answers[question.key], today))
   }
   issues.push(...siteProblems(form.sites, 'sites'), ...siteProblems(form.subTierSites, 'subTierSites'))
   const files = filesOf(questions, form.answers).map((file) => file.fileId)
-  if (new Set(files).size !== files.length) issues.push(check('answers', 'sameFile', 'One document answers one question.'))
+  if (new Set(files).size !== files.length) issues.push(check('answers', 'sameFile', said('One document answers one question.', 'Un documento risponde a una sola domanda.')))
   issues.push(...statementProblems(form))
   return issues
 }
@@ -241,10 +241,10 @@ export function answerProblems(questions: readonly Question[], form: AnswerForm,
 export function statementProblems(form: Pick<AnswerForm, 'signedName' | 'signedRole' | 'truthful'>): AnswerCheck[] {
   const issues: AnswerCheck[] = []
   const name = form.signedName.trim()
-  if (name === '' || name.length > ANSWER_LIMITS.signer) issues.push(check('signedName', 'signedName', `Your full name, 1 to ${ANSWER_LIMITS.signer} characters.`))
+  if (name === '' || name.length > ANSWER_LIMITS.signer) issues.push(check('signedName', 'signedName', said(`Your full name, 1 to ${ANSWER_LIMITS.signer} characters.`, `Il vostro nome e cognome, da 1 a ${ANSWER_LIMITS.signer} caratteri.`)))
   const role = form.signedRole.trim()
-  if (role === '' || role.length > ANSWER_LIMITS.role) issues.push(check('signedRole', 'signedRole', `Your role, 1 to ${ANSWER_LIMITS.role} characters.`))
-  if (form.truthful !== true) issues.push(check('truthful', 'truthful', 'Confirm the answers are true to the best of your knowledge.'))
+  if (role === '' || role.length > ANSWER_LIMITS.role) issues.push(check('signedRole', 'signedRole', said(`Your role, 1 to ${ANSWER_LIMITS.role} characters.`, `Il vostro ruolo, da 1 a ${ANSWER_LIMITS.role} caratteri.`)))
+  if (form.truthful !== true) issues.push(check('truthful', 'truthful', said('Confirm the answers are true to the best of your knowledge.', 'Confermate che le risposte sono vere, per quanto ne sapete.')))
   return issues
 }
 

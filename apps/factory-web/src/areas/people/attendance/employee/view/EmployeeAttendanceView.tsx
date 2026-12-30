@@ -61,15 +61,15 @@ function Tab({ model, actions }: { model: EmployeeAttendanceModel; actions?: Emp
     return [
       { colId: 'date', headerName: t('col.day'), width: 130, pinned: 'left', valueGetter: (params) => params.data?.date ?? '', cellRenderer: DayCell },
       { colId: 'planned', headerName: t('col.planned'), minWidth: 170, flex: 1, valueGetter: (params) => (params.data ? (plannedText(params.data.planned) ?? t('days.noShift')) : '') },
+      { colId: 'status', headerName: t('col.status'), width: 130, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<EmployeeDay>) => (params.data ? <DayPill status={params.data.status} /> : null) },
+      { colId: 'anomaly', headerName: t('col.anomaly'), width: 120, valueGetter: (params) => (params.data?.anomaliesOpen ? t('timesheet.anomalies', { count: params.data.anomaliesOpen }) : '') },
       { colId: 'present', headerName: t('figure.present'), width: 116, valueGetter: (params) => hours(params.data?.figures.presentMinutes) },
       { colId: 'ordinary', headerName: t('figure.ordinary'), width: 116, valueGetter: (params) => hours(params.data?.figures.ordinaryMinutes) },
       { colId: 'overtime', headerName: t('figure.overtime'), width: 136, valueGetter: (params) => hours(params.data?.figures.overtimeMinutes) },
       { colId: 'night', headerName: t('figure.night'), width: 112, valueGetter: (params) => hours(params.data?.figures.nightMinutes) },
       { colId: 'holiday', headerName: t('figure.holiday'), width: 104, valueGetter: (params) => hours(params.data?.figures.holidayMinutes) },
       { colId: 'absence', headerName: t('col.absence'), minWidth: 130, flex: 1, valueGetter: (params) => (params.data?.absences ?? []).map((entry) => `${entry.code} ${hoursWords(entry.minutes, locale)}`).join(', ') },
-      { colId: 'anomaly', headerName: t('col.anomaly'), width: 120, valueGetter: (params) => (params.data?.anomaliesOpen ? t('timesheet.anomalies', { count: params.data.anomaliesOpen }) : '') },
       { colId: 'manual', headerName: t('col.manual'), width: 112, valueGetter: (params) => (params.data?.manual ? t('days.manual') : '') },
-      { colId: 'status', headerName: t('col.status'), width: 130, valueGetter: (params) => (params.data ? t(`status.${params.data.status}`) : ''), cellRenderer: (params: ICellRendererParams<EmployeeDay>) => (params.data ? <DayPill status={params.data.status} /> : null) },
     ]
   }, [t, locale, actions, model.month])
 

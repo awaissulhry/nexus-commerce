@@ -84,7 +84,7 @@ export function decimalOf(value: DecimalInput, path = 'quantity'): Decimal {
   } else if (typeof value === 'string' && PLAIN.test(value)) {
     return new U(value)
   }
-  throw new ValidationError('The number is not valid.', [{ path, message: 'Expected a plain decimal such as 12.5.' }])
+  throw new ValidationError('The number is not valid.', [{ path, ...inWords('Expected a plain decimal such as 12.5.', 'Qui va un numero con i decimali, come 12.5.') }], 'Questo numero non va bene.')
 }
 
 /**
@@ -173,8 +173,8 @@ function factorOrThrow(unit: Uom, item: ItemUnits, path: string): Decimal {
   const factor = baseFactor(unit, item)
   if (factor === null) {
     throw new ValidationError(`This material does not convert ${unitShort(unit, 'en')} to its base unit ${unitShort(item.baseUom, 'en')}.`, [
-      { path, message: `Use ${unitList(convertibleUnits(item), 'en')}.` },
-    ])
+      { path, ...inWords(`Use ${unitList(convertibleUnits(item), 'en')}.`, `Usa ${unitList(convertibleUnits(item), 'it')}.`) },
+    ], `Questo materiale non si converte da ${unitShort(unit, 'it')} a ${unitShort(item.baseUom, 'it')}, la sua unità di base.`)
   }
   return factor
 }

@@ -50,7 +50,7 @@ export async function refuseSecondPass(db: Reader, inspection: Pick<InspectionRo
     const other = passed.find((row) => row.decidedAt !== null && row.decidedAt.getTime() > Date.parse(entry.at) && (row.bundleId === entry.bundleId || lotBasketsOf(row.lotBaskets).some((one) => one.bundleId === entry.bundleId)))
     if (!other) continue
     const code = (await db.bundle.findUnique({ where: { id: entry.bundleId }, select: { code: true } }))?.code ?? ''
-    throw new ConflictError(`Basket ${code} passed in inspection ${other.number ?? ''} while this one was open. Cancel this one: its garments are looked at already.`, `Il cesto ${code} è passato nell’ispezione ${other.number ?? ''} mentre questa era aperta. Annulla questa: i suoi capi sono già stati controllati.`)
+    throw new ConflictError(`Basket ${code} passed in inspection ${other.number ?? ''} while this one was open. Cancel this one: its garments are looked at already.`, `Il cesto ${code} è già passato nel collaudo ${other.number ?? ''} mentre questo era aperto. Annulla questo: i suoi capi sono già stati controllati.`)
   }
 }
 
