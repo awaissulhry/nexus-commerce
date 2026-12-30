@@ -377,12 +377,13 @@ describe('MCP.7 — what Claude is offered', () => {
     // automation's own manage permission when called — a reader is refused there, per automation. R15: steering the
     // fleet needs ai.run and ai.view, as the Fleet pages do. R18: saving an operations rule too, and each domain's own
     // permission when called (a reader is refused there).
+    // The collections of the Shopify store are a catalog read too (products.view); a change of one is not offered here.
     // Integration (C6/C7 + R15): the reader's ai.run (R15) also offers the plan and its confirmation (both ai.run).
     expect(tools.map((tool) => tool.name).sort()).toEqual([
       'approval-status', 'automation-activity', 'automation-detail', 'catalog-structure', 'channel-mappings',
       'claude-activity', 'confirm-change', 'content-guidelines', 'job-history', 'list-automations', 'media-plan', 'preview-automation',
       'product-content', 'product-search', 'product-snapshot', 'resume-automation', 'save-ops-rule', 'saved-views',
-      'steer-fleet', 'stop-automation', 'submit-change-plan', 'translation-status', 'turn-down-automation', 'turn-up-automation',
+      'shop-collections', 'steer-fleet', 'stop-automation', 'submit-change-plan', 'translation-status', 'turn-down-automation', 'turn-up-automation',
       'undo-change',
     ])
   })
