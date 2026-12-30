@@ -198,7 +198,7 @@ export async function scheduleHistory(id: string) {
 
 // ── the writes ──────────────────────────────────────────────────────────────────────────────────
 
-export interface Line { id: string; ok: boolean; /** Nothing to change: it has this value. */ same?: true; error?: string; /** Past one of the person's own limits: goes with "Send it anyway". */ asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits: DELETE /mutations/:id stops it. */ queueId?: string | null; /** Until when, as the write path says it; absent: its normal waiting time. */ stopUntil?: string }
+export interface Line { id: string; ok: boolean; /** Nothing to change: it has this value. */ same?: true; error?: string; /** Past one of the person's own limits: goes with "Send it anyway". */ asks?: string[]; changedSince?: true; actionLogId?: string | null; /** The write while it waits: DELETE /mutations/:id stops it. */ queueId?: string | null; /** Until when, as the write path says it; absent: its normal waiting time. */ stopUntil?: string; /** What the page says of it in place of "sent". */ note?: string }
 /** Runs `one` for each item, three at a time, in order; a throw is that line's own refusal. */
 export async function lines<T extends { id: string }>(items: readonly T[], one: (item: T) => Promise<Line>): Promise<Line[]> {
   const out: Line[] = Array(items.length); let next = 0

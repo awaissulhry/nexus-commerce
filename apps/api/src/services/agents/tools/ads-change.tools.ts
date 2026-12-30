@@ -1094,7 +1094,7 @@ const setPlacementMultipliers: AgentTool = {
     await settleSources([changeSource], run.changeSetId, { approvedPreview: ctx.approvedPreview, by: ctx.userId ?? null })
     return {
       ok: true,
-      data: { campaignId: p.campaign.id, placements: p.proposed, reach: p.reach, mode: out.mode, changeSetId: run.changeSetId },
+      data: { campaignId: p.campaign.id, placements: p.proposed, reach: p.reach, mode: out.mode, ...(out.keptForAfterStop ? { note: savedNote([out]) } : {}), changeSetId: run.changeSetId },
       change: {
         before: { campaignId: p.campaign.id, placements: p.current, changeSetId: run.changeSetId, ...sourcesRecord([changeSource]) },
         after: { campaignId: p.campaign.id, placements: p.proposed },

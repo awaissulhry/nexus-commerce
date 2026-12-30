@@ -34,9 +34,14 @@ import type { AdsActor } from '../ads-mutation.service.js'
 type Lane = Placement & { before?: number }
 const plain = (lanes: readonly Lane[]) => lanes.map((l) => ({ placement: l.placement, percentage: l.percentage, ...(l.before == null ? {} : { before: l.before }) })) as Prisma.InputJsonArray
 /** Every managed lane (one not listed at 0), with what each was before a person set it, and with what it is now (`left`) where the way back waits. */
-const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed'> = {}) =>
+const waiting = (saved: readonly Lane[], live: readonly Placement[], more: Pick<SavedLane, 'refused' | 'closed'> & { since?: string; gone?: string } = {}) =>
   fullLanes(saved).map((l) => ({ ...plain([{ ...l, before: saved.find((s) => s.placement === l.placement)?.before }])[0] as object, left: live.find((x) => x.placement === l.placement)?.percentage ?? 0, ...more })) as unknown as Prisma.InputJsonArray
 
+/** Since when the stop held them, and that Amazon has had its 0 % (stop-places.ts): it stays while the way back waits, for the hour that is right then. */
+const sinceOf = (raw: unknown): { since?: string; gone?: string } => {
+  const l = Array.isArray(raw) ? (raw as Array<{ since?: string; gone?: string } | null>).find((x) => typeof x?.since === 'string') : null
+  return l ? { since: l.since!, ...(l.gone ? { gone: l.gone } : {}) } : {}
+}
 /** As long as a bid that Amazon refused for good waits before it is asked again (low-bid-memory.ts), and as often. */
 const AFTER_REFUSAL_MS = 6 * 60 * 60_000, MOST_REFUSALS = 2
 const refusals = (raw: unknown): NonNullable<SavedLane['refused']> | null => (Array.isArray(raw) ? (raw as SavedLane[]).find((l) => l?.refused)?.refused ?? null : null)
@@ -61,7 +66,7 @@ const TELL_CLOSED_MS = 24 * 60 * 60_000
 const closedOf = (raw: unknown): SavedLane['closed'] | null => (Array.isArray(raw) ? (raw as SavedLane[]).find((l) => l?.closed)?.closed ?? null : null)
 /** The way back met something closed: the lanes wait, since when they did first. */
 async function lanesClosed(campaignId: string, raw: unknown, live: readonly Placement[], now: Date): Promise<void> {
-  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(savedLanes(raw, live)!, live, { closed: closedOf(raw) ?? { since: now.toISOString() } }) } })
+  await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(savedLanes(raw, live)!, live, { ...sinceOf(raw), closed: closedOf(raw) ?? { since: now.toISOString() } }) } })
 }
 /**
  * Asked before lanes that met something closed are tried again: is it still closed? The gate is only asked, so a campaign that
@@ -89,7 +94,7 @@ export const lanesRestOf = async (campaignId: string): Promise<'later' | 'over' 
 export async function lanesWait(campaignId: string, live: readonly Placement[]): Promise<void> {
   const raw = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { suppressedFromPlacements: true } }))?.suppressedFromPlacements
   const saved = savedLanes(raw, live)
-  if (saved) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(saved, live) } })
+  if (saved) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: waiting(saved, live, sinceOf(raw)) } })
 }
 
 /**
@@ -146,8 +151,8 @@ export async function strategyWaitsForPerson(campaignId: string): Promise<boolea
 }
 
 /** The lanes are back (or kept by the Owner): the memory goes. */
-export async function forgetLanes(campaignId: string): Promise<void> {
-  await prisma.campaign.updateMany({ where: { id: campaignId, NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } }, data: { suppressedFromPlacements: Prisma.DbNull } })
+export async function forgetLanes(campaignId: string, known?: unknown): Promise<void> {
+  await prisma.campaign.updateMany({ where: { id: campaignId, ...(known == null ? { NOT: { suppressedFromPlacements: { equals: Prisma.DbNull } } } : { suppressedFromPlacements: { equals: known as Prisma.InputJsonValue } }) }, data: { suppressedFromPlacements: Prisma.DbNull } })
 }
 
 /** Save the strategy the stop switches from, unless a memory is kept already. True: saved now. */
@@ -189,29 +194,40 @@ const lanesOf = (dynamicBidding: unknown): Placement[] => {
  * saved lanes are only cleared; 'keep' — that give-back's placement write was refused, so they stay (owed) for the next
  * try. Answers what was sent (`given`, in words) and refused, and whether anything is still owed.
  */
-export async function giveBackStopMemory(campaignId: string, write: { actor: AdsActor; reason: string; changeSetId?: string | null; manual?: boolean; confirmOwnLimits?: boolean; lanes?: boolean | 'keep' }): Promise<{ sent: number; given: string[]; refused: string[]; owed: boolean }> {
+export async function giveBackStopMemory(campaignId: string, write: { actor: AdsActor; reason: string; changeSetId?: string | null; manual?: boolean; confirmOwnLimits?: boolean; lanes?: boolean | 'keep' }): Promise<{ sent: number; given: string[]; refused: string[]; owed: boolean; /** Amazon was busy, or gave no answer. */ busy?: boolean }> {
   const c = await prisma.campaign.findFirst({ where: { id: campaignId }, select: { dynamicBidding: true, biddingStrategy: true, suppressedFromPlacements: true, suppressedFromBiddingStrategy: true } })
-  const out = { sent: 0, given: [] as string[], refused: [] as string[], owed: false }
+  const out: Awaited<ReturnType<typeof giveBackStopMemory>> = { sent: 0, given: [], refused: [], owed: false }
   if (!c) return out
   const live = lanesOf(c.dynamicBidding), savedPlacements = readSavedLanes(c.suppressedFromPlacements, live)
   const savedStrategy = c.suppressedFromBiddingStrategy ? String(c.suppressedFromBiddingStrategy) : null
   if (!savedPlacements && !savedStrategy) return out
   const owed = stopMemoryOwed({ placements: live, biddingStrategy: String(c.biddingStrategy), savedPlacements, savedStrategy })
-  const reason = `${write.reason} — the stop recipe's saved settings back`.slice(0, 480)
+  // Outside of the brain: never while another stop still holds the campaign, and the number that is right now (stop-places.ts).
+  const { allPlaces, placeStopOf, placesRightNow } = await import('../stop-places.js')
+  const held = savedPlacements != null && (await placeStopOf(campaignId)) != null
+  const target = savedPlacements ? allPlaces(await placesRightNow(campaignId, c.suppressedFromPlacements, live)) : []
+  // A stop outside of the brain sets every place to 0 that Amazon names, so all of them count; the brain's sets its own three.
+  // Whether Amazon took the 0 % is not known where no yes came: Nexus still shows the percents from before, and Amazon may have the 0. Then all are sent.
+  const outside = sinceOf(c.suppressedFromPlacements), unsure = outside.since != null && (outside.gone == null || lanesWaited(c.suppressedFromPlacements))
+  if (savedPlacements && outside.since) owed.lanes = outside.gone == null || target.some((l) => l.percentage !== (live.find((x) => x.placement === l.placement)?.percentage ?? 0))
+  const reason = `${write.reason} — ${outside.since ? 'the percents of the places from before the stop are back' : 'the stop recipe\'s saved settings back'}`.slice(0, 480)
   if (savedPlacements) {
-    if (write.lanes === 'keep' || (owed.lanes && lanesRest(c.suppressedFromPlacements) === 'later')) out.owed ||= owed.lanes
-    else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId)
+    if (held) out.owed = true
+    else if (write.lanes === 'keep' || (owed.lanes && lanesRest(c.suppressedFromPlacements) === 'later')) out.owed ||= owed.lanes
+    else if (!owed.lanes || write.lanes === false) await forgetLanes(campaignId, c.suppressedFromPlacements)
     else {
       const { PERSONS_CHANGE, updatePlacementBidding } = await import('../ads-create.service.js')
-      const r = await updatePlacementBidding({ campaignId, adjustments: fullLanes(savedPlacements), actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string; error?: string }
-      // Amazon's last word: nothing went back, so the memory stays. (Busy, it is sent again by the sweep of failed writes.)
-      const no = r.mode !== 'blocked' && r.ok === false && finalNo(r.error)
+      const r = await updatePlacementBidding({ campaignId, adjustments: target, placesOf: 'back', resend: unsure, actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string; error?: string }
+      // Nothing went back: the memory stays until Amazon has said yes. Busy, or without an answer, it waits, and the quarter-hourly finish asks again.
+      const no = r.mode !== 'blocked' && r.ok === false
+      if (no && !finalNo(r.error)) out.busy = true
       if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, live)
       else if (await lanesRefused(campaignId, live, r)) { /* asked for again by the quarter-hourly finish, or over */ }
       else if (r.mode === 'blocked' && r.deniedAt && !gateSaysNo(r.deniedAt)) await lanesClosed(campaignId, c.suppressedFromPlacements, live, new Date())
       // Refused by a limit now: no longer one that only waits, so the next restore asks, not every quarter of an hour.
+      else if (no) await lanesWait(campaignId, live)
       else if (r.mode === 'blocked' && lanesWaited(c.suppressedFromPlacements)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(c.suppressedFromPlacements, live)!) } })
-      if (r.mode !== 'blocked' && !no) { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId) } else { out.refused.push(r.reason ?? r.error ?? 'placements refused'); out.owed = true }
+      if (r.mode !== 'blocked' && !no) { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId, c.suppressedFromPlacements) } else { out.refused.push(r.reason ?? r.error ?? 'placements refused'); out.owed = true }
     }
   }
   if (savedStrategy) {

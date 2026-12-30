@@ -37,6 +37,7 @@ import { asksFirst, oldValueOf, type AsksFirst, type OldValue } from './undo-own
 import { whoSet } from './who-set.js'
 import { changedSinceSaid } from './yes-shown.js'
 import { takeBackStands } from './take-back-end.js'
+import { isPlacesOfStop, setPlaces } from './stop-places.js'
 import { BRAIN_HOLDS, NOT_KNOWN, bidNow, changeOfAll, higherBack, holdersOf, hourChangeOf, isBidEntity, isNormalEdit, normalNow, normalSetBy, notedChange, nothingHolds, rememberBack, runsHours, stillNormal, wayBackInHour, type BidNow, type HourChange, type NormalBack, type RunsHours, type WayBack } from './take-back-hour.js'
 
 const ROLLBACK_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -185,6 +186,7 @@ const MEMORY_MOVED = 'the stop ended or the bid was set again since, so there is
 
 /** CM-22 — why a row has nothing to put back, in words the Undo shows. */
 const NO_DIFF = 'the values before and after this change are the same, so there is nothing to put back.'
+export const PLACES_OF_STOP = 'A stop set these percents to 0. They come back with the bids when it ends: take back the stop.'
 const NO_PLACEMENT_SNAPSHOT = 'Nexus has no record of the placements before this change, so there is nothing to put back.'
 
 /**
@@ -398,10 +400,11 @@ async function reverseOne(
     if (log.actionType === 'update_placement_bidding') {
       const beforeAdj = before.adjustments as Array<{ placement: string; percentage: number }> | undefined
       if (!Array.isArray(beforeAdj)) return { ok: true, skipped: true, reason: NO_PLACEMENT_SNAPSHOT }
+      if (isPlacesOfStop(log)) return { ok: true, skipped: true, reason: PLACES_OF_STOP }
       const { updatePlacementBidding } = await import('./ads-create.service.js')
       // HX.1 — the 'Undo:' reason prefix is the same marker /campaigns/:id/history already uses to
       // flag a row as an undo, so a reversal reads as one everywhere rather than as a fresh change.
-      const r = await updatePlacementBidding({ campaignId: log.entityId, adjustments: beforeAdj, actor, reason: `Undo: ${log.actionType}${reason ? ` — ${reason}` : ''}`, manual, changeSetId })
+      const r = await updatePlacementBidding({ campaignId: log.entityId, adjustments: beforeAdj, actor, reason: `Undo: ${log.actionType}${reason ? ` — ${reason}` : ''}`, manual, changeSetId, undo: true })
       return r.ok ? { ok: true } : { ok: false, reason: r.reason ?? r.error ?? 'placement restore failed' }
     }
     // AX-IE.9 — inverting a CREATE.
@@ -634,6 +637,7 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
   const base = { found: true, actionType: log.actionType, entityType: log.entityType, entityId: log.entityId, changeSetId: log.executionId, at: log.createdAt }
   if (log.rolledBackAt) return { ...base, eligible: false, reason: 'Already undone.' }
   if (isArchiveLog(log)) return { ...base, eligible: false, reason: ARCHIVE_IS_FINAL }
+  if (isPlacesOfStop(log)) return { ...base, eligible: false, reason: PLACES_OF_STOP }
   if (isGiveBackLog(log)) return { ...base, eligible: false, reason: `Not undone: ${GIVE_BACK_NOT_UNDONE}` }
   if (!landed(log) && !isMemoryEdit(log) && !isNormalEdit(log) && !(log.amazonResponseStatus === 'SUPERSEDED' && await stillNormal(log))) {
     // Nothing reached Amazon, so there is nothing to put back.
@@ -656,7 +660,7 @@ export async function previewRollbackOfAction(actionLogId: string): Promise<{
 }
 
 /** The rows that an undo writes back: not the ones it leaves alone in any case (reverseOne says why for each). */
-const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(log) && !isArchiveLog(log) && !isPlainCreateLog(log) && !log.actionType.startsWith('bulksheet_create_') && landed(log)
+const goesBack = (log: AdLog): boolean => !isMemoryEdit(log) && !isGiveBackLog(log) && !isPlacesOfStop(log) && !isArchiveLog(log) && !isPlainCreateLog(log) && !log.actionType.startsWith('bulksheet_create_') && landed(log)
 /** All of it is asked about before the first line is written: a press that goes back by half leaves a state that nobody chose. Null: nothing to ask. */
 async function askedFirst(logs: readonly AdLog[], args: { actor: AdsActor; manual?: boolean; ownLimits?: 'ask' | 'yes' }, runs?: RunsHours): Promise<RollbackOutcome | null> {
   if (args.ownLimits !== 'ask' || args.manual !== true) return null
@@ -746,20 +750,21 @@ export async function rollbackByActionLogId(args: {
  * nothing), and the entity holds now what it set? Null when it stands, else why not, in words.
  */
 export async function judgedWriteStands(log: { id: string; entityType: string; entityId: string; actionType: string; payloadAfter: unknown; createdAt: Date }): Promise<string | null> {
-  const later = await prisma.advertisingActionLog.count({
+  const later = (await prisma.advertisingActionLog.findMany({
     where: {
       entityType: log.entityType, entityId: log.entityId, id: { not: log.id }, createdAt: { gt: log.createdAt },
       // A row that records something other than a change (a would-do, a receipt) is never a later change.
       actionType: { notIn: [...NON_CHANGE_ACTION_TYPES] },
       OR: [{ amazonResponseStatus: null }, { amazonResponseStatus: { not: 'FAILED' } }], AND: [NOT_SAVED_STOPPED],
     },
-  })
+    select: { actionType: true, payloadAfter: true },
+  })).filter((r) => !isPlacesOfStop(r)).length
   if (later) return `a later change on the same ${log.entityType.toLowerCase().replace('_', ' ')} superseded it (${later} since)`
   const after = (log.payloadAfter ?? {}) as Record<string, unknown>
   const same = (a: unknown, b: unknown) => a != null && b != null && Math.abs(Number(a) - Number(b)) < 0.005
   if (log.actionType === 'update_placement_bidding') {
-    const c = await prisma.campaign.findUnique({ where: { id: log.entityId }, select: { dynamicBidding: true } })
-    const now = ((c?.dynamicBidding as { placementBidding?: Array<{ placement?: string; percentage?: number }> } | null)?.placementBidding) ?? []
+    const c = await prisma.campaign.findUnique({ where: { id: log.entityId }, select: { dynamicBidding: true, suppressedFromPlacements: true } })
+    const now: Array<{ placement?: string; percentage?: number }> = c ? setPlaces(c.dynamicBidding, c.suppressedFromPlacements) : []
     const wrote = Array.isArray(after.adjustments) ? (after.adjustments as Array<{ placement?: string; percentage?: number }>) : []
     const holds = c && wrote.every((w) => (now.find((n) => n.placement === w.placement)?.percentage ?? 0) === (w.percentage ?? 0))
     return holds ? null : 'the campaign\'s placements are no longer what this change set'
@@ -810,6 +815,8 @@ function samePlacements(a: unknown, b: unknown): boolean {
 function undoFieldsOf(row: Pick<StandRow, 'entityType' | 'actionType' | 'payloadBefore' | 'payloadAfter'>): string[] {
   const before = (row.payloadBefore ?? {}) as Payload
   const after = (row.payloadAfter ?? {}) as Payload
+  // The 0 % of a stop and its way back change nothing of what a person or a helper set: that waits in the memory (stop-places.ts).
+  if (isPlacesOfStop(row)) return []
   if (row.actionType === 'update_placement_bidding') return Array.isArray(after.adjustments) && !samePlacements(before.adjustments, after.adjustments) ? ['placements'] : []
   return (UNDO_FIELDS[row.entityType] ?? []).filter((f) => (f in before || f in after) && !sameValue(before[f], after[f]))
 }
@@ -850,11 +857,11 @@ async function currentValues(entityType: string, entityId: string): Promise<{ va
   if (entityType === 'CAMPAIGN') {
     const c = await prisma.campaign.findUnique({
       where: { id: entityId },
-      select: { dailyBudget: true, dailyBudgetCurrency: true, status: true, biddingStrategy: true, endDate: true, name: true, portfolioId: true, startDate: true, dynamicBidding: true },
+      select: { dailyBudget: true, dailyBudgetCurrency: true, status: true, biddingStrategy: true, endDate: true, name: true, portfolioId: true, startDate: true, dynamicBidding: true, suppressedFromPlacements: true },
     })
     if (!c) return null
-    const { dynamicBidding, ...rest } = c
-    const placements = (dynamicBidding as { placementBidding?: Placements } | null)?.placementBidding ?? []
+    const { dynamicBidding, suppressedFromPlacements, ...rest } = c
+    const placements: Placements = setPlaces(dynamicBidding, suppressedFromPlacements)
     return {
       values: { ...rest, dailyBudget: Number(c.dailyBudget), endDate: c.endDate?.toISOString() ?? null, startDate: c.startDate.toISOString(), placements },
       currency: c.dailyBudgetCurrency ?? null,
