@@ -36,8 +36,10 @@ import { becauseWords, OPENED_ACTION, SKIPPED_ACTION, TRIGGER_RECORD, type PlanF
  *                            under the work order's lock (advisory `factory.inprocess-check|tenant|<work order>`, also for
  *                            B-W2b-99: `lockWorkOrderChecks`): refused while one of its kind is OPEN at that bundle and
  *                            operation (every lot: at that operation); a first piece while one not cancelled is there
- *                            (the database holds the run on it), and only while its bundle is the only one at the
- *                            operation (it would stop work already in hand); none any more once somebody let the work order
+ *                            (the database holds the run on it); asked also when other bundles are at the operation
+ *                            already (those begun there are finished, factory-domain quality/inprocess `firstPieceHold`:
+ *                            it names nobody in `createdById`, as a person's own does),
+ *                            not when the work order is finished (`runIsOver`); none any more once somebody let the work order
  *                            go on without its first piece (`letOnWithoutFirstPiece`). No number (the plan names none).
  *   a final inspection       (B-W2b-213, a PACKING rule) of the garments of the bundle's work order that wait: finished,
  *                            neither released nor in an open inspection (`garmentsToInspect`), under the work order's
@@ -61,6 +63,9 @@ export const lockWorkOrderChecks = (tx: Tx, workOrderId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.inprocess-check', current_setting('factory.tenant_id', true), ${workOrderId}::text), 0))`
 
 
+/** The work order is finished or cancelled: a first piece would hold nothing any more. */
+export const runIsOver = async (tx: Tx, workOrderId: string): Promise<boolean> => (await tx.workOrder.count({ where: { id: workOrderId, status: { in: ['COMPLETED', 'CLOSED', 'CANCELLED'] } } })) > 0
+
 /**
  * Somebody with the right let this work order go on without its first piece (HoldPass FIRST_PIECE; production/baskets/pass.ts): one
  * yes counts for the whole work order, so neither a rule nor a route's checkpoint asks for a first piece at a later step. A first
@@ -78,7 +83,7 @@ export interface Opening {
 export type OpenedType = 'IncomingInspection' | 'InProcessCheck' | 'Inspection'
 export type Outcome = { readonly opened: { readonly recordType: OpenedType; readonly id: string; readonly number: string | null } } | { readonly skipped: SkipReason }
 
-function skip(tools: Tools, opening: Opening, subject: Subject, reason: SkipReason, extra: { count?: number; uom?: string } = {}): Outcome {
+function skip(tools: Tools, opening: Opening, subject: Subject, reason: SkipReason, extra: { uom?: string } = {}): Outcome {
   const words = skipWords(reason, { subject: subject.label, plan: opening.plan.code, ...extra })
   tools.audit({ action: SKIPPED_ACTION, recordType: TRIGGER_RECORD, recordId: opening.rule.id, companyId: opening.rule.companyId, siteId: subject.siteId, after: { subject: subject.key, kind: opening.kind, reason, words: { ...words } } })
   return { skipped: reason }
@@ -205,9 +210,7 @@ export async function openInProcess(tools: Tools, opening: Opening & { readonly 
     const held = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind: 'FIRST_PIECE', status: { not: 'CANCELLED' }, OR: [{ workOrderOperationId: subject.workOrderOperationId }, { workOrderOperationId: null }] } })
     if (held > 0) return skip(tools, opening, subject, 'FIRST_PIECE_DONE')
     if (await letOnWithoutFirstPiece(tx, subject.workOrderId)) return skip(tools, opening, subject, 'FIRST_PIECE_PASSED')
-    // Read again under the lock: other bundles reached the operation since the event; a hold now would stop them mid-work.
-    const others = new Set((await tx.operationScan.findMany({ where: { workOrderId: subject.workOrderId, workOrderOperationId: subject.workOrderOperationId, bundleId: { not: subject.bundleId }, kind: { notIn: ['UNDO', 'CORRECTION'] } }, select: { bundleId: true } })).map((row) => row.bundleId)).size
-    if (others > 0) return skip(tools, opening, subject, 'FIRST_PIECE_LATE', { count: others + 1 })
+    if (await runIsOver(tx, subject.workOrderId)) return skip(tools, opening, subject, 'FIRST_PIECE_LATE')
   } else {
     // Every lot: one open at the operation of the work order; otherwise one open per bundle there.
     const open = await tx.inProcessCheck.count({ where: { workOrderId: subject.workOrderId, kind, status: 'OPEN', workOrderOperationId: subject.workOrderOperationId, ...(frequency === 'EVERY_LOT' ? {} : { bundleId: subject.bundleId }) } })

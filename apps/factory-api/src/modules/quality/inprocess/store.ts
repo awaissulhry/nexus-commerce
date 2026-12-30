@@ -88,14 +88,20 @@ export async function readLine(db: Pick<Reader, 'line'>, lineId: string): Promis
   return db.line.findUnique({ where: { id: lineId }, select: LINE_COLUMNS })
 }
 
+/** The operations where this bundle was begun: a start, a stop or a count of it stands there, not undone. A first piece that opened by itself lets it be finished. */
+export async function begunOperations(db: Pick<Reader, 'operationScan'>, bundleId: string): Promise<ReadonlySet<string>> {
+  const rows = await db.operationScan.findMany({ where: { bundleId, kind: { notIn: ['UNDO', 'CORRECTION'] }, correctedBy: { none: { kind: 'UNDO' } } }, select: { workOrderOperationId: true } })
+  return new Set(rows.map((row) => row.workOrderOperationId))
+}
+
 /** The work order's first-piece checks (the hold's rows), oldest first. */
 export async function firstPieceRows(db: Pick<Reader, 'inProcessCheck'>, workOrderId: string): Promise<(FirstPieceRow & { readonly decidedAt: Date | null })[]> {
   const rows = await db.inProcessCheck.findMany({
     where: { workOrderId, kind: 'FIRST_PIECE' },
-    select: { id: true, status: true, outcome: true, bundleId: true, workOrderOperationId: true, createdAt: true, decidedAt: true },
+    select: { id: true, status: true, outcome: true, bundleId: true, workOrderOperationId: true, createdAt: true, decidedAt: true, createdById: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })
-  return rows.map((row) => ({ ...row, status: row.status as InProcessStatus, outcome: (row.outcome as InProcessOutcome | null) ?? null }))
+  return rows.map(({ createdById, ...row }) => ({ ...row, byItself: createdById === null, status: row.status as InProcessStatus, outcome: (row.outcome as InProcessOutcome | null) ?? null }))
 }
 
 /**
