@@ -114,7 +114,7 @@ export async function mailInvoice(caller: CommandCaller, invoiceId: string, inpu
   const facts = await caller.withClient(async (db) => {
     const all = await paperContacts(db, invoice)
     const named = input.contactId ? await db.partyContact.findUnique({ where: { id: input.contactId }, select: { id: true, partyId: true, name: true, email: true, status: true } }) : null
-    if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', ...inWords('Pick a person of the customer.', 'Scegli una persona del cliente.') }], 'Questa persona non è del cliente, o non ha un indirizzo e-mail.')
+    if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', ...inWords('Pick a person of the customer.', 'Serve una persona del cliente.') }], 'Questa persona non è del cliente, o non ha un indirizzo e-mail.')
     const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
     const hindrance = await mailHindrance(db, context, invoice, to ? [to] : [])
     const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { legalName: true, tradeName: true } })
@@ -173,7 +173,7 @@ export async function paperLink(request: FastifyRequest, invoiceId: string, idem
   if (!mayOn(context, INVOICES_VIEW, scope) || !mayOn(context, EMAIL_SEND, scope) || !heldGrains(actorOf(context)).has('price')) throw new ForbiddenError()
   if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: there is no paper to show yet.', 'È una bozza: non c’è ancora una carta da mostrare.')
   if (isSelfInvoiceDocType(invoice.docType)) throw new MailNotSentError('OUR_OWN')
-  if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.', 'Il PDF non è ancora pronto: riprova tra un minuto.')
+  if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.', 'Il PDF non è ancora pronto: lo è tra un minuto.')
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.buyerPartyId, linkId })
   const { result } = await command(request, { name: 'invoices.paperLink', idempotencyKey, input: { invoiceId } }, async (tools) => {
