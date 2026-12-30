@@ -24192,7 +24192,7 @@ model AdsLimitPause {
   by          String
   reason      String
 
-  /// Since when it shall be off; `arrivedAt`: when Amazon had it off (null: not yet).
+  /// Since when it shall be off; `arrivedAt`: when Amazon had it off (null: not yet), or the first time that it said so in a later month.
   pausedAt  DateTime  @default(now())
   arrivedAt DateTime?
   /// Since when it shall be on again; null: the limit still holds it. `backWhy`: month_over | limit_raised | no_limit |

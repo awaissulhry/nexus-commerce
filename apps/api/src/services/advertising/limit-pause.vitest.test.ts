@@ -200,6 +200,48 @@ describe('whose pause is it', () => {
     await guard(); pass(15 * MINUTE); await watch(); shop.mode = 'no'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })); await send(); clock('2027-04-02T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-01', 7)
     shop.mode = 'ok'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })); await send(); await next(); expect([states('sb', 'sv'), (await notes('sb')).map((n) => [n.month, n.endedWhy])]).toEqual([['ENABLED', 'PAUSED'], [['2027-04', 'back']]])
   })
+  it.each(['at Amazon', 'at Amazon, after a lost answer', 'in Nexus', 'left off first'] as const)('🔴 switched on in April, %s, while a pause of March still holds it: on for the rest of April', async (how) => {
+    if (how.endsWith('lost answer')) shop.mode = 'lost'; await guard(); shop.mode = 'ok'; pass(15 * MINUTE); await watch(); await inside(() => haltAutomation('test', KIM)); clock('2027-04-01T00:00:00Z'); await watch(); pass(15 * MINUTE); await watch(); clock('2027-04-02T09:00:00Z')
+    if (how === 'left off first') { await inside(() => keepOff({ campaignIds: ['sb'], actor: KIM })); pass(HOUR) }
+    if (how === 'in Nexus') { await inside(() => updateCampaignWithSync({ campaignId: 'sb', patch: { status: 'ENABLED' }, actor: KIM, reason: 'test', manual: true, applyImmediately: true, askGate: true, allowSbSd: true })); await send() } else set('sb', 'ENABLED', 'person')
+    pass(15 * MINUTE); await read(); await watch(); expect((await notes('sb')).map((n) => n.month)).toEqual(['2027-04']); await inside(() => resumeAutomation(KIM)); if (how.endsWith('lost answer')) await inside(() => bringBack({ campaignIds: ['sv'], actor: KIM })); await next(2)
+    clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb')).toEqual(['ENABLED'])
+  })
+  it('🔴 switched on in the last minutes of March, and Amazon cannot be read at midnight: for March too, although a look of April was there before', async () => {
+    await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(3 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); shop.mode = 'deaf'; await guard(); shop.mode = 'ok'; pass(15 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']])
+  })
+  it('🔴 all is stopped on the 1st, somebody switches it on right after midnight, a look sees it, and they switch it off again: Nexus never touches it any more', async () => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-31T12:00:00Z'); await inside(() => haltAutomation('test', KIM)); clock('2027-04-01T00:00:00Z'); await watch(); pass(5 * MINUTE); set('sb', 'ENABLED', 'person'); pass(3 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-04', 'somebody_on']])
+    pass(4 * MINUTE); set('sb', 'PAUSED', 'person'); pass(8 * MINUTE); await watch(); clock('2027-04-01T09:00:00Z'); await inside(() => resumeAutomation(KIM)); await next(); expect([states('sb', 'sv'), askedOf('sb')]).toEqual([['PAUSED', 'ENABLED'], ['PAUSED']])
+  })
+  it('🔴 the "on" of Nexus waits in the queue, a look reads that somebody was faster at Amazon, and they switch it off again: the one that waits does not leave', async () => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-31T18:00:00Z'); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); shop.mode = 'deaf'; await inside(() => runBudgetEnforceOnce()); shop.mode = 'ok'; pass(7 * MINUTE); await inside(() => runLowBidWatchOnce()); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual(['somebody_on'])
+    pass(MINUTE); set('sb', 'PAUSED', 'person'); pass(MINUTE); await send(); await next(); expect([states('sb', 'sv'), askedOf('sb')]).toEqual([['PAUSED', 'ENABLED'], ['PAUSED']])
+  })
+  it('🔴 the same for a "bring back" that waits in the queue: whoever switched it at Amazon after that press has the last word', async () => {
+    await guard(); pass(15 * MINUTE); await watch(); await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })); pass(2 * MINUTE); set('sb', 'ENABLED', 'person'); pass(MINUTE); await inside(() => runLowBidWatchOnce()); pass(2 * MINUTE); set('sb', 'PAUSED', 'person'); pass(MINUTE); await send(); await next()
+    expect([states('sb', 'sv'), askedOf('sb'), (await notes('sb')).map((n) => n.endedWhy)]).toEqual([PAUSED2, ['PAUSED'], ['somebody_on']]); clock('2027-04-01T00:00:00Z'); await next(); expect(states('sb', 'sv')).toEqual(['PAUSED', 'ENABLED'])
+  })
+  it.each(['a look reads it', 'they say "leave it off"'] as const)('🔴 the pause of Nexus waits in the queue, somebody is faster at Amazon, and %s: it is theirs, the one that waits does not leave, and the 1st changes nothing', async (what) => {
+    await inside(() => runBudgetEnforceOnce()); pass(3 * MINUTE); set('sb', 'PAUSED', 'person'); pass(MINUTE); if (what === 'a look reads it') await inside(() => runLowBidWatchOnce()); else expect(await inside(() => keepOff({ campaignIds: ['sb'], actor: KIM }))).toMatchObject([{ ok: true }])
+    await send(); expect(shop.sent.map((x) => x.key)).toEqual(['sv']); await next(); clock('2027-04-01T00:00:00Z'); await next(); expect([states('sb', 'sv'), askedOf('sb'), (await notes('sb')).map((n) => n.endedWhy)]).toEqual([['PAUSED', 'ENABLED'], [], ['stays_paused']])
+  })
+  it('the "on" of Nexus is under way at this moment, and Amazon says "on": it is back, by Nexus', async () => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-04-01T00:00:00Z'); await inside(() => runBudgetEnforceOnce()); await inside(() => db().adMutation.updateMany({ where: { entityId: 'sb', field: 'status', state: 'PENDING' }, data: { state: 'IN_FLIGHT', attempts: 1 } })); set('sb', 'ENABLED', 'nexus'); pass(MINUTE); await inside(() => runLowBidWatchOnce()); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual(['back'])
+  })
+  it('an "on" that Amazon tells three minutes after its yes to the pause is the state of before: not believed, by a look or by "leave it off"', async () => {
+    await guard(); pass(3 * MINUTE); set('sb', 'ENABLED', 'nexus'); await watch(); expect(await inside(() => keepOff({ campaignIds: ['sb'], actor: KIM }))).toMatchObject([{ ok: false }]); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual([null]); set('sb', 'PAUSED', 'nexus'); pass(12 * MINUTE); await watch(); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual([null])
+    clock('2027-04-01T00:00:00Z'); await guard(); expect(states('sb', 'sv')).toEqual(ON2)
+  })
+  it.each(['the limit was raised while all was stopped', 'a person pressed "bring back", and Amazon said no for days'] as const)('🔴 the way back began in March (%s) and is not there: who switches it on in April does it for April', async (what) => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-30T09:00:00Z')
+    if (what.startsWith('the limit')) { await inside(() => haltAutomation('test', KIM)); await limitOf(db(), '2027-03', 100) } else { shop.mode = 'no'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })) }
+    await watch(); for (const day of ['2027-03-31T12:00:00Z', '2027-04-01T00:00:00Z', '2027-04-01T12:00:00Z']) { clock(day); await watch() } expect(states('sb')).toEqual(['PAUSED']); clock('2027-04-02T09:00:00Z'); set('sb', 'ENABLED', 'person'); pass(15 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-04', 'somebody_on']])
+  })
+  it('switched on in the last minutes of March, and first seen in April: it was for March, so the limit of April counts', async () => {
+    await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(5 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); await guard(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']]); await next(2)
+    clock('2027-04-10T09:00:00Z'); await limitOf(db(), '2027-04', 5); await cost(db(), '2027-04-09', 7); await guard(); expect(states('sb', 'sv')).toEqual(PAUSED2)
+  })
   it('🔴 only the pause and its way back are sent once: bids, and every other write, keep their tries in the queue', async () => {
     await guard(); await inside(() => updateCampaignWithSync({ campaignId: 'de', patch: { status: 'PAUSED' }, actor: KIM, reason: 'test', manual: true, applyImmediately: true, askGate: true, allowSbSd: true })); clock('2027-04-01T00:00:00Z'); await inside(() => runBudgetEnforceOnce())
     const rows = await inside(() => db().outboundSyncQueue.findMany({ select: { maxRetries: true, payload: true } })) as Array<{ maxRetries: number; payload: { actor: string; fieldChanges: Array<{ field: string }>; oneTry?: true } }>, by = (one: boolean) => rows.filter((r) => (r.payload.oneTry === true) === one)

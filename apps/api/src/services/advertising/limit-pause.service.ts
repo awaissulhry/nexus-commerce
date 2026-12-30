@@ -62,7 +62,7 @@ type State = 'ENABLED' | 'PAUSED'
  * A write of the state of a campaign. `waits`: still on its way. `arrived`: Amazon said yes. `no`: surely not there, because it never left, or Amazon said no.
  * `unknown`: it was sent, and no answer came.
  */
-interface Write { to: string; by: string | null; fate: 'waits' | 'arrived' | 'no' | 'unknown'; at: Date; settledAt: Date | null }
+interface Write { to: string; by: string | null; fate: 'waits' | 'arrived' | 'no' | 'unknown'; /** The queue has taken it out at least once: Amazon may have it. */ left: boolean; at: Date; settledAt: Date | null }
 /** A write that is still "on its way" after this never says any more what became of it. */
 const LOST_MS = 2 * 60 * MINUTE
 async function stateWrites(campaignId: string, since: Date, now: Date): Promise<Write[]> {
@@ -71,7 +71,7 @@ async function stateWrites(campaignId: string, since: Date, now: Date): Promise<
     const open = r.state === 'PENDING' || r.state === 'IN_FLIGHT'
     // Each write is sent once (oneTry). A second try is one that a process which ended had begun: nobody knows about the first.
     const no = r.attempts === 0 || (r.attempts === 1 && (r.state === 'CANCELLED' || r.state === 'SUPERSEDED' || (r.state === 'FAILED' && surelyNotTaken(r.lastError))))
-    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : open && now.getTime() - r.createdAt.getTime() < LOST_MS ? 'waits' : no ? 'no' : 'unknown', at: r.createdAt, settledAt: r.settledAt }
+    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : open && now.getTime() - r.createdAt.getTime() < LOST_MS ? 'waits' : no ? 'no' : 'unknown', left: r.attempts > 0, at: r.createdAt, settledAt: r.settledAt }
   })
 }
 
@@ -90,8 +90,9 @@ async function statesAtAmazon(list: readonly Camp[]): Promise<Map<string, string
   return out
 }
 const atAmazon = async (c: Camp): Promise<string | null> => (await statesAtAmazon([c])).get(c.id) ?? null
-/** Amazon may still tell the state from before a write that it has just taken. */
+/** Amazon may still tell the state from before a pause that it has just taken: for ten minutes after its yes an "on" is not believed. */
 const FRESH_MS = 10 * MINUTE
+const freshPause = (yes: Pick<Write, 'at' | 'settledAt'> | undefined, now: Date): boolean => yes != null && now.getTime() - (yes.settledAt ?? yes.at).getTime() < FRESH_MS
 
 /** Between two asks of one campaign: at once, then every look, and after some hours once an hour. */
 const waitMs = (tries: number) => (tries < 2 ? 0 : tries < 12 ? 9 * MINUTE : 55 * MINUTE)
@@ -101,9 +102,14 @@ const HELD = 'Nexus had paused it at the month limit'
 /** What the changes of the campaign say when somebody else decided. Nothing is sent. */
 const endNote = (why: EndWhy, by: string | null): string | null => why === 'somebody_on' ? `Somebody switched it on again. ${HELD}; now it stays on until the month is over`
   : why !== 'stays_paused' ? null : by && by !== 'amazon' ? `It stays off. ${HELD}, and does not switch it on again` : 'Somebody else switched it off, so Nexus does not switch it on again when the month limit is over'
+/**
+ * The month for which it counts that somebody switched it on: the one in which they did. This month, when Amazon said "off" to an earlier look of this month
+ * (`arrivedAt`); before that nobody knows if it was before midnight, so it is the month of the pause.
+ */
+const monthOfWord = (n: Pick<AdsLimitPause, 'month' | 'arrivedAt'>, now: Date): string => (n.arrivedAt && adsMonthOf(n.arrivedAt) === adsMonthOf(now) ? adsMonthOf(now) : n.month)
 /** The note is over. True for the one look that ended it. */
-async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null): Promise<boolean> {
-  if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by } })).count) return false
+async function end(n: AdsLimitPause, why: EndWhy, now: Date, by: string | null = null, month: string = n.month): Promise<boolean> {
+  if (!(await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null }, data: { endedAt: now, endedWhy: why, endedBy: by, month } })).count) return false
   const note = endNote(why, by)
   if (note) await prisma.advertisingActionLog.create({ data: { actionType: 'custom_event', entityType: 'CAMPAIGN', entityId: n.campaignId, userId: by && by !== 'amazon' ? by : LIMIT_PAUSE_ACTOR, amazonResponseStatus: 'SUCCESS', payloadBefore: { pausedBy: n.by, month: n.month }, payloadAfter: { note: `${note}. Nothing was sent to Amazon` } } })
   return true
@@ -148,7 +154,7 @@ export function overWhy(n: Pick<AdsLimitPause, 'month' | 'capCents'>, r: { acts:
 const undecided = (n: AdsLimitPause) => n.backWhy !== NOT_SURE && (!n.backAt || (n.tries === 0 && n.backWhy !== 'person'))
 
 async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, out: LimitPauseLook): Promise<void> {
-  const ends = async (why: EndWhy, by: string | null = null) => { if (await end(n, why, now, by)) out.ended[why] = (out.ended[why] ?? 0) + 1 }
+  const ends = async (why: EndWhy, by: string | null = null, month = n.month) => { if (await end(n, why, now, by, month)) out.ended[why] = (out.ended[why] ?? 0) + 1 }
   let n = note
   if (!c) return ends('gone')
   if (c.status === 'ARCHIVED') return ends('archived')
@@ -179,19 +185,35 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
   // It is the pause of Nexus only when Amazon said yes to one. Every pause counts, not the last write alone.
   const pauses = writes.filter((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED'), yes = pauses.find((w) => w.fate === 'arrived')
   if (!n.arrivedAt && yes) n = await arrived(n, yes.settledAt ?? now)
+  // The first look of a new month that hears "off" writes it down: who switches it on after that does it in this month.
+  if (n.arrivedAt && real === 'PAUSED' && adsMonthOf(n.arrivedAt) !== r.month) n = await arrived(n, now)
   // Somebody else has written its state after Nexus did: theirs is the last word.
   if (theirs && (!ours || theirs.at > ours.at)) {
     if (theirs.fate === 'waits') { out.waiting++; return }
-    return ends(theirs.to === 'ENABLED' ? 'somebody_on' : theirs.to === 'ARCHIVED' ? 'archived' : 'stays_paused', theirs.by)
+    return ends(theirs.to === 'ENABLED' ? 'somebody_on' : theirs.to === 'ARCHIVED' ? 'archived' : 'stays_paused', theirs.by, adsMonthOf(theirs.at))
   }
   if (real === 'ARCHIVED') return ends('archived')
   // Nobody knows who switched it off: it waits for a person. When it is on, somebody did that, and it stays on.
   if (n.backWhy === NOT_SURE) {
     if (real === 'ENABLED') { if (c.status !== real) await sayAgain(c, real); return ends('somebody_on', 'amazon') }
     if (real === 'PAUSED' && c.status !== real) await sayAgain(c, real)
+    // It waits over the end of a month: whoever chooses then, chooses for the new one.
+    if (real === 'PAUSED' && n.month !== r.month) await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, backWhy: NOT_SURE }, data: { month: r.month } })
     out.unsure++; return
   }
-  if (ours?.fate === 'waits') { out.waiting++; return }
+  if (ours?.fate === 'waits') {
+    // What Nexus asks for is there already, before its write has left the queue: somebody else did it. The note ends, and with it the write that waits
+    // (the write gate reads the note as it leaves), so nobody who changes it again within these minutes is overruled.
+    if (real === ours.to && real === 'ENABLED' && !freshPause(yes, now)) {
+      if (c.status !== real) await sayAgain(c, real)
+      return ours.left ? ends('back', n.backBy) : ends('somebody_on', 'amazon', monthOfWord(note, now))
+    }
+    if (real === ours.to && real === 'PAUSED' && !ours.left && !n.arrivedAt) {
+      if (c.status !== real) await sayAgain(c, real)
+      return pauses.some((w) => w.fate === 'unknown') ? notSure(n, c, now, out) : ends('stays_paused', 'amazon')
+    }
+    out.waiting++; return
+  }
   if (ours?.fate === 'arrived' && ours.to === 'ENABLED') { out.back++; return ends('back', n.backBy) }
   const asks = ours != null && ours.to === (n.backAt ? 'ENABLED' : 'PAUSED')
   if (!n.arrivedAt) {
@@ -204,10 +226,10 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
   } else if (real === 'ENABLED') {
     // Amazon had it off, and it is on: by the write of Nexus whose answer never came, or by somebody there.
     const byNexus = asks && n.backAt != null && ours!.fate === 'unknown'
-    if (!byNexus && now.getTime() - n.arrivedAt.getTime() < FRESH_MS) { out.waiting++; return }
+    if (!byNexus && freshPause(yes, now)) { out.waiting++; return }
     if (c.status !== real) await sayAgain(c, real)
     if (byNexus) out.back++
-    return byNexus ? ends('back', n.backBy) : ends('somebody_on', 'amazon')
+    return byNexus ? ends('back', n.backBy) : ends('somebody_on', 'amazon', monthOfWord(note, now))
   } else if (asks && ours!.fate === 'unknown') {
     // Nexus switched it on, no answer came, and it is off: either that never arrived, or a person switched it off since.
     if (!real) { out.waiting++; return }
@@ -365,18 +387,18 @@ export async function keepOff(args: { campaignIds: readonly string[]; actor: Ads
     if (!c) { await end(n, 'gone', now); continue }
     // Without its note the write gate stops the pause itself: it would stay on.
     const no = async (why: string) => { out.push({ campaignId: c.id, name: c.name, ok: false, why }) }
-    const writes = await stateWrites(c.id, n.pausedAt, now), [last] = writes, real = await atAmazon(c)
+    const writes = await stateWrites(c.id, n.pausedAt, now), [last] = writes, yes = writes.find((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived'), real = await atAmazon(c)
     if (n.backAt) {
       // On its way back, or back already and no look has seen it: only what is surely off now can stay off.
       if (last?.fate === 'waits' || (last?.fate === 'arrived' && last.to === 'ENABLED') || real !== 'PAUSED') { await no('It is on its way back already. When it is on, switch it off at Amazon'); continue }
-    } else if (!n.arrivedAt && !writes.some((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived')) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
+    } else if (!n.arrivedAt && !yes && real !== 'PAUSED') { await no('Amazon has not switched it off yet: try again in a minute'); continue }
     // Switched on there since, and no look has seen it. When Amazon does not say it now, what Nexus knows counts: it is off.
     else if (real === 'ENABLED') {
-      if (n.arrivedAt && now.getTime() - n.arrivedAt.getTime() >= FRESH_MS) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon') }
+      if (!freshPause(yes, now)) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon', monthOfWord(n, now)) }
       await no('Somebody switched it on at Amazon. To keep it off, switch it off there'); continue
     }
     if (c.status !== 'PAUSED') await sayAgain(c, 'PAUSED')
-    await end(n, 'stays_paused', now, args.actor)
+    await end(n, 'stays_paused', now, args.actor, adsMonthOf(now))
     out.push({ campaignId: c.id, name: c.name, ok: true, why: null })
   }
   return out

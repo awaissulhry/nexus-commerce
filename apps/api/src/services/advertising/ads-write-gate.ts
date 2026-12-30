@@ -894,8 +894,8 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
     }
     // The pause at the month limit and its way back, whoever asked: too long in the queue, and it stays here. Nexus reads Amazon again first.
     if (ctx.askedAt && askedTooLongAgo(ctx.askedAt)) return { allowed: false, reason: ASKED_TOO_LONG_AGO, deniedAt: 'limit_pause' }
-    // The writer of the month limit's pause: its own note decides, now and once more as the write leaves the queue.
-    if (ctx.actor === LIMIT_PAUSE_ACTOR) {
+    // The writer of the month limit's pause: its own note decides, now and once more as the write leaves the queue. A person's "bring back" is asked as it leaves.
+    if (ctx.actor === LIMIT_PAUSE_ACTOR || ctx.askedAt) {
       const no = await limitPauseRefusal(ctx.campaignId, ctx.write)
       if (no) return { allowed: false, reason: no, deniedAt: 'limit_pause' }
     }
