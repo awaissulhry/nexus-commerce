@@ -1630,7 +1630,7 @@ async function suppressPreview(args: Record<string, unknown>, ctx?: Pick<ToolCon
       ...rule,
       ...sourcePreview(changeSource),
       ...(beside ? { keptBeside: campaign.bidsSuppressedBy } : {}),
-      effect: beside ? `${already}. This stop is kept beside it: when that one ends, the bids of ${campaign.name} stay at ${floorWords} until restore-campaign gives them back.` : `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.`,
+      effect: beside ? `${already}. This stop is kept beside it: when that one ends, the bids of ${campaign.name} stay at ${floorWords} until restore-campaign gives them back.` : `Lowers every bid of ${campaign.name} to ${floorWords} — ${targets} target${targets === 1 ? '' : 's'} and ${groups.aboveFloor} ad group default${groups.aboveFloor === 1 ? '' : 's'} — so it stops winning auctions without being paused. Each bid is remembered; restore-campaign puts them back.${isSbSdCampaign(campaign) ? '' : ' The percents of its places go to 0, and come back with the bids.'}`,
     },
   }
 }
