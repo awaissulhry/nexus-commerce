@@ -90,8 +90,9 @@ async function statesAtAmazon(list: readonly Camp[]): Promise<Map<string, string
   return out
 }
 const atAmazon = async (c: Camp): Promise<string | null> => (await statesAtAmazon([c])).get(c.id) ?? null
-/** Amazon may still tell the state from before a write that it has just taken. */
+/** Amazon may still tell the state from before a pause that it has just taken: for ten minutes after its yes an "on" is not believed. */
 const FRESH_MS = 10 * MINUTE
+const freshPause = (yes: Pick<Write, 'at' | 'settledAt'> | undefined, now: Date): boolean => yes != null && now.getTime() - (yes.settledAt ?? yes.at).getTime() < FRESH_MS
 
 /** Between two asks of one campaign: at once, then every look, and after some hours once an hour. */
 const waitMs = (tries: number) => (tries < 2 ? 0 : tries < 12 ? 9 * MINUTE : 55 * MINUTE)
@@ -213,7 +214,7 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
   } else if (real === 'ENABLED') {
     // Amazon had it off, and it is on: by the write of Nexus whose answer never came, or by somebody there.
     const byNexus = asks && n.backAt != null && ours!.fate === 'unknown'
-    if (!byNexus && now.getTime() - n.arrivedAt.getTime() < FRESH_MS) { out.waiting++; return }
+    if (!byNexus && freshPause(yes, now)) { out.waiting++; return }
     if (c.status !== real) await sayAgain(c, real)
     if (byNexus) out.back++
     return byNexus ? ends('back', n.backBy) : ends('somebody_on', 'amazon', monthOfWord(note, now))
@@ -374,14 +375,14 @@ export async function keepOff(args: { campaignIds: readonly string[]; actor: Ads
     if (!c) { await end(n, 'gone', now); continue }
     // Without its note the write gate stops the pause itself: it would stay on.
     const no = async (why: string) => { out.push({ campaignId: c.id, name: c.name, ok: false, why }) }
-    const writes = await stateWrites(c.id, n.pausedAt, now), [last] = writes, real = await atAmazon(c)
+    const writes = await stateWrites(c.id, n.pausedAt, now), [last] = writes, yes = writes.find((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived'), real = await atAmazon(c)
     if (n.backAt) {
       // On its way back, or back already and no look has seen it: only what is surely off now can stay off.
       if (last?.fate === 'waits' || (last?.fate === 'arrived' && last.to === 'ENABLED') || real !== 'PAUSED') { await no('It is on its way back already. When it is on, switch it off at Amazon'); continue }
-    } else if (!n.arrivedAt && !writes.some((w) => w.by === LIMIT_PAUSE_ACTOR && w.to === 'PAUSED' && w.fate === 'arrived')) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
+    } else if (!n.arrivedAt && !yes) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
     // Switched on there since, and no look has seen it. When Amazon does not say it now, what Nexus knows counts: it is off.
     else if (real === 'ENABLED') {
-      if (n.arrivedAt && now.getTime() - n.arrivedAt.getTime() >= FRESH_MS) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon', monthOfWord(n, now)) }
+      if (!freshPause(yes, now)) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon', monthOfWord(n, now)) }
       await no('Somebody switched it on at Amazon. To keep it off, switch it off there'); continue
     }
     if (c.status !== 'PAUSED') await sayAgain(c, 'PAUSED')

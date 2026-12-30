@@ -210,6 +210,14 @@ describe('whose pause is it', () => {
   it('🔴 switched on in the last minutes of March, and Amazon cannot be read at midnight: for March too, although a look of April was there before', async () => {
     await guard(); clock('2027-03-31T23:50:00Z'); await watch(); pass(3 * MINUTE); set('sb', 'ENABLED', 'person'); clock('2027-04-01T00:00:00Z'); shop.mode = 'deaf'; await guard(); shop.mode = 'ok'; pass(15 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-03', 'somebody_on']])
   })
+  it('🔴 all is stopped on the 1st, somebody switches it on right after midnight, a look sees it, and they switch it off again: Nexus never touches it any more', async () => {
+    await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-31T12:00:00Z'); await inside(() => haltAutomation('test', KIM)); clock('2027-04-01T00:00:00Z'); await watch(); pass(5 * MINUTE); set('sb', 'ENABLED', 'person'); pass(3 * MINUTE); await watch(); expect((await notes('sb')).map((n) => [n.month, n.endedWhy])).toEqual([['2027-04', 'somebody_on']])
+    pass(4 * MINUTE); set('sb', 'PAUSED', 'person'); pass(8 * MINUTE); await watch(); clock('2027-04-01T09:00:00Z'); await inside(() => resumeAutomation(KIM)); await next(); expect([states('sb', 'sv'), askedOf('sb')]).toEqual([['PAUSED', 'ENABLED'], ['PAUSED']])
+  })
+  it('an "on" that Amazon tells three minutes after its yes to the pause is the state of before: not believed, by a look or by "leave it off"', async () => {
+    await guard(); pass(3 * MINUTE); set('sb', 'ENABLED', 'nexus'); await watch(); expect(await inside(() => keepOff({ campaignIds: ['sb'], actor: KIM }))).toMatchObject([{ ok: false }]); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual([null]); set('sb', 'PAUSED', 'nexus'); pass(12 * MINUTE); await watch(); expect((await notes('sb')).map((n) => n.endedWhy)).toEqual([null])
+    clock('2027-04-01T00:00:00Z'); await guard(); expect(states('sb', 'sv')).toEqual(ON2)
+  })
   it.each(['the limit was raised while all was stopped', 'a person pressed "bring back", and Amazon said no for days'] as const)('🔴 the way back began in March (%s) and is not there: who switches it on in April does it for April', async (what) => {
     await guard(); pass(15 * MINUTE); await watch(); clock('2027-03-30T09:00:00Z')
     if (what.startsWith('the limit')) { await inside(() => haltAutomation('test', KIM)); await limitOf(db(), '2027-03', 100) } else { shop.mode = 'no'; await inside(() => bringBack({ campaignIds: ['sb'], actor: KIM })) }
