@@ -84,7 +84,7 @@ export function NameMaterialWindow({ model, prefix, onFind, onPick, onChange, on
                 </li>
               ))}
             </ul>
-            <a className="fw-bn-link" href={`${prefix}/products/materials?new=1`} target="_blank" rel="noopener noreferrer">
+            <a className="fw-bn-link" href={`${prefix}/products/materials?new=1&name=${encodeURIComponent(model.row.description ?? model.q)}`} target="_blank" rel="noopener noreferrer">
               {t('words.make')}
             </a>
           </>

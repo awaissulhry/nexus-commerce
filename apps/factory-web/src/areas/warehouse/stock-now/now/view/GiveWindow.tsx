@@ -20,6 +20,7 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
   const hides = item ? giveHides(item) : []
   const over = item !== null && isOver(item, draft)
   const nothing = item !== null && item.needs.length === 0
+  const chosen = item?.needs.find((need) => needKey(need) === draft.needKey)
   return (
     <WindowShell
       open
@@ -39,7 +40,7 @@ export function GiveWindow({ state, say, onDraft, onPress, onAgain, onClose }: {
         {nothing ? <Banner tone="info" title={t('give.nobody')}>{t('give.nobodyHint')}</Banner> : null}
         {item && !nothing ? (
           <>
-            <Field label={t('give.order')}>
+            <Field label={t('give.order')} hint={chosen && Number(chosen.needs) > 0 ? t('give.needs', { quantity: say.amount(chosen.needs, uom) }) : undefined}>
               <Select value={draft.needKey} onChange={(event) => onDraft(withOrder(item, draft, event.target.value, say.comma))}>
                 {item.needs.map((need) => (
                   <option key={needKey(need)} value={needKey(need)}>

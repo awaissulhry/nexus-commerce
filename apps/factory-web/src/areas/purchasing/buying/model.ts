@@ -260,7 +260,7 @@ export function wrongQuantity(line: { readonly quantity: string; readonly uom: s
   const read = typedQuantity(line.quantity)
   if (read === null) return twoWaysPhrase(line.quantity) ? null : phrase('window.wrong.quantity')
   const whole = wholeAround(read, line.uom)
-  return whole === null ? null : whole.less === 0 ? phrase('window.wrong.wholeOne') : phrase('window.wrong.whole', { less: whole.less, more: whole.more })
+  return whole === null ? null : whole.less === '0' ? phrase('window.wrong.wholeOne') : phrase('window.wrong.whole', { less: whole.less, more: whole.more })
 }
 /** A number typed that cannot go, also one that could be two; an empty one is not wrong yet. */
 export const badQuantity = (line: { readonly quantity: string; readonly uom: string }): boolean => line.quantity.trim() !== '' && (typedQuantity(line.quantity) === null || wrongQuantity(line) !== null)

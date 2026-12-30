@@ -104,7 +104,7 @@
     "noneArchived": "None of the selected is archived.",
     "archived": "The group is archived: restore it to change it.",
     "valueArchived": "This option is archived: restore it to change it.",
-    "noPrice": "Setting a surcharge needs the pricing right and the price grain (sales has them).",
+    "noPrice": "Setting a surcharge needs the right to see and change prices (sales has it).",
     "noOffer": "Offering a group on a product needs the right to change products.",
     "offline": "Offline — changes wait until the connection is back."
   },
@@ -236,7 +236,7 @@
     "add": "Add option",
     "addMany": "Add options",
     "hint": "Type in a cell and press Enter to save it. A surcharge is an amount (35 or 35 EUR) or a percent of the price (10 %); empty: none.",
-    "noPriceGrain": "The price surcharge needs the price grain: it is not shown in your role.",
+    "noPriceGrain": "The price surcharge needs the right to see prices: your role does not have it.",
     "col": {
       "code": "Code",
       "name": "Name",
@@ -408,7 +408,7 @@
     "remove": "Remove…",
     "rowMenu": "Actions for an effect of {code}",
     "hint": "Quantities and minutes save per cell (a comma or a point). Material, operation and section change with Edit…; the kind never changes.",
-    "noPriceGrain": "Price surcharges need the price grain: their rows say the price moves, not by how much.",
+    "noPriceGrain": "Price surcharges need the right to see prices: their rows say the price moves, not by how much.",
     "scale": "Quantities per size",
     "scaleHint": "Pick a size scale to type quantities per size.",
     "noScale": "No sizes",

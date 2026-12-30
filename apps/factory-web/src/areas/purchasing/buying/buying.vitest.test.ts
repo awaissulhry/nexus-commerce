@@ -126,7 +126,7 @@ describe('the order window', () => {
     // No day known: a person says one. Half a hide is not sold, and the words stand under the number.
     expect(orderHeld(draftOf({ needDate: '' }), TODAY, true)?.key).toBe('window.held.day')
     expect(orderHeld(draftOf({ lines: [{ ...LINES[0]!, quantity: '3,5', uom: 'HIDE' }] }), TODAY, true)?.key).toBe('window.held.whole')
-    expect(wrongQuantity({ quantity: '3,5', uom: 'HIDE' })).toEqual({ key: 'window.wrong.whole', params: { less: 3, more: 4 } })
+    expect(wrongQuantity({ quantity: '3,5', uom: 'HIDE' })).toEqual({ key: 'window.wrong.whole', params: { less: '3', more: '4' } })
     expect(wrongQuantity({ quantity: '0,5', uom: 'PCS' })?.key).toBe('window.wrong.wholeOne')
     expect(wrongQuantity({ quantity: '0', uom: 'M' })?.key).toBe('window.wrong.quantity')
     for (const quantity of ['', '3,5']) expect(wrongQuantity({ quantity, uom: 'M' })).toBeNull()

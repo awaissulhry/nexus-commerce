@@ -302,7 +302,8 @@
         "noScrap": "Il tuo ruolo non può rottamare merce.",
         "gone": "Una pelle selezionata non ha nulla in giacenza (esaurita, rottamata o presso un ordine): toglila dalla selezione.",
         "reservedAlready": "Già riservata: libera prima quella riserva."
-      }
+      },
+      "asideOne": "Metti da parte…"
     },
     "grading": {
       "title": "Scelta e tonalità",

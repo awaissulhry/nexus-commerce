@@ -10,6 +10,7 @@ import { pickerReasons, type PickerReason } from '../../../_shared/reasons/api'
 import { listHides, listLocations, stockOverview, type HideRow, type HidesPage as HidesAnswer } from '../../../_shared/stock/api'
 import { csvOf, readProblem, stockCan } from '../../../_shared/stock/model'
 import { listHolds } from '../../stock/daily/api'
+import { PlaceHold } from '../../../quality/holds/place/PlaceHold'
 import { demandLabel, holdsBySubject } from '../../stock/daily/model'
 import { useReserve } from '../../stock/daily/useReserve'
 import { useWriteOff } from '../../stock/daily/useWriteOff'
@@ -67,6 +68,8 @@ function HidesContainer() {
 
   const [rows, setRows] = useState<HidesListModel['rows']>({ items: null, more: false, problem: null })
   const [cursor, setCursor] = useState<string | null>(null)
+  /** The hide that goes aside: Quality's hold window is open with it. */
+  const [aside, setAside] = useState<string | null>(null)
   const [counts, setCounts] = useState<HidesAnswer['counts'] | null>(null)
   const [matching, setMatching] = useState<HidesAnswer['matching'] | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
@@ -353,49 +356,53 @@ function HidesContainer() {
   }
 
   return (
-    <HidesListView
-      model={model}
-      actions={{
-        onAddress: (next) => router.replace(address(next), { scroll: false }),
-        onSearch: (next) => {
-          searched.current = next.trim() !== ''
-          router.replace(address({ q: next }), { scroll: false })
-        },
-        onMore: () => void more(),
-        onRetry: () => void load(),
-        onShowUpdates: () => void load(),
-        onOpen: (id) => router.push(`${prefix}/warehouse/hides/${encodeURIComponent(id)}`),
-        onExport: exportRows,
-        print: print.actions,
-        onReserve: openReserve,
-        onScrap: (ids) => void openScrap(ids),
-        reserve: reserve.actions,
-        writeOff: writeOff.actions,
-        dashboard: {
-          ...dashboard.actions,
-          onArticle: (key) => {
-            const { itemId, colourId } = articleOfKey(key)
-            router.replace(address({ view: gridView, ...(pressed.article === key ? articlePicked(shown, null, null) : articlePicked(shown, itemId, colourId)) }), { scroll: false })
+    <>
+      <HidesListView
+        model={model}
+        actions={{
+          onAddress: (next) => router.replace(address(next), { scroll: false }),
+          onSearch: (next) => {
+            searched.current = next.trim() !== ''
+            router.replace(address({ q: next }), { scroll: false })
           },
-          onLot: (lotId) => router.replace(address({ view: gridView, ...lotPicked(shown, pressed.lot === lotId ? null : lotId) }), { scroll: false }),
-          onRemnants: () => router.replace(address({ ...HIDE_BAR.view(shown, 'remnants'), q: '' }), { scroll: false }),
-          onOnHold: (key) => {
-            const { itemId, colourId } = articleOfKey(key)
-            router.replace(address({ ...HIDE_BAR.view(shown, 'quarantine'), ...articlePicked({ ...shown, ...HIDE_BAR.view(shown, 'quarantine') }, itemId, colourId) }), { scroll: false })
+          onMore: () => void more(),
+          onRetry: () => void load(),
+          onShowUpdates: () => void load(),
+          onOpen: (id) => router.push(`${prefix}/warehouse/hides/${encodeURIComponent(id)}`),
+          onExport: exportRows,
+          print: print.actions,
+          onReserve: openReserve,
+          onScrap: (ids) => void openScrap(ids),
+          onAside: setAside,
+          reserve: reserve.actions,
+          writeOff: writeOff.actions,
+          dashboard: {
+            ...dashboard.actions,
+            onArticle: (key) => {
+              const { itemId, colourId } = articleOfKey(key)
+              router.replace(address({ view: gridView, ...(pressed.article === key ? articlePicked(shown, null, null) : articlePicked(shown, itemId, colourId)) }), { scroll: false })
+            },
+            onLot: (lotId) => router.replace(address({ view: gridView, ...lotPicked(shown, pressed.lot === lotId ? null : lotId) }), { scroll: false }),
+            onRemnants: () => router.replace(address({ ...HIDE_BAR.view(shown, 'remnants'), q: '' }), { scroll: false }),
+            onOnHold: (key) => {
+              const { itemId, colourId } = articleOfKey(key)
+              router.replace(address({ ...HIDE_BAR.view(shown, 'quarantine'), ...articlePicked({ ...shown, ...HIDE_BAR.view(shown, 'quarantine') }, itemId, colourId) }), { scroll: false })
+            },
           },
-        },
-        onFind: () => find.open(siteId),
-        find: find.actions,
-        onMove: (ids) => move.open(hidesOf(ids)),
-        move: move.actions,
-        remnants: {
-          onMore: () => void loadRemnants(remnantCursor),
-          onRetry: () => void loadRemnants(null),
-          onOpen: (id) => router.replace(address({ remnant: id }), { scroll: false }),
-        },
-        onPhoto: (hideId, hideCode) => photos.open(hideId, hideCode, 0),
-        lightbox: { onIndex: photos.step, onClose: photos.close },
-      }}
-    />
+          onFind: () => find.open(siteId),
+          find: find.actions,
+          onMove: (ids) => move.open(hidesOf(ids)),
+          move: move.actions,
+          remnants: {
+            onMore: () => void loadRemnants(remnantCursor),
+            onRetry: () => void loadRemnants(null),
+            onOpen: (id) => router.replace(address({ remnant: id }), { scroll: false }),
+          },
+          onPhoto: (hideId, hideCode) => photos.open(hideId, hideCode, 0),
+          lightbox: { onIndex: photos.step, onClose: photos.close },
+        }}
+      />
+      {aside ? <PlaceHold open prefill={{ subjectType: 'Hide', subjectIds: [aside] }} onClose={() => setAside(null)} onPlaced={() => void load()} /> : null}
+    </>
   )
 }

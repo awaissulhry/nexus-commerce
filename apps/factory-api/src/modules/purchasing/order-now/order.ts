@@ -214,7 +214,7 @@ export async function orderNow(caller: CommandCaller, body: OrderNowBody, idempo
     body.lines.forEach((line, index) => {
       if (!line.request && !line.itemId) throw new ValidationError('Name the thing to order.', [{ path: `body/lines/${index}/itemId`, message: 'Required.' }], 'Scegli la cosa da ordinare.')
       const whole = wholeAround(line.quantity, line.uom)
-      if (whole) throw new ValidationError('This is ordered only whole.', [{ path: `body/lines/${index}/quantity`, ...inWords(`Only whole ones: ${[whole.less, whole.more].filter((one) => one > 0).join(' or ')}.`, `Solo numeri interi: ${[whole.less, whole.more].filter((one) => one > 0).join(' o ')}.`) }], 'Questo si ordina solo intero.')
+      if (whole) throw new ValidationError('This is ordered only whole.', [{ path: `body/lines/${index}/quantity`, ...inWords(`Only whole ones: ${[whole.less, whole.more].filter((one) => one !== '0').join(' or ')}.`, `Solo numeri interi: ${[whole.less, whole.more].filter((one) => one !== '0').join(' o ')}.`) }], 'Questo si ordina solo intero.')
     })
     const byHand = body.lines.flatMap((line) => (line.request ? [] : [{ siteId: body.siteId, itemId: line.itemId!, itemColourId: line.itemColourId ?? null }]))
     await lockRequests(tools, context.tenantId, listed, byHand)

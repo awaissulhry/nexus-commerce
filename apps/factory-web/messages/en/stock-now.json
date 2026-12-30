@@ -535,7 +535,8 @@
       "waitsYes": "{quantity} are on {order}, which waits for a yes"
     },
     "openOrder": "Open {order}",
-    "findShort": "Scan or type: material"
+    "findShort": "Scan or type: material",
+    "aside": "Set aside…"
   },
   "pane": {
     "from": "bought from {name}",
