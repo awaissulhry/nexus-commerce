@@ -380,7 +380,7 @@
   },
   "paste": {
     "area": "Celle da un foglio",
-    "areaHint": "La prima riga indica Modello, Variante colore, un eventuale Prezzo e i codici taglia; una riga per modello e colore.",
+    "areaHint": "La prima riga indica Prodotto, Variante colore, un eventuale Prezzo e i codici taglia; una riga per prodotto e colore.",
     "columns": "Colonne trovate: prodotto, variante, taglie {sizes} · {rows} righe.",
     "columnsPrice": "Anche una colonna prezzo.",
     "count": {
@@ -423,9 +423,9 @@
       "colourway": "La prima riga deve avere una colonna Variante colore.",
       "long": "Al massimo {max} caratteri per incolla.",
       "rows": "Incolla i nomi delle colonne e almeno una riga.",
-      "shape": "La prima riga non si legge: Modello, Variante colore e le taglie.",
+      "shape": "La prima riga non si legge: Prodotto, Variante colore e le taglie.",
       "sizes": "Le altre colonne della prima riga sono i codici taglia.",
-      "style": "La prima riga deve avere una colonna Modello.",
+      "style": "La prima riga deve avere una colonna Prodotto.",
       "twice": "Una taglia compare in due colonne."
     },
     "save": "Aggiungi {added} righe · cambiane {changed}",

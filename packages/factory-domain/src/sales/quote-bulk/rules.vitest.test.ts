@@ -19,6 +19,19 @@ describe('paste lines from a sheet (SAL-160)', () => {
     expect(parsePastedSheet('Stile;Colore;50\r\nX;Y;3').rows[0]).toMatchObject({ style: 'X', colourway: 'Y', cells: { '50': '3' } })
   })
 
+  it('takes the names the page writes, in both languages, whatever their case, accents and signs', () => {
+    const read = (head: string) => { const sheet = parsePastedSheet(`${head}\nSEED-JKT-01\tBLK\t3`); return sheet.problems.length > 0 ? null : [sheet.rows[0]!.style, sheet.rows[0]!.colourway, sheet.sizes.join()] }
+    for (const head of ['Prodotto\tVariante colore\t48', 'Modello\tVariante colore\t48', 'MODELLO\tColore\t48', 'Codice articolo\tVariante\t48', 'Style\tColourway\t48', 'Product code\tColour\t48']) expect(read(head), head).toEqual(['SEED-JKT-01', 'BLK', '48'])
+    // A sheet with a code and a name: the code is the product.
+    expect(parsePastedSheet('Prodotto\tCodice\tColore\t48\nGiacca\tSEED-JKT-01\tBLK\t3')).toMatchObject({ sizes: ['48'], rows: [{ style: 'SEED-JKT-01', colourway: 'BLK' }] })
+    // Of two names it always took, the first in the sheet; a new name never comes before one of those.
+    const taken = (head: string, row: string) => { const { rows, sizes } = parsePastedSheet(`${head}\n${row}`); return [rows[0]!.style, rows[0]!.colourway, sizes.join()] }
+    expect(taken('Style\tCode\tColour\t48', 'ST-1\t991\tBLK\t3')).toEqual(['ST-1', 'BLK', '48'])
+    expect(taken('Codice\tCodice articolo\tColore\t48', 'ST-1\tA-77\tBLK\t3')).toEqual(['ST-1', 'BLK', '48'])
+    expect(taken('Codice\tColore\tVariante\t48', 'ST-1\tNero\tDonna\t3')).toEqual(['ST-1', 'Nero', '48'])
+    expect(parsePastedSheet('Prodotto\tVariante colore\t48\tPrezzo unitario\tOpzioni\nSEED-JKT-01\tBLK\t3\t10,5\tLINER:YES')).toMatchObject({ sizes: ['48'], names: { price: true, options: true }, rows: [{ unitPrice: '10.5', options: 'LINER:YES' }] })
+  })
+
   it('refuses a sheet without its columns, in words', () => {
     expect(parsePastedSheet('SEED-JKT-01\tBLK\t2').problems[0]?.message).toContain('at least one row')
     expect(parsePastedSheet('Code\tSize\t50\nA\tB\t1').problems[0]?.message).toContain('"Colourway" column')

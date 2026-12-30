@@ -30,10 +30,10 @@ export const orderImporter = defineImporter({
   columns: {
     order: { label: 'Order', aliases: ['ordine', 'rif ordine', 'riferimento', 'n ordine', 'order ref', 'order reference', 'reference'], required: true, type: cell.code({ max: ORDER_IMPORT_LIMITS.reference }), description: 'Your reference for the order in this sheet (1, 2 … or the customer\'s PO): its rows make one order.' },
     customer: { label: 'Customer', aliases: ['cliente', 'codice cliente', 'customer code', 'client'], required: true, type: cell.code({ max: 40, upper: true }), description: "The customer's code: the same on every row of the order." },
-    style: { label: 'Style', aliases: ['modello', 'codice', 'codice articolo', 'articolo', 'style code'], required: true, type: cell.code({ max: 64, upper: true }), description: 'Our style code.' },
-    colour: { label: 'Colour', aliases: ['color', 'colore', 'colourway', 'variante', 'colour code'], required: true, type: cell.text({ max: 100 }), description: "The colourway's code or name." },
+    style: { label: 'Style', aliases: ['modello', 'codice', 'codice articolo', 'articolo', 'style code'], otherwise: ['codice modello', 'codice prodotto', 'product code', 'prodotto', 'product'], required: true, type: cell.code({ max: 64, upper: true }), description: 'Our style code.' },
+    colour: { label: 'Colour', aliases: ['colore', 'color', 'colourway', 'variante', 'colour code'], otherwise: ['codice colore', 'variante colore'], required: true, type: cell.text({ max: 100 }), description: "The colourway's code or name." },
     size: { label: 'Size', aliases: ['taglia', 'misura'], required: true, type: cell.text({ max: ORDER_IMPORT_LIMITS.size }) },
-    quantity: { label: 'Quantity', aliases: ['qty', 'pieces', 'quantità', 'quantita', 'pezzi', 'qta'], required: true, type: cell.integer({ min: 1, max: ORDER_IMPORT_LIMITS.quantity }) },
+    quantity: { label: 'Quantity', aliases: ['quantità', 'quantita', 'pezzi', 'qta', 'qty', 'pieces'], required: true, type: cell.integer({ min: 1, max: ORDER_IMPORT_LIMITS.quantity }) },
     unitPrice: { label: 'Unit price', aliases: ['prezzo', 'prezzo unitario', 'price'], type: cell.decimal({ precision: 18, scale: 6, min: '0' }), grain: 'price', description: "A price of your own on the order's basis; blank: the customer's list price. The same on every row of a style and colour." },
     customerPo: { label: 'Customer PO', aliases: ['po cliente', 'ordine cliente', 'vs ordine', 'po', 'po number', 'customer order'], type: cell.text({ max: 100 }), description: "The customer's purchase order number." },
     requestedDate: { label: 'Requested date', aliases: ['data richiesta', 'consegna richiesta', 'requested'], type: cell.date() },
