@@ -53,7 +53,9 @@
       "empty": "We need nothing right now.",
       "open_one": "1 to send",
       "open_other": "{count} to send",
-      "allWithUs": "All with us"
+      "allWithUs": "All with us",
+      "lotsOrders_one": "{count} order",
+      "lotsOrders_other": "{count} orders"
     },
     "mine": {
       "title": "Your documents",

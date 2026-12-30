@@ -83,6 +83,7 @@ import { accountConversationHref, askHref, portalArrivalCleaned, portalArrivalOf
 import { PORTAL_ASK_EVENT } from './record/PortalRecordFrame'
 // B-TH-273 (PL3-F05): messages by mail "as it happens" is said as the default beside the setting.
 import { emailTopicNoteKey } from './model'
+import { lockedTopics, mailsThatStay } from '../shared/mails-that-stay'
 // ---- end B-TH-273
 import { EmailSettingsView } from './view/EmailSettingsView'
 // ---- owb-po5.4: Chat in the top bar
@@ -906,7 +907,7 @@ function PortalShellInside({ me, branding, children }: PortalShellProps) {
                 open: dialog === 'email',
                 state: email.state,
                 // B-TH-273 (PL3-F05): the topic whose default is "as it happens" (messages) says so beside its setting.
-                topics: (email.settings?.topics ?? []).map((topic) => ({ topic: topic.topic, name: topic.words[locale], frequency: email.draft[topic.topic] ?? topic.frequency, locked: topic.locked, reason: topic.reason ? topic.reason[locale] : null, note: emailTopicNoteKey(topic) ? t(emailTopicNoteKey(topic)!) : null })),
+                topics: (email.settings?.topics ?? []).map((topic) => ({ topic: topic.topic, name: topic.words[locale], frequency: email.draft[topic.topic] ?? topic.frequency, locked: topic.locked, reason: topic.reason ? topic.reason[locale] : null, note: ((key) => (key ? t(key) : null))(emailTopicNoteKey(topic, mailsThatStay(lockedTopics(email.settings?.topics ?? [])) === 'ALL')) })),
                 allOff: email.settings ? allNonEssentialOff(email.settings, email.draft) : false,
                 changes: emailChanged.length,
                 saving: email.saving,

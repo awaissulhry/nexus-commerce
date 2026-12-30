@@ -347,6 +347,8 @@ describe('B-TH-273 — record pages without Messages: the conversation docks in 
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: false })).toBe('email.defaultInstant')
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: true })).toBeNull()
     expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false })).toBe('email.returnsAtOnce')
+    // A supplier sends no goods back to us: its claims have no word about a return.
+    expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false }, false)).toBeNull()
     expect(CATALOGUE.en.portal!['email.returnsAtOnce']).toContain('comes at once')
     expect(CATALOGUE.it.portal!['email.returnsAtOnce']).toBeTruthy()
     expect(emailTopicNoteKey({ topic: 'DATES', locked: false })).toBeNull()

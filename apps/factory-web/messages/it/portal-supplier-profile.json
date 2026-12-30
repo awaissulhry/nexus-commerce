@@ -53,7 +53,9 @@
       "empty": "Al momento non ci serve nulla.",
       "open_one": "1 da inviare",
       "open_other": "{count} da inviare",
-      "allWithUs": "Tutti già da noi"
+      "allWithUs": "Tutti già da noi",
+      "lotsOrders_one": "{count} ordine",
+      "lotsOrders_other": "{count} ordini"
     },
     "mine": {
       "title": "I vostri documenti",

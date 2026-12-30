@@ -147,7 +147,7 @@ function AskSection({ model, actions }: { model: DocumentsViewModel; actions?: D
   const ds = useDsWords()
   const day = dayWriter(locale)
   const say = (words: Words) => t(words.key, words.params)
-  const groups: ActionGroup[] = askGroups(model.asks).map(({ group, items }) => ({
+  const groups = askGroups(model.asks).map(({ group, items }): ActionGroup => ({
     id: group,
     label: t(`documents.group.${group}`),
     items: items.map((item) => ({
@@ -160,9 +160,15 @@ function AskSection({ model, actions }: { model: DocumentsViewModel; actions?: D
     })),
   }))
   const open = toSend(model.asks)
+  const asked = groups.filter((group) => group.id !== 'LOTS')
+  const lots = groups.filter((group) => group.id === 'LOTS')
   return (
     <AccountCard id="requested" title={t('documents.asked.title')} description={t('documents.asked.subtitle')} state={model.state} slow={model.slow} failed={t('documents.failed')} onRetry={actions?.onRetry} action={model.state === 'ready' && model.asks.some((item) => item.group !== 'LOTS') ? <Pill tone={open > 0 ? 'warning' : 'success'}>{open > 0 ? t('documents.asked.open', { count: open }) : t('documents.asked.allWithUs')}</Pill> : undefined}>
-      <ActionList groups={groups} headingLevel={3} sort={false} empty={t('documents.asked.empty')} labels={ds.actionList} countdownLabels={ds.countdown} now={model.now} />
+      <div className="fw-psdoc-asks">
+        {asked.length > 0 || lots.length === 0 ? <ActionList groups={asked} headingLevel={3} sort={false} empty={t('documents.asked.empty')} labels={ds.actionList} countdownLabels={ds.countdown} now={model.now} /> : null}
+        {/* What comes with each lot is no "to do" of today: its heading counts the orders. */}
+        {lots.length > 0 ? <ActionList groups={lots} headingLevel={3} sort={false} labels={{ ...ds.actionList, groupCount: (count) => t('documents.asked.lotsOrders', { count }) }} countdownLabels={ds.countdown} now={model.now} /> : null}
+      </div>
     </AccountCard>
   )
 }
