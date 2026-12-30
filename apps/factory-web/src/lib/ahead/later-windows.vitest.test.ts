@@ -18,9 +18,9 @@ const h = vi.hoisted(() => {
   Object.assign(globalThis, { window: win, document: doc, IS_REACT_ACT_ENVIRONMENT: true })
   const node = (tag: string): Record<string, unknown> => ({ nodeType: 1, nodeName: tag, tagName: tag, namespaceURI: 'http://www.w3.org/1999/xhtml', ownerDocument: doc, childNodes: [], textContent: '', style: { setProperty() {} }, addEventListener() {}, removeEventListener() {}, setAttribute() {}, removeAttribute() {}, appendChild() {}, removeChild() {}, insertBefore() {} })
   Object.assign(doc, { createElement: node })
-  return { heard, seen: [] as string[], container: () => node('DIV') }
+  return { heard, away: null as null | (() => void), seen: [] as string[], container: () => node('DIV') }
 })
-vi.mock('./later-part', () => ({ DidNotCome: () => (h.seen.push('did not come'), null) }))
+vi.mock('./later-part', () => ({ DidNotCome: ({ onAway }: { onAway?: () => void }) => ((h.away = onAway ?? null), h.seen.push('did not come'), null) }))
 vi.mock('@nexus/ui/primitives', () => ({ Spinner: () => (h.seen.push('it comes'), null) }))
 const { laterWindows } = await import('./later-windows')
 
@@ -73,4 +73,22 @@ it('one that did not come says so to who asked, and comes when the network is ba
   network = true
   await act(async () => [...h.heard.get('online')!].forEach((tell) => tell()))
   expect(h.seen.at(-1)).toBe('window print')
+})
+
+it('one that was sent away closes on its page, and never opens later by itself: only when it is asked for again', async () => {
+  let network = false
+  const closed: (string | null)[] = []
+  const { Part, bring } = laterWindows<Props>(async () => (network ? Windows : Promise.reject(new TypeError('Failed to fetch dynamically imported module'))), ({ open }) => open, ({ open }) => void closed.push(open))
+  await show(createElement(Part, { open: 'print' }))
+  await act(async () => h.away!())
+  expect(closed).toEqual(['print'])
+  h.seen.length = 0
+  network = true
+  await act(async () => [...(h.heard.get('online') ?? [])].forEach((tell) => tell()))
+  await act(async () => void (await bring()))
+  // A page that keeps what it asked for: still nothing.
+  expect(h.seen).toEqual([])
+  await show(createElement(Part, { open: null }))
+  await show(createElement(Part, { open: 'print' }))
+  expect(h.seen).toEqual(['window null', 'window print'])
 })

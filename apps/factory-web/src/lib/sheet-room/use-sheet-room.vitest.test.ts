@@ -22,8 +22,8 @@ it('is measured again when the page grows above the sheet or a notice makes the 
   const written: string[] = []
   let top = 196
   const main = { scrollTop: 0, parentElement: null }
-  const between = { parentElement: main }
-  const page = { closest: () => main, parentElement: between, querySelector: () => ({ getBoundingClientRect: () => ({ top }) }), style: { setProperty: (name: string, value: string) => void written.push(`${name} ${value}`) } }
+  const between = { scrollTop: 0, parentElement: main }
+  const page = { scrollTop: 0, parentElement: between, querySelector: () => ({ getBoundingClientRect: () => ({ top }) }), style: { setProperty: (name: string, value: string) => void written.push(`${name} ${value}`) } }
   const root = createRoot(h.container() as unknown as Element)
   await act(async () => root.render(createElement(() => (useSheetRoom({ current: page as unknown as HTMLElement }), null))))
   expect(written).toEqual(['--nds-grid-sheet-dock 196px'])

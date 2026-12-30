@@ -5,7 +5,7 @@ import { laterPart } from '../../../../../lib/ahead/later-part'
 import { laterWindows } from '../../../../../lib/ahead/later-windows'
 import { PartComes } from '../../../../../lib/ahead/PartComes'
 import type { RecordTab } from '../../model'
-import { anyWindowAsked } from './order-parts-asked'
+import { closeAsked, windowAsked } from './order-parts-asked'
 
 /**
  * The parts of the order's page that nobody sees when it opens: its tabs but the Overview, and all its windows. Their programs were a quarter of the page's.
@@ -19,7 +19,7 @@ const lines = laterPart(() => import('./LinesTab').then((module) => module.Lines
 const money = laterPart(() => import('../money/view/MoneyTab').then((module) => module.MoneyTab), comes)
 const production = laterPart(() => import('./ProductionTab').then((module) => module.ProductionTab), comes)
 const shipments = laterPart(() => import('./ShipmentsTab').then((module) => module.ShipmentsTab), comes)
-const windows = laterWindows(() => import('./OrderWindows').then((module) => module.OrderWindows), anyWindowAsked)
+const windows = laterWindows(() => import('./OrderWindows').then((module) => module.OrderWindows), windowAsked, closeAsked)
 
 export const ChangesTab = changes.Part
 export const FilesTab = files.Part

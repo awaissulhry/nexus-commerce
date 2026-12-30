@@ -4,7 +4,7 @@ import { Suspense, useState, type ReactNode } from 'react'
 import { laterWindows } from '../../../../lib/ahead/later-windows'
 import { useOfficeSession } from '../../../../lib/session/context'
 
-const { Part: NewBrand } = laterWindows(() => import('./NewBrand').then((module) => module.NewBrand), () => true)
+const { Part: NewBrand } = laterWindows(() => import('./NewBrand').then((module) => module.NewBrand), () => true, ({ onClose }) => onClose())
 
 export interface NewCustomerDoor {
   /** Opens the window with this name in it; absent: this person may not add customers. */

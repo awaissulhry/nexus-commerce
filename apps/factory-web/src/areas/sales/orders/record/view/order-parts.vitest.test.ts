@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { RECORD_TABS } from '../../model'
 import type { OrderRecordModel } from '../record-model'
 import * as direct from './order-parts.direct'
-import { anyWindowAsked } from './order-parts-asked'
+import { closeAsked, windowAsked } from './order-parts-asked'
 
 /** The browser's own file: by its address, for the tests get the other one by its name (vitest.config.ts). */
 const later = (await import(/* @vite-ignore */ new URL('./order-parts.later.ts', import.meta.url).href)) as typeof direct
@@ -29,9 +29,9 @@ describe('the parts of the order that come later', () => {
 describe('a window that is wanted before its program is here', () => {
   const quiet = {} as OrderRecordModel
   it('none on a page as it opens', () => {
-    expect(anyWindowAsked({ model: quiet, asked: CLOSED })).toBe(false)
+    expect(windowAsked({ model: quiet, asked: CLOSED })).toBeNull()
     // Of the page's design cases: those that show a window, and only those, want one.
-    const cases = designScreen.cases.map((one) => ({ id: one.id, wants: anyWindowAsked({ model: one.model.record, asked: CLOSED }) }))
+    const cases = designScreen.cases.map((one) => ({ id: one.id, wants: windowAsked({ model: one.model.record, asked: CLOSED }) !== null }))
     expect(cases.filter(({ wants }) => wants).length).toBeGreaterThan(5)
     expect(cases.filter(({ wants }) => !wants).length).toBeGreaterThan(20)
   })
@@ -44,6 +44,11 @@ describe('a window that is wanted before its program is here', () => {
     ['Note to the floor…', { people: { assign: null, note: {} } }, {}],
     ['a request', { requestDoor: { parts: { window: { review: {} }, lift: null } } }, {}],
   ])('%s', (_name, model, asked) => {
-    expect(anyWindowAsked({ model: model as unknown as OrderRecordModel, asked: { ...CLOSED, ...asked } as never })).toBe(true)
+    expect(windowAsked({ model: model as unknown as OrderRecordModel, asked: { ...CLOSED, ...asked } as never })).toBeTruthy()
+  })
+  it('sent away, what the page itself opened is closed again', () => {
+    const closed: string[] = []
+    closeAsked({ asked: { ...CLOSED, again: true, act: 'printStart' } as never, close: (which) => void closed.push(which), actions: { onDialog: (dialog: unknown) => void closed.push(`dialog ${String(dialog)}`) } as never })
+    expect(closed).toEqual(['act', 'again', 'dialog null'])
   })
 })

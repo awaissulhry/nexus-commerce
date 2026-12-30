@@ -61,7 +61,7 @@ import { setPageTimeZone, setPlants, setPlantTimeZone } from '../../lib/i18n/clo
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
 
-const { Part: ReadyNext } = laterPart(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => module.ReadyNext), () => null, true)
+const { Part: ReadyNext } = laterPart(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => module.ReadyNext), () => null, { quiet: true })
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
@@ -78,10 +78,12 @@ const { Part: ReadyNext } = laterPart(() => import('../../areas/admin/overview/n
  * record ("Shipment SH-12 left": its page in this company).
  */
 // The windows an act of the search opens over the page the person is on; loaded at the first press. Every other act opens its own page.
+const always = () => true
+const close = ({ onClose }: { readonly onClose: () => void }) => onClose()
 const ACT_WINDOWS = {
-  newBrand: laterWindows(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => module.NewBrand), () => true).Part,
-  askToBuy: laterWindows(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => module.AskAnywhere), () => true).Part,
-  newCompany: laterWindows(() => import('../../areas/admin/new-company/NewCompany').then((module) => module.NewCompany), () => true).Part,
+  newBrand: laterWindows(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => module.NewBrand), always, close).Part,
+  askToBuy: laterWindows(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => module.AskAnywhere), always, close).Part,
+  newCompany: laterWindows(() => import('../../areas/admin/new-company/NewCompany').then((module) => module.NewCompany), always, close).Part,
 } as const
 type ActWindow = keyof typeof ACT_WINDOWS
 

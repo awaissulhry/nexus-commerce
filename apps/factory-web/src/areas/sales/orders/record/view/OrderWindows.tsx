@@ -54,7 +54,7 @@ export interface OrderWindowsProps {
 
 /**
  * Every window of the order's page, mounted once for all its tabs, all closed when the page opens. Their program is large and comes when the page stands
- * (order-parts.later.ts); `anyWindowAsked` (order-parts-asked.ts) says when one is wanted sooner: a new window gets its line there.
+ * (order-parts.later.ts); `windowAsked` (order-parts-asked.ts) says when one is wanted sooner: a new window gets its line there.
  */
 export function OrderWindows({ order, model, actions, subject, step, asked, close }: OrderWindowsProps) {
   const { toast } = useToast()

@@ -8,9 +8,10 @@ import './later.css'
 /**
  * The windows of a page, all closed when it opens: their program comes when the page stands (`bring`, use-later.ts), not with it. They draw nothing until
  * then. A press that asks for one earlier is never lost: the page holds what it asked for (`asked` reads it from the props), a small sign says that it
- * comes, and the window opens when it is here. One that did not come says so, and asks again.
+ * comes, and the window opens when it is here. One that did not come says so, asks again, and may be sent away (`close`: the page's own): it does not open
+ * later by itself, only at the next press.
  */
-export function laterWindows<P extends object>(load: () => Promise<ComponentType<P>>, asked: (props: P) => boolean): { readonly Part: ComponentType<P>; readonly bring: () => Promise<unknown> } {
+export function laterWindows<P extends object>(load: () => Promise<ComponentType<P>>, asked: (props: P) => unknown, close?: (props: P) => void): { readonly Part: ComponentType<P>; readonly bring: () => Promise<unknown> } {
   let here: ComponentType<P> | null = null
   let coming: Promise<unknown> | null = null
   const tellers = new Set<() => void>()
@@ -31,7 +32,12 @@ export function laterWindows<P extends object>(load: () => Promise<ComponentType
     ))
   function Part(props: P): ReactElement | null {
     const Come = useSyncExternalStore(listen, () => here, () => null)
-    const wanted = Come === null && asked(props)
+    const now = asked(props) || null
+    // What was sent away stays away until something else is asked, or the same once more.
+    const [away, setAway] = useState<unknown>(null)
+    if (away !== null && away !== now) setAway(null)
+    const sentAway = now !== null && away === now
+    const wanted = Come === null && now !== null && !sentAway
     const [missed, setMissed] = useState(false)
     const ask = useCallback(() => {
       setMissed(false)
@@ -43,9 +49,14 @@ export function laterWindows<P extends object>(load: () => Promise<ComponentType
       window.addEventListener('online', ask)
       return () => window.removeEventListener('online', ask)
     }, [wanted, ask])
+    if (sentAway) return null
     if (Come) return <Come {...props} />
     if (!wanted) return null
-    return <div className="fw-window-comes">{missed ? <DidNotCome onAgain={ask} /> : <span className="fw-window-comes-sign" role="status" aria-busy="true"><Spinner size={24} /></span>}</div>
+    const onAway = () => {
+      setAway(now)
+      close?.(props)
+    }
+    return <div className="fw-window-comes">{missed ? <DidNotCome onAgain={ask} onAway={onAway} /> : <span className="fw-window-comes-sign" aria-busy="true"><Spinner size={24} /></span>}</div>
   }
   return { Part, bring }
 }
