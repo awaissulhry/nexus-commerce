@@ -20,9 +20,11 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { createGateway } from '../../../platform/gateway/gateway'
+import { systemContext } from '../../../platform/outbox/system'
 import { readableText } from '../../../testing/readable'
 import { createPayablesSdi, usePayablesSdi } from '../sdi'
 import { approveProposal, recordProposalPaid } from '../proposal/proposals'
+import { addedFirstSupplier } from '../to-pay/who-says-yes'
 
 /**
  * Suppliers' e-invoices from their files, through the app's routes on a throwaway PostgreSQL 17 database: what is in each file, what comes in, what
@@ -33,8 +35,14 @@ import { approveProposal, recordProposalPaid } from '../proposal/proposals'
 type Json = Record<string, any>
 const NS = 'from-file'
 const id = (key: string): string => seedUuid(NS, key)
-const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), P2: id('party:P2'), sdi: id('integration:account:sdi') }
-const VAT = { company: '00000003038', P2: '00000002022', stranger: '00000004044', fresh: '00000006064', other: '00000007070', later: '00000008086', soft: '00000009092' } as const
+const A = { tenant: id('tenant'), company: id('company:A'), P1: id('party:P1'), P2: id('party:P2'), sdi: id('integration:account:sdi'), site: id('site:A1') }
+const VAT = { company: '00000003038', P2: '00000002022', stranger: '00000004044', fresh: '00000006064', other: '00000007070', later: '00000008086', soft: '00000009092', fabrics: '00000010108', zips: '00000011114', threads: '00000012120', dyes: '00000013136', pair: '00000014142', laces: '00000015156', shared: '00000016162' } as const
+/** A made-up VAT number with the right last digit. */
+const vatOf = (n: number): string => {
+  const ten = String(n).padStart(10, '0')
+  const sum = [...ten].reduce((all, digit, at) => all + (at % 2 === 0 ? Number(digit) : Number(digit) * 2 - (Number(digit) > 4 ? 9 : 0)), 0)
+  return `${ten}${(10 - (sum % 10)) % 10}`
+}
 const TODAY = businessDate(new Date())
 /** The Monday of a day's week. */
 const monday = (day: string): string => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7))
@@ -46,6 +54,8 @@ const SESSIONS: Record<string, SessionContext> = {
   /** Brings the files in, and may add suppliers. */
   owner: office([grant([...BRINGS, 'parties.view', 'parties.manage'])]),
   second: office([grant([...BRINGS, 'parties.view', 'parties.manage'])]),
+  /** The same, over this company only. */
+  oneCompany: office([{ ...grant([...BRINGS, 'parties.view', 'parties.manage']), companies: [A.company] }]),
   /** Brings files, adds nobody. */
   clerk: office([grant(BRINGS)]),
   /** Looks after one supplier. */
@@ -241,6 +251,20 @@ describe('taking them in', () => {
     expect((await admin(`SELECT "contentType" AS type FROM "StoredFile" WHERE "recordId" = $1 ORDER BY "contentType"`, [row!.id])).map((one) => one.type)).toEqual(['application/pkcs7-mime', 'application/xml'])
   })
 
+  it('two people with the file of the same new sender at the same moment: one supplier, one invoice, and nobody reads an error', async () => {
+    const files = [invoice('TWO/1', { supplierVat: VAT.pair, supplierName: 'Etichette Inventate S.r.l.' })]
+    for (const { rows } of await Promise.all([take('owner', files), take('second', files)])) expect(['IN', 'HERE']).toContain(rows[0].state)
+    expect(await admin(`SELECT "partyId" FROM "PartyTaxIdentity" WHERE "vatNumber" = $1`, [`IT${VAT.pair}`])).toHaveLength(1)
+    expect(await rowsOf('TWO/1')).toHaveLength(1)
+    // Once is luck: some more.
+    for (let turn = 1; turn <= 6; turn++) {
+      const again = [invoice(`TWO/1${turn}`, { supplierVat: vatOf(9100 + turn), supplierName: `Etichette di prova ${turn} S.r.l.` })]
+      const both = await Promise.all([take('owner', again), take('second', again), take('owner', again)])
+      expect(both.map(({ rows }) => [rows[0].state, rows[0].why]).sort()).toEqual([['HERE', null], ['HERE', null], ['IN', null]])
+      expect(await rowsOf(`TWO/1${turn}`)).toHaveLength(1)
+    }
+  })
+
   it('left out by the person, it stays out; one that cannot come in holds up nobody', async () => {
     const files = [invoice('SOME/1'), invoice('SOME/2'), file('x.pdf', '%PDF-1.4')]
     const seen = await look('owner', files)
@@ -274,11 +298,178 @@ describe('taking them in', () => {
   })
 })
 
+const version = async (id: string) => (await call('owner', 'GET', `/payables/invoices/${id}`)).invoice.version as number
+/** As the buying window makes one: a name. */
+const nameOnly = async (code: string, name: string): Promise<string> => {
+  const id = newId()
+  await admin(`INSERT INTO "Party" (id, "tenantId", "companyId", code, kind, "legalName", roles, currency) VALUES ($1, $2, $3, $4, 'ORGANISATION', $5, '{SUPPLIER}', 'EUR')`, [id, A.tenant, A.company, code, name])
+  return id
+}
+const orderTo = async (party: string, number: string) => admin(`INSERT INTO "PurchaseOrder" (id, "tenantId", "companyId", "siteId", number, "partyId", "orderDate") VALUES ($1, $2, $3, $4, $5, $6, current_date)`, [newId(), A.tenant, A.company, A.site, number, party])
+const numbersOf = (party: string) => admin(`SELECT "vatNumber" AS vat, country FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [party])
+const named = (name: string) => admin(`SELECT id FROM "Party" WHERE upper("legalName") LIKE upper($1)`, [`${name}%`])
+
+describe('a supplier made in passing, with a name and no tax number', () => {
+  const FROM = { supplierVat: VAT.fabrics, supplierName: 'TESSUTI INVENTATI S.R.L.' }
+  it('is asked for by the order that the file names; yes: the numbers are theirs, the bill is theirs, and nobody stands here twice', async () => {
+    const ours = await nameOnly('T-FABRICS', 'Tessuti Inventati')
+    await orderTo(ours, 'T-OURS-1')
+    const files = [invoice('OURS/1', FROM), invoice('OURS/2', { ...FROM, orders: [{ number: 't-ours-1' }] })]
+    const seen = await look('owner', files)
+    const maybe = { id: ours, code: 'T-FABRICS', name: 'Tessuti Inventati', by: 'ORDER', order: 'T-OURS-1', sure: true, may: true }
+    expect(seen.rows.map((row: Json) => [row.state, row.maybe])).toEqual([['NEW', maybe], ['NEW', maybe]])
+    // Who may not add a supplier is not told of them.
+    expect((await look('clerk', files)).rows.map((row: Json) => [row.why, row.maybe])).toEqual([['NEW_NOT_YOU', null], ['NEW_NOT_YOU', null]])
+
+    // Nobody was asked (somebody made them meanwhile): nothing comes in, and no second one is made.
+    expect(said(await take('owner', files)).map((row: unknown[]) => row.slice(1))).toEqual([['NO', 'MAYBE_OURS'], ['NO', 'MAYBE_OURS']])
+    expect([await named('Tessuti Inventati'), await numbersOf(ours)]).toEqual([[{ id: ours }], []])
+
+    // Yes, said on one file, for all of them; two people at the same moment.
+    const answer = { ours: [{ key: seen.rows[0].key, partyId: ours }] }
+    const both = await Promise.all([take('owner', files, answer), take('second', files, answer)])
+    for (const { rows } of both) for (const row of rows as Json[]) expect(['IN', 'HERE']).toContain(row.state)
+    expect(await numbersOf(ours)).toEqual([{ vat: `IT${VAT.fabrics}`, country: 'IT' }])
+    expect(await named('Tessuti Inventati')).toEqual([{ id: ours }])
+    for (const number of ['OURS/1', 'OURS/2']) expect((await rowsOf(number)).map((row) => row.party)).toEqual([ours])
+    expect(await admin(`SELECT city FROM "PartyAddress" WHERE "partyId" = $1`, [ours])).toEqual([{ city: 'Santa Croce sull Arno' }])
+    // From now on the file finds them by itself.
+    expect((await look('owner', [invoice('OURS/3', FROM)])).rows[0]).toMatchObject({ state: 'READY', maybe: null })
+    // What the yes wrote is answered once, to whoever wrote it.
+    expect(both.flatMap(({ rows }) => rows as Json[]).filter((row) => row.given)).toHaveLength(1)
+  })
+
+  it('a carrier names the order it brought: asked with both names, and no answer stands there; no: it is a new one, and the other keeps its own first bill', async () => {
+    const ours = await nameOnly('T-TANNERY', 'Pelli Fantastiche')
+    await orderTo(ours, 'T-OURS-2')
+    const files = [invoice('CARRY/1', { supplierVat: vatOf(9300), supplierName: 'TRASPORTI INVENTATI S.R.L.', orders: [{ number: 'T-OURS-2' }] })]
+    const [row] = (await look('owner', files)).rows
+    expect(row.maybe).toMatchObject({ id: ours, by: 'ORDER', order: 'T-OURS-2', sure: false })
+    expect((await take('owner', files)).rows[0]).toMatchObject({ state: 'NO', why: 'MAYBE_OURS' })
+    expect((await take('owner', files, { ours: [{ key: row.key, partyId: null }] })).rows[0].state).toBe('IN')
+    expect(await numbersOf(ours)).toEqual([])
+    const own = (await look('owner', [invoice('TAN/1', { supplierVat: vatOf(9301), supplierName: 'PELLI FANTASTICHE S.R.L.', orders: [{ number: 'T-OURS-2' }] })])).rows[0]
+    expect(own.maybe).toMatchObject({ id: ours, by: 'ORDER', sure: true })
+  })
+
+  it('the way back takes only what a yes of this person wrote, and gives back what stood there: where their invoices go stays', async () => {
+    const ours = await nameOnly('T-POST', 'Cordoncini Inventati')
+    const line = newId()
+    await admin(`INSERT INTO "PartyTaxIdentity" (id, "tenantId", "partyId", country, "taxMode", pec, "sdiRecipientCode", "validFrom") VALUES ($1, $2, $3, 'IT', 'IT_B2C', 'demo@pec.example', 'ABCDEF1', $4)`, [line, A.tenant, ours, TODAY])
+    const stands = () => admin(`SELECT "vatNumber" AS vat, "taxMode"::text AS mode, pec, "sdiRecipientCode" AS code FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [ours])
+    const before = await stands()
+    const files = [invoice('POST/1', { supplierVat: vatOf(9400), supplierName: 'CORDONCINI INVENTATI S.R.L.' })]
+    const [row] = (await look('owner', files)).rows
+    const [taken] = (await take('owner', files, { ours: [{ key: row.key, partyId: ours }] })).rows
+    expect(await stands()).toEqual([{ vat: `IT${vatOf(9400)}`, mode: 'IT_B2B', pec: 'demo@pec.example', code: 'ABCDEF1' }])
+    const [bill] = await rowsOf('POST/1')
+    const back = (session: string, given: Json, invoiceIds: string[] = []) => call(session, 'POST', '/payables/invoice-files/back', { companyId: A.company, invoiceIds, given: [given], reason: 'Made up' })
+    // The numbers of somebody else, which no yes wrote: they stay.
+    const [other] = await admin(`SELECT t.id AS "taxIdentityId", t."partyId", t.version FROM "PartyTaxIdentity" t WHERE t."partyId" = $1`, [A.P2])
+    expect((await back('owner', other!)).numbersStay).toHaveLength(1)
+    expect(await numbersOf(A.P2)).toEqual([{ vat: `IT${VAT.P2}`, country: 'IT' }])
+    // What another person's yes wrote is not taken back by this one.
+    await call('owner', 'POST', `/payables/invoices/${bill!.id}/void`, { version: await version(bill!.id), reason: 'Made up: refused' })
+    expect((await back('second', taken.given)).numbersStay).toEqual(['Cordoncini Inventati'])
+    expect((await back('owner', taken.given)).numbersStay).toEqual([])
+    expect(await stands()).toEqual(before)
+  })
+
+  it('a supplier of every company is changed only by a role over every company: a role over this one reads the question, and its yes writes nothing', async () => {
+    const ours = await nameOnly('T-SHARED', 'Bottoni Condivisi')
+    await admin(`UPDATE "Party" SET "companyId" = NULL WHERE id = $1`, [ours])
+    const files = [invoice('SHARED/1', { supplierVat: VAT.shared, supplierName: 'Bottoni Condivisi S.r.l.' })]
+    const [row] = (await look('oneCompany', files)).rows
+    expect(row).toMatchObject({ state: 'NEW', maybe: { id: ours, may: false } })
+    const yes = { ours: [{ key: row.key, partyId: ours }] }
+    expect((await take('oneCompany', files, yes)).rows[0]).toMatchObject({ state: 'NO', why: 'OURS_NOT_YOU' })
+    // Nobody said no: it stays out for who may say yes, says who that is, and holds none of the others.
+    const other = invoice('SHARED/2')
+    expect((await take('oneCompany', [...files, other])).rows.map((one: Json) => [one.state, one.why, one.who])).toEqual([['NO', 'OURS_NOT_YOU', 'Bottoni Condivisi'], ['IN', null, null]])
+    expect([await numbersOf(ours), await rowsOf('SHARED/1')]).toEqual([[], []])
+    expect(await named('Bottoni Condivisi')).toHaveLength(1)
+    // Who may change them everywhere says yes; and only they take the number off again.
+    expect((await look('owner', files)).rows[0].maybe).toMatchObject({ id: ours, may: true })
+    const [taken] = (await take('owner', files, yes)).rows
+    expect(taken.state).toBe('IN')
+    const back = (session: string, status: number) => call(session, 'POST', '/payables/invoice-files/back', { invoiceIds: [taken.invoices[0].id], given: [taken.given], reason: 'Made up' }, status)
+    expect((await back('oneCompany', 409)).error.issues[0].path).toBe('refusal/OURS_NOT_YOU')
+    // Nothing was done half-way: the invoice stands as it stood.
+    expect((await rowsOf('SHARED/1'))[0]!.status).toBe('RECEIVED')
+    expect(await numbersOf(ours)).toEqual([{ vat: `IT${VAT.shared}`, country: 'IT' }])
+    expect(await back('owner', 200)).toMatchObject({ numbersStay: [] })
+  })
+
+  it('one press takes the yes back: the invoices, the number and the address; then it is asked again', async () => {
+    const ours = await nameOnly('T-LACES', 'Lacci Inventati')
+    const from = { supplierVat: VAT.laces, supplierName: 'LACCI INVENTATI s.a.s.' }
+    const files = [invoice('LACE/1', from), invoice('LACE/2', from)]
+    const yes = async () => {
+      const [row] = (await look('owner', files)).rows
+      expect(row).toMatchObject({ state: 'NEW', maybe: { id: ours, by: 'NAME' } })
+      return (await take('owner', files, { ours: [{ key: row.key, partyId: ours }] })).rows as Json[]
+    }
+    const undo = (rows: readonly Json[], session = 'owner', status = 200) =>
+      call(session, 'POST', '/payables/invoice-files/back', { invoiceIds: rows.flatMap((row) => row.invoices.map((one: Json) => one.id)), given: rows.flatMap((row) => (row.given ? [row.given] : [])), reason: 'Made up: somebody else' }, status)
+    const rows = await yes()
+    // Who may not change a supplier takes no number off one.
+    await undo(rows.slice(0, 1), 'clerk', 403)
+    expect((await rowsOf('LACE/1'))[0]!.status).toBe('RECEIVED')
+    expect(await undo(rows)).toEqual({ back: 2, stay: [], numbersStay: [] })
+    expect(await admin(`SELECT "vatNumber" AS vat, "fiscalCode" AS code FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [ours])).toEqual([{ vat: null, code: null }])
+    expect(await admin(`SELECT status::text AS status, "isDefaultBillTo" AS bill FROM "PartyAddress" WHERE "partyId" = $1`, [ours])).toEqual([{ status: 'ARCHIVED', bill: false }])
+
+    // Asked again on the same day, and yes again: the number is theirs once more.
+    const again = await yes()
+    expect(await numbersOf(ours)).toEqual([{ vat: `IT${VAT.laces}`, country: 'IT' }])
+    // Another invoice came meanwhile: the number stays with them, and the page can say so.
+    await take('owner', [invoice('LACE/3', from)])
+    expect(await undo(again)).toEqual({ back: 2, stay: [], numbersStay: ['Lacci Inventati'] })
+    expect(await numbersOf(ours)).toEqual([{ vat: `IT${VAT.laces}`, country: 'IT' }])
+  })
+
+  it('is asked for when we wrote the name short; and the number alone goes back too, when no invoice stands with it', async () => {
+    const ours = await nameOnly('T-SHORT', 'Pellami Brevi')
+    const files = [invoice('SHORT/1', { supplierVat: vatOf(9200), supplierName: 'PELLAMI BREVI DI BREVI MARIO & C. S.N.C.' })]
+    const [row] = (await look('owner', files)).rows
+    expect(row.maybe).toMatchObject({ id: ours, by: 'LIKE', sure: false })
+    const [taken] = (await take('owner', files, { ours: [{ key: row.key, partyId: ours }] })).rows
+    const [bill] = await rowsOf('SHORT/1')
+    await call('owner', 'POST', `/payables/invoices/${bill!.id}/void`, { version: await version(bill!.id), reason: 'Made up: refused' })
+    const back = (session: string, body: Json, status = 200) => call(session, 'POST', '/payables/invoice-files/back', { invoiceIds: [], given: [taken.given], reason: 'Made up', ...body }, status)
+    await back('owner', {}, 403)
+    await back('clerk', { companyId: A.company }, 403)
+    expect(await numbersOf(ours)).toEqual([{ vat: `IT${vatOf(9200)}`, country: 'IT' }])
+    expect(await back('owner', { companyId: A.company })).toEqual({ back: 0, stay: [], numbersStay: [] })
+    expect(await numbersOf(ours)).toEqual([{ vat: null, country: 'IT' }])
+  })
+
+  it('is asked for by the same name; no: that is somebody else, and both stand here', async () => {
+    const ours = await nameOnly('T-ZIPS', 'Cerniere Inventate')
+    const files = [invoice('ZIP/1', { supplierVat: VAT.zips, supplierName: 'CERNIERE INVENTATE S.r.l.' })]
+    const [row] = (await look('owner', files)).rows
+    expect(row).toMatchObject({ state: 'NEW', maybe: { id: ours, by: 'NAME', order: null } })
+    expect((await take('owner', files, { ours: [{ key: row.key, partyId: null }] })).rows[0].state).toBe('IN')
+    expect(await numbersOf(ours)).toEqual([])
+    expect((await rowsOf('ZIP/1'))[0]!.party).not.toBe(ours)
+    expect(await named('Cerniere Inventate')).toHaveLength(2)
+  })
+
+  it('one that has a tax number is never asked for, and an answer that names them changes nothing of theirs', async () => {
+    const other = (await admin(`SELECT p.id FROM "Party" p JOIN "PartyTaxIdentity" t ON t."partyId" = p.id WHERE t."vatNumber" = $1`, [`IT${VAT.zips}`]))[0]!.id as string
+    const files = [invoice('THREAD/1', { supplierVat: VAT.threads, supplierName: 'Filati Inventati S.r.l.' })]
+    const [row] = (await look('owner', files)).rows
+    expect(row).toMatchObject({ state: 'NEW', maybe: null })
+    expect((await take('owner', files, { ours: [{ key: row.key, partyId: other }] })).rows[0]).toMatchObject({ state: 'NO', why: 'MAYBE_OURS' })
+    expect(await numbersOf(other)).toEqual([{ vat: `IT${VAT.zips}`, country: 'IT' }])
+  })
+})
+
 describe('the way back, and the tax office later', () => {
   it('one press takes back what one press brought in; then the same file may come again', async () => {
     const files = [invoice('BACK/1'), invoice('BACK/2')]
     const ids = (await take('owner', files)).rows.flatMap((row: Json) => row.invoices.map((one: Json) => one.id))
-    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: ids, reason: 'Undone' })).toEqual({ back: 2, stay: [] })
+    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: ids, reason: 'Undone' })).toEqual({ back: 2, stay: [], numbersStay: [] })
     expect((await rowsOf('BACK/1')).map((row) => row.status)).toEqual(['VOIDED'])
     expect((await take('owner', files)).rows.map((row: Json) => row.state)).toEqual(['IN', 'IN'])
   })
@@ -288,7 +479,7 @@ describe('the way back, and the tax office later', () => {
     const seen = (await call('owner', 'GET', `/payables/invoices/${one.id}`)).invoice
     const free = (await call('owner', 'POST', `/payables/invoices/${one.id}/without-order`, { version: seen.version })).invoice
     await call('second', 'POST', `/payables/invoices/${one.id}/approve`, { version: free.version })
-    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [one.id], reason: 'Undone' })).toEqual({ back: 0, stay: ['STAY/1'] })
+    expect(await call('owner', 'POST', '/payables/invoice-files/back', { invoiceIds: [one.id], reason: 'Undone' })).toEqual({ back: 0, stay: ['STAY/1'], numbersStay: [] })
   })
 
   describe('and the tax office’s own copy', () => {
@@ -344,7 +535,6 @@ describe('the way back, and the tax office later', () => {
         await admin(`UPDATE "SupplierInvoice" SET "matchStatus" = 'NO_PO' WHERE id = $1`, [row.invoices[0].id])
         return row.invoices[0].id as string
       }
-      const version = async (id: string) => (await call('owner', 'GET', `/payables/invoices/${id}`)).invoice.version as number
       const why = (answer: Json) => (answer.error.issues as Json[]).map((issue) => issue.path)
       const STOP = 'refusal/TAX_OFFICE_OTHER'
       // One has its yes already when the tax office's copy comes; the other waits for it.
@@ -387,6 +577,30 @@ describe('the way back, and the tax office later', () => {
       expect((await call('second', 'POST', `/payables/invoices/${waits}/approve`, { version: await version(waits) })).invoice.status).toBe('APPROVED')
     })
 
+    it('contradicts a CREDIT NOTE that has its yes: it takes nothing off until that is settled, and the invoice can be paid whole', async () => {
+      const lines = (price: string) => ({ lines: [{ description: 'Trasporto di prova', quantity: '1', unitPrice: price }] })
+      const service = async (id: string) => {
+        await admin(`UPDATE "SupplierInvoiceLine" SET kind = 'SERVICE' WHERE "invoiceId" = $1`, [id])
+        await admin(`UPDATE "SupplierInvoice" SET "matchStatus" = 'NO_PO' WHERE id = $1`, [id])
+      }
+      const wrong = xmlOf('CN/1', { documentType: 'TD04', ...lines('50.00'), relatedInvoices: [{ number: 'CNI/1', date: addDays(TODAY, -3) }] })
+      const [bill, credit] = [(await take('owner', [file('cni.xml', xmlOf('CNI/1', lines('100.00')))])).rows[0].invoices[0].id as string, (await take('owner', [file('cn.xml', wrong)])).rows[0].invoices[0].id as string]
+      for (const id of [bill, credit]) {
+        await service(id)
+        await call('second', 'POST', `/payables/invoices/${id}/approve`, { version: await version(id) })
+      }
+      const row = async () => ((await call('owner', 'GET', '/payables/to-pay')).rows as Json[]).find((entry) => entry.id === bill)!
+      expect((await row()).creditNotes).toMatchObject([{ number: 'CN/1', hasYes: true }])
+
+      deliver(xmlOf('CN/1', { documentType: 'TD04', ...lines('5.00'), relatedInvoices: [{ number: 'CNI/1', date: addDays(TODAY, -3) }] }), 'CN1')
+      await pickup()
+      expect((await row()).creditNotes).toMatchObject([{ number: 'CN/1', hasYes: false }])
+      const refused = await call('owner', 'POST', `/payables/invoices/${bill}/pay`, { version: await version(bill), paidOn: TODAY }, 409)
+      expect(refused.error.issues[0].path).toBe('refusal/CREDIT_NOTE_WAITS')
+      expect((await call('owner', 'POST', `/payables/invoices/${bill}/pay`, { version: await version(bill), paidOn: TODAY, whole: true })).invoice.status).toBe('PAID')
+      expect((await call('owner', 'GET', `/payables/invoices/${credit}`)).invoice.status).toBe('APPROVED')
+    })
+
     it('says another bank account: that too is told, and which one counts', async () => {
       const real = xmlOf('IB/1', { dueDate: addDays(TODAY, 30) })
       const paid = /<IBAN>(.+?)<\/IBAN>/.exec(real)?.[1] ?? ''
@@ -397,6 +611,22 @@ describe('the way back, and the tax office later', () => {
       deliver(real, 'IBAN')
       await pickup()
       expect(await inbox('IBAN')).toMatchObject({ beside: { why: 'OTHER_ACCOUNT', invoiceId: row.invoices[0].id } })
+    })
+
+    it('a sender who may be a supplier of ours without a tax number is asked for in the same way when it hands the invoice over', async () => {
+      const ours = await nameOnly('T-DYES', 'Tinture Inventate')
+      deliver(xmlOf('DYE/1', { supplierVat: VAT.dyes, supplierName: 'Tinture Inventate S.p.A.' }), 'DYE1')
+      await pickup()
+      const row = ((await call('owner', 'GET', `/payables/new-suppliers?companyId=${A.company}`)).rows as Json[]).find((entry) => entry.maybe?.id === ours)!
+      expect(row.maybe).toEqual({ id: ours, code: 'T-DYES', name: 'Tinture Inventate', by: 'NAME', order: null, sure: false, may: true })
+      const unasked = await call('owner', 'POST', `/payables/new-suppliers/${row.itemId}/add`, { version: row.version }, 409)
+      expect(unasked.error.issues[0].path).toBe('refusal/MAYBE_OURS')
+      const answer = await call('owner', 'POST', `/payables/new-suppliers/${row.itemId}/add`, { version: row.version, ours })
+      expect(answer).toMatchObject({ supplier: { id: ours, created: false }, invoices: [{ number: 'DYE/1' }], waits: null })
+      expect(await numbersOf(ours)).toEqual([{ vat: `IT${VAT.dyes}`, country: 'IT' }])
+      // Whoever said "it is them" is as who added them: their first bill has another person's yes (to-pay/yes says how).
+      const added = await callerFor(h.database, systemContext(A.tenant, newId())).withClient((db) => addedFirstSupplier(db, { partyId: ours }))
+      expect(added).toBe((SESSIONS.owner as { actorId?: string }).actorId)
     })
 
     it('waited because nobody knew its sender: once the file brought it with its supplier, nothing waits any more', async () => {

@@ -7,6 +7,7 @@ import { inOrder } from './history'
 import { RefusedError } from './invoices'
 import { lockProposals, PROPOSAL_RECORD, proposalChanged } from './proposal/proposals'
 import { holdCreditNotes, RECORD, type InvoiceRow, type Reader } from './store'
+import { contradicted } from './from-file/beside'
 
 /**
  * What goes with a supplier invoice that is said paid, inside the same command (./approval.ts payInvoice, ./to-pay/pay.ts takeBackPaid):
@@ -48,12 +49,13 @@ export interface OpenCredit {
 
 /**
  * The open credit notes that name these invoices, by invoice, and beside each the supplier's own that come off no open one. One in another currency than
- * its invoice counts as one without a yes.
+ * its invoice counts as one without a yes, and so does one from a file that the tax office contradicts: it takes nothing off until that is settled.
  */
 export async function openCreditsOf(db: Reader, invoiceIds: readonly string[]) {
   const rows = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: { in: [...invoiceIds] }, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: { ...CREDIT_COLUMNS, creditOf: { select: { currency: true } } }, orderBy: [{ issueDate: 'asc' }, { id: 'asc' }] })
+  const other = await contradicted(db, [...new Set(rows.map((row) => row.companyId))])
   const by = new Map<string, OpenCredit[]>()
-  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency, hasYes: row.status === 'APPROVED' && row.currency === row.creditOf?.currency, named: true }])
+  for (const row of rows) by.set(row.creditOfId!, [...(by.get(row.creditOfId!) ?? []), { id: row.id, number: row.number, amount: Math.abs(payableOf(row)), currency: row.currency, hasYes: row.status === 'APPROVED' && !other.has(row.id) && row.currency === row.creditOf?.currency, named: true }])
   const invoices = invoiceIds.length === 0 ? [] : await db.supplierInvoice.findMany({ where: { id: { in: [...invoiceIds] }, kind: 'INVOICE' }, select: { id: true, companyId: true, partyId: true, currency: true } })
   const nameless = await namelessCreditsOf(db, invoices)
   for (const invoice of invoices) {
@@ -154,8 +156,9 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
   const { tx } = tools
   if (invoice.kind !== 'INVOICE' || paid.whole) return []
   const credits = await tx.supplierInvoice.findMany({ where: { kind: 'CREDIT_NOTE', creditOfId: invoice.id, status: { in: ['RECEIVED', 'APPROVED', 'DISPUTED'] } }, select: CREDIT_COLUMNS, orderBy: { id: 'asc' } })
+  const doubted = await contradicted(tx, credits.length === 0 ? [] : [invoice.companyId])
   if (paid.left) {
-    const off = credits.filter((credit) => credit.status === 'APPROVED' && credit.currency === invoice.currency)
+    const off = credits.filter((credit) => credit.status === 'APPROVED' && credit.currency === invoice.currency && !doubted.has(credit.id))
     for (const credit of off) await settleCredit(tools, credit, invoice.id, paid)
     return off.map((credit) => credit.id)
   }
@@ -163,6 +166,8 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
   if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.` }])
   const waiting = credits.find((credit) => credit.status !== 'APPROVED')
   if (waiting) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${waiting.number} for invoice ${invoice.number} has no yes yet: say yes to it first, or pay the invoice whole.` }])
+  const doubt = credits.find((credit) => doubted.has(credit.id))
+  if (doubt) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `The tax office says something else than the file that credit note ${doubt.number} came from: settle that in the inbox first, or pay invoice ${invoice.number} whole.` }])
   const [nameless] = (await namelessCreditsOf(tx, [invoice])).get(sideOf(invoice)) ?? []
   if (nameless) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${nameless.number} of this supplier is open and comes off no invoice: say which one it is for, or pay invoice ${invoice.number} whole.` }])
   if (credits.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) > payableOf(invoice)) throw new RefusedError([{ code: 'CREDITS_OVER', message: `The credit notes for invoice ${invoice.number} are more than the invoice: settle them with the supplier, or pay the invoice whole.` }])

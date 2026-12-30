@@ -32,13 +32,27 @@ export const staysOut = (rows: readonly FileRow[]): FileRow[] => rows.filter((ro
 export const isIn = (rows: readonly FileRow[]): FileRow[] => rows.filter((row) => row.state === 'IN')
 /** Of the invoices, those that are not here yet: a file may hold one that is. */
 export const openOf = (row: FileRow): FileRow['invoices'] => row.invoices.filter((invoice) => invoice.id === null)
-export const countOf = (rows: readonly FileRow[]): number => comesIn(rows).reduce((sum, row) => sum + openOf(row).length, 0)
 export const hereAlready = (rows: readonly FileRow[]): number => rows.reduce((sum, row) => sum + (row.state === 'HERE' ? row.invoices.length : row.state === 'READY' ? row.invoices.length - openOf(row).length : 0), 0)
 export const notices = (rows: readonly FileRow[]): number => rows.filter((row) => row.state === 'NOTICE').length
-/** Their names, each once: they become suppliers with the same press. */
-export function newOnes(rows: readonly FileRow[]): string[] {
+/** One sender, whatever file: their tax number, as the server tells them apart. */
+export const senderOf = (row: Pick<FileRow, 'sender' | 'key'>): string => row.sender?.taxNumber ?? row.sender?.name ?? row.key
+/** Why we ask, as a key of `finance-money` with its words. An order without the name says little: a carrier names it too, so both names stand there. */
+export const oursWhy = (row: Pick<FileRow, 'sender'>, maybe: NonNullable<FileRow['maybe']>): { readonly key: string; readonly params: Record<string, string> } => ({ key: `ours.${maybe.by === 'ORDER' && !maybe.sure ? 'ORDER_ONLY' : maybe.by}`, params: { order: maybe.order ?? '', sender: row.sender?.name ?? '' } })
+/** What was answered to "Is it ours?", by the sender. */
+export type OursAnswers = Readonly<Record<string, 'YES' | 'NO'>>
+/** "Is it ours?" stands once for a sender, on their first file. Yes stands there already only when the server is sure (the file names our order to them, and the name agrees); one of the two alone waits for a person. */
+export const asksOurs = (rows: readonly FileRow[], row: FileRow): boolean => row.state === 'NEW' && !!row.maybe && rows.find((one) => one.state === 'NEW' && senderOf(one) === senderOf(row)) === row
+export const oursOf = (row: FileRow, answers: OursAnswers): 'YES' | 'NO' | null => (row.state !== 'NEW' || !row.maybe ? null : (answers[senderOf(row)] ?? (row.maybe.sure && row.maybe.may ? 'YES' : null)))
+/** The yes is somebody else's and nobody said no: the file stays out for them, and holds nobody. */
+export const staysForOther = (row: FileRow, answers: OursAnswers): boolean => row.state === 'NEW' && row.maybe?.may === false && oursOf(row, answers) === null
+export const oursWaits = (rows: readonly FileRow[], answers: OursAnswers): boolean => rows.some((row) => asksOurs(rows, row) && oursOf(row, answers) === null && !staysForOther(row, answers))
+/** So many invoices the press brings in. */
+export const countOf = (rows: readonly FileRow[], answers: OursAnswers = {}): number => comesIn(rows).reduce((sum, row) => sum + (staysForOther(row, answers) ? 0 : openOf(row).length), 0)
+export const oursSaid = (rows: readonly FileRow[], answers: OursAnswers): { key: string; partyId: string | null }[] => rows.filter((row) => asksOurs(rows, row) && oursOf(row, answers) !== null).map((row) => ({ key: row.key, partyId: oursOf(row, answers) === 'YES' ? row.maybe!.id : null }))
+/** Their names, each once: they become suppliers with the same press. Who is ours already, or may be, is none of them. */
+export function newOnes(rows: readonly FileRow[], answers: OursAnswers = {}): string[] {
   const names = new Map<string, string>()
-  for (const row of rows) if (row.state === 'NEW') names.set(row.sender?.taxNumber ?? row.sender?.name ?? row.key, row.sender?.name ?? '')
+  for (const row of rows) if (row.state === 'NEW' && (!row.maybe || oursOf(row, answers) === 'NO')) names.set(senderOf(row), row.sender?.name ?? '')
   return [...names.values()]
 }
 
