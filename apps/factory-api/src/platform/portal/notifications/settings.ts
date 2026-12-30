@@ -8,11 +8,12 @@ import {
   allNonEssentialOff,
   changeProblems,
   isTopic,
+  isTransactional,
   LOCKED_REASON,
-  NON_ESSENTIAL_TOPICS,
   rowsOfChange,
   settingsOf,
-  TOPIC_WORDS,
+  topicsFor,
+  topicWords,
   type PartnerEmailFrequency,
   type PartnerEmailTopic,
   type SettingsChange,
@@ -58,8 +59,8 @@ export async function preferencesOf(client: Client, userId: string): Promise<Map
 
 function view(stored: ReadonlyMap<PartnerEmailTopic, PartnerEmailFrequency>, guest: boolean) {
   return {
-    topics: settingsOf(stored, guest).map((entry) => ({ ...entry, words: TOPIC_WORDS[entry.topic], reason: entry.locked ? LOCKED_REASON : null })),
-    nonEssentialOff: allNonEssentialOff(stored),
+    topics: settingsOf(stored, guest).map((entry) => ({ ...entry, words: topicWords(entry.topic, guest), reason: entry.locked ? LOCKED_REASON : null })),
+    nonEssentialOff: allNonEssentialOff(stored, guest),
   }
 }
 
@@ -117,18 +118,18 @@ async function personOfToken(app: FastifyInstance, token: unknown) {
   const auth = officeAuthOf(app)
   const reference = readUnsubscribeToken(unsubscribeKeyOf(auth.secrets), token)
   const tenant = reference ? await auth.inPlatform((client) => client.tenant.findUnique({ where: { id: reference.tenantId }, select: { status: true } })) : null
-  const person = reference && tenant?.status === 'ACTIVE' ? await auth.inTenant(reference.tenantId, reference.userId, (client) => client.user.findUnique({ where: { id: reference.userId }, select: { id: true, email: true, audience: true, partyId: true } })) : null
+  const person = reference && tenant?.status === 'ACTIVE' ? await auth.inTenant(reference.tenantId, reference.userId, (client) => client.user.findUnique({ where: { id: reference.userId }, select: { id: true, email: true, audience: true, partyId: true, partnerKind: true } })) : null
   if (!reference || !person || person.audience !== 'PARTNER' || person.partyId === null) throw new NotFoundError('This unsubscribe link no longer works. Manage your e-mails in the portal.', 'Questo link non funziona più. Le vostre e-mail le gestite nel portale.')
   const partyId = person.partyId
   const party = await auth.inTenant(reference.tenantId, reference.userId, (client) => client.party.findUnique({ where: { id: partyId }, select: { code: true } }))
   // The path the mail's own "Manage e-mails" opens (portal/home/links): the person signs in there and switches on what they want again.
-  return { tenantId: reference.tenantId, userId: person.id, partyId, email: person.email, settingsPath: portalEmailSettingsUrl('', party?.code ?? partyId) }
+  return { tenantId: reference.tenantId, userId: person.id, partyId, guest: person.partnerKind === 'GUEST', email: person.email, settingsPath: portalEmailSettingsUrl('', party?.code ?? partyId) }
 }
 
 export async function unsubscribePreview(app: FastifyInstance, token: string) {
   const person = await personOfToken(app, token)
   const stored = await officeAuthOf(app).inTenant(person.tenantId, person.userId, (client) => preferencesOf(client, person.userId))
-  return { email: mask(person.email), topics: NON_ESSENTIAL_TOPICS.map((topic) => ({ topic, words: TOPIC_WORDS[topic] })), alreadyOff: allNonEssentialOff(stored), keeps: LOCKED_REASON, settingsPath: person.settingsPath }
+  return { email: mask(person.email), topics: topicsFor(person.guest).filter((topic) => !isTransactional(topic)).map((topic) => ({ topic, words: topicWords(topic, person.guest) })), alreadyOff: allNonEssentialOff(stored, person.guest), keeps: LOCKED_REASON, settingsPath: person.settingsPath }
 }
 
 export async function unsubscribe(app: FastifyInstance, request: FastifyRequest, token: string) {

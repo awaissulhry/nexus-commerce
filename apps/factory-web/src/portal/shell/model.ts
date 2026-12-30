@@ -56,6 +56,12 @@ export function kindsOf(me: Pick<PortalMe, 'user' | 'party'>): PortalKind[] {
   return kinds.length > 0 ? PORTAL_KINDS.filter((kind) => kinds.includes(kind)) : []
 }
 
+/** A guest of the portal: an accountant, who comes for our books and not for orders of theirs (an office preview of their room too). */
+export function isGuest(me: Pick<PortalMe, 'user' | 'party'>): boolean {
+  const kinds = kindsOf(me)
+  return kinds.length > 0 && kinds.every((kind) => kind === 'GUEST')
+}
+
 /** The person's language: theirs when it is one the portal speaks, else Italian. */
 export const localeOfPerson = (locale: string): Locale => (locale === 'en' ? 'en' : 'it')
 

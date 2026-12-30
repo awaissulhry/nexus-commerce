@@ -11,6 +11,7 @@ import {
   emailChanges,
   emailDraftOf,
   idleEndAfterCall,
+  isGuest,
   kindsOf,
   noticesOf,
   PORTAL_IDLE_MS,
@@ -82,6 +83,8 @@ describe('who reads the portal as which kind', () => {
     expect(kindsOf(me('SUPPLIER', ['SUPPLIER', 'SUBCONTRACTOR']))).toEqual(['SUPPLIER'])
     expect(kindsOf(me(null, ['SUBCONTRACTOR', 'SUPPLIER']))).toEqual(['SUPPLIER', 'SUBCONTRACTOR'])
     expect(kindsOf(me(null, []))).toEqual([])
+    // An accountant (or the office's preview of their room) finds nothing by an order's number and has one conversation; a customer is never a guest.
+    expect([isGuest(me('GUEST', ['GUEST'])), isGuest(me(null, ['GUEST'])), isGuest(me('GUEST', ['CUSTOMER', 'GUEST'])), isGuest(me('CUSTOMER', ['CUSTOMER', 'GUEST'])), isGuest(me(null, []))]).toEqual([true, true, true, false, false])
     expect(kindsOf(me('SOMETHING', ['CUSTOMER']))).toEqual(['CUSTOMER'])
   })
 })
