@@ -217,7 +217,11 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
       if (!element) return
       const box = element.querySelector<HTMLElement>('textarea:not([disabled])')
       const row = element.querySelector<HTMLElement>('.fw-cp-row, .fw-cp-tab[aria-selected="true"]')
-      if (box) return box.focus()
+      if (box) {
+        box.focus()
+        // A field that is still held hidden (its words are on the way) takes no focus: once more in the next picture.
+        if (document.activeElement === box) return
+      }
       if (focusHeldInPanel(element, document.activeElement)) return // gh-lead-th8-focus: a part of the panel holds it (a line walked with J / K)
       if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()
       tries += 1

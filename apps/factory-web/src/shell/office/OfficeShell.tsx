@@ -1,8 +1,10 @@
 'use client'
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { tenantTag } from '@nexus/factory-domain/numbering/scan-id'
+import { laterPart } from '../../lib/ahead/later-part'
+import { laterWindows } from '../../lib/ahead/later-windows'
 import { AnywayHost } from '../../lib/window-shell/view/AnywayHost'
 import { ToastProvider } from '@nexus/ui/components'
 import { browserApi } from '../../lib/api/browser'
@@ -59,7 +61,7 @@ import { setPageTimeZone, setPlants, setPlantTimeZone } from '../../lib/i18n/clo
 // A refusal says the right it asks for by its name (lib/i18n/rights.ts), from the words of Admin › Roles.
 readsLists('admin')
 
-const ReadyNext = lazy(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => ({ default: module.ReadyNext })))
+const { Part: ReadyNext } = laterPart(() => import('../../areas/admin/overview/next/ReadyNext').then((module) => module.ReadyNext), () => null, true)
 
 /**
  * The live Office shell: the signed-in person (from the office layout) → the shell's view model. It owns what the view
@@ -77,9 +79,9 @@ const ReadyNext = lazy(() => import('../../areas/admin/overview/next/ReadyNext')
  */
 // The windows an act of the search opens over the page the person is on; loaded at the first press. Every other act opens its own page.
 const ACT_WINDOWS = {
-  newBrand: lazy(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => ({ default: module.NewBrand }))),
-  askToBuy: lazy(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => ({ default: module.AskAnywhere }))),
-  newCompany: lazy(() => import('../../areas/admin/new-company/NewCompany').then((module) => ({ default: module.NewCompany }))),
+  newBrand: laterWindows(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => module.NewBrand), () => true).Part,
+  askToBuy: laterWindows(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => module.AskAnywhere), () => true).Part,
+  newCompany: laterWindows(() => import('../../areas/admin/new-company/NewCompany').then((module) => module.NewCompany), () => true).Part,
 } as const
 type ActWindow = keyof typeof ACT_WINDOWS
 

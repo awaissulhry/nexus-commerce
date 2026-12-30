@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, createElement, Fragment, useEffect, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -104,4 +106,10 @@ describe('a part whose program comes later', () => {
     expect(asked).toBe(2)
     vi.useRealTimers()
   })
+})
+
+it('no part of the app comes by React’s `lazy`: one file that does not come would take the whole page along', () => {
+  const src = join(import.meta.dirname, '../..')
+  const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((path) => /\.tsx?$/.test(path) && !/\.test\.ts$/.test(path))
+  expect(files.filter((path) => /import \{[^}]*\blazy\b[^}]*\} from 'react'|\bReact\.lazy\(/.test(readFileSync(join(src, path), 'utf8')))).toEqual([])
 })

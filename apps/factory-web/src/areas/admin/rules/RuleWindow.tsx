@@ -1,6 +1,8 @@
 'use client'
 
-import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type LazyExoticComponent } from 'react'
+import { createElement, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
+import { laterPart } from '../../../lib/ahead/later-part'
+import { PartComes } from '../../../lib/ahead/PartComes'
 import { useSearchParams } from 'next/navigation'
 import { useOfficeSession } from '../../../lib/session/context'
 import { ShowOneCard } from '../../../lib/one-card/OneCard'
@@ -14,9 +16,9 @@ readsLists('department')
 
 /** What a settings page needs from here: only the company (the pages of today read the rest from the session and the address). */
 type Shown = ComponentType<{ readonly companyId: string; /** The company's money, for a card of the list itself. */ readonly currency?: string | null }>
-const page = (load: () => Promise<Shown>): LazyExoticComponent<Shown> => lazy(() => load().then((component) => ({ default: component })))
+const page = (load: () => Promise<Shown>): Shown => laterPart(load, () => createElement(PartComes)).Part
 
-const PAGES: Readonly<Record<RulePage, LazyExoticComponent<Shown>>> = {
+const PAGES: Readonly<Record<RulePage, Shown>> = {
   sales: page(() => import('../../sales/settings/SalesSettingsPage').then((module) => module.SalesSettingsPage)),
   purchasing: page(() => import('../../purchasing/settings/PurchasingSettingsPage').then((module) => module.PurchasingSettingsPage)),
   finance: page(() => import('../../finance/settings/approvals/MoneyApprovals').then((module) => module.MoneyApprovals)),
