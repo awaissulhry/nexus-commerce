@@ -113,7 +113,7 @@ export function NewCompanyView({ model, actions }: { readonly model: NewCompanyM
           </Field>
           {italian && (
             <Field label={t('field.province')} required error={own('province')}>
-              <Input value={draft.province} maxLength={2} autoComplete="off" onChange={(event) => set({ province: event.target.value.toUpperCase() })} />
+              <Input value={draft.province} maxLength={2} autoComplete="off" onChange={(event) => set({ province: event.target.value.toUpperCase() })} onBlur={leave('province')} />
             </Field>
           )}
           <Field label={t(italian ? 'field.taxIt' : 'field.tax')} error={own('taxNumber')}>

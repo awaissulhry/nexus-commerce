@@ -272,9 +272,9 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
         // The field owns its keys (Enter down, arrows, Esc): the grid does not move the focus under it.
         suppressKeyboardEvent: (params) => (params.event.target as HTMLElement | null)?.dataset?.countCell === 'true',
       },
+      { colId: 'state', headerName: t('line.col.state'), minWidth: 160, flex: 1, autoHeight: true, cellRenderer: StateCell },
       { colId: 'unit', headerName: t('line.col.unit'), minWidth: 90, flex: 0.5, cellRenderer: UnitCell },
       { colId: 'by', headerName: t('line.col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
-      { colId: 'state', headerName: t('line.col.state'), minWidth: 160, flex: 1, autoHeight: true, cellRenderer: StateCell },
       actionsColumn<CountLine>({
         items: (data) => (data.origin === 'ADDED' && editable ? [{ id: 'remove', label: t('line.remove'), onSelect: () => latest.current?.onRemoveLine?.(data) }] : []),
         menuLabel: (data) => t('line.menu', { seq: data.seq }),
