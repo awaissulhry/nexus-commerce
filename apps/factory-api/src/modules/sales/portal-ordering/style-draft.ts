@@ -42,14 +42,17 @@ async function draftFilesOf(request: FastifyRequest, row: RequestRow, picked: re
   return picked.flatMap((fileId) => files.filter((file) => file.id === fileId)).map((file) => ({ id: file.id, originalName: file.originalName ?? '', visibility: [...file.visibility] as string[] }))
 }
 
-const refused = (code: keyof typeof STYLE_DRAFT_WORDS, words: string): DomainError => new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
+const refused = (code: keyof typeof STYLE_DRAFT_WORDS): DomainError => {
+  const words = STYLE_DRAFT_WORDS[code]
+  return new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }], words)
+}
 
 /** POST /sales/order-requests/:requestId/style-draft: "Make style draft". */
 export async function styleDraftOfRequest(app: FastifyInstance, request: FastifyRequest, requestId: string, body: StyleDraftBody, idempotencyKey?: string) {
   const { row } = await officeDraftWriter(app, request, requestId, ORDERS_VIEW)
-  if (row.status !== 'DRAFT' && row.status !== 'SENT') throw refused('CLOSED', STYLE_DRAFT_WORDS.CLOSED.en)
+  if (row.status !== 'DRAFT' && row.status !== 'SENT') throw refused('CLOSED')
   const styleIds = (await request.withClient((client) => client.portalOrderRequest.findUniqueOrThrow({ where: { id: row.id }, select: { styleIds: true } }))).styleIds
-  if (styleIds.length >= STYLE_DRAFTS_MAX) throw refused('STYLE_DRAFTS_FULL', STYLE_DRAFT_WORDS.STYLE_DRAFTS_FULL.en)
+  if (styleIds.length >= STYLE_DRAFTS_MAX) throw refused('STYLE_DRAFTS_FULL')
   const picked = body.fileIds ?? []
   const files = await draftFilesOf(request, row, picked)
   const missing = picked.filter((fileId) => !files.some((file) => file.id === fileId))
@@ -75,11 +78,11 @@ export async function styleDraftOfRequest(app: FastifyInstance, request: Fastify
   const { result } = await commandOn(app, request, { name: 'portalOrdering.styleDraft', idempotencyKey, input: { requestId, ...body } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT "id" FROM "PortalOrderRequest" WHERE "id" = ${row.id}::uuid FOR UPDATE`
     const current = await readRequest(tools.tx, row.id)
-    if (!current || current.partyId !== row.partyId) throw refused('CLOSED', STYLE_DRAFT_WORDS.CLOSED.en)
+    if (!current || current.partyId !== row.partyId) throw refused('CLOSED')
     if (current.version !== body.version) throw new StaleVersionError('PortalOrderRequest', current.id, current.version, body.version)
-    if (current.status !== 'DRAFT' && current.status !== 'SENT') throw refused('CLOSED', STYLE_DRAFT_WORDS.CLOSED.en)
+    if (current.status !== 'DRAFT' && current.status !== 'SENT') throw refused('CLOSED')
     const before = (await tools.tx.portalOrderRequest.findUniqueOrThrow({ where: { id: current.id }, select: { styleIds: true } })).styleIds
-    if (before.length >= STYLE_DRAFTS_MAX) throw refused('STYLE_DRAFTS_FULL', STYLE_DRAFT_WORDS.STYLE_DRAFTS_FULL.en)
+    if (before.length >= STYLE_DRAFTS_MAX) throw refused('STYLE_DRAFTS_FULL')
     // The draft's own customer, a brand or a plain one (a shop, a club, a rider), as from a request and from the portal; version 1 begins with it.
     const style = await makeStyleInCommand(tools, styleBody, prepared, { ownCustomer: true })
     await createRevisionInCommand(tools, style.id, { changeNote: 'Made from a draft order.' })

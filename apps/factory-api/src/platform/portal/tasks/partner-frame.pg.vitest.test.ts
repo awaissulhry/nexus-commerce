@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { newId } from '@nexus/factory-domain/core/ids'
+import { unsubscribeToken } from '@nexus/factory-domain/portal/notifications/mail'
 import { textOf } from '../../../adapters/ses/fake'
 import { callerFor, command } from '../../../core/command'
 import type { Log } from '../../../core/queue'
@@ -38,10 +39,10 @@ const people = { buyer: 'bea.buyer@brand-alpha.example', viewer: 'vic.viewer@bra
 const ids: Record<keyof typeof people, string> = { buyer: '', viewer: '', admin: '', otherBuyer: '' }
 
 /** A partner person of a party with template roles over every company of the tenant (as an accepted invitation gives). */
-async function partnerPerson(email: string, partyId: string, roleKeys: string[], partnerKind: 'CUSTOMER' | 'SUPPLIER' | 'SUBCONTRACTOR' = 'CUSTOMER'): Promise<string> {
+async function partnerPerson(email: string, partyId: string, roleKeys: string[], partnerKind: 'CUSTOMER' | 'SUPPLIER' | 'SUBCONTRACTOR' | 'GUEST' = 'CUSTOMER'): Promise<string> {
   const id = newId()
   await inWorld(h, world, async (client) => {
-    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!.replace('.', ' '), locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind }, select: { id: true } })
+    await client.user.create({ data: { id, email, displayName: email.split('@')[0]!.replace('.', ' '), locale: 'en', status: 'ACTIVE', audience: 'PARTNER', partyId, partnerKind, /* A guest login always has its last day. */ accessUntil: partnerKind === 'GUEST' ? new Date(h.clock.now().getTime() + 30 * 86_400_000) : null }, select: { id: true } })
     for (const key of roleKeys) {
       const role = await client.role.findUniqueOrThrow({ where: { tenantId_key: { tenantId: tenant.id, key } }, select: { id: true } })
       await client.roleAssignment.create({ data: { id: newId(), userId: id, roleId: role.id, allCompanies: true, partyIds: [partyId], validFrom: new Date(h.clock.now().getTime() - 60_000) }, select: { id: true } })
@@ -374,6 +375,22 @@ describe('notifications, e-mail settings and summaries (PLT-148, COL-063)', { ti
     expect((await buyer.get('/portal/email-settings')).body.nonEssentialOff).toBe(true)
     expect((await anonymous.post('/portal/unsubscribe/preview', { token: token.replace(/.$/, (char) => (char === 'A' ? 'B' : 'A')) })).status).toBe(404)
     expect((await outbox('partner_email.settings_changed')).at(-1)?.payload).toMatchObject({ userId: ids.buyer, byLink: true })
+  })
+
+  it('the unsubscribe link names the mails that stay: an order’s for a supplier, none for an accountant', async () => {
+    const staysFor = async (role: 'SUPPLIER' | 'CONSULTANT', kind: 'SUPPLIER' | 'GUEST', email: string, roleKey: string) => {
+      const partyId = newId()
+      await inWorld(h, world, (client) => client.party.create({ data: { id: partyId, code: `P${partyId.slice(-6)}`, kind: 'ORGANISATION', legalName: `Made-up ${role}`, roles: [role] }, select: { id: true } }))
+      const token = unsubscribeToken(unsubscribeKeyOf(h.auth.secrets), tenant.id, await partnerPerson(email, partyId, [roleKey], kind))
+      const anonymous = await portalBrowser(h)
+      const preview = await anonymous.post('/portal/unsubscribe/preview', { token })
+      expect(preview.status, JSON.stringify(preview.body)).toBe(200)
+      const done = await anonymous.post('/portal/unsubscribe', { token })
+      expect(done.status, JSON.stringify(done.body)).toBe(200)
+      return [preview.body.stays, done.body.stays]
+    }
+    expect(await staysFor('SUPPLIER', 'SUPPLIER', 'sue.stays@tannery.example', 'supplier-orders')).toEqual([['ORDERS'], ['ORDERS']])
+    expect(await staysFor('CONSULTANT', 'GUEST', 'gus.stays@advisers.example', 'guest-accountant')).toEqual([[], []])
   })
 
   it('reminds of a request due within 2 days once, and the daily summary carries what was not mailed, once a day', async () => {

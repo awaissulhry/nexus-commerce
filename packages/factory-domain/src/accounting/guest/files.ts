@@ -63,7 +63,7 @@ export type ZipFolder = keyof typeof ZIP_FOLDERS
 
 /** Refusals of the accountant's routes (`problem/<CODE>`), English; the screen says them by code. */
 export const GUEST_REFUSALS = Object.freeze({
-  NOT_ACCOUNTANT: saidAlways("This page is the accountant's: your access does not open it.", 'Questa pagina è del commercialista: il tuo accesso non la apre.'),
+  NOT_ACCOUNTANT: saidAlways("This page is the accountant's: your access does not open it.", 'Questa pagina è del commercialista: il vostro accesso non la apre.'),
   PERIOD_NOT_SHARED: saidAlways('Finance has not handed this period over to you yet (it has no accounting export). Ask finance.', 'L’amministrazione non vi ha ancora consegnato questo periodo: chiedete a loro.'),
   FILE_NOT_IN_PERIOD: saidAlways('This file is not one of the files of the period you chose.', 'Questo file non è del periodo che avete scelto.'),
   TOO_MANY_FILES: saidAlways(`A zip holds at most ${GUEST_ZIP.maxFiles} files: choose a shorter period or fewer files.`, `In uno ZIP stanno al massimo ${GUEST_ZIP.maxFiles} file: scegliete un periodo più corto, o meno file.`),

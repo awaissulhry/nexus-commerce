@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { saidOf, inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { bothOf, said, saidInOne, saidOf, inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidToOutside } from '@nexus/factory-domain/core/said-to-outside'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
 import { mapHeaders } from '@nexus/factory-domain/imports/headers'
 import type { CsvEncoding } from '@nexus/factory-domain/imports/job'
@@ -68,8 +69,11 @@ export interface UploadBody {
   readonly locale?: 'it' | 'en' | undefined
 }
 
-/** We could not read this file: the problem in words (400). */
-const unreadable = (message: string, issues: readonly { path: string; message: string }[] = [{ path: 'body/content', message }]): DomainError => new DomainError('bad_request', `We could not read this file: ${message}`, issues, { en: `We could not read this file: ${message}`, it: `Non riusciamo a leggere questo file: ${message}` })
+/** We could not read this file: the problem in words (400), the Italian with the problem's own (`said`), as a customer reads it. */
+const unreadable = (message: string, issues: readonly { path: string; message: string }[] = [{ path: 'body/content', message }]): DomainError => {
+  const words = { en: message, it: saidToOutside(bothOf(message)?.it ?? message) }
+  return new DomainError('bad_request', `We could not read this file: ${words.en}`, issues, { en: `We could not read this file: ${words.en}`, it: `Non riusciamo a leggere questo file: ${words.it}` })
+}
 
 export async function uploadSheet(app: FastifyInstance, request: FastifyRequest, requestId: string, body: UploadBody, idempotencyKey?: string) {
   const reader = portalReader(app, request)
@@ -78,8 +82,8 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
   if (row.status !== 'DRAFT') throw new InvalidStateError('This request is no longer a draft.', 'Questa richiesta non è più una bozza.')
   if (body.apply && body.version === undefined) throw new ValidationError('Adding the rows needs the draft\'s version.', [{ path: 'body/version', ...inWords('Required to add the rows.', 'Serve per aggiungere le righe.') }], 'Rileggete la bozza, poi aggiungete le righe.')
   const bytes = Buffer.from(body.content, 'base64')
-  if (bytes.length === 0) throw unreadable('the file is empty.')
-  if (bytes.length > UPLOAD_MAX_BYTES) throw unreadable(`it is larger than ${Math.round(UPLOAD_MAX_BYTES / 1024)} KB; split it into smaller sheets.`)
+  if (bytes.length === 0) throw unreadable(said('the file is empty.', 'il file è vuoto.'))
+  if (bytes.length > UPLOAD_MAX_BYTES) throw unreadable(said(`it is larger than ${Math.round(UPLOAD_MAX_BYTES / 1024)} KB; split it into smaller sheets.`, `è più grande di ${Math.round(UPLOAD_MAX_BYTES / 1024)} KB: dividetelo in fogli più piccoli.`))
   const importer = importerOf()
   const name = body.fileName.toLowerCase()
   const contentType = name.endsWith('.xlsx') ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : name.endsWith('.csv') ? 'text/csv' : body.contentType
@@ -87,12 +91,13 @@ export async function uploadSheet(app: FastifyInstance, request: FastifyRequest,
   try {
     sheet = await readSheet(bytes, { contentType, sheetName: body.sheetName ?? null, encoding: body.encoding ?? null, maxRows: importer.maxRows })
   } catch (error) {
-    if (error instanceof SheetError) throw unreadable(error.issues.map((issue) => issue.message).join(' '), error.issues.map((issue) => ({ path: 'body/content', ...saidOf(issue) })))
-    throw unreadable('it is not a CSV or Excel (.xlsx) sheet.')
+    if (error instanceof SheetError) throw unreadable(saidInOne(error.issues.map((issue) => issue.message)), error.issues.map((issue) => ({ path: 'body/content', ...saidOf(issue) })))
+    throw unreadable(said('it is not a CSV or Excel (.xlsx) sheet.', 'non è un foglio CSV o Excel (.xlsx).'))
   }
   const mapping = mapHeaders(importer.columns, sheet.headers, {})
   const missing = Object.entries(importer.columns).filter(([column, definition]) => definition.required && !mapping.columns.some((entry) => entry.column === column)).map(([, definition]) => definition.label)
-  if (missing.length > 0) throw unreadable(`no column for ${missing.join(', ')} (the template's headers: Style, Colour, Size, Quantity, Your code).`)
+  // The template has these headers in both languages: the Italian names them as they stand in it.
+  if (missing.length > 0) throw unreadable(said(`no column for ${missing.join(', ')} (the template's headers: Style, Colour, Size, Quantity, Your code).`, `${missing.length === 1 ? 'manca la colonna' : 'mancano le colonne'} ${missing.join(', ')} (le colonne del modello: Style, Colour, Size, Quantity, Your code).`))
   const numberFormat = body.numberFormat ?? (reader.session.person.locale === 'en' ? 'en' : 'it')
   const parsed = sheet.rows.map((sheetRow) => parseRow(importer, mapping.columns, sheetRow, { numberFormat }))
   const catalogue = await reader.inTenant(async (db) => readCatalogue(db, { companyId: row.companyId, partyId: row.partyId, day: await companyDay(db, row.companyId, appClock(app).now()) }))

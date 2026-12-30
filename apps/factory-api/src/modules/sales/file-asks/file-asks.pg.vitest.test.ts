@@ -303,7 +303,7 @@ describe('S2.1 make: who becomes people (§2.1), the walls, the shape', { timeou
       ['POST', '/cancel', { version: 1, reason: 'Made-up: not needed.' }],
     ] as const) {
       expect((await no('betaOwner', method, `${asks(SO2)}/${ask.ask.id}${tail}`, body, 404)).message, tail).toBe('Sales order not found.')
-      expect((await no('owner', method, `${asks(beta.salesOrderId)}/${ask.ask.id}${tail}`, body, 404)).message, tail).toBe('File ask not found.')
+      expect(await no('owner', method, `${asks(beta.salesOrderId)}/${ask.ask.id}${tail}`, body, 404), tail).toMatchObject({ message: 'File ask not found.', words: { it: 'La richiesta di file non si trova.' } })
     }
   })
 })

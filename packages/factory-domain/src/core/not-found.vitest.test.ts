@@ -36,6 +36,11 @@ describe('what is hidden answers as what is not there', () => {
     expect(issuesInBoth([{ path: 'a', ...inWords('Not found.', 'La foto non si trova.') }])).toEqual([{ path: 'a', message: 'Not found.' }])
   })
 
+  it('what a customer, or whoever reads a label, does not find', () => {
+    expect(words(new NotFoundError('File ask not found.'))?.it).toBe('La richiesta di file non si trova.')
+    expect(words(new NotFoundError('We could not find this code. Check it on the label.'))?.it).toBe('Non troviamo questo codice. Controllatelo sull’etichetta.')
+  })
+
   it('leaves every other sentence as it is', () => {
     const other = new NotFoundError('No made-up thing carries this label.', 'Niente di inventato ha questa etichetta.')
     expect(words(other)).toEqual({ en: 'No made-up thing carries this label.', it: 'Niente di inventato ha questa etichetta.' })

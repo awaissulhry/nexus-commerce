@@ -361,6 +361,22 @@ describe('reorder (SAL-072)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     expect(copied.request.lines.every((line: Json) => JSON.stringify(line.source?.yourNumber ?? null) === JSON.stringify(own))).toBe(true)
     for (const order of past.orders) if (order.yourNumber) expect(order.yourNumber.words.en).toBe(`Your order ${order.yourNumber.seq}`)
     // ---- end B-TH-304
+    // A colour that is no longer made, and a price that is none: refused in both languages.
+    const line = plan.lines.find((entry: Json) => entry.addable)
+    const colour = (status: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; UPDATE "Colourway" SET status = '${status}' WHERE id = '${line.colourway.id}'; END $$`)
+    await colour('ARCHIVED')
+    try {
+      const gone = await call(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/reorder`, { version: copied.request.version, orderId: so1, lines: [{ orderLineId: line.orderLineId }] })
+      expect(gone.status, JSON.stringify(gone.body)).toBe(400)
+      expect((gone.body as Json).error.message).toContain('is discontinued: choose another colour')
+      expect((gone.body as Json).error.words).toEqual({ en: (gone.body as Json).error.message, it: expect.stringContaining('non è più disponibile: scegliete un altro colore') })
+      expect((gone.body as Json).error.issues[0]).toMatchObject({ path: 'body/lines/0', words: { it: (gone.body as Json).error.words.it } })
+    } finally {
+      await colour('ACTIVE')
+    }
+    const priced = await call(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/lines`, { version: copied.request.version, lines: [{ styleId: line.style.id, colourwayId: line.colourway.id, sizes: [{ size: '50', quantity: 1 }], brandUnitPrice: '-1' }] })
+    expect(priced.status, JSON.stringify(priced.body)).toBe(400)
+    expect((priced.body as Json).error.issues[0].words).toEqual({ en: 'A price of at least 0, with at most 6 decimals.', it: 'Un prezzo da 0 in su, con al massimo 6 decimali.' })
     const sent = await ok(browsers.buyer, 'POST', `/portal/order-requests/${draft.request.id}/send`, { version: copied.request.version })
     const view = await officeRequestView(office(), draft.request.id)
     await expect(refuseRequest(office(), draft.request.id, { version: view.request.version, reason: '   ' })).rejects.toThrow(/Say why/)
@@ -388,7 +404,19 @@ describe('upload with a dry run (SAL-073)', { timeout: SLOW_TEST_TIMEOUT_MS }, (
     expect(dry.dryRun.refusedCsv).toContain('SEED-JKT-99')
     // Nothing landed.
     expect((await admin('SELECT 1 FROM "PortalOrderRequestLine" WHERE "requestId" = $1', [draft.request.id])).length).toBe(0)
-    expect((await call(browsers.buyer, 'POST', url, { fileName: 'order.csv', contentType: 'text/csv', content: b64('Colour;Size\r\nBLK;50\r\n') })).status).toBe(400)
+    // A sheet that cannot be read: why, in both languages, nothing of it in English inside the Italian.
+    const unread = async (content: string, fileName = 'order.csv') => {
+      const answer = await call(browsers.buyer, 'POST', url, { fileName, contentType: 'text/csv', content })
+      expect(answer.status, JSON.stringify(answer.body)).toBe(400)
+      return (answer.body as Json).error
+    }
+    expect(await unread(b64('Colour;Size\r\nBLK;50\r\n'))).toMatchObject({
+      message: "We could not read this file: no column for Style, Quantity (the template's headers: Style, Colour, Size, Quantity, Your code).",
+      words: { it: 'Non riusciamo a leggere questo file: mancano le colonne Style, Quantity (le colonne del modello: Style, Colour, Size, Quantity, Your code).' },
+      issues: [{ path: 'body/content', words: { it: 'mancano le colonne Style, Quantity (le colonne del modello: Style, Colour, Size, Quantity, Your code).' } }],
+    })
+    expect((await unread(b64('Style;Colour;Size\r\nSEED-JKT-01;BLK;50\r\n'))).words.it).toContain(': manca la colonna Quantity (')
+    expect(await unread(b64('made up'), 'order.xlsx')).toMatchObject({ words: { it: 'Non riusciamo a leggere questo file: Il file non è una cartella di Excel (.xlsx). Salvatelo di nuovo da Excel come .xlsx, o come .csv.' } })
     const applied = await ok(browsers.buyer, 'POST', url, { fileName: 'order.csv', contentType: 'text/csv', content: b64(sheet), numberFormat: 'en', apply: true, version: draft.request.version })
     expect(applied).toMatchObject({ applied: true, added: 2 })
     expect(applied.record.request.lines.map((line: Json) => [line.style.code, line.colourway.code, line.pieces])).toEqual([
