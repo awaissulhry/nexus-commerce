@@ -99,7 +99,7 @@ export interface GateReadiness {
 
 export const MISSING_WORDS: Readonly<Record<MissingCode, string>> = Object.freeze({
   WORKER_NOTICE: 'Publish the worker notice first (Admin › Privacy & notices): the workers are told what is recorded and why before anything is (Statuto art. 4 c.3; GDPR art. 13).',
-  DPIA: saidAlways('Store the signed impact assessment first (Admin › Privacy & notices; GDPR art. 35).', 'Prima archivia la valutazione d’impatto firmata (Sistema › Privacy e informative; GDPR art. 35).'),
+  DPIA: saidAlways('Store the signed impact assessment first (Admin › Privacy & notices; GDPR art. 35).', 'Prima conserva qui la valutazione d’impatto firmata (Sistema › Privacy e informative; GDPR art. 35).'),
   SITE_BASIS: "Record the site's legal basis in Production › Settings first: a union agreement, the Ispettorato's authorisation or counsel's written opinion (Statuto art. 4 c.1).",
 })
 

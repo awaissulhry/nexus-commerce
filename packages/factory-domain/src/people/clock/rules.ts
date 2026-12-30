@@ -284,21 +284,21 @@ export function actionRefusal(standing: ClockStanding, action: ClockAction, fact
 export const NO_EMPLOYEE: ClockRefusal = {
   code: 'NO_EMPLOYEE',
   ...inWords('You are not on the staff list yet, so the clock cannot record you.', 'Non sei ancora nell’elenco del personale: l’orologio non può registrarti.'),
-  fix: saidAlways('Ask HR to add you in People › Employees and link your floor sign-in.', 'Chiedi al personale di aggiungerti in Personale › Dipendenti e di collegare il tuo accesso in reparto.'),
+  fix: saidAlways('Ask HR to add you in People › Employees and link your floor sign-in.', 'Chiedi all’ufficio del personale di aggiungerti in Personale › Dipendenti e di collegare il tuo accesso in reparto.'),
   final: true,
 }
 
 export const EMPLOYEE_LEFT: ClockRefusal = {
   code: 'EMPLOYEE_LEFT',
   ...inWords('Your employment has ended: the clock no longer records you.', 'Il tuo rapporto di lavoro è finito: l’orologio non ti registra più.'),
-  fix: saidAlways('Ask HR if this is a mistake.', 'Se è un errore, chiedi al personale.'),
+  fix: saidAlways('Ask HR if this is a mistake.', 'Se è un errore, chiedi all’ufficio del personale.'),
   final: true,
 }
 
 export const MONTH_CLOSED: ClockRefusal = {
   code: 'MONTH_CLOSED',
   ...inWords("This day is in a month whose attendance is closed (its LUL calendar is out): the clock records nothing in it.", 'Questo giorno è in un mese con le presenze già chiuse (il suo calendario LUL è uscito): l’orologio non ci registra più niente.'),
-  fix: saidAlways('Ask HR to correct the closed day.', 'Chiedi al personale di correggere il giorno chiuso.'),
+  fix: saidAlways('Ask HR to correct the closed day.', 'Chiedi all’ufficio del personale di correggere il giorno chiuso.'),
   final: true,
 }
 

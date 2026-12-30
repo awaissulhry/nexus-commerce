@@ -180,7 +180,7 @@ export async function addMeasureInCommand(tools: CommandTools, assessment: Pick<
   if (body.sourceRecordType === 'Incident' && body.sourceRecordId) {
     // The protected schema's incident: only its site is read.
     const incident = await tx.incident.findUnique({ where: { id: body.sourceRecordId }, select: { siteId: true } })
-    if (!incident || incident.siteId !== assessment.siteId) refuse('SOURCE_NOT_FOUND', said('The incident is one of this site’s.', 'L’infortunio è uno di quelli di questo stabilimento.'), 'sourceRecordId')
+    if (!incident || incident.siteId !== assessment.siteId) refuse('SOURCE_NOT_FOUND', said('The incident is one of this site’s.', 'L’evento è uno di quelli di questo stabilimento.'), 'sourceRecordId')
   }
   if (body.sourceRecordType === 'SafetyDeadline' && body.sourceRecordId) {
     const deadline = await tx.safetyDeadline.findUnique({ where: { id: body.sourceRecordId }, select: { companyId: true, siteId: true } })

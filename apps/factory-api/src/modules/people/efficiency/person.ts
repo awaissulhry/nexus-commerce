@@ -32,7 +32,7 @@ import { onTraineeDay, readWork, siteLines, traineesOf, type DayRange, type Plac
  *                  counted. Not built on attended minutes (rules.ts PERSON_DENOMINATOR).
  */
 
-export const PERSON_NOT_ALLOWED = saidAlways("One person's efficiency is seen only by the worker and by HR (Statuto dei Lavoratori art. 4).", 'Il rendimento di una persona lo vedono solo la persona stessa e il personale (Statuto dei Lavoratori art. 4).')
+export const PERSON_NOT_ALLOWED = saidAlways("One person's efficiency is seen only by the worker and by HR (Statuto dei Lavoratori art. 4).", 'Il rendimento di una persona lo vedono solo la persona stessa e l’ufficio del personale (Statuto dei Lavoratori art. 4).')
 
 const notAllowed = (): DomainError => new DomainError('forbidden', PERSON_NOT_ALLOWED, [{ path: 'figures/NOT_ALLOWED', message: PERSON_NOT_ALLOWED }])
 

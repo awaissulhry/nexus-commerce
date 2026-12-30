@@ -21,7 +21,7 @@ import { isOurs, keepFatalBell } from './owed'
  * fields that changed, never their values. Reading them is ./protected.ts (each view recorded).
  */
 
-const PEOPLE_WORDS = saidAlways('The people involved in an incident are kept by the safety roles and HR.', 'Le persone coinvolte in un infortunio le tengono i ruoli della sicurezza e il personale.')
+const PEOPLE_WORDS = saidAlways('The people involved in an incident are kept by the safety roles and HR.', 'Le persone coinvolte in un evento le tengono i ruoli della sicurezza e l’ufficio del personale.')
 
 export interface PersonFields {
   readonly involvement: Involvement

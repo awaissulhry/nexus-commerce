@@ -179,7 +179,7 @@ export async function prepareMonth(caller: CommandCaller, body: { readonly siteI
     await requireAttendance(db, found.id)
     return found
   })
-  if (!may(context, PEOPLE_TIMESHEETS_HR, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A month's timesheets are prepared by a role with the right to prepare timesheets for HR.", 'I fogli ore di un mese li prepara chi ha il permesso di prepararli per il personale.')
+  if (!may(context, PEOPLE_TIMESHEETS_HR, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A month's timesheets are prepared by a role with the right to prepare timesheets for HR.", 'I fogli ore di un mese li prepara chi ha il permesso di prepararli per l’ufficio del personale.')
   const { result } = await command(caller, { name: 'people.prepareTimesheets', idempotencyKey: key, input: body }, async (tools) => {
     const { tx } = tools
     await requireAttendance(tx, site.id)
@@ -336,7 +336,7 @@ export async function approveAsLead(caller: CommandCaller, timesheetId: string, 
 export async function approveAsHr(caller: CommandCaller, timesheetId: string, body: { readonly version: number }, key?: string) {
   const context = officeOf(caller)
   const { person, reach } = await caller.withClient((db) => headOf(db, context, timesheetId))
-  if (!reach.asHr) throw new DomainError('forbidden', "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", undefined, { en: "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", it: 'La seconda approvazione di un foglio ore è del personale: serve il permesso di approvare i fogli ore dopo il capo.' })
+  if (!reach.asHr) throw new DomainError('forbidden', "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", undefined, { en: "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", it: 'La seconda approvazione di un foglio ore è dell’ufficio del personale: serve il permesso di approvare i fogli ore dopo il capo.' })
   await command(caller, { name: 'people.approveTimesheetAsHr', idempotencyKey: key, input: { timesheetId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const actorId = assertPersonDecides(tools.context, 'TIMESHEET_APPROVAL')
@@ -354,7 +354,7 @@ export async function approveAsHr(caller: CommandCaller, timesheetId: string, bo
 export async function sendBack(caller: CommandCaller, timesheetId: string, body: { readonly version: number; readonly reason: string }, key?: string) {
   const context = officeOf(caller)
   const { person, reach } = await caller.withClient((db) => headOf(db, context, timesheetId))
-  if (!reach.sendBack) throw new DomainError('forbidden', 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', undefined, { en: 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', it: 'Un foglio ore lo rimanda indietro chi ha il permesso di prepararli per il personale o di approvarli come capo.' })
+  if (!reach.sendBack) throw new DomainError('forbidden', 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', undefined, { en: 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', it: 'Un foglio ore lo rimanda indietro chi ha il permesso di prepararli per l’ufficio del personale o di approvarli come capo.' })
   const problems = overtimeReasonProblems(body.reason, 'reason')
   if (problems.length > 0) throw problemsError(problems, 'Say why it goes back.')
   await command(caller, { name: 'people.sendBackTimesheet', idempotencyKey: key, input: { timesheetId, ...body } }, async (tools) => {

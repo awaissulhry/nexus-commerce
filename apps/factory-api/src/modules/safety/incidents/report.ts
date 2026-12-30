@@ -271,7 +271,7 @@ async function callerOf(tools: CommandTools, call: { readonly workerId: string |
 export async function reportFromOffice(caller: CommandCaller, body: OfficeReportBody, idempotencyKey?: string): Promise<ReportAnswer & { readonly replayed: boolean }> {
   const context = officeOf(caller)
   const place = { companyId: body.companyId, siteId: body.siteId }
-  assertMayWrite(context, SAFETY_INCIDENTS_REPORT, place, said('Incidents are reported from the office by a role that reports them; anyone reports from a tablet.', 'Dall’ufficio un infortunio lo segnala chi ha quel ruolo; da un tablet lo segnala chiunque.'))
+  assertMayWrite(context, SAFETY_INCIDENTS_REPORT, place, said('Incidents are reported from the office by a role that reports them; anyone reports from a tablet.', 'Dall’ufficio un evento lo segnala chi ha quel ruolo; da un tablet lo segnala chiunque.'))
   const named = body.people ?? []
   shapeProblems(named)
   const occurredAt = toDate(body.occurredAt, 'occurredAt')

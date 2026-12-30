@@ -335,7 +335,7 @@ export async function reopenEntry(caller: CommandCaller, entryId: string, body: 
     if (row.status === 'PENDING') refuse('NOT_DECIDED', said('This overtime has not been decided: there is nothing to take back.', 'Questo straordinario non è ancora deciso: non c’è niente da annullare.'))
     if ((await ownEmployeeId(tx, context)) === row.employeeId) refuse('OWN_OVERTIME', ENTRY_HOLD_WORDS.OWN_OVERTIME)
     if (await monthClosed(tx, row.companyId, date)) refuse('MONTH_CLOSED', ENTRY_HOLD_WORDS.MONTH_CLOSED)
-    if ((await timesheetCovering(tx, row.employeeId, date)) !== null) refuse('TIMESHEET_APPROVED', said('A timesheet approved by the lead or HR covers this day: send it back first.', 'Un foglio ore approvato dal capo o dal personale copre questo giorno: prima rimandalo indietro.'))
+    if ((await timesheetCovering(tx, row.employeeId, date)) !== null) refuse('TIMESHEET_APPROVED', said('A timesheet approved by the lead or HR covers this day: send it back first.', 'Un foglio ore approvato dal capo o dall’ufficio del personale copre questo giorno: prima rimandalo indietro.'))
     const reason = body.reason.trim()
     await tx.overtimeEntry.update({ where: { id: row.id }, data: { status: 'PENDING', approvedAt: null, approvedById: null, rejectedAt: null, rejectedById: null, rejectReason: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'OvertimeEntry', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: 'PENDING', employeeId: row.employeeId, date }, reason })

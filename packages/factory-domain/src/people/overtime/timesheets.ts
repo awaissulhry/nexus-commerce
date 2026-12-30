@@ -34,7 +34,7 @@ export const TIMESHEET_HOLD_WORDS: Readonly<Record<TimesheetHold, string>> = Obj
   DAYS_OPEN: saidAlways('Some days are not approved yet.', 'Alcune giornate non sono ancora approvate.'),
   OVERTIME_PENDING: saidAlways('Some overtime waits for a decision.', 'Uno straordinario aspetta una decisione.'),
   OWN_TIMESHEET: saidAlways('Nobody approves their own timesheet: another person does (D.Lgs. 152/1997 art. 1-bis).', 'Nessuno approva il proprio foglio ore: lo fa un’altra persona (D.Lgs. 152/1997 art. 1-bis).'),
-  SAME_PERSON: saidAlways('The lead and HR are two different people: another person approves it.', 'Il capo e il personale sono due persone diverse: lo approva un’altra persona.'),
+  SAME_PERSON: saidAlways('The lead and HR are two different people: another person approves it.', 'Il capo e l’ufficio del personale sono due persone diverse: lo approva un’altra persona.'),
   MONTH_CLOSED: saidAlways('This month is closed: it changes only by a correction.', 'Questo mese è chiuso: cambia solo con una correzione.'),
 })
 
@@ -82,4 +82,4 @@ export const LEAD_VIEW_WORDS = "You confirm the days. The hours stay with HR: th
 export const CHANGED_SINCE_WORDS = saidAlways('Something in this period changed after the approval: send it back so it is approved on what stands now.', 'Dopo l’approvazione in questo periodo è cambiato qualcosa: rimandalo indietro, così si approva quello che vale ora.')
 
 /** Refuses reopening what an approved timesheet covers. */
-export const TIMESHEET_COVERS_WORDS = saidAlways('A timesheet approved by the lead or HR covers this day: send it back first.', 'Un foglio ore approvato dal capo o dal personale copre questo giorno: prima rimandalo indietro.')
+export const TIMESHEET_COVERS_WORDS = saidAlways('A timesheet approved by the lead or HR covers this day: send it back first.', 'Un foglio ore approvato dal capo o dall’ufficio del personale copre questo giorno: prima rimandalo indietro.')

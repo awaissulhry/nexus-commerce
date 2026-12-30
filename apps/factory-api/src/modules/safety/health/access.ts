@@ -57,7 +57,7 @@ export function refuse(refusal: HealthRefusal | null): void {
   if (refusal) throw new HealthRefusedError(refusal)
 }
 
-export const VIEW_WORDS = saidAlways('The health records are seen by HR and the occupational doctor, each view recorded.', 'Le schede sanitarie le vedono il personale e il medico competente, e ogni lettura è registrata.')
-export const MANAGE_WORDS = saidAlways('Health visits and judgements are kept by HR and the occupational doctor.', 'Visite e giudizi li tengono il personale e il medico competente.')
+export const VIEW_WORDS = saidAlways('The health records are seen by HR and the occupational doctor, each view recorded.', 'Le schede sanitarie le vedono l’ufficio del personale e il medico competente, e ogni lettura è registrata.')
+export const MANAGE_WORDS = saidAlways('Health visits and judgements are kept by HR and the occupational doctor.', 'Visite e giudizi li tengono l’ufficio del personale e il medico competente.')
 export const PLANS_WORDS = saidAlways('The plans per role are kept by the safety officer and the occupational doctor.', 'I piani per mansione li tengono il responsabile della sicurezza e il medico competente.')
-export const VIEWS_WORDS = saidAlways('Who looked at the health records is seen by HR and the data protection officer.', 'Chi ha guardato le schede sanitarie lo vedono il personale e il responsabile della protezione dei dati.')
+export const VIEWS_WORDS = saidAlways('Who looked at the health records is seen by HR and the data protection officer.', 'Chi ha guardato le schede sanitarie lo vedono l’ufficio del personale e il responsabile della protezione dei dati.')

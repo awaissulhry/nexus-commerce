@@ -109,7 +109,7 @@ export async function sendExport(request: FastifyRequest, exportId: string, body
     assertLatest(current)
     // B-W2b-163: pay figures never go by link (Owner, 11-02): a file with amounts is refused (409 refusal/PAY_FIGURES).
     await assertNoPayByLink(tx, { recordType: RECORD, recordId: exportId })
-    if ((await suppressedAmong(tx, [address])).size > 0) refusePayroll('SUPPRESSED', said('This address bounced or complained: correct it first.', 'Questo indirizzo ha respinto la posta o si è lamentato: prima correggilo.'), 'email')
+    if ((await suppressedAmong(tx, [address])).size > 0) refusePayroll('SUPPRESSED', said('This address bounced or complained: correct it first.', 'Questo indirizzo ha respinto la posta o l’ha segnalata come indesiderata: prima correggilo.'), 'email')
     const older = await tx.oneOffLink.findMany({ where: { recordType: RECORD, recordId: exportId, email: address, revokedAt: null }, select: { id: true, expiresAt: true, revokedAt: true, uses: true, maxUses: true } })
     const withdrawn: string[] = []
     for (const link of older.filter((entry) => linkState(entry, now) === 'LIVE')) {
