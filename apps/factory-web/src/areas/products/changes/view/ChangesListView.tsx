@@ -170,13 +170,13 @@ function List({ model, actions }: { model: ChangesListModel; actions?: ChangesLi
       { colId: 'number', headerName: t('col.number'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? say(numberPhrase(params.data)) : ''), cellRenderer: NumberCell },
       { colId: 'kind', headerName: t('col.kind'), minWidth: 150, flex: 0.6, valueGetter: (params) => (params.data ? t(`kind.${params.data.kind}`) : ''), cellRenderer: KindCell },
       { colId: 'title', headerName: t('col.title'), minWidth: 200, flex: 1.4, valueGetter: (params) => params.data?.title ?? '' },
+      { colId: 'status', headerName: t('col.status'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? t(statusOf(params.data).key) : ''), cellRenderer: StatusCell },
+      { colId: 'priority', headerName: t('col.priority'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data && params.data.kind !== 'smv' ? t(`priority.${params.data.kind === 'request' ? params.data.request.priority : params.data.order.priority}`) : ''), cellRenderer: PriorityCell },
       { colId: 'styles', headerName: t('col.styles'), minWidth: 160, flex: 0.9, valueGetter: (params) => (params.data ? stylesOf(params.data).code : ''), cellRenderer: StyleCell },
       { colId: 'raisedBy', headerName: t('col.raisedBy'), minWidth: 150, flex: 0.8, valueGetter: (params) => (params.data ? (say(raisedByPhrase(params.data, model.me)) ?? '') : '') },
       { colId: 'reason', headerName: t('col.reason'), minWidth: 200, flex: 1.2, valueGetter: (params) => params.data?.reason ?? '', tooltipValueGetter: (params) => params.data?.reason ?? '' },
-      { colId: 'status', headerName: t('col.status'), minWidth: 150, flex: 0.7, valueGetter: (params) => (params.data ? t(statusOf(params.data).key) : ''), cellRenderer: StatusCell },
       { colId: 'approvals', headerName: t('col.approvals'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data ? (say(approvalsPhrase(params.data)) ?? '—') : '') },
       { colId: 'effective', headerName: t('col.effective'), minWidth: 140, flex: 0.6, valueGetter: (params) => (params.data ? (say(effectivePhrase(params.data)) ?? '—') : '') },
-      { colId: 'priority', headerName: t('col.priority'), minWidth: 110, flex: 0.5, valueGetter: (params) => (params.data && params.data.kind !== 'smv' ? t(`priority.${params.data.kind === 'request' ? params.data.request.priority : params.data.order.priority}`) : ''), cellRenderer: PriorityCell },
       actionsColumn<ChangeRow>({
         items: (data) => {
           const held = say(decideHeldOfRow(data, model.can, model.me, offline))

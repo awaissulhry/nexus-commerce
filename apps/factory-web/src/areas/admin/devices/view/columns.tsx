@@ -44,18 +44,6 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
       minWidth: 215,
       cellRenderer: cell<Device>((device) => <IdentityCell noImage title={device.name} titleAttr={device.name} href={adminHref(ctx.prefix, `/devices/${device.id}`)} />),
     },
-    { colId: 'kind', headerName: t('org.col.kind'), valueGetter: ({ data }) => (data ? t(data.mode === 'PHONE' ? 'devices.kind.PHONE' : `devices.kind.${data.kind}`) : ''), minWidth: 95, flex: 0.5 },
-    { colId: 'mode', headerName: t('devices.field.mode'), valueGetter: ({ data }) => (data ? t(`devices.deviceMode.${data.mode ?? 'STATION'}`) : ''), minWidth: 150, flex: 0.8 },
-    { colId: 'site', headerName: t('devices.col.site'), valueGetter: ({ data }) => (data ? (site(data)?.name ?? '—') : ''), flex: 1, minWidth: 130 },
-    {
-      colId: 'station',
-      headerName: t('devices.col.station'),
-      valueGetter: ({ data }) => (data ? station(data) : ''),
-      flex: 1,
-      minWidth: 140,
-      // Where the floor writes the station only, a tablet without one reports no work: one press to its record, where the station is chosen.
-      cellRenderer: cell<Device>((device) => (wantsStation(device, ctx.sites) ? <Link href={adminHref(ctx.prefix, `/devices/${device.id}`)}>{t('devices.chooseStation')}</Link> : station(device))),
-    },
     {
       colId: 'status',
       headerName: t('org.col.status'),
@@ -91,27 +79,6 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
       ),
     },
     {
-      colId: 'version',
-      headerName: t('devices.col.version'),
-      valueGetter: ({ data }) => (data ? (data.appVersion ?? '—') : ''),
-      minWidth: 130,
-      flex: 0.8,
-      cellRenderer: cell<Device>((device) =>
-        device.appVersion ? (
-          <div className="fw-adm-cell2">
-            <span className="fw-adm-code">{device.appVersion}</span>
-            {isOutdated(device, ctx.currentVersion) && (
-              <span className="nds-cell-sub">
-                <Tag tone="warning">{t('devices.outdatedTag')}</Tag>
-              </span>
-            )}
-          </div>
-        ) : (
-          '—'
-        ),
-      ),
-    },
-    {
       colId: 'battery',
       headerName: t('devices.col.battery'),
       valueGetter: ({ data }) => {
@@ -132,6 +99,39 @@ export function deviceColumns(ctx: { t: Translate; locale: Locale; prefix: strin
           </span>
         )
       }),
+    },
+    { colId: 'kind', headerName: t('org.col.kind'), valueGetter: ({ data }) => (data ? t(data.mode === 'PHONE' ? 'devices.kind.PHONE' : `devices.kind.${data.kind}`) : ''), minWidth: 95, flex: 0.5 },
+    { colId: 'mode', headerName: t('devices.field.mode'), valueGetter: ({ data }) => (data ? t(`devices.deviceMode.${data.mode ?? 'STATION'}`) : ''), minWidth: 150, flex: 0.8 },
+    { colId: 'site', headerName: t('devices.col.site'), valueGetter: ({ data }) => (data ? (site(data)?.name ?? '—') : ''), flex: 1, minWidth: 130 },
+    {
+      colId: 'station',
+      headerName: t('devices.col.station'),
+      valueGetter: ({ data }) => (data ? station(data) : ''),
+      flex: 1,
+      minWidth: 140,
+      // Where the floor writes the station only, a tablet without one reports no work: one press to its record, where the station is chosen.
+      cellRenderer: cell<Device>((device) => (wantsStation(device, ctx.sites) ? <Link href={adminHref(ctx.prefix, `/devices/${device.id}`)}>{t('devices.chooseStation')}</Link> : station(device))),
+    },
+    {
+      colId: 'version',
+      headerName: t('devices.col.version'),
+      valueGetter: ({ data }) => (data ? (data.appVersion ?? '—') : ''),
+      minWidth: 130,
+      flex: 0.8,
+      cellRenderer: cell<Device>((device) =>
+        device.appVersion ? (
+          <div className="fw-adm-cell2">
+            <span className="fw-adm-code">{device.appVersion}</span>
+            {isOutdated(device, ctx.currentVersion) && (
+              <span className="nds-cell-sub">
+                <Tag tone="warning">{t('devices.outdatedTag')}</Tag>
+              </span>
+            )}
+          </div>
+        ) : (
+          '—'
+        ),
+      ),
     },
     {
       // B-W2b-24: the network the tablet last said (Wi-Fi, cable, mobile data); "—" when its browser does not say.

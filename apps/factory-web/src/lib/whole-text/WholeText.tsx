@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { ANSWERS, isTap, placeOf, type Place, type Touch } from './tap'
+import { ANSWERS, HELD, heldReasonOf, isTap, placeOf, type Place, type Touch } from './tap'
 import { wholeText, type Piece } from './whole-text'
 import './whole-text.css'
 
@@ -60,7 +60,10 @@ function upFrom(from: HTMLElement): { readonly boxes: readonly HTMLElement[]; re
   }
 }
 
-/** Shows a text that ends in dots whole, on every page: while the mouse rests on it, and at a tap where nothing else answers one. */
+/**
+ * Shows a text that ends in dots whole, on every page: while the mouse rests on it, and at a tap where nothing else answers one. A tap on a button that is
+ * held says why, too: its own hint comes to the mouse and the keyboard only.
+ */
 export function WholeText() {
   useMouse()
   return <Tapped />
@@ -84,6 +87,9 @@ function Tapped() {
       const tapped = isTap(down, touch(event))
       down = null
       const from = tapped ? boxAt(event.target) : null
+      const held = from?.closest<HTMLElement>(HELD)
+      const why = held ? heldReasonOf(held) : null
+      if (held && why) return setSaid({ text: why, box: held })
       if (!from || from.closest(ANSWERS) || from.closest(LEFT_ALONE) || getComputedStyle(from).cursor === 'pointer') return
       const { boxes, up } = upFrom(from)
       // A hint of the page that says the text already helps the mouse only: a finger never sees it.

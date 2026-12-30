@@ -219,11 +219,11 @@ function Requests({ model, actions }: { model: RequestsModel; actions?: Requests
       // row height stays the least); the "Need date · order by" header wraps rather than cut. Widths unchanged.
       { colId: 'source', headerName: t('col.source'), minWidth: 170, flex: 1.2, autoHeight: true, cellRenderer: SourceCell },
       { colId: 'material', headerName: t('col.material'), minWidth: 180, flex: 1.5, autoHeight: true, cellRenderer: MaterialCell },
-      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 120, flex: 0.8, type: 'rightAligned', autoHeight: true, cellRenderer: QuantityCell },
       { colId: 'need', headerName: t('col.need'), minWidth: 140, flex: 0.9, wrapHeaderText: true, autoHeaderHeight: true, autoHeight: true, cellRenderer: NeedCell },
+      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
+      { colId: 'quantity', headerName: t('col.quantity'), minWidth: 120, flex: 0.8, type: 'rightAligned', autoHeight: true, cellRenderer: QuantityCell },
       { colId: 'supplier', headerName: t('col.supplier'), minWidth: 170, flex: 1.3, autoHeight: true, cellRenderer: SupplierCell },
       { colId: 'by', headerName: t('col.by'), minWidth: 140, flex: 0.9, autoHeight: true, cellRenderer: ByCell },
-      { colId: 'status', headerName: t('col.status'), minWidth: 170, flex: 1.1, autoHeight: true, cellRenderer: StatusCell },
       ...(model.can.cost ? [{ colId: 'value', headerName: t('col.value'), minWidth: 118, flex: 0.7, type: 'rightAligned', cellRenderer: ValueCell } satisfies ColDef<BuyRequest>] : []),
       actionsColumn<BuyRequest>({
         items: (data) => [

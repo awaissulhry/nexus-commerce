@@ -53,8 +53,8 @@ describe('owr-gh-s2-nl-finance — P2: ids that told rows apart are whole again'
 
   it('Finance reports: Lot holds "SEED-LOT-LEA-01" (~120 px), "Cost per unit" has room, and the columns still fit the card', () => {
     const view = source('./reports/view/ValuationView.tsx')
-    const widths = minWidths(view, "colId: 'category'", 'cellRenderer: BasisCell }')
-    expect(Object.keys(widths)).toEqual(['category', 'item', 'lot', 'site', 'quantity', 'value', 'unitCost', 'basis'])
+    const widths = minWidths(view, "colId: 'category'", 'satisfies ColDef<ValuationRow>,\n          ]')
+    expect(Object.keys(widths)).toEqual(['category', 'item', 'lot', 'basis', 'site', 'quantity', 'value', 'unitCost'])
     expect(widths.lot).toBe(160)
     expect(widths.lot).toBeGreaterThanOrEqual(120 + PADDING)
     expect(widths.unitCost).toBe(136)

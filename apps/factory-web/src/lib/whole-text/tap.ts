@@ -7,6 +7,11 @@
 export const ANSWERS =
   'a, button, label, summary, input, textarea, select, audio, video, [contenteditable="true"], [draggable="true"], [role="button"], [role="link"], [role="tab"], [role="switch"], [role="checkbox"], [role="radio"], [role="slider"], [role^="menuitem"], [role="option"], [role="treeitem"], [role="tooltip"]'
 
+/** A press that is held: it does nothing, and says why to the mouse and to who listens. */
+export const HELD = '[aria-disabled="true"]'
+/** Why it is held, as it is written on the press itself; null: nothing is written there (the page says it beside it). */
+export const heldReasonOf = (held: Pick<Element, 'getAttribute'>): string | null => (held.getAttribute('aria-description') ?? held.getAttribute('title') ?? '').trim() || null
+
 /** A finger that moved scrolls; one that stays marks a word. */
 const MOVES_PX = 10
 const STAYS_MS = 500

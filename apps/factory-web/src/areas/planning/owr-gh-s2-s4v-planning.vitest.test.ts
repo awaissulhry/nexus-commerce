@@ -85,7 +85,7 @@ describe('owr-gh-s2-s4v-planning — Planning tables at 1440', () => {
   it('Promise dates: an order line and 5 of 6 finish reasons whole, and the ten columns still fit the card', () => {
     const view = source('./promise/view/LinesSection.tsx')
     const widths = minWidths(view, "colId: 'order'", 'actionsColumn<PromiseLine>(')
-    expect(Object.keys(widths)).toEqual(['order', 'style', 'first', 'current', 'finish', 'slack', 'risk', 'certificate', 'changes'])
+    expect(Object.keys(widths)).toEqual(['order', 'style', 'risk', 'first', 'current', 'finish', 'slack', 'certificate', 'changes'])
     // N12 (Owner 2026-12-17): the tenth column is the design system's ⋯ (actionsColumn, last, pinned right): 56 px for a ⋯ alone
     expect(view).toContain('actionsColumn<PromiseLine>({ items: rowItems,')
     expect(widths.order).toBe(206)

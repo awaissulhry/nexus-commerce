@@ -166,11 +166,11 @@ export function LinesSection({ model, actions, words }: { model: PromiseModel; a
       // hover); the room comes from Slack ("−12 days") and Changes ("2 changes"): the sum stays 1,261 px, inside the card at 1440
       { ...plain, colId: 'order', headerName: t('col.order'), minWidth: 206, flex: 1.2, cellRenderer: OrderCell },
       { ...plain, colId: 'style', headerName: t('col.style'), minWidth: 160, flex: 1.2, cellRenderer: StyleCell },
+      { ...plain, colId: 'risk', headerName: t('col.risk'), minWidth: 120, flex: 0.6, cellRenderer: RiskCell },
       { ...plain, colId: 'first', headerName: t('col.first'), headerTooltip: t('col.firstHint'), minWidth: 110, flex: 0.7, valueGetter: (params) => (params.data ? day(params.data.first) : '') },
       { ...plain, colId: 'current', headerName: t('col.current'), minWidth: 120, flex: 0.9, cellRenderer: CurrentCell },
       { ...plain, colId: 'finish', headerName: t('col.finish'), minWidth: 150, flex: 0.9, cellRenderer: FinishCell },
       { ...plain, colId: 'slack', headerName: t('col.slack'), headerTooltip: t('col.slackHint'), minWidth: 84, flex: 0.7, cellRenderer: SlackCell },
-      { ...plain, colId: 'risk', headerName: t('col.risk'), minWidth: 120, flex: 0.6, cellRenderer: RiskCell },
       { ...plain, colId: 'certificate', headerName: t('col.certificate'), headerTooltip: t('col.certificateHint'), minWidth: 160, flex: 1, cellRenderer: CertificateCell },
       { ...plain, colId: 'changes', headerName: t('col.changes'), minWidth: 95, flex: 0.8, cellRenderer: ChangesCell },
       actionsColumn<PromiseLine>({ items: rowItems, menuLabel: (line: PromiseLine) => t('row.menu', { order: t('line.order', { order: line.order.number, line: line.seq }) }) }),

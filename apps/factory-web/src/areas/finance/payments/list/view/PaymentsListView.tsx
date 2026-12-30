@@ -122,11 +122,11 @@ function PaymentsList({ model, actions, riba, top, windows }: { model: PaymentsL
     return [
       { colId: 'date', headerName: t('col.receivedOn'), field: 'receivedOn', minWidth: 120, flex: 0.8, cellRenderer: DateCell },
       { colId: 'customer', headerName: t('col.customer'), field: 'partyName', minWidth: 160, flex: 1.3, cellRenderer: CustomerCell },
+      { colId: 'state', headerName: t('col.state'), minWidth: 156, flex: 0.8, cellRenderer: StateCell },
       { colId: 'ref', headerName: t('col.reference'), field: 'externalRef', minWidth: 150, flex: 1, cellRenderer: RefCell },
       ...(model.can.price ? [{ colId: 'amount', headerName: t('col.amount'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: AmountCell }] : []),
       { colId: 'placed', headerName: t('col.placedOn'), minWidth: 200, flex: 1.6, cellRenderer: PlacedCell },
       ...(model.can.price ? [{ colId: 'left', headerName: t('col.notPlaced'), minWidth: 110, flex: 0.8, type: 'rightAligned', cellRenderer: LeftCell }] : []),
-      { colId: 'state', headerName: t('col.state'), minWidth: 156, flex: 0.8, cellRenderer: StateCell },
       actionsColumn<PaymentRow>({
         items: (data) => [
           { id: 'open', label: t('list.open'), href: href(data) },

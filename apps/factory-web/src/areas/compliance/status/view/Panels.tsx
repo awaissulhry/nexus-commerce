@@ -469,10 +469,10 @@ export function GatesPanel({ model, actions }: Props) {
     })
     return [
       column('when', t('feed.col.when'), WhenCell, { flex: 0.9, minWidth: 150 }, (row) => formatDateTime(row.at, { locale })),
+      column('state', t('feed.col.state'), StateCell, { flex: 1.6, minWidth: 230 }, (row) => t(`feed.state.${row.state}`)),
       column('where', t('feed.col.where'), WhereCell, { flex: 1.2, minWidth: 180 }, (row) => `${t(`gate.${row.gate}`)} · ${row.subject.number ?? ''}`),
       column('what', t('feed.col.what'), WhatCell, { flex: 1, minWidth: 150 }, (row) => [row.style?.code, row.colourway, sized(row.size), row.marketCode].filter(Boolean).join(' · ')),
       column('reason', t('feed.col.reason'), ReasonCell, { flex: 2.2, minWidth: 260 }, (row) => `${row.requirement.code} · ${reasonOf(row, locale)}`),
-      column('state', t('feed.col.state'), StateCell, { flex: 1.6, minWidth: 230 }, (row) => t(`feed.state.${row.state}`)),
       actionsColumn<GateEvent>({ items: rowItems, menuLabel: (data) => t('feed.menu', { number: data.subject.number ?? data.requirement.code }) }),
     ]
   }, [t, locale, markets])

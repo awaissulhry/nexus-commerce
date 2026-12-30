@@ -169,6 +169,8 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
     // OK 04:23" 143 px. Every least width together (with the tick column) stays inside the card at 1440 (1 304 of 1 312 px).
     return [
       { colId: 'service', headerName: t('conn.col.service'), flex: 1.4, minWidth: 220, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <ServiceCell row={data} prefix={prefix} /> : null) },
+      { colId: 'state', headerName: t('conn.col.state'), flex: 1.2, minWidth: 175, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <StateCell row={data} now={now} /> : null) },
+      { colId: 'calls', headerName: t('conn.col.calls'), flex: 0.8, minWidth: 150, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data?.kind === 'account' ? <CallsCell account={data.account} /> : data ? '—' : null) },
       {
         colId: 'for',
         headerName: t('conn.col.for'),
@@ -187,8 +189,6 @@ export function useServiceColumns(model: Pick<ConnectionsViewModel, 'prefix' | '
         cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) =>
           data?.kind === 'account' ? <Pill tone={MODE_TONE[modeShown(data.account)]}>{t(`conn.mode.${modeShown(data.account)}`)}</Pill> : data ? '—' : null,
       },
-      { colId: 'state', headerName: t('conn.col.state'), flex: 1.2, minWidth: 175, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data ? <StateCell row={data} now={now} /> : null) },
-      { colId: 'calls', headerName: t('conn.col.calls'), flex: 0.8, minWidth: 150, cellRenderer: ({ data }: ICellRendererParams<ServiceRow>) => (data?.kind === 'account' ? <CallsCell account={data.account} /> : data ? '—' : null) },
       {
         colId: 'region',
         headerName: t('conn.col.region'),
