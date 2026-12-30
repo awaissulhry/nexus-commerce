@@ -116,12 +116,16 @@ describe('the address and the way in', () => {
 
 describe('a product ordered from its own page', () => {
   it('goes into the person’s own newest draft, never into a colleague’s; none of their own: a new one', () => {
-    const row = (id: string, who: 'YOU' | 'COLLEAGUE' | 'FACTORY') => ({ id, draft: { title: null, savedBy: { who, name: null } } })
+    type Who = 'YOU' | 'COLLEAGUE' | 'FACTORY'
+    const row = (id: string, began: Who, saved: Who = began) => ({ id, draft: { title: null, startedBy: { who: began, name: null }, savedBy: { who: saved, name: null } } })
     expect(ownNewestDraft([row('hers', 'COLLEAGUE'), row('mine', 'YOU'), row('older', 'YOU')])?.id).toBe('mine')
     expect(ownNewestDraft([row('hers', 'COLLEAGUE'), row('ours', 'FACTORY')])).toBeUndefined()
+    // Who began it counts: a colleague's in which I corrected a word stays theirs, mine in which a colleague did stays mine.
+    expect(ownNewestDraft([row('hers', 'COLLEAGUE', 'YOU'), row('mine', 'YOU', 'COLLEAGUE')])?.id).toBe('mine')
+    expect(ownNewestDraft([row('hers', 'COLLEAGUE', 'YOU')])).toBeUndefined()
     expect(ownNewestDraft([{ draft: null }])).toBeUndefined()
-    // A subject or a message typed first starts a new order.
-    expect(readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('arrived && first.subject === undefined && first.note === undefined ? ownNewestDraft(')
+    // Anything typed or chosen first (a subject, a day, an address) starts a new order.
+    expect(readFileSync(new URL('./NewOrderPage.tsx', import.meta.url), 'utf8')).toContain('arrived && !headerDirty(headerDraftOf(null), headerRef.current) ? ownNewestDraft(')
   })
 })
 
