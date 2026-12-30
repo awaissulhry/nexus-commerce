@@ -322,6 +322,8 @@ if [ "${1:-}" = back ]; then
   stopped=''; aside=''
   cp "$from/settings.before" "$settings.new" && mv "$settings.new" "$settings"
   cp "$from/compose.before.yml" "$running_compose.new" && mv "$running_compose.new" "$running_compose"
+  # Where auto.sh works, repo/compose.yml is always the file that runs: also after a way back.
+  if [ -d "$home/auto" ] && [ -f "$home/repo/compose.yml" ]; then cp "$running_compose" "$home/repo/compose.yml" || say "LOOK: $home/repo/compose.yml is still the one of $left"; fi
   [ "$left" = "$old" ] || no_more "$left"
   say "the data is back; the old build starts"
   start_build "$from" || { why_not; die "the old build did not start"; }
