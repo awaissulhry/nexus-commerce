@@ -122,6 +122,9 @@ const NOT_WRITES: readonly { readonly path: RegExp; readonly when?: (capture: Ca
 ]
 /** The message of "send it now" (its writer's open page, when the ten seconds are over); null: another door. */
 const waitOf = (capture: Capture): string | null => /^(?:\/portal)?\/threads\/waiting\/([0-9a-f-]{36})\/send$/.exec(capture.path)?.[1] ?? null
+/** The messages that a page says stood on its reader's screen (POST /threads/<type>/<id>/read). */
+const onScreenOf = (capture: Capture): readonly string[] =>
+  /^\/threads\/[^/]+\/[0-9a-f-]{36}\/read$/.test(capture.path) ? ((capture.asked as { onScreen?: readonly string[] } | null | undefined)?.onScreen ?? []) : []
 const notAWrite = (capture: Capture) => NOT_WRITES.some((rule) => rule.path.test(capture.path) && (!rule.when || rule.when(capture)))
 
 async function query<T = Json>(flow: Flow, sql: string, values: unknown[] = []): Promise<T[]> {
@@ -181,7 +184,14 @@ export const endChecks = {
       const settled = new Set(
         (await query<{ id: string }>(flow, `SELECT DISTINCT "recordId"::text AS id FROM "AuditLog" WHERE "recordType" = 'ChatWait' AND "recordId"::text = ANY($1) AND after ->> 'state' IN ('SENT', 'FAILED')`, [waitIds])).map((row) => row.id),
       )
-      const unaudited = without.filter((capture) => !settled.has(waitOf(capture) ?? '')).map(describe)
+      // Messages that name the reader and stood on their screen are told once more when a notice comes within the minute (it may be made only then). With nothing
+      // left to end, that writes nothing. It counts only when this very page told of the same messages before, and that is in the history.
+      const heard = counted.filter((capture) => onScreenOf(capture).length > 0 && capture.requestId && audited.has(capture.requestId))
+      const toldBefore = (capture: Capture): boolean => {
+        const seen = onScreenOf(capture)
+        return seen.length > 0 && heard.some((first) => first.context === capture.context && first.path === capture.path && seen.every((id) => onScreenOf(first).includes(id)))
+      }
+      const unaudited = without.filter((capture) => !settled.has(waitOf(capture) ?? '') && !toldBefore(capture)).map(describe)
       test.info().annotations.push({ type: 'audit', description: `${counted.length} writes through the screens, ${counted.length - unaudited.length} audited; ${writes.length - counted.length} that write nothing by design (uploads to the file store, the sign-in’s password step, the DDT preview, the gate’s lapse check, the duplicate check, the threads’ unread counts, the tablets’ state reports, the product list’s picture looks) not counted` })
       expect.soft(writes.length, 'the screens made writes').toBeGreaterThan(0)
       expect.soft(unaudited, 'writes without an audit row').toEqual([])
