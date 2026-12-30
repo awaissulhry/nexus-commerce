@@ -529,8 +529,17 @@ describe('a bill from abroad without its Italian document is said where people l
     }
     S.bill = await bill('L-2026-001')
     expect(await need(S.bill.id)).toMatchObject({ need: { kind: 'TD18', stands: 'NONE', invoiceId: null }, madeBy: null, may: { make: true, say: true } })
-    // The services from the USA were typed in: nobody said that they are services, so the bill asks.
-    expect((await need((await admin(`SELECT i.id FROM "SupplierInvoice" i JOIN "Party" p ON p.id = i."partyId" WHERE p.country = 'US' AND i.source = 'MANUAL' LIMIT 1`))[0]!.id)).need).toMatchObject({ kind: null, eu: false })
+    // What came from the USA was typed in: nobody said that it is a service, so the bill asks. Goods through customs: one press, and the way back.
+    const [far] = await admin<{ id: string }>(`SELECT i.id FROM "SupplierInvoice" i JOIN "Party" p ON p.id = i."partyId" WHERE p.country = 'US' AND i.source = 'MANUAL' LIMIT 1`)
+    const customs = (id: string, came: boolean, status = 200) => as('POST', `/invoicing/self-invoices/needs/${id}/customs`, { customs: came }, status)
+    expect(await need(far!.id)).toMatchObject({ need: { kind: null, eu: false }, customs: false })
+    await customs(far!.id, true)
+    expect(await need(far!.id)).toMatchObject({ need: null, customs: true })
+    expect(await check()).toMatchObject({ passed: false, count: 2 })
+    await customs(far!.id, false)
+    expect((await need(far!.id)).need).toMatchObject({ kind: null })
+    // Within the EU nothing goes through customs.
+    await customs(S.bill.id, true, 409)
     // Beside it: the services from the USA have none, and those from Germany have theirs, with a number, and it is not at the tax office.
     expect(await check()).toMatchObject({ passed: false, count: 3 })
     expect((await check()).fixes.map((fix: Json) => fix.number)).toContain('L-2026-001')

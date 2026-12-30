@@ -21,5 +21,12 @@
     "us": "Segnato: questi documenti li fate voi.",
     "undone": "È come prima."
   },
-  "customs": "La merce passata dalla dogana non ha bisogno di un documento nostro: la sua IVA è nella bolletta doganale."
+  "customs": {
+    "why": "La merce passata dalla dogana non ha bisogno di un documento nostro: la sua IVA è nella bolletta doganale.",
+    "go": "La merce è passata dalla dogana",
+    "said": "La merce di questa fattura è passata dalla dogana: il suo documento è la bolletta doganale.",
+    "not": "Non è così",
+    "done": "Segnato: il documento di questa merce è la bolletta doganale.",
+    "back": "Segnato: questa merce non è passata dalla dogana."
+  }
 }

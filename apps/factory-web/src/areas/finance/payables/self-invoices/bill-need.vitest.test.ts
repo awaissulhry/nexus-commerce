@@ -9,7 +9,7 @@ import { BillNeedView } from './view/BillNeedView'
 const NEED: NonNullable<BillNeed['need']> = { kind: 'TD18', eu: true, stands: 'NONE', invoiceId: null, deadline: '2027-01-15', state: 'OPEN', daysLeft: 17 }
 const ALL = { make: true, say: true }
 const draw = (value: Partial<BillNeed>, locale: 'en' | 'it' = 'en') =>
-  renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['self-invoice-need', 'finance-invoices-depth', 'finance']) }, createElement(BillNeedView, { model: { value: { need: NEED, madeBy: null, may: ALL, ...value }, prefix: '/w/PROVA', busy: false, problem: null } })))
+  renderToStaticMarkup(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['self-invoice-need', 'finance-invoices-depth', 'finance']) }, createElement(BillNeedView, { model: { value: { need: NEED, madeBy: null, customs: false, may: ALL, ...value }, prefix: '/w/PROVA', busy: false, problem: null } })))
 
 describe('a bill from abroad and our own Italian document', () => {
   it('says it, by when, and gives both answers: we make it, or the accountant does', () => {
@@ -26,7 +26,8 @@ describe('a bill from abroad and our own Italian document', () => {
     const far = draw({ need: { ...NEED, kind: null, eu: false } })
     expect(far).toContain('It is for a service (TD17)')
     expect(far).not.toContain('TD18')
-    expect(far).toContain('customs')
+    expect(far).toContain('The goods came through customs')
+    expect(draw({ need: null, customs: true })).toContain('the customs bill is their document')
   })
   it('written, or not at the tax office: it opens the document, and nobody is asked who makes it', () => {
     const drawn = draw({ need: { ...NEED, stands: 'DRAFT', invoiceId: 'i1' } })
