@@ -20,5 +20,6 @@
     "accountant": "Segnato per tutte le fatture dall’estero: l’integrazione la fa il commercialista.",
     "us": "Segnato: questi documenti li fate voi.",
     "undone": "È come prima."
-  }
+  },
+  "customs": "La merce passata dalla dogana non ha bisogno di un documento nostro: la sua IVA è nella bolletta doganale."
 }
