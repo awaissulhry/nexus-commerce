@@ -99,12 +99,14 @@ describe('whether a campaign of Brands or Display is on: every state is named in
     expect(h.calls.map((c) => new URL(c.url).search)).toEqual(['?campaignIdFilter=900&stateFilter=enabled%2Cpaused%2Carchived', '', '?campaignIdFilter=900', ''])
     expect([1, 3].map((i) => JSON.parse(String(h.calls[i]!.init.body)))).toEqual([{ maxResults: 100, campaignIdFilter: { include: ['910'] }, stateFilter: { include: ['ENABLED', 'PAUSED', 'ARCHIVED'] } }, { maxResults: 100, campaignIdFilter: { include: ['910'] } }])
   })
+  const no = () => new Response('{"message":"bad"}', { status: 400 }), busy = () => new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }), lock = () => new Response('locked', { status: 423, headers: { 'retry-after': '0' } })
+  const fault = (after = '0') => () => new Response('oops', { status: 504, headers: { 'retry-after': after } }), silence = () => { throw new TypeError('fetch failed') }, yes = () => new Response('[{"code":"SUCCESS","campaignId":900}]', { status: 207 })
+  const put = (keepFault: boolean) => sendSbSdUpdate(ctx, { method: 'PUT', path: '/sd/campaigns', body: [{ campaignId: 900, state: 'paused' }], contentType: 'application/json', acceptHeader: 'application/json', answer: 'items' }, 'test', { keepFault }).then((r) => (r.ok ? 'yes' : r.error ?? null), (e: Error) => e.message)
   it.each([
-    ['no', () => new Response('{"message":"bad"}', { status: 400 }), true], ['too busy', () => new Response('slow down', { status: 429, headers: { 'retry-after': '0' } }), true],
-    ['a fault of its server', () => new Response('oops', { status: 502, headers: { 'retry-after': '0' } }), false], ['no answer at all', () => { throw new TypeError('fetch failed') }, false],
-  ] as const)('%s', async (_what, answer, no) => {
-    h.answers.push(answer, answer, answer)
-    const said = await sendSbSdUpdate(ctx, { method: 'PUT', path: '/sd/campaigns', body: [{ campaignId: 900, state: 'paused' }], contentType: 'application/json', acceptHeader: 'application/json', answer: 'sdItems' } as never, 'test').then((r) => r.error ?? null, (e: Error) => e.message)
-    expect([said, surelyNotTaken(said)]).toEqual([expect.any(String), no])
-  })
+    ['no', [no], true, 1], ['too busy, three times', [busy, busy, busy], true, 3], ['too busy, and then no', [busy, no], true, 2], ['a fault of its server, three times', [fault(), fault(), fault()], false, 3], ['no answer at all', [silence], false, 1],
+    // The first one may be there: what a repeat hears says nothing about it.
+    ['a fault, and then no', [fault(), no], false, 2], ['a fault, and then too busy', [fault(), busy, busy], false, 3], ['a fault, and then a lock', [fault(), lock, lock, lock, lock, lock], false, 6], ['a fault, and then no answer', [fault(), silence], false, 2], ['a fault, and the repeat would come a minute later', [fault('90'), yes], false, 1],
+  ] as const)('🔴 %s', async (_what, answers, surely, calls) => { h.answers.push(...answers); const said = await put(true); expect([said, surelyNotTaken(said), h.calls.length]).toEqual([expect.any(String), surely, calls]) })
+  it('a fault, and then yes: it is there', async () => { h.answers.push(fault(), yes); expect(await put(true)).toBe('yes') })
+  it('every other write hears the last answer, as before', async () => { h.answers.push(fault(), no); expect(await put(false)).toMatch(/→ 400:/); expect(h.calls).toHaveLength(2) })
 })

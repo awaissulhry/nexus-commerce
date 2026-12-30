@@ -488,7 +488,7 @@ async function dispatchToAmazon(
    * AA-W2-13 — the queue row is a deliberate stop (its JSON carries `letsGo`: pause-ads, archive-ads), or a person's own
    * edit (isPersonEdit off its JSON, as the gate is handed it).
    */
-  opts: { letsGo?: boolean; manual?: boolean; portfolioCap?: PortfolioCap | { error: string }; /** W4-11 — the row's SB/SD route (sbSdRouteOf), when the mutation layer marked it. */ sbSd?: SbSdRoute | null } = {},
+  opts: { letsGo?: boolean; manual?: boolean; portfolioCap?: PortfolioCap | { error: string }; /** W4-11 — the row's SB/SD route (sbSdRouteOf), when the mutation layer marked it. */ sbSd?: SbSdRoute | null; /** The pause at the month limit, or its way back (EnqueueArgs.oneTry): it has to be known if Amazon may have taken it. */ oneTry?: boolean } = {},
 ): Promise<{ ok: boolean; rawResponse: unknown; error: string | null }> {
   const patch = patchFromChanges(payload)
   if (!payload.externalId) {
@@ -508,7 +508,7 @@ async function dispatchToAmazon(
       return { ok: false, rawResponse: null, error: `forbidden by Nexus: ${err instanceof Error ? err.message : String(err)}` }
     }
     try {
-      const res = await sendSbSdUpdate(ctx, request, `${adProductLabel(opts.sbSd.adProduct)} ${payload.entityType} update`)
+      const res = await sendSbSdUpdate(ctx, request, `${adProductLabel(opts.sbSd.adProduct)} ${payload.entityType} update`, opts.oneTry ? { keepFault: true } : {})
       return { ok: res.ok, rawResponse: res.rawResponse, error: res.error ?? null }
     } catch (err) {
       return { ok: false, rawResponse: null, error: err instanceof Error ? err.message : String(err) }
@@ -913,6 +913,7 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     letsGo: (row.payload as { letsGo?: unknown } | null)?.letsGo === true,
     manual: isPersonEdit((row.payload as { manual?: unknown } | null)?.manual, payload.actor),
     sbSd: sbSdRoute,
+    oneTry: (row.payload as { oneTry?: unknown } | null)?.oneTry === true,
   })
   if (result.ok) {
     const localOnly = (result.rawResponse as { skipped?: string } | null)?.skipped // e.g. 'no_external_id' — NOTHING reached Amazon
