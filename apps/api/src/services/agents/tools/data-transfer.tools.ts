@@ -331,6 +331,8 @@ const importCatalog: AgentTool = {
   requires: [F.productsImport],
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a file can hold prices.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   // It reads the web (a link), and the listings it changes sync to their channels.
   openWorld: true,
@@ -360,6 +362,8 @@ const rollbackBulkOperation: AgentTool = {
   requires: [F.bulkRollback],
   riskTier: 'high',
   readOnly: false,
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): prices go back to old ones.
+  afterOutsideWords: 'person',
   alwaysAsk: true,
   openWorld: true,
   // It is itself the undo: what it puts back stands (an import's undo can be undone as an import of its own).

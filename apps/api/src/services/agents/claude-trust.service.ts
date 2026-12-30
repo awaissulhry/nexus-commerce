@@ -49,7 +49,9 @@
  * Pause still holds every change (what waits goes back to a person). So is a tool marked `alwaysPerson`, or one of its
  * actions (`alwaysPersonFor`, the list in person-locks.ts; Owner 2026-12-15): a person decides each request of it, and any
  * plan that holds one. So does a request that goes on with an order a person must look at first (`askedOrders`, its preview; the
- * rule leaves it too: `limitsOutside`). Turning it on is a raise (settings.security.manage); off is a brake: what it scheduled and has not run goes back to a person, and the commit checks it again (`noApprovalCommitRefusal`).
+ * rule leaves it too: `limitsOutside`). Round 36 — so does a plan that writes to buyers more than once (`writesToManyBuyers`),
+ * a message to a buyer when 50 went without a yes in 24 hours (one-buyer-limit.ts), and,
+ * for 60 minutes after the connection read words of a buyer, a change of money or of an order (outside-words.ts). Turning it on is a raise (settings.security.manage); off is a brake: what it scheduled and has not run goes back to a person, and the commit checks it again (`noApprovalCommitRefusal`).
  */
 
 import { z } from 'zod'
@@ -66,7 +68,8 @@ import { DAILY_SOURCE } from '../advertising/ads-strategy/autonomy.js'
 import type { ClaudeActionType } from '../advertising/ads-strategy/fields.js'
 import { EXPIRY_HOURS } from './approval-gate.service.js'
 import { offeredOn } from './call-tool.js'
-import { askedOrders, askedWords } from './person-locks.js'
+import { askedOrders, askedWords, lockKeyOf, writesToManyBuyers } from './person-locks.js'
+import { buyerLimitAtRun } from './one-buyer-limit.js'
 import { bustPolicyCache } from './tool-policy.service.js'
 import { getTool, listTools } from './tool-registry.js'
 import { CLAUDE_TRUST_LEVELS, NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool, type ClaudeTrust, type Reversibility } from './tool-types.js'
@@ -838,13 +841,16 @@ function personDecides(toolName: string, args: unknown): 'tool' | 'action' | nul
  * that a person always decides. Null when none is.
  */
 export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: unknown; preview?: unknown }>, plan = false): string | null {
+  // Round 36 — many buyers in one request: a person, as for the tools that do it in one call.
+  if (plan && writesToManyBuyers(steps)) return `a plan that writes to buyers more than once always waits for a person, also when ${NO_APPROVAL_NAME} is on`
   for (const [index, { toolName, args, preview }] of steps.entries()) {
     const asked = askedOrders(preview)
     if (asked.length) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person, also when ${NO_APPROVAL_NAME} is on, who must look first: ${askedWords(asked)}`
     const by = personDecides(toolName, args)
     if (!by) continue
-    const action = (args as { action?: unknown } | null | undefined)?.action
-    const what = by === 'action' ? `${toolName}${typeof action === 'string' ? ` with action ${action.slice(0, 40)}` : ' with these values'}` : toolName
+    const key = lockKeyOf(toolName)
+    const action = (args as Record<string, unknown> | null | undefined)?.[key]
+    const what = by === 'action' ? `${toolName}${typeof action === 'string' ? ` with ${key} ${action.slice(0, 40)}` : ' with these values'}` : toolName
     return `${plan ? `step ${index + 1} (${what})` : what} always waits for a person, also when ${NO_APPROVAL_NAME} is on`
   }
   return null
@@ -865,6 +871,9 @@ export async function noApprovalCommitRefusal(change: { approvalId: string; tool
     : [{ position: null, toolName: change.toolName, preview: change.preview, args: change.args }]
   const locked = alwaysPersonWhy(steps, change.toolName === PLAN_TOOL)
   if (locked) return locked
+  // Round 36 — only so many buyers a day without a person's yes.
+  const full = await buyerLimitAtRun(change.approvalId, steps)
+  if (full) return full
   const rules = await claudeRulesForSteps(steps.map((step) => ({ toolName: step.toolName, args: step.args ?? {}, preview: step.preview })))
   for (const [index, rule] of rules.entries()) {
     if (rule?.level !== 'off') continue

@@ -3,7 +3,7 @@
 # Target: under 10 minutes of wall time, with EVERY security check on every run:
 #   checks       static gates, typecheck of affected workspaces and always of both apps, the whole web suite,
 #                small workspaces
-#   api (1..4)   the WHOLE API suite in four shards, business profiles OFF then ON (the count lives in the matrix)
+#   api (1..5)   the WHOLE API suite in five shards, business profiles OFF then ON (the count lives in the matrix)
 #   postgres (1..2)  real PostgreSQL 17: the real-PG race suites in two parts, split by measured time;
 #                runtime-role isolation, RBAC deny-by-default coverage, database package tests and the
 #                migration upgrade check run once, in part 1
@@ -121,7 +121,7 @@ jobs:
         if: ${{ !cancelled() }} # the steps before it may be red: this one still says what it finds
         run: npx turbo run test --affected --filter=@nexus/factory --filter=@nexus/shared --filter=@nexus/events
 
-  # Four shards since 2026-09-30 (three before). In 15 runs of 2026-09-29 a shard took 6–11 min and the
+  # Five shards since 2026-12-29, four since 2026-09-30 (three before). In 15 runs of 2026-09-29 a shard took 6–11 min and the
   # PostgreSQL job 7–12.6 min: verify was the long pole of every deploy (docs/ci-fast-deploys/PLAN-2026-09-29.md,
   # D1). The split is the same file list, every file once (scripts/ci/api-test-plan.mjs).
   # The shard count is written once, as the matrix: SHARD and the report's name take it from strategy.job-total,
@@ -134,7 +134,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5] # five since 2026-12-29: one of four met the 75 minutes in three runs of that week
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -193,7 +193,7 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # Three parts since 2026-12-26, two since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
+  # Four parts since 2026-12-29, three since 2026-12-26, two since 2026-09-30 (one job before). In 15 runs of 2026-09-29 the real-PG suites alone took a median
   # 10.5 min of this job's 12.4 min, and the job was verify's longest in 14 of them. Each part runs its share of the
   # suites, split by measured time (scripts/run-real-postgres-tests.mjs --part; it refuses a split that loses or
   # repeats a suite). The steps that run once (RBAC, the migration upgrade check, the database package) stay on
@@ -211,7 +211,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3] # three since 2026-12-26: 166 suites take 25 min in one row; with two parts one of them met the 15 min of its own limit in 4 of 9 runs
+        part: [1, 2, 3, 4] # four since 2026-12-29 (three since 2026-12-26): 209 suites; with three parts one of them met the 15 min of its own limit
     services:
       postgres:
         image: pgvector/pgvector:pg17
