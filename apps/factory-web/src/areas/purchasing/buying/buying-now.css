@@ -61,7 +61,8 @@
 }
 
 .fw-bn-hint,
-.fw-bn-warn {
+.fw-bn-warn,
+.fw-bn-wrong {
   display: block;
   color: var(--nds-text-2);
   font-size: var(--nds-font-size-xs);
@@ -69,6 +70,15 @@
 
 .fw-bn-warn {
   color: var(--nds-warning-text);
+}
+
+/* a number that cannot go looks so, and says so under it */
+.fw-bn-wrong {
+  color: var(--nds-danger-strong);
+}
+
+.fw-bn-num .nds-field:has(> input[aria-invalid='true']) {
+  border-color: var(--nds-danger);
 }
 
 .fw-bn-note {
@@ -371,14 +381,15 @@
   }
 
   /* a long value stays beside its name and breaks there */
-  .fw-bn-table td[data-label] > span:first-child:not(.fw-bn-hint, .fw-bn-warn) {
+  .fw-bn-table td[data-label] > span:first-child:not(.fw-bn-hint, .fw-bn-warn, .fw-bn-wrong) {
     max-width: calc(100% - 5.5rem);
     text-align: end;
   }
 
   /* what is said of a value stands under the value, not under its name */
   .fw-bn-table td[data-label] .fw-bn-hint,
-  .fw-bn-table td[data-label] .fw-bn-warn {
+  .fw-bn-table td[data-label] .fw-bn-warn,
+  .fw-bn-table td[data-label] .fw-bn-wrong {
     flex-basis: 100%;
     text-align: end;
   }

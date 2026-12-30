@@ -67,6 +67,8 @@ export function happenedOf(invoice: Pick<Invoice, 'number' | 'issuedAt' | 'statu
     rows.push({ key: `mail|${sent.id}`, state: back ? 'bad' : 'done', words: { key: back ? 'front.did.mailBack' : 'front.did.mail', params: { to: sent.to.join(', ') } }, at: sent.at, by: sent.by })
   }
   if (mail && mail.sent.length === 0 && mail.problem !== 'OUR_OWN') rows.push({ key: 'mail', state: 'next', words: { key: 'front.did.noMail' }, at: null })
+  // The app never hears whether the accountant did it: it says who has it, and no more.
+  if (taxOffice === 'accountant' && invoice.status === 'ISSUED') rows.push({ key: 'tax', state: 'now', words: { key: 'front.did.taxAccountant' }, at: null })
   if (taxOffice && taxOffice !== 'none' && taxOffice !== 'accountant') {
     const last = sdi?.sends.at(-1) ?? null
     if (invoice.status === 'REJECTED') {

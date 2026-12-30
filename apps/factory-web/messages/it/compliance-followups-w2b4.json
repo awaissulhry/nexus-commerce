@@ -188,7 +188,7 @@
   },
   "labCost": {
     "field": "Prezzo del laboratorio (facoltativo)",
-    "fieldHint": "Quanto ha fatturato il laboratorio per questo risultato. Lo vedono solo i ruoli con il grano dei costi; non arriva mai al reparto né a un portale.",
+    "fieldHint": "Quanto ha fatturato il laboratorio per questo risultato. Lo vede solo chi ha il permesso di vedere i costi; non arriva mai al reparto né a un portale.",
     "amount": "Importo",
     "currency": "Valuta",
     "result": "Prezzo del laboratorio",

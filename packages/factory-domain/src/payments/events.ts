@@ -144,4 +144,11 @@ export const events = [
     payload: z.strictObject({ depositRequestId: z.uuid(), quoteId: z.uuid().nullable(), orderId: z.uuid().nullable(), partyId: z.uuid(), linkId: z.uuid() }),
     live: { permission: 'payments.view', fields: ['depositRequestId', 'quoteId'] },
   }),
+  defineEvent({
+    type: 'old_invoice.written',
+    context: 'payments',
+    description: 'An invoice of before the first day here that a customer still owes was written, or taken out again (nothing was paid on it). Ids only.',
+    payload: z.strictObject({ depositRequestId: z.uuid(), partyId: z.uuid(), state: z.enum(['OPEN', 'TAKEN_OUT']) }),
+    live: { permission: 'payments.view', fields: ['depositRequestId', 'partyId'] },
+  }),
 ] as const

@@ -236,7 +236,7 @@ function DraftMoney({ model, actions }: { readonly model: FrontModel; readonly a
       <div className="fw-fin-two">
         {!credit && (
           <Field label={t('front.payBy')}>
-            <DateField value={dueDateOf(invoice) ?? ''} disabled={!can.manageInvoices || model.busy !== null} onChange={(next) => actions?.onDue?.(next)} />
+            <DateField whenLeft value={dueDateOf(invoice) ?? ''} disabled={!can.manageInvoices || model.busy !== null} onChange={(next) => actions?.onDue?.(next)} />
           </Field>
         )}
         {language && (

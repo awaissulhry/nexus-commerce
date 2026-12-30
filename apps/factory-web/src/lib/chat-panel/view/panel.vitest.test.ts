@@ -112,7 +112,7 @@ describe('owr-s1-14 + owr-s1-17 — a chat on screen puts the writing field in f
     expect(source).toContain('changes.observe(element, { childList: true, subtree: true })')
     expect(source).toContain('}, FIELD_WAIT_MS)')
     // the open's own focus: the box when it is there, on a PC and a phone
-    expect(source).toContain('if (box) return box.focus()')
+    expect(source).toMatch(/if \(box\) \{\s*box\.focus\(\)[^}]*?if \(document\.activeElement === box\) return\s*\}/)
   })
 })
 
@@ -159,7 +159,7 @@ describe('gh-lead-th8-focus — the open never takes the focus back from a part 
   it('the open asks it after the field and before the first row or button (the field still comes first)', async () => {
     const { readFileSync } = await import('node:fs')
     const source = readFileSync(new URL('./ChatPanel.tsx', import.meta.url), 'utf8')
-    const box = source.indexOf('if (box) return box.focus()')
+    const box = source.indexOf('if (document.activeElement === box) return')
     const held = source.indexOf('if (focusHeldInPanel(element, document.activeElement)) return')
     const fallback = source.indexOf("if ((view.kind === 'list' && row) || tries > 40) return (row ?? element.querySelector<HTMLElement>('button') ?? element).focus()")
     expect(box).toBeGreaterThan(0)

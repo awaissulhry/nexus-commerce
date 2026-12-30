@@ -28,11 +28,11 @@ export interface TestModeBannerModel {
 
 export const answererOf = (company: Pick<CompanyEInvoicing, 'state' | 'connection'>): Answerer => (company.state.simulated ? 'SIMULATED' : company.connection.accounts.length === 1 ? 'FAKE' : 'NONE')
 
-/** The banner of every invoice page (null state = live): the companies the page may show that are in test mode. */
+/** The banner of every invoice page (null state = live): the companies the page may show that are in test mode. Where the accountant gives them in, the invoices are real. */
 export function bannerOf(companies: readonly CompanyEInvoicing[], companyId: string | null = null): TestModeBannerModel {
   const shown = companyId ? companies.filter((company) => company.companyId === companyId) : companies
   return {
-    testing: shown.filter((company) => company.state.code === 'TEST').map((company) => ({ companyId: company.companyId, legalName: company.legalName, answerer: answererOf(company), outcome: company.simulateOutcome })),
+    testing: shown.filter((company) => company.state.code === 'TEST' && !company.accountantSends).map((company) => ({ companyId: company.companyId, legalName: company.legalName, answerer: answererOf(company), outcome: company.simulateOutcome })),
     named: shown.length > 1,
   }
 }

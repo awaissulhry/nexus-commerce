@@ -24,6 +24,16 @@
     "notSet": "non impostata",
     "clear": "cancella"
   },
+  "typedDate": {
+    "hint": "gg/mm/aaaa",
+    "calendar": "Apri il calendario",
+    "wrong": "“{text}” non è una data. Scrivi giorno, mese e anno.",
+    "year": "L’anno {year} non è possibile. Scrivilo di nuovo.",
+    "early": "Non prima del {day}.",
+    "late": "Non dopo il {day}.",
+    "needed": "Qui serve una data.",
+    "short": "Scrivi l’anno con quattro cifre."
+  },
   "dateTime": {
     "dateAndTime": "Data e ora",
     "date": "data",

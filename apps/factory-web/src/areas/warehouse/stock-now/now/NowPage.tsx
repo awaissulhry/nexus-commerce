@@ -18,6 +18,7 @@ import { nowAddressOf, nowQueryOf, numberToBuy, refOf, soughtRow, stillToAsk, th
 import { useSay } from './say'
 import { useActBack } from './use-act-back'
 import { useCount } from './use-count'
+import { PlaceHold, type PlaceHoldPrefill } from '../../../quality/holds/place/PlaceHold'
 import { useGive } from './use-give'
 import { useMove } from './use-move'
 import { NowView, type NowAction } from './view/NowView'
@@ -115,6 +116,7 @@ export function NowPage() {
   useLive((change) => (EVENTS.some((prefixOf) => change.type.startsWith(prefixOf)) ? soon() : undefined), again)
 
   const give = useGive({ api, onChanged: again })
+  const [aside, setAside] = useState<PlaceHoldPrefill | null>(null)
   const move = useMove({ api, onChanged: again })
   const count = useCount({ api, prefix, onChanged: again })
   const back = useActBack({ api, onChanged: again })
@@ -150,6 +152,8 @@ export function NowPage() {
         return buyIt(action.ref)
       case 'give':
         return give.open(action.ref)
+      case 'aside':
+        return setAside({ subjectType: 'Lot', subjectIds: [action.lotId] })
       case 'move':
         return move.open(action.ref, action.source ?? (address.show === 'hold' ? FROM_HOLD : undefined))
       case 'count':
@@ -179,6 +183,7 @@ export function NowPage() {
         onAction={onAction}
       />
       {give.element}
+      {aside ? <PlaceHold open prefill={aside} onClose={() => setAside(null)} onPlaced={again} /> : null}
       {move.element}
       {count.element}
       {back.element}

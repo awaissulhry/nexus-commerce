@@ -12,6 +12,7 @@ import {
   emailDraftOf,
   idleEndAfterCall,
   isGuest,
+  showsChatButton,
   kindsOf,
   noticesOf,
   PORTAL_IDLE_MS,
@@ -85,6 +86,10 @@ describe('who reads the portal as which kind', () => {
     expect(kindsOf(me(null, []))).toEqual([])
     // An accountant (or the office's preview of their room) finds nothing by an order's number and has one conversation; a customer is never a guest.
     expect([isGuest(me('GUEST', ['GUEST'])), isGuest(me(null, ['GUEST'])), isGuest(me('GUEST', ['CUSTOMER', 'GUEST'])), isGuest(me('CUSTOMER', ['CUSTOMER', 'GUEST'])), isGuest(me(null, []))]).toEqual([true, true, true, false, false])
+    // Their one conversation stands on their page: no button to a list of one, and one as soon as there is another; a customer always has it.
+    const own = { key: { recordType: 'Party', recordId: 'firm' } }
+    const other = { key: { recordType: 'ChatGroup', recordId: 'group' } }
+    expect([showsChatButton(true, 'firm', null), showsChatButton(true, 'firm', []), showsChatButton(true, 'firm', [own]), showsChatButton(true, 'firm', [own, other]), showsChatButton(true, 'firm', [other]), showsChatButton(false, 'firm', null)]).toEqual([false, false, false, true, true, true])
     expect(kindsOf(me('SOMETHING', ['CUSTOMER']))).toEqual(['CUSTOMER'])
   })
 })
@@ -342,6 +347,8 @@ describe('B-TH-273 — record pages without Messages: the conversation docks in 
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: false })).toBe('email.defaultInstant')
     expect(emailTopicNoteKey({ topic: 'MESSAGES', locked: true })).toBeNull()
     expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false })).toBe('email.returnsAtOnce')
+    // A supplier sends no goods back to us: its claims have no word about a return.
+    expect(emailTopicNoteKey({ topic: 'CLAIMS', locked: false }, false)).toBeNull()
     expect(CATALOGUE.en.portal!['email.returnsAtOnce']).toContain('comes at once')
     expect(CATALOGUE.it.portal!['email.returnsAtOnce']).toBeTruthy()
     expect(emailTopicNoteKey({ topic: 'DATES', locked: false })).toBeNull()

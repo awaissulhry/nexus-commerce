@@ -193,6 +193,7 @@
     "howSure": "Quanto è sicuro:",
     "reasons": "Perché corrisponde",
     "invoice": "Fattura {number}",
+    "before": "Vecchia fattura {number}",
     "deposit": "Richiesta di acconto dell'ordine {number}",
     "open": "aperto {amount}",
     "supplierInvoice": "Fattura fornitore {number}",

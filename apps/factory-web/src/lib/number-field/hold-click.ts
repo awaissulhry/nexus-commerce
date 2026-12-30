@@ -1,5 +1,8 @@
-/** The click that belongs to the press of now does nothing, and the second click of a double click neither; then `after`. */
-export const holdThisClick = (after: () => void): void => {
+/**
+ * The click that belongs to the press of now does nothing, and the second click of a double click neither; then `after`. `still`: asked when the click comes,
+ * for a press that waits only as long as something is not there yet; false: the click goes its way.
+ */
+export const holdThisClick = (after: () => void, still: () => boolean = () => true): void => {
   let asked = false
   const done = (): void => {
     window.removeEventListener('click', held, true)
@@ -10,7 +13,7 @@ export const holdThisClick = (after: () => void): void => {
     if (!asked) done()
   }
   const held = (event: MouseEvent): void => {
-    if (asked && event.detail < 2) {
+    if ((asked && event.detail < 2) || (!asked && !still())) {
       done()
       return
     }

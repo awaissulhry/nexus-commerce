@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { CircleCheck, CircleMinus, CircleX, Download, Lock, Plus, Upload } from 'lucide-react'
 import { Banner, Card, Disclosure, EmptyState, KeyValue, SummaryTable, Tabs, type MenuItemDef, type TabItem } from '@nexus/ui/components'
 import { Button, Skeleton, Spinner, Tag } from '@nexus/ui/primitives'
-import { DateField } from '../../../../../lib/date-field/DateField'
+import { DateField } from '../../../../../lib/i18n/ds-parts'
 import { formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { isPageKey } from '../../../../quality/_shared/hooks'
@@ -634,7 +634,7 @@ function LapseCard({ certificate, model, actions }: { certificate: CertificateDe
     <Section title={t('lapse.title')} sub={t('lapse.intro')}>
       <div className="fw-ce-lapse-ask">
         <span className="fw-ce-date">
-          <DateField value={lapse.date} onChange={(value) => actions?.onLapseDate?.(value)} locale={dateLocale(locale)} placeholder={t('date.notSet')} clearLabel={t('date.clear')} clearable={false} id="fw-ce-lapse-date" />
+          <DateField value={lapse.date} onChange={(value) => actions?.onLapseDate?.(value)} locale={dateLocale(locale)} placeholder={t('date.notSet')} clearLabel={t('date.clear')} clearable={false} id="fw-ce-lapse-date" ariaLabel={t('lapse.day')} />
         </span>
         <Button size="sm" onClick={() => actions?.onLapseDate?.(model.today)}>
           {t('lapse.today')}

@@ -71,7 +71,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
   const editHeld = !can.manage ? { key: 'held.manage' } : actionHeld(invoice, 'edit')
   /** Its figures are the supplier's own file's: read only. */
   const fromFile = invoice.source !== 'SDI' && invoice.files.xml !== null
-  const typed = invoice.source !== 'SDI' && !fromFile
+  const typed = invoice.source !== 'SDI' && !fromFile && !invoice.fromBefore
   const live = useRef({ actions, model })
   live.current = { actions, model }
   const options = useMemo(
@@ -178,7 +178,7 @@ export function LinesTab({ invoice, model, actions }: TabProps) {
         {t('lines.col.map')}
       </span>
       <div className="fw-fpy-head">
-        <span className="fw-fpy-muted">{t(typed ? 'lines.typedHint' : fromFile ? 'lines.fileHint' : 'lines.sdiHint')}</span>
+        <span className="fw-fpy-muted">{t(invoice.fromBefore ? 'lines.beforeHint' : typed ? 'lines.typedHint' : fromFile ? 'lines.fileHint' : 'lines.sdiHint')}</span>
         <span className="fw-fpy-inline">
           {typed && (
             <Button size="sm" heldReason={held(editHeld)} onClick={() => actions?.onDialog?.({ kind: 'line', lineId: null, draft: EMPTY_LINE })}>
@@ -260,7 +260,7 @@ function InvoiceFacts({ invoice, model, actions }: { invoice: SupplierInvoice; m
         labelCase="sentence"
         columns={2}
         items={[
-          { label: t('col.source'), value: t(`source.${invoice.source !== 'SDI' && invoice.files.xml !== null ? 'FILE' : invoice.source}`) },
+          { label: t('col.source'), value: t(`source.${invoice.fromBefore ? 'BEFORE' : invoice.source !== 'SDI' && invoice.files.xml !== null ? 'FILE' : invoice.source}`) },
           { label: t('col.match'), value: t(`match.${invoice.matchStatus}`) }, // owr-b-22b (B2): every state in words (the band flags only what waits)
           {
             label: t('foreign.kind'),

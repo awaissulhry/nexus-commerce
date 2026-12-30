@@ -17,18 +17,17 @@ import { DEPTH_NS } from '../../model'
 import type { BrandRequest } from '../api'
 // F-PR-09: "Decide for <customer>" and "Reverse" on our counter-offer's approval (the page's CustomerOverrideProvider draws them).
 // F-SA-240: a door's notice names the request in words as the inbox does.
-import { requestWords } from '../../words/request-words'
 // B-SA-046b: which pieces the customer's design change is for, in the same words for every reader.
 import { addressesNow } from '@nexus/factory-domain/parties/address-approval'
 import { NewAddresses } from '../../../../sales/orders/draft/view/NewAddresses'
 import { DESIGN_APPLIES_WORDS } from '@nexus/factory-domain/sales/change-requests/rules'
-import type { RequestNotice } from '../use-request-review'
 import { CustomerOverrideSlot } from '../../../../_shared/customer-override/slot'
 import { OrderCommandWindow } from '../../../../sales/orders/list/commands/view/OrderCommandWindow'
 // F-SA-241: the window's new parts (On the floor now, Extra pieces, What happens next, Done · What happens next) for every door; its
 // layout comes with it (a door other than Home › Approvals has no approvals stylesheet of its own).
 import '../../approvals.css'
 import { DoneSteps, FloorNow, NextSteps } from './NextSteps'
+import type { RequestDoorParts } from './RequestDoorNotice'
 import { ConversationTick } from './ConversationTick'
 import { DoItAnywayWindow } from '../../../../../lib/window-shell/view/DoItAnywayWindow' // owr-ov-b4 (BLOCKS B49)
 import { ExtraPieces } from './ExtraPieces'
@@ -734,36 +733,8 @@ function LiftDialog_({ followUp, busy, problem, onConfirm, onClose }: { followUp
   )
 }
 
-/** The notice's follow-up button: "Lift the hold" / "Clear rush" instead of a generic undo; held without its right (`may`). */
-// F-SA-240: its own callback (every door passes its own).
-export function FollowUpButton({ followUp, offline, busy, may, onFollowUp }: { followUp: FollowUp; offline: boolean; busy: boolean; may: boolean; onFollowUp?: ((followUp: FollowUp) => void) | undefined }) {
-  const t = useT('approvals')
-  const heldKey = !may ? `${CR}.followUp.held.${followUp.kind}` : offline ? `${CR}.held.offline` : busy ? `${CR}.held.busy` : null
-  return (
-    <Button size="sm" heldReason={heldKey ? t(heldKey) : null} onClick={() => !heldKey && onFollowUp?.(followUp)}>
-      {t(followUp.kind === 'lift' ? `${CR}.followUp.lift` : `${CR}.followUp.clearRush`)}
-    </Button>
-  )
-}
-
-// ---- F-SA-240: what a door other than Home › Approvals draws of an answer — its notice (the request in words, what the answer said
-// beside, "Lift the hold" / "Clear rush") and Lift the hold's why. Home › Approvals keeps its inbox notice (InboxView).
-/** The door's own state of the window (use-request-review-door.ts makes it; a design case may pass one). */
-export interface RequestDoorParts {
-  readonly window: RequestReviewProps
-  readonly notice: RequestNotice | null
-  readonly lift: { readonly followUp: FollowUp; readonly busy: boolean; readonly problem: string | null } | null
-  readonly can: { readonly lift: boolean; readonly rush: boolean }
-  readonly actions?: RequestDoorActions | undefined
-}
-
-export interface RequestDoorActions {
-  readonly onDismiss?: () => void
-  readonly onFollowUp?: (followUp: FollowUp) => void
-  readonly onLiftConfirm?: (reason: string) => void
-  readonly onLiftClose?: () => void
-}
-
+// ---- F-SA-240: what a door other than Home › Approvals draws: the window and Lift the hold's why. Its notice is RequestDoorNotice.tsx.
+export { FollowUpButton, RequestDoorNoticeBanner, type RequestDoorActions, type RequestDoorParts } from './RequestDoorNotice'
 /** The window as a door mounts it: the review window, and Lift the hold's why when it is open. */
 export function RequestDoorWindow({ door }: { door: RequestDoorParts }) {
   return (
@@ -774,36 +745,4 @@ export function RequestDoorWindow({ door }: { door: RequestDoorParts }) {
   )
 }
 
-/** The door's notice after an answer, in the page's one banner place (the host puts it there): the request in words, its follow-up. */
-export function RequestDoorNoticeBanner({ door }: { door: RequestDoorParts }) {
-  return door.notice ? (
-    <WithMessages namespaces={REVIEW_NAMESPACES}>
-      <DoorNotice door={door} notice={door.notice} />
-    </WithMessages>
-  ) : null
-}
-
-function DoorNotice({ door, notice }: { door: RequestDoorParts; notice: RequestNotice }) {
-  const t = useT(DEPTH_NS)
-  const locale = useLocale()
-  const followUp = notice.followUp
-  return (
-    <Banner
-      tone={notice.tone}
-      title={t(notice.key, notice.request ? { ...notice.params, request: requestWords(notice.request, locale, t) } : notice.params)}
-      action={
-        <span className="fw-apv-tags">
-          {followUp && <FollowUpButton followUp={followUp} offline={door.window.offline} busy={door.window.busy ?? false} may={followUp.kind === 'lift' ? door.can.lift : door.can.rush} onFollowUp={door.actions?.onFollowUp} />}
-          {door.actions?.onDismiss && (
-            <Button size="sm" variant="quiet" onClick={door.actions.onDismiss}>
-              {t('dismiss')}
-            </Button>
-          )}
-        </span>
-      }
-    >
-      {notice.lines && notice.lines.length > 0 ? notice.lines.map((line) => said(line, locale)).join(' ') : undefined}
-    </Banner>
-  )
-}
 // ---- end F-SA-240

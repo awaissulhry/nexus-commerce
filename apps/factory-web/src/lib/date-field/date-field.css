@@ -1,5 +1,7 @@
 /* The date field (./DateField.tsx): a text field, with the design system's calendar behind the small button inside it. */
+/* `position`: the day in words stands under a narrow field, over what comes after it. */
 .fw-date {
+  position: relative;
   display: grid;
   gap: var(--nds-space-4);
   width: 100%;
@@ -9,17 +11,57 @@
   width: 100%;
 }
 .fw-date .nds-field > input {
-  min-width: 0;
+  min-width: 5.5rem;
+  /* The small button after it has air of its own: "gg/mm/aaaa" is whole in the narrow field beside a time. */
+  padding-inline-end: 0;
   font-variant-numeric: tabular-nums;
 }
-/* Of the calendar's own field only the picture: the day stands beside it. */
-.fw-date .nds-datefield {
+/* Something is wrong with the day, as the page found or as the field itself says: the edge is red, as on every other field. */
+.fw-date > .nds-field:has(> input[aria-invalid='true']) {
+  border-color: var(--nds-danger);
+}
+/* In the date and time field (lib/zoned-moment) the time stands beside it, on one line with it; what is wrong stands under both. */
+.nds-datetimefield:has(> .fw-date) {
+  position: relative;
+}
+.nds-datetimefield > .fw-date {
+  display: contents;
+}
+.nds-datetimefield > .fw-date > .nds-field {
+  flex: 1 1 150px;
   width: auto;
+  min-width: 150px;
+}
+/* A line of its own; its words never make the field wider. */
+.nds-datetimefield > .fw-date > .fw-date-note {
+  flex: none;
+  order: 1;
+  width: 0;
+  min-width: 100%;
+  /* The gap before it does not count either. */
+  margin-inline-end: calc(-1 * var(--nds-space-8));
+}
+/* Of the calendar's own field only the picture: the day stands beside it. It lies over the whole field, so the calendar opens under the field, not under
+   the small button at its right edge; only the button takes a press. */
+.fw-date > .nds-field {
+  --fw-date-button: 28px;
+  position: relative;
+}
+.fw-date > .nds-field > .trail {
+  padding-inline-end: var(--fw-date-button);
+}
+.fw-date .nds-datefield {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
 }
 .fw-date .nds-datefield > .nds-listbox-btn {
-  width: auto;
+  pointer-events: auto;
+  width: var(--fw-date-button);
   height: auto;
-  min-width: 28px;
   justify-content: center;
   padding: var(--nds-space-4) var(--nds-space-6);
   border: 0;
@@ -34,9 +76,52 @@
   outline: 2px solid var(--nds-primary);
   outline-offset: -2px;
 }
+/* For a finger the button is as wide as it is tall, and the narrow field of a toolbar has room for both. */
+@media (pointer: coarse) {
+  .fw-date {
+    min-width: min(100%, 10.5rem);
+  }
+  .fw-date > .nds-field {
+    --fw-date-button: 44px;
+  }
+  /* Its empty edge may lie over the end of the text field: the whole date is seen in half a phone's width. */
+  .fw-date > .nds-field > .trail {
+    padding-inline-end: calc(var(--fw-date-button) - var(--nds-space-8));
+  }
+}
 .fw-date-note {
-  color: var(--nds-danger);
+  color: var(--nds-danger-text);
   font-size: var(--nds-font-size-xs);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+/* The day that was understood, in words, while it is typed. */
+.fw-date-said {
+  align-self: center;
+  margin-inline-start: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+/* What lies over the page begins right under the field (DateField.tsx says where that is). */
+.fw-date-said.is-under,
+.fw-date-note.is-under {
+  position: absolute;
+  margin: 0;
+  inset-inline-start: 0;
+  z-index: 4;
+  padding: var(--nds-space-2) var(--nds-space-8);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-raised);
+  box-shadow: var(--nds-shadow-pop);
+  pointer-events: none;
+}
+.fw-date-note.is-under {
+  width: max-content;
+  max-width: 15rem;
+}
+/* Near the right edge of the screen the calendar is placed by its right side alone: with the left side of its own style it would be drawn across the screen. */
+.nds-dp-pop.single[style*='right:'] {
+  left: auto;
 }

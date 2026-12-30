@@ -254,9 +254,9 @@ describe('F-OP-112: Make work orders… in place — the style step, the next st
     expect(tab).not.toContain('?new=1&order=')
     // F-OP-102: the dialog is mounted once for the page (the band's primary opens it from any tab).
     expect(tab).not.toContain('<NewWorkOrderDialog')
-    expect(read('./view/OrderRecordView.tsx')).toContain('<NewWorkOrderDialog model={model.makeWorkOrders.dialog} can={model.makeWorkOrders.can} actions={actions?.makeWorkOrders?.dialog} />')
+    expect(read('./view/OrderWindows.tsx')).toContain('<NewWorkOrderDialog model={model.makeWorkOrders.dialog} can={model.makeWorkOrders.can} actions={actions?.makeWorkOrders?.dialog} />')
     // op-fx4: production's dialog speaks production's catalogue — the page mounts it inside it (it showed its keys before).
-    expect(read('./view/OrderRecordView.tsx')).toMatch(/<WithMessages namespaces=\{\['production'\]\}>\s*<NewWorkOrderDialog /)
+    expect(read('./view/OrderWindows.tsx')).toMatch(/<WithMessages namespaces=\{\['production'\]\}>\s*<NewWorkOrderDialog /)
     expect(read('../../../production/work-orders/view/NewWorkOrderDialog.tsx')).toContain("useT('production')")
     expect(tab).toContain("t('wo.makeNext', { style: make.next.code })")
     expect(tab).not.toMatch(/from '[^']*use-new-work-order'/)
@@ -398,7 +398,7 @@ describe('F-OP-113: the work-order rows act in place; a work order shared with o
     const tab = source('./view/ProductionTab.tsx') + source('./view/production/WorkOrdersSection.tsx') + source('./view/production/WorkOrderDetail.tsx') // F-PT-104
     expect(tab).not.toMatch(/from '[^']*use-work-order-acts'/)
     // op-fx1: F-OP-116 mounts the rows' dialogs once for the page (a row's ⋯ and the waiting list's Lift…): the record view draws them.
-    expect(source('./view/OrderRecordView.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
+    expect(source('./view/OrderWindows.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
     expect(source('./OrderRecord.tsx')).toContain("rereadWork: () => production.again(['work', 'headline', 'changes'])")
     // Every write sends the version: the row's (B6) or the newer one a write answered.
     const hook = source('../../../../lib/production/work-order-acts/use-work-order-acts.ts')
@@ -568,7 +568,7 @@ describe('F-OP-116: decide in place — a change waiting under its row, Still to
     expect(acts).not.toContain('router')
     const container = readFileSync(new URL('./OrderRecord.tsx', import.meta.url), 'utf8')
     expect(container).toContain("if (parts.includes('changes')) productionActs.rereadChanges()")
-    const view = readFileSync(new URL('./view/OrderRecordView.tsx', import.meta.url), 'utf8')
+    const view = ['OrderRecordView', 'OrderWindows'].map((file) => readFileSync(new URL(`./view/${file}.tsx`, import.meta.url), 'utf8')).join('')
     expect(view).toContain('<WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />')
     expect(view).toContain('<WorkOrderChangeReview')
     const tab = readFileSync(new URL('./view/ProductionTab.tsx', import.meta.url), 'utf8')

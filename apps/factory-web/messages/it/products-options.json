@@ -104,7 +104,7 @@
     "noneArchived": "Nessuno dei selezionati è archiviato.",
     "archived": "Il gruppo è archiviato: ripristinalo per cambiarlo.",
     "valueArchived": "Quest'opzione è archiviata: ripristinala per cambiarla.",
-    "noPrice": "Per un supplemento servono il diritto ai prezzi e il grano prezzo (le vendite li hanno).",
+    "noPrice": "Per un supplemento serve il permesso di vedere e cambiare i prezzi (le vendite lo hanno).",
     "noOffer": "Per offrire un gruppo su un prodotto serve il diritto di cambiare i prodotti.",
     "offline": "Offline — le modifiche aspettano il ritorno della connessione."
   },
@@ -236,7 +236,7 @@
     "add": "Aggiungi opzione",
     "addMany": "Aggiungi opzioni",
     "hint": "Scrivi in una cella e premi Invio per salvarla. Un supplemento è un importo (35 o 35 EUR) o una percentuale del prezzo (10 %); vuoto: nessuno.",
-    "noPriceGrain": "Il supplemento di prezzo vuole il grano prezzo: nel tuo ruolo non si vede.",
+    "noPriceGrain": "Per il supplemento di prezzo serve il permesso di vedere i prezzi: nel tuo ruolo non c’è.",
     "col": {
       "code": "Codice",
       "name": "Nome",
@@ -408,7 +408,7 @@
     "remove": "Togli…",
     "rowMenu": "Azioni per un effetto di {code}",
     "hint": "Quantità e minuti si salvano per cella (con la virgola o il punto). Materiale, operazione e sezione si cambiano con Modifica…; il tipo non cambia mai.",
-    "noPriceGrain": "I supplementi di prezzo vogliono il grano prezzo: le loro righe dicono che il prezzo cambia, non di quanto.",
+    "noPriceGrain": "Per i supplementi serve il permesso di vedere i prezzi: le loro righe dicono che il prezzo cambia, non di quanto.",
     "scale": "Quantità per taglia",
     "scaleHint": "Scegli una scala taglie per scrivere le quantità per taglia.",
     "noScale": "Nessuna taglia",

@@ -169,12 +169,23 @@ describe('documents we ask for, and what the supplier sends (SCM-096)', () => {
   let order: Json
   let certificate: Json
 
+  it('names the orders that need a chromium VI report with each lot, though no rule asks for one: never in the counts, never to another supplier', async () => {
+    order = await sentOrder()
+    const page = await as(anna, 'GET', '/portal/supplier-documents')
+    expect(page.requested.filter((row: Json) => row.category === 'TEST_REPORT')).toEqual([])
+    expect(page.withLots).toContainEqual({ record: { type: 'PurchaseOrder', id: order.id, label: order.number }, articles: ['Seed cowhide 1.2 mm'] })
+    expect(page.counts.requested).toBe(page.requested.length)
+    expect(leaks(page)).toEqual([])
+    expect((await as(otto, 'GET', '/portal/supplier-documents')).withLots).toEqual([])
+  })
+
   it('asks for what the company rules need from the supplier, with why and by when', async () => {
     await as(buyer, 'POST', '/files/required-rules', { companyId: companyA, recordType: 'PurchaseOrder', category: 'SUPPLIER_CERTIFICATE', beforeStatus: 'CONFIRMED', partyRole: 'SUPPLIER', level: 'BLOCK' }, 201)
     await as(buyer, 'POST', '/files/required-rules', { companyId: companyA, recordType: 'PurchaseOrder', category: 'TEST_REPORT', beforeStatus: 'RECEIVED', partyRole: 'SUPPLIER', level: 'WARN' }, 201)
-    order = await sentOrder()
     const page = await as(anna, 'GET', '/portal/supplier-documents')
     expect(page.mayUpload).toBe(true)
+    // A rule asks for the order's report now: said once, by the rule.
+    expect(page.withLots).toEqual([])
     expect(page.documents).toEqual([])
     const certificateRow = page.requested.find((row: Json) => row.category === 'SUPPLIER_CERTIFICATE')
     // A company-wide document is asked once, on the supplier's own record, for the orders that need it.

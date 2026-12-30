@@ -176,8 +176,8 @@ describe('the compose view', () => {
     expect(html).toContain('Sales at Pelletteria Esempio')
     expect(html).not.toMatch(/<input[^>]*(name|aria-label)="(to|To|recipient)"/)
     expect(html).not.toMatch(/<select[^>]*>[^]*?Brand Alpha/)
-    // Subject, the message, the PO and the delivery address: the only fields (the day wanted is the DS date picker's button).
-    expect(html.match(/<(input|textarea|select)\b/g)?.length).toBe(4)
+    // Subject, the message, the PO, the delivery address and the day wanted, which is typed: the only fields.
+    expect(html.match(/<(input|textarea|select)\b/g)?.length).toBe(5)
   })
 
   it('N22 (session 6): hidden delivery addresses say so in the field; nothing is picked', () => {

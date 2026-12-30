@@ -7,7 +7,7 @@ import { looked, LOOK_MS, RED, redBoxes, redCalls, seenThere, SLOW_AFTER_MS, SLO
  *   within `bounceMs` of a press     another act at that place is not pressed, wherever it is on the page. The same hand's second tap lands near the
  *                                    first (`nearPx`): a press elsewhere on a big button that also covers that place is meant, and goes
  *   within `holdMs`                  neither is an act where acts are done (HOLDS: the page's foot, a window's own buttons, a call's card, the
- *                                    checks of a final inspection). It
+ *                                    checks of a final inspection, "All used?"). It
  *                                    looks pale meanwhile, so nobody meets a dead button, and is there again by itself
  *   beside the button                a second tap lands up to `reachPx` beside the first: a button that reaches there now is held too, unless it
  *                                    stood there already at the first press (the next key of a number pad is meant)
@@ -21,7 +21,7 @@ import { looked, LOOK_MS, RED, redBoxes, redCalls, seenThere, SLOW_AFTER_MS, SLO
 export const SAME_PLACE = Object.freeze({ bounceMs: 700, nearPx: 48, /** A second tap lands some pixels beside the first. */ reachPx: 24, holdMs: 3_000, /** Pressed again while it was held: this much quiet before it is free. */ quietMs: 900 })
 
 /** Where acts are done. */
-export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls, .fw-final-acts'
+export const HOLDS = '.nds-floor-frame-actions, .fw-bk-dock, .fw-bk-undo, .fw-floor-dialog-actions, .fw-calls, .fw-final-acts, .fw-bk-used'
 const ACT = 'button, a[href], [role="button"], [role="switch"]'
 /** Never held, here and in a window whose inside moved (./window-ground.ts): the number to call, every red button for a person who is hurt, and Help (`.nds-floor-help`: the design system's). */
 export const FREE = `a[href^="tel:"], ${RED}, [data-help], .nds-floor-help`

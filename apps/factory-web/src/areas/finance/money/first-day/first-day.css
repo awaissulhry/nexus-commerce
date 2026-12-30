@@ -1,0 +1,187 @@
+/* Finance › What was open on the first day: the lines typed or pasted, and what is here. DS tokens only. */
+.fw-fd-top {
+  display: grid;
+  gap: var(--nds-space-4);
+}
+
+.fw-fd-top h2 {
+  margin: 0;
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-lg);
+}
+
+.fw-fd-top p {
+  margin: 0;
+}
+
+.fw-fd-top a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nds-space-4);
+  justify-self: start;
+}
+
+.fw-fd-lines {
+  display: grid;
+  gap: var(--nds-space-12);
+}
+
+.fw-fd-head,
+.fw-fd-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) var(--nds-space-32);
+  gap: var(--nds-space-8);
+  align-items: center;
+}
+
+.fw-fd-head,
+.fw-fd-name {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-xs);
+  font-weight: var(--nds-font-weight-semibold);
+}
+
+.fw-fd-name {
+  display: none;
+}
+
+.fw-fd-rows,
+.fw-fd-here ul {
+  display: grid;
+  gap: var(--nds-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fw-fd-cell {
+  display: grid;
+  min-width: 0;
+}
+
+.fw-fd-cell .nds-field,
+.fw-fd-cell > span {
+  width: 100%;
+  min-width: 0;
+}
+
+.fw-fd-cell.is-wrong .nds-field {
+  border-color: var(--nds-danger);
+}
+
+.fw-fd-cell.is-sum input {
+  text-align: right;
+}
+
+.fw-fd-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nds-space-4) var(--nds-space-8);
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-fd-why {
+  color: var(--nds-danger-text);
+}
+
+.fw-fd-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nds-space-8) var(--nds-space-16);
+}
+
+.fw-fd-foot p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+
+.fw-fd-here h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--nds-space-4) var(--nds-space-16);
+  margin: 0 0 var(--nds-space-8);
+  color: var(--nds-text-strong);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-fd-one {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(5rem, auto);
+  gap: var(--nds-space-4) var(--nds-space-12);
+  align-items: center;
+  padding: var(--nds-space-8) 0;
+  border-top: 1px solid var(--nds-border);
+}
+
+.fw-fd-who,
+.fw-fd-sum {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fw-fd-one small,
+.fw-fd-due {
+  color: var(--nds-text-muted);
+  font-size: var(--nds-font-size-sm);
+}
+
+.fw-fd-sum,
+.fw-fd-act {
+  justify-self: end;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .fw-fd-head {
+    display: none;
+  }
+
+  .fw-fd-name {
+    display: block;
+  }
+
+  .fw-fd-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding-bottom: var(--nds-space-12);
+    border-bottom: 1px solid var(--nds-border);
+  }
+
+  .fw-fd-row > .fw-fd-cell:first-child {
+    grid-column: 1 / -1;
+  }
+
+  /* The word and the × stand on one line under the cells. */
+  .fw-fd-row {
+    grid-auto-flow: row dense;
+  }
+
+  .fw-fd-word {
+    grid-column: 1;
+  }
+
+  .fw-fd-out {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  /* One free line is enough here: the next one comes when it is filled. */
+  .fw-fd-row.is-free + .fw-fd-row.is-free,
+  .fw-fd-row.is-free > .fw-fd-out {
+    display: none;
+  }
+
+  .fw-fd-one {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .fw-fd-due {
+    grid-row: 2;
+  }
+}

@@ -40,7 +40,7 @@ describe('the topics', () => {
     expect(shownTopic(rows.map((row) => ({ ...row, state: 'ready' as const })), null)).toBe('bank')
     expect(shownTopic([], null)).toBeNull()
     expect([isTopic('tax'), isTopic('x'), isTopic(null)]).toEqual([true, false, false])
-    expect([topicsTouched({ type: 'receivables_settings.changed' }), topicsTouched({ type: 'invoice.issued' })]).toEqual([true, false])
+    expect([topicsTouched({ type: 'receivables_settings.changed' }), topicsTouched({ type: 'e_invoicing.settings_changed' }), topicsTouched({ type: 'invoice.issued' })]).toEqual([true, true, false])
   })
   it('have their words in both languages', () => {
     for (const locale of LOCALES) {

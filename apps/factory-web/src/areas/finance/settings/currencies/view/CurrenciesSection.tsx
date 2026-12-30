@@ -5,7 +5,7 @@ import { Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Banner, Card, EmptyState, Field, KeyValue, SummaryTable, type MenuItemDef } from '@nexus/ui/components'
 import { actionsColumn, SelectionLabel, type ColDef, type ICellRendererParams } from '@nexus/ui/grid'
 import { Button, Input, Pill, Select, Skeleton } from '@nexus/ui/primitives'
-import { Modal } from '../../../../../lib/i18n/ds-parts'
+import { DateField, Modal } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WithMessages } from '../../../../../record-panels/i18n'
@@ -460,7 +460,7 @@ function RateDialogView({ model, value, dialog, actions }: { model: CurrenciesSe
           </Select>
         </Field>
         <Field label={t('dialog.day')} hint={t('dialog.dayHint')} error={problems.day ? t(problems.day) : undefined}>
-          <Input type="date" value={draft.day} max={value.today} readOnly={dialog.mode === 'correct'} onChange={(event) => set({ day: event.target.value })} />
+          <DateField value={draft.day} max={value.today} disabled={dialog.mode === 'correct'} onChange={(value) => set({ day: value })} />
         </Field>
       </div>
       <Field label={t('dialog.rate', { base, quote: draft.quote || '…' })} hint={t('dialog.rateHint')} error={draft.rate && problems.rate ? t(problems.rate) : undefined}>

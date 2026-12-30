@@ -4,6 +4,9 @@
       "AT_OUR_WAREHOUSE": "Nel magazzino della fabbrica",
       "SENT_ON": "Inoltrato a voi",
       "REFUSED": "La fabbrica ha detto no"
+    },
+    "who": {
+      "YOU": "Voi"
     }
   },
   "ds-words": {
@@ -20,6 +23,57 @@
     "codeInput": {
       "hint": "{length} cifre. Potete incollare il codice intero.",
       "resendIn": "Potete chiedere un nuovo codice tra {left}"
+    },
+    "cellSaveMark": {
+      "unknown": "Esito del salvataggio sconosciuto: controllate il valore registrato prima di riprovare"
+    },
+    "date": {
+      "pickDate": "Scegliete una data"
+    },
+    "dateTime": {
+      "chooseDate": "Scegliete una data"
+    },
+    "typedDate": {
+      "wrong": "“{text}” non è una data. Scrivete giorno, mese e anno.",
+      "year": "L’anno {year} non è possibile. Scrivetelo di nuovo.",
+      "short": "Scrivete l’anno con quattro cifre."
+    },
+    "mediaStrip": {
+      "reorderHint": "Trascinate per riordinare. Invio o F2 apre tutti i file e i comandi di posizione."
+    },
+    "confirmPhrase": {
+      "partial": "Continuate a digitare."
+    },
+    "review": {
+      "failedBody": "Nexus li rilegge prima di salvare, così non sovrascrive mai un valore che non vi ha mostrato.",
+      "conflictsTitle": "Cambiato da quando avete aperto questa pagina",
+      "problemsTitle": "Risolvete questi punti prima di salvare"
+    },
+    "preferences": {
+      "stickyHelp": "Tenete ferma la prima / ultima colonna quando scorrete di lato.",
+      "tickHint": "Spuntate una colonna per aggiungerla alla vista.",
+      "lockedLeft": "Bloccata: resta ferma a sinistra quando scorrete",
+      "lockedRight": "Bloccata: resta ferma a destra quando scorrete",
+      "alwaysShownHint": "Sempre sullo schermo: spostatela o fissatela in Nella vista",
+      "viewHelp": "Trascinate per riordinare · ✕ toglie una colonna dalla vista.",
+      "viewHelpGroups": "Selezionate le colonne da spostare o modificare insieme. Trascinate gruppi o colonne per riordinarli.",
+      "dragColumn": "Trascinate {column}: Spazio per sollevare, frecce per spostare, Spazio per rilasciare",
+      "dragGroup": "Trascinate il gruppo {group}: Spazio per sollevare, frecce per spostare, Spazio per rilasciare",
+      "lockColumn": "Bloccate {column}: resta ferma quando scorrete",
+      "unlockColumn": "Sbloccate {column}: torna tra le colonne che scorrono",
+      "lockHint": "Bloccate: resta ferma quando scorrete",
+      "unlockHint": "Sbloccate: torna tra le colonne che scorrono",
+      "groupEmpty": "Vuoto · trascinate qui una colonna per rimetterla",
+      "dragInstructions": "Per spostare una colonna o un gruppo, portate il fuoco sulla maniglia e premete Spazio. Le frecce lo spostano, Spazio lo rilascia, Esc annulla.",
+      "rowGroupsHelp": "Trascinate qui una colonna per raccogliere le righe in gruppi, dal più esterno. Mentre sono raggruppate, le famiglie non si aprono.",
+      "noGrouping": "Nessun raggruppamento · rilasciate qui una colonna",
+      "groupable": "Colonne per cui potete raggruppare",
+      "totalsHelp": "Cosa mostra la riga di un gruppo per una colonna. Trascinate qui una colonna e scegliete il suo totale.",
+      "noTotals": "Nessun totale · rilasciate qui una colonna",
+      "totalable": "Colonne che potete totalizzare"
+    },
+    "traceTree": {
+      "keys": "Tasti: ↑ ↓ spostatevi · → aprite o entrate · ← chiudete o uscite · Home / Fine primo o ultimo · Invio apre la scheda · Spazio spunta"
     }
   },
   "last-message": {
@@ -74,7 +128,8 @@
     "priced": {
       "lockedCount_one": "Documento con prezzi — non potete aprirlo",
       "lockedCount_other": "{count} documenti con prezzi — non potete aprirli",
-      "locked": "Documento con prezzi — non potete aprirlo"
+      "locked": "Documento con prezzi — non potete aprirlo",
+      "markFailed": "Non è stato possibile cambiare il segno dei prezzi ora. Riprovate."
     }
   },
   "record-frame": {
@@ -154,12 +209,38 @@
     "oks": {
       "say": "Dite OK: l’avete letto",
       "saidWord": "Avete detto {word}. Premete per toglierlo"
+    },
+    "quiet": {
+      "mine": {
+        "lineAdded": "Avete aggiunto una riga",
+        "lineChanged": "Avete modificato una riga",
+        "lineTakenOut": "Avete tolto una riga"
+      },
+      "whom": {
+        "you": "voi"
+      }
     }
   },
   "record-thread-composer": {
     "placeholder": {
       "factory": "Scrivete alla fabbrica…",
       "plain": "Scrivete…"
+    },
+    "held": {
+      "offline": "Siete offline · il vostro testo resta su questo dispositivo",
+      "sameFileStays": "Lo stesso file è già in fabbrica, quindi non parte come file nuovo. Toglietelo, o chiedete a un collega che può condividere i file.",
+      "namesOther": "Il testo nomina un altro cliente: cambiatelo, oppure spuntate «Questo testo non nomina altri clienti».",
+      "crossed": {
+        "floor": "L’avete scritto per il reparto. Lo inviate a {party}?"
+      }
+    },
+    "voice": {
+      "office": {
+        "failed": "Non è stato possibile usare il microfono. Consentitelo nel browser e riprovate."
+      }
+    },
+    "floor": {
+      "onOrder": "I tablet lo mostrano: niente prezzi, i primi {limit} caratteri, per 14 giorni, con le vostre foto e i vostri file, mai il vostro nome. Nessuno registra chi l’ha letto."
     }
   },
   "record-thread-feed": {
@@ -181,6 +262,9 @@
     },
     "older": {
       "retry": "Riprovate"
+    },
+    "talk": {
+      "files": "I file non vengono con la chat: aggiungeteli di nuovo lì."
     }
   },
   "record-thread-head": {
@@ -198,6 +282,10 @@
     },
     "pinbar": {
       "label": "Messaggio fissato {n} di {count}: andate al messaggio"
+    },
+    "held": {
+      "noRight": "Vi serve il diritto “{right}”.",
+      "noRole": "Il vostro ruolo non lo consente qui."
     }
   },
   "record-thread-popups": {
@@ -243,11 +331,41 @@
     "scan": {
       "intro": "Puntate la fotocamera sul codice dell'etichetta: il numero di serie si compila da solo.",
       "noCamera": "Qui non si può usare una fotocamera: scrivete il numero di serie."
+    },
+    "noAccess": {
+      "title": "Le segnalazioni di sicurezza prodotto non fanno parte del vostro accesso"
     }
   },
   "shell": {
     "pdf": {
       "previewUnavailable": "L'anteprima delle pagine non è disponibile su questo dispositivo. Scaricate il documento per leggerlo."
+    },
+    "laterPart": {
+      "body": "Forse la connessione è debole. Quello che avete scritto è ancora qui."
+    },
+    "problem": {
+      "errorBody": "Qualcosa è andato storto mentre veniva disegnata. Niente di ciò che avete salvato è perso. Riprovate, oppure tornate all'inizio.",
+      "notFoundBody": "L'indirizzo può essere vecchio, oppure manca una lettera. Controllatelo, oppure tornate all'inizio."
+    },
+    "nav": {
+      "mfaHint": {
+        "signIn": "Accedete di nuovo con l'app di autenticazione per vedere il vostro lavoro",
+        "setup": "Configurate l'app di autenticazione per vedere il vostro lavoro"
+      }
+    },
+    "unavailable": {
+      "forbidden": {
+        "title": "Non potete lavorare in questa società",
+        "body": "L'indirizzo indica una società che i vostri ruoli non raggiungono. Chiedete a un amministratore se vi serve.",
+        "action": "Andate alla vostra società"
+      },
+      "api": {
+        "body": "Il servizio non ha risposto come dovrebbe (codice {code}). Riprovate tra un momento."
+      }
+    },
+    "bell": {
+      "title": "Novità per voi",
+      "none": "Niente di nuovo. Avete visto tutto."
     }
   },
   "lines-grid": {
@@ -441,6 +559,11 @@
         "failed": "Non è andato a buon fine: riprovate.",
         "forbidden": "Non avete il permesso di farlo.",
         "stale": "Qualcuno ha cambiato questo file nel frattempo: l'elenco viene riletto. Riprovate."
+      },
+      "held": {
+        "why": "Scrivete il perché: almeno 3 caratteri.",
+        "sameName": "Scrivete un nuovo nome.",
+        "noChange": "Non cambia nulla: scegliete chi può vederlo."
       }
     },
     "tiles": {
@@ -466,6 +589,10 @@
         "remove": "Non è stato possibile rimuovere il file. Riprovate.",
         "putBack": "Non è stato possibile rimettere il file. Riprovate.",
         "add": "Non è stato possibile aggiungere i file. Riprovate."
+      },
+      "after": {
+        "check": "Controllate i fogli.",
+        "seenFailed": "Non è stato possibile segnarlo come visto. Riprovate."
       }
     },
     "card": {
@@ -475,10 +602,43 @@
     "order": {
       "leftOut_one": "{count} file che non potete aprire",
       "leftOut_other": "{count} file che non potete aprire",
-      "openFailed": "Impossibile aprire il file: riprovate."
+      "openFailed": "Impossibile aprire il file: riprovate.",
+      "empty": {
+        "add": "Aggiungetene uno con «Aggiungi file…» o trascinatelo qui."
+      }
     },
     "counted": {
       "role": "{count} fuori dal vostro ruolo"
+    },
+    "subtitle_one": "Un file che potete vedere",
+    "subtitle_other": "{count} file che potete vedere",
+    "keys": {
+      "choose": "Scegliete o togliete il file",
+      "range": "Scegliete tutti i file fino a questo"
+    },
+    "forbidden": {
+      "title": "Non potete vedere i file di questo record",
+      "body": "Il vostro ruolo non vi permette di leggere i file di questo record. Chiedete a un amministratore se vi servono."
+    },
+    "empty": {
+      "bodyUpload": "Trascinate i file qui sopra, oppure sfogliate: scegliete voi il tipo e chi li vede."
+    },
+    "upload": {
+      "hint": "Trascinate qui i file o sfogliate. Scegliete voi il tipo e chi li vede; all'inizio solo l'ufficio.",
+      "noRight": "Non potete aggiungere file qui: il vostro ruolo non consente di caricarli.",
+      "sheetFloor": "Una scheda misure non va mai in reparto: scegliete un altro pubblico o togliete la spunta"
+    },
+    "tab": {
+      "noneOpen": "Nessun file che potete aprire su questo ordine",
+      "noneOpenNoAsks": "Nessun file che potete aprire su questo ordine, e nessuna richiesta",
+      "noneOpenLater": "nessun file che potete aprire su questo ordine",
+      "mine": "1 è chiesto a voi, entro il {date}",
+      "mineMany_one": "{count} è chiesto a voi",
+      "mineMany_other": "{count} sono chiesti a voi"
+    },
+    "add": {
+      "pick": "Scegliete un file",
+      "needFile": "Prima scegliete un file."
     }
   },
   "order-message": {
@@ -529,6 +689,9 @@
         "pieces": "Scrivete il numero di pezzi: un numero intero, 1 o più (va bene anche una somma come =4+2).",
         "day": "Scrivete un giorno, per esempio 2027-01-31 o 31/01/2027.",
         "failed": "Non è stato possibile salvare. Riprovate."
+      },
+      "keys": {
+        "tab": "Mentre scrivete: salvate, cella dopo. Altrimenti: uscite dal foglio"
       }
     },
     "office": {
@@ -540,6 +703,21 @@
   "record-thread-files": {
     "locked": {
       "sheet": "Scheda misure — non potete aprirla"
+    },
+    "useOn": {
+      "tooShort": "Scrivete almeno 3 caratteri.",
+      "results": "Record a cui potete aggiungere file",
+      "choose": "Scegliete prima un record.",
+      "refused": {
+        "notFound": "Il file o il record è fuori dalla vostra portata, o non esiste più.",
+        "forbidden": "Non potete aggiungere file a quel record, né condividerli con il suo cliente.",
+        "owned": "Quel record tiene i suoi file nella propria schermata: aggiungete il file lì.",
+        "network": "Nessuna risposta dal server: non è stato copiato nulla. Riprovate.",
+        "failed": "Il file non è stato copiato. Riprovate."
+      },
+      "source": {
+        "hidden": "Una copia: la fonte è su un record fuori dalla vostra portata."
+      }
     }
   },
   "chat-panel": {
@@ -560,11 +738,30 @@
       "refusal": {
         "other": "Non è stato possibile eliminare il gruppo. Riprovate."
       }
+    },
+    "panel": {
+      "pick": "Scegliete una chat"
     }
   },
   "chat-bridge": {
     "inside": {
       "you": "{name} (voi)"
+    },
+    "new": {
+      "pickCustomer": "Scegliete prima il cliente",
+      "nameNeeded": "Date un nome alla chat",
+      "floorNeeded": "Aggiungete prima una persona del reparto",
+      "customersFailed": "Non è stato possibile leggere i clienti. Chiudete la finestra e riprovate.",
+      "note": "Le persone del reparto leggono questa chat: niente prezzi. Il cliente non vede mai il loro vero nome. Potete chiudere la chat in ogni momento.",
+      "you": "Voi"
+    },
+    "refused": {
+      "name": "Questo nome non va bene. Scrivete da 1 a 60 lettere.",
+      "notInPickList": "Una delle persone non può stare in questa chat. Toglietela e riprovate.",
+      "notFound": "Questa chat o persona non c’è più. Aprite di nuovo la finestra.",
+      "roomClosed": "La chat è chiusa. Prima riapritela.",
+      "other": "Non è riuscito. Riprovate.",
+      "used": "Questa finestra ha già aperto la sua chat. Chiudetela: la chat è nell'elenco."
     }
   },
   "undo": {
@@ -589,7 +786,255 @@
     },
     "held": {
       "failed_one": "{count} file non caricato · Riprovate o toglietelo",
-      "failed_other": "{count} file non caricati · Riprovate o toglieteli"
+      "failed_other": "{count} file non caricati · Riprovate o toglieteli",
+      "mailLimit": "Oltre 10 MB di file insieme non partono per email — inviatene meno"
+    },
+    "mailLimit": "Oltre 10 MB di file insieme non partono per email. Inviatene meno, o condividete i più grandi con un link (più avanti). Una nota d'ufficio non ha limite di posta.",
+    "picker": {
+      "bodyReply": "Prima i file che {party} può già vedere. Per inviare un file solo ufficio vi chiede prima di condividerlo.",
+      "pick": "Scegliete i file da aggiungere"
     }
+  },
+  "agreed-prices": {
+    "refused": {
+      "priceStays": "Un prezzo resta, una volta scritto: scrivete un altro prezzo."
+    }
+  },
+  "alone": {
+    "problem": {
+      "lost": "Non è arrivata risposta. Premete di nuovo: nulla si fa due volte.",
+      "worker": "Questo operatore non è più libero, o ha un altro nome. Aprite di nuovo la pagina."
+    }
+  },
+  "boardview-kit": {
+    "board": {
+      "instructions": "Per spostare una scheda, mettetela a fuoco e premete Spazio o M, scegliete una colonna con le frecce sinistra e destra, poi premete Invio. Esc annulla. Invio apre la scheda; il menu Sposta in elenca ogni colonna.",
+      "upDown": "Usate le frecce sinistra e destra per scegliere la colonna.",
+      "sameLane": "Scegliete un’altra colonna."
+    }
+  },
+  "calendar-kit": {
+    "calendar": {
+      "instructions": "Le frecce passano da un giorno all’altro, Pagina su e Pagina giù cambiano mese, Inizio e Fine vanno all’inizio e alla fine della settimana. Invio apre un giorno. Tenete premuto Maiusc con le frecce per selezionare più giorni, poi premete Invio per usarli; Esc annulla la selezione."
+    }
+  },
+  "chat-groups": {
+    "groups": {
+      "pickCustomer": "Scegliete prima il cliente."
+    }
+  },
+  "chat-profile": {
+    "info": {
+      "problem": "C'è un problema su questo ordine. Aggiungete le persone che possono risolverlo."
+    }
+  },
+  "file-asks": {
+    "band": {
+      "answer": {
+        "mine_one": "{count} è chiesto a voi",
+        "mine_other": "{count} sono chiesti a voi"
+      },
+      "empty": "Nessuna richiesta. Chiedete un file a chiunque: una persona, un ruolo, una squadra in reparto o il cliente.",
+      "counted": {
+        "outside_one": "{count} richiesta fuori dal vostro ruolo",
+        "outside_other": "{count} richieste fuori dal vostro ruolo",
+        "why": "il vostro ruolo non le legge."
+      }
+    },
+    "row": {
+      "forYou": "Per voi"
+    },
+    "held": {
+      "checking": "Aspettate — il file è in verifica."
+    },
+    "ask": {
+      "what": "Di cosa avete bisogno?",
+      "pickFailed": "Impossibile leggere chi si può chiedere: riprovate.",
+      "customerNote": "{customer} riceve un compito nel portale: caricare un documento. Le vostre parole restano in ufficio.",
+      "floorWhere": "Una richiesta al reparto va sempre su un ordine di lavoro: scegliete l'ordine di lavoro e, se volete, la sua fase.",
+      "held": {
+        "words": "Dite di cosa avete bisogno: da 3 a 500 caratteri.",
+        "pick": "Scegliete chi lo carica.",
+        "where": "Scegliete dove va.",
+        "step": "Chi lavora una fase: scegliete la fase.",
+        "due": "Scegliete il giorno."
+      },
+      "pickOne": "Sceglietene uno"
+    },
+    "refusal": {
+      "forbidden": "Il vostro ruolo non può farlo su quest'ordine.",
+      "failed": "Non è andata a buon fine: riprovate."
+    },
+    "accept": {
+      "notListed": "Un file che non potete aprire qui"
+    },
+    "win": {
+      "why": {
+        "held": "Dite perché: da 3 a 500 caratteri."
+      }
+    }
+  },
+  "list-filters": {
+    "failed": "Le scelte non si sono caricate. Chiudete i filtri e riapriteli.",
+    "tooMany": "Troppi filtri insieme. Prima toglietene uno.",
+    "unavailable_one": "{count} filtro di questo link non è disponibile per voi",
+    "unavailable_other": "{count} filtri di questo link non sono disponibili per voi",
+    "none": {
+      "body": "Cambiate un filtro, oppure azzerateli tutti."
+    },
+    "refused": {
+      "title": "Questo elenco usa un filtro che non potete usare",
+      "body": "Per questo non ci sono righe. Azzerate i filtri per vedere il vostro elenco."
+    }
+  },
+  "lists": {
+    "refused": {
+      "pageTitle": "Non potete vedere questa pagina",
+      "pageBody": "Il vostro ruolo non la mostra. Chiedete a un amministratore se vi serve.",
+      "title": "Non potete vedere questo elenco",
+      "body": "Il vostro ruolo non lo mostra. Chiedete a un amministratore se vi serve."
+    },
+    "keys": {
+      "edit": "Modificate la cella (o iniziate a scrivere; Invio salva, Esc annulla)",
+      "undo": "Andate ad «Annulla» di quello che avete appena fatto"
+    },
+    "tools": {
+      "noViewsHint": "Sistemate l'elenco, poi «Salva vista come…»",
+      "customise": {
+        "hint": "Spuntate le colonne da mostrare, trascinatele nell'ordine; il lucchetto blocca una colonna a sinistra."
+      },
+      "held": {
+        "defaultNotOwn": "Solo una vista vostra può essere la vostra predefinita: salvate prima questa come vista vostra"
+      },
+      "linkNotShared": "La vista di questo link non è condivisa con voi, oppure è stata rimossa: l'elenco si apre così com'è.",
+      "save": {
+        "nameNeeded": "Date un nome alla vista",
+        "onlyMeHint": "È solo nel vostro menu",
+        "roleHint": "Chi ha il ruolo la trova nel suo menu; la modificate solo voi",
+        "noRole": "Non avete un ruolo con cui condividerla",
+        "keepsColumns_one": "Le vostre colonne: l'ordine, quelle bloccate, {count} nascosta",
+        "keepsColumns_other": "Le vostre colonne: l'ordine, quelle bloccate, {count} nascoste",
+        "copyFailed": "Impossibile copiare: selezionate il link e copiatelo",
+        "defaultOn": "«{name}» è ora la vostra vista predefinita di questo elenco",
+        "defaultOff": "L’elenco non si apre più su «{name}» per voi"
+      },
+      "removeDialog": {
+        "mine": "Esce dal vostro menu. L'elenco non cambia.",
+        "shared": "Esce dal vostro menu e da quello delle persone con cui è condivisa. L'elenco non cambia."
+      },
+      "job": {
+        "ready": "La vostra esportazione è pronta",
+        "note": "Potete chiudere questa finestra: l'esportazione continua. Un'esportazione lunga vi arriva per e-mail con un link, e il file vi aspetta in Esporta › Le mie esportazioni recenti per {days} giorni.",
+        "omitted": "Escluse dai vostri permessi: {columns}",
+        "expiredBody": "I file esportati si tengono {days} giorni, poi si eliminano. Esportate di nuovo l'elenco per un nuovo file.",
+        "why": {
+          "rightsChanged": "I vostri permessi sono cambiati dopo la richiesta: esportate di nuovo l'elenco.",
+          "noRight": "Non avete più il permesso di vedere o esportare questo elenco: non è stato esportato nulla.",
+          "tooMany": "Questa vista ha più di 50.000 righe: restringetela con un filtro ed esportatela di nuovo.",
+          "tooLarge": "Il file supererebbe i 25 MB: restringete la vista o mostrate meno colonne, ed esportatela di nuovo.",
+          "searchTooWide": "Questa ricerca trova troppi ordini o persone per un solo file: scrivete di più del numero o del nome, ed esportate di nuovo.",
+          "stopped": "L'esportazione si è fermata prima della fine: esportate di nuovo l'elenco.",
+          "other": "Non è stato possibile scrivere l'esportazione: esportate di nuovo l'elenco.",
+          "selected": "Nessuna delle righe selezionate è più in questa vista: esportate invece l'intera vista."
+        }
+      },
+      "problem": {
+        "nameTaken": "C'è già una vista con questo nome su questo elenco: scegliete un altro nome.",
+        "tooMany": "Avete già 50 viste di questo elenco: rimuovetene una prima.",
+        "busy": "Avete 3 esportazioni in corso: aspettate che una finisca.",
+        "stale": "Qualcuno ha modificato questa vista nel frattempo: riaprite il menu e riprovate.",
+        "forbidden": "Non potete farlo.",
+        "notFound": "Non c'è più (rimossa, o non condivisa con voi).",
+        "invalid": "Controllate il nome e chi la vede.",
+        "sharing": "Potete condividere una vista solo con un ruolo che avete; tutti e la vista predefinita di un ruolo richiedono il permesso di gestire le viste.",
+        "offline": "Nexus Factory non ha risposto: riprovate.",
+        "failed": "Qualcosa non è andato: riprovate."
+      },
+      "makeDefaultHint": "L’elenco si apre su questa vista per voi, prima della vista predefinita del vostro ruolo",
+      "stopDefaultHint": "L’elenco si apre di nuovo sulla vista predefinita del vostro ruolo, o con le colonne di base",
+      "withheld": "Nascoste dai vostri permessi",
+      "pinHint": "Il suo conteggio compare in Oggi; un cambiamento vi viene segnalato.",
+      "pinProblem": {
+        "tooMany": "Avete già fissato il massimo di viste: toglietene una prima."
+      },
+      "saveOwn": "Modificata · Salvate come vostra",
+      "saveOwnHint": "{name} è di un altro: le vostre modifiche non la cambiano mai. Salvatele come una vista vostra."
+    },
+    "edit": {
+      "cellHint": "Modificate: F2, doppio clic o iniziate a scrivere; si salva da sola",
+      "unknown": "Nexus Factory non ha risposto: potrebbe essere salvata o no. Controllate la riga, poi riprovate.",
+      "problem": {
+        "date": "Non è un giorno: scrivetelo come gg/mm/aaaa."
+      },
+      "refusal": {
+        "stale": "Non cambiata: qualcuno l’ha modificata dopo che l’avete vista. Guardate di nuovo, poi riprovate.",
+        "missing": "Non cambiata: non c’è più, o non è nei vostri siti.",
+        "forbidden": "Non cambiata: non potete modificarla.",
+        "failed": "Non cambiata: qualcosa è andato storto. Riprovate."
+      }
+    },
+    "bulk": {
+      "subtitle": "Scegliete i campi da cambiare: il passo successivo mostra vecchio → nuovo per ogni riga prima di salvare.",
+      "emptyHint": "Lasciatelo vuoto per togliere il valore.",
+      "choose": "Scegliete…",
+      "heldNoField": "Scegliete prima un campo da cambiare",
+      "heldProblem": "Correggete prima il valore",
+      "heldTooMany": "Modificate al massimo {max} righe alla volta"
+    },
+    "exportSelected": {
+      "heldTooMany": "Esportate al massimo {max} righe selezionate alla volta, oppure l'intera vista da Esporta ▾"
+    },
+    "calendarMode": {
+      "pick": "Scegliete un giorno nel calendario per vederne le righe (frecce, poi Invio).",
+      "pickDay": "Scegliete prima un altro giorno"
+    }
+  },
+  "order-draft": {
+    "head": {
+      "shipToChoose": "Scegliete un indirizzo di consegna"
+    },
+    "start": {
+      "customerHeld": "Scegliete prima il cliente."
+    }
+  },
+  "orders": {
+    "waits": {
+      "row": {
+        "chooseShip": "Scegliete come spedirlo"
+      }
+    },
+    "files": {
+      "openFailed": "Impossibile aprire il file: riprovate.",
+      "mockupFailed": "Il mockup non è stato aggiunto: riprovate.",
+      "mockupPassword": "Questo PDF chiede una password: qui nessuno potrebbe vederlo o stamparlo. Salvatelo senza password e mettetelo di nuovo."
+    }
+  },
+  "prices-sheet": {
+    "page": {
+      "cut": "Qui si vedono solo le {count} bozze e ordini inviati più recenti e i {count} ordini confermati più recenti. Usate i filtri per trovarne uno più vecchio."
+    },
+    "keys": {
+      "tab": "Mentre scrivete: salvate, cella dopo. Altrimenti: uscite dal foglio"
+    }
+  },
+  "record-thread": {
+    "notice": {
+      "openFailed": "Non è stato possibile aprire il file. Riprovate.",
+      "cannotOpen": "Un file che non potete aprire: è fuori dalla vostra portata (il suo record, o una scheda misure senza il diritto di aprirla).",
+      "outOfReach": "Quel messaggio è fuori dalla vostra portata."
+    }
+  },
+  "returns-grid": {
+    "refused": {
+      "changed": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. Invio scrive il vostro, Esc lascia il loro.",
+      "emptied": "Un’altra persona l’ha svuotato adesso. Invio scrive il vostro, Esc lo lascia vuoto.",
+      "changedPick": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. Scegliete di nuovo per scrivere il vostro.",
+      "changedHere": "Un’altra persona l’ha cambiato adesso: ora è “{now}”. “{go}” scrive il vostro.",
+      "emptiedHere": "Un’altra persona l’ha svuotato adesso. “{go}” scrive il vostro.",
+      "waits": "Quello che avete scritto aspetta, segnato: {place}. Aprite quella cella e premete Invio per scriverlo."
+    }
+  },
+  "typed-cell": {
+    "left": "Quello che avete scritto non è stato salvato: la riga è uscita da questo elenco mentre scrivevate."
   }
 }

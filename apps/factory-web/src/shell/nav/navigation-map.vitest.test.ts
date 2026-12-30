@@ -881,6 +881,8 @@ describe('the two naming fixes', () => {
   const RECORD_TAB_PARTS: readonly { readonly page: string; readonly tab: string; readonly parts: readonly string[] }[] = [
     // the office order page's Production tab: its "Change the promise…" door (owr-s2, Dialogs) and the order's structure (owr-s3)
     { page: 'sales/orders/record', tab: 'orders:tab.production', parts: ['order-record-flow:owr.promise.door', 'order-structures:order.title'] },
+    // Buying is one page with tabs (BuyingPage); in Italian the page has the name of its area: "Acquisti › Da comprare".
+    { page: 'purchasing/buying', tab: 'shell:short.row.buying.label', parts: ['buying-now:tab.toBuy'] },
   ]
   const wordOf = (locale: (typeof LOCALES)[number], ref: string): string | undefined => {
     const [namespace, key] = ref.split(':') as [string, string]

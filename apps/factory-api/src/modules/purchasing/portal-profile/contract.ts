@@ -69,6 +69,8 @@ export const supplierDocumentsContract = defineContract({
       mayUpload: z.boolean(),
       categories: z.array(category),
       requested: z.array(askedRow),
+      /** The orders that need a chromium VI report with each lot, while such goods are still to come: no request to tick off, so never in the counts. */
+      withLots: z.array(output({ record: recordRef, articles: z.array(z.string()) })),
       documents: z.array(documentRow),
       counts: output({ requested: z.number().int(), waiting: z.number().int(), expiring: z.number().int(), refused: z.number().int() }),
       live,

@@ -222,6 +222,7 @@
     "f24": "F24 code {code}",
     "deferred": "moved to a later due day: a small first half",
     "state": {
+      "NONE": "Nothing due",
       "LATER": "Not begun yet",
       "OPEN": "Running",
       "TO_PAY": "To pay",
@@ -758,7 +759,7 @@
       "appSays": "Every invoice goes there with your press.",
       "appNotLinked": "The app is not connected yet. Until then every invoice stands in To do, and you say for each one that it went.",
       "accountant": "Our accountant",
-      "accountantSays": "They take the e-invoice files from the app. Nobody is asked for a new invoice any more. One the tax office refused stays in To do.",
+      "accountantSays": "You send them the e-invoice file of each invoice (on the invoice: Files, Download). The app does not ask again, and does not hear what the tax office says. One the tax office refused before stays in To do.",
       "savedAccountant": "Saved. What you issue from now on goes with your accountant.",
       "savedApp": "Saved. The app gives them in from now on. What was issued while your accountant had it went with them.",
       "waiting_one": "{count} invoice is not at the tax office yet: {numbers}",

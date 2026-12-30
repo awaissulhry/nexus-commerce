@@ -7,7 +7,7 @@ import { CATALOGUE, messagesFor } from '../../lib/i18n/messages'
 import { I18nProvider } from '../../lib/i18n/provider'
 import { signedInFrame } from './fixtures'
 import { phoneHead } from './phone-head'
-import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, undoShownOn } from './phone-nav'
+import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, undoShownOn, usedShownOn } from './phone-nav'
 import { DEPARTMENT_TONES } from '../../lib/department/model'
 import { BasketScanView } from '../scan/view/BasketScanView'
 import { FloorFrameView, saysOwnCall } from './view/FloorFrameView'
@@ -87,6 +87,10 @@ describe('the Undo bar (row 24): not on Me, Scan and Chains; at the foot above t
     expect(['/floor', '/floor/board', '/floor/basket/B-0405'].every(undoShownOn)).toBe(true)
     expect(['/floor/me', '/floor/scan', '/floor/chains', /* owr-s5-3, P/fsteps.js fundoBar */ '/floor/chat'].some(undoShownOn)).toBe(false)
   })
+  it('"All used?" on a phone: on the basket list only; on a wider glass wherever the Undo bar stands', () => {
+    expect(['/floor', '/floor/board', '/floor/basket/B-0405', '/floor/me'].map((path) => usedShownOn(path, true))).toEqual([true, false, false, false])
+    expect(['/floor', '/floor/board', '/floor/basket/B-0405', '/floor/me'].map((path) => usedShownOn(path, false))).toEqual([true, true, true, false])
+  })
 })
 
 describe('the head and the bar drawn', () => {
@@ -94,6 +98,18 @@ describe('the head and the bar drawn', () => {
   const frame = (path: string, leader = false) => ({ ...signedInFrame('tile.baskets'), phone: { nav: phoneNavOf({ leader, onChain: false, path, from: null }), person: 'w-1' } })
   const draw = (locale: (typeof LOCALES)[number], model = frame('/floor')) =>
     renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['floor', 'floor-basket']) }, createElement(FloorFrameView, { frame: model }, 'job')))
+
+  it('"All used?" on a phone is the first card of the page, never at the foot over it; on a wider glass it stands at the foot', () => {
+    const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-basket', 'floor-issue', 'floor-warehouse']) }
+    const lining = { itemId: 'i-1', itemColourId: null, name: 'Mesh lining', colour: null, uom: 'M', planned: '5.0000', quantity: '5.0000', byHide: false, hideIds: [], hides: [] }
+    const used = { bundleId: 'b-1', code: 'BN-0405', personId: 'w-1', step: 'ask' as const, materials: [lining], gone: [], left: [], actId: null, busy: false, failed: null }
+    const places = (usedInPage: boolean) => {
+      const drawn = renderToString(createElement(I18nProvider, words, createElement(FloorFrameView, { frame: { ...frame('/floor'), used, usedInPage } }, 'the page itself')))
+      expect(drawn.split('Mesh lining')).toHaveLength(2)
+      return drawn.indexOf('Mesh lining') < drawn.indexOf('the page itself')
+    }
+    expect([places(true), places(false)]).toEqual([true, false])
+  })
 
   it('a report or a press that waits stands above the page, but on the pages about help below it: nothing pushes "Someone is hurt" down', () => {
     const words = { locale: 'en' as const, messages: messagesFor('en', ['floor', 'floor-incident', 'floor-warehouse']) }

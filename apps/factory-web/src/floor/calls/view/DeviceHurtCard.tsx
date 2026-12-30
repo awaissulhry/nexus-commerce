@@ -11,6 +11,7 @@ import { restInside } from '../../frame/window-ground'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
+import { agoOf, comerSaid } from '../model'
 import type { DeviceHurt, DeviceHurtState } from '../use-device-hurt'
 import { whatNowWords } from '../what-now'
 import { ClosedHurt } from './ClosedHurt'
@@ -96,7 +97,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
       {calls.map((call) => (
         <article key={call.id} className="fw-call-alone">
           <p className="fw-call-who">
-            {fw('alone.called')} {call.minutes > 0 ? t('since', { count: call.minutes }) : null}
+            {fw('alone.called')} {call.minutes > 0 ? t(agoOf(call.minutes).key, { count: agoOf(call.minutes).count }) : null}
           </p>
           {call.comers.length > 0 ? (
             <>
@@ -107,7 +108,7 @@ export function DeviceHurtCard({ hurt, number, locale = 'en', online = true, bel
               ) : null}
               {call.comers.map((comer, index) => (
                 <TaskLine key={index} tone={comer.here ? 'success' : 'info'} icon={<Smartphone />}>
-                  {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
+                  {comerSaid(t, t('comer.somebody'), comer)}
                 </TaskLine>
               ))}
               {nobodyCame(call.comers) ? <p className="fw-call-state">{fw('comer.press')}</p> : null}

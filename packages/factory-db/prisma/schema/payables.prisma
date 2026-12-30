@@ -38,6 +38,8 @@ model SupplierInvoice {
   /// The supplier or subcontractor that sent it (CedentePrestatore).
   partyId           String                     @db.Uuid
   source            SupplierInvoiceSource
+  /// It was open before the first day in this app: only what is still to pay is known, without VAT, goods or a file. The books had it before.
+  fromBefore        Boolean                    @default(false)
   kind              SupplierInvoiceKind        @default(INVOICE)
   /// FatturaPA TipoDocumento as received (TD01, TD04, TD24 …); null for a foreign invoice typed in.
   docType           String?

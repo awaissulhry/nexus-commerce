@@ -220,7 +220,7 @@ export async function createInstruction(caller: CommandCaller, body: CreateBody,
     if (body.copyVersionId) {
       const source = isUuid(body.copyVersionId) ? await db.workInstructionVersion.findUnique({ where: { id: body.copyVersionId }, select: { id: true, instructionId: true } }) : null
       const owner = source ? await db.workInstruction.findUnique({ where: { id: source.instructionId }, select: { companyId: true } }) : null
-      if (!source || !owner || owner.companyId !== body.companyId) invalid([{ path: 'copyVersionId', ...inWords('Not a version of an instruction of this company.', 'Non è una versione di un’istruzione di questa azienda.') }], said('The version to copy was not found.', 'La versione da copiare non è stata trovata.'))
+      if (!source || !owner || owner.companyId !== body.companyId) invalid([{ path: 'copyVersionId', ...inWords('Not a version of an instruction of this company.', 'Non è una versione di un’istruzione di questa azienda.') }], said('The version to copy was not found.', 'La versione da copiare non si trova.'))
       copy = await contentOf(db, source!.id)
       return { styleId, copy, copyFrom: source!.instructionId }
     }

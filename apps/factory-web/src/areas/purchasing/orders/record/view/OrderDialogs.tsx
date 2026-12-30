@@ -14,7 +14,7 @@ import { confirmableLines, confirmationHeld, type ConfirmationDraft, type Detail
 import { useSay } from './DailyDialogs'
 import { useDoubt } from '../../../../../lib/use-doubt'
 import { Doubt } from '../../../../../lib/doubt/Doubt'
-import { counted } from '@nexus/factory-domain/product/units/words'
+import { counted, wordFor } from '@nexus/factory-domain/product/units/words'
 
 const dateLocale = (locale: string) => (locale === 'it' ? 'it-IT' : 'en-GB')
 
@@ -187,7 +187,7 @@ function LineDialog({ order, model, actions, draft }: { order: PurchaseOrder; mo
                 <DateField value={draft.needDate} onChange={(value) => set({ needDate: value })} locale={dateLocale(locale)} min={model.today} />
               </Field>
               {model.can.cost && (
-                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: t(`uom.${draft.uom}`) })} hint={t('po.lineForm.unitPriceHint')} error={doubt(draft.unitPrice)}>
+                <Field label={t('po.lineForm.unitPrice', { currency: order.currency, unit: wordFor('1', t(`uom.${draft.uom}`)) })} hint={t('po.lineForm.unitPriceHint')} error={doubt(draft.unitPrice)}>
                   <Input size="sm" inputMode="decimal" value={draft.unitPrice} onChange={(event) => set({ unitPrice: event.target.value })} />
                 </Field>
               )}
@@ -479,7 +479,7 @@ function SupplierCopy({ order, model, actions }: { order: PurchaseOrder; model: 
                 String(line.seq),
                 `${line.code ?? '—'} ${line.name ?? ''}${line.colour?.name ? ` · ${line.colour.name}` : ''}${line.colour?.supplierCode ? ` (${line.colour.supplierCode})` : ''}`,
                 `${counted(quantity(line.quantity, locale), t(`uom.${line.uom}`))}${line.estimatedHides !== null && line.uom !== 'HIDE' ? ` · ${t('plan.hides', { count: line.estimatedHides })}` : ''}`,
-                [line.grade ? t('po.spec.grade', { grade: line.grade }) : null, line.thicknessMinMm ? t('po.spec.thickness', { mm: line.thicknessMinMm }) : null, line.oneDyeBatch ? t('po.spec.oneDyeBatch') : null, line.areaTolerancePct ? t('po.spec.tolerance', { pct: line.areaTolerancePct }) : null, line.requiresCrViTest ? t('po.spec.crVi') : null].filter(Boolean).join(' · ') || '—',
+                [line.grade ? t('po.spec.grade', { grade: line.grade }) : null, line.thicknessMinMm ? t('po.spec.thickness', { mm: quantity(line.thicknessMinMm, locale) }) : null, line.oneDyeBatch ? t('po.spec.oneDyeBatch') : null, line.areaTolerancePct ? t('po.spec.tolerance', { pct: quantity(line.areaTolerancePct, locale) }) : null, line.requiresCrViTest ? t('po.spec.crVi') : null].filter(Boolean).join(' · ') || '—',
                 formatDate(dayAt(line.needDate), place),
               ],
             }))}

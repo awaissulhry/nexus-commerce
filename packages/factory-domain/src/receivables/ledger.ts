@@ -156,7 +156,8 @@ const DEBIT_KINDS: ReadonlySet<MovementKind> = new Set(['INVOICE', 'REFUND'])
 export interface Movement {
   readonly kind: MovementKind
   readonly date: BusinessDate
-  readonly recordType: 'Invoice' | 'Payment' | 'Refund'
+  /** DepositRequest: an invoice of before the first day here (payments/from-before); its number is its reference, its docType no FatturaPA one. */
+  readonly recordType: 'Invoice' | 'DepositRequest' | 'Payment' | 'Refund'
   readonly recordId: string
   /** The document's number as printed (an invoice or credit note), or the bank reference of a payment or refund. */
   readonly reference: string | null

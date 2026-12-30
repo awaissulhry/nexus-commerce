@@ -134,6 +134,7 @@ describe('owr-a-gh-floor-data-4 — OTHER_KIND: a step of other work than the st
     const screen = src('./scans/Operation.tsx')
     expect(screen).toContain("const sent = await timed(from, 'start', { ...members(), ...kindReasonFor(from) })")
     expect(screen.match(/kindReasonFor\(from\)/g)).toHaveLength(1) // no other timing act knows the word: the office would refuse it
+    expect(screen).toContain('workOrderOperationId: from.operation.id, ...extra }')
     expect(screen).toContain('...kindReasonFor(step) } }')
     expect(screen).toContain('if (otherKindHere(card, operation) && !kindReasonFor(step).kindReason) {')
     expect(screen).toContain("const kind = sent?.route === 'start' ? otherKindStartOf(found, from, t) : null")

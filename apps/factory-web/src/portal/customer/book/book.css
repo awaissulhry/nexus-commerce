@@ -1281,7 +1281,7 @@ a.fw-book-linkrow:hover {
 .fw-book-win .fw-book-warn {
   font-size: var(--nds-font-size-sm-plus);
 }
-/* the date 40 high like the note beside it (design `.mfield .inp{min-height:40px}`; the DS date field is a button) */
-.fw-book-win .fw-book-grid2 .nds-datefield .nds-listbox-btn {
+/* the date 40 high like the note beside it (design `.mfield .inp{min-height:40px}`; lib/date-field) */
+.fw-book-win .fw-book-grid2 .fw-date > .nds-field {
   min-height: 40px;
 }

@@ -40,6 +40,8 @@ export type NowAction =
   | { readonly type: 'open'; readonly ref: ItemRef | null }
   | { readonly type: 'buy'; readonly ref: ItemRef }
   | { readonly type: 'give'; readonly ref: ItemRef }
+  /** Something is wrong with it: Quality's hold window, with this lot in it. */
+  | { readonly type: 'aside'; readonly lotId: string }
   | { readonly type: 'move'; readonly ref: ItemRef; readonly source?: string }
   | { readonly type: 'count'; readonly scope: CountScope }
   | { readonly type: 'countPlace' }
@@ -232,6 +234,7 @@ function Row({ row, model, say, onAction }: { readonly row: NowRow; readonly mod
     { id: 'open', label: t('open'), onSelect: () => onAction({ type: 'open', ref }) },
     ...(!finished && row.hold === null && row.place && model.permissions.includes('inventory.issue') ? [{ id: 'give', label: t('now.give'), onSelect: () => onAction({ type: 'give', ref }) }] : []),
     ...(row.place && model.permissions.includes('inventory.transfer') ? [{ id: 'move', label: t('now.move'), onSelect: () => onAction({ type: 'move', ref, source: `${row.place!.id}|${row.hold ? 'hold' : 'ok'}` }) }] : []),
+    ...(!finished && row.hold === null && row.lot && model.permissions.includes('quality.holds.place') ? [{ id: 'aside', label: t('now.aside'), onSelect: () => onAction({ type: 'aside', lotId: row.lot!.id }) }] : []),
     ...(model.rights.count ? [{ id: 'count', label: t('now.countIt'), onSelect: () => onAction({ type: 'count', scope: ref }) }] : []),
     ...(!finished && !row.owner && model.rights.buy ? [{ id: 'buy', label: t(`now.buy.${model.rights.buy}`), onSelect: () => onAction({ type: 'buy', ref }) }] : []),
     ...(!finished && !row.owner && model.rights.always ? [{ id: 'always', label: t('now.always'), onSelect: () => onAction({ type: 'always', ref }) }] : []),

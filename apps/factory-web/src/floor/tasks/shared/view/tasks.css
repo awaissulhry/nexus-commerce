@@ -228,36 +228,40 @@
   gap: var(--nds-density-target-gap, var(--nds-space-12));
   min-width: 0;
 }
-/* "Do it anyway?" on a phone: the ready answers are sentences. One under the other, the icon beside its words, so that all of them are in sight (two a row left
-   room for two answers, one word on each line). */
+/* "Do it anyway?": the ready answers are sentences. The icon beside its words, one under the other on a phone, two beside each other on a tablet, so that all
+   of them and the button after them are in sight (big tiles pushed the button under the edge of a tablet that lies down). */
+.fw-anyway .nds-floor-reasons-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--nds-space-16);
+}
 @media (max-width: 479.98px) {
   .fw-anyway .nds-floor-reasons-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--nds-space-8);
   }
-  .fw-anyway .nds-floor-reason {
-    grid-template-areas:
-      'art label count'
-      'art hint count'
-      'art mark count';
-    grid-template-rows: 1fr;
-    align-items: center;
-    row-gap: 0;
-    min-height: var(--nds-density-target-min);
-    padding: var(--nds-space-8) var(--nds-space-12);
-  }
-  .fw-anyway .nds-floor-reason-cell:not([data-has-count]) > .nds-floor-reason {
-    padding-block-end: var(--nds-space-8);
-  }
-  .fw-anyway .nds-floor-reason[aria-checked='true'] {
-    border-block-end-width: 2px;
-  }
-  .fw-anyway .nds-floor-reason-icon {
-    width: calc(var(--nds-density-icon) * 1.5);
-    height: calc(var(--nds-density-icon) * 1.5);
-  }
-  .fw-anyway .nds-floor-reason-label {
-    align-self: center;
-    font-size: var(--nds-density-font-body);
-  }
+}
+.fw-anyway .nds-floor-reason {
+  grid-template-areas:
+    'art label count'
+    'art hint count'
+    'art mark count';
+  grid-template-rows: 1fr;
+  align-items: center;
+  row-gap: 0;
+  min-height: var(--nds-density-target-min);
+  padding: var(--nds-space-8) var(--nds-space-12);
+}
+.fw-anyway .nds-floor-reason-cell:not([data-has-count]) > .nds-floor-reason {
+  padding-block-end: var(--nds-space-8);
+}
+.fw-anyway .nds-floor-reason[aria-checked='true'] {
+  border-block-end-width: 2px;
+}
+.fw-anyway .nds-floor-reason-icon {
+  width: calc(var(--nds-density-icon) * 1.5);
+  height: calc(var(--nds-density-icon) * 1.5);
+}
+.fw-anyway .nds-floor-reason-label {
+  align-self: center;
+  font-size: var(--nds-density-font-body);
 }

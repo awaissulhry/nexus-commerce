@@ -41,14 +41,14 @@ export default defineIndexer({
         status: true,
         party: { select: { code: true, legalName: true, tradeName: true } },
         allocations: {
-          select: { invoice: { select: { number: true } }, depositRequest: { select: { order: { select: { number: true } } } } },
+          select: { invoice: { select: { number: true } }, depositRequest: { select: { oldNumber: true, order: { select: { number: true } } } } },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
           take: WORDS,
         },
       },
     })
     return rows.map((row) => {
-      const placed = [...new Set(row.allocations.map((allocation) => allocation.invoice?.number ?? allocation.depositRequest?.order?.number ?? null).filter((number): number is string => Boolean(number)))]
+      const placed = [...new Set(row.allocations.map((allocation) => allocation.invoice?.number ?? allocation.depositRequest?.order?.number ?? allocation.depositRequest?.oldNumber ?? null).filter((number): number is string => Boolean(number)))]
       return {
         recordId: row.id,
         companyId: row.companyId,

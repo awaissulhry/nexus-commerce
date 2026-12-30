@@ -32,7 +32,7 @@ const windowSchema = z.object({
   language: z.enum(['it', 'en']),
   contact: z.object({ id: z.string(), name: z.string(), email: z.string().nullable(), phone: z.string().nullable() }).nullable(),
   mail: z.object({ ready: z.boolean(), why: z.enum(['NO_MAILBOX', 'NO_CONTACT', 'NO_ADDRESS']).nullable() }),
-  needDate: z.string(),
+  needDate: z.string().nullable(),
   neededOn: z.string().nullable(),
   usualDays: z.number().nullable(),
   making: z.object({ promised: z.string(), days: z.number() }).nullable(),

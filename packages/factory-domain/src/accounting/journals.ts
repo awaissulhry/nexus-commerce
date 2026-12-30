@@ -226,7 +226,7 @@ export interface PaymentFacts {
   readonly placed: number
   /** Σ its live refunds (DUE or PAID). */
   readonly refunded: number
-  /** The invoices it pays (numbers), and the deposit requests (without a number). */
+  /** The invoices it pays (numbers; one of the program before says so), and the deposit requests (without a number). */
   readonly paysInvoices: readonly string[]
   readonly paysDeposits: number
   readonly customerCode: string

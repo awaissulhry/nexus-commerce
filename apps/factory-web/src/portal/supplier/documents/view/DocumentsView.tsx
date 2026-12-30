@@ -13,7 +13,7 @@ import { WithMessages } from '../../../../record-panels/i18n'
 import { recordPageOf, type PortalKind } from '../../../shell/nav/portal-nav'
 import { AccountCard, type CardState } from '../../../shared/account/view/AccountCard'
 import { dayWriter } from '../../orders/words'
-import { askGroups, downloadHeld, NS, type AskItem, type DocRow, type Words } from '../model'
+import { askGroups, downloadHeld, NS, toSend, type AskItem, type DocRow, type Words } from '../model'
 import { UploadDialog, type UploadDialogActions, type UploadDialogModel } from './UploadDialog'
 import '../documents.css'
 
@@ -147,22 +147,28 @@ function AskSection({ model, actions }: { model: DocumentsViewModel; actions?: D
   const ds = useDsWords()
   const day = dayWriter(locale)
   const say = (words: Words) => t(words.key, words.params)
-  const groups: ActionGroup[] = askGroups(model.asks).map(({ group, items }) => ({
+  const groups = askGroups(model.asks).map(({ group, items }): ActionGroup => ({
     id: group,
     label: t(`documents.group.${group}`),
     items: items.map((item) => ({
       id: item.id,
-      title: t('documents.askTitle', { kind: t(item.title.kind), for: say(item.title.for) }),
+      title: item.title.words ? t(item.title.words, { for: say(item.title.for) }) : t('documents.askTitle', { kind: t(item.title.kind), for: say(item.title.for) }),
       record: item.records.length > 0 ? <RecordLinks records={item.records} prefix={model.prefix} kinds={model.kinds} /> : undefined,
       meta: item.waiting ? `${say(item.why)} · ${t('documents.withUs')}` : say(item.why),
       due: item.due ? { at: `${item.due.day}T12:00:00Z`, state: item.due.state, text: day(item.due.day) } : null,
       verb: { label: item.waiting ? t('documents.sendAnother') : t('documents.upload'), kind: 'dialog' as const, onRun: () => actions?.onUpload?.(item), heldReason: heldText(t, item.held, model.admins) },
     })),
   }))
-  const open = model.asks.filter((item) => !item.waiting).length
+  const open = toSend(model.asks)
+  const asked = groups.filter((group) => group.id !== 'LOTS')
+  const lots = groups.filter((group) => group.id === 'LOTS')
   return (
-    <AccountCard id="requested" title={t('documents.asked.title')} description={t('documents.asked.subtitle')} state={model.state} slow={model.slow} failed={t('documents.failed')} onRetry={actions?.onRetry} action={model.state === 'ready' && model.asks.length > 0 ? <Pill tone={open > 0 ? 'warning' : 'success'}>{open > 0 ? t('documents.asked.open', { count: open }) : t('documents.asked.allWithUs')}</Pill> : undefined}>
-      <ActionList groups={groups} headingLevel={3} sort={false} empty={t('documents.asked.empty')} labels={ds.actionList} countdownLabels={ds.countdown} now={model.now} />
+    <AccountCard id="requested" title={t('documents.asked.title')} description={t('documents.asked.subtitle')} state={model.state} slow={model.slow} failed={t('documents.failed')} onRetry={actions?.onRetry} action={model.state === 'ready' && model.asks.some((item) => item.group !== 'LOTS') ? <Pill tone={open > 0 ? 'warning' : 'success'}>{open > 0 ? t('documents.asked.open', { count: open }) : t('documents.asked.allWithUs')}</Pill> : undefined}>
+      <div className="fw-psdoc-asks">
+        {asked.length > 0 || lots.length === 0 ? <ActionList groups={asked} headingLevel={3} sort={false} empty={t('documents.asked.empty')} labels={ds.actionList} countdownLabels={ds.countdown} now={model.now} /> : null}
+        {/* What comes with each lot is no "to do" of today: its heading counts the orders. */}
+        {lots.length > 0 ? <ActionList groups={lots} headingLevel={3} sort={false} labels={{ ...ds.actionList, groupCount: (count) => t('documents.asked.lotsOrders', { count }) }} countdownLabels={ds.countdown} now={model.now} /> : null}
+      </div>
     </AccountCard>
   )
 }

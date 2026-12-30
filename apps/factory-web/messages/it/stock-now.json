@@ -167,7 +167,9 @@
       "other": "Non è stato possibile mettere a magazzino. Controlla i numeri e riprova."
     },
     "within": "{quantity} {uom} in meno: entro il {pct} %, quindi è completo.",
-    "withinChange": "Cambia quanto può differire"
+    "withinChange": "Cambia quanto può differire",
+    "wrongNumber": "Scrivi un numero, oppure 0.",
+    "filledHides": "La pelle si scrive una per una, o solo la somma."
   },
   "leather": {
     "EACH": "Sì, pelle per pelle",
@@ -196,7 +198,9 @@
     "NONE": "No, niente",
     "NONEhint": "resta sull’ordine",
     "odd": "Una pelle sarebbe di {area} {uom}. È giusto?",
-    "oddYes": "Sì, è giusto"
+    "oddYes": "Sì, è giusto",
+    "wrongArea": "Scrivi quanti {uom}, per esempio 24,5.",
+    "wrongHides": "Scrivi un numero intero: 1 o più."
   },
   "bad": {
     "title": "Non buono: {thing}",
@@ -355,7 +359,7 @@
     "aside": "Non è sicuro",
     "asideHint": "Resta da parte finché qualcuno dice che cos’è.",
     "full": "In una consegna stanno al massimo {count} cose. Prendi queste, poi il resto.",
-    "noSite": "La tua azienda non ha ancora uno stabilimento. Prima crealo in Amministrazione.",
+    "noSite": "La tua azienda non ha ancora uno stabilimento. Prima crealo in Sistema.",
     "noPrinter_one": "{count} etichetta per la pelle aspetta: non c’è ancora una stampante di etichette.",
     "noPrinter_other": "{count} etichette per le pelli aspettano: non c’è ancora una stampante di etichette.",
     "undone": "Non è più a magazzino.",
@@ -531,7 +535,8 @@
       "waitsYes": "{quantity} sono su {order}, che aspetta un sì"
     },
     "openOrder": "Apri {order}",
-    "findShort": "Scansiona o scrivi…"
+    "findShort": "Scansiona o scrivi…",
+    "aside": "Metti da parte…"
   },
   "pane": {
     "from": "comprato da {name}",

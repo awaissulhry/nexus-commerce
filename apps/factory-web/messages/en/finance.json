@@ -420,6 +420,7 @@
     "balanceNoOrder": "Balance before shipping",
     "deposit": "Deposit of order {order}",
     "depositNoOrder": "Deposit",
+    "before": "Old invoice {number}",
     "invoice": "Invoice {number}"
   },
   "journey": {

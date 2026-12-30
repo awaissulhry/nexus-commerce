@@ -1,4 +1,5 @@
 import { askTakesIt } from '@nexus/factory-domain/production/baskets/signals'
+import type { Translate } from '../../lib/i18n/messages'
 import type { HurtStep } from '../basket/help/api'
 import type { TickState } from '../tasks/shared/view/TaskParts'
 import type { CallForMe } from './api'
@@ -156,6 +157,13 @@ export const minutesSince = (sentAt: string, now: number): number => Math.max(0,
 export function agoOf(minutes: number): { readonly key: 'since' | 'sinceHours' | 'sinceDays'; readonly count: number } {
   if (minutes < 60) return { key: 'since', count: minutes }
   return minutes < 24 * 60 ? { key: 'sinceHours', count: Math.floor(minutes / 60) } : { key: 'sinceDays', count: Math.floor(minutes / (24 * 60)) }
+}
+
+/** "Tilde is there." or "Tilde is coming, since 5 min / 2 hours / 1 day", the time in the same words everywhere. */
+export function comerSaid(t: Translate, name: string, comer: { readonly here: unknown; readonly minutes: number }): string {
+  if (comer.here) return t('comer.here', { name })
+  const { key, count } = agoOf(comer.minutes)
+  return t(key === 'since' ? 'comer.coming' : key === 'sinceHours' ? 'comer.comingHours' : 'comer.comingDays', { name, count })
 }
 
 /** The sound for what came since the last read, or was rung again: a person hurt sounds as an alarm, unless I am there. Null: nothing new. */

@@ -30,12 +30,12 @@ export const locationsImporter = defineImporter({
   label: 'Locations',
   description: "A site's locations: warehouses, zones, bins, the goods-in dock, the quarantine shelf, line-side racks. Parents first.",
   columns: {
-    site: { label: 'Site', aliases: ['site code', 'sito', 'stabilimento', 'sede'], required: true, type: cell.code({ max: 40, upper: true }), description: "The site's code." },
-    code: { label: 'Code', aliases: ['location', 'location code', 'codice', 'ubicazione', 'bin'], required: true, type: cell.code({ max: 40, upper: true }), description: 'The code on the bin label, unique on the site.' },
+    site: { label: 'Site', aliases: ['stabilimento', 'sito', 'sede', 'site code'], required: true, type: cell.code({ max: 40, upper: true }), description: "The site's code." },
+    code: { label: 'Code', aliases: ['codice', 'ubicazione', 'location', 'location code', 'bin'], required: true, type: cell.code({ max: 40, upper: true }), description: 'The code on the bin label, unique on the site.' },
     name: { label: 'Name', aliases: ['nome', 'descrizione', 'description'], required: true, type: cell.text({ max: 120 }) },
     kind: {
       label: 'Kind',
-      aliases: ['type', 'tipo'],
+      aliases: ['tipo', 'type'],
       required: true,
       type: cell.oneOf(LOCATION_KINDS, {
         magazzino: 'WAREHOUSE',

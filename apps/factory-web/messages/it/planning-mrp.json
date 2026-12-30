@@ -1,6 +1,6 @@
 {
   "held": {
-    "noPurchasingRequests": "Gli ordini li creano gli acquisti: chiedi a un buyer. La riga aspetta anche nelle loro Richieste d’acquisto.",
+    "noPurchasingRequests": "Gli ordini li creano gli acquisti: chiedi a chi compra. La riga aspetta anche in Acquisti › Da comprare.",
     "noPoView": "Il tuo ruolo non può aprire gli ordini d’acquisto.",
     "lineGone": "La riga non è nella pianificazione mostrata: pianifica di nuovo.",
     "lineNotOpen": "La riga è già in un ordine, accantonata o coperta.",
@@ -33,7 +33,7 @@
     "shortWo": "Mancanti sugli ordini di lavoro aperti"
   },
   "menu": {
-    "requests": "Richieste d’acquisto (Acquisti): le stesse righe nella coda dei buyer"
+    "requests": "Acquisti › Da comprare: le stesse righe, nell’elenco di chi compra"
   },
   "tile": {
     "shortWo": "Ordini di lavoro senza materiale",

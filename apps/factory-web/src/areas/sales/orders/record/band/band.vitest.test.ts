@@ -114,7 +114,7 @@ describe('owb-of5 step 1: Back says where it goes (design § 5p point 2)', () =>
 
 describe('owb-of5 step 1: the page draws the band through the base parts, words in both languages', () => {
   it('ONE state chip on the life (StateChip), the picture slot, People, the act windows mounted once; the draft page too', () => {
-    const view = read('../view/OrderRecordView.tsx')
+    const view = read('../view/OrderRecordView.tsx') + read('../view/OrderWindows.tsx')
     // owr-a-f15 (W1): the band's chip is BandStateChip — the life chip, and in production the department of the basket furthest behind.
     // s3-steps, pin moved: while a step set by hand stands, its ONE chip takes that place (N16, pictures 01–03).
     expect(view).toContain('status: order.stepByHand ? <StepChip')
@@ -230,7 +230,7 @@ describe('owr-buildc-f5 row 12 (P office.js:71 + ship.js:120 deliver): shipped i
     expect(bandStepOf(order('DELIVERED'), manager, false, [])).toEqual({ kind: null, held: null })
   })
   it(`drawn: the design's plain button with its checks icon, ONE press through the shipment window's Mark delivered, its words in both languages`, () => {
-    const view = read('../view/OrderRecordView.tsx')
+    const view = read('../view/OrderRecordView.tsx') + read('../view/OrderWindows.tsx')
     expect(view).toContain("variant={step.kind === 'deliver' || (step.kind === 'printStart' && !printIsNext(model.beforePrint)) ? 'secondary' : 'primary'}")
     expect(view).toContain('deliver: CheckCheck')
     expect(view).toContain("onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered')")

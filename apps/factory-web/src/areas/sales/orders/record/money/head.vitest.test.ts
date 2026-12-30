@@ -43,9 +43,9 @@ describe('F-OM-101: the shell — five sections that stack, in the kit, by the r
     expect(source('./view/PaymentsSection.tsx')).toContain('PAYMENTS_ALIASES.map((alias) => <span key={alias} id={alias} className="fw-om-alias" tabIndex={-1} />)')
     // The old file is gone (one path per job): the page draws the new layout and mounts the plan's windows once.
     expect(() => source('../view/MoneyTab.tsx')).toThrow()
-    const page = source('../view/OrderRecordView.tsx')
-    expect(page).toContain("import { MoneyTab } from '../money/view/MoneyTab'")
-    expect(page.match(/<MoneyDialogs order=\{order\} model=\{model\} actions=\{actions\} \/>/g)?.length).toBe(1) // F-OM-201: + the order
+    expect(source('../view/OrderRecordView.tsx')).toContain('<MoneyTab order={order} model={model} actions={actions} />')
+    expect(source('../view/order-parts.later.ts')).toContain("import('../money/view/MoneyTab').then((module) => module.MoneyTab)")
+    expect(source('../view/OrderWindows.tsx').match(/<MoneyDialogs order=\{order\} model=\{model\} actions=\{actions\} \/>/g)?.length).toBe(1) // F-OM-201: + the order
   })
 
   it('the stylesheet: the room, never the viewport (no @media); the list and each request box are their own size containers; tokens only', () => {

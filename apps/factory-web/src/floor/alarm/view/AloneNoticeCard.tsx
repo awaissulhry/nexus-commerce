@@ -5,7 +5,7 @@ import { Ambulance, BellOff, BellRing, Footprints, MapPin, MapPinCheck, Undo2, X
 import { FloorButton } from '@nexus/ui/floor'
 import { useFloorWords } from '../../../lib/floor-words/FloorWords'
 import { useT } from '../../../lib/i18n/provider'
-import { agoOf } from '../../calls/model'
+import { agoOf, comerSaid } from '../../calls/model'
 import { NumberLine } from '../../calls/view/NumberLine'
 import { TaskLine } from '../../tasks/shared/view/TaskParts'
 import type { AloneNotice } from '../use-alone'
@@ -50,7 +50,7 @@ export function AloneNoticeCard({ notice, number }: { readonly notice: AloneNoti
           {call.mine ? <p className="fw-call-state">{fw(call.here ? 'youHere' : arriving ? 'askHere' : 'youCome')}</p> : null}
           {call.comers.map((comer, index) => (
             <p key={index} className="fw-call-state">
-              {t(comer.here ? 'comer.here' : 'comer.coming', { name: t('comer.somebody'), count: comer.minutes })}
+              {comerSaid(t, t('comer.somebody'), comer)}
             </p>
           ))}
           {failed ? (

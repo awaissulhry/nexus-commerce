@@ -145,6 +145,11 @@ describe('the first invoice of a supplier somebody here added', () => {
     return invoice(who)
   }
   const codes = (row: Json) => (row.approval.problems as Json[]).map((problem) => problem.code)
+  /** A line of the supplier's history, as the commands write it. */
+  const wrote = async (who: string, action: string, before: unknown, after: unknown) => {
+    const [party] = await admin<{ partyId: string; companyId: string }>(`SELECT "partyId", "companyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
+    await admin(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", "requestId", action, "recordType", "recordId", before, after) VALUES ($1, $2, $3, now(), 'OFFICE', $4, 'yes-test', $5, 'Party', $6, $7, $8)`, [newId(), tenantId, party!.companyId, people[who], action, party!.partyId, before ? JSON.stringify(before) : null, JSON.stringify(after)])
+  }
 
   it('who added it reads who says yes; it is not on their Today; the server refuses them', async () => {
     const mine = await addedBy('lucia')
@@ -181,9 +186,6 @@ describe('the first invoice of a supplier somebody here added', () => {
   })
 
   it('who said that the sender of an e-invoice is this supplier counts as who added them, until that yes is taken back', async () => {
-    const [party] = await admin<{ partyId: string; companyId: string }>(`SELECT "partyId", "companyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
-    const wrote = (who: string, action: string, before: unknown, after: unknown) =>
-      admin(`INSERT INTO "AuditLog" (id, "tenantId", "companyId", at, audience, "actorId", "requestId", action, "recordType", "recordId", before, after) VALUES ($1, $2, $3, now(), 'OFFICE', $4, 'yes-test', $5, 'Party', $6, $7, $8)`, [newId(), tenantId, party!.companyId, people[who], action, party!.partyId, before ? JSON.stringify(before) : null, JSON.stringify(after)])
     const number = { id: newId(), vatNumber: 'IT00000001016' }
     await wrote('lucia', 'payables.addNewSupplier', null, { taxIdentity: number })
     expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([['OWN_SUPPLIER'], []])
@@ -194,12 +196,31 @@ describe('the first invoice of a supplier somebody here added', () => {
     expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([[], ['OWN_SUPPLIER']])
   })
 
+  it('who writes the first number by hand on their page counts too; a second number, or a corrected one, does not', async () => {
+    const [party] = await admin<{ partyId: string }>(`SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
+    const lines = await admin<{ id: string; vat: string | null; code: string | null }>(`SELECT id, "vatNumber" AS vat, "fiscalCode" AS code FROM "PartyTaxIdentity" WHERE "partyId" = $1`, [party!.partyId])
+    expect(lines.some((line) => line.vat)).toBe(true)
+    await wrote('lucia', 'parties.addTaxIdentity', null, { taxIdentity: { id: newId(), vatNumber: 'IT00000001016' } })
+    await wrote('lucia', 'parties.updateTaxIdentity', { taxIdentity: { id: lines[0]!.id, vatNumber: 'IT00000001016' } }, { taxIdentity: { id: lines[0]!.id, vatNumber: lines[0]!.vat } })
+    expect(codes(await invoice('lucia'))).toEqual([])
+    await admin(`UPDATE "PartyTaxIdentity" SET "vatNumber" = NULL, "fiscalCode" = NULL WHERE "partyId" = $1`, [party!.partyId])
+    await wrote('lucia', 'parties.addTaxIdentity', null, { taxIdentity: { id: newId(), vatNumber: 'IT00000001016' } })
+    expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([['OWN_SUPPLIER'], []])
+    // The older numbers stand again, so that one was no first number: olga made them a supplier.
+    for (const line of lines) await admin(`UPDATE "PartyTaxIdentity" SET "vatNumber" = $2, "fiscalCode" = $3 WHERE id = $1`, [line.id, line.vat, line.code])
+    expect([codes(await invoice('lucia')), codes(await invoice('olga'))]).toEqual([[], ['OWN_SUPPLIER']])
+  })
+
   it('after the first paid invoice nothing is asked any more', async () => {
     const row = await invoice('lucia')
     const yes = (await ok('lucia', 'POST', url('/approve'), { version: row.version })).invoice
     await ok('franco', 'POST', url('/pay'), { version: yes.version, paidOn: yes.issueDate, paymentRef: 'T-FIRST-PAID' })
     const { addedFirstSupplier } = await import('./who-says-yes')
     const [party] = await admin<{ partyId: string }>(`SELECT "partyId" FROM "SupplierInvoice" WHERE id = $1`, [accounting.supplierInvoiceId])
-    expect(await callerFor(h.database, systemContext(tenantId, newId())).withClient((db) => addedFirstSupplier(db, party!))).toBeNull()
+    const added = () => callerFor(h.database, systemContext(tenantId, newId())).withClient((db) => addedFirstSupplier(db, party!))
+    expect(await added()).toBeNull()
+    // Then somebody says that an unknown sender is them: what was paid before, typed by hand, says nothing of that sender.
+    await wrote('lucia', 'payables.addNewSupplier', null, { taxIdentity: { id: newId(), vatNumber: 'IT00000001016' } })
+    expect(await added()).toBe(people.lucia)
   })
 })

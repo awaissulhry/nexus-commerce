@@ -1,6 +1,7 @@
 import type { NumberFieldActions, NumberFieldModel } from '../../admin/documents/override/model'
 import type { Tone } from '@nexus/ui/primitives'
-import { decimalValue, phrase, type BuyingCan, type Loaded, type Part, type Phrase } from '../../_shared/buying/model'
+import { decimalValue, phrase, quantity, type BuyingCan, type Loaded, type Part, type Phrase } from '../../_shared/buying/model'
+import type { Locale } from '../../../lib/i18n/locales'
 import { asTyped } from '../buying/model'
 import type { MaterialDetail, MaterialOption, SiteOption, SupplierOption } from '../../_shared/buying/api'
 import type { LiveState } from '../../_shared/buying/hooks'
@@ -259,16 +260,25 @@ export function receivedShare(line: PoLine): number | null {
   return Math.min(1, received / expected)
 }
 
+/** What a confirmed line has other than asked, in the words of a proposal: more or less of it, earlier or later. Empty: as asked. */
+export function confirmedOtherwise(asked: { readonly quantity: string; readonly needDate: string }, confirmed: { readonly quantity: string | null; readonly date: string | null }): ('MORE' | 'LESS' | 'EARLIER' | 'LATER')[] {
+  const [was, is] = [decimalValue(asked.quantity), decimalValue(confirmed.quantity)]
+  return [
+    ...(was === null || is === null || was === is ? [] : [is > was ? ('MORE' as const) : ('LESS' as const)]),
+    ...(confirmed.date === null || confirmed.date === asked.needDate ? [] : [confirmed.date < asked.needDate ? ('EARLIER' as const) : ('LATER' as const)]),
+  ]
+}
+
 /** A leather line's specs, one phrase each: grade, thickness, one dye batch, tolerance, chromium VI test. */
-export function leatherSpecs(line: PoLine): Phrase[] {
+export function leatherSpecs(line: PoLine, locale: Locale): Phrase[] {
   const specs: Phrase[] = []
   if (line.item.kind !== 'LEATHER') return line.requiresCrViTest ? [phrase('po.spec.crVi')] : []
   if (line.grade) specs.push(phrase('po.spec.grade', { grade: line.grade }))
   if (line.thicknessMinMm || line.thicknessMaxMm) {
-    specs.push(line.thicknessMinMm && line.thicknessMaxMm && line.thicknessMinMm !== line.thicknessMaxMm ? phrase('po.spec.thicknessRange', { min: line.thicknessMinMm, max: line.thicknessMaxMm }) : phrase('po.spec.thickness', { mm: line.thicknessMinMm ?? line.thicknessMaxMm ?? '' }))
+    specs.push(line.thicknessMinMm && line.thicknessMaxMm && line.thicknessMinMm !== line.thicknessMaxMm ? phrase('po.spec.thicknessRange', { min: quantity(line.thicknessMinMm, locale), max: quantity(line.thicknessMaxMm, locale) }) : phrase('po.spec.thickness', { mm: quantity(line.thicknessMinMm ?? line.thicknessMaxMm ?? '', locale) }))
   }
   if (line.oneDyeBatch) specs.push(phrase('po.spec.oneDyeBatch'))
-  if (line.areaTolerancePct) specs.push(phrase('po.spec.tolerance', { pct: line.areaTolerancePct }))
+  if (line.areaTolerancePct) specs.push(phrase('po.spec.tolerance', { pct: quantity(line.areaTolerancePct, locale) }))
   if (line.requiresCrViTest) specs.push(phrase('po.spec.crVi'))
   return specs
 }

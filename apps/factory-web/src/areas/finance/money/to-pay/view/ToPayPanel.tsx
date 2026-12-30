@@ -99,8 +99,8 @@ export function ToPayPanel({ prefix, can, row, detail, problem, busy, me, alone,
                 <li key={line.id}>
                   <div className="fw-mtp-line">
                     <span className="fw-mtp-who">
-                      <b>{line.description}</b>
-                      <span className="fw-fin-hint">{[line.quantity ? `${number(line.quantity)} ${unit(line.uom)}`.trim() : null, line.purchaseOrderLine?.orderNumber ?? line.subcontractOrder?.number ?? t('row.noOrder')].filter(Boolean).join(' · ')}</span>
+                      <b>{invoice.fromBefore ? t('look.fromBefore') : line.description}</b>
+                      <span className="fw-fin-hint">{[line.quantity ? `${number(line.quantity)} ${unit(line.uom)}`.trim() : null, line.purchaseOrderLine?.orderNumber ?? line.subcontractOrder?.number ?? t(invoice.fromBefore ? 'look.fromBeforeSum' : 'row.noOrder')].filter(Boolean).join(' · ')}</span>
                     </span>
                     {line.netAmount !== undefined && <b className="fw-mtp-amount">{money(line.netAmount, invoice.currency, locale)}</b>}
                   </div>

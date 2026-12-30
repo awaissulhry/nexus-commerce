@@ -41,10 +41,13 @@ export function stampLineOf(tax: Pick<InvoiceTax, 'stampDuty' | 'problems'>, amo
 /** Why "Decide again" is held. */
 export const againHeld = (can: FinanceAbilities, busy: boolean): Phrase | null => (!can.manageInvoices ? phrase('held.noManage') : busy ? phrase('held.busy') : null)
 
-export const QUARTER_TONE: Record<QuarterState | 'LATER', Tone> = { OPEN: 'info', LATER: 'neutral', TO_PAY: 'warning', LATE: 'danger', PAID: 'success' }
+export const QUARTER_TONE: Record<QuarterState | 'LATER' | 'NONE', Tone> = { OPEN: 'info', LATER: 'neutral', NONE: 'neutral', TO_PAY: 'warning', LATE: 'danger', PAID: 'success' }
+
+/** A quarter that is over and whose invoices carry none: nothing is late, and nothing is paid. */
+export const nothingDue = (quarter: Pick<Quarter, 'state' | 'liveCount' | 'stale'>): boolean => (quarter.state === 'TO_PAY' || quarter.state === 'LATE') && quarter.liveCount === 0 && !quarter.stale
 
 /** A quarter's state as it is said: one that has not begun is not running. */
-export const quarterSaid = (quarter: Pick<Quarter, 'state' | 'quarterStart'>, today: string): QuarterState | 'LATER' => (quarter.state === 'OPEN' && quarter.quarterStart > today ? 'LATER' : quarter.state)
+export const quarterSaid = (quarter: Pick<Quarter, 'state' | 'quarterStart' | 'liveCount' | 'stale'>, today: string): QuarterState | 'LATER' | 'NONE' => (quarter.state === 'OPEN' && quarter.quarterStart > today ? 'LATER' : nothingDue(quarter) ? 'NONE' : quarter.state)
 
 /** The dialog's rows: what is still to pay from the years before stands first, then the year's four. */
 export const quarterRows = (answer: Pick<Quarters, 'quarters' | 'stillToPay'>): readonly Quarter[] => [...(answer.stillToPay ?? []).filter((quarter) => !answer.quarters.some((own) => own.quarterStart === quarter.quarterStart)), ...answer.quarters]

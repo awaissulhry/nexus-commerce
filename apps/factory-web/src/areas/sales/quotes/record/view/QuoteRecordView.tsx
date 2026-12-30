@@ -14,7 +14,7 @@ import { daysUntil, isWideTab, mayWriteCost, nextStep, onlyCostAsks, QUOTE_TABS,
 // TH-6 part B (B-TH-257 follow-up): beside the customer's "Withdrawn" (B-TH-095), the office reads when they withdrew the request.
 import { requestWithdrawnOf } from '../../model'
 import { needsApprovalKey } from '../../model' // B-CP-012
-import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
+import { PROOF_ID, type QuoteRecordActions, type QuoteRecordViewModel } from '../record-model'
 import type { QuoteDepthSlots } from '../lines-depth/slots'
 import { DuplicateDialog } from '../../duplicate/view/DuplicateDialog'
 import { ApprovalTab } from './ApprovalTab'
@@ -412,13 +412,11 @@ function ReadyRecord({ quote, model, actions, thread, mailState, fields, sendAct
                   <Button size="sm" variant="primary" asChild>
                     <Link href={`${model.prefix}/sales/orders/${encodeURIComponent(order.id)}`}>{t('record.openOrder', { number: order.number })}</Link>
                   </Button>
-                ) : model.tab !== 'approval' ? (
-                  <Button size="sm" variant="quiet" asChild>
-                    <Link href={tabHref('approval')}>{t('tab.approval')}</Link>
-                  </Button>
                 ) : undefined
               }
-            />
+            >
+              <Link href={`${tabHref('approval')}#${PROOF_ID}`}>{t('record.acceptedProof')}</Link>
+            </Banner>
           )}
           {readOnly && (model.tab === 'lines' || model.tab === 'terms') && status !== 'PENDING_APPROVAL' && (
             <Banner tone="info" title={<span className="fw-quo-inline"><Lock size={14} aria-hidden /> {t(readOnly, { revision: quote.currentRevision, next: quote.currentRevision + 1, date: quote.current.validUntil ? formatDate(quote.current.validUntil, { locale }) : '—' })}</span>} />

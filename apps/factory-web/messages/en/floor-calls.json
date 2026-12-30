@@ -89,6 +89,10 @@
   "comer": {
     "coming_one": "{name} is coming, since {count} min. Not there yet.",
     "coming_other": "{name} is coming, since {count} min. Not there yet.",
+    "comingHours_one": "{name} is coming, since {count} hour. Not there yet.",
+    "comingHours_other": "{name} is coming, since {count} hours. Not there yet.",
+    "comingDays_one": "{name} is coming, since {count} day. Not there yet.",
+    "comingDays_other": "{name} is coming, since {count} days. Not there yet.",
     "here": "{name} is there.",
     "press": "Is somebody with you already? They press “I am here”.",
     "office": "The office",

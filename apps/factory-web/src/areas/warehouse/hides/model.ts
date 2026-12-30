@@ -328,6 +328,8 @@ export interface HidesListActions {
   /** B-W2a-64: Reserve to a work order… and Scrap… on the selection. */
   onReserve?: (ids: readonly string[]) => void
   onScrap?: (ids: readonly string[]) => void
+  /** Something is wrong with it: Quality's hold window, with this hide in it. */
+  onAside?: (id: string) => void
   reserve?: ReserveActions
   writeOff?: WriteOffActions
   // ---- B-W2b-131 ----

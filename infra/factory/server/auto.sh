@@ -380,7 +380,40 @@ on() {
     sudo -n systemctl start "$UNIT.service" || say "it did not end well: read the words above"
     sleep 1; kill "$follow" 2>/dev/null; wait "$follow" 2>/dev/null
   fi
-  say "DONE. The factory runs the build $(running). From now on you do nothing"
+  read_live
+  how_it_went $?
+}
+# Said to the person who switched it on, after the first look. DONE only when the build that waited runs, and every program of it.
+how_it_went() { # how_it_went ANSWER, the one of read_live, which also left `commit` and `when`
+  local now tries=0
+  now=$(running)
+  # A program that has just started says for some seconds that it is not well yet.
+  until all_run || [ "$((tries += 1))" -ge "${FACTORY_AUTO_PATIENCE:-12}" ]; do sleep 5; done
+  if trouble_is HELP || trouble_is CUT || ! all_run; then
+    say "ASK FOR HELP: it is on, but not every part of the factory works. Read the words above, and send them to the one who helps you"
+    say "The build that is there: $now"
+    return
+  fi
+  case "$1" in
+    0) if [ "$now" = "sha-${commit:0:10}" ]; then say "DONE. The factory runs the build $now. From now on you do nothing"; return; fi
+       say "it is on, but a finished build waits and did not go in: sha-${commit:0:10}. $(why_it_waits)" ;;
+    1) say "it is on, but the file LIVE on GitHub is not as it must be: nothing goes in until it is right. Send these words to the one who helps you" ;;
+    *) say "it is on, but GitHub does not answer: nobody can say now whether a finished build waits. It looks again every ten minutes" ;;
+  esac
+  say "The factory runs the build $now, as before"
+}
+why_it_waits() {
+  local code='' free='' need=''
+  read -r code _ _ free need 2>/dev/null <"$place/trouble" || true
+  case "$code" in
+    DISK) echo "The disk is too full: $free GB free, it needs $need GB. Make room; it is tried again each hour" ;;
+    '') # It was tried, or it was refused, or its hour has not come.
+      if grep -qx "sha-${commit:0:10}" "$place/tried" 2>/dev/null; then echo "Read the words above. It is tried again by itself$([ "$when" != quiet ] || echo ', at a quiet hour')"
+      elif [ -s "$place/said" ]; then echo "Read the words above, and send them to the one who helps you"
+      elif [ "$when" = quiet ]; then echo "It goes in by itself at a quiet hour"
+      else echo "It looks again every ten minutes"; fi ;;
+    *) echo "Read the words above, and send them to the one who helps you" ;;
+  esac
 }
 
 off() {

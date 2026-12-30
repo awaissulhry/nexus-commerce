@@ -160,7 +160,8 @@ export async function orderWindow(caller: CommandCaller, body: OrderWindowBody) 
       language: supplierLanguageOf(contact?.language, party.language),
       contact: contact ? { id: contact.id, name: contact.name, email: contact.email, phone: contact.phone } : null,
       mail: { ready: mailbox && picked !== null, why: picked !== null ? (mailbox ? null : ('NO_MAILBOX' as const)) : contact !== null && !contact.email ? ('NO_ADDRESS' as const) : ('NO_CONTACT' as const) },
-      needDate: neededOn !== null && neededOn > first ? neededOn : first,
+      // Nobody knows how long this supplier takes, and nothing is needed later than today: today is no day it could keep, so a person says one.
+      needDate: neededOn !== null && neededOn > first ? neededOn : usualDays === null ? null : first,
       neededOn,
       usualDays,
       making: way !== null && (way.day === neededOn || way.day < today) ? { promised: way.promised, days: way.days } : null,

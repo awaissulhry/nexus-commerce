@@ -6,6 +6,7 @@ import { Button, SegmentedControl, Skeleton, Toggle } from '@nexus/ui/primitives
 import { EditModeBar, Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import type { EmailFrequency } from '../api'
+import { lockedTopics, mailsThatStay } from '../../shared/mails-that-stay'
 
 /**
  * pop:email-settings — E-mail settings (design portal.frame; COL-063, PLT-148): per topic As it happens / Daily summary /
@@ -50,6 +51,7 @@ export interface EmailSettingsViewProps {
   onRetry?: () => void
 }
 
+const ALL_OFF_HINT = { ALL: 'email.allOffHint', OURS: 'email.allOffHintOurs', NONE: 'email.allOffHintAll' } as const
 const FREQUENCIES: readonly EmailFrequency[] = ['INSTANT', 'DAILY', 'WEEKLY', 'OFF']
 
 export function EmailSettingsView({ model, onClose, onChange, onAllOff, onSave, onDiscard, onRetry }: EmailSettingsViewProps) {
@@ -95,7 +97,7 @@ export function EmailSettingsView({ model, onClose, onChange, onAllOff, onSave, 
           <div className="fw-pemail-all">
             <label htmlFor={switchId} className="fw-pemail-all-text">
               <span className="fw-pemail-all-title">{t('email.allOff')}</span>
-              <span className="fw-pemail-all-hint">{t(model.topics.some((topic) => topic.locked) ? 'email.allOffHint' : 'email.allOffHintAll')}</span>
+              <span className="fw-pemail-all-hint">{t(ALL_OFF_HINT[mailsThatStay(lockedTopics(model.topics))])}</span>
             </label>
             <Toggle id={switchId} checked={model.allOff} onChange={(next) => onAllOff?.(next)} aria-label={t('email.allOff')} />
           </div>

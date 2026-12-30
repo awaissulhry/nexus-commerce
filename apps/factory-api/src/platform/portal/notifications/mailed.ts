@@ -13,7 +13,7 @@ import { preferencesOf } from './settings'
 export async function noticeMailedTo(client: FactoryClient | CommandTx, tenantId: string, task: { readonly kind: PartnerTaskKind; readonly companyId: string; readonly partyId: string }, now: Date): Promise<ReadonlySet<string>> {
   const mailed = new Set<string>()
   for (const reader of await partyReaders(client, tenantId, task.partyId, task.companyId, now)) {
-    if (isTaskFor(reader.actor, task) && frequencyOf(KIND_RULES[task.kind].topic, await preferencesOf(client, reader.personId)) === 'INSTANT') mailed.add(reader.email.trim().toLowerCase())
+    if (isTaskFor(reader.actor, task) && frequencyOf(KIND_RULES[task.kind].topic, await preferencesOf(client, reader.personId), reader.guest) === 'INSTANT') mailed.add(reader.email.trim().toLowerCase())
   }
   return mailed
 }

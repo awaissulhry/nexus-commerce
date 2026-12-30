@@ -12,7 +12,7 @@ import { dayAt, quantity } from '../../../_shared/buying/model'
 import type { BuyRequest, NotCounted } from '../../requests/api'
 import type { AskedRequest } from '../../requests/ask/api'
 import type { BuyingCounts } from '../api'
-import { alsoCounted, asTyped, canOrder, countIsOld, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, waitsOf, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
+import { alsoCounted, asTyped, canOrder, canPick, countIsOld, groupsOf, hurryOf, leftOf, lineKey, matches, ordersSaid, waitsOf, wantedAlwaysOf, type BuyGroup, type BuyingRights } from '../model'
 import { useBuyingWords } from '../words'
 import { BuyingTabs } from './BuyingTabs'
 import { LateLines, type LateModel } from './LateLines'
@@ -23,7 +23,7 @@ import { staysOpen } from '../../../../lib/undo/stays'
 import { Doubt } from '../../../../lib/doubt/Doubt'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
-const STAYS = ['late.asked', 'noWindow.doneAsked']
+const STAYS = ['late.asked', 'noWindow.doneAsked', 'supplierWindow.notKept']
 
 export interface ToBuyModel {
   readonly prefix: string
@@ -315,13 +315,13 @@ function WordsRow({ model, row, onAction }: { readonly model: ToBuyModel; readon
 
 function GroupRow({ model, group, named, main, onAction }: { readonly model: ToBuyModel; readonly group: BuyGroup; readonly named: boolean; readonly main: boolean; readonly onAction: (action: ToBuyAction) => void }) {
   const t = useBuyingWords()
-  const able = group.rows.filter(canOrder)
-  const ticked = able.filter((row) => model.ticked.includes(row.id))
   const bare = group.supplier === null
+  const able = group.rows.filter(bare ? canPick : canOrder)
+  const ticked = able.filter((row) => model.ticked.includes(row.id))
   const words = [t('things', { count: group.rows.length }), group.days !== null && !bare ? t('usually', { count: group.days }) : null, named ? group.siteName : null].filter(Boolean).join(' · ')
   return (
     <tr className="fw-bn-group">
-      <td className="fw-bn-tick">{able.length > 0 && model.rights.manage ? <Checkbox aria-label={t('pickAll', { supplier: group.supplier?.name ?? '' })} checked={ticked.length === able.length} onChange={() => onAction({ type: 'tick', ids: able.map((row) => row.id), on: ticked.length !== able.length })} /> : null}</td>
+      <td className="fw-bn-tick">{able.length > 0 && model.rights.manage ? <Checkbox aria-label={bare ? t('pickAllBare') : t('pickAll', { supplier: group.supplier!.name })} checked={ticked.length === able.length} onChange={() => onAction({ type: 'tick', ids: able.map((row) => row.id), on: ticked.length !== able.length })} /> : null}</td>
       <th scope="rowgroup" colSpan={4}>
         {bare ? (
           t('noSupplier')
@@ -334,7 +334,7 @@ function GroupRow({ model, group, named, main, onAction }: { readonly model: ToB
       </th>
       <td className="fw-bn-end">
         {!model.rights.manage ? null : bare ? (
-          <Button size="sm" onClick={() => onAction({ type: 'supplier', rows: group.rows })}>
+          <Button size="sm" heldReason={ticked.length === 0 ? t('tickOne') : null} onClick={() => onAction({ type: 'supplier', rows: ticked })}>
             {t('pickSupplier')}
           </Button>
         ) : able.length > 0 ? (
@@ -368,7 +368,7 @@ function Row({ model, row, onAction }: { readonly model: ToBuyModel; readonly ro
   ]
   return (
     <tr>
-      <td className="fw-bn-tick">{canOrder(row) && may.manage ? <Checkbox aria-label={t('pick', { thing: row.item.name })} checked={model.ticked.includes(row.id)} onChange={() => onAction({ type: 'tick', ids: [row.id], on: !model.ticked.includes(row.id) })} /> : null}</td>
+      <td className="fw-bn-tick">{(canOrder(row) || canPick(row)) && may.manage ? <Checkbox aria-label={t('pick', { thing: row.item.name })} checked={model.ticked.includes(row.id)} onChange={() => onAction({ type: 'tick', ids: [row.id], on: !model.ticked.includes(row.id) })} /> : null}</td>
       <td>
         <Link className="fw-bn-name" href={`${model.prefix}/purchasing/requests?open=${encodeURIComponent(row.id)}`} scroll={false}>
           {[row.item.name, row.colour?.name].filter(Boolean).join(', ')}

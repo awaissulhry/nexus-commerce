@@ -10,7 +10,7 @@ import { abilitiesOf, dayInstant, companyToday } from '../../model'
 import { base } from '../fixtures'
 import type { OrderRecordModel } from '../record-model'
 import { DatesCard } from '../view/overview/DatesCard'
-import { GateWindows } from '../view/OrderRecordView' // F-PT-202: the page's one mount of Planning's gate dialogs
+import { GateWindows } from '../view/OrderWindows' // F-PT-202: the page's one mount of Planning's gate dialogs
 import type { Order } from '../../api'
 import type { Headline, OrderProduction } from './api'
 import { FAILED_STATE, HEADLINE, LOADING_STATE, PRODUCTION_READ, ready } from './fixtures'
@@ -509,7 +509,7 @@ describe('F-OO-145: gate rows and More ▾ — Planning’s own dialogs from a o
       expect(none).not.toContain('<button')
     })
 
-    // F-PT-202: the dialogs are the page's ONE mount (GateWindows in OrderRecordView), opened from Next dates' moves.
+    // F-PT-202: the dialogs are the page's ONE mount (GateWindows in OrderWindows), opened from Next dates' moves.
     const windows = (gateActs: NonNullable<OrderRecordModel['gateActs']>, locale: 'en' | 'it' = 'en') => textOf(render(createElement(GateWindows, { model: gateActs }), locale))
     it('Planning’s own dialogs open in place from the one-order model (Change the gate, Mark done, Start before the gate)', () => {
       const world = gateWorldOf(value, DATES, TODAY)!
@@ -540,7 +540,7 @@ describe('F-OO-145: gate rows and More ▾ — Planning’s own dialogs from a o
       // F-PT-202: Planning's dialogs are mounted ONCE for the page (OrderRecordView) — Next dates and Production › Dates & plan open them.
       const view = here('../view/overview/DatesCard.tsx')
       expect(view).not.toContain('<GateDialogs')
-      const page = here('../view/OrderRecordView.tsx')
+      const page = here('../view/OrderWindows.tsx')
       expect(page).toContain("import { GateDialogs } from '../../../../planning/milestones/view/GateDialogs'")
       expect(page).toContain('<GateDialogs model={model} actions={actions} words={{ t: p, locale }} />')
       expect(page).toContain('<MilestoneDialog model={model} actions={actions} words={{ t: p, locale }} />')

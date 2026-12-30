@@ -7,7 +7,7 @@ import { BRAND_ALPHA } from '../../testing/two-brands'
 import { cardActions, cardDepth, type CardContext, type CardMessage } from '../card/model'
 import { MessageCard } from '../card/view/MessageCard'
 import { render } from '../parts/testing'
-import { afterNo, asksWhen, asksWho, beginningOf, changed, cutBy, emptiedAgain, emptyWork, filledFrom, heldBy, isMailFile, notKept, partMail, pricedOr, SHOWN_LETTERS, tooLarge, withWriters, type BroughtWork, type MailLook } from './model'
+import { afterNo, asksWhen, asksWho, beginningOf, changed, cutBy, emptiedAgain, emptyWork, filledFrom, heldBy, isDone, isMailFile, notKept, partMail, pricedOr, SHOWN_LETTERS, tooLarge, withWriters, type BroughtWork, type MailLook } from './model'
 
 const NOW = '2026-12-29T12:00:00.000Z'
 const now = new Date(NOW)
@@ -85,6 +85,13 @@ describe('an e-invoice in the mail', () => {
     expect(notKept({ leftOut, invoices: [] })).toEqual(leftOut)
     expect(heldBy(read({ body: '', invoices: ['IT01.xml.p7m'] }), now)).toEqual({ key: 'held.invoiceOnly' })
     expect(heldBy(read({ invoices: ['IT01.xml.p7m'] }), now)).toBeNull()
+  })
+
+  it('two of them and only one in the books: the other one is said by name, and the window stays', () => {
+    const two = ['IT01.xml.p7m', 'IT02.xml']
+    const leftOut = two.map((name) => ({ name, reason: 'type_not_allowed' as const }))
+    expect(notKept({ leftOut, invoices: ['IT01.xml.p7m'] }).map((part) => part.name)).toEqual(['IT02.xml'])
+    expect([isDone(read({ body: '', invoices: two }), ['IT01.xml.p7m']), isDone(read({ body: '', invoices: two }), two), isDone(read({ invoices: two }), two)]).toEqual([false, true, false])
   })
 })
 

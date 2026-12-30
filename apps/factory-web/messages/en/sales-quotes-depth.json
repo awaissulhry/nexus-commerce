@@ -811,7 +811,7 @@
   },
   "view": {
     "blocks": "Blocks",
-    "blocksHint": "One card per style: colours × sizes.",
+    "blocksHint": "One card per product: colours × sizes.",
     "label": "Show the lines as",
     "table": "Table",
     "tableHint": "Every line flat: select several to change them at once."

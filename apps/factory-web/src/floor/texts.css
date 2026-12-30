@@ -106,20 +106,25 @@
   }
 }
 
+/* ── any phone ─────────────────────────────────────────────────────────────────────────────────────────────────────────── */
+@media (max-width: 479.98px) {
+  /* beside Home and Help the name has little room: smaller, so it is not broken in the middle of a word ("Warehous-e") */
+  [data-density='floor'] .nds-floor-frame .nds-floor-operator-name {
+    font-size: 16px;
+  }
+}
+
 /* ── a small phone (360 px and less) ─────────────────────────────────────────────────────────────────────────────────── */
 @media (max-width: 379.98px) {
   [data-density='floor'] .nds-floor-frame .nds-floor-operator {
     gap: var(--nds-space-6);
     padding-inline-end: var(--nds-space-8);
   }
-  /* the person's letters and name are smaller, so no name is broken in the middle of a word ("Warehous-e") */
+  /* the person's letters are smaller too */
   [data-density='floor'] .nds-floor-frame .nds-floor-operator-avatar {
     width: 34px;
     height: 34px;
     font-size: 14px;
-  }
-  [data-density='floor'] .nds-floor-frame .nds-floor-operator-name {
-    font-size: 16px;
   }
   /* a picture and its count stand beside each other in half a phone */
   [data-density='floor'] .nds-floor-reasons-grid .nds-floor-reason {

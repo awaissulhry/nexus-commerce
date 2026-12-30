@@ -13,7 +13,7 @@ import { serverClock } from '../../../core/time'
 import { asTenantSystem } from '../../production/bundles/codes'
 import { stationPrinterOf } from '../../production/bundles/store'
 import { stockContextOf } from '../ledger/access'
-import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader, expectedOf, type OrderLineCame } from '../receipts/store'
+import { byId, dec, HIDE_COLUMNS, ids, LOT_COLUMNS, readColours, readEarlierLots, readItems, readOrderLines, RECEIPT_COLUMNS, RECEIPT_LINE_COLUMNS, type Reader, expectedOf, hidesExpected, type OrderLineCame } from '../receipts/store'
 // B-W2b-GF5 (G140): the tablet shows the tolerance the receipt decides with (the line's own, else the delivery tolerance).
 import { differenceTolerance, lineTolerancesOf, receivingOrderWhere, toleranceShown, underShown } from '../../purchasing/receiving'
 import { leatherToleranceFor } from '../hides/tolerance'
@@ -163,7 +163,7 @@ export async function expectedOrder(caller: CommandCaller, orderId: string) {
         upTo: quantityText(open.upTo),
         needDate: day(line.needDate)!,
         confirmedDate: day(line.confirmedDate),
-        estimatedHides: line.estimatedHides,
+        estimatedHides: hidesExpected(line),
         hidesReceived: read.earlier.get(line.id)?.hides ?? 0,
         grade: line.grade,
         thicknessMinMm: line.thicknessMinMm === null ? null : line.thicknessMinMm.toFixed(2),

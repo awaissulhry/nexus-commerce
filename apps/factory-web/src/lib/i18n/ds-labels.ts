@@ -58,6 +58,7 @@ import type { ListboxLabels, MultiSelectLabels, OrderedListLabels } from '@nexus
 import type { AppRailLabels, LightboxLabels, ReplyComposerLabels, WorkspaceSubheaderLabels } from '@nexus/ui/patterns'
 import type { ChangeValueLabels } from '@nexus/ui/grid'
 import type { TagInputLabels } from '@nexus/ui/primitives'
+import type { TypedDateLabels } from '../date-field/labels'
 import { formatDateTime, formatNumber } from './format'
 import { INTL_LOCALE, type Locale } from './locales'
 import type { Translate } from './messages'
@@ -88,6 +89,8 @@ export interface DsLabels {
   actionConfirm: ActionConfirmLabels
   cellSaveMark: CellSaveMarkLabels
   dateField: DateFieldLabels
+  /** The words around a day that is typed (lib/date-field): the Factory's own field, before the design system's calendar. */
+  typedDate: TypedDateLabels
   dateTimeField: DateTimeFieldLabels
   dateRange: DateRangePickerLabels
   asOf: AsOfLabels
@@ -351,6 +354,16 @@ export function dsLabels(t: Translate, locale: Locale, timeZone: string = pageTi
     },
     cellSaveMark: { saving: t('cellSaveMark.saving'), waiting: t('cellSaveMark.waiting'), unknown: t('cellSaveMark.unknown') },
     dateField,
+    typedDate: {
+      hint: t('typedDate.hint'),
+      calendar: t('typedDate.calendar'),
+      wrong: (text) => t('typedDate.wrong', { text }),
+      year: (year) => t('typedDate.year', { year }),
+      early: (day) => t('typedDate.early', { day }),
+      late: (day) => t('typedDate.late', { day }),
+      needed: t('typedDate.needed'),
+      short: t('typedDate.short'),
+    },
     dateTimeField: {
       dateAndTime: t('dateTime.dateAndTime'),
       date: t('dateTime.date'),

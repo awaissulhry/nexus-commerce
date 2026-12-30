@@ -4,6 +4,9 @@
       "AT_OUR_WAREHOUSE": "At the factory’s warehouse",
       "SENT_ON": "Sent on to you",
       "REFUSED": "The factory said no"
+    },
+    "who": {
+      "YOU": "You"
     }
   },
   "ds-words": {
@@ -20,6 +23,57 @@
     "codeInput": {
       "hint": "{length} digits. You can paste the whole code.",
       "resendIn": "You can ask for a new code in {left}"
+    },
+    "cellSaveMark": {
+      "unknown": "Save result unknown — check the recorded value before trying again"
+    },
+    "date": {
+      "pickDate": "Pick a date"
+    },
+    "dateTime": {
+      "chooseDate": "Choose a date"
+    },
+    "typedDate": {
+      "wrong": "“{text}” is no date. Write day, month and year.",
+      "year": "The year {year} is not possible. Write it again.",
+      "short": "Write the year with four figures."
+    },
+    "mediaStrip": {
+      "reorderHint": "Drag to reorder. Enter or F2 opens all media and position controls."
+    },
+    "confirmPhrase": {
+      "partial": "Keep typing."
+    },
+    "review": {
+      "failedBody": "Nexus reads them again before it saves, so it never overwrites a value it has not shown you.",
+      "conflictsTitle": "Changed since you opened this page",
+      "problemsTitle": "Fix these before you save"
+    },
+    "preferences": {
+      "stickyHelp": "Keep the first / last column pinned while scrolling sideways.",
+      "tickHint": "Tick a column to add it to the view.",
+      "lockedLeft": "Locked — frozen at the left while you scroll",
+      "lockedRight": "Locked — frozen at the right while you scroll",
+      "alwaysShownHint": "Always on screen — move or pin it in In view",
+      "viewHelp": "Drag to reorder · ✕ removes a column from the view.",
+      "viewHelpGroups": "Select columns to move or edit together. Drag groups or columns to reorder.",
+      "dragColumn": "Drag {column} — Space to lift, arrow keys to move, Space to drop",
+      "dragGroup": "Drag the {group} group — Space to lift, arrow keys to move, Space to drop",
+      "lockColumn": "Lock {column} — frozen while you scroll",
+      "unlockColumn": "Unlock {column} — back into the scrolling columns",
+      "lockHint": "Lock — frozen while you scroll",
+      "unlockHint": "Unlock — back into the scrolling columns",
+      "groupEmpty": "Empty · drag a column here to put it back",
+      "dragInstructions": "To move a column or a group, focus its grip and press Space. Arrow keys move it, Space drops it, Escape cancels.",
+      "rowGroupsHelp": "Drag a column here to fold the rows into groups — outermost first. While grouped, families do not expand.",
+      "noGrouping": "No grouping · drop a column here",
+      "groupable": "Columns you can group by",
+      "totalsHelp": "What a group row shows for a column. Drag a column here and pick its total.",
+      "noTotals": "No totals · drop a column here",
+      "totalable": "Columns you can total"
+    },
+    "traceTree": {
+      "keys": "Keys: ↑ ↓ move · → open or go in · ← close or go out · Home / End first or last · Enter opens the record · Space ticks"
     }
   },
   "last-message": {
@@ -74,7 +128,8 @@
     "priced": {
       "lockedCount_one": "Priced document — you cannot open it",
       "lockedCount_other": "{count} priced documents — you cannot open them",
-      "locked": "Priced document — you cannot open it"
+      "locked": "Priced document — you cannot open it",
+      "markFailed": "The price mark could not be changed now. Try again."
     }
   },
   "record-frame": {
@@ -154,12 +209,38 @@
     "oks": {
       "say": "Say OK: you read it",
       "saidWord": "You said {word}. Press to take it back"
+    },
+    "quiet": {
+      "mine": {
+        "lineAdded": "You added a line",
+        "lineChanged": "You changed a line",
+        "lineTakenOut": "You took out a line"
+      },
+      "whom": {
+        "you": "you"
+      }
     }
   },
   "record-thread-composer": {
     "placeholder": {
       "factory": "Write to the factory…",
       "plain": "Write…"
+    },
+    "held": {
+      "offline": "You are offline · your text stays on this device",
+      "sameFileStays": "The same file is in the factory already, so it does not go out as a new one. Take it off, or ask a colleague who may share files.",
+      "namesOther": "The text names another customer: change it, or tick “This text names no other customer”.",
+      "crossed": {
+        "floor": "You wrote this for the floor. Send it to {party}?"
+      }
+    },
+    "voice": {
+      "office": {
+        "failed": "The microphone could not be used. Allow it in the browser and try again."
+      }
+    },
+    "floor": {
+      "onOrder": "The tablets show it: no prices, the first {limit} characters, for 14 days, with your photos and files, never your name. Nobody records who read it."
     }
   },
   "record-thread-feed": {
@@ -181,6 +262,9 @@
     },
     "older": {
       "retry": "Retry"
+    },
+    "talk": {
+      "files": "Its files do not go along: add them there again."
     }
   },
   "record-thread-head": {
@@ -198,6 +282,10 @@
     },
     "pinbar": {
       "label": "Pinned message {n} of {count}: go to it"
+    },
+    "held": {
+      "noRight": "You need the right “{right}”.",
+      "noRole": "Your role does not allow this here."
     }
   },
   "record-thread-popups": {
@@ -243,11 +331,41 @@
     "scan": {
       "intro": "Point the camera at the code on the label: the serial fills in by itself.",
       "noCamera": "No camera can be used here: type the serial instead."
+    },
+    "noAccess": {
+      "title": "Product-safety reports are not part of your access"
     }
   },
   "shell": {
     "pdf": {
       "previewUnavailable": "The page preview is not available on this device. Download the document to read it."
+    },
+    "laterPart": {
+      "body": "The connection may be weak. What you typed is still here."
+    },
+    "problem": {
+      "errorBody": "Something went wrong while it was drawn. Nothing you saved is lost. Try again, or go back to the start.",
+      "notFoundBody": "The address may be old, or a letter may be missing. Check it, or go back to the start."
+    },
+    "nav": {
+      "mfaHint": {
+        "signIn": "Sign in again with your authenticator app to see your work",
+        "setup": "Set up your authenticator app to see your work"
+      }
+    },
+    "unavailable": {
+      "forbidden": {
+        "title": "You cannot work in this company",
+        "body": "The address names a company your roles do not reach. Ask an administrator if you need it.",
+        "action": "Go to your company"
+      },
+      "api": {
+        "body": "The service did not answer as it should (code {code}). Try again in a moment."
+      }
+    },
+    "bell": {
+      "title": "New for you",
+      "none": "Nothing new. You have seen everything."
     }
   },
   "lines-grid": {
@@ -441,6 +559,11 @@
         "failed": "That did not go through: try again.",
         "forbidden": "You do not have the right to do this.",
         "stale": "Someone changed this file meanwhile: the list is read again. Try again."
+      },
+      "held": {
+        "why": "Say why: at least 3 characters.",
+        "sameName": "Write a new name.",
+        "noChange": "Nothing changes: choose who can see it."
       }
     },
     "tiles": {
@@ -466,6 +589,10 @@
         "remove": "The file could not be removed. Try again.",
         "putBack": "The file could not be put back. Try again.",
         "add": "The files could not be added. Try again."
+      },
+      "after": {
+        "check": "Check the papers.",
+        "seenFailed": "It could not be marked as seen. Try again."
       }
     },
     "card": {
@@ -475,10 +602,43 @@
     "order": {
       "leftOut_one": "{count} file you cannot open",
       "leftOut_other": "{count} files you cannot open",
-      "openFailed": "The file could not be opened: try again."
+      "openFailed": "The file could not be opened: try again.",
+      "empty": {
+        "add": "Add one with Add files…, or drop it here."
+      }
     },
     "counted": {
       "role": "{count} outside your role"
+    },
+    "subtitle_one": "One file you can see",
+    "subtitle_other": "{count} files you can see",
+    "keys": {
+      "choose": "Choose or unchoose the file",
+      "range": "Choose every file up to this one"
+    },
+    "forbidden": {
+      "title": "You cannot see this record's files",
+      "body": "Your role does not let you read the files of this record. Ask an administrator if you need them."
+    },
+    "empty": {
+      "bodyUpload": "Drop files above, or browse: you choose their kind and who sees them."
+    },
+    "upload": {
+      "hint": "Drop files here or browse. You choose their kind and who sees them; they start office only.",
+      "noRight": "You cannot add files here: your role does not allow uploads.",
+      "sheetFloor": "A measurement sheet never goes to the floor: choose another audience or untick it"
+    },
+    "tab": {
+      "noneOpen": "No file you can open on this order",
+      "noneOpenNoAsks": "No file you can open on this order, and nothing is asked",
+      "noneOpenLater": "no file you can open on this order",
+      "mine": "1 is asked of you, due {date}",
+      "mineMany_one": "{count} is asked of you",
+      "mineMany_other": "{count} are asked of you"
+    },
+    "add": {
+      "pick": "Choose a file",
+      "needFile": "Choose a file first."
     }
   },
   "order-message": {
@@ -529,6 +689,9 @@
         "pieces": "Type the number of pieces: a whole number, 1 or more (a sum like =4+2 works).",
         "day": "Type a day, for example 2027-01-31 or 31/01/2027.",
         "failed": "It could not be saved. Try again."
+      },
+      "keys": {
+        "tab": "While you type: save, next cell. Else: leave the sheet"
       }
     },
     "office": {
@@ -540,6 +703,21 @@
   "record-thread-files": {
     "locked": {
       "sheet": "Measurement sheet — you cannot open it"
+    },
+    "useOn": {
+      "tooShort": "Type 3 characters or more.",
+      "results": "Records you can add files to",
+      "choose": "Choose a record first.",
+      "refused": {
+        "notFound": "The file or the record is out of your reach, or gone.",
+        "forbidden": "You may not add files to that record, or share them with its customer.",
+        "owned": "That record keeps its files on its own screen: add the file there.",
+        "network": "No answer from the server: nothing was copied. Try again.",
+        "failed": "The file could not be copied. Try again."
+      },
+      "source": {
+        "hidden": "A copy: its source is on a record out of your reach."
+      }
     }
   },
   "chat-panel": {
@@ -560,11 +738,30 @@
       "refusal": {
         "other": "The group could not be deleted. Try again."
       }
+    },
+    "panel": {
+      "pick": "Pick a chat"
     }
   },
   "chat-bridge": {
     "inside": {
       "you": "{name} (you)"
+    },
+    "new": {
+      "pickCustomer": "Pick the customer first",
+      "nameNeeded": "Give the chat a name",
+      "floorNeeded": "Add a floor person first",
+      "customersFailed": "The customers could not be read. Close the window and try again.",
+      "note": "Floor people read this chat: no prices. The customer never sees their real name. You can close the chat at any time.",
+      "you": "You"
+    },
+    "refused": {
+      "name": "This name does not work. Type 1 to 60 letters.",
+      "notInPickList": "One of the people cannot be in this chat. Take them out and try again.",
+      "notFound": "This chat or person is not there any more. Open the window again.",
+      "roomClosed": "The chat is closed. Open it again first.",
+      "other": "That did not work. Try again.",
+      "used": "This window has already opened its chat. Close it: the chat is in the list."
     }
   },
   "undo": {
@@ -589,7 +786,255 @@
     },
     "held": {
       "failed_one": "{count} file failed · Retry or take it off",
-      "failed_other": "{count} files failed · Retry or take them off"
+      "failed_other": "{count} files failed · Retry or take them off",
+      "mailLimit": "Files over 10 MB together cannot go by email — send fewer"
+    },
+    "mailLimit": "Files over 10 MB together cannot go by email. Send fewer, or share the larger ones by link (later). An office note has no mail limit.",
+    "picker": {
+      "bodyReply": "Files {party} may already see come first. Sending an office-only file asks you to share it first.",
+      "pick": "Pick files to add"
     }
+  },
+  "agreed-prices": {
+    "refused": {
+      "priceStays": "A price stays once it is typed: type another price instead."
+    }
+  },
+  "alone": {
+    "problem": {
+      "lost": "No answer came. Press again: nothing is done twice.",
+      "worker": "This worker is not free any more, or has another name. Open the page again."
+    }
+  },
+  "boardview-kit": {
+    "board": {
+      "instructions": "To move a card, focus it and press Space or M, choose a column with the left and right arrows, then press Enter. Escape cancels. Enter opens the card; the Move to menu lists every column.",
+      "upDown": "Use the left and right arrows to choose a column.",
+      "sameLane": "Choose another column."
+    }
+  },
+  "calendar-kit": {
+    "calendar": {
+      "instructions": "Arrow keys move between days, Page Up and Page Down change the month, Home and End go to the start and the end of the week. Enter opens a day. Hold Shift with the arrow keys to select days, then press Enter to use them; Escape clears the selection."
+    }
+  },
+  "chat-groups": {
+    "groups": {
+      "pickCustomer": "Pick the customer first."
+    }
+  },
+  "chat-profile": {
+    "info": {
+      "problem": "There is a problem on this order. Add the people who can solve it."
+    }
+  },
+  "file-asks": {
+    "band": {
+      "answer": {
+        "mine_one": "{count} is asked of you",
+        "mine_other": "{count} are asked of you"
+      },
+      "empty": "Nothing is asked. Ask anyone for a file: a person, a role, a team on the floor or the customer.",
+      "counted": {
+        "outside_one": "{count} ask outside your role",
+        "outside_other": "{count} asks outside your role",
+        "why": "your role does not read them."
+      }
+    },
+    "row": {
+      "forYou": "For you"
+    },
+    "held": {
+      "checking": "Wait — the file is being checked."
+    },
+    "ask": {
+      "what": "What do you need?",
+      "pickFailed": "Couldn't read who can be asked: try again.",
+      "customerNote": "{customer} gets a task in its portal: upload a document. Your words stay in the office.",
+      "floorWhere": "A floor ask always lands on a work order: pick the work order and, if you like, its step.",
+      "held": {
+        "words": "Say what you need: 3 to 500 characters.",
+        "pick": "Pick who uploads it.",
+        "where": "Pick where it goes.",
+        "step": "Whoever works a step: pick the step.",
+        "due": "Pick the due day."
+      },
+      "pickOne": "Pick one"
+    },
+    "refusal": {
+      "forbidden": "Your role cannot do this on this order.",
+      "failed": "It did not go through: try again."
+    },
+    "accept": {
+      "notListed": "A file you cannot open here"
+    },
+    "win": {
+      "why": {
+        "held": "Say why: 3 to 500 characters."
+      }
+    }
+  },
+  "list-filters": {
+    "failed": "The choices could not be read. Close the filters and open them again.",
+    "tooMany": "Too many filters at once. Take one away first.",
+    "unavailable_one": "{count} filter of this link is not available to you",
+    "unavailable_other": "{count} filters of this link are not available to you",
+    "none": {
+      "body": "Change a filter, or clear them all."
+    },
+    "refused": {
+      "title": "This list needs a filter you cannot use",
+      "body": "So no rows are shown. Clear the filters to see your list."
+    }
+  },
+  "lists": {
+    "refused": {
+      "pageTitle": "You cannot see this page",
+      "pageBody": "Your role does not show it. Ask an administrator if you need it.",
+      "title": "You cannot see this list",
+      "body": "Your role does not show it. Ask an administrator if you need it."
+    },
+    "keys": {
+      "edit": "Edit the cell (or start typing; Enter saves, Esc leaves it)",
+      "undo": "Go to “Undo” of what you just did"
+    },
+    "tools": {
+      "noViewsHint": "Arrange the list, then Save view as…",
+      "customise": {
+        "hint": "Tick the columns to show, drag them into order; the padlock freezes a column at the left."
+      },
+      "held": {
+        "defaultNotOwn": "Only a view of your own can be your default: save this one as your own view first"
+      },
+      "linkNotShared": "The view in this link is not shared with you, or was removed: the list shows as it is.",
+      "save": {
+        "nameNeeded": "Give the view a name",
+        "onlyMeHint": "It is in your menu only",
+        "roleHint": "Everyone who holds the role finds it in their menu; only you change it",
+        "noRole": "You hold no role to share it with",
+        "keepsColumns_one": "Your columns: their order, the frozen ones, {count} hidden",
+        "keepsColumns_other": "Your columns: their order, the frozen ones, {count} hidden",
+        "copyFailed": "Couldn't copy: select the link and copy it",
+        "defaultOn": "“{name}” is now your default view of this list",
+        "defaultOff": "The list no longer opens on “{name}” for you"
+      },
+      "removeDialog": {
+        "mine": "It leaves your menu. The list itself does not change.",
+        "shared": "It leaves your menu and the menus of the people it is shared with. The list itself does not change."
+      },
+      "job": {
+        "ready": "Your export is ready",
+        "note": "You can close this window: the export goes on. A long export is e-mailed to you with a link, and the file waits under Export › My recent exports for {days} days.",
+        "omitted": "Left out by your rights: {columns}",
+        "expiredBody": "Export files are kept for {days} days, then deleted. Export the list again for a new file.",
+        "why": {
+          "rightsChanged": "Your rights changed after you asked: export the list again.",
+          "noRight": "You no longer have the right to see or export this list: nothing was exported.",
+          "tooMany": "This view has more than 50,000 rows: narrow it with a filter and export it again.",
+          "tooLarge": "The file would be larger than 25 MB: narrow the view or show fewer columns, and export it again.",
+          "searchTooWide": "This search finds too many orders or people for one file: type more of the number or the name, and export it again.",
+          "stopped": "The export stopped before the end: export the list again.",
+          "other": "The export could not be written: export the list again.",
+          "selected": "None of the selected rows is in this view any more: export the view instead."
+        }
+      },
+      "problem": {
+        "nameTaken": "There is already a view with this name on this list: choose another name.",
+        "tooMany": "You keep 50 views of this list already: remove one first.",
+        "busy": "You have 3 exports running: wait for one to finish.",
+        "stale": "Someone changed this view meanwhile: open the menu again and retry.",
+        "forbidden": "You may not do this.",
+        "notFound": "It is not there any more (removed, or not shared with you).",
+        "invalid": "Check the name and who sees it.",
+        "sharing": "You may share a view only with a role you hold; everyone and a role's default need the right to manage views.",
+        "offline": "Nexus Factory didn't answer: try again.",
+        "failed": "Something went wrong: try again."
+      },
+      "makeDefaultHint": "The list opens on it for you, before your role’s default",
+      "stopDefaultHint": "The list opens on your role’s default again, or as built",
+      "withheld": "Hidden by your rights",
+      "pinHint": "Its count shows on Today; a change tells you.",
+      "pinProblem": {
+        "tooMany": "You pinned the most views already: unpin one first."
+      },
+      "saveOwn": "Changed · Save as your own",
+      "saveOwnHint": "{name} is someone else's: your changes never alter it. Save them as a view of your own."
+    },
+    "edit": {
+      "cellHint": "Edit: F2, a double click or start typing; it saves by itself",
+      "unknown": "No answer from Nexus Factory: it may or may not be saved. Check the row, then retry.",
+      "problem": {
+        "date": "Not a day: type it as dd/mm/yyyy."
+      },
+      "refusal": {
+        "stale": "Not changed: someone changed it since you saw it. Look again, then retry.",
+        "missing": "Not changed: it is not there any more, or not in your sites.",
+        "forbidden": "Not changed: you may not change it.",
+        "failed": "Not changed: something went wrong. Retry."
+      }
+    },
+    "bulk": {
+      "subtitle": "Choose the fields to change: the next step shows old → new for each row before anything is saved.",
+      "emptyHint": "Leave it empty to take the value away.",
+      "choose": "Choose…",
+      "heldNoField": "Choose a field to change first",
+      "heldProblem": "Fix the value first",
+      "heldTooMany": "Edit up to {max} at once"
+    },
+    "exportSelected": {
+      "heldTooMany": "Export up to {max} selected rows at once, or export the whole view from Export ▾"
+    },
+    "calendarMode": {
+      "pick": "Choose a day in the calendar to see its rows (arrows, then Enter).",
+      "pickDay": "Pick another day first"
+    }
+  },
+  "order-draft": {
+    "head": {
+      "shipToChoose": "Choose a delivery address"
+    },
+    "start": {
+      "customerHeld": "Pick the customer first."
+    }
+  },
+  "orders": {
+    "waits": {
+      "row": {
+        "chooseShip": "Choose how it ships"
+      }
+    },
+    "files": {
+      "openFailed": "The file could not be opened: try again.",
+      "mockupFailed": "The mockup was not added: try again.",
+      "mockupPassword": "This PDF asks for a password: nobody could see or print it here. Save it without a password and put it in again."
+    }
+  },
+  "prices-sheet": {
+    "page": {
+      "cut": "Only the newest {count} drafts and sent orders and the newest {count} confirmed orders are shown here. Use the filters to find an older one."
+    },
+    "keys": {
+      "tab": "While you type: save, next cell. Else: leave the sheet"
+    }
+  },
+  "record-thread": {
+    "notice": {
+      "openFailed": "The file could not be opened. Try again.",
+      "cannotOpen": "One file you cannot open: it is out of your reach (its record, or a measurement sheet without the right to open it).",
+      "outOfReach": "That message is out of your reach."
+    }
+  },
+  "returns-grid": {
+    "refused": {
+      "changed": "Somebody changed this just now: it says “{now}”. Enter writes yours, Esc leaves theirs.",
+      "emptied": "Somebody emptied this just now. Enter writes yours, Esc leaves it empty.",
+      "changedPick": "Somebody changed this just now: it says “{now}”. Pick again to write yours.",
+      "changedHere": "Somebody changed this just now: it says “{now}”. “{go}” writes yours.",
+      "emptiedHere": "Somebody emptied this just now. “{go}” writes yours.",
+      "waits": "What you typed waits, marked: {place}. Open that cell and press Enter to write it."
+    }
+  },
+  "typed-cell": {
+    "left": "What you typed is not written: its row left this list while you typed in it."
   }
 }

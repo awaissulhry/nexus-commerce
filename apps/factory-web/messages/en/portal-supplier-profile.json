@@ -6,6 +6,7 @@
     "sendAnother": "Send another",
     "withUs": "With us for our check",
     "askTitle": "{kind} for {for}",
+    "lotsTitle": "Cr VI test report with each lot, for {for}",
     "failed": "We could not read your documents. Nothing is lost: try again.",
     "openFailed": "We could not open this document. Try again in a moment.",
     "downloadFailed": "Some documents could not be downloaded. Try again in a moment.",
@@ -26,7 +27,8 @@
       "NEEDED": "Needed for our work",
       "RENEW": "To renew",
       "AGAIN": "To send again",
-      "ASKED": "Asked by us"
+      "ASKED": "Asked by us",
+      "LOTS": "With each lot"
     },
     "why": {
       "ruleBlock_one": "Needed before we go on with {records}.",
@@ -42,7 +44,8 @@
       "asked": "We asked for it.",
       "askedBy": "{name} asked for it.",
       "refused": "We could not accept the last one: see Your documents for why.",
-      "refusedReason": "We could not accept the last one: “{reason}”"
+      "refusedReason": "We could not accept the last one: “{reason}”",
+      "lots": "The order needs it: {articles}. A lot waits in our warehouse until its report is here."
     },
     "asked": {
       "title": "We ask for",
@@ -50,7 +53,9 @@
       "empty": "We need nothing right now.",
       "open_one": "1 to send",
       "open_other": "{count} to send",
-      "allWithUs": "All with us"
+      "allWithUs": "All with us",
+      "lotsOrders_one": "{count} order",
+      "lotsOrders_other": "{count} orders"
     },
     "mine": {
       "title": "Your documents",

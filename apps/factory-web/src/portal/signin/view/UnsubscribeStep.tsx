@@ -9,6 +9,8 @@ import { useDsLabels } from '../../../lib/i18n/ds-labels'
 import { useT } from '../../../lib/i18n/provider'
 import type { PortalSignInViewModel, SignInAction, SignInScreen } from './PortalSignInView'
 
+const STAY = { ALL: 'unsubscribe.stayWhat', OURS: 'unsubscribe.stayOurs', NONE: 'unsubscribe.staySignIn' } as const
+
 /** The mail link "Stop these e-mails": whose mail, what stops and what still comes, one press, and the way back. */
 export type UnsubscribeScreen = Extract<SignInScreen, { kind: 'unsubscribe' }>
 
@@ -50,7 +52,7 @@ export function UnsubscribeStep({ model, screen, held, onAction }: { readonly mo
           <dt>{t(off ? 'unsubscribe.stopped' : 'unsubscribe.stops')}</dt>
           <dd>{read.topics.join(', ')}</dd>
           <dt>{t('unsubscribe.stay')}</dt>
-          <dd>{t(read.onlySignIn ? 'unsubscribe.staySignIn' : 'unsubscribe.stayWhat')}</dd>
+          <dd>{t(STAY[read.stays])}</dd>
         </dl>
         {off ? (
           <div className="fw-psi-actions">

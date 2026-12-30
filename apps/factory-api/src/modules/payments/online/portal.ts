@@ -81,7 +81,7 @@ export async function portalOpenItems(request: FastifyRequest, now: Date, term?:
     // B-W2b-GB02 (G150): a debit note (TD05) is no online payment (the payment intent's guard: TD01 and TD24).
     const invoices = (await openInvoices(db, { ...scope, asOf: today })).filter((row) => row.docType !== 'TD05')
     const files = invoices.length === 0 ? [] : await db.invoice.findMany({ where: { id: { in: invoices.map((row) => row.id) } }, select: { id: true, status: true, pdfFileId: true, xmlFileId: true } })
-    const requests = await db.depositRequest.findMany({ where: { ...scope, status: 'OPEN' }, select: { id: true, amount: true, currency: true, dueDate: true, orderId: true, quoteVersionId: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })
+    const requests = await db.depositRequest.findMany({ where: { ...scope, status: 'OPEN', oldNumber: null /* its paper is the old program's: nothing here to open or pay */ }, select: { id: true, amount: true, currency: true, dueDate: true, orderId: true, quoteVersionId: true }, orderBy: [{ dueDate: 'asc' }, { id: 'asc' }] })
     const deposits = []
     for (const row of requests) {
       const allocated = await paidOnDeposit(db, row.id)

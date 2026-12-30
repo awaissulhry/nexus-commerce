@@ -302,7 +302,8 @@
         "noScrap": "Your role may not scrap stock.",
         "gone": "A selected hide has nothing in stock (used up, scrapped or at a work order): take it out of the selection.",
         "reservedAlready": "Reserved already: release that reservation first."
-      }
+      },
+      "asideOne": "Set aside…"
     },
     "grading": {
       "title": "Grade and shade",

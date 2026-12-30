@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { SetAsideReason } from '@nexus/factory-domain/planning/decisions'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { isApiError, issuePath, issueSaid } from '../../../lib/api/errors'
 import { formatDate } from '../../../lib/i18n/format'
 import { useLocale } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
@@ -171,15 +172,24 @@ export function ToBuyPage() {
     async (supplier: SupplierOption) => {
       if (!pick) return
       const chosen = pick.rows
+      // What cannot keep this supplier (a material of all the companies, a supplier of one) is ordered from it all the same.
+      const kept: string[] = []
+      let why = ''
       setPick({ ...pick, busy: true, failed: false })
-      try {
-        if (pick.remember && pick.mayRemember) for (const itemId of new Set(chosen.map((row) => row.item.id))) await rememberSupplier(api, itemId, supplier.id, newIdempotencyKey())
-      } catch {
-        return setPick((current) => (current ? { ...current, busy: false, failed: true } : current))
-      }
+      if (pick.remember && pick.mayRemember)
+        for (const [itemId, thing] of new Map(chosen.map((row) => [row.item.id, row.item.name])))
+          try {
+            await rememberSupplier(api, itemId, supplier.id, newIdempotencyKey())
+          } catch (error) {
+            const issue = isApiError(error) && error.kind === 'invalid' ? error.issues.find((one) => issuePath(one).endsWith('defaultSupplierId')) : undefined
+            if (!issue) return setPick((current) => (current ? { ...current, busy: false, failed: true } : current))
+            kept.push(thing)
+            why = issueSaid(issue)
+          }
       setPick(null)
       again()
       openOrder(chosen, supplier.id)
+      if (kept.length > 0) setNotice({ tone: 'warning', key: 'supplierWindow.notKept', params: { things: kept.join(', '), supplier: supplier.tradeName ?? supplier.legalName, why } })
     },
     [again, api, openOrder, pick],
   )

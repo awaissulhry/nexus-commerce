@@ -144,6 +144,7 @@ export function PartyDialogs({ model, party, actions }: { model: PartyRecordMode
         onClose={() => open(null)}
       />
       <IdentityModal
+        side={side}
         open={dialog?.kind === 'identity'}
         mode={dialog?.kind === 'identity' ? dialog.mode : 'new'}
         busy={model.busy}

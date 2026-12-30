@@ -19,11 +19,11 @@ export const PRICE_FREE_LAYOUT = 'PURCHASE_ORDER/1-NO-PRICES'
 export const PRICE_FREE_WORDS: Readonly<Record<DocumentLanguage, { readonly title: string; readonly notice: string }>> = Object.freeze({
   it: {
     title: 'Ordine di acquisto - copia senza prezzi',
-    notice: "Copia senza prezzi per il portale fornitori. L'ordine con i prezzi è quello inviato per e-mail; per i prezzi scriveteci nei messaggi dell'ordine.",
+    notice: "Copia senza prezzi per il portale fornitori. I prezzi sono quelli concordati con voi; per i prezzi scriveteci nei messaggi dell'ordine.",
   },
   en: {
     title: 'Purchase order - copy without prices',
-    notice: 'Copy without prices for the supplier portal. The order with its prices is the one we sent by e-mail; write to us in the order’s messages about prices.',
+    notice: 'Copy without prices for the supplier portal. The prices are the ones we agreed with you; write to us in the order’s messages about prices.',
   },
 })
 

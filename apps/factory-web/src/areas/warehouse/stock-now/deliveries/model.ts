@@ -168,6 +168,8 @@ const SQUARE_FEET: Readonly<Record<string, number>> = { FT2: 1, M2: 10.7639, DM2
 /** No hide is as small or as large as this, in square feet: a lamb has more, a bull has less. */
 const HIDE_FROM = 3
 const HIDE_TO = 100
+/** So many times smaller or larger than the hides the order speaks of: a digit too few or too many, not another hide. */
+const HIDE_TIMES = 3
 export interface OddHide {
   /** What one hide would measure, in the line's unit. */
   readonly each: string
@@ -178,7 +180,8 @@ export interface OddHide {
 export function oddHideOf(line: DueLine, draft: CameLineDraft): OddHide | null {
   const feet = SQUARE_FEET[line.uom]
   if (!isLeather(line) || feet === undefined || draft.way === 'NONE') return null
-  const odd = (area: number): boolean => area > 0 && (area * feet < HIDE_FROM || area * feet > HIDE_TO)
+  const usual = line.hides ? Number(line.open) / line.hides : 0
+  const odd = (area: number): boolean => area > 0 && (area * feet < HIDE_FROM || area * feet > HIDE_TO || (usual > 0 && (area * HIDE_TIMES < usual || area > usual * HIDE_TIMES)))
   if (draft.way === 'SUM') {
     const [area, hides] = [Number(numberOf(draft.sum.area) ?? '0'), Number(numberOf(draft.sum.hides) ?? '0')]
     return area > 0 && hides > 0 && odd(area / hides) ? { each: String(Math.round((area / hides) * 100) / 100), of: `${area}/${hides}` } : null
@@ -223,6 +226,11 @@ export interface Phrase {
   readonly key: string
   readonly params?: Record<string, string | number>
 }
+/** A measure typed that is none ("abc", 0); an empty one, or one that could be two numbers, is said elsewhere. */
+export const wrongArea = (text: string): boolean => text.trim() !== '' && readTwoWays(text) === null && Number(numberOf(text) ?? '0') <= 0
+/** A number of hides that is none: half a hide, 0. */
+export const wrongHides = (text: string): boolean => text.trim() !== '' && !(Number.isInteger(Number(numberOf(text) ?? 'NaN')) && Number(numberOf(text)) >= 1)
+
 /** Why the press waits; null: it can go. */
 export function cameHeld(facts: DeliveryFacts, draft: CameDraft): Phrase | null {
   let some = false

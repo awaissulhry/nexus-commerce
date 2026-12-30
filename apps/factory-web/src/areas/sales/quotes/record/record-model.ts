@@ -7,6 +7,9 @@ import type { DuplicateActions, DuplicateModel } from '../duplicate/model'
 import type { ApprovalRow, PartyDetail, QuoteDetail, QuoteVersionRow, StyleDetail, StyleRow } from '../api'
 import type { Grains, QuoteAbilities, QuoteTab, Tone } from '../model'
 
+/** Where the customer's yes and its proof stand on the page: the green line leads there. */
+export const PROOF_ID = 'quote-proof'
+
 /**
  * The quote record's view model (SCR-035; design sales.quotes "Record: Quote"): everything the record view draws, from
  * the container (QuoteRecord.tsx). Loaded parts say whether they are there, still coming or failed; nothing is fetched by

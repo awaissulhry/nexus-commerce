@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act, createElement, Fragment, useEffect, type ComponentType } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -26,7 +28,7 @@ vi.mock('@nexus/ui/components', () => ({
     return null
   },
 }))
-const { laterPart } = await import('./later-part')
+const { laterPart, SaysMissed } = await import('./later-part')
 const { twice } = await import('./twice')
 
 let network = false
@@ -85,6 +87,28 @@ describe('a part whose program comes later', () => {
     expect(shown.at(-1)).toBe('table one')
     expect(pages).toBe(1)
   })
+  it('one with a frame of its own says it in there: the frame stands from the first moment and stays', async () => {
+    network = false
+    const frames: string[] = []
+    const Frame = ({ children }: { readonly children?: unknown }) => (frames.push(children === null ? 'empty' : (children as { type: { name: string } }).type.name), (children as never) ?? null)
+    const { Part } = laterPart(load, () => createElement(Grey), { place: ({ name }, inside) => (expect(name).toBe('one'), createElement(Frame, null, inside)) })
+    await show(Part)
+    expect([frames[0], frames.at(-1)]).toEqual(['Grey', 'DidNotCome'])
+    network = true
+    await act(async () => h.again!())
+    expect(shown.at(-1)).toBe('table one')
+  })
+  it('one that nobody sees tells who put it there, and takes it back when it is here', async () => {
+    network = false
+    const heard: ({ readonly again: () => void } | null)[] = []
+    const says = (missed: { readonly again: () => void } | null) => void heard.push(missed)
+    const { Part } = laterPart(load, () => createElement(Grey))
+    await act(async () => root!.render(createElement(SaysMissed.Provider, { value: says }, createElement(Part, { name: 'one' }))))
+    expect([heard.length, h.again]).toEqual([1, null])
+    network = true
+    await act(async () => heard[0]!.again())
+    expect([heard.at(-1), shown.at(-1)]).toEqual([null, 'table one'])
+  })
   it('… and by itself when the network is back', async () => {
     network = false
     await show(laterPart(load, () => createElement(Grey)).Part)
@@ -104,4 +128,10 @@ describe('a part whose program comes later', () => {
     expect(asked).toBe(2)
     vi.useRealTimers()
   })
+})
+
+it('no part of the app comes by React’s `lazy`: one file that does not come would take the whole page along', () => {
+  const src = join(import.meta.dirname, '../..')
+  const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter((path) => /\.tsx?$/.test(path) && !/\.test\.ts$/.test(path))
+  expect(files.filter((path) => /import \{[^}]*\blazy\b[^}]*\} from 'react'|\bReact\.lazy\(/.test(readFileSync(join(src, path), 'utf8')))).toEqual([])
 })

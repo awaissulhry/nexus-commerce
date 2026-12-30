@@ -266,7 +266,7 @@ function Valuation({ model, actions }: { model: ValuationModel; actions?: Valuat
         <span className="fw-frep-inline">
           <span className="fw-frep-muted">{t('band.asAt')}</span>
           <span className="fw-frep-date">
-            <DateField value={asOfDay ?? model.today} max={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('band.asAtLabel')} onChange={(value) => value && actions?.onAsOf?.(value === model.today ? null : value)} />
+            <DateField whenLeft clearable={false} value={asOfDay ?? model.today} max={model.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('band.asAtLabel')} onChange={(value) => value && actions?.onAsOf?.(value === model.today ? null : value)} />
           </span>
           {asOfDay && (
             <Button size="sm" onClick={() => actions?.onAsOf?.(null)}>

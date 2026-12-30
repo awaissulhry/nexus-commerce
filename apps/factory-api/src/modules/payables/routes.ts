@@ -42,6 +42,9 @@ import { addNewSupplier, newSuppliers } from './to-pay/new-suppliers'
 import { lookAtFilesContract, takeBackFilesContract, takeFilesContract } from './from-file/contract'
 import { lookAtFiles, takeBackFiles, takeFiles } from './from-file/take'
 import { FILE_LIMITS } from './from-file/files'
+import { FROM_BEFORE_LIMITS } from '@nexus/factory-domain/payments/from-before/rules'
+import { listToPayBeforeContract, takeOutBeforeContract, writeToPayBeforeContract } from '../payments/from-before/contract'
+import { listToPayBefore, takeOutToPay, writeFromBefore } from '../payments/from-before/from-before'
 import { goodsHereContract } from './goods-here/contract'
 import { goodsHere } from './goods-here/read'
 import { addLine, createInvoice, disputeInvoice, getInvoice, invoiceCounts, listInvoices, mappingCandidates, markWithoutOrder, matchAgain, patchInvoice, patchLine, removeLine, reopenInvoice, voidInvoice } from './invoices'
@@ -122,6 +125,9 @@ export default defineRoutes('payables', manifest, async (app) => {
   app.get('/payables/goods-here', { schema: goodsHereContract }, async (request) => goodsHere(request, request.query))
   // Their e-invoices from files (.xml, .p7m, a ZIP): looked at, taken with one press, brought back with one. Base64 makes a file a third longer.
   const bodyLimit = Math.ceil(FILE_LIMITS.sentBytes * 1.4)
+  app.get('/payables/from-before', { schema: listToPayBeforeContract }, async (request) => listToPayBefore(request, request.query))
+  app.post('/payables/from-before', { schema: writeToPayBeforeContract, bodyLimit: FROM_BEFORE_LIMITS.bytes }, async (request) => writeFromBefore(request, 'SUPPLIER', request.body, idempotencyKeyFrom(request) ?? newId()))
+  app.post('/payables/from-before/out', { schema: takeOutBeforeContract }, async (request) => takeOutToPay(request, request.body, idempotencyKeyFrom(request) ?? newId()))
   app.post('/payables/invoice-files/look', { schema: lookAtFilesContract, bodyLimit }, async (request) => lookAtFiles(request, request.body))
   app.post('/payables/invoice-files', { schema: takeFilesContract, bodyLimit }, async (request) => takeFiles(request, request.body, idempotencyKeyFrom(request) ?? newId()))
   app.post('/payables/invoice-files/back', { schema: takeBackFilesContract }, async (request) => takeBackFiles(request, request.body, idempotencyKeyFrom(request) ?? newId()))

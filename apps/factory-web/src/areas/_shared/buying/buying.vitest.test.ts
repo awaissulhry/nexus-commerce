@@ -144,7 +144,7 @@ describe('Purchase orders (SCR-058/059)', () => {
 
   it('a leather line’s specs, what has come per line, the send checks as the dialog’s items', () => {
     const line = order('PARTLY_RECEIVED').lines[0]!
-    expect(leatherSpecs(line).map((spec) => spec.key)).toEqual(['po.spec.grade', 'po.spec.thicknessRange', 'po.spec.oneDyeBatch', 'po.spec.tolerance', 'po.spec.crVi'])
+    expect(leatherSpecs(line, 'it').map((spec) => spec.key)).toEqual(['po.spec.grade', 'po.spec.thicknessRange', 'po.spec.oneDyeBatch', 'po.spec.tolerance', 'po.spec.crVi'])
     expect(receivedShare(line)).toBeCloseTo(212.4 / 420, 5)
     const checks = sendItems(BLOCKED_DRAFT().send!.checks, (key) => key, '/w/DEMO/purchasing/orders/x')
     expect(checks.status).toBe('ready')

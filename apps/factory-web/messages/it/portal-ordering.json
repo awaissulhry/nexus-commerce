@@ -82,7 +82,7 @@
     "title": "Carica un foglio",
     "intro": "Una riga per prodotto, colore e taglia. Controlliamo prima ogni riga; nulla viene aggiunto finché non lo dite voi.",
     "template": "Modello d'ordine (XLSX)",
-    "templateHint": "Colonne: modello, colore, taglia, quantità, il vostro codice.",
+    "templateHint": "Colonne: prodotto, colore, taglia, quantità, il vostro codice.",
     "dropHint": "CSV o Excel, al massimo 700 KB.",
     "reading": "Lettura di {file}…",
     "failedTitle": "Non è stato possibile leggere {file}",

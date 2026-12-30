@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Check, Layers, Pencil, RotateCcw, X } from 'lucide-react'
 import { FloorButton, QuantityPad, ScanInput } from '@nexus/ui/floor'
 import { muchMore } from '@nexus/factory-domain/inventory/stock-now/for-work'
 import { Modal } from '../../../../lib/i18n/ds-parts'
 import type { Translate } from '../../../../lib/i18n/messages'
 import { useT } from '../../../../lib/i18n/provider'
+import { restPage } from '../../../frame/window-ground'
 import { amount, dotted, own, unitAlone, WAREHOUSE_NS } from '../../../warehouse/view/parts'
 import { basketNameOf } from '../../model'
 import { BASKET_NS, useFloorWindowLabels } from '../../parts'
@@ -43,17 +44,19 @@ interface Say {
   readonly tu: Translate
   readonly locale: string
 }
+/** A number and its unit stay on one line: "100,8" at the end of one and "ft²" on the next is read as two things. */
+const whole = (...of: Parameters<typeof amount>): string => amount(...of).replace(/ /g, '\u00a0')
 /** "1 whole hide H-0012, 50 ft² (planned 30.14 ft²)", "5 m", or "which hide?". */
 export function usedWords(row: UsedMaterial, { t, tu, locale }: Say): string {
-  const planned = amount(tu, row.planned, row.uom, locale)
+  const planned = whole(tu, row.planned, row.uom, locale)
   if (asksWhich(row)) return t('used.whichHide', { planned })
-  const quantity = amount(tu, row.quantity, row.uom, locale)
+  const quantity = whole(tu, row.quantity, row.uom, locale)
   const codes = row.hides.filter((hide) => row.hideIds.includes(hide.hideId)).map((hide) => own(hide.code, locale))
   if (row.byHide) return t('used.whole', { count: codes.length, codes: codes.join(', '), quantity, planned })
   return toHundredth(row.quantity) === toHundredth(row.planned) ? quantity : t('used.ofPlan', { quantity, planned })
 }
 const goneWords = (row: UsedGone, { t, tu, locale }: Say): string => {
-  const quantity = amount(tu, row.quantity, row.uom, locale)
+  const quantity = whole(tu, row.quantity, row.uom, locale)
   return row.hides > 0 ? t('used.hides', { count: row.hides, codes: row.hideCodes.map((code) => own(code, locale)).join(', '), quantity }) : quantity
 }
 
@@ -61,6 +64,11 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
   const t = useT(BASKET_NS)
   const tu = useT('floor-issue')
   const say: Say = { t, tu, locale }
+  // It comes a moment after the Done and moves what stood there: a finger that was on its way to a basket presses nothing.
+  useLayoutEffect(() => {
+    restPage()
+    return () => restPage()
+  }, [used.bundleId, used.step, used.failed])
   const before = used.step === 'before'
   const said = used.step === 'said' || before
   const which = used.materials.some(asksWhich)
@@ -79,7 +87,7 @@ export function UsedCard({ used, locale, onAct }: { readonly used: UsedState; re
               ? used.gone.map((row) => (
                   <li key={keyOf(row)}>
                     <span>{own(nameOf(row), locale)}</span> <b>{goneWords(row, say)}</b>
-                    {Number(row.short) > 0 ? <> {t('used.short', { quantity: amount(tu, row.short, row.uom, locale) })}</> : null}
+                    {Number(row.short) > 0 ? <> {t('used.short', { quantity: whole(tu, row.short, row.uom, locale) })}</> : null}
                   </li>
                 ))
               : used.materials.map((row) => (
@@ -154,7 +162,7 @@ function Numbers({ used, locale, onAct }: { readonly used: UsedState; readonly l
   const value = values[keyOf(row)] ?? null
   const said = (one: UsedMaterial): string => {
     const now = values[keyOf(one)]
-    if (!isHides(now)) return now === null || now === undefined ? '…' : amount(tu, now, one.uom, locale)
+    if (!isHides(now)) return now === null || now === undefined ? '…' : whole(tu, now, one.uom, locale)
     return now.length === 0 ? '…' : one.hides.filter((hide) => now.includes(hide.hideId)).map((hide) => own(hide.code, locale)).join(', ')
   }
   const held = used.busy
@@ -177,8 +185,8 @@ function Numbers({ used, locale, onAct }: { readonly used: UsedState; readonly l
           {slips.map((one) => (
             <p key={keyOf(one)} className="fw-bk-used-slip">
               <span>{own(nameOf(one), locale)}</span>
-              <b>{t('used.slip', { quantity: amount(tu, values[keyOf(one)] as number, one.uom, locale) })}</b>
-              <span>{t('used.slipPlan', { planned: amount(tu, one.planned, one.uom, locale) })}</span>
+              <b>{t('used.slip', { quantity: whole(tu, values[keyOf(one)] as number, one.uom, locale) })}</b>
+              <span>{t('used.slipPlan', { planned: whole(tu, one.planned, one.uom, locale) })}</span>
             </p>
           ))}
           <FloorButton size="lg" variant="primary" block icon={<Pencil />} onClick={() => (setAt(keyOf(slips[0]!)), setSlips([]))}>
@@ -263,7 +271,7 @@ function Hides({ row, chosen, locale, onChange }: { readonly row: UsedMaterial; 
       <div className="fw-bk-used-rows" role="group" aria-label={nameOf(row)}>
         {shown.map((hide) => (
           <FloorButton key={hide.hideId} size="md" block variant={chosen.includes(hide.hideId) ? 'primary' : 'secondary'} aria-pressed={chosen.includes(hide.hideId)} icon={chosen.includes(hide.hideId) ? <Check /> : undefined} onClick={() => put(hide.hideId)}>
-            {dotted([hide.code, amount(tu, hide.quantity, row.uom, locale), hide.lot && t('used.lot', { code: hide.lot }), hide.place], locale)}
+            {dotted([hide.code, whole(tu, hide.quantity, row.uom, locale), hide.lot && t('used.lot', { code: hide.lot }), hide.place], locale)}
           </FloorButton>
         ))}
       </div>

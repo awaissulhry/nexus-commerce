@@ -162,7 +162,7 @@ function paymentItemsOf(rows: readonly PaymentRow[], input: MoneyTabInput, prefi
     .sort((a, b) => b.receivedOn.localeCompare(a.receivedOn) || b.createdAt.localeCompare(a.createdAt))
     .map((row) => {
       const placed: PaymentItem['placed'][number][] = row.placedOn.map((entry) =>
-        entry.target === 'DEPOSIT_REQUEST'
+        entry.target === 'DEPOSIT_REQUEST' && entry.number === null // with a number: an invoice of the program before
           ? { word: word('cm.received.depositOf', { params: { order: entry.orderNumber ?? '—' } }), tone: 'info' as const }
           : { word: price && typeof entry.amount === 'number' ? word('cm.received.placedOn', { params: { number: entry.number ?? '—' }, money: { amount: entry.amount } }) : word('cm.text', { params: { text: entry.number ?? '—' } }), tone: 'neutral' as const },
       )

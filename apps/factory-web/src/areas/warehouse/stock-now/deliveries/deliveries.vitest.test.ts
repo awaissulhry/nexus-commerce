@@ -6,7 +6,7 @@ import { opensStockList, stockRights, stockTabsFor } from '../model'
 import { cameRow, comingRow, customerRow, deliveries, deliveryFacts, dueLine, leatherLine } from './fixtures'
 import { cannotGo, asJpegs } from './photos'
 import { CustomerWindow, type CustomerState } from './view/CustomerWindow'
-import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, oddHideOf, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft, typed, unread } from './model'
+import { bodyOf, cameHeld, comesOver, comesShort, draftOf, groupsOf, hidesFromList, leatherOpen, newHide, oddHideOf, numberOf, stateOf, staysAsked, supplierReads, troubleOf, type CameDraft, typed, unread, wrongArea, wrongHides } from './model'
 import { compareDecimals, multiplyDecimals, subtractDecimals, sumDecimals } from './numbers'
 import { CameWindow } from './view/CameWindow'
 import { DeliveriesView, type DeliveriesModel } from './view/DeliveriesView'
@@ -160,7 +160,12 @@ describe('leather an order counts by the hide', () => {
     expect(cameHeld(facts, summed('20', '20', { sure }))).toBeNull()
     // The yes was for those numbers; other odd ones are asked again.
     expect(cameHeld(facts, summed('21', '20', { sure }))).toMatchObject({ key: 'came.held.odd' })
-    expect(oddHideOf(leatherLine({ uom: 'M2' }), summed('5', '1').lines[0]!)).toBeNull()
+    expect(oddHideOf(leatherLine({ uom: 'M2', open: '', hides: null }), summed('5', '1').lines[0]!)).toBeNull()
+    // Against the hides of the order itself: 4 of 52,5 ft² are ordered, 21 ft² for four has a digit too few; a small or a large one is no mistake.
+    const cow = leatherLine({ uom: 'FT2', open: '210', hides: 4 })
+    expect(['21', '100', '210', '400', '2100'].map((area) => oddHideOf(cow, summed(area, '4').lines[0]!) !== null)).toEqual([true, false, false, false, true])
+    expect(['', '4,1', 'abc', '0', '1.234'].map(wrongArea)).toEqual([false, false, true, true, false])
+    expect(['', '4', '2,5', '0', 'x'].map(wrongHides)).toEqual([false, false, true, true, true])
     const each = { ...summed('', ''), lines: [{ ...summed('', '').lines[0]!, way: 'EACH' as const, hides: [newHide({ area: '48' }), newHide({ area: '480' })] }] }
     expect(cameHeld(facts, each)).toMatchObject({ key: 'came.held.odd' })
   })

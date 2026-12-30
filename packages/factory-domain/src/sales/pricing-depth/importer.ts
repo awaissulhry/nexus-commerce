@@ -218,7 +218,7 @@ export const priceListImporter = defineImporter({
   description: "Prices of price lists' draft versions, by list, style, colourway and first day: the unit price, its last day and its quantity breaks.",
   columns: {
     list: { label: 'Price list', aliases: ['listino', 'codice listino', 'price list code', 'list'], required: true, type: cell.code({ upper: true, max: PRICE_LIST_LIMITS.code }), description: "The list's code: the price goes into its draft version." },
-    style: { label: 'Style', aliases: ['modello', 'codice modello', 'style code', 'codice stile', 'articolo'], required: true, type: cell.code({ upper: true, max: 24 }) },
+    style: { label: 'Style', aliases: ['modello', 'codice modello', 'style code', 'codice stile', 'articolo'], otherwise: ['codice prodotto', 'product code', 'prodotto', 'product'], required: true, type: cell.code({ upper: true, max: 24 }) },
     colourway: { label: 'Colourway', aliases: ['variante', 'colore', 'colorway', 'variante colore'], required: true, type: colourwayCell(), description: 'The colourway it prices, or * for every colourway of the style.' },
     validFrom: { label: 'Valid from', aliases: ['valido dal', 'dal', 'from', 'da', 'inizio'], required: true, type: dayCell(), description: 'The first day the price holds, or - from the start of the version.' },
     validTo: { label: 'Valid to', aliases: ['valido al', 'al', 'to', 'until', 'fino al', 'fine'], type: dayCell(), description: 'The last day the price holds, or - to the end of the version.' },

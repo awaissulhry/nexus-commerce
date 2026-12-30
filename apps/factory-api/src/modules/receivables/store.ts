@@ -12,6 +12,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandSpec, typ
 import { actorOf, type OfficeContext, type RequestContext } from '../../core/context'
 import { serverClock } from '../../core/time'
 import { depositsToCarry } from '../payments/deposit-money'
+import { OLD_INVOICE, oldInvoicesOf } from '../payments/from-before/owed'
 import { reachedSomebody } from '../../platform/email-out/mailbox/came-back'
 import { companyDay, readableZone } from '../../core/zones'
 import { groupToday, type GroupToday } from '../../core/today'
@@ -152,6 +153,11 @@ export interface OpenFilter {
   readonly partyId?: string | null
   readonly invoiceIds?: readonly string[] | null
   readonly salesOrderId?: string | null
+  /**
+   * Also what was open on the first day here (payments/from-before): what a customer owes is one sum. Only for a reader that counts or names it; never
+   * for one that sends a paper, asks a bank or opens an invoice of ours: there is none. Its docType is FROM_BEFORE, its id its request's.
+   */
+  readonly fromBefore?: boolean
   /** Counted as of the end of this day on the clock of the invoice's company: credit notes issued and allocations made by then (default: its today). */
   readonly asOf?: BusinessDate | GroupToday
 }
@@ -207,8 +213,9 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
        AND (${ids}::uuid[] IS NULL OR i.id = ANY(${ids}::uuid[]))
        AND i."grossTotal" - coalesce(c.credited, 0) - coalesce(a.allocated, 0) - coalesce(w.written, 0) > 0
      ORDER BY i."issueDate", i.number, i.id`
+  const old = filter.fromBefore && !ids && !filter.salesOrderId ? await openFromBefore(db, filter, days) : []
   const carrying = await depositsToCarry(db, rows.flatMap((row) => [...(row.salesOrderId ? [row.salesOrderId] : []), ...(row.lineOrderIds ?? [])]))
-  return rows.map((row) => {
+  const own = rows.map((row) => {
     const issueDate = businessDate(row.issueDate, 'UTC')
     const settled = Number(row.credited ?? 0n) + Number(row.allocated ?? 0n) + Number(row.written ?? 0n)
     const { instalments, dueDateKnown } = instalmentsOf(row.paymentTerms, row.grossTotal, issueDate)
@@ -228,6 +235,18 @@ export async function openInvoices(db: Reader, filter: OpenFilter): Promise<Open
       iban: ibanOf(row.paymentTerms),
       depositToCarry: [row.salesOrderId, ...(row.lineOrderIds ?? [])].some((orderId) => orderId !== null && (carrying.get(orderId) ?? []).some((entry) => !entry.notOnto.has(row.id))),
     }
+  })
+  return old.length === 0 ? own : [...own, ...old].sort((a, b) => a.issueDate.localeCompare(b.issueDate) || a.number.localeCompare(b.number) || a.id.localeCompare(b.id))
+}
+
+/** The invoices of before the first day here that a customer still owes (payments/from-before), as open invoices: what is open of each, due on its day. */
+async function openFromBefore(db: Reader, filter: OpenFilter, days: readonly { readonly id: string; readonly asOf: string; readonly end: string }[]): Promise<OpenInvoiceRow[]> {
+  return (await oldInvoicesOf(db, { companyIds: days.map((day) => day.id), partyId: filter.partyId })).flatMap((row) => {
+    const day = days.find((entry) => entry.id === row.companyId)!
+    const settled = row.placed.filter((entry) => entry.createdAt < new Date(day.end)).reduce((sum, entry) => sum + entry.amount, 0)
+    if (row.day > day.asOf || row.amount - settled <= 0) return []
+    const { id, companyId, partyId, number, currency, amount } = row
+    return [{ id, companyId, partyId, number, currency, docType: OLD_INVOICE, issueDate: row.day, gross: amount, settled, dueDateKnown: true, instalments: openInstalments([{ dueDate: row.due, amount }], settled), salesOrderId: null, iban: null, depositToCarry: false }]
   })
 }
 

@@ -75,7 +75,7 @@ describe('E6: the design-help row says what is true whoever asked', () => {
 
 describe('E1: the Approval tab never tells a reader without prices "You can send it"', () => {
   it('the rule-check line takes the Send button\'s own hold (pricedSendHeld)', () => {
-    expect(read('./quotes/record/view/ApprovalTab.tsx')).toContain("t(pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')")
+    expect(read('./quotes/record/view/ApprovalTab.tsx')).toContain("pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')")
     expect(at(words('en', 'sales'), 'approval.rules.noneNoPrices')).toBe('No rule needs an approval. It shows prices: someone who sees prices sends it.')
     expect(at(words('it', 'sales'), 'approval.rules.noneNoPrices')).not.toContain('Puoi inviarlo')
   })

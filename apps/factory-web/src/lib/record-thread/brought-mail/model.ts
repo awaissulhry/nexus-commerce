@@ -78,6 +78,9 @@ export const asksWhen = (work: BroughtWork): boolean => work.file === null || (w
 /** The dropped mail holds an e-invoice and nothing for the chat: once that is read in, the window has done its work. */
 export const hasNothingElse = (work: BroughtWork): boolean => work.file?.state === 'read' && work.file.look.body === '' && work.file.look.files.length === 0
 
+/** Every e-invoice of it lies in the books (`inBooks`, by name) and nothing is left for the chat. */
+export const isDone = (work: BroughtWork, inBooks: readonly string[]): boolean => hasNothingElse(work) && work.file?.state === 'read' && work.file.look.invoices.every((name) => inBooks.includes(name))
+
 /** Why "Put it in the chat" waits: a key of `record-thread-mail`, or a refusal whose words the domain has in both languages; null: it goes. */
 export function heldBy(work: BroughtWork, now: Date): { readonly key: string } | { readonly refusal: BroughtMailRefusal } | null {
   if (work.file?.state === 'reading') return { key: 'held.reading' }

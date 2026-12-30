@@ -501,6 +501,7 @@
   "lapse": {
     "title": "Cosa blocca quando scade",
     "intro": "Chiedi al controllo, nel giorno che scegli, di ogni capo che copre: cosa rifiuterebbe e perché.",
+    "day": "Giorno del controllo",
     "today": "Oggi",
     "run_one": "Verifica {count} capo",
     "run_other": "Verifica {count} capi",

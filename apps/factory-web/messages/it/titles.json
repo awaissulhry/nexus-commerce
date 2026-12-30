@@ -166,6 +166,7 @@
       "varianceReport": "Report scostamenti",
       "invoice": "Fattura",
       "invoiceXml": "XML della fattura",
+      "firstDay": "Cosa era aperto il primo giorno",
       "supplierInvoice": "Fattura fornitore",
       "supplierInvoiceAsReceived": "Fattura fornitore come ricevuta",
       "stockValuation": "Valorizzazione del magazzino"

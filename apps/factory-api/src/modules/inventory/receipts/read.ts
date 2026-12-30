@@ -51,7 +51,7 @@ import {
 } from './store'
 import { groupToday, type GroupToday } from '../../../core/today'
 import { serverClock } from '../../../core/time'
-import { expectedOf } from './store'
+import { expectedOf, hidesExpected } from './store'
 
 /**
  * The goods receipts' reads (B-W1-32; A2 SCR-063 Receipts, SCR-061 Lots, SCR-062 Hides): the list, the record (its lines
@@ -276,7 +276,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
             received: quantityText(received),
             open: quantityText(Dec.max(ZERO, expected.minus(received))),
             tolerancePct: toleranceShown(tolerances.get(orderLine.id), orderLine.areaTolerancePct),
-            estimatedHides: orderLine.estimatedHides,
+            estimatedHides: hidesExpected(orderLine),
             oneDyeBatch: orderLine.oneDyeBatch,
             requiresCrViTest: orderLine.requiresCrViTest,
           }
@@ -625,7 +625,7 @@ async function expectedOfOrders(caller: CommandCaller, query: ExpectedQuery) {
           tolerancePct: toleranceShown(tolerances.get(line.id), line.areaTolerancePct),
           // B-W2b-GF5 (G140): a delivery tolerance may differ under (+10 % / −5 %): the receive form's running total reads both.
           underPct: underShown(tolerances.get(line.id), line.areaTolerancePct),
-          estimatedHides: line.estimatedHides,
+          estimatedHides: hidesExpected(line),
           oneDyeBatch: line.oneDyeBatch,
           // owr-gh-s2-walk2-receipt (E23): each batch once, as the note names them (trimmed; a lot without one is no batch).
           receivedDyeBatches: [...new Set((earlier.get(line.id)?.dyeBatches ?? []).map((batch) => batch?.trim() || null).filter((batch): batch is string => batch !== null))],

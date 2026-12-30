@@ -69,7 +69,7 @@ import { runDoneUndo } from './basket/undo/done'
 import { usedStore } from './basket/used/store'
 import type { UsedAct } from './basket/used/view/UsedCard'
 // owb-fl-lm1: the phone's floor frame (look match): its bar, its Back, and the head's host (department + team, the department window).
-import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, type PhonePage } from './frame/phone-nav'
+import { backPathOf, phoneFrameOn, phoneNavOf, phonePageOf, PHONE_PATHS, undoShownOn, usedShownOn, type PhonePage } from './frame/phone-nav'
 import { PhoneHeadHost } from './frame/PhoneHeadHost'
 import { helpDoor } from './frame/help-door'
 import { WindowHelp } from './frame/view/WindowHelp'
@@ -999,7 +999,8 @@ export function FloorApp({ appVersion, usedIn = null, urduFont, children }: { ap
         // owb-fl-lm1 (row 24, P/fsteps.js fundoBar): not on Me, Scan and Chains; the frame places it at the foot, above the dock and the bar.
         // owr-s5-17 (look rows W-92 (2), W-14 (2)): `at` — when the change was put: the bar's short floating line stands a moment after it.
         undo: me && undoShownOn(pathname) && ((undo.entry && undo.entry.personId === me.worker.id) || undo.said) ? { entry: undo.entry, busy: undo.busy, said: undo.said, at: undo.entry?.at ?? null, asks: undo.asks } : null,
-        used: me && undoShownOn(pathname) && usedAsk?.personId === me.worker.id ? usedAsk : null,
+        used: me && usedShownOn(pathname, device?.device.mode === 'PHONE') && usedAsk?.personId === me.worker.id ? usedAsk : null,
+        usedInPage: device?.device.mode === 'PHONE',
         leftHere: leftHere > 0 ? { count: leftHere, own: device?.device.mode === 'PHONE', opens: pressesNow.waiting.some((press) => press.refused === undefined && press.needsPage) } : null,
         presses: me ? { waiting: pressesNow.waiting.filter((press) => press.person === me.worker.id && !press.onItsWay && !isHere(press.path, pathname)), arrived: pressesNow.arrived?.person === me.worker.id ? pressesNow.arrived : null } : null,
         helpFirst: ABOUT_HELP.has(pathname),

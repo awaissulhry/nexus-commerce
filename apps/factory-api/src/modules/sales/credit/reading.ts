@@ -92,7 +92,7 @@ async function inLimitCurrency(db: Reader, values: readonly { readonly currency:
  * (CY1:04): invoices in another currency count at the day's rate of `asOf`; one with no rate kept is left out, as before.
  */
 export async function openInvoicesAmount(db: Reader, input: { readonly partyId: string; readonly companyId: string; readonly currency: string; readonly asOf: string }): Promise<{ open: number; overdue: number }> {
-  const rows = await openInvoices(db, { companyId: input.companyId, partyId: input.partyId, asOf: input.asOf })
+  const rows = await openInvoices(db, { companyId: input.companyId, partyId: input.partyId, asOf: input.asOf, fromBefore: true })
   const byCurrency = new Map<string, ReturnType<typeof emptyAgeing>>()
   for (const row of rows) {
     const totals = byCurrency.get(row.currency) ?? emptyAgeing()

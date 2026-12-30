@@ -41,6 +41,7 @@
     "noneApprovable": "Nessuna delle fatture scelte attende l'approvazione.",
     "lastLine": "Una fattura tiene almeno una riga.",
     "edit": "Si corregge solo una fattura digitata, ricevuta o contestata.",
+    "editBefore": "È del vecchio programma: qui c’è solo quanto era ancora aperto. La somma è un’altra? Toglila, e scrivila di nuovo.",
     "editFile": "Viene dal file del fornitore: ciò che dice non cambia. È il file sbagliato? Annullala e porta quello giusto.",
     "editSdi": "È arrivata dallo SDI: ciò che dice non cambia mai (la corregge la nota di credito del fornitore).",
     "map": "Le righe si abbinano finché è ricevuta o contestata.",
@@ -122,6 +123,7 @@
   "source": {
     "SDI": "SDI",
     "EMAIL": "E-mail",
+    "BEFORE": "Vecchio programma",
     "MANUAL": "Digitata",
     "FILE": "Dal file"
   },
@@ -317,6 +319,7 @@
     "title": "Righe",
     "count_one": "{count} riga",
     "count_other": "{count} righe",
+    "beforeHint": "È del vecchio programma: qui c’è solo quanto era ancora aperto. IVA e merce restano nei vecchi libri.",
     "typedHint": "Digitata dal PDF del fornitore: modifica, aggiungi o togli righe finché è ricevuta.",
     "fileHint": "Letta dal file del fornitore: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
     "sdiHint": "Letta dall'XML consegnato dallo SDI: ciò che dice non cambia mai; scegli l'ordine che ogni riga fattura (si salva subito).",
@@ -619,6 +622,7 @@
     "LINES_DO_NOT_ADD_UP": "L'imponibile delle righe non torna con quello della fattura: correggi prima le righe o i totali.",
     "NOT_APPROVED": "Si paga, o se ne ritira l'approvazione, solo una fattura approvata e non ancora pagata.",
     "NOT_OPEN": "Le righe cambiano solo finché la fattura è ricevuta o contestata.",
+    "FROM_BEFORE": "È del vecchio programma: qui c’è solo quanto era ancora aperto. La somma è un’altra? Toglila, e scrivila di nuovo.",
     "FROM_FILE": "Viene dal file del fornitore: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "FROM_SDI": "È arrivata dallo SDI: ciò che dice non cambia mai (solo come si abbinano le righe).",
     "COMES_THROUGH_SDI": "La fattura di un fornitore italiano arriva dallo SDI (l'XML è la fattura legale): ritirala dallo SDI invece di digitarla.",

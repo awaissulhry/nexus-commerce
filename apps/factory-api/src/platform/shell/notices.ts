@@ -35,7 +35,8 @@ export async function shellNotices(caller: CommandCaller, query: { companyId?: s
   const companies = { AND: [reachWhere(actor, { company: 'id' }), { status: 'ACTIVE' }, query.companyId ? { id: query.companyId } : {}] } as Prisma.CompanyWhereInput
   return caller.withClient(async (client) => {
     const carrier = await siteTestModes(client, sites)
-    // Only a company in Italy sends its invoices to the tax office's system: nobody else reads of its test.
+    // Only a company in Italy sends its invoices to the tax office's system: nobody else reads of its test. One whose accountant gives them in
+    // makes real invoices: nothing of it is a test.
     const places = await client.company.findMany({ where: companies, select: { id: true, address: true, country: true } })
     const italian = new Set(places.filter((company) => inItaly({ address: company.address as unknown as PostalAddress | null, country: company.country })).map((company) => company.id))
     const eInvoicing = (await companyTestModes(client, companies)).filter((row) => italian.has(row.company.id))
@@ -47,7 +48,7 @@ export async function shellNotices(caller: CommandCaller, query: { companyId?: s
           .filter((row) => row.testMode)
           .map(({ site }) => ({ siteId: site.id, name: site.name }))
           .sort((a, b) => a.name.localeCompare(b.name) || a.siteId.localeCompare(b.siteId)),
-        eInvoicingCompanies: eInvoicing.filter((row) => row.testMode).map(({ company }) => ({ companyId: company.id, name: company.legalName })),
+        eInvoicingCompanies: eInvoicing.filter((row) => row.testMode && !row.settings.accountantSends).map(({ company }) => ({ companyId: company.id, name: company.legalName })),
         bannerHidden: local.hideTestModeBanner,
       },
       localMailbox: local.mailbox !== null,

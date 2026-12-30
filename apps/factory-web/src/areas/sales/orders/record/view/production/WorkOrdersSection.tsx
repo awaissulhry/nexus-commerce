@@ -328,7 +328,7 @@ function Rows({ order, model, actions, href }: { order: Order; model: OrderRecor
                     a completed work order (its due day is history). */}
                 {shown.inline && row.status !== 'COMPLETED' ? (
                   <span className="fw-pt-inline">
-                    <DateField value={row.due ?? ''} onChange={(next) => act?.onDue?.(row, next || null)} clearable ariaLabel={t('wo.dueOf', { number: row.number })} />
+                    <DateField whenLeft value={row.due ?? ''} onChange={(next) => act?.onDue?.(row, next || null)} clearable ariaLabel={t('wo.dueOf', { number: row.number })} />
                     <CellSaveMark state={save?.field === 'due' ? 'saving' : null} />
                   </span>
                 ) : (

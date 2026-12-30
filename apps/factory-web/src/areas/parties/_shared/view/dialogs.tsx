@@ -280,7 +280,10 @@ export function IdentityFields({
   withCountry = true,
   undecided,
   plain = false,
+  side,
 }: {
+  /** From whom we only buy: the words speak of a purchase. */
+  side?: Side
   draft: IdentityDraft
   onChange: (next: IdentityDraft) => void
   shown: Shown
@@ -329,7 +332,7 @@ export function IdentityFields({
           />
         </Field>
       )}
-      {!plain && <Field label={t('field.taxMode')} required={!undecided} {...(undecided?.on ? {} : { hint: t(`taxModeHint.${draft.taxMode}`) })} error={undecided?.on ? undefined : shown(name('taxMode'))}>
+      {!plain && <Field label={t('field.taxMode')} required={!undecided} {...(undecided?.on ? {} : { hint: t(side === 'suppliers' ? `suppliers.taxModeHint.${draft.taxMode}` : `taxModeHint.${draft.taxMode}`) })} error={undecided?.on ? undefined : shown(name('taxMode'))}>
         <Select
           value={undecided?.on ? '' : draft.taxMode}
           onChange={(event) => {
@@ -525,6 +528,7 @@ export function NewPartyModal({
           <legend>{t('new.tax')}</legend>
           <IdentityFields
             draft={{ ...draft.identity, country: draft.party.country }}
+            side={side}
             prefix="identity."
             withCountry={false}
             undecided={{ on: !draft.withTax, onChange: (none) => setDraft((current) => ({ ...current, withTax: !none })) }}
@@ -1104,10 +1108,12 @@ export function IdentityModal({
   initial,
   first = false,
   plain = false,
+  side,
   onSave,
   onClose,
 }: {
   open: boolean
+  side?: Side
   mode: 'new' | 'correct'
   busy?: boolean
   problem?: string | null
@@ -1169,7 +1175,7 @@ export function IdentityModal({
         onKeyDown={submitKeys(submit)}
       >
         {problem && <Banner tone={problem === 'problem.conflict' ? 'warning' : 'danger'} title={t(problem)} />}
-        <IdentityFields draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} plain={plain} />
+        <IdentityFields side={side} draft={draft} onChange={setDraft} shown={form.shown} leave={form.leave} withDate={mode === 'new'} dateOptional={first} plain={plain} />
         <p className="fw-pty-hint">{t('identity.documentsKeep')}</p>
       </form>
     </Modal>

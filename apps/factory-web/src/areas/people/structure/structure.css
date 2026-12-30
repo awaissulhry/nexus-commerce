@@ -1044,7 +1044,7 @@
 }
 
 /* owr-s3-10c (W2-8, W2-9b, R-78c; v2.css:854 `.mfield .inp{min-height:40px}`): the windows' day fields 40 high, as their other fields */
-.nds-datefield.fw-fs-date > .nds-listbox-btn {
+.fw-date.fw-fs-date > .nds-field {
   min-height: 40px;
 }
 /* owr-s3-15 (D8; q-office.css:60-61 `.modal .fld .inp,.modal .fld .sel{min-height:40px}` and, on a phone, `{min-height:44px}`: ONE field
@@ -1056,7 +1056,7 @@
   .nds-select.sm > select.fw-fs-sel {
     height: 44px;
   }
-  .nds-datefield.fw-fs-date > .nds-listbox-btn {
+  .fw-date.fw-fs-date > .nds-field {
     min-height: 44px;
   }
 }

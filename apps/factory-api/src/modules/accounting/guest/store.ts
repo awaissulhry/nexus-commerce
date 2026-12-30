@@ -131,7 +131,7 @@ export async function invoicesBetween(client: Reader, companyId: string, start: 
       select: { id: true, docType: true, number: true, issueDate: true, status: true, selfInvoices: { where: { supplierInvoice: { receivedOn: between } }, select: { supplierInvoice: { select: { receivedOn: true } } }, take: 1 }, buyer: { select: { legalName: true, tradeName: true } }, xmlFile: { select: FILE_SELECT }, pdfFile: { select: FILE_SELECT } },
     }),
     client.supplierInvoice.findMany({
-      where: { companyId, status: { not: 'VOIDED' }, receivedOn: between },
+      where: { companyId, status: { not: 'VOIDED' }, receivedOn: between, fromBefore: false },
       orderBy: [{ receivedOn: 'asc' }, { number: 'asc' }],
       take: 5000,
       select: { id: true, docType: true, kind: true, number: true, receivedOn: true, source: true, party: { select: { legalName: true, tradeName: true } }, xmlFile: { select: FILE_SELECT }, pdfFile: { select: FILE_SELECT } },

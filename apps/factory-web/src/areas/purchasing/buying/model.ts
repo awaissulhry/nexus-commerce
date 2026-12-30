@@ -11,6 +11,7 @@ import { companyNeeds, type CompanyNeed } from '../../warehouse/pack-window/comp
 import type { BuyRequest } from '../requests/api'
 import type { CameRow, OrderedRow, OrderNowBody, OrderWindowFacts, RequestRef, Uom } from './api'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { wholeAround } from '@nexus/factory-domain/purchasing/order-now/whole'
 import { quantityInField, readQuantity, twoWaysPhrase } from '../../../lib/typed-quantity'
 
 /**
@@ -91,6 +92,8 @@ export function hurryOf(row: Pick<BuyRequest, 'kind' | 'orderBy'>, today: string
 
 /** Whether one press can order it: it has a supplier and nothing holds it. */
 export const canOrder = (row: BuyRequest): boolean => row.status === 'OPEN' && row.supplier !== null && row.hold === null
+/** Has no supplier yet: ticked, it gets the one a person picks for all the ticked ones. */
+export const canPick = (row: BuyRequest): boolean => row.status === 'OPEN' && row.supplier === null
 
 export interface BuyGroup {
   readonly key: string
@@ -121,10 +124,10 @@ export function groupsOf(rows: readonly BuyRequest[], today: string): BuyGroup[]
 }
 
 /**
- * The things ticked when the page opens: everything one press can order, each thing once. What somebody asked for waits for a tick of its own
+ * The things ticked when the page opens: everything one press can order or give a supplier, each thing once. What somebody asked for waits for a tick of its own
  * while the app has the same on the list, or when something that brings it was ordered since; so does a thing the supplier was asked to send new.
  */
-export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => canOrder(row) && alsoCounted(row, rows) === null && !row.asked?.orderedSince && row.replacement === null).map((row) => row.id)
+export const usualTicks = (rows: readonly BuyRequest[]): string[] => rows.filter((row) => (canOrder(row) || canPick(row)) && alsoCounted(row, rows) === null && !row.asked?.orderedSince && row.replacement === null).map((row) => row.id)
 
 /**
  * The lines of the list a window opens with for one material: what the app counted; else the one somebody asked for first. Never both: the thing
@@ -225,6 +228,13 @@ export function linesFrom(facts: OrderWindowFacts, typed: Readonly<Record<string
   })
 }
 
+/** The first day something still on the order is needed: a thing taken off no longer asks for its day. */
+export const neededOnOf = (facts: Pick<OrderWindowFacts, 'lines'>, lines: readonly Pick<WindowLine, 'request'>[]): string | null =>
+  facts.lines
+    .filter((line) => lines.some((kept) => kept.request?.kind === line.request.kind && kept.request.id === line.request.id))
+    .map((line) => line.needDate)
+    .sort()[0] ?? null
+
 /** What a line comes to, in minor units; null: a number is missing. */
 export function lineSum(line: Pick<WindowLine, 'quantity' | 'price'>, currency: string): number | null {
   const quantity = typedQuantity(line.quantity)
@@ -244,6 +254,16 @@ export function pricesFrom(lines: readonly Pick<WindowLine, 'priceFrom'>[]): 'AG
   return kinds.size === 0 ? 'NONE' : kinds.size === 1 ? [...kinds][0]! : 'MIXED'
 }
 
+/** What stands under a number that cannot go, in a few words; an empty one is asked for by the press. */
+export function wrongQuantity(line: { readonly quantity: string; readonly uom: string }): Phrase | null {
+  if (line.quantity.trim() === '') return null
+  const read = typedQuantity(line.quantity)
+  if (read === null) return twoWaysPhrase(line.quantity) ? null : phrase('window.wrong.quantity')
+  const whole = wholeAround(read, line.uom)
+  return whole === null ? null : whole.less === '0' ? phrase('window.wrong.wholeOne') : phrase('window.wrong.whole', { less: whole.less, more: whole.more })
+}
+/** A number typed that cannot go, also one that could be two; an empty one is not wrong yet. */
+export const badQuantity = (line: { readonly quantity: string; readonly uom: string }): boolean => line.quantity.trim() !== '' && (typedQuantity(line.quantity) === null || wrongQuantity(line) !== null)
 /** A price typed that is no price; an empty one is "as agreed". */
 export const badPrice = (line: Pick<WindowLine, 'price'>): boolean => line.price.trim() !== '' && parsePrice(line.price) === null
 /** Things that go without a price: the paper says "price as agreed". */
@@ -281,6 +301,8 @@ export function orderHeld(draft: OrderDraft, today: string, seesCost: boolean): 
   if (draft.lines.length === 0) return phrase('window.held.empty')
   const wrong = draft.lines.find((line) => typedQuantity(line.quantity) === null)
   if (wrong) return twoWaysPhrase(wrong.quantity) ?? phrase('window.held.quantity', { thing: wrong.item.name })
+  const part = draft.lines.find((line) => wrongQuantity(line) !== null)
+  if (part) return phrase('window.held.whole', { thing: part.item.name })
   const priced = seesCost ? draft.lines.find(badPrice) : undefined
   if (priced) return phrase('window.held.price', { thing: priced.item.name })
   if (!draft.needDate) return phrase('window.held.day')

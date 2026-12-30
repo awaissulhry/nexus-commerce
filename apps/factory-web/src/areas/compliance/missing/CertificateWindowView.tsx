@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { BadgeCheck } from 'lucide-react'
 import { Banner, Field } from '@nexus/ui/components'
 import { Button, Checkbox, Input, Select } from '@nexus/ui/primitives'
-import { FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
+import { DateField, FileDropzone, Modal } from '../../../lib/i18n/ds-parts'
 import { useT } from '../../../lib/i18n/provider'
 import { draftProblems, grantedClass, STANDARD_SUGGESTIONS, type CertificateDraft, type DraftField } from '../certificates/model'
 import { FiveYears, useProblemWords } from '../certificates/view/parts'
@@ -71,11 +71,11 @@ export function CertificateWindowView({ window: open, model, onAction }: { reado
         <div className="fw-missing-papers-fields">
           <Field label={t('certificate.from')} required error={error('validFrom')}>
             {/* Typed as it stands on the paper: its first day can be years ago. */}
-            <Input type="date" value={draft.validFrom} onChange={(event) => change({ draft: { ...draft, validFrom: event.target.value }, touched: [...new Set([...open.touched, 'validFrom' as const])] })} />
+            <DateField value={draft.validFrom} onChange={(value) => change({ draft: { ...draft, validFrom: value }, touched: [...new Set([...open.touched, 'validFrom' as const])] })} />
           </Field>
           <div>
             <Field label={t('certificate.to')} required error={error('validTo')}>
-              <Input type="date" value={draft.validTo} min={draft.validFrom || undefined} onChange={(event) => change({ draft: { ...draft, validTo: event.target.value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
+              <DateField value={draft.validTo} min={draft.validFrom || undefined} onChange={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
             </Field>
             <FiveYears from={draft.validFrom} to={draft.validTo} onPick={(value) => change({ draft: { ...draft, validTo: value }, touched: [...new Set([...open.touched, 'validTo' as const])] })} />
           </div>

@@ -31,7 +31,7 @@ export function ApprovalTab({ quote, model, actions }: { quote: QuoteDetail; mod
         {rules.every((rule) => !rule.broken) ? (
           // gh-s1-walk (glitch hunt 12-07, end-to-end walk E1): "You can send it" only to a reader who may send it — a priced quote is sent
           // by someone who sees prices (the Send button's own hold, pricedSendHeld), so the tab says that, as the button does.
-          <p className="fw-quo-hint">{t(pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')}</p>
+          <p className="fw-quo-hint">{t(quote.current.status !== 'DRAFT' ? 'approval.rules.noneBefore' : pricedSendHeld(model.grains) ? 'approval.rules.noneNoPrices' : 'approval.rules.none')}</p>
         ) : null}
         <ul className="fw-quo-rules">
           {rules.map((rule) => (

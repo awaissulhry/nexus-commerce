@@ -317,6 +317,12 @@
   color: var(--nds-text);
   box-shadow: var(--nds-shadow-pop);
 }
+/* It did not come: the same place, as wide as the words need. */
+.fw-rcf-opening.is-missed {
+  width: min(28rem, calc(100vw - 2 * var(--nds-space-16)));
+  padding: 0;
+  border: 0;
+}
 
 /* On a phone the record's name gives way (its details say it whole), never its status. */
 @media (max-width: 760px) {

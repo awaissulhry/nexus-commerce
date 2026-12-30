@@ -1,6 +1,6 @@
 {
   "held": {
-    "noPurchasingRequests": "Buyers create POs: ask a buyer. The line also waits in their Requests to buy.",
+    "noPurchasingRequests": "Buyers create POs: ask a buyer. The line also waits in Buying › To buy.",
     "noPoView": "Your role cannot open purchase orders.",
     "lineGone": "The line is not in the plan shown: run the plan again.",
     "lineNotOpen": "The line is in a PO already, set aside, or covered.",
@@ -33,7 +33,7 @@
     "shortWo": "Short on open work orders"
   },
   "menu": {
-    "requests": "Requests to buy (Purchasing): the same lines in the buyers’ queue"
+    "requests": "Buying › To buy: the same lines, in the buyers’ list"
   },
   "tile": {
     "shortWo": "Work orders short of material",

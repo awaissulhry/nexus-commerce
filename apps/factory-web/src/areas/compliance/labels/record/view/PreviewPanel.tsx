@@ -83,7 +83,7 @@ export function PreviewPanel({ detail, model, actions, label, activation, warnin
             </Field>
             <Field label={t('preview.date')} hint={t('preview.dateHint')}>
               {/* The DS date picker (a native date input is not used in the office). */}
-              <DateField value={ask.date ?? model.today} onChange={(value) => setAsk({ date: value || null })} locale={locale === 'it' ? 'it-IT' : 'en-GB'} clearable={false} />
+              <DateField size="sm" value={ask.date ?? model.today} onChange={(value) => setAsk({ date: value || null })} locale={locale === 'it' ? 'it-IT' : 'en-GB'} clearable={false} />
             </Field>
           </div>
 

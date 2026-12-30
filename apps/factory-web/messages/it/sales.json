@@ -280,7 +280,8 @@
     "waitingApproval": "In attesa di approvazione: {reasons}",
     "waitingYours": "L'hai chiesta tu: decide un approvatore (Amministrazione o Titolare). Nel frattempo le righe sono bloccate.",
     "waitingWho": "Decide un approvatore qui o da Oggi › Approvazioni; chi ha chiesto non decide mai.",
-    "accepted": "Accettata dal cliente. Le prove e la richiesta di acconto sono in Approvazione e invio.",
+    "accepted": "Accettata dal cliente.",
+    "acceptedProof": "La prova e la richiesta di acconto",
     "madeFrom": "Creato da {number} — Apri",
     "madeFromPlain": "Creato da {number}",
     "customerSees": "Il cliente legge: {state}",
@@ -586,6 +587,7 @@
     "rules": {
       "title": "Verifica delle regole",
       "none": "Nessuna regola richiede un'approvazione. Puoi inviarla.",
+      "noneBefore": "Nessuna regola ha chiesto un’approvazione.",
       "noneNoPrices": "Nessuna regola richiede un'approvazione. Mostra i prezzi: la invia chi vede i prezzi.",
       "broken": "serve approvazione",
       "passes": "rispettata",

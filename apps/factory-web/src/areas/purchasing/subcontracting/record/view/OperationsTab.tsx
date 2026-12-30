@@ -120,7 +120,7 @@ function OperationCard({ order, operation, model, actions, editable }: { order: 
               </Cell>
             )}
             <Cell label={t('ops.back')} mark={mark('expectedBackDate')}>
-              <DateField value={operation.expectedBackDate ?? ''} onChange={(value) => actions?.onCell?.(operation.id, 'expectedBackDate', value)} locale={dateLocale(locale)} clearable clearLabel={t('common.clear')} placeholder={t('ops.noDate')} ariaLabel={t('ops.backOf', { line: operation.seq })} />
+              <DateField whenLeft value={operation.expectedBackDate ?? ''} onChange={(value) => actions?.onCell?.(operation.id, 'expectedBackDate', value)} locale={dateLocale(locale)} clearable clearLabel={t('common.clear')} placeholder={t('ops.noDate')} ariaLabel={t('ops.backOf', { line: operation.seq })} />
             </Cell>
             <Cell label={t('ops.note')} mark={mark('note')} wide>
               <TypedCell mark={mark('note')} value={operation.note ?? ''} multiline ariaLabel={t('ops.noteOf', { line: operation.seq })} onCommit={(value) => actions?.onCell?.(operation.id, 'note', value)} />

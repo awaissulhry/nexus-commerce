@@ -188,7 +188,7 @@
   },
   "labCost": {
     "field": "Lab's price (optional)",
-    "fieldHint": "What the lab charged for this result. Only roles with the cost grain see it; it never reaches the floor or a portal.",
+    "fieldHint": "What the lab charged for this result. Only people with the right to see costs see it; it never reaches the floor or a portal.",
     "amount": "Amount",
     "currency": "Currency",
     "result": "Lab's price",

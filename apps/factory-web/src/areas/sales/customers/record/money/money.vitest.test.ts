@@ -262,6 +262,16 @@ describe('F-CM-104: Balance (10-design §5.1; Z4, Z11, Z24)', () => {
     }
   })
 
+  it('an invoice of the program before stands with the invoices, never as a deposit that was asked', () => {
+    const before = balanceOf(input('owner'), PREFIX)
+    const old = requestItem('rq-77', '2026-08-01', 50000, { number: '2025/77', fromBefore: true, orderId: null, orderNumber: null, stepKind: null, fiscalDocument: 'NONE' })
+    const model = balanceOf(input('owner', { openItems: partReady({ items: [...ITEMS, old], creditBalance: [{ currency: 'EUR', amount: 120000 }] }) }), PREFIX)
+    const tile = (of: typeof model, key: string) => of.blocks![0]!.groups[0]!.tiles.find((entry) => entry.key === key)
+    expect(tile(model, 'deposits')).toEqual(tile(before, 'deposits'))
+    expect(model.needs.map((need) => need.code)).toEqual(before.needs.map((need) => need.code))
+    expect(model.needs[0]).toEqual(before.needs[0]) // the late deposit: its count, its day, its order
+  })
+
   it('"Not invoiced yet" is a COUNT that is a door (the open orders not invoiced in full); a fact for a reader without prices', () => {
     const summary = partReady({ all: { orders: { count: 5, filter: null }, pieces: { ordered: { count: 0, filter: null }, shipped: { count: 0, filter: null }, open: { count: 0, filter: null } }, late: { count: 0, filter: null }, atRisk: { count: 0, filter: null }, invoiced: { NONE: { count: 2, filter: null }, PART: { count: 1, filter: null }, ALL: { count: 2, filter: null } } }, groups: null, limited: false, asOf: '2026-11-24T09:44:00Z' })
     const tile = balanceOf(input('owner', { summary }), PREFIX).blocks![0]!.groups[0]!.tiles.find((entry) => entry.key === 'notInvoiced')

@@ -141,7 +141,7 @@ function Ready({ model, board, actions }: { model: DispatchViewModel; board: Dis
               ))}
             </Select>
           )}
-          <DateField className="fw-dp-date" value={board.day} locale={INTL_LOCALE[locale]} ariaLabel={t('head.day')} onChange={(value) => actions?.onAddress?.({ date: value && value !== board.today ? value : null })} />
+          <DateField whenLeft className="fw-dp-date" value={board.day} locale={INTL_LOCALE[locale]} ariaLabel={t('head.day')} onChange={(value) => actions?.onAddress?.({ date: value && value !== board.today ? value : null })} />
           {board.day !== board.today && (
             <Button size="sm" onClick={() => actions?.onAddress?.({ date: null })}>
               {t('head.today')}
