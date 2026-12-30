@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { INVENTORY_STOCK_VIEW } from '@nexus/factory-domain/inventory/permissions'
 import { listHides, type HideQuery } from '../../../modules/inventory/stock/hides'
@@ -45,7 +45,7 @@ const VIEW_FILTER: Readonly<Record<View, Query>> = {
 /** An id term of the address: a uuid, or the list refuses it as the API would. */
 function idTerm(address: URLSearchParams, name: string): string | undefined {
   const value = address.get(name) || undefined
-  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, message: 'An id.' }], 'Uno dei filtri non va bene: toglilo e riprova.')
+  if (value && !isUuid(value)) throw new ValidationError(`Not a ${name}.`, [{ path: `query/${name}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Uno dei filtri non va bene: toglilo e riprova.')
   return value
 }
 

@@ -112,7 +112,7 @@ function idTerm(address: URLSearchParams, names: readonly [string, string], what
   for (const name of names) {
     const value = address.get(name)?.trim()
     if (!value) continue
-    if (!isUuid(value)) throw new ValidationError(`Not a ${what}: the file would hold more than the screen.`, [{ path: `query/${name}`, message: 'An id.' }], 'Un filtro non va bene: il file avrebbe più righe dello schermo.')
+    if (!isUuid(value)) throw new ValidationError(`Not a ${what}: the file would hold more than the screen.`, [{ path: `query/${name}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Un filtro non va bene: il file avrebbe più righe dello schermo.')
     return value
   }
   return undefined

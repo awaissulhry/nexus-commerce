@@ -487,6 +487,7 @@ export const NOT_THERE: Readonly<Record<string, string>> = Object.freeze({
   'Tax identity not found.': 'Identità fiscale non trovata.',
   'Team inbox not found.': 'Casella di gruppo non trovata.',
   'Team not found.': 'Squadra non trovata.',
+  'Team or unit not found.': 'La squadra o l’unità non si trova.',
   'Tech pack not found.': 'La scheda tecnica non si trova.',
   'Tech pack version not found.': 'Questa versione della scheda tecnica non si trova.',
   'Technical file not found.': 'Fascicolo tecnico non trovato.',

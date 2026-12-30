@@ -80,6 +80,9 @@ function visibilityRefusal(who: Actor, before: FieldFacts | null, after: FieldFa
 
 const optionViewOf = (option: PicklistRow['options'][number]) => ({ id: option.id, code: option.code, labelIt: option.labelIt, labelEn: option.labelEn, colour: option.colour, icon: option.icon, sortOrder: option.sortOrder, description: option.description, active: option.active, version: option.version })
 
+/** "Order not found.": the one list of what is not there has its Italian. */
+const notThere = ({ labelEn }: { readonly labelEn: string }): string => `${labelEn} not found.`
+
 export function fieldViewOf(field: FieldRow): FieldView {
   const link = field.linkTo ? (recordsOfModel(field.linkTo)[0] ?? null) : null
   return {
@@ -548,7 +551,7 @@ export async function fieldsFor(caller: CommandCaller, query: { recordType: Cust
 async function recordFor(client: Client, who: Actor, record: CustomRecord, recordId: string): Promise<RecordFacts> {
   if (!holds(who, record.view)) throw new ForbiddenError(`Reading the custom fields of ${aRecord(record)} needs the right to see such records.`, 'Per leggere questi campi personalizzati ti serve il permesso di vedere la loro scheda.')
   const facts = (await recordFactsOf(client, record.model, [recordId])).get(recordId)
-  if (!facts || !can(who, record.view, facts)) throw new NotFoundError(`${record.labelEn} not found.`)
+  if (!facts || !can(who, record.view, facts)) throw new NotFoundError(notThere(record))
   return facts
 }
 
@@ -631,12 +634,12 @@ export async function portalValues(request: FastifyRequest, recordType: CustomRe
   const context = contextOf(request)
   if (context.audience !== 'partner') throw new ForbiddenError()
   const record = recordOf(recordType)
-  if (!record.portal) throw new NotFoundError(`${record.labelEn} not found.`)
+  if (!record.portal) throw new NotFoundError(notThere(record))
   const who = actorOf(context)
   const system = systemCallerOf(request)(context.tenantId)
   return system.withClient(async (client) => {
     const facts = (await recordFactsOf(client, record.model, [recordId])).get(recordId)
-    if (!facts || facts.partyId !== context.partyId) throw new NotFoundError(`${record.labelEn} not found.`)
+    if (!facts || facts.partyId !== context.partyId) throw new NotFoundError(notThere(record))
     const fields = fieldsSeen(who, await fieldsOfModel(client, record.model), facts.companyId, facts.partyId ?? null)
     const values = (await valuesOfRecords(client, record.model, [facts.id], fields.map((field) => field.id))).get(facts.id) ?? new Map<string, ValueRow>()
     const references = await referenceWords(client, who, fields, values.values())

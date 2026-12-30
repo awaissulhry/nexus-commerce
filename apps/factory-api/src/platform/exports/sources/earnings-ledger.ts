@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { LEDGER_FILTERS } from '@nexus/factory-domain/views/filters/lists/people'
 import { PEOPLE_EARNINGS_RECORDS } from '@nexus/factory-domain/people/earnings/permissions'
@@ -21,7 +21,7 @@ type Query = Omit<LedgerQuery, 'cursor' | 'limit' | 'employeeId' | 'groupBy'>
 
 const idOf = (address: URLSearchParams, term: string): string | undefined => {
   const value = address.get(term) || undefined
-  if (value && !isUuid(value)) throw new ValidationError('Not a known filter.', [{ path: `query/${term}`, message: 'An id.' }], 'Questo filtro non c’è.')
+  if (value && !isUuid(value)) throw new ValidationError('Not a known filter.', [{ path: `query/${term}`, ...inWords('An id.', 'Scegli dall’elenco.') }], 'Questo filtro non c’è.')
   return value
 }
 

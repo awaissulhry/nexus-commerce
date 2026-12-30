@@ -43,29 +43,9 @@ import ts from 'typescript'
 /** The folders (or files) where every refusal has both languages. */
 export const DONE = [
   'apps/factory-api/src/modules/compliance/',
-  'apps/factory-api/src/modules/costing/actual/',
-  'apps/factory-api/src/modules/costing/cost-of-sales/',
-  'apps/factory-api/src/modules/costing/cost-per-minute/',
-  'apps/factory-api/src/modules/costing/goal-seek/',
-  'apps/factory-api/src/modules/costing/keep/',
-  'apps/factory-api/src/modules/costing/landed/',
-  'apps/factory-api/src/modules/costing/leather-costs/',
-  'apps/factory-api/src/modules/costing/margins/',
-  'apps/factory-api/src/modules/costing/mass-update/',
-  'apps/factory-api/src/modules/costing/method/',
-  'apps/factory-api/src/modules/costing/mtm-cost/',
-  'apps/factory-api/src/modules/costing/option-cost/',
-  'apps/factory-api/src/modules/costing/other-costs/',
-  'apps/factory-api/src/modules/costing/overhead-rules/',
-  'apps/factory-api/src/modules/costing/price-against-cost/',
-  'apps/factory-api/src/modules/costing/profitability/',
-  'apps/factory-api/src/modules/costing/rollup/',
-  'apps/factory-api/src/modules/costing/sheet-components/',
-  'apps/factory-api/src/modules/costing/sheet-versions/',
-  'apps/factory-api/src/modules/costing/size-weights/',
-  'apps/factory-api/src/modules/costing/standards/',
-  'apps/factory-api/src/modules/costing/valuation/',
+  'apps/factory-api/src/modules/costing/',
   'apps/factory-api/src/modules/insights/dashboards/',
+  'apps/factory-api/src/modules/insights/digest/',
   'apps/factory-api/src/modules/insights/facts/',
   'apps/factory-api/src/modules/insights/kpis/',
   'apps/factory-api/src/modules/insights/sales-reports/',
@@ -83,29 +63,7 @@ export const DONE = [
   'apps/factory-api/src/modules/parties/',
   'apps/factory-api/src/modules/payments/online/',
   'apps/factory-api/src/modules/people/clock/',
-  'apps/factory-api/src/modules/planning/actions/',
-  'apps/factory-api/src/modules/planning/always/',
-  'apps/factory-api/src/modules/planning/backlog/',
-  'apps/factory-api/src/modules/planning/capacity/',
-  'apps/factory-api/src/modules/planning/demand/',
-  'apps/factory-api/src/modules/planning/exceptions/',
-  'apps/factory-api/src/modules/planning/heatmap/',
-  'apps/factory-api/src/modules/planning/item-profile/',
-  'apps/factory-api/src/modules/planning/leather/',
-  'apps/factory-api/src/modules/planning/lot-sizing/',
-  'apps/factory-api/src/modules/planning/milestones/',
-  'apps/factory-api/src/modules/planning/pegging/',
-  'apps/factory-api/src/modules/planning/planned-orders/',
-  'apps/factory-api/src/modules/planning/promise-keep/',
-  'apps/factory-api/src/modules/planning/readiness/',
-  'apps/factory-api/src/modules/planning/reports/',
-  'apps/factory-api/src/modules/planning/run-log/',
-  'apps/factory-api/src/modules/planning/schedule-depth/',
-  'apps/factory-api/src/modules/planning/schedule-log/',
-  'apps/factory-api/src/modules/planning/schedule/',
-  'apps/factory-api/src/modules/planning/settings/',
-  'apps/factory-api/src/modules/planning/strategy/',
-  'apps/factory-api/src/modules/planning/subcontract-capacity/',
+  'apps/factory-api/src/modules/planning/',
   'apps/factory-api/src/modules/plant/jobs/',
   'apps/factory-api/src/modules/plant/machines/import.ts',
   'apps/factory-api/src/modules/plant/requests/',
@@ -181,6 +139,7 @@ export const DONE = [
   'apps/factory-api/src/platform/email-out/digest/',
   'apps/factory-api/src/platform/email-out/mailbox/',
   'apps/factory-api/src/platform/email-out/mis-send/',
+  'apps/factory-api/src/platform/exports/sources/',
   'apps/factory-api/src/platform/fields/importer.ts',
   'apps/factory-api/src/platform/files/markup/',
   'apps/factory-api/src/platform/files/multipart/',
@@ -300,6 +259,7 @@ export const DONE = [
   'packages/factory-domain/src/shipping/labels/',
   'packages/factory-domain/src/shipping/packing/',
   'packages/factory-domain/src/tasks/',
+  'packages/factory-domain/src/templates/',
   'packages/factory-domain/src/threads/',
   'packages/factory-domain/src/views/',
 ]
@@ -327,9 +287,10 @@ export function englishOnly(file, text) {
   const error = (node) => {
     const name = node.expression.text
     const args = [...(node.arguments ?? [])]
-    if (name === 'NotFoundError' && args[0]) {
+    const missing = name === 'NotFoundError' ? args[0] : name === 'DomainError' && /not_found/.test(args[0]?.getText() ?? '') ? args[1] : undefined
+    if (missing) {
       const oneOf = (one) => (ts.isConditionalExpression(one) ? [...oneOf(one.whenTrue), ...oneOf(one.whenFalse)] : [one])
-      if (oneOf(args[0]).every(inList)) return
+      if (oneOf(missing).every(inList)) return
     }
     const place = args.findIndex((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && (sentence(arg.whenTrue) || sentence(arg.whenFalse))))
     if (place < 0) return
@@ -352,7 +313,9 @@ export function englishOnly(file, text) {
   const helper = (node) => {
     const args = [...node.arguments]
     const said = args.filter(sentence)
-    if (said.length === 1 && !both(node.getText())) add('helper', said[0], { name: node.expression.text })
+    // The second one may be a choice of two: one job, two or more.
+    const spoken = args.filter((arg) => sentence(arg) || (ts.isConditionalExpression(arg) && sentence(arg.whenTrue) && sentence(arg.whenFalse)))
+    if (said.length === 1 && spoken.length === 1 && !both(node.getText())) add('helper', said[0], { name: node.expression.text })
   }
   const issue = (node) => {
     const names = new Map(node.properties.map((property) => [property.name?.getText(), property]))

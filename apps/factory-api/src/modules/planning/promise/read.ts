@@ -191,7 +191,7 @@ export async function quoteSuggestion(caller: CommandCaller, quoteId: string, qu
         lines: { select: { id: true, seq: true, kind: true, styleId: true, styleRevisionId: true, colourwayId: true, baseSize: true, measurementProfileId: true, sizes: { select: { size: true, quantity: true }, orderBy: { size: 'asc' } }, style: { select: { baseSize: true, sizes: true } } }, orderBy: { seq: 'asc' } },
       },
     })
-    if (!version) throw new NotFoundError(`Version ${revision} of the quote not found.`)
+    if (!version) throw new NotFoundError(`Version ${revision} of the quote not found.`, `La versione ${revision} dell’offerta non si trova.`)
     const { where, view } = await whereOf(db, site, serverClock.now(), countryOf(version.shipTo) ?? countryOf(version.billTo))
     const wanted = query.wantedDate ?? (version.promiseDate ? version.promiseDate.toISOString().slice(0, 10) : null)
     const asks: PromiseAsk[] = []
