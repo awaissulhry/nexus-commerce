@@ -189,7 +189,7 @@ function LinesTab({ model, page, actions }: { model: OrderRecordViewModel; page:
       const delivery = lineDeliveryOf(data)
       const tone = delivery === 'delivered' ? 'success' : delivery === 'partly' ? 'info' : 'neutral'
       return (
-        <span className="fw-pso-what">
+        <span className="fw-pso-status">
           <Pill tone={tone}>{t(`lines.delivery.${delivery}`)}</Pill>
           {delivery === 'partly' && data.baseUom ? <span className="fw-pso-sub">{t('lines.received', { value: quantityWords(data.receivedBase, data.baseUom, words) })}</span> : null}
         </span>

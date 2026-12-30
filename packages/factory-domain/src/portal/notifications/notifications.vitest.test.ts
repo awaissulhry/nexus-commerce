@@ -12,7 +12,7 @@ import { digestFrequenciesAt, inSummary } from './digest'
 import { partnerLiveViewFor, /* B-PR-16 */ PARTNER_LIVE_EVENTS } from './live'
 import { composeDigestMail, composeNotificationMail, readUnsubscribeToken, unsubscribeToken, unsubscribeUrl } from './mail'
 import { PARTNER_MESSAGE_KEYS, partnerSentence, topicOfNotice } from './messages'
-import { allNonEssentialOff, changeProblems, frequencyOf, NON_ESSENTIAL_TOPICS, rowsOfChange, settingsOf, TRANSACTIONAL_TOPICS, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
+import { allNonEssentialOff, changeProblems, frequencyOf, NON_ESSENTIAL_TOPICS, rowsOfChange, settingsOf, topicWords, TRANSACTIONAL_TOPICS, type PartnerEmailFrequency, type PartnerEmailTopic } from './topics'
 
 const T = '00000000-0000-7000-8000-0000000000aa'
 const U = '00000000-0000-7000-8000-0000000000bb'
@@ -37,6 +37,11 @@ describe('partner e-mail settings (B-W2b-167, COL-063)', () => {
     expect(frequencyOf('REMINDERS', stored, true)).toBe('DAILY')
     expect(frequencyOf('DOCUMENTS', rowsOfChange({ nonEssential: 'OFF' }), true)).toBe('OFF')
     expect(settingsOf(stored, true).find((entry) => entry.topic === 'DOCUMENTS')).toEqual({ topic: 'DOCUMENTS', frequency: 'INSTANT', locked: false, stored: false })
+    // They have no orders, goods or claims: their list holds only what can reach them, in their words, and "all off" asks only for those.
+    expect(settingsOf(stored, true).map((entry) => entry.topic)).toEqual(['DOCUMENTS', 'MESSAGES', 'REMINDERS'])
+    expect([topicWords('DOCUMENTS', true).en, topicWords('DOCUMENTS').en, topicWords('MESSAGES', true).en]).toEqual(['Accounting files ready', 'Documents ready', 'Messages'])
+    const quiet = new Map([['DOCUMENTS', 'OFF'], ['MESSAGES', 'OFF'], ['REMINDERS', 'OFF']] as const)
+    expect([allNonEssentialOff(quiet, true), allNonEssentialOff(quiet)]).toEqual([true, false])
     expect(frequencyOf('MESSAGES', rowsOfChange({ nonEssential: 'OFF' }))).toBe('OFF')
     expect(settingsOf(stored).find((entry) => entry.topic === 'MESSAGES')).toEqual({ topic: 'MESSAGES', frequency: 'INSTANT', locked: false, stored: false })
     expect(settingsOf(stored).find((entry) => entry.topic === 'SHIPPED')).toEqual({ topic: 'SHIPPED', frequency: 'INSTANT', locked: true, stored: false })

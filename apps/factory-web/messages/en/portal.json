@@ -347,6 +347,7 @@
     "frequencyOf": "E-mails about {topic}",
     "allOff": "No non-essential e-mail",
     "allOffHint": "Turns off every topic you may turn off. Order, delivery and invoice e-mails keep coming.",
+    "allOffHintAll": "Turns off every topic below. Everything stays readable in the portal.",
     "save": "Save",
     "saving": "Saving…",
     "failed": "The e-mail settings could not be read.",

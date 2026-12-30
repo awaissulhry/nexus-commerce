@@ -465,7 +465,7 @@ export function PortalSignIn({ start }: { start: SignInStart }) {
       ...current,
       screen: {
         kind: 'unsubscribe',
-        read: { email: mails.email, topics: mails.topics.map((entry) => entry.words[locale]), alreadyOff: mails.alreadyOff, settingsHref: safeNext(mails.settingsPath) ?? '/p/signin' },
+        read: { email: mails.email, topics: mails.topics.map((entry) => entry.words[locale]), alreadyOff: mails.alreadyOff, onlySignIn: mails.keeps === null, settingsHref: safeNext(mails.settingsPath) ?? '/p/signin' },
         stopped: current.screen.kind === 'unsubscribe' && current.screen.stopped,
       },
     }))

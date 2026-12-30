@@ -347,6 +347,7 @@
     "frequencyOf": "E-mail su {topic}",
     "allOff": "Nessuna e-mail non essenziale",
     "allOffHint": "Spegne ogni argomento che potete spegnere. Le e-mail su ordini, consegne e fatture continuano ad arrivare.",
+    "allOffHintAll": "Spegne tutti gli argomenti qui sotto. Nel portale resta tutto da leggere.",
     "save": "Salva",
     "saving": "Salvataggio…",
     "failed": "Non è stato possibile leggere le impostazioni e-mail.",
