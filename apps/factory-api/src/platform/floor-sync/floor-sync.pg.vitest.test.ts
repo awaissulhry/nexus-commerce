@@ -476,12 +476,12 @@ describe('a first piece asked while the tablet had no network holds what is done
     })).events as Json[]
   }
   const scanOf = async (bundle: Json, kind = 'REPORT') => (await admin(`SELECT "workedAt", "serverTime" FROM "OperationScan" WHERE "bundleId" = $1 AND kind::text = $2`, [bundle.id, kind]))[0]
-  /** What the office heard of the tablet's clock an hour ago. */
-  const heard = (skewSeconds: number) =>
+  /** What the office heard of the tablet's clock so many minutes ago. */
+  const heard = (skewSeconds: number, ago = 60) =>
     past(
       `INSERT INTO "FloorSyncEvent" (id, "tenantId", "siteId", "deviceId", "clientEventId", kind, "deviceSeq", "serverTime", "clockSkewSeconds", outcome, "resultType", "resultId", "requestId")
-       VALUES ($1, $2, $3, $4, $5, 'production.scan.report', 1, now() - interval '1 hour', $6, 'ACCEPTED', 'OperationScan', $1, 'made-up')`,
-      [newId(), A.tenant, A.siteA1, A.cut2, eventId(), skewSeconds],
+       VALUES ($1, $2, $3, $4, $5, 'production.scan.report', 1, now() - $7::interval, $6, 'ACCEPTED', 'OperationScan', $1, 'made-up')`,
+      [newId(), A.tenant, A.siteA1, A.cut2, eventId(), skewSeconds, `${ago} minutes`],
     )
 
   beforeAll(async () => {
@@ -494,6 +494,9 @@ describe('a first piece asked while the tablet had no network holds what is done
       `INSERT INTO "InProcessCheck" (id, "tenantId", "companyId", "siteId", kind, status, "workOrderId", "bundleId", "workOrderOperationId", "inspectorUserId", "createdAt") VALUES ($1, $2, $3, $4, 'FIRST_PIECE', 'OPEN', $5, $6, $7, $8, now() - interval '10 minutes')`,
       [checkId, A.tenant, A.companyA, A.siteA1, work.id, mine[0]!.id, opOf(work, 10), A.actor],
     )
+    // Nobody ever heard of this tablet's clock: it is not believed.
+    expect((await away([{ bundle: mine[1]!, ago: 20 }]))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    await heard(0)
   }, 120_000)
 
   it('done before: taken, with the time it was done; done after: it waits; the check stays', async () => {
@@ -508,12 +511,33 @@ describe('a first piece asked while the tablet had no network holds what is done
 
   it('a clock that is wrong opens nothing: far off at the send, or set since the office last heard of it', async () => {
     expect((await away([{ bundle: mine[2]!, ago: 20 }], 30))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
-    await heard(3600)
+    await heard(3600, 30)
     expect((await away([{ bundle: mine[2]!, ago: 20 }]))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    // Put right since, and heard: with two minutes behind it is put right itself. What waited in the same send for two days, from before the clock
+    // was wrong, does not make the office look there for this one.
+    await heard(110, 25)
+    const old = ev('production.scan.report', { code: 'NOT-A-BUNDLE-77', good: 1 }, { occurredAt: new Date(Date.now() - 2 * MIN - 2 * 24 * 60 * MIN).toISOString(), workerId: A.leadA1 })
+    const sent = Date.now() - 2 * MIN
+    const answers = (await sync('cut2', {
+      sentAt: new Date(sent).toISOString(),
+      events: [old, ev('production.scan.report', { code: mine[2]!.code, good: 2, workOrderOperationId: opOf(work, 10) }, { occurredAt: new Date(sent - 20 * MIN).toISOString() })],
+    })).events as Json[]
+    expect(answers.map((answer) => answer.status)).toEqual(['waiting', 'accepted'])
+  })
+
+  it('an old event in the send does not hide that the clock was set back since', async () => {
+    // Right an hour ago, heard an hour behind a quarter of an hour ago, and right again at the send: the work of ten minutes ago is not believed.
+    await heard(3600, 15)
+    const sent = Date.now()
+    const answers = (await sync('cut2', {
+      sentAt: new Date(sent).toISOString(),
+      events: [
+        ev('production.scan.report', { code: 'NOT-A-BUNDLE-78', good: 1 }, { occurredAt: new Date(sent - 50 * MIN).toISOString(), workerId: A.leadA1 }),
+        ev('production.scan.report', { code: mine[4]!.code, good: 2, workOrderOperationId: opOf(work, 10) }, { occurredAt: new Date(sent - 12 * MIN).toISOString() }),
+      ],
+    })).events as Json[]
+    expect(answers.map((answer) => answer.status)).toEqual(['waiting', 'refused'])
     await past(`DELETE FROM "FloorSyncEvent" WHERE "deviceId" = $1 AND "clockSkewSeconds" = 3600`, [A.cut2])
-    await heard(1)
-    // Two minutes behind, now as an hour ago or not: put right, for so little says nothing of the garments' order.
-    expect((await away([{ bundle: mine[2]!, ago: 20 }], 2))[0]).toMatchObject({ status: 'accepted' })
   })
 
   it('a start of before is taken too, and without the time of the send nobody can say when it was', async () => {

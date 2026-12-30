@@ -6,7 +6,8 @@ import { CLOCK_WARN_MS, clockCheck } from './rules'
  * says when, put right by how far its clock is off at the send, and it is believed only from a clock that is right:
  *
  *   off       its clock is off by more than CLOCK_WARN_MS when it sends
- *   jumped    it was off by another amount when the office last heard of it: somebody, or the network, set it since
+ *   jumped    it was off by another amount when the office last heard of it before that work: somebody, or the network, set it since
+ *   unknown   the office never heard of its clock before that work
  *   no time   it says none, says a later one than the send, or one older than LONGEST_AWAY_MS
  *
  * Null: nobody can say, and the report waits as if it was made now. Pure.
@@ -19,14 +20,19 @@ export interface QueuedTime {
   readonly sentAt: Date | null
   /** By the server's clock: when the send arrived. */
   readonly receivedAt: Date
-  /** How far its clock was off when the office last heard of it; null: never heard, or no clock was sent. */
-  readonly lastSkewSeconds: number | null
 }
 
-export function workedAtOf({ occurredAt, sentAt, receivedAt, lastSkewSeconds }: QueuedTime): Date | null {
-  if (!occurredAt || !sentAt) return null
-  const { off, skewSeconds } = clockCheck(sentAt, receivedAt)
-  if (off || (lastSkewSeconds !== null && Math.abs(lastSkewSeconds - skewSeconds) * 1000 > CLOCK_WARN_MS)) return null
+/** The press by the server's clock, as the send alone tells it: what the office heard before that moment is asked next (workedAtOf). */
+export function pressedBySend({ occurredAt, sentAt, receivedAt }: QueuedTime): Date | null {
+  if (!occurredAt || !sentAt || clockCheck(sentAt, receivedAt).off) return null
   const ago = sentAt.getTime() - occurredAt.getTime()
   return ago > 0 && ago <= LONGEST_AWAY_MS ? new Date(receivedAt.getTime() - ago) : null
+}
+
+/** `lastSkewSeconds`: how far its clock was off when the office last heard of it BEFORE that work; null: it never did. */
+export function workedAtOf(time: QueuedTime & { readonly lastSkewSeconds: number | null }): Date | null {
+  const pressed = pressedBySend(time)
+  if (!pressed || time.lastSkewSeconds === null) return null
+  const now = clockCheck(time.sentAt!, time.receivedAt).skewSeconds
+  return Math.abs(time.lastSkewSeconds - now) * 1000 > CLOCK_WARN_MS ? null : pressed
 }
