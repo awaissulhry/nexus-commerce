@@ -3,6 +3,9 @@ import { defineDesignScreen } from '../../../../lib/design/design-screen'
 import type { SupplierInvoice } from '../api'
 import { asSeenBy, canAs, CANDIDATES, DETAIL_0350, DETAIL_0398, DETAIL_0412, DETAIL_0420, DETAIL_0501, DETAIL_DE77, DETAIL_LAB14, inShell, PREFIX, TODAY, type Role } from '../demo/fixtures'
 import type { RecordTab } from '../model'
+import { WithMessages } from '../../../../record-panels/i18n'
+import type { BillNeed } from '../self-invoices/need-api'
+import { BillNeedView } from '../self-invoices/view/BillNeedView'
 import type { SupplierInvoiceModel } from './record-model'
 import { SupplierInvoiceView } from './view/SupplierInvoiceView'
 // B-TH-268: the docked thread of a design case, in the invoice's own supplier's words.
@@ -24,6 +27,8 @@ interface RecordCase {
   record: SupplierInvoiceModel
   /** B-TH-268: false — a role without threads.read (no thread on the page). */
   thread?: boolean
+  /** A bill from abroad: whether it still needs our own Italian document. */
+  need?: BillNeed
 }
 
 const base = (role: Role, value: SupplierInvoice, tab: RecordTab, over: Partial<SupplierInvoiceModel> = {}): RecordCase => {
@@ -54,11 +59,13 @@ function RecordDesign({ model }: { model: RecordCase }) {
   const value = model.record.invoice.status === 'ready' && model.record.can.view ? model.record.invoice.value : null
   // B-TH-268: the made-up thread of this invoice's own supplier (the API's thread party); none while it is read or without the right.
   const thread = value && model.thread !== false ? designDockedThread({ recordType: 'SupplierInvoice', record: value.number, party: { name: value.supplier.name, role: 'supplier' } }) : null
-  return inShell('/finance/payables', createElement(SupplierInvoiceView, { model: model.record, thread }), model.role)
+  return inShell('/finance/payables', createElement(SupplierInvoiceView, { model: model.record, thread, depth: model.need && { need: createElement(WithMessages, { namespaces: ['self-invoice-need', 'finance-invoices-depth', 'finance'], children: createElement(BillNeedView, { model: { value: model.need, prefix: PREFIX, busy: false, problem: null } }) }) } }), model.role)
 }
 
 const state = (status: SupplierInvoiceModel['invoice']): Partial<SupplierInvoiceModel> => ({ invoice: status })
 const DE77_LINE = DETAIL_DE77.lines[0]!
+/** The German supplier's bill (made up): nothing of ours is made for it yet; the 15th of the month after it came is the last day. */
+const ABROAD: BillNeed = { need: { kind: 'TD17', eu: true, stands: 'NONE', invoiceId: null, deadline: '2026-11-15', state: 'OPEN', daysLeft: 16 }, madeBy: null, customs: false, may: { make: true, say: true } }
 
 /** The workshop's credit note, with its yes (made up). */
 const CREDIT_NOTE: SupplierInvoice = { ...DETAIL_LAB14, id: '0190f0e2-9d9d-7000-8000-000000000033', number: 'NC-DEMO-33', kind: 'CREDIT_NOTE', creditOf: null, credits: [], transfer: null, settled: null, grossTotal: 28_280, netTotal: 23_180, vatTotal: 5_100, matches: [], matchStatus: 'NO_PO', payment: { ...DETAIL_LAB14.payment, dueDate: null } }
@@ -82,6 +89,10 @@ export const designScreen = defineDesignScreen<RecordCase>({
       model: base('finance', DETAIL_0420, 'lines', { lineProblem: { lineId: DETAIL_0420.lines[0]!.id, phrases: [{ key: 'problem.write.mapping' }] } }),
     },
     { id: 'lines-typed', label: 'Lines · a typed foreign invoice: change, add, remove a line', model: base('finance', DETAIL_DE77, 'lines') },
+    { id: 'abroad', label: 'A bill from abroad: it needs a document of our own, by which day, and who makes it', model: { ...base('finance', DETAIL_DE77, 'lines'), need: ABROAD } },
+    { id: 'abroad-late', label: 'The same, late, with goods and a service on one bill: a person picks which', model: { ...base('finance', DETAIL_DE77, 'lines'), need: { ...ABROAD, need: { ...ABROAD.need!, kind: null, deadline: '2026-10-15', state: 'LATE', daysLeft: -15 } } } },
+    { id: 'abroad-customs', label: 'From outside the EU, and nobody said yet if it is goods: did they come through customs?', model: { ...base('finance', DETAIL_DE77, 'lines'), need: { ...ABROAD, need: { ...ABROAD.need!, kind: null, eu: false } } } },
+    { id: 'abroad-theirs', label: 'The same: the accountant makes them, one quiet line', model: { ...base('finance', DETAIL_DE77, 'lines'), need: { ...ABROAD, madeBy: 'ACCOUNTANT' } } },
     {
       id: 'line-dialog',
       label: 'Lines · the typed line dialog',
