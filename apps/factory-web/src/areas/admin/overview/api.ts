@@ -54,7 +54,7 @@ const setupSchema = z.object({
     .object({ may: z.boolean(), count: z.number(), ready: z.boolean().default(true), stopped: z.object({ id: z.string(), name: z.string(), waits: z.enum(['PROTECTION', 'CERTIFICATE']), may: z.boolean() }).nullable().default(null) })
     .nullable(),
   firstBasket: z
-    .object({ printed: z.boolean(), may: z.boolean(), order: z.object({ kind: z.enum(['ORDER', 'REQUEST']), id: z.string(), state: z.enum(['DRAFT', 'SENT', 'WAITS', 'CONFIRMED']) }).nullable() })
+    .object({ printed: z.boolean(), alone: z.boolean().default(false), may: z.boolean(), order: z.object({ kind: z.enum(['ORDER', 'REQUEST']), id: z.string(), state: z.enum(['DRAFT', 'SENT', 'WAITS', 'CONFIRMED']) }).nullable() })
     .nullable()
     .default(null),
   prices: z.object({ may: z.boolean(), ready: z.boolean(), draft: z.boolean(), lone: z.object({ id: z.string(), name: z.string() }).nullable().optional() }).nullable(),

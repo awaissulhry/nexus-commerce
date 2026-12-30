@@ -34,7 +34,7 @@ const EMPTY: OverviewFacts = {
   later: ok({ ids: [], may: true }),
 }
 /** Past the road: the points of the two lists all stand there. */
-const PRINTED = { printed: true, may: true, order: null }
+const PRINTED = { printed: true, alone: false, may: true, order: null }
 const lists = (over: Partial<OverviewFacts> = {}, picked = 6) => readyLists({ ...EMPTY, ...over }, picked, PREFIX, OFFICE_PAGES)
 const point = (id: PointId, over: Partial<OverviewFacts> = {}, picked = 6): Point => {
   const both = lists(over, picked)
@@ -476,7 +476,7 @@ describe('the short road to the first basket', () => {
   const road = (over: Partial<SetupAnswer> = {}, facts: Partial<OverviewFacts> = {}) => lists({ ...setup(over), ...facts })
   const FILLED = { numbers: FULL_SETUP.numbers, departments: FULL_SETUP.departments, baskets: FULL_SETUP.baskets }
   const JACKET = { id: 's1', name: 'Seed jacket', may: true }
-  const near = (state: 'DRAFT' | 'SENT' | 'WAITS' | 'CONFIRMED', kind: 'ORDER' | 'REQUEST' = 'REQUEST') => ({ firstBasket: { printed: false, may: true, order: { kind, id: 'o1', state } } })
+  const near = (state: 'DRAFT' | 'SENT' | 'WAITS' | 'CONFIRMED', kind: 'ORDER' | 'REQUEST' = 'REQUEST') => ({ firstBasket: { printed: false, alone: false, may: true, order: { kind, id: 'o1', state } } })
   const step = (over: Partial<SetupAnswer>, facts: Partial<OverviewFacts> = {}) => roadStep(road(over, facts))
   const draw = (locale: 'en' | 'it', id: string) => renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(designScreen.view as ComponentType<{ model: unknown }>, { model: designScreen.cases.find((item) => item.id === id)!.model }))).replace(/<!-- -->/g, '')
 
@@ -518,6 +518,10 @@ describe('the short road to the first basket', () => {
     expect(two(ok([worker('ACTIVE'), worker('DEACTIVATED')]))).toBeDefined()
     expect(two(ok([worker('ACTIVE'), worker('ACTIVE')]))).toBeUndefined()
     expect(two(ok([]), { firstBasket: PRINTED })).toBeUndefined()
+    // "When you are alone" is switched on: what is still true is said, and the press stays.
+    expect(two(ok([]), { firstBasket: { printed: false, alone: true, may: true, order: null } })).toEqual({ href: `${PREFIX}/admin/users?audience=floor&new=worker`, alone: true })
+    expect(draw('en', 'road-alone')).toMatch(/you may say yes to your own work\. A garment that protects its rider still needs a second person\./)
+    expect(draw('it', 'road-alone')).toContain('Qui ci sei solo tu')
     // Who may not see how many there are is not told that somebody is missing.
     expect(two({ state: 'no-right', need: 'workers.view' })).toBeUndefined()
     expect(two({ state: 'failed', problem: 'problem.internal' })).toBeUndefined()

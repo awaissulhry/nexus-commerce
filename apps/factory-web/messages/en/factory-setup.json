@@ -468,6 +468,7 @@
     "title": "Your first basket",
     "count": "{done} of {total} done",
     "two": "At least two people are needed: who takes the leather in does not release it, and who sews does not check.",
+    "twoAlone": "You are alone, and that is switched on: you may say yes to your own work. A garment that protects its rider still needs a second person.",
     "twoAdd": "Add a person…",
     "step": {
       "site": "Your site",

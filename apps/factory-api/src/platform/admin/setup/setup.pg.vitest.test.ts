@@ -467,7 +467,11 @@ describe('the first basket', () => {
   it('names the order that is nearest to its print, and is over once a basket was printed; only for who sees the orders', async () => {
     expect((await setup('manager')).firstBasket).toBeNull()
     const at = async () => (await setup('seller')).firstBasket
-    expect(await at()).toEqual({ printed: false, may: true, order: null })
+    expect(await at()).toEqual({ printed: false, alone: false, may: true, order: null })
+    // Somebody switched "When you are alone" on for the company.
+    await replica(`UPDATE "Company" SET "aloneYesAt" = now(), "aloneYesById" = $2 WHERE id = $1`, [company, newId()])
+    expect((await at())?.alone).toBe(true)
+    await replica(`UPDATE "Company" SET "aloneYesAt" = NULL, "aloneYesById" = NULL WHERE id = $1`, [company])
     const party = newId()
     await admin(`INSERT INTO "Party" (id, "tenantId", code, kind, "legalName", roles) VALUES ($1, $2, 'SEEDC', 'ORGANISATION', 'Seed Customer', '{CUSTOMER}')`, [party, tenant])
     const [draft, sent, order] = [newId(), newId(), newId()]
@@ -481,10 +485,10 @@ describe('the first basket', () => {
     await replica(`UPDATE "SalesOrder" SET status = 'CONFIRMED' WHERE id = $1`, [order])
     expect((await at()).order).toEqual({ kind: 'ORDER', id: order, state: 'CONFIRMED' })
     // Another customer's person sees nothing of it.
-    expect((await setup('otherSeller')).firstBasket).toEqual({ printed: false, may: true, order: null })
+    expect((await setup('otherSeller')).firstBasket).toEqual({ printed: false, alone: false, may: true, order: null })
     const print = newId()
     await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards) VALUES ($1, $2, $3, $4, $5, 'FIRST', '[]', '[]')`, [print, tenant, company, party, order])
-    expect(await at()).toEqual({ printed: true, may: true, order: null })
+    expect(await at()).toEqual({ printed: true, alone: false, may: true, order: null })
     // Taken back: it was no print.
     await replica(`INSERT INTO "OrderPrint" (id, "tenantId", "companyId", "partyId", "salesOrderId", kind, pages, cards, "takesBackId") VALUES ($1, $2, $3, $4, $5, 'TAKEN_BACK', '[]', '[]', $6)`, [newId(), tenant, company, party, order, print])
     expect((await at()).printed).toBe(false)
@@ -492,7 +496,7 @@ describe('the first basket', () => {
     expect((await at()).printed).toBe(true)
     // An order that was brought in and is long gone: a new confirmed one opens no road.
     await replica(`INSERT INTO "SalesOrder" (id, "tenantId", "companyId", "partyId", number, "orderDate", "billTo", "shipTo", status) VALUES ($1, $2, $3, $4, 'SEED-SO-2', CURRENT_DATE, '{}', '{}', 'CONFIRMED')`, [newId(), tenant, company, party])
-    expect(await at()).toEqual({ printed: true, may: true, order: null })
+    expect(await at()).toEqual({ printed: true, alone: false, may: true, order: null })
   })
 })
 

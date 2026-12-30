@@ -138,7 +138,7 @@ const printable = (today: Date): Prisma.StyleWhereInput => ({
 })
 
 /** The first basket of the orders this person sees: printed, or the order that is nearest to it (the newest of its state). */
-async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder' | 'portalOrderRequest'>, actor: Actor): Promise<NonNullable<SetupView['firstBasket']>> {
+async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder' | 'portalOrderRequest'>, actor: Actor): Promise<Omit<NonNullable<SetupView['firstBasket']>, 'alone'>> {
   const may = holds(actor, ORDERS_MANAGE)
   const seen = seenOrdersOf(actor, null)
   if (await client.orderPrint.findFirst({ where: { ...STANDING_PRINT, salesOrder: seen }, select: { id: true } })) return { printed: true, may, order: null }
@@ -349,7 +349,7 @@ export async function readSetup(caller: CommandCaller): Promise<SetupView> {
     }
 
     let firstBasket: SetupView['firstBasket'] = null
-    if (holds(actor, ORDERS_VIEW)) firstBasket = await firstBasketOf(client, actor)
+    if (holds(actor, ORDERS_VIEW)) firstBasket = { ...(await firstBasketOf(client, actor)), alone: (await client.company.findFirst({ where: { status: 'ACTIVE', aloneYesAt: { not: null } }, select: { id: true } })) !== null }
 
     let prices: SetupView['prices'] = null
     if (holds(actor, PRICE_LISTS_VIEW)) {

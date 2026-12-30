@@ -137,6 +137,8 @@ export const productsPart = output({ ...countedPart.shape, ready: z.boolean(), s
 /** Was the first basket ever printed; else the order that is nearest to it: a draft, one sent for the office to confirm, one that waits for a yes, or one to print. */
 export const firstBasketPart = output({
   printed: z.boolean(),
+  /** A company of the business lets a person who is alone say yes to their own ask (approvals/alone). */
+  alone: z.boolean(),
   /** The person may write orders. */
   may: z.boolean(),
   order: output({ kind: z.enum(['ORDER', 'REQUEST']), id: id(), state: z.enum(['DRAFT', 'SENT', 'WAITS', 'CONFIRMED']) }).nullable(),
