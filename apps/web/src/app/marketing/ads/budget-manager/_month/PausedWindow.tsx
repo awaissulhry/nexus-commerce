@@ -19,17 +19,29 @@ import { asksWords, dayWords, listWords, pausedLine, placeWords } from '../_mode
 
 /** The way back of a campaign that stays off. */
 const ONLY_THERE = 'Nexus does not switch it on again. You can do that only at Amazon.'
+type What = 'bring-back' | 'keep-off'
+/** Pressed, and Nexus had let go of them already. `one`: it was a press on one campaign. */
+interface Gone { what: What; one: { id: string; name: string } | null }
+type Told = { tone: 'success' | 'danger' | 'info' | 'warning'; title: string; words?: string }
 type Done = { items?: Array<{ campaignId: string; name: string; ok: boolean; why: string | null }>; error?: string }
 /** `waits`: everything is stopped, so nothing comes back by itself before a person presses Start. */
 export function PausedWindow({ rows, held, waits, onChanged, onClose }: { rows: readonly AdsMonthRow[]; held: string | null; waits: boolean; onChanged: () => void; onClose: () => void }) {
-  const [busy, setBusy] = useState<string | null>(null), [said, setSaid] = useState<{ tone: 'success' | 'danger'; title: string; words?: string } | null>(null), [sure, setSure] = useState<{ id: string; name: string; late: boolean } | null>(null)
+  const [busy, setBusy] = useState<string | null>(null), [told, setTold] = useState<Told | null>(null), [gone, setGone] = useState<Gone | null>(null), [sure, setSure] = useState<{ id: string; name: string; late: boolean } | null>(null)
   const list = rows.flatMap((r) => (r.brands?.paused?.campaigns ?? []).map((c) => ({ ...c, r }))).sort((a, b) => Number(!!b.asks) - Number(!!a.asks)), back = rows.map((r) => r.brands?.paused?.backOn).find(Boolean), first = back ? dayWords(back.slice(0, 7), Number(back.slice(8))) : 'the 1st', kept = rows.flatMap((r) => (r.brands?.keptOff ?? []).map((c) => ({ ...c, r })))
-  const send = async (what: 'bring-back' | 'keep-off', ids: string[]) => {
-    setSure(null); setBusy(ids.length === 1 ? `${what}|${ids[0]}` : 'all'); setSaid(null)
-    const a = await call<Done>('POST', `money-pages/month/${what}`, { campaignIds: ids }), items = a.ok ? (a.body?.items ?? []) : [], bad = items.filter((x) => !x.ok), good = items.length - bad.length, names = good > 3 ? many(good, 'campaign') : listWords(items.map((x) => `“${x.name}”`)) || many(good, 'campaign')
+  /** What became of a campaign that Nexus had let go of is known when the month is read again. */
+  const letGo = ({ what, one }: Gone): Told => {
+    const title = 'Nothing was changed', has = (some: ReadonlyArray<{ id: string }>) => some.some((c) => c.id === one?.id)
+    if (!one || has(list)) return { tone: 'info', title, words: `Nexus does not hold ${one ? 'it' : 'them'} off any more.` }
+    return has(kept) ? { tone: 'info', title: `“${one.name}” is off already`, words: `${title}: somebody chose to keep it off.` } : { tone: 'warning', title: `“${one.name}” is on again at Amazon`, words: `${title}.${what === 'keep-off' ? ' To keep it off, switch it off there.' : ''}` }
+  }
+  const said = gone ? letGo(gone) : told
+  const send = async (what: What, ids: string[]) => {
+    setSure(null); setBusy(ids.length === 1 ? `${what}|${ids[0]}` : 'all'); setTold(null); setGone(null)
+    const a = await call<Done>('POST', `money-pages/month/${what}`, { campaignIds: ids }), items = a.ok ? (a.body?.items ?? []) : [], bad = items.filter((x) => !x.ok), good = items.length - bad.length, who = good > 3 ? many(good, 'campaign') : listWords(items.map((x) => `“${x.name}”`)) || many(good, 'campaign')
     setBusy(null)
-    setSaid(!a.ok ? { tone: 'danger', title: 'Nothing changed', words: a.error } : bad.length ? { tone: 'danger', title: good ? `${many(bad.length, 'campaign')} did not go` : 'It did not go yet', words: `${bad.map((x) => `${x.name}: ${x.why ?? 'not sent'}`).join('. ')}.${what === 'bring-back' ? ' Nexus asks again by itself.' : ''}` }
-      : what === 'bring-back' ? { tone: 'success', title: `${names} ${good === 1 ? 'comes' : 'come'} back now`, words: `${good === 1 ? 'It stays' : 'They stay'} on for the rest of the month, also over the limit.` } : { tone: 'success', title: `${names} stays off`, words: ONLY_THERE })
+    if (a.ok && !items.length) setGone({ what, one: ids.length === 1 ? list.find((c) => c.id === ids[0]) ?? null : null })
+    else setTold(!a.ok ? { tone: 'danger', title: 'Nothing changed', words: a.error } : bad.length ? { tone: 'danger', title: good ? `${many(bad.length, 'campaign')} did not go` : 'It did not go yet', words: `${bad.map((x) => `${x.name}: ${x.why ?? 'not sent'}`).join('. ')}.${what === 'bring-back' ? ' Nexus asks again by itself.' : ''}` }
+      : what === 'bring-back' ? { tone: 'success', title: `${who} ${good === 1 ? 'comes' : 'come'} back now`, words: `${good === 1 ? 'It stays' : 'They stay'} on for the rest of the month, also over the limit.` } : { tone: 'success', title: `${who} stays off`, words: ONLY_THERE })
     emitAdsChange('ads.budget.changed'); onChanged()
   }
   // One that waits for a person has a choice of its own, and is in no "all".
@@ -45,7 +57,7 @@ export function PausedWindow({ rows, held, waits, onChanged, onClose }: { rows: 
       {list.length + kept.length > 0 && <Table label="Paused by Nexus" density="roomy" stackOnPhone columns={['Campaign', 'Off since', 'Now', 'Your choice']} widths={['34%', '14%', '16%', '36%']} align={[undefined, undefined, undefined, 'left']} rows={list.map((c) => ({ id: c.id, cells: [
         nameOf(c), dayLong(c.since),
         <Tag key="s" tone={c.asks || c.late ? 'danger' : c.coming ? 'info' : c.arrived ? 'warning' : 'neutral'}>{c.asks ? 'Waits for you' : c.late ? 'Still off: Nexus asks on' : c.coming ? 'On its way back' : c.arrived ? 'Paused' : 'Amazon is asked'}</Tag>,
-        c.coming && !c.late ? <span className="ads-sub" key="b">Nothing to do</span> : <span className="ads-row" key="b"><Button size="sm" heldReason={why} onClick={() => void send('bring-back', [c.id])}>{c.asks ? 'Switch it on' : c.late ? 'Ask again' : 'Bring back'}</Button><Button className="ads-m-keep" size="sm" variant="link" heldReason={why ?? (c.arrived ? undefined : 'Amazon has not switched it off yet')} onClick={() => (c.asks ? void send('keep-off', [c.id]) : setSure(c))}>{c.asks ? 'Leave it off' : keep(c.late)}</Button></span>,
+        c.coming && !c.late ? <span className="ads-sub" key="b">Nothing to do</span> : <span className="ads-row ads-m-choice" key="b"><Button size="sm" heldReason={why} onClick={() => void send('bring-back', [c.id])}>{c.asks ? 'Switch it on' : c.late ? 'Ask again' : 'Bring back'}</Button><Button size="sm" variant="link" heldReason={why ?? (c.arrived ? undefined : 'Amazon has not switched it off yet')} onClick={() => (c.asks ? void send('keep-off', [c.id]) : setSure(c))}>{c.asks ? 'Leave it off' : keep(c.late)}</Button></span>,
       ] })).concat(kept.map((c) => ({ id: c.id, cells: [nameOf(c), dayLong(c.since), <Tag key="s" tone="neutral">Stays off</Tag>, <span className="ads-sub" key="b">Somebody chose that. Switch it on at Amazon</span>] })))} />}
     </div>
   </Modal>
