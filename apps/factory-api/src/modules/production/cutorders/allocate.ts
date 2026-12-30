@@ -224,7 +224,7 @@ async function layAtPlanning(tx: CommandTx, cutOrderId: string, layId: string) {
   if (order.status !== 'RELEASED' && order.status !== 'IN_PROGRESS') {
     refuse({ code: 'NOT_AT_TABLE', ...inWords(`Cut order ${order.number} is ${order.status.toLowerCase().replace('_', ' ')}: rolls are allocated to the lays of a released cut order.`, `L’ordine di taglio ${order.number} è ${cutOrderIs(order.status)}: i rotoli si assegnano ai materassi di un ordine di taglio rilasciato.`) })
   }
-  if (lay.status !== 'PLANNED') refuse({ code: 'LAY_NOT_PLANNED', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: its rolls are the table's now (the lay report).`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: i suoi rotoli ora li gestisce il tavolo (rapporto del materasso).`) })
+  if (lay.status !== 'PLANNED') refuse({ code: 'LAY_NOT_PLANNED', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: its rolls are the table's now (the lay report).`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: i suoi rotoli ora li gestisce il tavolo (rapporto di stesura).`) })
   return { order, lay, marker: marker! }
 }
 

@@ -387,7 +387,7 @@ export async function cancelLay(caller: CommandCaller, cutOrderId: string, layId
     const lays = await readLays(tx, [cutOrderId])
     const lay = lays.find((row) => row.id === layId)
     if (!lay) return notFound('Lay')
-    if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', ...inWords(`Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.`, `Il materasso ${lay!.seq} è ${layIs(lay!.status)}: non si annulla.`) })
+    if (lay!.status === 'CUT' || lay!.status === 'CANCELLED') refuse({ code: 'LAY_NOT_OPEN', ...inWords(`Lay ${lay!.seq} is ${lay!.status.toLowerCase()}: it is not cancelled.`, `Il materasso ${lay!.seq} è ${layIs(lay!.status)}: non si può annullare.`) })
     const statuses = lays.map((row) => (row.id === layId ? 'CANCELLED' : row.status) as LayStatus)
     // owr-s5-gh-lastlay (S5-04 rest): the last lay still to cut, with no lay cut, cancels the cut order with it (released or started;
     // the database lets a started fabric cut order be cancelled once every lay of it is CANCELLED, 202612071530).
@@ -498,7 +498,7 @@ export async function cancelCutOrder(caller: CommandCaller, cutOrderId: string, 
     const current = await currentOrder(tx, cutOrderId)
     if (current.status !== 'PLANNED' && current.status !== 'RELEASED') {
       const why = current.status === 'IN_PROGRESS' ? 'was started at a table: it is cut to the end' : `is ${current.status.toLowerCase()}`
-      refuse({ code: 'NOT_OPEN', ...inWords(`Cut order ${current.number} ${why}; it is not cancelled.`, `L’ordine di taglio ${current.number} ${current.status === 'IN_PROGRESS' ? 'è già iniziato a un tavolo: si taglia fino alla fine' : `è ${cutOrderIs(current.status)}`}. Non si annulla.`) })
+      refuse({ code: 'NOT_OPEN', ...inWords(`Cut order ${current.number} ${why}; it is not cancelled.`, `L’ordine di taglio ${current.number} ${current.status === 'IN_PROGRESS' ? 'è già iniziato a un tavolo: si taglia fino alla fine' : `è ${cutOrderIs(current.status)}`}. Non si può annullare.`) })
     }
     const reason = cleanReason(body.reason)
     const removed = current.status === 'RELEASED' ? await dropAllocations(tx, cutOrderId) : 0

@@ -260,12 +260,12 @@ async function managedTicket(caller: CommandCaller, ticketId: string): Promise<{
 export async function voidTicket(caller: CommandCaller, ticketId: string, body: { readonly version: number; readonly reason: string; readonly replace?: boolean | undefined }, idempotencyKey?: string) {
   const { ticket } = await managedTicket(caller, ticketId)
   // A DONE or VOID ticket never changes, not even its version (the database's rule): refused in words before the bump.
-  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.`, `Il buono ${ticket.number} è ${cutTicketIs(ticket.status)}: non si annulla.`) })
+  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.`, `Il buono ${ticket.number} è ${cutTicketIs(ticket.status)}: non si può annullare.`) })
   const { result } = await command(caller, { name: 'production.voidCutTicket', idempotencyKey, input: { ticketId, ...body }, record: { type: 'CutTicket', id: ticketId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await ticketInCommand(tx, ticketId)
     const order = (await readCutOrder(tx, current.cutOrderId!))!
-    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.`, `Il buono ${current.number} è ${cutTicketIs(current.status)}: non si annulla.`) })
+    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.`, `Il buono ${current.number} è ${cutTicketIs(current.status)}: non si può annullare.`) })
     const reason = body.reason.trim()
     await tx.cutTicket.update({ where: { id: ticketId }, data: { status: 'VOID', voidedAt: now, voidReason: reason, updatedAt: now }, select: { id: true } })
     let replacement: Awaited<ReturnType<typeof makeTicket>> | null = null
