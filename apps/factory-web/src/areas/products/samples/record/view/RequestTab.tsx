@@ -87,7 +87,7 @@ export function RequestTab({ model, round, actions }: { model: SampleRecordModel
               {editable ? <Input size="sm" inputMode="numeric" value={draft.roundNo} onChange={(event) => actions?.onRequestDraft?.({ roundNo: event.target.value })} /> : <span className="fw-smp-value">{round.roundNo}</span>}
             </Field>
             <Field label={t('new.due')}>
-              {editable ? <DateField value={draft.dueDate} clearable onChange={(value) => actions?.onRequestDraft?.({ dueDate: value })} /> : <span className="fw-smp-value">{day(round.dueDate)}</span>}
+              {editable ? <DateField size="sm" value={draft.dueDate} clearable onChange={(value) => actions?.onRequestDraft?.({ dueDate: value })} /> : <span className="fw-smp-value">{day(round.dueDate)}</span>}
             </Field>
             {model.can.price && (
               <Field label={t('new.charge')} hint={round.party ? undefined : t('refusal.CHARGE_INTERNAL')}>

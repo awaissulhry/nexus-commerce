@@ -171,7 +171,7 @@ export function NewRoundDialog({ model, can, actions }: { model: NewRoundModel; 
             </Select>
           </Field>
           <Field label={t('new.due')}>
-            <DateField value={draft.dueDate} clearable onChange={(value) => actions?.onDraft?.({ dueDate: value })} />
+            <DateField size="sm" value={draft.dueDate} clearable onChange={(value) => actions?.onDraft?.({ dueDate: value })} />
           </Field>
           {can.price && (
             <Field label={t('new.charge')} hint={draft.partyId ? t('new.chargeHint') : t('refusal.CHARGE_INTERNAL')}>

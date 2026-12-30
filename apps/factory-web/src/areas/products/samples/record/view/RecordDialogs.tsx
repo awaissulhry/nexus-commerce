@@ -78,7 +78,7 @@ export function RecordDialogs({ model, round, actions }: { model: SampleRecordMo
         <div className="fw-smp-form">
           <p className="fw-smp-hint">{t('next.body', { number: round.number })}</p>
           <Field label={t('new.due')}>
-            <DateField value={dialog.dueDate} clearable onChange={(value) => patch({ dueDate: value })} />
+            <DateField size="sm" value={dialog.dueDate} clearable onChange={(value) => patch({ dueDate: value })} />
           </Field>
           <Field label={t('new.instructions')} hint={t('next.instructionsHint')}>
             <Textarea value={dialog.instructions} rows={3} honourRows maxLength={4000} onChange={(event) => patch({ instructions: event.target.value })} />

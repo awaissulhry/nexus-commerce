@@ -140,7 +140,7 @@ function Reports({ model, actions }: { model: ReportsModel; actions?: ReportsAct
             <ChevronLeft size={14} aria-hidden /> {t('scope.previousShort')}
           </Button>
           <span className="fw-prr-date">
-            <DateField value={daily?.day ?? model.address.date ?? ''} max={daily?.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('scope.day')} onChange={(value) => value && actions?.onDay?.(value)} />
+            <DateField size="sm" value={daily?.day ?? model.address.date ?? ''} max={daily?.today} locale={locale === 'it' ? 'it-IT' : 'en-GB'} ariaLabel={t('scope.day')} onChange={(value) => value && actions?.onDay?.(value)} />
           </span>
           <Button size="sm" onClick={() => daily?.nextDay && actions?.onDay?.(daily.nextDay)} heldReason={daily?.nextDay ? undefined : t('scope.noNext')} aria-label={t('scope.next')}>
             {t('scope.nextShort')} <ChevronRight size={14} aria-hidden />

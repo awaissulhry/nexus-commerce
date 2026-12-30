@@ -55,6 +55,12 @@
 .fw-pc-date {
   width: 150px;
 }
+@media (pointer: coarse) {
+  /* The calendar button is wider for a finger: the whole date stands beside it. */
+  .fw-pc-date {
+    width: 10.5rem;
+  }
+}
 
 .fw-pc-cell {
   display: flex;

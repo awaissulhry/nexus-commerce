@@ -144,7 +144,7 @@ export function WorkOrderDialog({
                 </Select>
               </Field>
               <Field label={t('wo.due')} hint={t('wo.dueHint')}>
-                <DateField value={dialog.dueDate} clearable onChange={(value) => onPatch({ dueDate: value })} />
+                <DateField size="sm" value={dialog.dueDate} clearable onChange={(value) => onPatch({ dueDate: value })} />
               </Field>
             </div>
           </>
