@@ -27,7 +27,7 @@ export const REPLY_REFUSAL_WORDS: Readonly<Record<ReplyRefusalCode, { readonly i
   },
   // ---- B-SA-073
   BATCH_TWO_CUSTOMERS: {
-    it: 'Si risponde a più ordini di un cliente per volta.',
+    it: 'Rispondere a più ordini funziona per un cliente alla volta.',
     en: 'Reply to many works for one customer at a time.',
   },
   BATCH_FULL: {
