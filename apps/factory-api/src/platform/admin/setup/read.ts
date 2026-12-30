@@ -1,4 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
+import { ALONE_DOORS, type AloneDoor } from '@nexus/factory-domain/approvals/alone'
 import { UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { BUSINESS_TIME_ZONE, businessDate } from '@nexus/factory-domain/core/time'
 import { COMPANIES_VIEW, SITES_MANAGE, SITES_VIEW } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -161,15 +162,19 @@ async function firstBasketOf(client: Pick<CommandTx, 'orderPrint' | 'salesOrder'
 
 /**
  * Is this very person alone for both yeses of a first basket, the release of the leather and the check of what is sewn, in every active company? It is
- * asked where the acts ask it (platform/approvals/alone). In doubt no: that two people are needed is always the safe thing to say.
+ * asked where the acts ask it (platform/approvals/alone), each with its door: a company that said yes to an older list has not opened the later one.
+ * In doubt no: that two people are needed is always the safe thing to say.
  */
-const YESES = [QUALITY_LOTS_RELEASE, QUALITY_INSPECTIONS_RECORD] as const
+const YESES = [
+  { permission: QUALITY_LOTS_RELEASE, door: 'LOTS' },
+  { permission: QUALITY_INSPECTIONS_RECORD, door: 'LAST_CHECK' },
+] as const satisfies readonly { readonly permission: Permission; readonly door: AloneDoor }[]
 async function aloneEverywhere(client: CommandTx, actor: Actor, personId: string): Promise<boolean> {
   const companies = await client.company.findMany({ where: { status: 'ACTIVE' }, select: { id: true } })
-  if (companies.length === 0 || !companies.every((company) => YESES.every((right) => can(actor, right, { companyId: company.id })))) return false
-  for (const permission of YESES) {
-    const alone = await aloneCompanies(client, { personId, permission })
-    if (!companies.every((company) => alone.has(company.id))) return false
+  if (companies.length === 0 || !companies.every((company) => YESES.every(({ permission }) => can(actor, permission, { companyId: company.id })))) return false
+  for (const { permission, door } of YESES) {
+    const lists = await aloneCompanies(client, { personId, permission })
+    if (!companies.every((company) => (lists.get(company.id) ?? 0) >= ALONE_DOORS[door])) return false
   }
   return true
 }
