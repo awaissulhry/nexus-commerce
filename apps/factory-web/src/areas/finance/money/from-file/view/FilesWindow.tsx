@@ -9,7 +9,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { WindowShell } from '../../../../../lib/window-shell/view/WindowShell'
 import { dayInstant, money } from '../../../_shared/model'
 import type { FileRow } from '../api'
-import { asksOurs, comesIn, countOf, hereAlready, newOnes, notices, openOf, oursOf, oursWaits, senderOf, staysOut, whyWords, type OursAnswers } from '../model'
+import { asksOurs, comesIn, countOf, hereAlready, newOnes, notices, openOf, oursOf, oursWaits, oursWhy, senderOf, staysForOther, staysOut, whyWords, type OursAnswers } from '../model'
 import '../../../_shared/finance.css'
 import '../from-file.css'
 
@@ -52,7 +52,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
   const { rows, phase } = model
   const inside = comesIn(rows)
   const out = staysOut(rows)
-  const count = countOf(rows)
+  const count = countOf(rows, model.ours)
   const suppliers = newOnes(rows, model.ours)
   const here = hereAlready(rows)
   const papers = notices(rows)
@@ -105,7 +105,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
                   {row.maybe && asksOurs(rows, row) && (
                     <div className="fw-iff-ours">
                       <p>
-                        <b>{t('ours.ask', { name: row.maybe.name })}</b> <span className="fw-fin-hint">{t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })}</span>
+                        <b>{t('ours.ask', { name: row.maybe.name })}</b> <span className="fw-fin-hint">{t(oursWhy(row, row.maybe).key, oursWhy(row, row.maybe).params)}</span>
                       </p>
                       <SegmentedControl
                         size="sm"
@@ -115,7 +115,7 @@ export function FilesWindow({ model, today, onFiles, onMore, onOut, onOurs, onDa
                         onChange={(value) => onOurs(senderOf(row), value === 'YES' ? 'YES' : 'NO')}
                         options={[{ value: 'YES', label: t('ours.yes'), disabled: !row.maybe.may }, { value: 'NO', label: t('ours.no') }]}
                       />
-                      {!row.maybe.may && <span className="fw-fin-hint">{t('ours.notYou')}</span>}
+                      {!row.maybe.may && <span className="fw-fin-hint">{t('ours.notYou')} {staysForOther(row, model.ours) && t('ours.staysOut')}</span>}
                       {oursOf(row, model.ours) && <span className="fw-fin-hint">{oursOf(row, model.ours) === 'YES' ? t('ours.then', { number: row.sender?.taxNumber ?? '' }) : t('ours.thenNew')}</span>}
                     </div>
                   )}

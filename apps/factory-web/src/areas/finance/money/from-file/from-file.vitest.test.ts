@@ -80,7 +80,7 @@ describe('suppliers’ invoices from their files: the window', () => {
 
   it('asks once for a sender who may be a supplier of ours without a tax number: yes stands there already when the file names our order', () => {
     const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
-    const maybe = { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER' as const, order: 'PO-2026-00007', may: true }
+    const maybe = { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER' as const, order: 'PO-2026-00007', sure: true, may: true }
     const rows = [row('A-1'), row('T-1', { state: 'NEW', sender, maybe }), row('T-2', { state: 'NEW', sender, maybe })]
     expect(rows.map((one) => asksOurs(rows, one))).toEqual([false, true, false])
     expect([oursSaid(rows, {}), newOnes(rows), oursWaits(rows, {})]).toEqual([[{ key: 'T-1', partyId: 'ours' }], [], false])
@@ -99,17 +99,30 @@ describe('suppliers’ invoices from their files: the window', () => {
 
   it('a supplier of every company: who may not change them reads who says yes, and only no can be pressed', () => {
     const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
-    const rows = [row('E-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER', order: 'PO-2026-00007', may: false } })]
-    expect([oursWaits(rows, {}), oursWaits(rows, { IT00000000004: 'NO' })]).toEqual([true, false])
+    const rows = [row('E-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by: 'ORDER', order: 'PO-2026-00007', sure: true, may: false } })]
+    // It holds nobody: without an answer this file stays out for them, and nothing of it is counted.
+    expect([oursWaits(rows, {}), oursSaid(rows, {}), countOf(rows), newOnes(rows)]).toEqual([false, [], 0, []])
+    const no = { IT00000000004: 'NO' } as const
+    expect([oursWaits(rows, no), oursSaid(rows, no), countOf(rows, no)]).toEqual([false, [{ key: 'E-1', partyId: null }], 1])
+    expect(countOf([...rows, row('E-2')])).toBe(1)
     const page = draw(state({ rows }))
-    expect(page).toContain('È un fornitore di tutte le società: il sì lo dice chi lo può cambiare per tutte.')
+    expect(page).toContain('È un fornitore di tutte le società: il sì lo dice chi lo può cambiare per tutte. Senza risposta questo file resta fuori.')
     expect(page.match(/role="radio"[^>]*disabled=""/g) ?? []).toHaveLength(1)
+  })
+
+  it('an order without the name decides nothing: both names stand there, and no answer', () => {
+    const sender = { name: 'TRASPORTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
+    const rows = [row('C-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'CONCERIA-DEMO', name: 'Conceria Demo', by: 'ORDER', order: 'PO-2026-00007', sure: false, may: true } })]
+    expect(oursWaits(rows, {})).toBe(true)
+    const page = draw(state({ rows }))
+    for (const text of ['È il nostro “Conceria Demo”?', 'Il file è di “TRASPORTI DEMO S.R.L.” e nomina il nostro ordine PO-2026-00007. Lo fa anche un trasportatore.']) expect(page).toContain(text)
+    expect(page).not.toMatch(/aria-checked="true"|viene scritta lì/)
   })
 
   it('a name alone decides nothing: no answer stands there, and the press waits for one', () => {
     const sender = { name: 'TESSUTI DEMO S.R.L.', taxNumber: 'IT00000000004' }
     for (const [by, words] of [['NAME', 'The name is the same, and here it has no tax number yet.'], ['LIKE', 'The name is nearly the same, and here it has no tax number yet.']] as const) {
-      const rows = [row('N-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by, order: null, may: true } })]
+      const rows = [row('N-1', { state: 'NEW', sender, maybe: { id: 'ours', code: 'TESSUTI-DEMO', name: 'Tessuti Demo', by, order: null, sure: false, may: true } })]
       expect([oursWaits(rows, {}), oursWaits(rows, { IT00000000004: 'YES' }), oursWaits(rows, { IT00000000004: 'NO' })]).toEqual([true, false, false])
       const page = draw(state({ rows }), 'en')
       for (const text of [words, '| First say if it is our supplier, or somebody else']) expect(page).toContain(text)
