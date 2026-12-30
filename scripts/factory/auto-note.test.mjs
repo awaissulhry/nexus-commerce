@@ -37,7 +37,7 @@ case "$url" in
   */commits/*) echo '{"sha":"${OLD}"}' ;;
   */update.sh) cp "${at('update.sh')}" "$out" ;;
   */${NEW}/*/auto.sh|*/${NEW}/*/backup.sh|*/${NEW}/*/restore-test.sh) [ -e "${at('new')}/$(basename "$url")" ] || exit 22; cp "${at('new')}/$(basename "$url")" "$out" ;;
-  */check.sh) echo 'echo checked' >"$out" ;;
+  */check.sh) echo 'echo checked' >"$out"; [ ! -e "${at('last-tool')}" ] || : >"${at('no-github')}" ;;
 esac`)
 writeFileSync(at('update.sh'), `# FACTORY_UPDATE_IMAGES
 put() { sed -i.old "s/^FACTORY_IMAGE_TAG=.*/FACTORY_IMAGE_TAG=$1/" "${settings}"; }
@@ -231,15 +231,17 @@ test('`on` that could not put the waiting build in says so, and why; never DONE 
 
 test('`on` says DONE only when it could be read which build waits, and when every program of it runs', { skip: !canOn }, () => {
   const live = readFileSync(at('LIVE'), 'utf8')
-  const says = (words, how = 'well', before = '') => {
-    const { stdout } = on(REAL, before, how)
+  const says = (words, how = 'well') => {
+    const { stdout } = on(REAL, '', how)
     assert.match(stdout, words)
     assert.doesNotMatch(stdout, /DONE/)
   }
   try {
     start()
-    // The tools arrive, and then GitHub is gone.
-    says(/GitHub does not answer: nobody can say now[^]*runs the build sha-0123456789, as before/, 'well', `(sleep 0.8; for n in $(seq 40); do [ -e "${at('auto', 'said')}" ] && ! [ -s "${at('auto', 'said')}" ] && { : >"${at('no-github')}"; break; }; sleep 0.05; done) &`)
+    // The tools arrive, and then GitHub is gone: check.sh is the last of them.
+    writeFileSync(at('last-tool'), '')
+    says(/GitHub does not answer: nobody can say now[^]*runs the build sha-0123456789, as before/)
+    rmSync(at('last-tool'), { force: true })
     rmSync(at('no-github'), { force: true })
     start()
     writeFileSync(at('LIVE'), `${live}something else\n`)
@@ -253,7 +255,7 @@ test('`on` says DONE only when it could be read which build waits, and when ever
     says(/did not go in: sha-fedcba9876\. Read the words above\. It is tried again by itself[^,]*runs the build/, 'stop')
   } finally {
     writeFileSync(at('LIVE'), live)
-    for (const name of ['no-github', 'sick']) rmSync(at(name), { force: true })
+    for (const name of ['no-github', 'last-tool', 'sick']) rmSync(at(name), { force: true })
   }
 })
 
