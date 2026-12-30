@@ -26,6 +26,8 @@ describe('the things to do', () => {
   it('a market that is stopped or will be: Brands and Display do not stop, with what they cost and what a person can do', () => {
     const goesOn = { campaigns: 3, dayCents: 420 }, stop = plan({ stop: true }), of = (x: Partial<AdsMonthRow>) => needsOf({ month: month(row({ plan: stop, ...x })) }, all)[0]!.text
     expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, goesOn })).toBe('9 campaigns have very low bids until 1 April. Nothing is paused. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day. To stop them too, pause them at Amazon.')
+    // What somebody keeps off is named, and nobody reads "Nothing is paused" beside it.
+    expect(of({ stopped: { since: '2026-03-20T09:00:00Z', campaigns: 9 }, brands: { on: true, campaigns: 0, paused: null, keptOff: [{ id: 'k', name: 'Lamp', since: '2026-03-20T09:00:00Z' }] } })).toBe('9 campaigns have very low bids until 1 April. “Lamp” stays off: somebody chose that. To switch it on again, go to Amazon.')
     expect([of({ goesOn }), of({})]).toEqual(['Then Nexus puts its bids very low until 1 April. Sponsored Brands and Display do not stop: 3 campaigns go on, about €4.20 a day.', 'Then Nexus puts its bids very low until 1 April.'])
   })
   it('a market whose Brands are paused at the limit says so, also when nothing else of it is stopped', () => {

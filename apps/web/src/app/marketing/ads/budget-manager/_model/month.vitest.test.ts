@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { asksWords, backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedLine, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { asksWords, backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, hasPaused, keptOffWords, laneTag, lineOf, monthName, oldLimits, pausedLine, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -64,6 +64,15 @@ describe('a line with its changes', () => {
     // What is on its way back does not hold the market any more.
     expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
     const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])
+  })
+  it('🔴 what somebody keeps off is named as long as it is off, and never “Nothing is paused” beside it', () => {
+    const kept = (...names: string[]) => names.map((name) => ({ id: name, name, since: '2026-12-29T09:00:00Z' })), low = { stopped: { since: '2026-12-29T10:00:00Z', campaigns: 9 } }
+    const at = (keptOff: AdsMonthBrands['keptOff'], paused: AdsMonthBrands['paused'] = null) => row({ ...low, brands: { on: true, campaigns: 0, paused, ...(keptOff ? { keptOff } : {}) } }), held = { since: 'x', backOn: '2027-01-01', campaigns: [{ id: 'd', name: 'd', since: 'x', arrived: true, coming: false, late: false }] }
+    expect([haltWords([at(kept('Lamp'))]), haltWords([at(kept('Lamp'))], '1 January'), haltWords([at(kept('Lamp'), held)]), haltWords([at(undefined)])]).toEqual(['9 campaigns have very low bids', '9 campaigns have very low bids until 1 January', '9 campaigns have very low bids, and 1 is paused', '9 campaigns have very low bids. Nothing is paused'])
+    expect([keptOffWords([at(kept('Lamp'))]), keptOffWords([at(kept('Lamp')), at(kept('Tent'))]), keptOffWords([at(kept('A', 'B', 'C', 'D', 'E'))]), keptOffWords([at(undefined), row()])]).toEqual([
+      '“Lamp” stays off: somebody chose that. To switch it on again, go to Amazon.', '“Lamp” and “Tent” stay off: somebody chose that. To switch them on again, go to Amazon.', '“A”, “B” and 3 more stay off: somebody chose that. To switch them on again, go to Amazon.', ''])
+    // It stops nothing, and the window that lists what is paused opens for it too.
+    expect([haltOf(row({ brands: at(kept('Lamp')).brands })), hasPaused(at(kept('Lamp'))), hasPaused(at(undefined, held)), hasPaused(at(undefined)), hasPaused(row())]).toEqual([null, true, true, false, false])
   })
   it('a text that is no number is held with whose it is, and does not break the curve', () => {
     const d = { 'amazon-IT:budget': NaN }; expect(firstFault([row()], d)).toBe('Amazon Italy: Type the budget as a number, for example 1500')
