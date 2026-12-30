@@ -7,13 +7,15 @@ vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_t, p) => Reflect
 import { rateGuardrail } from '../marketing/ebay-ads-write.service.js'
 import { limitFields, rebuildEbayListingEconomics } from './ebay-margin.js'
 import { openTax } from './market-tax.js'
+import { dayOf } from '../numbers/period.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../lib/workspace-context.js'
 
 /** In a business, as on the live site: the same with business profiles on and off. */
 aroundAll((run) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, run))
 
 const db = () => database.client as any
-const ago = (days: number) => new Date(`${new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)}T00:00:00Z`)
+/** Counted from the day it is for the business (Rome), as the limits count: in the last hour or two of the UTC day that is already the next one. */
+const ago = (days: number) => new Date(Date.parse(`${dayOf(new Date(), 'Europe/Rome')}T00:00:00Z`) - days * 86_400_000)
 const listing = (marketplace: string, currency: string | null, price: string) => db().ebayListingIndex.create({ data: { marketplace, itemId: `lamp-${marketplace}`, title: 'lamp', price, currency, productIds: ['lamp'] } })
 const row = (marketplace: string) => db().ebayListingEconomics.findFirst({ where: { itemId: `lamp-${marketplace}` } })
 const limit = async (marketplace: string) => { const v = (await row(marketplace)).breakEvenAdRatePct; return v === null ? null : Number(v) }
@@ -61,4 +63,9 @@ it('🔴 a money without any rate: the limit of before stays, a page says "not k
 it('🔴 a rate older than 30 days: it or 1 to 1, the one that leaves less for ads', async () => {
   await listing('UK', 'GBP', '100.00'); await listing('PL', 'PLN', '520.00'); const at = async (days: number) => { await db().fxRate.updateMany({ data: { asOf: ago(days) } }); await rebuildEbayListingEconomics(); return [await limit('UK'), await limit('PL')] }
   try { expect(await at(30)).toEqual([54.2, 55.13]); expect(await at(32)).toEqual([48.15, 55.13]) } finally { await at(2) }
+})
+it('the age of a rate is counted in days of the business: at 23:40 UTC it is the next day in Italy', async () => {
+  await listing('UK', 'GBP', '100.00'); const on = async (day: string) => { await db().fxRate.updateMany({ data: { asOf: new Date(`${day}T00:00:00Z`) } }); await rebuildEbayListingEconomics(); return limit('UK') }
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2031-12-29T23:40:00Z') })
+  try { expect([await on('2031-11-30'), await on('2031-11-29')]).toEqual([54.2, 48.15]) } finally { vi.useRealTimers(); await db().fxRate.updateMany({ data: { asOf: ago(2) } }) }
 })
