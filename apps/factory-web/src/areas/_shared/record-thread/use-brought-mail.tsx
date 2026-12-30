@@ -202,7 +202,7 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
         />
         {invoices && companyId && (
           <Suspense fallback={null}>
-            <InvoiceFromMail api={api} companyId={companyId} files={invoices} onTaken={() => hasNothingElse(window.work) && leave()} />
+            <InvoiceFromMail api={api} companyId={companyId} files={invoices} onTaken={() => invoices.length === 1 && hasNothingElse(window.work) && leave()} />
           </Suspense>
         )}
       </>
