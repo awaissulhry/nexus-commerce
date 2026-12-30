@@ -286,6 +286,20 @@ button.fw-fy {
   overflow: visible;
   white-space: normal;
 }
+/* The dot stands at the end of a line, never alone before the pieces on the next one. */
+.fw-bkc-sub > .fw-rw-a:has(+ .fw-rw-z)::after {
+  content: ' ·';
+}
+.fw-bkc-sub .fw-rw-dot {
+  display: none;
+}
+/* In Urdu a number and a name in our letters begin where every other line begins. */
+[dir='rtl'] .fw-bkc-id {
+  justify-self: start;
+}
+[dir='rtl'] .fw-bkc-sub > .fw-rw-a {
+  text-align: end; /* the line itself is written from the left (row-words.tsx) */
+}
 .fw-bkc-chips {
   display: flex;
   flex-wrap: wrap;

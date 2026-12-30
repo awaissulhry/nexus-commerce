@@ -85,3 +85,9 @@ const NO_UNDO: readonly PhonePage[] = ['me', 'scan', 'chains', 'chat']
 
 /** Does the Undo bar stand on this page? */
 export const undoShownOn = (path: string): boolean => !NO_UNDO.includes(phonePageOf(path) ?? 'home')
+
+/**
+ * Does "All used?" stand on this page? On a phone it is the first card of the basket list, where a Done leads: at the foot, with the Undo bar and Start,
+ * it took most of the glass. A wider glass has room for it at the foot, wherever the Undo bar stands.
+ */
+export const usedShownOn = (path: string, onPhone: boolean): boolean => (onPhone ? phonePageOf(path) === 'home' : undoShownOn(path))

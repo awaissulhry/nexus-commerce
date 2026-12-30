@@ -84,6 +84,8 @@ export interface FrameModel {
   undo?: UndoBarModel | null
   /** "All used?" of the basket this person just cut (null: nothing asked), over the Undo bar. */
   used?: UsedState | null
+  /** It stands as the page's first card (a phone), not at the foot. */
+  usedInPage?: boolean
   online: boolean
   /**
    * owr-a-gh5 (glitch hunt 2026-12-07, row A10): the network is there but the office is out of reach — the queue's last send got no
@@ -233,12 +235,14 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
   const ownClosed = calls?.ownClosed && !listed(calls.ownClosed.id) ? calls.ownClosed : null
   const strip: CallsStripProps | null = calls && (calls.list.length > 0 || calls.unsent !== null) ? { calls: calls.list, sent: calls.sent, cards: calls.cards, onPress: (callId, word) => send({ type: 'call', callId, word }), onDrawn: (callId) => send({ type: 'call-drawn', callId }), onBasket: (code) => send({ type: 'call-basket', code }), number: calls.number, onceMore: calls.onceMore ?? null, unsent: calls.unsent } : null
   const undoBar = frame.undo ? (
-    <UndoBar model={frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
+    // The short line over the page would lie on "All used?", the page's first card on a phone; the bar itself says the same.
+    <UndoBar model={frame.usedInPage && frame.used ? { ...frame.undo, at: null } : frame.undo} onUndo={() => send({ type: 'undo' })} onClose={() => send({ type: 'undo-close' })} onCorrect={(scanId) => send({ type: 'undo-correct', scanId })} onAnyway={(override) => send({ type: 'undo-anyway', override })} onAnywayClose={() => send({ type: 'undo-anyway-close' })} />
   ) : null
   const usedCard = frame.used ? <UsedCard used={frame.used} locale={locale} onAct={(act) => send({ type: 'used', act })} /> : null
-  const dock = undoBar || usedCard || actions ? (
+  const usedAtFoot = frame.usedInPage ? null : usedCard
+  const dock = undoBar || usedAtFoot || actions ? (
     <>
-      {usedCard}
+      {usedAtFoot}
       {undoBar}
       {actions}
     </>
@@ -444,6 +448,7 @@ export function FloorFrameView({ frame, onFrame, actions, lead, children }: Floo
         <CallsHere strip={strip} notice={strip === null && frame.aloneNotice ? <AloneNoticeCard notice={frame.aloneNotice.notice} number={frame.aloneNotice.number} /> : null} covered={frame.idle?.warning ?? false} onStay={() => send({ type: 'stay' })} />
         {calls && !frame.pad ? <OwnHurtLines own={own} closed={ownClosed} number={calls.number} onOpen={(callId) => send({ type: 'call-own', callId })} onHelp={() => send({ type: 'help', open: true })} /> : null}
         {redFirst ? null : waits}
+        {frame.usedInPage ? usedCard : null}
         {frame.leftHere ? (
           <p role="status" className="fw-floor-notice" data-tone="warning">
             <span className="fw-floor-inline-icon" aria-hidden="true">
