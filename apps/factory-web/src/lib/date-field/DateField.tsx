@@ -153,7 +153,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     const counts = settle()
     if (!target?.closest?.(PRESSES) || target.closest(NEVER_WAIT)) return
     if (!counts) holdThisClick(() => input.current?.focus())
-    else setTimeout(() => told.current !== null && holdThisClick(() => undefined))
+    else holdThisClick(() => undefined, () => told.current !== null)
   }
   useEffect(() => {
     if (!waits) return undefined
