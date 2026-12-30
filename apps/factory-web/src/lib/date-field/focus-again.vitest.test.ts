@@ -25,7 +25,7 @@ describe('a board that is drawn anew for the typed day keeps the cursor in its d
     for (const part of ['input', 'button'] as const) {
       const [before, other, after] = [fieldOf('Day'), fieldOf('To'), fieldOf('Day')]
       active = before[part]
-      rememberFocus(before.field, 0)
+      rememberFocus(before.field, active as Element, 0)
       active = body // gone with the field
       takeFocusBack(other.field, 900)
       expect(active).toBe(body)
@@ -41,7 +41,7 @@ describe('a board that is drawn anew for the typed day keeps the cursor in its d
     for (const what of ['keydown', 'pointerdown', 'wheel']) {
       const [before, after] = [fieldOf('Day'), fieldOf('Day')]
       active = before.input
-      rememberFocus(before.field, 0)
+      rememberFocus(before.field, active as Element, 0)
       active = body
       heard.get(what)!()
       expect(heard.size).toBe(0)
@@ -53,22 +53,22 @@ describe('a board that is drawn anew for the typed day keeps the cursor in its d
     at('/dispatch')
     const [before, after, elsewhere] = [fieldOf('Day'), fieldOf('Day'), {}]
     active = elsewhere
-    rememberFocus(before.field, 0) // the cursor was not in it
+    rememberFocus(before.field, active as Element, 0) // the cursor was not in it
     active = body
     takeFocusBack(after.field, 10)
     expect(active).toBe(body)
     active = before.input
-    rememberFocus(before.field, 0)
+    rememberFocus(before.field, active as Element, 0)
     active = elsewhere // somebody went on
     takeFocusBack(after.field, 10)
     expect(active).toBe(elsewhere)
     active = before.input
-    rememberFocus(before.field, 0)
+    rememberFocus(before.field, active as Element, 0)
     active = body
     takeFocusBack(after.field, 10_001)
     expect(active).toBe(body)
     active = before.input
-    rememberFocus(before.field, 0)
+    rememberFocus(before.field, active as Element, 0)
     active = body
     at('/capacity')
     takeFocusBack(after.field, 10)

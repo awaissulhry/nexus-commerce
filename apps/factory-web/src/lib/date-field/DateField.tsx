@@ -99,14 +99,16 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     return true
   }
 
-  // Another day is another board or list in some places: the page takes the field away under the hand and draws it anew. It has the cursor again.
+  // Another day is another board or list in some places: the page takes the field away under the hand and draws it anew. Or it is off while it saves. It has
+  // the focus again.
+  const going = useRef<Element | null>(null)
   useLayoutEffect(() => {
     const field = box.current
-    if (field) takeFocusBack(field)
+    if (field && !disabled) takeFocusBack(field)
     return () => {
-      if (field) rememberFocus(field)
+      if (field) rememberFocus(field, going.current ?? document.activeElement)
     }
-  }, [])
+  }, [disabled])
 
   // At the lower edge of a window the word under the field would be out of sight.
   const under = text !== null && !roomy && !problem && readDay(text).kind === 'day'
@@ -203,8 +205,11 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
           event.currentTarget.select()
         }}
         // Also on the way to its own calendar button: "30.11.31" and Tab is a day.
-        onBlur={() => {
+        onBlur={(event) => {
           setInside(false)
+          // Until the page has drawn the answer to this day the focus is still on its way.
+          going.current = event.relatedTarget
+          setTimeout(() => (going.current = null))
           settle()
         }}
         onKeyDown={onKeyDown}

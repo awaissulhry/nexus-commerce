@@ -27,9 +27,8 @@ const nameOf = (field: Element): string => {
 }
 const nowhere = (): boolean => !document.activeElement || document.activeElement === document.body
 
-/** Called while the field is still on the page, just before it goes. */
-export function rememberFocus(field: Element, now: number = Date.now()): void {
-  const active = document.activeElement
+/** Called just before the field goes or is switched off. `active`: what has the focus, or is about to get it. */
+export function rememberFocus(field: Element, active: Element | null = document.activeElement, now: number = Date.now()): void {
   if (!active || !field.contains(active)) return
   const name = nameOf(field)
   if (!name) return
@@ -37,7 +36,7 @@ export function rememberFocus(field: Element, now: number = Date.now()): void {
   for (const what of GOES_ON) window.addEventListener(what, forget, { capture: true, passive: true })
 }
 
-/** Called when a field has come. */
+/** Called when a field has come, or can be used again. */
 export function takeFocusBack(field: Element, now: number = Date.now()): void {
   if (!left) return
   if (now - left.at > SOON_MS || left.page !== window.location.pathname) {
