@@ -222,6 +222,7 @@
     "f24": "Codice F24 {code}",
     "deferred": "spostata a una scadenza successiva: primo semestre di importo ridotto",
     "state": {
+      "NONE": "Niente da pagare",
       "LATER": "Non ancora iniziato",
       "OPEN": "In corso",
       "TO_PAY": "Da pagare",
@@ -758,7 +759,7 @@
       "appSays": "Ogni fattura parte con il tuo clic.",
       "appNotLinked": "L’app non è ancora collegata. Fino ad allora ogni fattura resta in Da fare, e per ognuna dici che è partita.",
       "accountant": "Il nostro commercialista",
-      "accountantSays": "Prende i file delle fatture dall’app. Per una nuova fattura non si chiede più niente a nessuno. Una rifiutata dal fisco resta in Da fare.",
+      "accountantSays": "Gli mandi il file della fattura elettronica di ogni fattura (sulla fattura: File, Scarica). L’app non chiede più niente e non viene a sapere che cosa risponde l’Agenzia delle Entrate. Una rifiutata prima resta in Da fare.",
       "savedAccountant": "Salvato. Quello che emetti da ora va con il commercialista.",
       "savedApp": "Salvato. Da ora le manda l’app. Quelle emesse mentre le mandava il commercialista sono andate con lui.",
       "waiting_one": "{count} fattura non è ancora al fisco: {numbers}",

@@ -9,7 +9,7 @@ import { WithMessages } from '../../../../../record-panels/i18n'
 import { dayInstant, money, type Phrase } from '../../../_shared/model'
 import { DEPTH, DEPTH_NAMESPACES, type DepthProblem } from '../../test-mode/depth'
 import type { Quarter, Quarters } from '../api'
-import { headQuarter, paidOnProblem, payHeld, QUARTER_TONE, quarterName, quarterRows, quarterSaid, recountHeld, type TaxAbilities } from '../model'
+import { headQuarter, paidOnProblem, payHeld, QUARTER_TONE, quarterName, quarterRows, quarterSaid, nothingDue, recountHeld, type TaxAbilities } from '../model'
 import '../../../_shared/finance.css'
 
 export interface StampDutyModel {
@@ -158,7 +158,7 @@ function Quarters({ model, actions }: { model: StampDutyModel; actions?: StampDu
                           {w('stamp.recount')}
                         </Button>
                       )}
-                      {quarter.state !== 'PAID' && (
+                      {quarter.state !== 'PAID' && !nothingDue(quarter) && (
                         <Button size="sm" heldReason={pay ? w(pay.key) : null} onClick={() => actions?.onPay?.(quarter)}>
                           {w('stamp.pay')}
                         </Button>

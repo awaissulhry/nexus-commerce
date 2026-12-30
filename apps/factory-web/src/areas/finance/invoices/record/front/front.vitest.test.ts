@@ -69,6 +69,9 @@ describe('what happened', () => {
   it('without a connection, or outside Italy, no word of the tax office; no mail yet is said', () => {
     for (const none of ['none', null] as const) expect(keys(invoice('ISSUED'), { ...mail, sent: [] }, null, none, TODAY)).toEqual(['number:done', 'mail:next', 'wait:now', 'paid:next'])
   })
+  it('with the accountant: who has it, never that it went', () => {
+    expect(keys(invoice('ISSUED'), mail, null, 'accountant', TODAY)).toEqual(['number:done', 'mail:done', 'tax:now', 'wait:now', 'paid:next'])
+  })
   it('a mail that came back and money past its day are said as such', () => {
     const rows = happenedOf(invoice('DELIVERED', { paymentTerms: { condition: 'TP02', installments: [{ method: 'MP05', amount: 1, dueDate: '2026-10-01' }] } }), { ...mail, sent: [{ ...mail.sent[0]!, status: 'BOUNCED' }] }, null, 'none', TODAY)
     expect(rows.filter((row) => row.state === 'bad').map((row) => row.words.key)).toEqual(['front.did.mailBack', 'front.did.late'])
