@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -233,7 +233,7 @@ export function operationsNamed(workOrder: WorkOrderOperations, ids: readonly st
   const out: Operation[] = []
   for (const id of ids) {
     const operation = workOrder.operations.find((candidate) => candidate.id === id)
-    if (!operation) throw new ValidationError('An operation is not one of the work order’s.', [{ path: 'querystring/operationIds', message: `Not an operation of ${workOrder.number}: ${id}.` }])
+    if (!operation) throw new ValidationError('An operation is not one of the work order’s.', [{ path: 'querystring/operationIds', ...inWords(`Not an operation of ${workOrder.number}: ${id}.`, `Non è un’operazione di ${workOrder.number}.`) }], 'Un’operazione non è di questo ordine di lavoro.')
     if (!out.includes(operation)) out.push(operation)
   }
   return out

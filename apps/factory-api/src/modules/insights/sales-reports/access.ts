@@ -82,7 +82,7 @@ export async function placeOf(db: Reader, caller: CommandCaller, query: { readon
   let company: Ref | null = null
   let companyCurrency: string | null = null
   if (companyId) {
-    if (!can(actor, pagePermission, { companyId })) throw new ForbiddenError(page === 'reports' ? 'Sales reports of this company are not in your role.' : 'Quotes of this company are not in your role.')
+    if (!can(actor, pagePermission, { companyId })) throw new ForbiddenError(page === 'reports' ? 'Sales reports of this company are not in your role.' : 'Quotes of this company are not in your role.', page === 'reports' ? 'I report di vendita di questa società non sono nel tuo ruolo.' : 'Le offerte di questa società non sono nel tuo ruolo.')
     const row = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true, legalName: true, tradeName: true, currency: true } })
     if (!row) throw new NotFoundError('Company not found.')
     company = { id: row.id, code: row.code, name: row.tradeName ?? row.legalName }

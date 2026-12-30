@@ -84,7 +84,7 @@ export async function calcRecord(caller: CommandCaller, calcId: string): Promise
 export async function prefill(caller: CommandCaller, query: PrefillQuery): Promise<PrefillView> {
   await assertCompany(caller, query.companyId)
   const problems = monthsProblems(query.periodStart, query.periodEnd, { maxMonths: MAX_CALC_MONTHS, prefix: 'querystring/' })
-  if (problems.length > 0) throw new ValidationError('The period is not whole months.', problems)
+  if (problems.length > 0) throw new ValidationError('The period is not whole months.', problems, 'Il periodo non è di mesi interi.')
   return caller.withClient(async (db) => {
     const company = await db.company.findUniqueOrThrow({ where: { id: query.companyId }, select: { currency: true } })
     const currency = costingCurrency(company.currency)

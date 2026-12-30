@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { daysFrom, plusDays } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { MAX_SIZES, PROTECTABLE_FIELDS, type PeggedDemand, type PlannedOrderKind, type SizeQuantity } from '../planned-orders/rules'
@@ -132,48 +133,48 @@ export interface EditFacts {
 /** Every problem of an edit at once, in words (empty: it may be written). */
 export function editProblems(next: PlanFields, changed: readonly ProtectableField[], facts: EditFacts): EditIssue[] {
   const issues: EditIssue[] = []
-  if (changed.length === 0) issues.push({ field: 'changes', message: 'Nothing changes: name at least one field with a new value.' })
+  if (changed.length === 0) issues.push({ field: 'changes', message: said('Nothing changes: name at least one field with a new value.', 'Non cambia niente: scegli almeno un campo con un valore nuovo.') })
   if (changed.includes('sizes')) {
     const codes = new Set<string>()
-    if (next.sizes.length === 0 || next.sizes.length > MAX_SIZES) issues.push({ field: 'sizes', message: `A size run has 1 to ${MAX_SIZES} sizes.` })
+    if (next.sizes.length === 0 || next.sizes.length > MAX_SIZES) issues.push({ field: 'sizes', message: said(`A size run has 1 to ${MAX_SIZES} sizes.`, `Una griglia di taglie ne ha da 1 a ${MAX_SIZES}.`) })
     for (const row of next.sizes) {
-      if (codes.has(row.size)) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} is named twice.` })
+      if (codes.has(row.size)) issues.push({ field: 'sizes', message: said(`Size ${sizeShown(row.size)} is named twice.`, `La taglia ${sizeShown(row.size)} c’è due volte.`) })
       codes.add(row.size)
-      if (!facts.styleSizes.includes(row.size)) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} is not one of the style's sizes (${sizeShown(facts.styleSizes.join(', '))}).` })
-      if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ field: 'sizes', message: `Size ${sizeShown(row.size)} makes whole garments from 1.` })
+      if (!facts.styleSizes.includes(row.size)) issues.push({ field: 'sizes', message: said(`Size ${sizeShown(row.size)} is not one of the style's sizes (${sizeShown(facts.styleSizes.join(', '))}).`, `La taglia ${sizeShown(row.size)} non è del modello (${sizeShown(facts.styleSizes.join(', '))}).`) })
+      if (!Number.isSafeInteger(row.quantity) || row.quantity < 1 || row.quantity > MAX_SIZE_QUANTITY) issues.push({ field: 'sizes', message: said(`Size ${sizeShown(row.size)} makes whole garments from 1.`, `La taglia ${sizeShown(row.size)} fa capi interi, da 1.`) })
     }
   }
   // PLN-083: nothing planned before today (a date the plan keeps from before is left as it is).
-  if (changed.includes('startDate') && next.startDate < facts.today) issues.push({ field: 'startDate', message: `Nothing is planned before today (${facts.today}): start it today or later.` })
-  if (changed.includes('dueDate') && next.dueDate < facts.today) issues.push({ field: 'dueDate', message: `Nothing is planned before today (${facts.today}): it is due today or later.` })
-  if ((changed.includes('startDate') || changed.includes('dueDate')) && next.startDate > next.dueDate) issues.push({ field: changed.includes('dueDate') ? 'dueDate' : 'startDate', message: `It starts on ${next.startDate}, after it is due (${next.dueDate}): the start comes first.` })
+  if (changed.includes('startDate') && next.startDate < facts.today) issues.push({ field: 'startDate', message: said(`Nothing is planned before today (${facts.today}): start it today or later.`, `Niente si pianifica prima di oggi (${facts.today}): inizia oggi o dopo.`) })
+  if (changed.includes('dueDate') && next.dueDate < facts.today) issues.push({ field: 'dueDate', message: said(`Nothing is planned before today (${facts.today}): it is due today or later.`, `Niente si pianifica prima di oggi (${facts.today}): la consegna è oggi o dopo.`) })
+  if ((changed.includes('startDate') || changed.includes('dueDate')) && next.startDate > next.dueDate) issues.push({ field: changed.includes('dueDate') ? 'dueDate' : 'startDate', message: said(`It starts on ${next.startDate}, after it is due (${next.dueDate}): the start comes first.`, `Inizia il ${next.startDate}, dopo la consegna (${next.dueDate}): l’inizio viene prima.`) })
   if (facts.kind === 'MAKE') {
-    if (changed.includes('partyId') || changed.includes('operationSeqs') || changed.includes('kitDueAt')) issues.push({ field: changed.includes('partyId') ? 'partyId' : changed.includes('operationSeqs') ? 'operationSeqs' : 'kitDueAt', message: 'It is made in-house: a workshop, its steps and a kit date belong to a planned subcontract order.' })
-    if (changed.includes('lineId') && next.lineId !== null && (!facts.line || facts.line.status !== 'ACTIVE')) issues.push({ field: 'lineId', message: facts.line ? 'That line is not active.' : 'That line is not one of this site.' })
+    if (changed.includes('partyId') || changed.includes('operationSeqs') || changed.includes('kitDueAt')) issues.push({ field: changed.includes('partyId') ? 'partyId' : changed.includes('operationSeqs') ? 'operationSeqs' : 'kitDueAt', message: said('It is made in-house: a workshop, its steps and a kit date belong to a planned subcontract order.', 'Si fa in casa: un terzista, le sue fasi e il giorno del kit sono di un ordine pianificato per un terzista.') })
+    if (changed.includes('lineId') && next.lineId !== null && (!facts.line || facts.line.status !== 'ACTIVE')) issues.push({ field: 'lineId', message: facts.line ? said('That line is not active.', 'Questa linea non è attiva.') : said('That line is not one of this site.', 'Questa linea non è di questo stabilimento.') })
   } else {
-    if (changed.includes('lineId') && next.lineId !== null) issues.push({ field: 'lineId', message: 'It goes to a workshop: a line belongs to a planned work order made in-house.' })
+    if (changed.includes('lineId') && next.lineId !== null) issues.push({ field: 'lineId', message: said('It goes to a workshop: a line belongs to a planned work order made in-house.', 'Va a un terzista: una linea è di un ordine pianificato fatto in casa.') })
     if (changed.includes('partyId')) {
-      if (next.partyId === null) issues.push({ field: 'partyId', message: 'A planned subcontract order goes to a workshop: name one.' })
-      else if (!facts.workshop) issues.push({ field: 'partyId', message: 'That workshop is not found.' })
-      else if (!facts.workshop.usable) issues.push({ field: 'partyId', message: facts.workshop.why ?? 'That workshop may not get work.' })
+      if (next.partyId === null) issues.push({ field: 'partyId', message: said('A planned subcontract order goes to a workshop: name one.', 'Un ordine pianificato per un terzista va a un terzista: scegli quale.') })
+      else if (!facts.workshop) issues.push({ field: 'partyId', message: said('That workshop is not found.', 'Questo terzista non si trova.') })
+      else if (!facts.workshop.usable) issues.push({ field: 'partyId', message: facts.workshop.why ?? said('That workshop may not get work.', 'Questo terzista non può ricevere lavoro.') })
     }
     if (changed.includes('operationSeqs')) {
       const seen = new Set<number>()
       for (const seq of next.operationSeqs) {
-        if (seen.has(seq)) issues.push({ field: 'operationSeqs', message: `Step ${seq} is named twice.` })
+        if (seen.has(seq)) issues.push({ field: 'operationSeqs', message: said(`Step ${seq} is named twice.`, `La fase ${seq} c’è due volte.`) })
         seen.add(seq)
-        if (!facts.routingSeqs.includes(seq)) issues.push({ field: 'operationSeqs', message: `Step ${seq} is not a step of its routing.` })
+        if (!facts.routingSeqs.includes(seq)) issues.push({ field: 'operationSeqs', message: said(`Step ${seq} is not a step of its routing.`, `La fase ${seq} non è nel suo ciclo.`) })
       }
     }
     if (changed.includes('kitDueAt') || changed.includes('dueDate')) {
       const kitDay = dayOfInstant(next.kitDueAt)
-      if (kitDay !== null && kitDay > next.dueDate) issues.push({ field: changed.includes('kitDueAt') ? 'kitDueAt' : 'dueDate', message: `The kit leaves on ${kitDay}, after it is due (${next.dueDate}): it leaves by its due date.` })
-      if (changed.includes('kitDueAt') && kitDay !== null && kitDay < facts.today) issues.push({ field: 'kitDueAt', message: `Nothing is planned before today (${facts.today}): the kit leaves today or later.` })
+      if (kitDay !== null && kitDay > next.dueDate) issues.push({ field: changed.includes('kitDueAt') ? 'kitDueAt' : 'dueDate', message: said(`The kit leaves on ${kitDay}, after it is due (${next.dueDate}): it leaves by its due date.`, `Il kit parte il ${kitDay}, dopo la consegna (${next.dueDate}): parte entro quel giorno.`) })
+      if (changed.includes('kitDueAt') && kitDay !== null && kitDay < facts.today) issues.push({ field: 'kitDueAt', message: said(`Nothing is planned before today (${facts.today}): the kit leaves today or later.`, `Niente si pianifica prima di oggi (${facts.today}): il kit parte oggi o dopo.`) })
     }
   }
   if (changed.includes('styleRevisionId') && next.styleRevisionId !== null) {
-    if (!facts.revision || !facts.revision.ofStyle) issues.push({ field: 'styleRevisionId', message: 'That version is not one of the style.' })
-    else if (!facts.revision.usable) issues.push({ field: 'styleRevisionId', message: 'That version cannot be made: name a RELEASED one (or the one its order lines name).' })
+    if (!facts.revision || !facts.revision.ofStyle) issues.push({ field: 'styleRevisionId', message: said('That version is not one of the style.', 'Questa versione non è del modello.') })
+    else if (!facts.revision.usable) issues.push({ field: 'styleRevisionId', message: said('That version cannot be made: name a RELEASED one (or the one its order lines name).', 'Questa versione non si può fare: scegline una rilasciata (o quella delle sue righe d’ordine).') })
   }
   return issues
 }

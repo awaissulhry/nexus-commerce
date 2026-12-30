@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { decimalOf } from '../../product/units/units'
 
 /**
@@ -122,7 +123,7 @@ export function beyondWords(beyond: Beyond, tolerancePct: string): string {
  */
 export function reasonRefusal(beyond: Beyond, reasonCode: string | null | undefined, reasonNote: string | null | undefined, tolerancePct: string): { readonly code: CloseRefusal; readonly message: string } | null {
   if (beyond.any && !reasonCode) return { code: 'REASON_NEEDED', message: beyondWords(beyond, tolerancePct) }
-  if (beyond.any && reasonCode && NOTE_NEEDED.has(reasonCode as CloseReason) && !(reasonNote ?? '').trim()) return { code: 'NOTE_NEEDED', message: 'Say the reason in words.' }
+  if (beyond.any && reasonCode && NOTE_NEEDED.has(reasonCode as CloseReason) && !(reasonNote ?? '').trim()) return { code: 'NOTE_NEEDED', ...inWords('Say the reason in words.', 'Scrivi il motivo a parole.') }
   return null
 }
 

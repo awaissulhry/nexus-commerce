@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { daysFrom } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 
@@ -173,7 +174,7 @@ export interface GateRefusal {
   readonly message: string
 }
 
-const refusal = (code: GateRefusalCode, message: string): GateRefusal => ({ code, message })
+const refusal = (code: GateRefusalCode, message: string, it: string): GateRefusal => ({ code, message: said(message, it) })
 
 /** The order statuses whose gates may change (open orders). */
 export const OPEN_ORDER_STATUSES = ['CONFIRMED', 'IN_PRODUCTION', 'READY', 'PARTLY_SHIPPED'] as const
@@ -197,17 +198,17 @@ export interface GateFacts {
 }
 
 export const orderClosedRefusal = (facts: Pick<GateFacts, 'number' | 'orderStatus'>): GateRefusal | null =>
-  isOpenOrder(facts.orderStatus) ? null : refusal('ORDER_CLOSED', `Order ${facts.number} is ${facts.orderStatus.toLowerCase().replace(/_/g, ' ')}: its gates are kept as they are.`)
+  isOpenOrder(facts.orderStatus) ? null : refusal('ORDER_CLOSED', `Order ${facts.number} is ${facts.orderStatus.toLowerCase().replace(/_/g, ' ')}: its gates are kept as they are.`, `L’ordine ${facts.number} non è più aperto: i suoi gate restano come sono.`)
 
 /** A new or changed gate's own shape: OTHER says what it is; a round only on a sample gate; PP_SAMPLE a pre-production round. */
 export function shapeRefusal(kind: GateKind, label: string | null, round: GateFacts['round']): GateRefusal | null {
-  if (kind === 'OTHER' && (label === null || label.trim() === '')) return refusal('LABEL_NEEDED', 'Say what the gate is: a gate of kind Other needs its words.')
-  if (round !== null && !isSampleGate(kind)) return refusal('ROUND_ONLY_SAMPLE', 'Only a sample gate (sample approved, pre-production sample, size set) names a sample round.')
+  if (kind === 'OTHER' && (label === null || label.trim() === '')) return refusal('LABEL_NEEDED', said('Say what the gate is: a gate of kind Other needs its words.', 'Scrivi che cos’è il gate: un gate di tipo «altro» ha bisogno delle sue parole.'))
+  if (round !== null && !isSampleGate(kind)) return refusal('ROUND_ONLY_SAMPLE', 'Only a sample gate (sample approved, pre-production sample, size set) names a sample round.', 'Solo un gate di campioni (campione approvato, campione di preproduzione, serie taglie) ha un giro di campioni.')
   // B-PR-29 (plan Appendix C "TOP gates nothing; a refusal tells the office"): a top-of-production round holds no gate.
-  if (round !== null && round.kind === 'TOP_OF_PRODUCTION') return refusal('ROUND_KIND', `${round.number} is a top-of-production round: it gates nothing (the customer's answer is told to the office; quality decides what follows).`)
-  if (round !== null && kind === 'PP_SAMPLE' && round.kind !== 'PRE_PRODUCTION') return refusal('ROUND_KIND', `A pre-production sample gate waits for a pre-production round; ${round.number} is a ${round.kind.toLowerCase().replace(/_/g, ' ')} round.`)
+  if (round !== null && round.kind === 'TOP_OF_PRODUCTION') return refusal('ROUND_KIND', `${round.number} is a top-of-production round: it gates nothing (the customer's answer is told to the office; quality decides what follows).`, `${round.number} è un giro di primi capi: non ferma niente (la risposta del cliente arriva all’ufficio; che cosa segue lo decide la qualità).`)
+  if (round !== null && kind === 'PP_SAMPLE' && round.kind !== 'PRE_PRODUCTION') return refusal('ROUND_KIND', `A pre-production sample gate waits for a pre-production round; ${round.number} is a ${round.kind.toLowerCase().replace(/_/g, ' ')} round.`, `Un gate di preproduzione aspetta un giro di preproduzione, e ${round.number} è di un altro tipo.`)
   // B-PR-23: the size set gate waits for a size set round (the database's rule).
-  if (round !== null && kind === 'SIZE_SET' && round.kind !== 'SIZE_SET') return refusal('ROUND_KIND', `A size set gate waits for a size set round; ${round.number} is a ${round.kind.toLowerCase().replace(/_/g, ' ')} round.`)
+  if (round !== null && kind === 'SIZE_SET' && round.kind !== 'SIZE_SET') return refusal('ROUND_KIND', `A size set gate waits for a size set round; ${round.number} is a ${round.kind.toLowerCase().replace(/_/g, ' ')} round.`, `Un gate della serie taglie aspetta un giro della serie taglie, e ${round.number} è di un altro tipo.`)
   return null
 }
 
@@ -215,10 +216,10 @@ export function shapeRefusal(kind: GateKind, label: string | null, round: GateFa
 export function passRefusal(facts: GateFacts, day: BusinessDate, today: BusinessDate): GateRefusal | null {
   const closed = orderClosedRefusal(facts)
   if (closed) return closed
-  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed already.`)
-  if (day > today) return refusal('FUTURE_DAY', 'A gate is passed today or on a day before: not on a day to come.')
+  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed already.`, `Il gate dell’ordine ${facts.number} è già superato.`)
+  if (day > today) return refusal('FUTURE_DAY', 'A gate is passed today or on a day before: not on a day to come.', 'Un gate si supera oggi o in un giorno passato, non in uno che deve venire.')
   if (facts.round !== null && !passesGate(facts.round.decision)) {
-    return refusal('ROUND_NOT_APPROVED', `The gate waits for sample round ${facts.round.number} to be approved (it is ${facts.round.decision ? facts.round.decision.toLowerCase().replace(/_/g, ' ') : 'not decided'}).`)
+    return refusal('ROUND_NOT_APPROVED', `The gate waits for sample round ${facts.round.number} to be approved (it is ${facts.round.decision ? facts.round.decision.toLowerCase().replace(/_/g, ' ') : 'not decided'}).`, `Il gate aspetta l’approvazione del giro di campioni ${facts.round.number}.`)
   }
   return null
 }
@@ -240,7 +241,7 @@ export function handPassRefusal(facts: GateFacts, day: BusinessDate, today: Busi
 export const customerDecidesRefusal = (roundNumber: string): GateRefusal =>
   refusal(
     'CUSTOMER_DECIDES',
-    `The gate waits for the customer's answer on sample round ${roundNumber}: it passes by itself when they approve it. To decide for them, use Decide for the customer on the round (a reason they read).`,
+    `The gate waits for the customer's answer on sample round ${roundNumber}: it passes by itself when they approve it. To decide for them, use Decide for the customer on the round (a reason they read).`, `Il gate aspetta la risposta del cliente sul giro di campioni ${roundNumber}: si supera da solo quando lo approva. Per decidere al suo posto usa «Decidi per il cliente» sul giro (con un motivo che lui legge).`,
   )
 // ---- end B-PR-38
 
@@ -263,10 +264,10 @@ export function roundChangeRefusal(facts: GateFacts): GateRefusal | null {
 export function startBeforeRefusal(facts: GateFacts, actorId: string): GateRefusal | null {
   const closed = orderClosedRefusal(facts)
   if (closed) return closed
-  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed: nothing to start before.`)
-  if (facts.overriddenAt != null) return refusal('STARTED_BEFORE', `Order ${facts.number} started before this gate already.`)
+  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed: nothing to start before.`, `Il gate dell’ordine ${facts.number} è superato: non c’è niente da far partire prima.`)
+  if (facts.overriddenAt != null) return refusal('STARTED_BEFORE', `Order ${facts.number} started before this gate already.`, `L’ordine ${facts.number} è già partito prima di questo gate.`)
   if (actorId === facts.ownerId || actorId === facts.createdById) {
-    return refusal('OWN_GATE', "Starting before the gate needs someone who is neither the gate's planner nor the person who added it: ask a colleague who may.")
+    return refusal('OWN_GATE', said("Starting before the gate needs someone who is neither the gate's planner nor the person who added it: ask a colleague who may.", 'Per partire prima del gate serve una persona che non è il suo pianificatore e non l’ha aggiunto: chiedi a un collega che può farlo.'))
   }
   return null
 }
@@ -281,7 +282,7 @@ export function reasonOf(value: string | null | undefined): string | null {
 export function removeRefusal(facts: GateFacts): GateRefusal | null {
   const closed = orderClosedRefusal(facts)
   if (closed) return closed
-  if (facts.passedAt != null || facts.overriddenAt != null) return refusal('KEPT', `The gate of order ${facts.number} was passed or started before: it is kept.`)
+  if (facts.passedAt != null || facts.overriddenAt != null) return refusal('KEPT', `The gate of order ${facts.number} was passed or started before: it is kept.`, `Il gate dell’ordine ${facts.number} è già stato superato, o il lavoro è partito prima: resta.`)
   if (waitsForCustomer(facts)) return customerDecidesRefusal(facts.round!.number) // B-PR-30a
   return null
 }
@@ -290,13 +291,13 @@ export function removeRefusal(facts: GateFacts): GateRefusal | null {
 export function editRefusal(facts: GateFacts): GateRefusal | null {
   const closed = orderClosedRefusal(facts)
   if (closed) return closed
-  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed: it is kept as it was.`)
+  if (facts.passedAt != null) return refusal('PASSED', `The gate of order ${facts.number} is passed: it is kept as it was.`, `Il gate dell’ordine ${facts.number} è superato: resta com’era.`)
   return null
 }
 
 /** One gate per kind and order; OTHER as many as needed. */
 export const existsRefusal = (number: string, kind: GateKind): GateRefusal =>
-  refusal('GATE_EXISTS', `Order ${number} already has a gate of this kind (${kind.toLowerCase().replace(/_/g, ' ')}): change that one.`)
+  refusal('GATE_EXISTS', `Order ${number} already has a gate of this kind (${kind.toLowerCase().replace(/_/g, ' ')}): change that one.`, `L’ordine ${number} ha già un gate di questo tipo: cambia quello.`)
 
 // ---- the board's hold ---------------------------------------------------------------------------------------------------
 

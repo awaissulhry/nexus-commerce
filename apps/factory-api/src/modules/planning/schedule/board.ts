@@ -1,5 +1,5 @@
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { WorkOrderReadiness } from '@nexus/factory-domain/planning/readiness/readiness'
@@ -214,8 +214,8 @@ export async function board(caller: CommandCaller, query: BoardQuery) {
   const bucket = query.bucket ?? 'DAY'
   const from = query.from ?? today
   const to = query.to ?? plusDays(from, DEFAULT_DAYS[bucket])
-  if (to < from) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', message: 'Give a last day on or after the first.' }])
-  if (daysFrom(from, to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`The board covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', message: `At most ${CAPACITY_MAX_DAYS} days from the first.` }])
+  if (to < from) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', ...inWords('Give a last day on or after the first.', 'L’ultimo giorno è uguale al primo o dopo.') }], 'Il periodo finisce prima di iniziare.')
+  if (daysFrom(from, to) + 1 > CAPACITY_MAX_DAYS) throw new ValidationError(`The board covers at most ${CAPACITY_MAX_DAYS} days.`, [{ path: 'querystring/to', ...inWords(`At most ${CAPACITY_MAX_DAYS} days from the first.`, `Al massimo ${CAPACITY_MAX_DAYS} giorni dal primo.`) }], `Il tabellone mostra al massimo ${CAPACITY_MAX_DAYS} giorni.`)
   const buckets = uniformBuckets(from, to, bucket)
   return caller.withClient(async (db) => {
     const world = await scheduleWorld(db, site, { from, to }, now)

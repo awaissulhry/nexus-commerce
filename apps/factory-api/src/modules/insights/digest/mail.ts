@@ -1,5 +1,5 @@
 import type { FactoryDatabase } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { footerOf, privacyNoticeUrl } from '@nexus/factory-domain/email/footer'
@@ -243,9 +243,9 @@ async function compose(caller: CommandCaller, query: PreviewQuery, now: Date) {
   const defaultCompany = companies.length === 1 ? companies[0]!.id : companies.some((company) => company.id === context.companyId) ? (context.companyId ?? null) : null
   const setting = settingView(row, { companyId: defaultCompany, timeZone: zoneOf(companies, defaultCompany, context.companyId), locale: user?.locale ?? 'it' })
   const companyId = query.companyId === 'all' ? null : (query.companyId ?? setting.companyId)
-  if (companyId !== null && !companies.some((company) => company.id === companyId)) throw new DomainError('not_found', 'Company not found.', [{ path: 'querystring/companyId', message: 'Not a company you work in.' }])
+  if (companyId !== null && !companies.some((company) => company.id === companyId)) throw new DomainError('not_found', 'Company not found.', [{ path: 'querystring/companyId', ...inWords('Not a company you work in.', 'Non è una società in cui lavori.') }])
   const sections = query.sections !== undefined ? query.sections.split(',').filter(isDigestSection) : setting.sections
-  if (sections.length === 0) throw new DomainError('validation_failed', 'Choose at least one section.', [{ path: 'querystring/sections', message: 'Choose at least one section, each once.' }])
+  if (sections.length === 0) throw new DomainError('validation_failed', 'Choose at least one section.', [{ path: 'querystring/sections', ...inWords('Choose at least one section, each once.', 'Scegli almeno una sezione, ognuna una volta sola.') }], { en: 'Choose at least one section.', it: 'Scegli almeno una sezione.' })
   const locale: DigestLocale = query.locale ?? setting.locale
   const timeZone = row && companyId === row.companyId ? row.timeZone : zoneOf(companies, companyId, context.companyId)
   const { covered, on } = await caller.withClient((db) => scopeNow(db, companies, companyId, timeZone))
@@ -291,13 +291,13 @@ export async function previewDigest(caller: CommandCaller, query: PreviewQuery) 
 export async function testDigest(caller: CommandCaller, body: { readonly locale?: 'it' | 'en' | undefined }) {
   const now = serverClock.now()
   const composed = await compose(caller, { locale: body.locale }, now)
-  if (composed.on.length === 0) throw new DomainError('conflict', "The morning e-mail of this company is switched off: the owner switches it on first, then a test can go out.", [{ path: 'digest/MAIL_OFF', message: 'No company it covers has its morning e-mail switched on.' }])
+  if (composed.on.length === 0) throw new DomainError('conflict', "The morning e-mail of this company is switched off: the owner switches it on first, then a test can go out.", [{ path: 'digest/MAIL_OFF', ...inWords('No company it covers has its morning e-mail switched on.', 'Nessuna delle sue società ha l’e-mail del mattino accesa.') }], { en: "The morning e-mail of this company is switched off: the owner switches it on first, then a test can go out.", it: 'L’e-mail del mattino di questa società è spenta: prima l’accende il titolare, poi parte una prova.' })
   if (!composed.user) throw new DomainError('not_found', 'Person not found.')
   const runtime = processEmail()
   const links = digestLinks(runtime.webOrigin, composed.on[0])
   const mail = digestMail(composed.content, composed.locale, links, true)
   const outcome = await mailPerson(caller, runtime, { userId: composed.context.actorId, to: composed.user.email, name: composed.user.displayName, locale: composed.locale, templateKey: DIGEST_TEMPLATE_KEY, subject: mail.subject, lines: mail.lines, door: links.today, stop: links.settings }, now)
-  if (!outcome.sent) throw new DomainError('conflict', 'The test could not be sent: no verified sending address, or the address refuses mail.', [{ path: 'digest/NOT_SENT', message: outcome.why }])
+  if (!outcome.sent) throw new DomainError('conflict', 'The test could not be sent: no verified sending address, or the address refuses mail.', [{ path: 'digest/NOT_SENT', message: outcome.why }], { en: 'The test could not be sent: no verified sending address, or the address refuses mail.', it: 'La prova non è partita: non c’è un indirizzo verificato da cui inviare, o l’indirizzo rifiuta le e-mail.' })
   await command(caller, { name: 'insights.digestTest', input: { locale: composed.locale } }, async (tools) => {
     tools.audit({ action: 'insights.digestTest', recordType: 'User', recordId: composed.context.actorId, companyId: composed.companyId, after: { emailOutboundId: outcome.outboundId, day: composed.content.day, sections: composed.content.sections.length } })
     tools.emit({ type: 'digest.sent', subject: composed.context.actorId, ...(composed.companyId ? { companyId: composed.companyId } : {}), payload: { digestId: composed.digestId, userId: composed.context.actorId, emailOutboundId: outcome.outboundId, day: composed.content.day, test: true, sections: composed.content.sections.length } })

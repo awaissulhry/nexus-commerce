@@ -37,7 +37,7 @@ export interface LayoutBody {
 export async function saveLayout(caller: CommandCaller, body: LayoutBody, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const problems = layoutProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The layout is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The layout is not valid.', problems, problems.length === 1 ? undefined : 'La disposizione non va bene.')
   const wanted = layoutToStore(body)
   // Read and compared inside the command (after its receipt), under the layout's row lock.
   const { result } = await command(
@@ -62,7 +62,7 @@ export async function saveLayout(caller: CommandCaller, body: LayoutBody, idempo
       return layoutView(layoutOf(row), row)
     },
   ).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your layout was just saved from another window: read it again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your layout was just saved from another window: read it again.', 'La tua disposizione è appena stata salvata da un’altra finestra: ricarica la pagina.')
     throw error
   })
   return result

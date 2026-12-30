@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { minorPlaces, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { six } from '../sheet-components/rules'
@@ -37,10 +37,10 @@ const WEIGHT = /^\d{1,5}(\.\d{1,4})?$/
 export function weightsProblems(weights: Readonly<Record<string, string>>, sizes: readonly string[], at = 'body/weights'): Issue[] {
   const entries = Object.entries(weights)
   const issues: Issue[] = []
-  if (entries.length === 0 || entries.length > WEIGHT_LIMITS.sizes) issues.push({ path: at, message: 'Weigh 1 to 100 sizes.' })
+  if (entries.length === 0 || entries.length > WEIGHT_LIMITS.sizes) issues.push({ path: at, ...inWords('Weigh 1 to 100 sizes.', 'Dai un peso a un numero di taglie da 1 a 100.') })
   for (const [size, weight] of entries) {
-    if (!sizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `${sizeShown(size)} is not a size of the style's range.` })
-    else if (!WEIGHT.test(weight) || !new Decimal(weight).gt(0)) issues.push({ path: `${at}/${size}`, message: 'A weight above 0 with at most 4 decimals.' })
+    if (!sizes.includes(size)) issues.push({ path: `${at}/${size}`, ...inWords(`${sizeShown(size)} is not a size of the style's range.`, `${sizeShown(size)} non è una taglia del modello.`) })
+    else if (!WEIGHT.test(weight) || !new Decimal(weight).gt(0)) issues.push({ path: `${at}/${size}`, ...inWords('A weight above 0 with at most 4 decimals.', 'Un peso sopra 0, con al massimo 4 decimali.') })
   }
   return issues
 }

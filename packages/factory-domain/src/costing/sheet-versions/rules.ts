@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import { Decimal } from 'decimal.js'
 import type { ApprovalField } from '../../approvals/rules'
 import { decimalText } from '../../product/units/units'
@@ -59,27 +60,27 @@ export const VERSION_REFUSALS = [
 export type VersionRefusal = (typeof VERSION_REFUSALS)[number]
 
 export const VERSION_REFUSAL_WORDS: Readonly<Record<VersionRefusal, string>> = Object.freeze({
-  LOCKED: 'This version is approved and locked: it is never edited. A change is a new version.',
-  FROZEN: 'This version is frozen: it changes no more. A change is a new version.',
-  NOT_APPROVED: 'Only the approved version of a series is taken back.',
-  NO_LINES: 'This version has no line: there is nothing to approve.',
-  LEFT_OUT: 'The components left inputs out when this version was written: write them again once they are there, or type lines for them and say they cover what was left out.',
-  SEASON_CLOSED: 'The season of this version is closed: a version is made and approved for an open season (or none).',
-  OWN_SHEET: 'Nobody approves a cost sheet they made: someone else in the office approves it.',
-  NO_APPROVER: 'No office role approves cost sheets: give a role the right to approve cost sheets and the right to decide approvals (Admin › Roles), or switch on an approval rule for cost sheets.',
-  OTHER_SERIES: 'A new version is copied from a version of the same style, company and season.',
-  OTHER_REVISION: 'A copy keeps the revision of the version it copies: for another revision, write the new version from its components.',
-  COPIED_FROM: 'A later version was copied from this draft: it stays.',
-  BASE_SIZE: "The base size is a size of the style's range.",
+  LOCKED: saidAlways('This version is approved and locked: it is never edited. A change is a new version.', 'Questa versione è approvata e bloccata: non si cambia mai. Una modifica è una versione nuova.'),
+  FROZEN: saidAlways('This version is frozen: it changes no more. A change is a new version.', 'Questa versione è congelata: non cambia più. Una modifica è una versione nuova.'),
+  NOT_APPROVED: saidAlways('Only the approved version of a series is taken back.', 'Si ritira solo la versione approvata di una serie.'),
+  NO_LINES: saidAlways('This version has no line: there is nothing to approve.', 'Questa versione non ha righe: non c’è niente da approvare.'),
+  LEFT_OUT: saidAlways('The components left inputs out when this version was written: write them again once they are there, or type lines for them and say they cover what was left out.', 'Quando è stata scritta questa versione mancava qualcosa: scrivi di nuovo i componenti quando ci sono, o scrivi tu le righe e di’ che coprono ciò che manca.'),
+  SEASON_CLOSED: saidAlways('The season of this version is closed: a version is made and approved for an open season (or none).', 'La stagione di questa versione è chiusa: una versione si fa e si approva per una stagione aperta (o nessuna).'),
+  OWN_SHEET: saidAlways('Nobody approves a cost sheet they made: someone else in the office approves it.', 'Nessuno approva una scheda costo fatta da sé: la approva un’altra persona dell’ufficio.'),
+  NO_APPROVER: saidAlways('No office role approves cost sheets: give a role the right to approve cost sheets and the right to decide approvals (Admin › Roles), or switch on an approval rule for cost sheets.', 'Nessun ruolo d’ufficio approva le schede costo: da’ a un ruolo il permesso di approvarle e quello di decidere le approvazioni (Sistema › Ruoli e permessi), o accendi una regola di approvazione.'),
+  OTHER_SERIES: saidAlways('A new version is copied from a version of the same style, company and season.', 'Una nuova versione si copia da una dello stesso modello, società e stagione.'),
+  OTHER_REVISION: saidAlways('A copy keeps the revision of the version it copies: for another revision, write the new version from its components.', 'Una copia tiene la versione del modello che aveva: per un’altra, scrivi la nuova dai suoi componenti.'),
+  COPIED_FROM: saidAlways('A later version was copied from this draft: it stays.', 'Da questa bozza è stata copiata una versione più nuova: resta.'),
+  BASE_SIZE: saidAlways("The base size is a size of the style's range.", 'La taglia base è una taglia del modello.'),
   NOTHING_CHANGES: 'Nothing changes.',
-  OTHER_STYLE: 'Two versions of one style are compared.',
-  SAME_SHEET: 'Pick two different versions to compare.',
-  OTHER_CURRENCY: 'The two versions are in different currencies: their figures are not compared, only their lines.',
-  NO_COMPANY: 'This style is every company’s: say which company the cost sheet is for.',
-  INCOMPLETE: 'Some inputs of the components are missing: give them, or write the version leaving them out.',
-  NEEDS_TARGET: 'A commission in percent is a share of the target price: give the version a target price first (or type the commission as an amount). While a commission in percent stays, the target price is not cleared.',
-  NOT_TYPED: 'Only a line typed by a person is removed here: the other lines come from the components (write them again).',
-  DATABASE: 'The database refused the cost sheet.',
+  OTHER_STYLE: saidAlways('Two versions of one style are compared.', 'Si confrontano due versioni dello stesso modello.'),
+  SAME_SHEET: saidAlways('Pick two different versions to compare.', 'Scegli due versioni diverse da confrontare.'),
+  OTHER_CURRENCY: saidAlways('The two versions are in different currencies: their figures are not compared, only their lines.', 'Le due versioni sono in valute diverse: si confrontano solo le righe, non i numeri.'),
+  NO_COMPANY: saidAlways('This style is every company’s: say which company the cost sheet is for.', 'Questo modello è di tutte le società: scegli di quale è la scheda costo.'),
+  INCOMPLETE: saidAlways('Some inputs of the components are missing: give them, or write the version leaving them out.', 'Mancano dei dati dei componenti: aggiungili, o scrivi la versione senza.'),
+  NEEDS_TARGET: saidAlways('A commission in percent is a share of the target price: give the version a target price first (or type the commission as an amount). While a commission in percent stays, the target price is not cleared.', 'Una provvigione in percentuale è una parte del prezzo obiettivo: prima da’ alla versione un prezzo obiettivo (o scrivi la provvigione come importo). Finché resta, il prezzo obiettivo non si toglie.'),
+  NOT_TYPED: saidAlways('Only a line typed by a person is removed here: the other lines come from the components (write them again).', 'Qui si toglie solo una riga scritta da una persona: le altre vengono dai componenti (scrivile di nuovo).'),
+  DATABASE: saidAlways('The database refused the cost sheet.', 'La scheda costo così non si può salvare.'),
 })
 
 /** The words of a LEFT_OUT refusal with how many inputs were left out. */
@@ -187,11 +188,11 @@ export interface TypedLineInput {
 /** What a typed line's figures lack or mix, as issues (paths `body/<field>`); empty when they are right. */
 export function typedLineProblems(line: TypedLineInput): { readonly path: string; readonly message: string }[] {
   const issues: { path: string; message: string }[] = []
-  if (line.pct !== undefined && line.unitCost !== undefined) issues.push({ path: 'body/pct', message: 'Type the commission as a percent of the target price or as an amount, not both.' })
-  if (line.pct === undefined && line.unitCost === undefined) issues.push({ path: 'body/unitCost', message: line.category === 'COMMISSION' ? 'Type the commission as a percent of the target price or as an amount per garment.' : 'Type the cost of one.' })
-  if (line.pct !== undefined && line.category !== 'COMMISSION') issues.push({ path: 'body/pct', message: 'Only a commission is typed in percent (of the target price).' })
-  if (line.pct !== undefined && line.quantity !== undefined) issues.push({ path: 'body/quantity', message: 'A commission in percent counts one garment: no quantity.' })
-  if (line.pct !== undefined && !(new Decimal(line.pct).gt(0) && new Decimal(line.pct).lte(100))) issues.push({ path: 'body/pct', message: 'A commission is above 0 and at most 100 percent of the target price.' })
+  if (line.pct !== undefined && line.unitCost !== undefined) issues.push({ path: 'body/pct', ...inWords('Type the commission as a percent of the target price or as an amount, not both.', 'Scrivi la provvigione come percentuale del prezzo obiettivo o come importo, non tutti e due.') })
+  if (line.pct === undefined && line.unitCost === undefined) issues.push({ path: 'body/unitCost', ...inWords(line.category === 'COMMISSION' ? 'Type the commission as a percent of the target price or as an amount per garment.' : 'Type the cost of one.', line.category === 'COMMISSION' ? 'Scrivi la provvigione come percentuale del prezzo obiettivo o come importo per capo.' : 'Scrivi il costo di uno.') })
+  if (line.pct !== undefined && line.category !== 'COMMISSION') issues.push({ path: 'body/pct', ...inWords('Only a commission is typed in percent (of the target price).', 'Solo una provvigione si scrive in percentuale (del prezzo obiettivo).') })
+  if (line.pct !== undefined && line.quantity !== undefined) issues.push({ path: 'body/quantity', ...inWords('A commission in percent counts one garment: no quantity.', 'Una provvigione in percentuale conta un capo: niente quantità.') })
+  if (line.pct !== undefined && !(new Decimal(line.pct).gt(0) && new Decimal(line.pct).lte(100))) issues.push({ path: 'body/pct', ...inWords('A commission is above 0 and at most 100 percent of the target price.', 'Una provvigione è sopra 0 e al massimo il 100 per cento del prezzo obiettivo.') })
   return issues
 }
 // ---- end B-W2b-GB02

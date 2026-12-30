@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -57,7 +57,7 @@ export async function lockMethodInCommand(tools: Pick<CommandTools, 'tx' | 'now'
   })
   if (locked.count === 0) {
     const again = await methodInForce(tx, companyId)
-    if (again.method !== inForce.method) throw new ConflictError('The costing method changed while the cost was being posted: try again.')
+    if (again.method !== inForce.method) throw new ConflictError('The costing method changed while the cost was being posted: try again.', 'Il metodo dei costi è cambiato mentre il costo si registrava: riprova.')
     return again.method
   }
   tools.audit({ action: 'costing.lockMethod', recordType: 'CostingSettings', recordId: inForce.row.id, companyId: inForce.row.companyId, before: { methodLockedAt: null }, after: { method: inForce.method, methodLockedAt: toUtcIso(now) }, reason: 'The first cost entry posted under this method locks it (c.c. art. 2426).' })
@@ -107,7 +107,7 @@ export async function methodOf(caller: CommandCaller, query: { readonly companyI
 }
 
 const heldWords = async (db: Reader, companyId: string | null, method: string, lockedAt: Date): Promise<string> =>
-  `The costing method is ${method}, locked since ${await ownDay(db, companyId, lockedAt)}: cost entries rely on it, and changing it would revalue them (c.c. art. 2426).`
+  said(`The costing method is ${method}, locked since ${await ownDay(db, companyId, lockedAt)}: cost entries rely on it, and changing it would revalue them (c.c. art. 2426).`, `Il metodo dei costi è ${method}, bloccato dal ${await ownDay(db, companyId, lockedAt)}: i costi già registrati si basano su di lui, e cambiarlo li cambierebbe (c.c. art. 2426).`)
 
 /**
  * costing.chooseMethod (PUT /costing/method, step-up in the route): the accountant's method for a company (its own
@@ -119,12 +119,12 @@ const heldWords = async (db: Reader, companyId: string | null, method: string, l
 export async function chooseMethod(caller: CommandCaller, body: ChooseMethodBody, idempotencyKey?: string): Promise<CostingMethodView> {
   const context = contextOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), COSTING_METHOD_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide costing method is chosen only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), COSTING_METHOD_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide costing method is chosen only by a role over every company.' : undefined, companyId === null ? 'Il metodo dei costi di tutte le società lo sceglie solo chi ha un ruolo su tutte.' : undefined)
   if (companyId !== null) await assertCompany(caller, companyId, COSTING_METHOD_MANAGE)
   const id = companyId ?? tenantOf(context)
   const existing = await caller.withClient((db) => db.costingSettings.findUnique({ where: { id }, select: SETTINGS }))
-  if (existing && body.version === undefined) throw new ConflictError('These costing settings exist: send their version to change the method.')
-  if (!existing && body.version !== undefined) throw new ConflictError('These costing settings do not exist yet: choose the method without a version.')
+  if (existing && body.version === undefined) throw new ConflictError('These costing settings exist: send their version to change the method.', 'Queste impostazioni dei costi ci sono già: ricarica la pagina e cambia il metodo.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These costing settings do not exist yet: choose the method without a version.', 'Queste impostazioni dei costi non ci sono ancora: ricarica la pagina e scegli il metodo.')
 
   const { result } = await command(
     caller,
@@ -156,5 +156,5 @@ async function refuseLeavingLockedTenantMethod(tx: CommandTx, companyId: string,
   const tenant = await tx.costingSettings.findFirst({ where: { companyId: null }, select: SETTINGS })
   if (!tenant?.methodLockedAt || tenant.costingMethod === method) return
   const posted = await tx.workOrderCostEntry.count({ where: { companyId, costingMethod: tenant.costingMethod } })
-  if (posted > 0) throw new ConflictError(`${await heldWords(tx, companyId, tenant.costingMethod, tenant.methodLockedAt)} This company's cost entries were posted under the tenant-wide method, so it keeps it.`)
+  if (posted > 0) throw new ConflictError(`${await heldWords(tx, companyId, tenant.costingMethod, tenant.methodLockedAt)} This company's cost entries were posted under the tenant-wide method, so it keeps it.`, 'I costi di questa società sono registrati con il metodo di tutte le società: resta quello.')
 }

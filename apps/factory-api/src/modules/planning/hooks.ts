@@ -47,8 +47,8 @@ export interface PurchaseProposal {
 export async function proposalFor(tx: CommandTx, requirementId: string): Promise<PurchaseProposal> {
   const row = isUuid(requirementId) ? await tx.materialRequirement.findUnique({ where: { id: requirementId }, select: REQUIREMENT_COLUMNS }) : null
   if (!row) throw new NotFoundError('Requirement not found.')
-  if (row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.')
-  if (!row.suggestedQuantity.gt(0)) throw new ConflictError('Nothing is short on this line: there is nothing to buy.')
+  if (row.action !== 'BUY') throw new ConflictError('A part we make is not bought: it has no purchase line.', 'Una parte che facciamo noi non si compra: non ha una riga d’acquisto.')
+  if (!row.suggestedQuantity.gt(0)) throw new ConflictError('Nothing is short on this line: there is nothing to buy.', 'Su questa riga non manca niente: non c’è niente da comprare.')
   const item = await tx.item.findUniqueOrThrow({ where: { id: row.itemId }, select: ITEM_COLUMNS })
   const units = unitsOf(item)
   const base = toBase(row.suggestedQuantity.toString(), row.suggestedUom, units, { scale: QUANTITY_SCALE, rounding: 'HALF_UP' }).toFixed(QUANTITY_SCALE)
@@ -125,7 +125,7 @@ export async function orderRequirement(tools: CommandTools, input: { readonly re
     : null
   if (!line) throw new NotFoundError('Purchase order line not found.')
   if (line.siteId !== locked.row.siteId || line.itemId !== locked.row.itemId || line.itemColourId !== locked.row.itemColourId) {
-    throw new ConflictError('The purchase order line buys another material, colour or site than the requirement.')
+    throw new ConflictError('The purchase order line buys another material, colour or site than the requirement.', 'La riga dell’ordine d’acquisto compra un altro materiale, colore o stabilimento.')
   }
   return setDecision(tools, locked, input.expectedVersion, { decision: 'ORDERED', purchaseOrderLineId: input.purchaseOrderLineId })
 }
@@ -133,7 +133,7 @@ export async function orderRequirement(tools: CommandTools, input: { readonly re
 /** ORDERED → OPEN: the line's purchase order line is about to be removed from its draft (a line of the latest DONE run). */
 export async function unorderRequirement(tools: CommandTools, input: { readonly requirementId: string; readonly expectedVersion?: number }): Promise<{ id: string; version: number }> {
   const locked = await lockLine(tools, input.requirementId)
-  if (locked.run.status !== 'DONE') throw new ConflictError('A newer plan replaced this one: its lines no longer change.')
-  if (locked.row.decision !== 'ORDERED') throw new ConflictError('The line is not ordered.')
+  if (locked.run.status !== 'DONE') throw new ConflictError('A newer plan replaced this one: its lines no longer change.', 'C’è una pianificazione più nuova: le righe di questa non cambiano più.')
+  if (locked.row.decision !== 'ORDERED') throw new ConflictError('The line is not ordered.', 'La riga non è ordinata.')
   return setDecision(tools, locked, input.expectedVersion, { decision: 'OPEN', purchaseOrderLineId: null })
 }

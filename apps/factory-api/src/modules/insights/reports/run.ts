@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { AREA_LABELS, REPORT_AREAS, REPORT_ROW_LIMIT, type ReportColumn } from '@nexus/factory-domain/insights/reports/definition'
@@ -160,8 +160,8 @@ export interface ResultsQuery {
 /** Refuses a run the person may not make, in words (the library lists it all the same). */
 function assertRunnable(actor: Actor, report: ReportDefinition): void {
   const { state, grain } = libraryState(actor, report)
-  if (state === 'NO_ACCESS') throw new DomainError('forbidden', 'This report reads a list you cannot read.', [{ path: `permission/${report.permission}`, message: 'You cannot read the list this report reads.' }])
-  if (state === 'NEEDS_GRAIN') throw new DomainError('forbidden', `This report needs ${grain} rights.`, [{ path: `grain/${grain}`, message: `This report needs ${grain} rights.` }])
+  if (state === 'NO_ACCESS') throw new DomainError('forbidden', 'This report reads a list you cannot read.', [{ path: `permission/${report.permission}`, ...inWords('You cannot read the list this report reads.', 'Non puoi leggere l’elenco di questo report.') }], { en: 'This report reads a list you cannot read.', it: 'Questo report legge un elenco che non puoi leggere.' })
+  if (state === 'NEEDS_GRAIN') throw new DomainError('forbidden', `This report needs ${grain} rights.`, [{ path: `grain/${grain}`, ...inWords(`This report needs ${grain} rights.`, 'Per questo report ti serve il permesso di vedere quegli importi.') }])
 }
 
 /** GET /reports/:key/results: one run under the filters of the address. */
@@ -179,7 +179,7 @@ export async function reportResults(caller: CommandCaller, key: string, query: R
   const sight = columnsFor(actor, report.columns)
   const wanted = query.group === 'none' ? null : (query.group ?? report.groupBy)
   const groupColumn = wanted ? (sight.shown.find((column) => column.key === wanted && column.group) ?? null) : null
-  if (query.group && query.group !== 'none' && !groupColumn) throw new ValidationError('The rows cannot be grouped by that.', [{ path: 'querystring/group', message: `Group by one of ${sight.shown.filter((column) => column.group).map((column) => column.key).join(', ') || 'nothing'}.` }])
+  if (query.group && query.group !== 'none' && !groupColumn) throw new ValidationError('The rows cannot be grouped by that.', [{ path: 'querystring/group', ...inWords(`Group by one of ${sight.shown.filter((column) => column.group).map((column) => column.key).join(', ') || 'nothing'}.`, 'Scegli un altro raggruppamento.') }], 'Le righe non si possono raggruppare così.')
   const now = serverClock.now()
   const clock = await runClock(caller, now, { siteId })
   const read = await report.read({ caller, filters: applied.values, ...clock, now, limit: REPORT_ROW_LIMIT, locale: query.lang === 'it' ? 'it' : 'en' })

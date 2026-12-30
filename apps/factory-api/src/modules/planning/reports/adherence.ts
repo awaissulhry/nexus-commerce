@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { adherenceFigures, adherenceOf, adherenceOrder, baselineOf, PLANNING_REPORT_LIMITS, weekOfDay, type Adherence, type PlanBar, type PlannedSpan } from '@nexus/factory-domain/planning/reports/rules'
@@ -130,7 +130,7 @@ export async function adherenceWorkOrdersAnswer(caller: CommandCaller, query: Ad
     const place = await placeOf(caller, query, db)
     const read = await finishedOf(db, place)
     const week = query.week ? read.weeks.find((entry) => entry.key === query.week) : undefined
-    if (query.week && !week) throw new ValidationError(`A week of the period: ${read.weeks.map((entry) => entry.key).join(', ')}.`, [{ path: 'querystring/week', message: 'Choose a week of the period.' }])
+    if (query.week && !week) throw new ValidationError(`A week of the period: ${read.weeks.map((entry) => entry.key).join(', ')}.`, [{ path: 'querystring/week', ...inWords('Choose a week of the period.', 'Scegli una settimana del periodo.') }], `Una settimana del periodo: ${read.weeks.map((entry) => entry.key).join(', ')}.`)
     let line: Ref | null = null
     if (query.lineId && query.lineId !== 'none') {
       line = await db.line.findFirst({ where: { id: query.lineId, siteId: place.site.id }, select: { id: true, code: true, name: true } })

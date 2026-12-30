@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -203,11 +203,11 @@ export async function saveDigest(caller: CommandCaller, body: SaveDigestBody, id
   const actor = actorOf(context)
   const companies = await caller.withClient((db) => companiesReached(db, actor))
   if (body.companyId !== null && !companies.some((company) => company.id === body.companyId))
-    throw new ValidationError('Choose a company you work in, or every company.', [{ path: 'body/companyId', message: 'Not a company you work in.' }])
+    throw new ValidationError('Choose a company you work in, or every company.', [{ path: 'body/companyId', ...inWords('Not a company you work in.', 'Non è una società in cui lavori.') }], 'Scegli una società in cui lavori, o tutte.')
   const timeZone = zoneOf(companies, body.companyId, context.companyId)
   const sections = sectionsInOrder(body.sections)
   const problems = settingProblems({ sendTime: body.sendTime, timeZone, weekdays: body.weekdays, locale: body.locale, sections: body.sections })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The morning e-mail settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The morning e-mail settings are not valid.', problems, problems.length === 1 ? undefined : 'Le impostazioni dell’e-mail del mattino non vanno bene.')
   const key = digestKey(context.actorId)
   const { result } = await command(caller, { name: 'insights.saveDigest', idempotencyKey, input: body }, async (tools) => {
     const existing = await lockSetting(tools.tx, key)
@@ -237,7 +237,7 @@ export async function saveDigest(caller: CommandCaller, body: SaveDigestBody, id
     tools.emit({ type: 'digest.changed', subject: row.id, ...(body.companyId ? { companyId: body.companyId } : {}), payload: { digestId: row.id, userId: context.actorId, enabled: row.enabled, change } })
     return row.id
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your morning e-mail was just saved from another window: read it again.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('Your morning e-mail was just saved from another window: read it again.', 'La tua e-mail del mattino è appena stata salvata da un’altra finestra: ricarica la pagina.')
     throw error
   })
   void result
@@ -256,7 +256,7 @@ export async function switchDigestMail(caller: CommandCaller, body: SwitchBody, 
   const actor = actorOf(context)
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: body.companyId }, select: { id: true, status: true } }))
   if (!company || company.status !== 'ACTIVE') throw new NotFoundError('Company not found.')
-  if (!maySwitch(actor, company.id)) throw new ForbiddenError("Only the owner switches a company's morning e-mail on or off.")
+  if (!maySwitch(actor, company.id)) throw new ForbiddenError("Only the owner switches a company's morning e-mail on or off.", 'Solo il titolare accende o spegne l’e-mail del mattino di una società.')
   const key = insightsKey(company.id)
   await command(caller, { name: 'insights.switchDigestMail', idempotencyKey, input: body }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "InsightsSettings" WHERE "key" = ${key} FOR UPDATE`
@@ -274,7 +274,7 @@ export async function switchDigestMail(caller: CommandCaller, body: SwitchBody, 
     tools.emit({ type: 'digest.switch_changed', subject: row.id, companyId: company.id, payload: { settingsId: row.id, companyId: company.id, on: row.digestMailOn } })
     return null
   }).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError("The company's morning e-mail was just switched from another window: read it again.")
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError("The company's morning e-mail was just switched from another window: read it again.", 'L’e-mail del mattino della società è appena stata cambiata da un’altra finestra: ricarica la pagina.')
     throw error
   })
   return getDigest(caller)

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -49,8 +49,8 @@ class OverloadedError extends DomainError {
   override name = 'OverloadedError'
   constructor(laneName: string, over: readonly OverDay[]) {
     super('conflict', overWords(laneName, over), [
-      { path: 'body/overloadReason', message: 'Say why it goes back onto the overbooked lane.' },
-      ...over.map((day) => ({ path: `over/${day.date}`, message: `${day.bookedMinutes} of ${day.availableMinutes} min (${day.loadPct ?? '—'}%), +${day.overMinutes} over.` })),
+      { path: 'body/overloadReason', ...inWords('Say why it goes back onto the overbooked lane.', 'Scrivi perché torna sulla corsia sovraccarica.') },
+      ...over.map((day) => ({ path: `over/${day.date}`, ...inWords(`${day.bookedMinutes} of ${day.availableMinutes} min (${day.loadPct ?? '—'}%), +${day.overMinutes} over.`, `${day.bookedMinutes} min su ${day.availableMinutes} (${day.loadPct ?? '—'}%), ${day.overMinutes} in più.`) })),
       refusalIssue('OVERLOAD'),
     ])
   }
@@ -116,7 +116,7 @@ export async function undoChange(caller: CommandCaller, changeId: string, body: 
     const bump = (slot: SlotRow) => ({ version: slot.version + 1, updatedAt: now, updatedById: context.actorId })
     const write = async (slot: SlotRow, data: Prisma.ScheduleSlotUncheckedUpdateManyInput) => {
       const { count } = await tx.scheduleSlot.updateMany({ where: { id: slot.id, version: slot.version, planKind: 'WORKING' }, data })
-      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'The slot moved meanwhile: reload the board.')
+      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('The slot moved meanwhile: reload the board.', 'Nel frattempo la barra si è spostata: ricarica il tabellone.'))
     }
     /** The place a bar goes back to, checked as a move there: open work order, gate, lane, overload. */
     const placeBack = async (place: ChangePlace, others: (slots: readonly PlannedSlot[]) => PlannedSlot[]) => {
@@ -140,7 +140,7 @@ export async function undoChange(caller: CommandCaller, changeId: string, body: 
       case 'TAKE_OFF': {
         if (current!.pinned) throw await pinnedRefusal(tx, current!, 'remove', site.timezone)
         const { count } = await tx.scheduleSlot.deleteMany({ where: { id: current!.id, version: current!.version, planKind: 'WORKING' } })
-        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'The slot moved meanwhile: reload the board.')
+        if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('The slot moved meanwhile: reload the board.', 'Nel frattempo la barra si è spostata: ricarica il tabellone.'))
         break
       }
       case 'MOVE_BACK': {
@@ -152,8 +152,8 @@ export async function undoChange(caller: CommandCaller, changeId: string, body: 
       case 'PUT_BACK': {
         const back = await placeBack(inverse.to!, (slots) => [...slots])
         const operation = back.operation!
-        if (operation.remaining === 0) throw new ScheduleRefusal('OPERATION_DONE', `Op ${operation.seq} ${operation.name} of ${back.workOrder.number} is done: nothing to put back.`)
-        if (back.world.slots.some((slot) => slot.workOrderId === back.workOrder.id && slot.workOrderOperationId === operation.id)) throw new ScheduleRefusal('ALREADY_ON_BOARD', `Op ${operation.seq} ${operation.name} of ${back.workOrder.number} has another bar on the board now: move that one.`)
+        if (operation.remaining === 0) throw new ScheduleRefusal('OPERATION_DONE', said(`Op ${operation.seq} ${operation.name} of ${back.workOrder.number} is done: nothing to put back.`, `L’operazione ${operation.seq} ${operation.name} di ${back.workOrder.number} è finita: non c’è niente da rimettere.`))
+        if (back.world.slots.some((slot) => slot.workOrderId === back.workOrder.id && slot.workOrderOperationId === operation.id)) throw new ScheduleRefusal('ALREADY_ON_BOARD', said(`Op ${operation.seq} ${operation.name} of ${back.workOrder.number} has another bar on the board now: move that one.`, `L’operazione ${operation.seq} ${operation.name} di ${back.workOrder.number} ha già un’altra barra sul tabellone: sposta quella.`))
         await tx.scheduleSlot.create({
           data: {
             id: row.slotId!,
@@ -190,7 +190,7 @@ export async function undoChange(caller: CommandCaller, changeId: string, body: 
       await logChanges(tx, site, plan.id, [{ id: undoId, kind: 'UNDO', slotId: row.slotId, workOrderId: row.workOrderId, operationId: row.workOrderOperationId, from: asLogged(inverse.from), to: asLogged(inverse.to), undoesChangeId: row.id, reason: keptReason }], context.actorId, now)
     } catch (error) {
       // One undo per change (the partial unique index): another undo got there first.
-      if ((error as { code?: string }).code === 'P2002') throw new ScheduleRefusal('ALREADY_UNDONE', 'This change is already undone.')
+      if ((error as { code?: string }).code === 'P2002') throw new ScheduleRefusal('ALREADY_UNDONE', said('This change is already undone.', 'Questa modifica è già annullata.'))
       throw error
     }
     tools.audit({

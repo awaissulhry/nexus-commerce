@@ -1,4 +1,4 @@
-import { ValidationError, type Issue } from '../core/errors'
+import { inWords, ValidationError, type Issue } from '../core/errors'
 import { fitsDecimal, isCurrencyCode, isMinorUnits, type MinorUnits } from '../core/money'
 import { businessDayStart, isBusinessDate, parseInstant, toUtcIso } from '../core/time'
 import { Dec, parseDecimal, type Decimal } from '../tax/decimal'
@@ -150,64 +150,64 @@ function addressProblems(address: PostalAddress | null | undefined, at: string, 
 
 function lineProblems(input: DocumentInput, priced: boolean): Issue[] {
   const problems: Issue[] = []
-  if (!Array.isArray(input.lines) || input.lines.length === 0) return [{ path: 'document/lines', message: 'A document has at least one line.' }]
+  if (!Array.isArray(input.lines) || input.lines.length === 0) return [{ path: 'document/lines', ...inWords('A document has at least one line.', 'Un documento ha almeno una riga.') }]
   input.lines.forEach((line: DocumentLine, index) => {
     const at = `document/lines/${index}`
-    if (!filled(line.description)) problems.push({ path: `${at}/description`, message: input.type === 'DDT' ? `Describe the goods: their nature and quality${ddtLaw(input)}.` : 'A line needs a description.' })
-    if (!fitsDecimal(line.quantity, 18, 4)) problems.push({ path: `${at}/quantity`, message: 'Expected a quantity with at most 4 decimals.' })
-    if (!filled(line.uom)) problems.push({ path: `${at}/uom`, message: 'A line needs its unit of measure.' })
-    if (line.unitPrice !== null && line.unitPrice !== undefined && !fitsDecimal(line.unitPrice, 18, 6)) problems.push({ path: `${at}/unitPrice`, message: 'Expected a unit price with at most 6 decimals.' })
-    if (line.discountPercent !== null && line.discountPercent !== undefined && !fitsDecimal(line.discountPercent, 5, 2)) problems.push({ path: `${at}/discountPercent`, message: 'Expected a percentage.' })
-    if (line.deliveryDate !== null && line.deliveryDate !== undefined && !isBusinessDate(line.deliveryDate)) problems.push({ path: `${at}/deliveryDate`, message: 'Expected YYYY-MM-DD.' })
-    if (priced && line.priceToFollow !== true && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, message: 'A priced line needs its amount in minor units.' })
-    if (input.type === 'INVOICE_COPY' && !fitsDecimal(line.vatRate, 5, 2)) problems.push({ path: `${at}/vatRate`, message: 'An invoice line needs its VAT rate.' })
+    if (!filled(line.description)) problems.push({ path: `${at}/description`, ...inWords(input.type === 'DDT' ? `Describe the goods: their nature and quality${ddtLaw(input)}.` : 'A line needs a description.', input.type === 'DDT' ? `Descrivi la merce: che cos’è e di che qualità${ddtLaw(input)}.` : 'Una riga ha bisogno di una descrizione.') })
+    if (!fitsDecimal(line.quantity, 18, 4)) problems.push({ path: `${at}/quantity`, ...inWords('Expected a quantity with at most 4 decimals.', 'Qui va una quantità con al massimo 4 decimali.') })
+    if (!filled(line.uom)) problems.push({ path: `${at}/uom`, ...inWords('A line needs its unit of measure.', 'Una riga ha la sua unità di misura.') })
+    if (line.unitPrice !== null && line.unitPrice !== undefined && !fitsDecimal(line.unitPrice, 18, 6)) problems.push({ path: `${at}/unitPrice`, ...inWords('Expected a unit price with at most 6 decimals.', 'Qui va un prezzo unitario con al massimo 6 decimali.') })
+    if (line.discountPercent !== null && line.discountPercent !== undefined && !fitsDecimal(line.discountPercent, 5, 2)) problems.push({ path: `${at}/discountPercent`, ...inWords('Expected a percentage.', 'Qui va una percentuale.') })
+    if (line.deliveryDate !== null && line.deliveryDate !== undefined && !isBusinessDate(line.deliveryDate)) problems.push({ path: `${at}/deliveryDate`, ...inWords('Expected YYYY-MM-DD.', 'Qui va un giorno.') })
+    if (priced && line.priceToFollow !== true && !isMinorUnits(line.amountMinor)) problems.push({ path: `${at}/amountMinor`, ...inWords('A priced line needs its amount in minor units.', 'Una riga con un prezzo ha il suo importo.') })
+    if (input.type === 'INVOICE_COPY' && !fitsDecimal(line.vatRate, 5, 2)) problems.push({ path: `${at}/vatRate`, ...inWords('An invoice line needs its VAT rate.', 'Una riga di fattura ha la sua aliquota IVA.') })
   })
   return problems
 }
 
 function totalsProblems(input: DocumentInput): Issue[] {
   const totals = input.totals
-  if (!totals) return [{ path: 'document/totals', message: 'This document needs its totals.' }]
+  if (!totals) return [{ path: 'document/totals', ...inWords('This document needs its totals.', 'A questo documento mancano i totali.') }]
   const amounts: [string, unknown][] = [
     ['netMinor', totals.netMinor],
     ['grossMinor', totals.grossMinor],
     ...(totals.depositMinor === null || totals.depositMinor === undefined ? [] : [['depositMinor', totals.depositMinor] as [string, unknown]]),
     ...(totals.dueMinor === null || totals.dueMinor === undefined ? [] : [['dueMinor', totals.dueMinor] as [string, unknown]]),
   ]
-  const problems: Issue[] = amounts.filter(([, value]) => !isMinorUnits(value)).map(([key]) => ({ path: `document/totals/${key}`, message: 'Expected an amount in minor units.' }))
-  if (!Array.isArray(totals.vat)) return [...problems, { path: 'document/totals/vat', message: 'Expected the VAT per rate (an empty list when there is none).' }]
+  const problems: Issue[] = amounts.filter(([, value]) => !isMinorUnits(value)).map(([key]) => ({ path: `document/totals/${key}`, ...inWords('Expected an amount in minor units.', 'Qui va un importo.') }))
+  if (!Array.isArray(totals.vat)) return [...problems, { path: 'document/totals/vat', ...inWords('Expected the VAT per rate (an empty list when there is none).', 'Qui va l’IVA per ogni aliquota.') }]
   totals.vat.forEach((entry, index) => {
-    if (!fitsDecimal(entry.rate, 5, 2)) problems.push({ path: `document/totals/vat/${index}/rate`, message: 'Expected a VAT rate.' })
-    if (!isMinorUnits(entry.taxableMinor) || !isMinorUnits(entry.vatMinor)) problems.push({ path: `document/totals/vat/${index}`, message: 'Expected the base and the VAT in minor units.' })
+    if (!fitsDecimal(entry.rate, 5, 2)) problems.push({ path: `document/totals/vat/${index}/rate`, ...inWords('Expected a VAT rate.', 'Qui va un’aliquota IVA.') })
+    if (!isMinorUnits(entry.taxableMinor) || !isMinorUnits(entry.vatMinor)) problems.push({ path: `document/totals/vat/${index}`, ...inWords('Expected the base and the VAT in minor units.', 'Qui vanno l’imponibile e l’IVA.') })
   })
   if (problems.length > 0) return problems
   // The issuing module computed them (one rounding point); a total that does not add up is a bug, never printed.
   const bases = totals.vat.reduce((sum, entry) => sum + entry.taxableMinor, 0)
   const vat = totals.vat.reduce((sum, entry) => sum + entry.vatMinor, 0)
-  if (totals.vat.length > 0 && bases !== totals.netMinor) problems.push({ path: 'document/totals/vat', message: 'The VAT bases do not add up to the net amount.' })
-  if (totals.vatLater === true && totals.vat.length > 0) problems.push({ path: 'document/totals/vatLater', message: 'A total whose VAT is added later names no VAT.' })
-  if (totals.paidBefore?.some((paid) => !isMinorUnits(paid.amountMinor) || paid.amountMinor <= 0)) problems.push({ path: 'document/totals/paidBefore', message: 'Expected what was paid before in minor units.' })
-  else if (totals.paidBefore && totals.paidBefore.length > 0 && totals.dueMinor !== totals.grossMinor - totals.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0)) problems.push({ path: 'document/totals/dueMinor', message: 'What is still to pay is not the total less what was paid before.' })
-  if (totals.netMinor + vat !== totals.grossMinor) problems.push({ path: 'document/totals/grossMinor', message: 'The gross is not the net amount plus the VAT.' })
+  if (totals.vat.length > 0 && bases !== totals.netMinor) problems.push({ path: 'document/totals/vat', ...inWords('The VAT bases do not add up to the net amount.', 'Gli imponibili insieme non fanno il totale netto.') })
+  if (totals.vatLater === true && totals.vat.length > 0) problems.push({ path: 'document/totals/vatLater', ...inWords('A total whose VAT is added later names no VAT.', 'Un totale con l’IVA aggiunta dopo non dice l’IVA.') })
+  if (totals.paidBefore?.some((paid) => !isMinorUnits(paid.amountMinor) || paid.amountMinor <= 0)) problems.push({ path: 'document/totals/paidBefore', ...inWords('Expected what was paid before in minor units.', 'Qui va ciò che è già stato pagato.') })
+  else if (totals.paidBefore && totals.paidBefore.length > 0 && totals.dueMinor !== totals.grossMinor - totals.paidBefore.reduce((sum, paid) => sum + (paid.takenOff ? paid.amountMinor : 0), 0)) problems.push({ path: 'document/totals/dueMinor', ...inWords('What is still to pay is not the total less what was paid before.', 'Ciò che resta da pagare non è il totale meno ciò che è già stato pagato.') })
+  if (totals.netMinor + vat !== totals.grossMinor) problems.push({ path: 'document/totals/grossMinor', ...inWords('The gross is not the net amount plus the VAT.', 'Il totale lordo non è il netto più l’IVA.') })
   return problems
 }
 
 function transportProblems(input: DocumentInput): Issue[] {
   const transport = input.transport
   const at = 'document/transport'
-  if (!transport) return [{ path: at, message: `A DDT needs its transport: reason, who carries it, start, appearance, packages and weight${ddtLaw(input)}.` }]
+  if (!transport) return [{ path: at, ...inWords(`A DDT needs its transport: reason, who carries it, start, appearance, packages and weight${ddtLaw(input)}.`, `A un DDT serve il trasporto: causale, chi lo fa, inizio, aspetto, colli e peso${ddtLaw(input)}.`) }]
   const problems: Issue[] = []
-  if (!(DDT_REASONS as readonly string[]).includes(transport.reason)) problems.push({ path: `${at}/reason`, message: 'Give the reason for the transport (causale).' })
-  if (transport.reason === 'OTHER' && !filled(transport.reasonText)) problems.push({ path: `${at}/reasonText`, message: 'Say the reason for the transport in words.' })
-  if (!(DDT_TRANSPORT_BY as readonly string[]).includes(transport.transportBy)) problems.push({ path: `${at}/transportBy`, message: 'Say who carries the goods.' })
-  if (transport.transportBy === 'CARRIER' && !filled(transport.carrier?.name)) problems.push({ path: `${at}/carrier`, message: inItaly(input.company) ? 'Name the carrier (DPR 472/1996: the carrier\'s identity).' : 'Name the carrier.' })
-  if (transport.startAt !== null && parseInstant(transport.startAt) === null) problems.push({ path: `${at}/startAt`, message: 'Give the date and time the transport starts (ISO 8601 with a zone).' })
-  if (!filled(transport.appearance)) problems.push({ path: `${at}/appearance`, message: 'Describe the external appearance of the goods.' })
-  if (!Number.isSafeInteger(transport.packages) || transport.packages < 1) problems.push({ path: `${at}/packages`, message: 'Give the number of packages (at least 1).' })
+  if (!(DDT_REASONS as readonly string[]).includes(transport.reason)) problems.push({ path: `${at}/reason`, ...inWords('Give the reason for the transport (causale).', 'Scrivi la causale del trasporto.') })
+  if (transport.reason === 'OTHER' && !filled(transport.reasonText)) problems.push({ path: `${at}/reasonText`, ...inWords('Say the reason for the transport in words.', 'Scrivi la causale del trasporto a parole.') })
+  if (!(DDT_TRANSPORT_BY as readonly string[]).includes(transport.transportBy)) problems.push({ path: `${at}/transportBy`, ...inWords('Say who carries the goods.', 'Scrivi chi trasporta la merce.') })
+  if (transport.transportBy === 'CARRIER' && !filled(transport.carrier?.name)) problems.push({ path: `${at}/carrier`, ...inWords(inItaly(input.company) ? 'Name the carrier (DPR 472/1996: the carrier\'s identity).' : 'Name the carrier.', inItaly(input.company) ? 'Scrivi il vettore (DPR 472/1996: i dati di chi trasporta).' : 'Scrivi il vettore.') })
+  if (transport.startAt !== null && parseInstant(transport.startAt) === null) problems.push({ path: `${at}/startAt`, ...inWords('Give the date and time the transport starts (ISO 8601 with a zone).', 'Scrivi il giorno e l’ora in cui inizia il trasporto.') })
+  if (!filled(transport.appearance)) problems.push({ path: `${at}/appearance`, ...inWords('Describe the external appearance of the goods.', 'Descrivi l’aspetto esteriore dei beni.') })
+  if (!Number.isSafeInteger(transport.packages) || transport.packages < 1) problems.push({ path: `${at}/packages`, ...inWords('Give the number of packages (at least 1).', 'Scrivi il numero dei colli (almeno 1).') })
   const gross = fitsDecimal(transport.grossWeightKg, 18, 4) ? parseDecimal(transport.grossWeightKg) : null
-  if (gross === null || !gross.greaterThan(0)) problems.push({ path: `${at}/grossWeightKg`, message: 'Give the gross weight in kilograms.' })
-  if (transport.netWeightKg !== null && transport.netWeightKg !== undefined && !fitsDecimal(transport.netWeightKg, 18, 4)) problems.push({ path: `${at}/netWeightKg`, message: 'Expected a weight in kilograms.' })
-  if (transport.freight !== null && transport.freight !== undefined && !(DDT_FREIGHT as readonly string[]).includes(transport.freight)) problems.push({ path: `${at}/freight`, message: 'Expected FREE or FORWARD.' })
+  if (gross === null || !gross.greaterThan(0)) problems.push({ path: `${at}/grossWeightKg`, ...inWords('Give the gross weight in kilograms.', 'Scrivi il peso lordo in chilogrammi.') })
+  if (transport.netWeightKg !== null && transport.netWeightKg !== undefined && !fitsDecimal(transport.netWeightKg, 18, 4)) problems.push({ path: `${at}/netWeightKg`, ...inWords('Expected a weight in kilograms.', 'Qui va un peso in chilogrammi.') })
+  if (transport.freight !== null && transport.freight !== undefined && !(DDT_FREIGHT as readonly string[]).includes(transport.freight)) problems.push({ path: `${at}/freight`, ...inWords('Expected FREE or FORWARD.', 'Scegli il porto: franco o assegnato.') })
   if (transport.destination) problems.push(...addressProblems(transport.destination, `${at}/destination`, 'The place of delivery needs its street, postal code, city and country.'))
   return problems
 }
@@ -216,17 +216,17 @@ function transportProblems(input: DocumentInput): Issue[] {
 function packingListProblems(input: DocumentInput): Issue[] {
   const packing = input.packing
   const at = 'document/packing'
-  if (!packing) return [{ path: at, message: 'A packing list says how many parcels there are.' }]
+  if (!packing) return [{ path: at, ...inWords('A packing list says how many parcels there are.', 'Una distinta di imballo dice quanti sono i colli.') }]
   const problems: Issue[] = []
-  if (!Number.isSafeInteger(packing.packages) || packing.packages < 1) problems.push({ path: `${at}/packages`, message: 'Give the number of parcels (at least 1).' })
+  if (!Number.isSafeInteger(packing.packages) || packing.packages < 1) problems.push({ path: `${at}/packages`, ...inWords('Give the number of parcels (at least 1).', 'Scrivi il numero dei colli (almeno 1).') })
   if (packing.grossWeightKg !== null && packing.grossWeightKg !== undefined) {
     const gross = fitsDecimal(packing.grossWeightKg, 18, 4) ? parseDecimal(packing.grossWeightKg) : null
-    if (gross === null || !gross.greaterThan(0)) problems.push({ path: `${at}/grossWeightKg`, message: 'Expected the gross weight in kilograms.' })
+    if (gross === null || !gross.greaterThan(0)) problems.push({ path: `${at}/grossWeightKg`, ...inWords('Expected the gross weight in kilograms.', 'Qui va il peso lordo in chilogrammi.') })
   }
   if (packing.shipTo) problems.push(...addressProblems(packing.shipTo, `${at}/shipTo`, 'The place of delivery needs its street, postal code, city and country.'))
   if (Array.isArray(input.lines)) {
     input.lines.forEach((line: DocumentLine, index) => {
-      if (!filled(line.parcel)) problems.push({ path: `document/lines/${index}/parcel`, message: 'Say which parcel the line is packed in.' })
+      if (!filled(line.parcel)) problems.push({ path: `document/lines/${index}/parcel`, ...inWords('Say which parcel the line is packed in.', 'Scegli in quale collo è la riga.') })
     })
   }
   return problems
@@ -236,17 +236,17 @@ function packingListProblems(input: DocumentInput): Issue[] {
 function proformaProblems(input: DocumentInput): Issue[] {
   const proforma = input.proforma
   const at = 'document/proforma'
-  if (!proforma || !(PROFORMA_PURPOSES as readonly string[]).includes(proforma.purpose)) return [{ path: `${at}/purpose`, message: 'Say why the proforma is made: customs, samples or a prepayment request.' }]
+  if (!proforma || !(PROFORMA_PURPOSES as readonly string[]).includes(proforma.purpose)) return [{ path: `${at}/purpose`, ...inWords('Say why the proforma is made: customs, samples or a prepayment request.', 'Scegli perché si fa la proforma: dogana, campioni o richiesta di pagamento anticipato.') }]
   const problems: Issue[] = []
-  if (proforma.dueDate !== null && proforma.dueDate !== undefined && !isBusinessDate(proforma.dueDate)) problems.push({ path: `${at}/dueDate`, message: 'Expected YYYY-MM-DD.' })
-  if (proforma.packages !== null && proforma.packages !== undefined && (!Number.isSafeInteger(proforma.packages) || proforma.packages < 1)) problems.push({ path: `${at}/packages`, message: 'Give the number of parcels (at least 1).' })
+  if (proforma.dueDate !== null && proforma.dueDate !== undefined && !isBusinessDate(proforma.dueDate)) problems.push({ path: `${at}/dueDate`, ...inWords('Expected YYYY-MM-DD.', 'Qui va un giorno.') })
+  if (proforma.packages !== null && proforma.packages !== undefined && (!Number.isSafeInteger(proforma.packages) || proforma.packages < 1)) problems.push({ path: `${at}/packages`, ...inWords('Give the number of parcels (at least 1).', 'Scrivi il numero dei colli (almeno 1).') })
   for (const key of ['grossWeightKg', 'netWeightKg'] as const) {
     const value = proforma[key]
     if (value === null || value === undefined) continue
     const weight = fitsDecimal(value, 18, 4) ? parseDecimal(value) : null
-    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `${at}/${key}`, message: 'Expected a weight in kilograms.' })
+    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `${at}/${key}`, ...inWords('Expected a weight in kilograms.', 'Qui va un peso in chilogrammi.') })
   }
-  for (const [index, code] of (proforma.origin ?? []).entries()) if (!/^[A-Z]{2}$/.test(code)) problems.push({ path: `${at}/origin/${index}`, message: 'Expected a country code (ISO 3166-1 alpha-2).' })
+  for (const [index, code] of (proforma.origin ?? []).entries()) if (!/^[A-Z]{2}$/.test(code)) problems.push({ path: `${at}/origin/${index}`, ...inWords('Expected a country code (ISO 3166-1 alpha-2).', 'Scegli il paese dall’elenco.') })
   return problems
 }
 
@@ -254,34 +254,34 @@ function proformaProblems(input: DocumentInput): Issue[] {
 function customsProblems(input: DocumentInput): Issue[] {
   const customs = input.customs
   const at = 'document/customs'
-  if (!customs) return [{ path: at, message: "A commercial invoice says the exporter's EORI, why the goods travel and where they go." }]
+  if (!customs) return [{ path: at, ...inWords("A commercial invoice says the exporter's EORI, why the goods travel and where they go.", 'Una fattura commerciale dice il codice EORI di chi esporta, perché la merce viaggia e dove va.') }]
   const problems: Issue[] = []
   // Goods that leave from outside the EU have no EORI to say (shipping/customs).
-  if (customs.exporterEori !== null && (typeof customs.exporterEori !== 'string' || !EORI_PATTERN.test(customs.exporterEori))) problems.push({ path: `${at}/exporterEori`, message: "Give the exporter's EORI." })
-  if (!(EXPORT_REASONS as readonly string[]).includes(customs.reason)) problems.push({ path: `${at}/reason`, message: 'Say why the goods travel.' })
-  if (customs.reason === 'OTHER' && !filled(customs.reasonText)) problems.push({ path: `${at}/reasonText`, message: 'Say the reason in words.' })
-  if (typeof customs.destinationCountry !== 'string' || !/^[A-Z]{2}$/.test(customs.destinationCountry)) problems.push({ path: `${at}/destinationCountry`, message: 'Expected the country of destination (ISO 3166-1 alpha-2).' })
-  if (customs.packages !== null && customs.packages !== undefined && (!Number.isSafeInteger(customs.packages) || customs.packages < 1)) problems.push({ path: `${at}/packages`, message: 'Give the number of parcels (at least 1).' })
+  if (customs.exporterEori !== null && (typeof customs.exporterEori !== 'string' || !EORI_PATTERN.test(customs.exporterEori))) problems.push({ path: `${at}/exporterEori`, ...inWords("Give the exporter's EORI.", 'Scrivi il codice EORI di chi esporta.') })
+  if (!(EXPORT_REASONS as readonly string[]).includes(customs.reason)) problems.push({ path: `${at}/reason`, ...inWords('Say why the goods travel.', 'Scrivi perché la merce viaggia.') })
+  if (customs.reason === 'OTHER' && !filled(customs.reasonText)) problems.push({ path: `${at}/reasonText`, ...inWords('Say the reason in words.', 'Scrivi il motivo a parole.') })
+  if (typeof customs.destinationCountry !== 'string' || !/^[A-Z]{2}$/.test(customs.destinationCountry)) problems.push({ path: `${at}/destinationCountry`, ...inWords('Expected the country of destination (ISO 3166-1 alpha-2).', 'Scegli il paese di destinazione.') })
+  if (customs.packages !== null && customs.packages !== undefined && (!Number.isSafeInteger(customs.packages) || customs.packages < 1)) problems.push({ path: `${at}/packages`, ...inWords('Give the number of parcels (at least 1).', 'Scrivi il numero dei colli (almeno 1).') })
   for (const key of ['grossWeightKg', 'netWeightKg'] as const) {
     const value = customs[key]
     if (value === null || value === undefined) continue
     const weight = fitsDecimal(value, 18, 4) ? parseDecimal(value) : null
-    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `${at}/${key}`, message: 'Expected a weight in kilograms.' })
+    if (weight === null || !weight.greaterThan(0)) problems.push({ path: `${at}/${key}`, ...inWords('Expected a weight in kilograms.', 'Qui va un peso in chilogrammi.') })
   }
-  for (const [index, code] of (customs.origin ?? []).entries()) if (!/^[A-Z]{2}$/.test(code)) problems.push({ path: `${at}/origin/${index}`, message: 'Expected a country code (ISO 3166-1 alpha-2).' })
+  for (const [index, code] of (customs.origin ?? []).entries()) if (!/^[A-Z]{2}$/.test(code)) problems.push({ path: `${at}/origin/${index}`, ...inWords('Expected a country code (ISO 3166-1 alpha-2).', 'Scegli il paese dall’elenco.') })
   return problems
 }
 
 /** Every reason the document cannot be printed as it stands (empty when it can). */
 export function documentProblems(input: DocumentInput): Issue[] {
-  if (!isDocumentType(input?.type)) return [{ path: 'document/type', message: 'Unknown document type.' }]
-  if (!isDocumentLanguage(input.language)) return [{ path: 'document/language', message: 'Documents are printed in it or en.' }]
+  if (!isDocumentType(input?.type)) return [{ path: 'document/type', ...inWords('Unknown document type.', 'Questo tipo di documento non c’è.') }]
+  if (!isDocumentLanguage(input.language)) return [{ path: 'document/language', ...inWords('Documents are printed in it or en.', 'I documenti si stampano in italiano o in inglese.') }]
   const layout = DOCUMENT_LAYOUTS[input.type]
   const problems: Issue[] = [...legalProblems(input.company)]
-  if (!filled(input.number)) problems.push({ path: 'document/number', message: 'An issued document has its number.' })
-  if (!isBusinessDate(input.date)) problems.push({ path: 'document/date', message: 'Expected the document date, YYYY-MM-DD.' })
-  if (layout.priced && !isCurrencyCode(input.currency)) problems.push({ path: 'document/currency', message: 'Expected the document currency (ISO 4217).' })
-  if (!filled(input.party?.name)) problems.push({ path: 'document/party/name', message: 'Name the other party.' })
+  if (!filled(input.number)) problems.push({ path: 'document/number', ...inWords('An issued document has its number.', 'Un documento emesso ha il suo numero.') })
+  if (!isBusinessDate(input.date)) problems.push({ path: 'document/date', ...inWords('Expected the document date, YYYY-MM-DD.', 'Qui va la data del documento.') })
+  if (layout.priced && !isCurrencyCode(input.currency)) problems.push({ path: 'document/currency', ...inWords('Expected the document currency (ISO 4217).', 'Qui va la valuta del documento.') })
+  if (!filled(input.party?.name)) problems.push({ path: 'document/party/name', ...inWords('Name the other party.', 'Scegli l’altra parte del documento.') })
   if (input.type === 'DDT' || input.type === 'INVOICE_COPY') {
     problems.push(...addressProblems(input.party?.address, 'document/party/address', input.type === 'DDT' ? `The recipient's address is printed on a DDT${ddtLaw(input)}.` : 'The buyer\'s address is printed on the invoice.'))
   }
@@ -290,20 +290,20 @@ export function documentProblems(input: DocumentInput): Issue[] {
   // B-W2b-409: a commercial invoice names its buyer in full, the exporter's EORI, the reason and the destination.
   if (input.type === 'COMMERCIAL_INVOICE') problems.push(...addressProblems(input.party?.address, 'document/party/address', "The buyer's address is printed on a commercial invoice."), ...customsProblems(input))
   for (const [index, reference] of (input.references ?? []).entries()) {
-    if (!(REFERENCE_KINDS as readonly string[]).includes(reference.kind) || !filled(reference.number)) problems.push({ path: `document/references/${index}`, message: 'A reference has a kind and a number.' })
-    if (reference.date !== null && reference.date !== undefined && !isBusinessDate(reference.date)) problems.push({ path: `document/references/${index}/date`, message: 'Expected YYYY-MM-DD.' })
+    if (!(REFERENCE_KINDS as readonly string[]).includes(reference.kind) || !filled(reference.number)) problems.push({ path: `document/references/${index}`, ...inWords('A reference has a kind and a number.', 'Un riferimento ha un tipo e un numero.') })
+    if (reference.date !== null && reference.date !== undefined && !isBusinessDate(reference.date)) problems.push({ path: `document/references/${index}/date`, ...inWords('Expected YYYY-MM-DD.', 'Qui va un giorno.') })
   }
   for (const key of ['validUntil', 'deliveryDate'] as const) {
     const value = input[key]
-    if (value !== null && value !== undefined && !isBusinessDate(value)) problems.push({ path: `document/${key}`, message: 'Expected YYYY-MM-DD.' })
+    if (value !== null && value !== undefined && !isBusinessDate(value)) problems.push({ path: `document/${key}`, ...inWords('Expected YYYY-MM-DD.', 'Qui va un giorno.') })
   }
   if (input.type === 'INVOICE_COPY') {
     const kind = input.invoice?.kind
-    if (kind !== null && kind !== undefined && !(INVOICE_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'document/invoice/kind', message: 'Expected a FatturaPA document kind.' })
+    if (kind !== null && kind !== undefined && !(INVOICE_KINDS as readonly string[]).includes(kind)) problems.push({ path: 'document/invoice/kind', ...inWords('Expected a FatturaPA document kind.', 'Scegli un tipo di documento della fattura elettronica.') })
     const due = input.invoice?.dueDate
-    if (due !== null && due !== undefined && !isBusinessDate(due)) problems.push({ path: 'document/invoice/dueDate', message: 'Expected YYYY-MM-DD.' })
+    if (due !== null && due !== undefined && !isBusinessDate(due)) problems.push({ path: 'document/invoice/dueDate', ...inWords('Expected YYYY-MM-DD.', 'Qui va un giorno.') })
   }
-  if (input.timeZone !== undefined && !validZone(input.timeZone)) problems.push({ path: 'document/timeZone', message: 'Unknown time zone.' })
+  if (input.timeZone !== undefined && !validZone(input.timeZone)) problems.push({ path: 'document/timeZone', ...inWords('Unknown time zone.', 'Questo fuso orario non c’è.') })
   problems.push(...lineProblems(input, layout.priced))
   if (layout.priced) problems.push(...totalsProblems(input))
   if (input.type === 'DDT') problems.push(...transportProblems(input))
@@ -689,7 +689,7 @@ function withRoomForWords<T extends { readonly key: string; readonly width: numb
 /** The document's fixed layout with every word and number in place. Throws a ValidationError listing every problem. */
 export function composeDocument(input: DocumentInput): ComposedDocument {
   const problems = documentProblems(input)
-  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems)
+  if (problems.length > 0) throw new ValidationError('The document cannot be printed as it stands.', problems, 'Il documento così non si può stampare.')
   const words = DOCUMENT_WORDS[input.language]
   // The company's look for this paper first (for this customer or for everybody); without one the paper as it always was: the
   // template in use of the company for this type and language (B-W2b-422), else the fixed layout.

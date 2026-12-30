@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { isCurrencyCode } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import type { ItemKind } from '../../product/materials/rules'
@@ -70,16 +70,16 @@ export function leatherBasisProblems(values: { readonly expectedYieldPct?: strin
   const problems: Issue[] = []
   if (values.expectedYieldPct !== undefined) {
     const yieldPct = SHARE.test(values.expectedYieldPct) ? new Decimal(values.expectedYieldPct) : null
-    if (yieldPct === null || yieldPct.lte(0) || yieldPct.gt(100)) problems.push({ path: `${at}/expectedYieldPct`, message: 'The expected cutting yield is a percent above 0 and at most 100, with at most 4 decimals.' })
+    if (yieldPct === null || yieldPct.lte(0) || yieldPct.gt(100)) problems.push({ path: `${at}/expectedYieldPct`, ...inWords('The expected cutting yield is a percent above 0 and at most 100, with at most 4 decimals.', 'La resa di taglio prevista è una percentuale sopra 0 e al massimo 100, con al massimo 4 decimali.') })
   }
   if (values.gradeMix !== undefined) {
     const entries = Object.entries(values.gradeMix)
-    if (entries.length < 1 || entries.length > 20) problems.push({ path: `${at}/gradeMix`, message: 'A grade mix names 1 to 20 grades.' })
+    if (entries.length < 1 || entries.length > 20) problems.push({ path: `${at}/gradeMix`, ...inWords('A grade mix names 1 to 20 grades.', 'Metti da 1 a 20 scelte.') })
     const bad = entries.filter(([, share]) => !SHARE.test(share) || new Decimal(share).lte(0))
-    for (const [code] of bad) problems.push({ path: `${at}/gradeMix/${code}`, message: 'A grade’s share is a percent above 0 with at most 4 decimals.' })
+    for (const [code] of bad) problems.push({ path: `${at}/gradeMix/${code}`, ...inWords('A grade’s share is a percent above 0 with at most 4 decimals.', 'La quota di una scelta è una percentuale sopra 0, con al massimo 4 decimali.') })
     if (bad.length === 0 && entries.length > 0) {
       const sum = entries.reduce((total, [, share]) => total.plus(share), new Decimal(0))
-      if (!sum.eq(100)) problems.push({ path: `${at}/gradeMix`, message: `The shares of a grade mix total exactly 100 (these total ${decimalText(sum)}).` })
+      if (!sum.eq(100)) problems.push({ path: `${at}/gradeMix`, ...inWords(`The shares of a grade mix total exactly 100 (these total ${decimalText(sum)}).`, `Le quote delle scelte insieme fanno esattamente 100 (queste fanno ${decimalText(sum)}).`) })
     }
   }
   return problems
@@ -217,14 +217,14 @@ export function upliftFigureProblems(
   const percents = (['freightPct', 'dutyPct', 'insurancePct'] as const).filter((field) => figures[field] !== undefined && figures[field] !== null)
   const transports = (['transportOutPerPiece', 'transportBackPerPiece'] as const).filter((field) => figures[field] !== undefined && figures[field] !== null)
   if (target === 'WORKSHOP') {
-    if (percents.length > 0) problems.push({ path: `${at}/${percents[0]}`, message: 'A workshop’s uplift is its transport out and back per piece: no percent.' })
-    if (transports.length === 0) problems.push({ path: `${at}/transportOutPerPiece`, message: 'Give the transport out, back, or both, per piece.' })
-    for (const field of transports) if (!COST.test(figures[field]!)) problems.push({ path: `${at}/${field}`, message: 'A transport per piece is 0 or more, with at most 12 digits and 6 decimals.' })
-    if (!figures.currency || !isCurrencyCode(figures.currency)) problems.push({ path: `${at}/currency`, message: 'A transport per piece has its ISO 4217 currency.' })
+    if (percents.length > 0) problems.push({ path: `${at}/${percents[0]}`, ...inWords('A workshop’s uplift is its transport out and back per piece: no percent.', 'La maggiorazione di un terzista è il trasporto di andata e ritorno per capo: niente percentuale.') })
+    if (transports.length === 0) problems.push({ path: `${at}/transportOutPerPiece`, ...inWords('Give the transport out, back, or both, per piece.', 'Scrivi il trasporto di andata, di ritorno, o tutti e due, per capo.') })
+    for (const field of transports) if (!COST.test(figures[field]!)) problems.push({ path: `${at}/${field}`, ...inWords('A transport per piece is 0 or more, with at most 12 digits and 6 decimals.', 'Un trasporto per capo è 0 o più, con al massimo 12 cifre e 6 decimali.') })
+    if (!figures.currency || !isCurrencyCode(figures.currency)) problems.push({ path: `${at}/currency`, ...inWords('A transport per piece has its ISO 4217 currency.', 'Un trasporto per capo ha la sua valuta.') })
   } else {
-    if (transports.length > 0) problems.push({ path: `${at}/${transports[0]}`, message: 'A material’s uplift is a freight, duty or insurance percent: no transport.' })
-    if (figures.currency) problems.push({ path: `${at}/currency`, message: 'Percents have no currency.' })
-    for (const field of percents) if (!percentOk(figures[field]!)) problems.push({ path: `${at}/${field}`, message: 'A percent is 0 to 100, with at most 4 decimals.' })
+    if (transports.length > 0) problems.push({ path: `${at}/${transports[0]}`, ...inWords('A material’s uplift is a freight, duty or insurance percent: no transport.', 'La maggiorazione di un materiale è una percentuale di trasporto, dazio o assicurazione: niente trasporto per capo.') })
+    if (figures.currency) problems.push({ path: `${at}/currency`, ...inWords('Percents have no currency.', 'Le percentuali non hanno una valuta.') })
+    for (const field of percents) if (!percentOk(figures[field]!)) problems.push({ path: `${at}/${field}`, ...inWords('A percent is 0 to 100, with at most 4 decimals.', 'Una percentuale va da 0 a 100, con al massimo 4 decimali.') })
   }
   return problems
 }
@@ -286,9 +286,9 @@ export const COMPONENT_WARNINGS = [
 export type ComponentWarning = (typeof COMPONENT_WARNINGS)[number]
 
 export const PIECE_RATE_SITE_WORDS: Readonly<Record<'NOT_PAYING' | 'SEVERAL_SITES' | 'NO_SITE', string>> = Object.freeze({
-  NOT_PAYING: 'The site named does not pay piece rates today: the labour is costed by its minutes.',
-  SEVERAL_SITES: 'Several sites of the company pay piece rates: name the site to cost its rates; until then the labour is costed by its minutes.',
-  NO_SITE: 'Piece-rate labour is on, but no site of the company pays piece rates today: the labour is costed by its minutes.',
+  NOT_PAYING: saidAlways('The site named does not pay piece rates today: the labour is costed by its minutes.', 'Lo stabilimento scelto oggi non paga a cottimo: la manodopera si calcola con i suoi minuti.'),
+  SEVERAL_SITES: saidAlways('Several sites of the company pay piece rates: name the site to cost its rates; until then the labour is costed by its minutes.', 'Più stabilimenti della società pagano a cottimo: scegli quale; fino ad allora la manodopera si calcola con i suoi minuti.'),
+  NO_SITE: saidAlways('Piece-rate labour is on, but no site of the company pays piece rates today: the labour is costed by its minutes.', 'La manodopera a cottimo è accesa, ma oggi nessuno stabilimento della società paga a cottimo: si calcola con i suoi minuti.'),
 })
 
 /** The refusals of the components' commands (409 `refusal/<CODE>`, the words from the code). */
@@ -296,13 +296,13 @@ export const COMPONENT_REFUSALS = ['NOT_DRAFT', 'INCOMPLETE', 'NO_COMPANY', 'ARC
 export type ComponentRefusal = (typeof COMPONENT_REFUSALS)[number]
 
 export const COMPONENT_REFUSAL_WORDS: Readonly<Record<Exclude<ComponentRefusal, 'DATABASE' | 'INCOMPLETE'>, string>> = Object.freeze({
-  NOT_DRAFT: 'Only a draft cost sheet takes new lines: an approved sheet is locked and a change is a new version.',
-  NO_COMPANY: 'A cost sheet is costed for one company: name the company (the style is every company’s).',
-  ARCHIVED: 'It is archived: a new figure is a new row from its first day.',
-  NOTHING_CHANGES: 'Nothing changes: every value sent is the one it has.',
-  START_TAKEN: 'Another row of the same material, style, company or workshop starts on that day: choose another first day, or correct that one.',
-  NO_RECEIPTS: 'No receipt of that material or kind was valued in those days: there is no landed cost to read a percent from.',
-  PIECE_PAY_OFF: 'Piece-rate labour is switched on only while a site of the company pays piece rates (GATE-PIECE-PAY): start piece pay there first.',
+  NOT_DRAFT: saidAlways('Only a draft cost sheet takes new lines: an approved sheet is locked and a change is a new version.', 'Solo una scheda costo in bozza prende righe nuove: una approvata è bloccata e una modifica è una versione nuova.'),
+  NO_COMPANY: saidAlways('A cost sheet is costed for one company: name the company (the style is every company’s).', 'Una scheda costo è di una società: scegli quale (il modello è di tutte).'),
+  ARCHIVED: saidAlways('It is archived: a new figure is a new row from its first day.', 'È archiviato: un dato nuovo è una riga nuova dal suo primo giorno.'),
+  NOTHING_CHANGES: saidAlways('Nothing changes: every value sent is the one it has.', 'Non cambia niente: ogni valore è già così.'),
+  START_TAKEN: saidAlways('Another row of the same material, style, company or workshop starts on that day: choose another first day, or correct that one.', 'In quel giorno inizia già un’altra riga dello stesso materiale, modello, società o terzista: scegli un altro primo giorno, o correggi quella.'),
+  NO_RECEIPTS: saidAlways('No receipt of that material or kind was valued in those days: there is no landed cost to read a percent from.', 'In quei giorni nessun ricevimento di quel materiale o tipo ha avuto un valore: non ci sono costi accessori da cui leggere una percentuale.'),
+  PIECE_PAY_OFF: saidAlways('Piece-rate labour is switched on only while a site of the company pays piece rates (GATE-PIECE-PAY): start piece pay there first.', 'La manodopera a cottimo si accende solo quando uno stabilimento della società paga a cottimo: prima inizia lì.'),
 })
 
 /** The words of an incomplete sheet that was not written. */

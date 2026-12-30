@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
   FIRST_KINDS,
@@ -108,7 +108,7 @@ export function amountsView(amounts: ItemAmounts | null) {
 export async function today(caller: CommandCaller, query: TodayQuery) {
   const viewer = await viewerOf(caller)
   const cursor = query.cursor === undefined ? null : parseCursor(query.cursor)
-  if (query.cursor !== undefined && cursor === null) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'cursor', message: 'Not a cursor of this list.' }])
+  if (query.cursor !== undefined && cursor === null) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'cursor', ...inWords('Not a cursor of this list.', 'Ricarica l’elenco.') }], 'Questa pagina dell’elenco non c’è più: ricarica l’elenco.')
   const filter = await scopeFilterOf(caller, query)
   const included = new Set(query.include ?? [])
   // The person's own kinds only when the screen asks for them (a W1 screen reads W1's answer).

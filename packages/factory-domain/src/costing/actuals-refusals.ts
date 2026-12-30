@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 /**
  * The actual-cost rules the database holds since W2b-6 schema wave 54/57 (factory-db …_cost_actuals_w2b_guards, B-W2b-376;
  * FIN-034, MES-013) that existing routes can reach, read back from the database's own words, pure: a CLOSED work order, or one
@@ -20,13 +21,13 @@ const STANDS = /^cost: (CLOSE|VARIANCE) entry \S+ belongs to close \S+, which st
 /** The words and issue path of a refusal of the database's actual-cost rules, or null when the message is another one. */
 export function databaseActualCostRefusal(message: string): { readonly path: string; readonly message: string } | null {
   if (CLOSED.test(message)) {
-    return { path: ACTUAL_COST_REFUSAL_ISSUES.closed, message: 'This work order is closed: it takes no cost entry but a reversal. Reopen it first.' }
+    return { path: ACTUAL_COST_REFUSAL_ISSUES.closed, ...inWords('This work order is closed: it takes no cost entry but a reversal. Reopen it first.', 'Questo ordine di lavoro è chiuso: prende solo un annullamento. Prima riaprilo.') }
   }
   if (SETTLED.test(message)) {
-    return { path: ACTUAL_COST_REFUSAL_ISSUES.closed, message: "This work order's close is settled: it takes no cost entry but a reversal. Undo the close first." }
+    return { path: ACTUAL_COST_REFUSAL_ISSUES.closed, ...inWords("This work order's close is settled: it takes no cost entry but a reversal. Undo the close first.", 'La chiusura di questo ordine di lavoro è registrata: prende solo un annullamento. Prima annulla la chiusura.') }
   }
   if (STANDS.test(message)) {
-    return { path: ACTUAL_COST_REFUSAL_ISSUES.closeStands, message: "This entry is part of a work order's close that stands: undo the close, which reverses it." }
+    return { path: ACTUAL_COST_REFUSAL_ISSUES.closeStands, ...inWords("This entry is part of a work order's close that stands: undo the close, which reverses it.", 'Questa riga è della chiusura di un ordine di lavoro: annulla la chiusura, e si annulla anche lei.') }
   }
   return null
 }

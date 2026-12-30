@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { BrandUrgency } from '../../production-brand/urgency'
 
@@ -138,13 +139,13 @@ export interface RankItem {
 /** Every problem of a ranking at once: each order once, ranks 1 to 1 000 000 or none, at most 500, something to change. */
 export function rankProblems(items: readonly RankItem[]): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = []
-  if (items.length === 0) problems.push({ path: 'body/ranks', message: 'Name at least one order.' })
-  if (items.length > RANK_BATCH_MAX) problems.push({ path: 'body/ranks', message: `At most ${RANK_BATCH_MAX} orders at once.` })
+  if (items.length === 0) problems.push({ path: 'body/ranks', ...inWords('Name at least one order.', 'Scegli almeno un ordine.') })
+  if (items.length > RANK_BATCH_MAX) problems.push({ path: 'body/ranks', ...inWords(`At most ${RANK_BATCH_MAX} orders at once.`, `Al massimo ${RANK_BATCH_MAX} ordini insieme.`) })
   const seen = new Set<string>()
   items.forEach((item, index) => {
-    if (seen.has(item.orderId)) problems.push({ path: `body/ranks/${index}/orderId`, message: 'This order is named twice.' })
+    if (seen.has(item.orderId)) problems.push({ path: `body/ranks/${index}/orderId`, ...inWords('This order is named twice.', 'Questo ordine c’è due volte.') })
     seen.add(item.orderId)
-    if (item.to !== null && (!Number.isSafeInteger(item.to) || item.to < RANK_MIN || item.to > RANK_MAX)) problems.push({ path: `body/ranks/${index}/to`, message: `A rank is a whole number from ${RANK_MIN} to ${RANK_MAX} (or none).` })
+    if (item.to !== null && (!Number.isSafeInteger(item.to) || item.to < RANK_MIN || item.to > RANK_MAX)) problems.push({ path: `body/ranks/${index}/to`, ...inWords(`A rank is a whole number from ${RANK_MIN} to ${RANK_MAX} (or none).`, `La priorità è un numero intero da ${RANK_MIN} a ${RANK_MAX} (o nessuna).`) })
   })
   return problems
 }

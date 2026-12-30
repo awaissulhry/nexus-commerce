@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { heldGrains } from '../../auth/grains/grains'
 import { holds, type Actor, type Permission } from '../../core/permissions'
 import { INVENTORY_REPORTS_VIEW } from '../../inventory/reports/permissions'
@@ -211,17 +212,17 @@ export interface LayoutProblem {
 /** What is wrong with a layout a person sends (the database holds the shape too; this says it in words first). */
 export function layoutProblems(entry: Board, panelsSent: readonly { readonly id: string; readonly hidden: boolean; readonly width: string }[], packReports: ReadonlySet<string>): LayoutProblem[] {
   const problems: LayoutProblem[] = []
-  if (panelsSent.length === 0 || panelsSent.length > MAX_LAYOUT_PANELS) problems.push({ path: 'body/panels', message: `1 to ${MAX_LAYOUT_PANELS} panels.` })
+  if (panelsSent.length === 0 || panelsSent.length > MAX_LAYOUT_PANELS) problems.push({ path: 'body/panels', ...inWords(`1 to ${MAX_LAYOUT_PANELS} panels.`, `Da 1 a ${MAX_LAYOUT_PANELS} riquadri.`) })
   const own = new Set<string>(entry.panels.map((spec) => spec.id))
   const seen = new Set<string>()
   panelsSent.forEach((panel, index) => {
-    if (!PANEL_ID.test(panel.id) || panel.id.length > 120 || (!own.has(panel.id) && !isPinnable(panel.id, packReports))) problems.push({ path: `body/panels/${index}/id`, message: 'Not a panel of this dashboard.' })
-    else if (seen.has(panel.id)) problems.push({ path: `body/panels/${index}/id`, message: 'Each panel once.' })
+    if (!PANEL_ID.test(panel.id) || panel.id.length > 120 || (!own.has(panel.id) && !isPinnable(panel.id, packReports))) problems.push({ path: `body/panels/${index}/id`, ...inWords('Not a panel of this dashboard.', 'Non è un riquadro di questo cruscotto.') })
+    else if (seen.has(panel.id)) problems.push({ path: `body/panels/${index}/id`, ...inWords('Each panel once.', 'Ogni riquadro una volta sola.') })
     seen.add(panel.id)
-    if (!(PANEL_WIDTHS as readonly string[]).includes(panel.width)) problems.push({ path: `body/panels/${index}/width`, message: 'HALF, TWO_THIRDS or FULL.' })
-    if (panel.id === LOCKED_PANEL && panel.hidden) problems.push({ path: `body/panels/${index}/hidden`, message: 'The numbers are always shown.' })
+    if (!(PANEL_WIDTHS as readonly string[]).includes(panel.width)) problems.push({ path: `body/panels/${index}/width`, ...inWords('HALF, TWO_THIRDS or FULL.', 'Scegli metà, due terzi o tutta la larghezza.') })
+    if (panel.id === LOCKED_PANEL && panel.hidden) problems.push({ path: `body/panels/${index}/hidden`, ...inWords('The numbers are always shown.', 'I numeri si mostrano sempre.') })
   })
-  if (!seen.has(LOCKED_PANEL)) problems.push({ path: 'body/panels', message: 'The numbers are always shown.' })
+  if (!seen.has(LOCKED_PANEL)) problems.push({ path: 'body/panels', ...inWords('The numbers are always shown.', 'I numeri si mostrano sempre.') })
   return problems
 }
 

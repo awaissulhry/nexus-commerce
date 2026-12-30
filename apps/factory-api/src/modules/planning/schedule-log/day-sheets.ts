@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayStart, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { pageLabel } from '@nexus/factory-domain/documents/compose'
@@ -42,7 +42,7 @@ const splitIds = (value: string | undefined, path: string): string[] => {
   if (value === undefined || value.trim() === '') return []
   const ids = [...new Set(value.split(',').map((part) => part.trim()).filter((part) => part !== ''))]
   const bad = ids.find((part) => !isUuid(part))
-  if (bad) throw new ValidationError(`"${bad}" is not an id.`, [{ path: `querystring/${path}`, message: 'Ids, comma separated.' }])
+  if (bad) throw new ValidationError(`"${bad}" is not an id.`, [{ path: `querystring/${path}`, ...inWords('Ids, comma separated.', 'Ricarica la pagina.') }], `«${bad}» non va bene: ricarica la pagina.`)
   return ids
 }
 
@@ -63,7 +63,7 @@ interface Lane {
 async function lanesAsked(db: Reader, site: SiteRow, query: SheetQuery): Promise<Lane[]> {
   const lineIds = splitIds(query.lineIds, 'lineIds')
   const centreIds = splitIds(query.workCentreIds, 'workCentreIds')
-  if (lineIds.length + centreIds.length > DAY_SHEET_LIMITS.lanes) throw new ValidationError(`At most ${DAY_SHEET_LIMITS.lanes} lines and work centres at once.`, [{ path: 'querystring/lineIds', message: `At most ${DAY_SHEET_LIMITS.lanes} in all.` }])
+  if (lineIds.length + centreIds.length > DAY_SHEET_LIMITS.lanes) throw new ValidationError(`At most ${DAY_SHEET_LIMITS.lanes} lines and work centres at once.`, [{ path: 'querystring/lineIds', ...inWords(`At most ${DAY_SHEET_LIMITS.lanes} in all.`, `Al massimo ${DAY_SHEET_LIMITS.lanes} in tutto.`) }], `Al massimo ${DAY_SHEET_LIMITS.lanes} linee e centri di lavoro insieme.`)
   const asked = lineIds.length + centreIds.length > 0
   const lines = await db.line.findMany({ where: { siteId: site.id, ...(asked ? { id: { in: lineIds } } : { status: 'ACTIVE' }) }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } })
   const centres = centreIds.length ? await db.workCentre.findMany({ where: { siteId: site.id, id: { in: centreIds } }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } }) : []
@@ -87,7 +87,7 @@ async function sheetFacts(caller: CommandCaller, query: SheetQuery): Promise<She
       if (!version) throw new NotFoundError('Published version not found on this site.')
     } else if (query.plan !== 'WORKING') {
       version = await versionOnDay(db, site, day)
-      if (!version) throw new NotFoundError(`No published version covers ${day} at ${site.code}: publish the plan, or print the working plan.`)
+      if (!version) throw new NotFoundError(`No published version covers ${day} at ${site.code}: publish the plan, or print the working plan.`, `Nessuna versione pubblicata copre il ${day} a ${site.code}: pubblica il piano, o stampa il piano di lavoro.`)
     }
     const planId = version?.id ?? world.plan?.id ?? null
     const start = businessDayStart(day, site.timezone)

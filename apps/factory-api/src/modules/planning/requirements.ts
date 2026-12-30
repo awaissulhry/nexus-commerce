@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -408,11 +408,11 @@ interface LineRef {
 async function decide(caller: CommandCaller, refs: readonly LineRef[], to: 'IGNORED' | 'OPEN', note: string | null, idempotencyKey: string | undefined) {
   const context = officeContextOf(caller)
   const ids = refs.map((ref) => ref.id)
-  if (new Set(ids).size !== ids.length) throw new ValidationError('A line is named twice.', [{ path: 'body/lines', message: 'Name each line once.' }])
+  if (new Set(ids).size !== ids.length) throw new ValidationError('A line is named twice.', [{ path: 'body/lines', ...inWords('Name each line once.', 'Ogni riga una volta sola.') }], 'Una riga c’è due volte.')
   const rows = await caller.withClient((db) => db.materialRequirement.findMany({ where: { id: { in: ids } }, select: { id: true, runId: true } }))
   const runIds = [...new Set(rows.map((row) => row.runId))]
   if (rows.length !== ids.length || runIds.length !== 1) {
-    if (rows.length === ids.length) throw new ValidationError('The lines are of different plans.', [{ path: 'body/lines', message: 'Decide the lines of one plan at a time.' }])
+    if (rows.length === ids.length) throw new ValidationError('The lines are of different plans.', [{ path: 'body/lines', ...inWords('Decide the lines of one plan at a time.', 'Decidi le righe di una pianificazione per volta.') }], 'Le righe sono di pianificazioni diverse.')
     throw new NotFoundError('Requirement not found.')
   }
   const run = await caller.withClient((db) => runFor(caller, db, runIds[0]!, PLANNING_DECIDE).catch((error: unknown) => {

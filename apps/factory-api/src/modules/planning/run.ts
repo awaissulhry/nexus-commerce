@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, isDomainError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, isDomainError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { detectExceptions } from '@nexus/factory-domain/planning/exceptions/detect'
@@ -79,9 +79,9 @@ async function work(tools: CommandTools, site: SiteRow, note: string | null, tri
   const { tx, now, context } = tools
   if (context.audience !== 'office' && !(context.audience === 'system' && trigger !== 'MANUAL')) throw new ForbiddenError()
   const actorId = context.audience === 'office' ? context.actorId : null
-  if (!(await lockSite(tools, context.tenantId, site.id))) throw new ConflictError('A planning run of this site is going; two runs never overlap. Look at its plan when it is done.')
+  if (!(await lockSite(tools, context.tenantId, site.id))) throw new ConflictError('A planning run of this site is going; two runs never overlap. Look at its plan when it is done.', 'È già in corso una pianificazione di questo stabilimento, e due insieme non vanno. Guarda il suo piano quando è finita.')
   const running = await tx.planningRun.findFirst({ where: { siteId: site.id, status: 'RUNNING' }, select: { startedAt: true } })
-  if (running) throw new ConflictError(`A planning run of this site is going since ${toUtcIso(running.startedAt)}; two runs never overlap.`)
+  if (running) throw new ConflictError(`A planning run of this site is going since ${toUtcIso(running.startedAt)}; two runs never overlap.`, `È già in corso una pianificazione di questo stabilimento, dalle ${toUtcIso(running.startedAt)}: due insieme non vanno.`)
   // The plan this run supersedes: its firm planned orders are carried.
   const previous = await latestDoneRun(tx, site.id)
 
@@ -92,7 +92,7 @@ async function work(tools: CommandTools, site: SiteRow, note: string | null, tri
       select: { id: true },
     })
   } catch (error) {
-    if (isUniqueViolation(error)) throw new ConflictError('A planning run of this site is going; two runs never overlap.')
+    if (isUniqueViolation(error)) throw new ConflictError('A planning run of this site is going; two runs never overlap.', 'È già in corso una pianificazione di questo stabilimento: due insieme non vanno.')
     throw error
   }
 
@@ -308,7 +308,7 @@ async function recordFailure(caller: CommandCaller, site: SiteRow, trigger: Trig
   if (!context) throw new UnauthenticatedError()
   await command(caller, { name: 'planning.recordFailure', input: { siteId: site.id } }, async (tools) => {
     const runId = newId()
-    const error = `The plan could not be finished (request ${context.requestId}). The previous plan stays; run it again, and if it fails again, give this request to support.`
+    const error = said(`The plan could not be finished (request ${context.requestId}). The previous plan stays; run it again, and if it fails again, give this request to support.`, `La pianificazione non è finita (richiesta ${context.requestId}). Resta quella di prima; rifalla, e se non va ancora manda questo numero all’assistenza.`)
     await tools.tx.planningRun.create({
       data: { id: runId, companyId: site.companyId, siteId: site.id, trigger, status: 'FAILED', startedAt: tools.now, finishedAt: tools.now, error, createdById: context.audience === 'office' ? context.actorId : null },
       select: { id: true },

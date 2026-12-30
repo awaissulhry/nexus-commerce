@@ -1,5 +1,5 @@
 import { daysFrom, plusDays } from '@nexus/factory-domain/calendars/dates'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { holdWords } from '@nexus/factory-domain/planning/milestones/rules'
@@ -239,8 +239,8 @@ function runView(world: ScheduleWorld, run: Run, planVersion: number | null, app
   const words =
     run.candidates.length === 0
       ? run.mode === 'FORWARD'
-        ? 'No work order to schedule forward: every open order can still meet its due date scheduled backwards.'
-        : 'Nothing is left in the past: every bar that should have ended is done.'
+        ? said('No work order to schedule forward: every open order can still meet its due date scheduled backwards.', 'Nessun ordine di lavoro da spostare in avanti: ogni ordine aperto arriva ancora in tempo.')
+        : said('Nothing is left in the past: every bar that should have ended is done.', 'Nel passato non resta niente: ogni barra che doveva finire è finita.')
       : `${subject}: ${parts.length ? parts.join(', ') : 'nothing moves'}.`
   return {
     planVersion,
@@ -307,19 +307,19 @@ async function runRoute(caller: CommandCaller, mode: RunMode, body: ForwardBody 
       const name = world.lanes.get(laneKey(first.lane))?.name ?? 'A lane'
       const day = first.over[0]!
       throw new DomainError('conflict', `${over.length} of the ${run.moves.length} moves would overbook their lanes (${name} would be at ${day.loadPct ?? '—'}% on ${dayWords(day.date)}, +${day.overMinutes} min over). Give a reason to keep them, or move them by hand.`, [
-        { path: 'body/overloadReason', message: 'Say why they stay on the overbooked lanes.' },
-        ...first.over.map((entry) => ({ path: `over/${entry.date}`, message: `${entry.bookedMinutes} of ${entry.availableMinutes} min (${entry.loadPct ?? '—'}%), +${entry.overMinutes} over.` })),
+        { path: 'body/overloadReason', ...inWords('Say why they stay on the overbooked lanes.', 'Scrivi perché restano sulle corsie sovraccariche.') },
+        ...first.over.map((entry) => ({ path: `over/${entry.date}`, ...inWords(`${entry.bookedMinutes} of ${entry.availableMinutes} min (${entry.loadPct ?? '—'}%), +${entry.overMinutes} over.`, `${entry.bookedMinutes} min su ${entry.availableMinutes} (${entry.loadPct ?? '—'}%), ${entry.overMinutes} in più.`) })),
         refusalIssue('OVERLOAD'),
       ])
     }
-    if (reason !== null && reason.length < 3) throw new ValidationError('Say in a few words why they stay on the overbooked lanes.', [{ path: 'body/overloadReason', message: 'At least 3 characters.' }])
+    if (reason !== null && reason.length < 3) throw new ValidationError('Say in a few words why they stay on the overbooked lanes.', [{ path: 'body/overloadReason', ...inWords('At least 3 characters.', 'Almeno 3 caratteri.') }], 'Scrivi in poche parole perché restano sulle corsie sovraccariche.')
     for (const move of run.moves) {
       if (!move.slot) continue
       const { count } = await tx.scheduleSlot.updateMany({
         where: { id: move.slot.id, version: move.slot.version, pinned: false },
         data: { startAt: new Date(move.to.start), endAt: new Date(move.to.end), minutes: move.minutes.toFixed(3), overloadReason: move.over.length > 0 ? reason : null, version: move.slot.version + 1, updatedAt: now, updatedById: context.actorId },
       })
-      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', 'A bar moved meanwhile: reload the board.')
+      if (count !== 1) throw new ScheduleRefusal('SLOT_MOVED', said('A bar moved meanwhile: reload the board.', 'Nel frattempo una barra si è spostata: ricarica il tabellone.'))
     }
     const placements = run.moves.filter((move) => move.newId)
     if (placements.length > 0) {

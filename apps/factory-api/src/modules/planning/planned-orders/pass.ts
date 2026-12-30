@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import type { Prisma } from '@nexus/factory-db'
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -115,8 +116,8 @@ async function routingsOf(tools: CommandTools, revisionIds: readonly string[], q
   const workshop = (partyId: string) => {
     const party = partyOf.get(partyId)
     if (!party) return { usable: false, why: 'The routing names a workshop this plan cannot read.' }
-    if (!party.roles.includes('SUBCONTRACTOR')) return { usable: false, why: `${party.code} has no SUBCONTRACTOR role.` }
-    if (party.status !== 'ACTIVE') return { usable: false, why: `${party.code} is ${party.status.toLowerCase()}.` }
+    if (!party.roles.includes('SUBCONTRACTOR')) return { usable: false, why: said(`${party.code} has no SUBCONTRACTOR role.`, `${party.code} non ha il ruolo di terzista.`) }
+    if (party.status !== 'ACTIVE') return { usable: false, why: said(`${party.code} is ${party.status.toLowerCase()}.`, `${party.code} non è attivo.`) }
     return { usable: true, why: null }
   }
   const byRevision = new Map<string, typeof steps>()

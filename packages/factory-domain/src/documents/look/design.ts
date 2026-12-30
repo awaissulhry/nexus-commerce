@@ -239,12 +239,12 @@ export function designProblems(design: PaperDesign, at = 'body/design'): Issue[]
       entry.cells.forEach((item, place) => {
         const here = `${path}/${index}/cells/${place}`
         if (item.at + item.span > 12) say(here, said('A row has twelve steps.', 'Una riga ha dodici passi.'))
-        if (item.span < smallestSpan(item.thing.kind)) say(`${here}/span`, `Too narrow to read: ${item.thing.kind} takes at least ${smallestSpan(item.thing.kind)} of the twelve steps.`)
+        if (item.span < smallestSpan(item.thing.kind)) say(`${here}/span`, said(`Too narrow to read: ${item.thing.kind} takes at least ${smallestSpan(item.thing.kind)} of the twelve steps.`, `Troppo stretto da leggere: allargalo almeno a ${smallestSpan(item.thing.kind)} dei dodici passi.`))
         for (let step = item.at; step < item.at + item.span; step += 1) {
           if (taken.has(step)) say(here, said('Two things stand on the same place.', 'Due cose stanno nello stesso posto.'))
           taken.add(step)
         }
-        if (!mayStandIn(item.thing.kind, part)) say(`${here}/thing`, `This cannot stand here: ${item.thing.kind}.`)
+        if (!mayStandIn(item.thing.kind, part)) say(`${here}/thing`, said(`This cannot stand here: ${item.thing.kind}.`, 'Questa cosa qui non può stare.'))
         const on = papers.filter((paper) => stands(item.thing, paper))
         if (item.thing.kind === 'text') {
           const text = item.thing
@@ -265,10 +265,10 @@ export function designProblems(design: PaperDesign, at = 'body/design'): Issue[]
     const here = PARTS.flatMap((part) => things(rowsOn(partRows(design, part, paper), paper)))
     if (here.length > DESIGN_LIMITS.things) say(`papers/${paper}`, said(`At most ${DESIGN_LIMITS.things} things on one paper.`, `Al massimo ${DESIGN_LIMITS.things} cose su un documento.`))
     if (here.filter((item) => item.kind === 'picture' || item.kind === 'logo').length > DESIGN_LIMITS.pictures) say(`papers/${paper}`, said(`At most ${DESIGN_LIMITS.pictures} pictures on one paper.`, `Al massimo ${DESIGN_LIMITS.pictures} immagini su un documento.`))
-    for (const kind of DOCUMENT_THINGS) if (here.filter((item) => item.kind === kind).length > 1) say(`papers/${paper}`, `This stands on the paper twice: ${kind}.`)
+    for (const kind of DOCUMENT_THINGS) if (here.filter((item) => item.kind === kind).length > 1) say(`papers/${paper}`, said(`This stands on the paper twice: ${kind}.`, 'Una cosa c’è due volte sul documento.'))
     const all = [...ids, ...own.after.flatMap((entry) => entry.cells.map((item) => item.thing.id))]
     if (new Set(all).size !== all.length) say(`papers/${paper}`, said('Two things have the same id.', 'Due cose hanno lo stesso codice: ricarica la pagina.'))
-    for (const lost of missingThings(design, paper)) say(`papers/${paper}/required/${lost.kind}`, `The law wants this on the paper: ${lost.kind}. It can be moved, not taken off.`)
+    for (const lost of missingThings(design, paper)) say(`papers/${paper}/required/${lost.kind}`, said(`The law wants this on the paper: ${lost.kind}. It can be moved, not taken off.`, 'La legge vuole questa cosa sul documento: si può spostare, non togliere.'))
     problems.push(...columnProblems(paper, own.lines, `${at}/papers/${paper}/lines`))
   }
   return problems

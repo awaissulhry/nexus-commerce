@@ -1,3 +1,4 @@
+import { saidAlways, inWords } from '../../core/errors'
 import { daysFrom } from '../../calendars/dates'
 import type { BusinessDate } from '../../core/time'
 import { LINE_CHANGE_STATUSES, promiseDayChecksAt, type SalesOrderStatus } from '../../sales/orders/orders' // owr-s4-f7b
@@ -39,14 +40,14 @@ export function proposalStateOf(decision: ProposalDecision | null, taskStatus: '
 }
 
 export const REPROMISE_REFUSALS = Object.freeze({
-  WAITING_EXISTS: 'A re-promise of this line already waits for sales: withdraw it or let sales decide first.',
-  NOT_WAITING: 'This re-promise no longer waits for sales.',
-  OWN_PROPOSAL: 'Nobody decides their own re-promise: another person of sales gives the word.',
-  NOT_PROPOSER: 'Only the person who proposed it takes it back.',
-  STALE: 'The promise changed since this re-promise was proposed: propose it again from the dates now.',
-  NO_RECIPIENT: 'The customer has no e-mail address on the order or its contacts: name one, or accept without telling them here.',
+  WAITING_EXISTS: saidAlways('A re-promise of this line already waits for sales: withdraw it or let sales decide first.', 'Una nuova data di questa riga aspetta già le vendite: ritirala, o lascia che prima decidano.'),
+  NOT_WAITING: saidAlways('This re-promise no longer waits for sales.', 'Questa nuova data non aspetta più le vendite.'),
+  OWN_PROPOSAL: saidAlways('Nobody decides their own re-promise: another person of sales gives the word.', 'Nessuno decide la sua proposta: dà la risposta un’altra persona delle vendite.'),
+  NOT_PROPOSER: saidAlways('Only the person who proposed it takes it back.', 'La ritira solo chi l’ha proposta.'),
+  STALE: saidAlways('The promise changed since this re-promise was proposed: propose it again from the dates now.', 'La data promessa è cambiata dopo questa proposta: proponila di nuovo dalle date di adesso.'),
+  NO_RECIPIENT: saidAlways('The customer has no e-mail address on the order or its contacts: name one, or accept without telling them here.', 'Il cliente non ha una e-mail nell’ordine o tra i suoi contatti: scegline una, o accetta senza dirglielo da qui.'),
   /** gh-s4 (glitch hunt PL-6): an own server with mail off, or a company with no sending address yet. */
-  NO_MAIL: 'No e-mail can go out from this company yet (it has no sending address): accept without telling the customer here, and tell them another way.',
+  NO_MAIL: saidAlways('No e-mail can go out from this company yet (it has no sending address): accept without telling the customer here, and tell them another way.', 'Da questa società non parte ancora nessuna e-mail (manca l’indirizzo da cui inviare): accetta senza dirlo da qui al cliente, e diglielo in un altro modo.'),
 })
 
 export interface ProposalSize {
@@ -60,14 +61,14 @@ export interface ProposalSize {
 /** Every problem of the planner's new dates at once (beyond B-W2b-301's checks of the sizes and days). */
 export function repromiseProblems(input: { readonly sizes: readonly ProposalSize[]; readonly reasonCode: string | null | undefined }): { path: string; message: string }[] {
   const problems: { path: string; message: string }[] = []
-  if (input.reasonCode === null || input.reasonCode === undefined) problems.push({ path: 'body/reasonCode', message: 'Say why the date changes (the customer reads the reason in their words).' })
+  if (input.reasonCode === null || input.reasonCode === undefined) problems.push({ path: 'body/reasonCode', ...inWords('Say why the date changes (the customer reads the reason in their words).', 'Scrivi perché cambia la data (il cliente legge il motivo).') })
   else {
     const unknown = reasonProblem(input.reasonCode)
     if (unknown) problems.push({ path: 'body/reasonCode', message: unknown })
   }
   input.sizes.forEach((entry, index) => {
-    if (entry.from === null) problems.push({ path: `body/sizes/${index}/size`, message: `${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} has no promise yet: record its first promise instead.` })
-    else if (entry.from === entry.to) problems.push({ path: `body/sizes/${index}/date`, message: `${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} is promised for ${entry.to} already.` })
+    if (entry.from === null) problems.push({ path: `body/sizes/${index}/size`, ...inWords(`${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} has no promise yet: record its first promise instead.`, entry.size === null ? 'Il capo non ha ancora una data promessa: registra prima quella.' : `La taglia ${sizeShown(entry.size)} non ha ancora una data promessa: registra prima quella.`) })
+    else if (entry.from === entry.to) problems.push({ path: `body/sizes/${index}/date`, ...inWords(`${entry.size === null ? 'The unit' : `Size ${sizeShown(entry.size)}`} is promised for ${entry.to} already.`, entry.size === null ? `Il capo è già promesso per il ${entry.to}.` : `La taglia ${sizeShown(entry.size)} è già promessa per il ${entry.to}.`) })
   })
   return problems
 }

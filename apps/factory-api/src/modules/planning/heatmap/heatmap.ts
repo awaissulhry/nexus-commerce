@@ -1,5 +1,5 @@
 import { plusDays } from '@nexus/factory-domain/calendars/dates'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { cellText, DEFAULT_WEEKS, heatBand, LEGEND, MAX_WEEKS } from '@nexus/factory-domain/planning/heatmap/bands'
 import { PLANNING_VIEW } from '@nexus/factory-domain/planning/permissions'
@@ -27,7 +27,7 @@ import { subcontractorWorld } from '../capacity/subcontractors'
 export async function heatmap(caller: CommandCaller, query: { readonly siteId: string; readonly from?: BusinessDate | undefined; readonly weeks?: number | undefined }) {
   const site = await everyPartySiteFor(caller, query.siteId, PLANNING_VIEW) // B-PR-07: mixes customers
   const weeks = query.weeks ?? DEFAULT_WEEKS
-  if (!Number.isSafeInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) throw new ValidationError(`From 1 to ${MAX_WEEKS} weeks.`, [{ path: 'querystring/weeks', message: `At most ${MAX_WEEKS}.` }])
+  if (!Number.isSafeInteger(weeks) || weeks < 1 || weeks > MAX_WEEKS) throw new ValidationError(`From 1 to ${MAX_WEEKS} weeks.`, [{ path: 'querystring/weeks', ...inWords(`At most ${MAX_WEEKS}.`, `Al massimo ${MAX_WEEKS}.`) }], `Da 1 a ${MAX_WEEKS} settimane.`)
   const now = serverClock.now()
   const today = businessDate(now, site.timezone)
   const from = weekStart(query.from ?? today)
