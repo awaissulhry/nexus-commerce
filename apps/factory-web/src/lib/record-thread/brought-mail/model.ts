@@ -75,12 +75,15 @@ export const tooLarge = (file: Pick<File, 'size'>): boolean => file.size > BROUG
 export const asksWho = (work: BroughtWork): boolean => work.file === null || (work.file.state === 'read' && work.file.look.contactId === null)
 export const asksWhen = (work: BroughtWork): boolean => work.file === null || (work.file.state === 'read' && work.file.look.at === null)
 
+/** The dropped mail holds an e-invoice and nothing for the chat: once that is read in, the window has done its work. */
+export const hasNothingElse = (work: BroughtWork): boolean => work.file?.state === 'read' && work.file.look.body === '' && work.file.look.files.length === 0
+
 /** Why "Put it in the chat" waits: a key of `record-thread-mail`, or a refusal whose words the domain has in both languages; null: it goes. */
 export function heldBy(work: BroughtWork, now: Date): { readonly key: string } | { readonly refusal: BroughtMailRefusal } | null {
   if (work.file?.state === 'reading') return { key: 'held.reading' }
   if (work.file?.state === 'refused') return { key: 'held.refused' }
   if (work.file === null && work.text.trim() === '') return { key: 'held.empty' }
-  if (work.file?.state === 'read' && work.file.look.body === '' && work.file.look.files.length === 0) return { key: 'held.invoiceOnly' }
+  if (hasNothingElse(work)) return { key: 'held.invoiceOnly' }
   if (asksWho(work) && work.contactId === '') return { refusal: 'NO_CONTACT' }
   const time = asksWhen(work) ? broughtTimeProblem(new Date(work.at), now) : null
   if (time) return { refusal: time }

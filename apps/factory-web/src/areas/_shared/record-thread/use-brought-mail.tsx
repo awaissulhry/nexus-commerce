@@ -1,17 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import dynamic from 'next/dynamic'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { SKIP_REASONS } from '@nexus/factory-domain/email-in/rules'
 import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_WORDS } from '@nexus/factory-domain/threads/brought-mail'
+import { twice } from '../../../lib/ahead/twice'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { useLocale } from '../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, hasNothingElse, heldBy, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
 import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
 import { useUndo } from '../../../lib/undo/use-undo'
 
@@ -38,7 +38,8 @@ const lookSchema = z.object({
 const invoicesSchema = z.object({ files: z.array(z.object({ name: z.string(), content: z.string() })) })
 /** The file as it lay in the mail. */
 const fileOf = (one: { readonly name: string; readonly content: string }): File => new File([Uint8Array.from(atob(one.content), (sign) => sign.charCodeAt(0))], one.name)
-const InvoiceFromMail = dynamic(() => import('./InvoiceFromMail').then((part) => part.InvoiceFromMail))
+/** Finance's window comes only for who asks for it: a record's page does not carry it. */
+const InvoiceFromMail = lazy(twice(() => import('./InvoiceFromMail').then((part) => ({ default: part.InvoiceFromMail }))))
 const putSchema = z.object({ messageId: z.string(), leftOut, subject: z.string().nullable(), text: z.string() })
 const partySchema = z.object({ party: z.object({ contacts: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() }).passthrough()).default([]) }).passthrough() })
 
@@ -130,6 +131,14 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     [read, writers],
   )
 
+  /** Over: nothing of this mail waits in the window any more. */
+  function leave(): void {
+    file.current = null
+    setWork(null)
+    setShown(null)
+    setInvoices(null)
+  }
+
   async function readIn(): Promise<void> {
     if (!file.current) return
     try {
@@ -145,11 +154,10 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
     setBusy(true)
     try {
       const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
-      const without = notKept({ leftOut: out })
+      // An e-invoice whose window was opened went another way: it is no file that was lost.
+      const without = notKept({ leftOut: out, invoices: invoices && work.file?.state === 'read' ? work.file.look.invoices : [] })
       const takeBack = onPutIn?.(said)
-      file.current = null
-      setWork(null)
-      setShown(null)
+      leave()
       onDone()
       doneWithUndo({
         message: without.length > 0 ? t('doneWithout', { count: without.length, files: without.map((part) => part.name).join(', ') }) : t('done'),
@@ -192,7 +200,11 @@ export function useBroughtMail({ api, record, party, partyHref, companyId = null
           onPut={() => void put()}
           onClose={() => setShown(null)}
         />
-        {invoices && companyId && <InvoiceFromMail api={api} companyId={companyId} files={invoices} />}
+        {invoices && companyId && (
+          <Suspense fallback={null}>
+            <InvoiceFromMail api={api} companyId={companyId} files={invoices} onTaken={() => hasNothingElse(window.work) && leave()} />
+          </Suspense>
+        )}
       </>
     ),
   }
