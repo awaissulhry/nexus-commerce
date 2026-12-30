@@ -73,6 +73,6 @@ export function shownTopic(rows: readonly TopicRow[], asked: string | null): Top
   return (named ?? rows.find((row) => row.state === 'open') ?? rows[0])?.id ?? null
 }
 
-const TOUCHED = ['receivables_settings.changed', 'write_off_tolerance.changed', 'sales_settings.', 'payment_terms.', 'tax_code.', 'tax_settings.', 'integration.', 'currency.', 'company.']
+const TOUCHED = ['receivables_settings.changed', 'write_off_tolerance.changed', 'sales_settings.', 'payment_terms.', 'tax_code.', 'tax_settings.', 'e_invoicing.', 'integration.', 'currency.', 'company.']
 /** A live event after which the list is read again. */
 export const topicsTouched = (change: { readonly type: string }): boolean => TOUCHED.some((start) => change.type.startsWith(start))

@@ -152,7 +152,8 @@ function Settings({ model, actions, currencies, depth }: { model: FinanceSetting
     ),
     taxOffice: () => (
       <>
-        <SdiCard company={company} model={model} />
+        {/* With the accountant and no link there is nothing to set up. */}
+        {!(model.topics?.topics.taxOffice?.accountant && company.sdi.state === 'NONE') && <SdiCard company={company} model={model} />}
         {depth?.eInvoicing && <div className="fw-fin-cards fw-fin-cards--two">{depth.eInvoicing}</div>}
         <ArchiveCard company={company} />
       </>

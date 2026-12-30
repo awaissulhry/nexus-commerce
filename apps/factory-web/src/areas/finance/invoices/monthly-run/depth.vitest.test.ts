@@ -83,7 +83,9 @@ describe('stamp duty, the debit note, the VAT time limit, the balance before shi
     expect(quarterRows(january).map((quarter) => quarter.quarterStart)).toEqual(['2026-10-01', '2027-01-01', '2027-04-01', '2027-07-01', '2027-10-01'])
     expect(quarterRows({ quarters: year.quarters, stillToPay: [fourth] })).toEqual(year.quarters)
     // One that has not begun is not "running".
-    expect([quarterSaid({ state: 'OPEN', quarterStart: '2027-01-01' }, '2027-01-02'), quarterSaid({ state: 'OPEN', quarterStart: '2027-04-01' }, '2027-01-02'), quarterSaid(fourth, '2027-01-02')]).toEqual(['OPEN', 'LATER', 'TO_PAY'])
+    expect([quarterSaid({ ...fourth, state: 'OPEN', quarterStart: '2027-01-01' }, '2027-01-02'), quarterSaid({ ...fourth, state: 'OPEN', quarterStart: '2027-04-01' }, '2027-01-02'), quarterSaid(fourth, '2027-01-02')]).toEqual(['OPEN', 'LATER', 'TO_PAY'])
+    // No invoice of it carries any: nothing is late.
+    expect([quarterSaid({ ...fourth, state: 'LATE', liveCount: 0, stale: false }, '2027-03-05'), quarterSaid({ ...fourth, state: 'LATE', liveCount: 2, stale: false }, '2027-03-05')]).toEqual(['NONE', 'LATE'])
     expect(headQuarter({ ...january, stillToPay: [] }, '2027-01-02')!.quarterStart).toBe('2027-01-01')
     expect(headQuarter(year, '2026-11-14')!.quarterStart).toBe('2026-10-01')
     expect(recountHeld(year.quarters[2]!, can, false, false)).toEqual({ key: 'stamp.held.switchOff' })
@@ -129,6 +131,8 @@ describe('test mode', () => {
   it('shows the banner for the companies in test mode, naming them when several are seen', () => {
     expect(bannerOf([LIVE]).testing).toEqual([])
     expect(bannerOf([TESTING_FAKE]).named).toBe(false)
+    // Its accountant gives them in: the invoices are real, and nobody reads of a test.
+    expect(bannerOf([{ ...TESTING_FAKE, accountantSends: true }]).testing).toEqual([])
     const two = bannerOf([TESTING_FAKE, TESTING_SIMULATED])
     expect(two.named).toBe(true)
     expect(two.testing.map((entry) => entry.answerer)).toEqual(['FAKE', 'SIMULATED'])

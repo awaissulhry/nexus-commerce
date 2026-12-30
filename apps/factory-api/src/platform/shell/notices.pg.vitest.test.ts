@@ -162,6 +162,17 @@ describe('every office person reads the test modes where they work (B-W2b-F49)',
     expect(await notices('admin', T.companyB)).toEqual({ testModes: { carrierSites: [B1], eInvoicingCompanies: [B] } })
   })
 
+  it('a company whose accountant gives the invoices in makes real ones: nobody reads that they are a test', async () => {
+    const accountant = (on: boolean) => admin(`UPDATE "CompanyEInvoiceSettings" SET "accountantSends" = $2, "accountantSince" = now() - interval '1 hour', "accountantUntil" = CASE WHEN $2 THEN NULL ELSE now() END WHERE id = $1`, [T.companyB, on])
+    await accountant(true)
+    try {
+      expect(await notices('admin', T.companyB)).toEqual({ testModes: { carrierSites: [B1], eInvoicingCompanies: [] } })
+    } finally {
+      await accountant(false)
+    }
+    expect(await notices('admin', T.companyB)).toEqual({ testModes: { carrierSites: [B1], eInvoicingCompanies: [B] } })
+  })
+
   it('narrows to the company the shell names; a person of company B never sees company A’s, even when asking for it', async () => {
     expect(await notices('owner', T.companyA)).toEqual({ testModes: { carrierSites: [A1], eInvoicingCompanies: [A] } })
     expect(await notices('companyB')).toEqual({ testModes: { carrierSites: [B1], eInvoicingCompanies: [B] } })
