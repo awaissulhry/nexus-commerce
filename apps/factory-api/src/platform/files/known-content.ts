@@ -33,11 +33,18 @@ export interface KnownContent {
   readonly anothers: ContentWord
 }
 
+/** The customer it is to go to, and who sends it. `theyWrote`: it came in a mail of theirs, that one of us puts into their chat by hand. */
+export interface GoesTo {
+  readonly partyId: string
+  readonly writerId: string
+  readonly theyWrote?: boolean
+}
+
 /** For each of these files: what its content says about going to this customer. `client` reads every file of the tenant. */
-export async function knownContentOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], to: { readonly partyId: string; readonly writerId: string }): Promise<Map<string, KnownContent>> {
+export async function knownContentOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], to: GoesTo): Promise<Map<string, KnownContent>> {
   const maker = await isMaker(client, to.partyId)
   const words = new Map<string, KnownContent>()
-  for (const [sha256, { twins, tooMany }] of await twinsOf(client, files, to.partyId)) {
+  for (const [sha256, { twins, tooMany }] of await twinsOf(client, files, to)) {
     const atLeast = (word: ContentWord): ContentWord => (word === 'GOES' && tooMany ? 'ASK' : word)
     // A maker works with our customers' designs every day: only what never leaves (prices, a body's measures) stays there.
     if (maker) words.set(sha256, { asNew: twins.some((twin) => twin.priced || twin.measures) ? 'STAYS' : 'GOES', anothers: 'GOES' })
@@ -53,7 +60,7 @@ async function isMaker(client: Reader, partyId: string): Promise<boolean> {
 }
 
 /** The files with the same content as each of these, one read of all; of each content its own newest, so one that everybody has pushes no other out of the look. */
-async function twinsOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], partyId: string): Promise<Map<string, { readonly twins: TwinFile[]; readonly tooMany: boolean }>> {
+async function twinsOf(client: Reader, files: readonly { readonly id: string; readonly sha256: string }[], to: GoesTo): Promise<Map<string, { readonly twins: TwinFile[]; readonly tooMany: boolean }>> {
   const contents = [...new Set(files.map((file) => file.sha256))]
   const found = contents.length === 0 ? [] : await (client as CommandTx).$queryRaw<{ readonly id: string; readonly nth: number }[]>`
     SELECT twin."id"::text AS "id", twin."nth"::int AS "nth"
@@ -67,17 +74,19 @@ async function twinsOf(client: Reader, files: readonly { readonly id: string; re
       ) twin`
   const over = found.filter((row) => row.nth > LOOKED_AT).map((row) => row.id)
   const read = found.length === 0 ? [] : await client.storedFile.findMany({ where: { id: { in: found.map((row) => row.id) } }, select: { ...OWN_FILE, id: true, sha256: true, status: true, partyId: true, visibility: true, recordType: true, deletedAt: true } })
-  const twins = await lookedAt(client, read.filter((row) => !over.includes(row.id)), partyId)
+  const twins = await lookedAt(client, read.filter((row) => !over.includes(row.id)), to)
   const crowded = new Set(read.filter((row) => over.includes(row.id)).map((row) => row.sha256))
   return new Map(contents.map((sha256) => [sha256, { twins: twins.filter((twin) => twin.sha256 === sha256), tooMany: crowded.has(sha256) }] as const))
 }
 
 type FoundTwin = Pick<StoredFile, keyof typeof OWN_FILE | 'id' | 'sha256' | 'status' | 'partyId' | 'visibility' | 'recordType' | 'deletedAt'>
 
-async function lookedAt(client: Reader, rows: readonly FoundTwin[], partyId: string): Promise<(TwinFile & { readonly sha256: string })[]> {
+async function lookedAt(client: Reader, rows: readonly FoundTwin[], { partyId, theyWrote }: GoesTo): Promise<(TwinFile & { readonly sha256: string })[]> {
   if (rows.length === 0) return []
   const ids = rows.map((twin) => twin.id)
-  const messages = await client.message.findMany({ where: { attachmentFileIds: { hasSome: ids } }, select: { attachmentFileIds: true, authorId: true, createdAt: true } })
+  const messages = await client.message.findMany({ where: { attachmentFileIds: { hasSome: ids } }, select: { id: true, attachmentFileIds: true, authorId: true, createdAt: true, broughtById: true } })
+  const brought = messages.filter((message) => message.broughtById !== null).map((message) => message.id)
+  const out = new Set(brought.length === 0 ? [] : (await client.messageErasure.findMany({ where: { messageId: { in: brought } }, select: { messageId: true } })).map((mark) => mark.messageId))
   const pictures = await picturesAmong(client, ids)
   const office = await officeAmong(client, rows.map((twin) => twin.createdById))
   // One that is shared with this customer passed the content wall when it was: only the others are asked whose they are, record by record.
@@ -96,6 +105,8 @@ async function lookedAt(client: Reader, rows: readonly FoundTwin[], partyId: str
       copyOfOurs: ours.has(twin.id),
       // Taken out of the box again within the hour (./../threads/chat/unused-upload.ts): one that stood on a record for weeks was no slip of the hand.
       slipped: twin.status === 'DELETED' && twin.deletedAt !== null && twin.deletedAt.getTime() - twin.createdAt.getTime() <= OWN_FILE_FOR_MS,
+      // Only a mail of this customer's own is put right so: at every door where we send, what was once in another customer's mail stays theirs.
+      takenOut: theyWrote === true && twin.status === 'DELETED' && on.length > 0 && on.every((message) => out.has(message.id)),
       withThisCustomer: twin.status === 'AVAILABLE' && twin.partyId === partyId && twin.visibility.includes('PARTNER'),
     }
   })
@@ -146,7 +157,7 @@ export const gainsCustomer = (before: { readonly visibility: readonly string[]; 
 const sharedOutside = (visibility: readonly string[]): boolean => visibility.includes('PARTNER') || visibility.includes('LINK')
 
 /** The strictest word of these files of a record, for who sends them: what a door says before its press, and at it. */
-export async function strictestWord(client: Reader, actor: Actor, files: readonly { readonly id: string; readonly sha256: string; readonly companyId: string | null }[], to: { readonly partyId: string; readonly writerId: string }): Promise<ContentWord> {
+export async function strictestWord(client: Reader, actor: Actor, files: readonly { readonly id: string; readonly sha256: string; readonly companyId: string | null }[], to: GoesTo): Promise<ContentWord> {
   const known = await knownContentOf(client, files, to)
   const words = files.map((file) => wordFor(actor, { companyId: file.companyId, partyId: to.partyId }, known.get(file.id)!.anothers))
   return words.includes('STAYS') ? 'STAYS' : words.includes('ASK') ? 'ASK' : 'GOES'

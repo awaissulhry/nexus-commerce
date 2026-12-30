@@ -209,7 +209,7 @@ export function AttendancePage() {
         const site = change.siteId ?? (typeof change.fields.siteId === 'string' ? change.fields.siteId : null)
         if (SITE_EVENTS.has(change.type) && site && site !== siteId) return
         if (SITE_EVENTS.has(change.type)) {
-          latest.current.noteUpdate()
+          latest.current.noteUpdate(change)
           if (!quiet.current) {
             quiet.current = setTimeout(() => {
               quiet.current = null

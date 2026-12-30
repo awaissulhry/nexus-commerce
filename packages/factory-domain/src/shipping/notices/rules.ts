@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { businessDate } from '../../core/time'
 import { trackingPageOf } from '../labels/tracking'
 import { hasTestLabel } from '../exceptions/rules'
@@ -27,13 +28,13 @@ export const NOTICE_HELD = ['SWITCH_OFF', 'NOT_LEFT', 'CANCELLED', 'TEST_LABELS'
 export type NoticeHeld = (typeof NOTICE_HELD)[number]
 
 export const NOTICE_HELD_WORDS: Readonly<Record<NoticeHeld, string>> = Object.freeze({
-  SWITCH_OFF: "The site's customer notice is off (Shipping settings): nothing is mailed by itself; Send again mails it by hand.",
-  NOT_LEFT: 'The goods have not left yet: the notice goes when they leave with their tracking numbers.',
-  CANCELLED: 'The shipment is cancelled: no notice goes.',
-  TEST_LABELS: 'The shipment left with TEST labels (test mode): no customer ever gets a TEST tracking number.',
-  NO_TRACKING: 'The shipment has no carrier tracking number (our own van, or the customer collects): there is nothing to follow.',
-  NO_RECIPIENT: 'The customer has no active orders contact with an e-mail address: add one on the customer first.',
-  SENT: 'The notice of this shipment was sent already.',
+  SWITCH_OFF: saidAlways("The site's customer notice is off (Shipping settings): nothing is mailed by itself; Send again mails it by hand.", 'L’avviso al cliente di questo stabilimento è spento (impostazioni di spedizione): nulla parte da solo; «Invia di nuovo» lo manda a mano.'),
+  NOT_LEFT: saidAlways('The goods have not left yet: the notice goes when they leave with their tracking numbers.', 'La merce non è ancora partita: l’avviso va quando parte con i suoi numeri di tracciamento.'),
+  CANCELLED: saidAlways('The shipment is cancelled: no notice goes.', 'La spedizione è annullata: non va nessun avviso.'),
+  TEST_LABELS: saidAlways('The shipment left with TEST labels (test mode): no customer ever gets a TEST tracking number.', 'La spedizione è partita con etichette di PROVA: nessun cliente riceve mai un numero di prova.'),
+  NO_TRACKING: saidAlways('The shipment has no carrier tracking number (our own van, or the customer collects): there is nothing to follow.', 'La spedizione non ha un numero del corriere (va con il nostro furgone o la ritira il cliente): non c’è nulla da seguire.'),
+  NO_RECIPIENT: saidAlways('The customer has no active orders contact with an e-mail address: add one on the customer first.', 'Il cliente non ha un contatto attivo per gli ordini con un indirizzo e-mail: prima aggiungine uno.'),
+  SENT: saidAlways('The notice of this shipment was sent already.', 'L’avviso di questa spedizione è già andato.'),
 })
 
 export const noticeHeldPath = (code: NoticeHeld): string => `refusal/${code}`

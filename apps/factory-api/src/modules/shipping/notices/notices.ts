@@ -1,5 +1,5 @@
 import { productNamesIn, type ReaderLocale } from '../../../platform/portal/product-name'
-import { DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fromLine, messageIdFor } from '@nexus/factory-domain/email/headers'
@@ -170,10 +170,10 @@ export interface NoticeOutcome {
 export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome> {
   const clock = request.clock ?? serverClock
   const shipment = await request.caller.withClient((client) => readShipment(client, request.shipmentId))
-  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  if (!shipment) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   const all = await recipientsOf(request.caller, shipment.partyId)
   const unknown = (request.contactIds ?? []).filter((id) => !all.some((recipient) => recipient.contactId === id))
-  if (unknown.length > 0) throw new ValidationError('Choose among the customer\'s orders contacts.', [{ path: 'body/contactIds', message: 'One of these is not an active orders contact of the customer with an e-mail address.' }])
+  if (unknown.length > 0) throw new ValidationError('Choose among the customer\'s orders contacts.', [{ path: 'body/contactIds', ...inWords('One of these is not an active orders contact of the customer with an e-mail address.', 'Uno di questi non è un contatto attivo per gli ordini con un indirizzo e-mail.') }], 'Scegli tra i contatti per gli ordini del cliente.')
   const to = request.contactIds && request.contactIds.length > 0 ? all.filter((recipient) => request.contactIds!.includes(recipient.contactId)) : all
   const words = await request.caller.withClient(async (client) => {
     const order = await client.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
@@ -191,7 +191,7 @@ export async function sendNotice(request: NoticeRequest): Promise<NoticeOutcome>
       async (tools) => {
         const { tx, now } = tools
         const current = await readShipment(tx, shipment.id)
-        if (!current) throw new InvalidStateError('The shipment is gone.')
+        if (!current) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
         const facts = await noticeFactsOf(tx, current)
         const held = noticeHeld({ status: current.status, parcels: facts.parcels, manualTrackingNumber: facts.manualTrackingNumber, recipients: to.length, switchOn: facts.switchOn, automatic: request.automatic, sentBefore: facts.sentBefore })
         if (held) throw new NoticeHeldError(held)

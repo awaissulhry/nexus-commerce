@@ -282,7 +282,7 @@ function ListPage({ model, actions, selfInvoices, proposal, inbox }: { model: Pa
             <CloudDownload size={14} aria-hidden /> {t('band.pickUp')}
           </Button>
         </span>
-        <span className="fw-fpy-inline">
+        <span className="fw-fpy-inline fw-fpy-acts">
           {can.manage && (
             <Button size="sm" asChild>
               <Link href={`${model.prefix}/finance/payables?file=1`}>

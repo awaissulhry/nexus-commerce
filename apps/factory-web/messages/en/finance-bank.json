@@ -215,7 +215,9 @@
     "openPayment": "Open the payment record",
     "acceptedAt": "Accepted on {date}",
     "chosenAt": "Chosen by a person on {date}",
-    "reverse": "Take back"
+    "reverse": "Take back",
+    "acceptedCredit": "The money is the customer’s credit now.",
+    "itsPayment": "Payment {reference}"
   },
   "period": {
     "soft": "This day falls in a month closed softly.",
@@ -333,7 +335,8 @@
     "undone_one": "Taken back: {count} line is to match again.",
     "undone_other": "Taken back: {count} lines are to match again.",
     "why": "Taken back at once",
-    "failed": "Not all of it went back. The list shows what is still matched: take it back there."
+    "failed": "Not all of it went back. The list shows what is still matched: take it back there.",
+    "credit": "The money is kept as the credit of {name}."
   },
   "review": {
     "open_one": "Accept all High ({count})",

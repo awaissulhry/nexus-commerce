@@ -8,6 +8,7 @@ import { downloadText, useLive } from '../_shared/hooks'
 import { getLayers, getValuation, type Layers, type Valuation } from './api'
 import { addressOf, layerKeyOf, liveTouches, readProblem, reportsCanOf, reportsHref, companyToday, rowId, valuationCsv, type ValuationAddress } from './model'
 import { ValuationView, type HowValuedState, type ValuationActions, type ValuationModel } from './view/ValuationView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** The "Still loading…" note after about a second (design: GridSheetNote slow). */
 const SLOW_MS = 1000
@@ -33,7 +34,7 @@ export function ValuationPage() {
   const [valuation, setValuation] = useState<{ value: Valuation | null; problem: string | null; slow: boolean }>({ value: null, problem: null, slow: false })
   const [readAt, setReadAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [howValued, setHowValued] = useState<HowValuedState | null>(null)
   const asked = useRef(address)
   asked.current = address
@@ -66,7 +67,7 @@ export function ValuationPage() {
 
   const live = useLive(
     (change) => {
-      if (liveTouches(change)) setUpdates((count) => count + 1)
+      if (liveTouches(change)) news(change)
     },
     () => void load(),
     can.view,

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { can, grantsFor, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -168,7 +168,7 @@ interface Making {
 
 /** POST /sales/inquiries/:inquiryId/customer */
 export async function makeCustomer(caller: CommandCaller, inquiryId: string, body: MakeCustomerBody, idempotencyKey?: string) {
-  if ((body.match === undefined) === (body.make === undefined)) throw new ValidationError('Say whether to match a customer or make one.', [{ path: 'body', message: 'Either match or make.' }])
+  if ((body.match === undefined) === (body.make === undefined)) throw new ValidationError('Say whether to match a customer or make one.', [{ path: 'body', ...inWords('Either match or make.', 'Uno dei due: collegarlo o farlo.') }], 'Scegli se collegare un cliente che c’è o farne uno nuovo.')
   const { context, inquiry: seen } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
   const facts = { ...factsOf(seen), prospectErased: seen.prospectErasedAt !== null }
   refuse(makeCustomerRefusal(facts, body.make !== undefined))
@@ -184,7 +184,7 @@ export async function makeCustomer(caller: CommandCaller, inquiryId: string, bod
     const name = prospect.name ?? prospect.company ?? prospect.email
     if (!name) return null
     const outcome = checkContact({ name, email: prospect.email, phone: prospect.phone, roles: prospect.email ? ['ORDERS'] : [], language })
-    if (!outcome.ok) throw new ValidationError('The prospect cannot be the contact as it is: correct it on the request first.', prefixed(outcome.issues, 'prospect'))
+    if (!outcome.ok) throw new ValidationError('The prospect cannot be the contact as it is: correct it on the request first.', prefixed(outcome.issues, 'prospect'), 'Il possibile cliente così non può diventare il contatto: prima correggilo nella richiesta.')
     return outcome.contact
   }
 
@@ -197,7 +197,7 @@ export async function makeCustomer(caller: CommandCaller, inquiryId: string, bod
     partyId = match.partyId
     await caller.withClient(async (db) => {
       await assertCustomer(db, context, match.partyId, seen.companyId, 'match/partyId')
-      if (!can(actorOf(context), SALES_INQUIRIES_MANAGE, { companyId: seen.companyId, partyId: match.partyId })) badBody('match/partyId', 'Your role does not keep requests for this customer.')
+      if (!can(actorOf(context), SALES_INQUIRIES_MANAGE, { companyId: seen.companyId, partyId: match.partyId })) badBody('match/partyId', 'Your role does not keep requests for this customer.', 'Il tuo ruolo non segue le richieste di questo cliente.')
       if (match.contactId) await assertContact(db, match.partyId, match.contactId, 'match/contactId')
     })
     const candidate = candidates.find((entry) => entry.party.id === match.partyId) ?? null
@@ -205,16 +205,16 @@ export async function makeCustomer(caller: CommandCaller, inquiryId: string, bod
     refuse(matchRefusal({ number: seen.number, customer: partyName(party), found: candidate?.matchedBy ?? null, contactMatches: candidates.filter((entry) => entry.matchedBy === 'CONTACT').length, confirmed }))
     contactId = match.contactId ?? (candidate?.matchedBy === 'CONTACT' ? (candidate.contact?.id ?? null) : null)
     if (match.addContact) {
-      if (contactId !== null) badBody('match/addContact', 'The customer already has the contact named: no new contact is made.')
-      if (!mayWrite(actorOf(context), PARTIES_MANAGE, { id: match.partyId, companyId: party.companyId })) throw new ForbiddenError('Your role does not change this customer’s contacts.')
+      if (contactId !== null) badBody('match/addContact', 'The customer already has the contact named: no new contact is made.', 'Il cliente ha già il contatto indicato: non serve farne uno nuovo.')
+      if (!mayWrite(actorOf(context), PARTIES_MANAGE, { id: match.partyId, companyId: party.companyId })) throw new ForbiddenError('Your role does not change this customer’s contacts.', 'Il tuo ruolo non cambia i contatti di questo cliente.')
       newContact = contactFromProspect(party.language)
-      if (newContact === null) badBody('match/addContact', 'The prospect has no name, company or e-mail address to make a contact of.')
-      if (newContact.email && (await caller.withClient((db) => db.partyContact.findFirst({ where: { partyId: match.partyId, email: newContact!.email, status: 'ACTIVE' }, select: { id: true } })))) badBody('match/addContact', 'A contact of this customer has the prospect’s address already: name that contact instead.')
+      if (newContact === null) badBody('match/addContact', 'The prospect has no name, company or e-mail address to make a contact of.', 'Chi ha chiesto non ha lasciato nome, azienda o e-mail: non c’è di che fare un contatto.')
+      if (newContact.email && (await caller.withClient((db) => db.partyContact.findFirst({ where: { partyId: match.partyId, email: newContact!.email, status: 'ACTIVE' }, select: { id: true } })))) badBody('match/addContact', 'A contact of this customer has the prospect’s address already: name that contact instead.', 'Un contatto di questo cliente ha già questo indirizzo e-mail: scegli quel contatto.')
     }
   } else {
     const make = body.make!
     const companyId = make.everyCompany ? null : seen.companyId
-    if (!mayMake(context, companyId)) throw new ForbiddenError(companyId ? 'Your role does not make customers for this company.' : 'Your role does not make customers of every company.')
+    if (!mayMake(context, companyId)) throw new ForbiddenError(companyId ? 'Your role does not make customers for this company.' : 'Your role does not make customers of every company.', companyId ? 'Il tuo ruolo non fa clienti per questa azienda.' : 'Il tuo ruolo non fa clienti di tutte le aziende.')
     refuse(makeRefusal({ number: seen.number, candidates: candidates.map((entry) => entry.party.code), confirmed }))
     const outcome = newParty({
       code: make.code ?? suggestedCode(prospect),
@@ -224,7 +224,7 @@ export async function makeCustomer(caller: CommandCaller, inquiryId: string, bod
       ...(make.country ? { country: make.country.toUpperCase() } : {}),
       ...(make.language ? { language: make.language.toLowerCase() } : {}),
     })
-    if (!outcome.ok) throw new ValidationError('The customer is not valid.', prefixed(outcome.issues, 'body/make'))
+    if (!outcome.ok) throw new ValidationError('The customer is not valid.', prefixed(outcome.issues, 'body/make'), 'Il cliente non è valido.')
     making = { companyId, status: make.status ?? 'PROSPECT', fields: outcome.party }
     newContact = contactFromProspect(outcome.party.language)
     partyId = ''

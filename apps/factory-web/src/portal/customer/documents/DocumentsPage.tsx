@@ -43,6 +43,7 @@ import { payDeskModelOf } from './pay/model'
 import { usePayDesk } from './pay/use-pay-desk'
 import { useDocumentWords } from './words'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/p/<party>/documents` for a customer (B-W2b-195, SCR-186; design portal.customer.documents): reads the library with the
@@ -121,7 +122,7 @@ function DocumentsContainer() {
   const [library, setLibrary] = useState<Async<LibraryRead>>(LOADING)
   const [items, setItems] = useState<CustomerDocument[]>([])
   const [loadingMore, setLoadingMore] = useState(false)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [selected, setSelected] = useState<string[]>([])
   const [openItems, setOpenItems] = useState<Async<OpenItemsRead>>(LOADING)
   const [conformity, setConformity] = useState<Async<ConformityRead>>(LOADING)
@@ -197,12 +198,12 @@ function DocumentsContainer() {
   // To pay and conformity read again in place.
   const live = usePortalLive({
     onChange: (change) => {
-      if (library.value?.live.events.includes(change.type) || change.type.startsWith('partner_notification.')) setUpdates((count) => count + 1)
+      if (library.value?.live.events.includes(change.type) || change.type.startsWith('partner_notification.')) news(change)
       if (openItems.value?.live.events.includes(change.type) || change.type.startsWith('partner_task.')) readOpenItems()
       if (conformity.value?.live.events.includes(change.type)) readConformity()
     },
     onReconnect: () => {
-      setUpdates((count) => count + 1)
+      news({})
       readOpenItems()
       readConformity()
     },

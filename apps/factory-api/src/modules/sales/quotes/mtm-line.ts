@@ -1,5 +1,5 @@
 import { lineWordsMoved } from '../../../platform/portal/product-name'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors' // owr-s4-ov6a
 import { overrideNeededOf, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-s4-ov6a
 import { PRODUCT_MTM_SWITCH } from '@nexus/factory-domain/product/mtm-rules/permissions' // owr-s4-ov6a (A32)
@@ -88,7 +88,7 @@ export interface MtmLineChange {
   readonly note?: string | null | undefined
 }
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The made-to-measure unit cannot be saved.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The made-to-measure unit cannot be saved.', issues, issues.length === 1 ? undefined : 'Il capo su misura non si può salvare.')
 const blankToNull = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
 
@@ -97,7 +97,7 @@ async function profileFor(caller: CommandCaller, quote: QuoteRow, profileId: str
   const context = officeContextOf(caller)
   const profile = await caller.withClient((db) => profileOf(db, profileId))
   if (!profile || !can(actorOf(context), SALES_MEASUREMENTS_VIEW, { partyId: profile.partyId })) throw new NotFoundError('Measurement profile not found.')
-  if (profile.partyId !== quote.partyId) throw invalid([{ path: at, message: "A measurement profile of the quote's customer (or a rider of its team recorded under it)." }])
+  if (profile.partyId !== quote.partyId) throw invalid([{ path: at, ...inWords("A measurement profile of the quote's customer (or a rider of its team recorded under it).", 'Serve una scheda misure del cliente dell’offerta, o di una persona della sua squadra.') }])
   return profile
 }
 
@@ -125,10 +125,10 @@ async function unitFacts(tx: CommandTx, input: { readonly companyId: string; rea
   }
   const latest = (await latestOf(tx, input.profile))!
   if (latest.id !== input.profile.id) {
-    const message = `Version ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (version ${latest.revision} is): use the newest.`
+    const message = said(`Version ${input.profile.revision} of ${input.profile.riderName}'s ${input.profile.garmentType} measures is not the newest (version ${latest.revision} is): use the newest.`, `La versione ${input.profile.revision} delle misure ${input.profile.garmentType} di ${input.profile.riderName} non è la più nuova (è la ${latest.revision}): usa la più nuova.`)
     throw new DomainError('conflict', message, [{ path: `${at}/measurementProfileId`, message }])
   }
-  if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, message: `${sizeShown(input.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).` }])
+  if (input.baseSize && !style.sizes.includes(input.baseSize)) throw invalid([{ path: `${at}/baseSize`, ...inWords(`${sizeShown(input.baseSize)} is not a size of ${style.code}'s range (${sizeShown(style.sizes.join(', ')) || 'none'}).`, `${sizeShown(input.baseSize)} non è una taglia di ${style.code} (${sizeShown(style.sizes.join(', ')) || 'nessuna'}).`) }])
   let baseSize = input.baseSize ?? null
   if (!baseSize) {
     const answer = await checkUnit(tx, { kind: 'QUOTE', companyId: input.companyId, seq: input.seq, styleId: style.id, colourwayId: input.colourwayId, profileId: input.profile.id, baseSize: null, now: serverClock.now() })
@@ -145,7 +145,7 @@ interface UnitAnyway {
 
 /** owr-s4-ov6a (A32): who passes a unit's start rule — product.mtm.switch over the quote's company (403 in words). */
 function assertMayStartAnyway(caller: CommandCaller, companyId: string, override: OverrideInput | null | undefined): void {
-  if (override?.codes.includes('MTM_NOT_STARTED') && !can(actorOf(officeContextOf(caller)), PRODUCT_MTM_SWITCH, { companyId })) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.')
+  if (override?.codes.includes('MTM_NOT_STARTED') && !can(actorOf(officeContextOf(caller)), PRODUCT_MTM_SWITCH, { companyId })) throw new ForbiddenError('Starting made-to-measure for this style needs the right to switch made-to-measure on.', 'Per iniziare il su misura con questo prodotto ti serve il permesso di attivare il su misura.')
 }
 
 const unitAudit = (line: { seq: number; styleId: string; colourwayId: string; styleRevisionId: string | null; measurementProfileId: string; baseSize: string | null; description: string | null; note: string | null; unitPrice: string; listUnitPrice: string | null }) => ({
@@ -182,7 +182,7 @@ export async function addUnitInCommand(tools: CommandTools, current: QuoteRow, v
   if (!party) throw new NotFoundError('Customer not found.')
   assertQuotable(party, 'party')
   const lines = await tx.quoteLine.findMany({ where: { versionId: version.id }, select: { seq: true } })
-  if (lines.length >= MAX_QUOTE_LINES) throw invalid([{ path: unit.at, message: `A quote holds at most ${MAX_QUOTE_LINES} lines.` }])
+  if (lines.length >= MAX_QUOTE_LINES) throw invalid([{ path: unit.at, ...inWords(`A quote holds at most ${MAX_QUOTE_LINES} lines.`, `Un’offerta ha al massimo ${MAX_QUOTE_LINES} righe.`) }])
   const taken = new Set(lines.map((line) => line.seq))
   const free = unit.after === undefined ? undefined : [1, 2, 3, 4, 5, 6, 7, 8, 9].map((step) => unit.after! + step).find((seq) => !taken.has(seq))
   const seq = free ?? Math.max(0, ...lines.map((line) => line.seq)) + 10
@@ -273,10 +273,10 @@ export async function editMadeToMeasureLine(caller: CommandCaller, quoteId: stri
     const { tx } = tools
     assertDraft(version)
     const line = await lineOf(tx, version.id, lineId)
-    if (line.kind !== 'MADE_TO_MEASURE' || !line.measurementProfileId) throw new InvalidStateError('This line is not a made-to-measure unit: change it as a size-grid line.')
+    if (line.kind !== 'MADE_TO_MEASURE' || !line.measurementProfileId) throw new InvalidStateError('This line is not a made-to-measure unit: change it as a size-grid line.', 'Questa riga non è un capo su misura: cambiala nella griglia delle taglie.')
     const was = (await profileOf(tx, line.measurementProfileId))!
     const next = profile ?? was
-    if (profile && (profile.riderName !== was.riderName || profile.garmentType !== was.garmentType)) throw invalid([{ path: 'body/measurementProfileId', message: `A version of ${was.riderName}'s ${was.garmentType} measures: another rider or garment is another unit.` }])
+    if (profile && (profile.riderName !== was.riderName || profile.garmentType !== was.garmentType)) throw invalid([{ path: 'body/measurementProfileId', ...inWords(`A version of ${was.riderName}'s ${was.garmentType} measures: another rider or garment is another unit.`, `Una versione della scheda ha le misure di ${was.riderName} per ${was.garmentType}: un’altra persona o un altro capo è un’altra riga.`) }])
     // owr-s4-ov4b/ov6a (BLOCKS A20 on the unit): as the add.
     const wanted = { styleId: line.styleId, colourwayId: body.colourwayId ?? line.colourwayId, sizes: [] }
     await addToStyleAnyway(tools, current.companyId, [wanted], body.override)
@@ -323,10 +323,10 @@ export async function outOfChart(caller: CommandCaller, quoteId: string, lineId:
     const { tx } = tools
     assertDraft(version)
     const line = await lineOf(tx, version.id, lineId)
-    if (line.kind !== 'SIZE_GRID') throw new InvalidStateError('An out-of-chart size is asked on a size-grid line.')
+    if (line.kind !== 'SIZE_GRID') throw new InvalidStateError('An out-of-chart size is asked on a size-grid line.', 'Una taglia fuori tabella si chiede su una riga con la griglia delle taglie.')
     const style = await tx.style.findUnique({ where: { id: line.styleId }, select: { code: true, sizes: true } })
     if (style?.sizes.includes(body.size)) {
-      const message = `Size ${sizeShown(body.size)} is in ${style.code}'s chart (${sizeShown(style.sizes.join(', '))}): add it to the size grid.`
+      const message = said(`Size ${sizeShown(body.size)} is in ${style.code}'s chart (${sizeShown(style.sizes.join(', '))}): add it to the size grid.`, `La taglia ${sizeShown(body.size)} è già tra quelle di ${style.code} (${sizeShown(style.sizes.join(', '))}): aggiungila nella griglia delle taglie.`)
       throw new DomainError('conflict', message, [{ path: 'body/size', message }])
     }
     await addUnitInCommand(tools, current, version, {

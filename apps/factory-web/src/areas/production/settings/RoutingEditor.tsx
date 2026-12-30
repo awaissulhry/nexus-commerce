@@ -68,7 +68,7 @@ export function RoutingEditor({ site, companyId, people, offstd }: { site: { id:
   useLive(
     (change) => {
       if (change.type !== 'help_call_type.changed' || Date.now() < ownUntil.current) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
   )

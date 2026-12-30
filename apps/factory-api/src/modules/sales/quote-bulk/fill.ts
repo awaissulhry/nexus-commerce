@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { QUOTES_MANAGE, QUOTES_VIEW } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -47,7 +47,7 @@ async function sourceOf(db: Reader, caller: CommandCaller, body: FillInput): Pro
   if (body.curveId) {
     const row = isUuid(body.curveId) ? await db.sizeCurve.findUnique({ where: { id: body.curveId }, select: CURVE_COLUMNS }) : null
     if (!row || !can(actorOf(officeContextOf(caller)), QUOTES_VIEW, row.companyId ? { companyId: row.companyId } : {})) throw new NotFoundError('Size curve not found.')
-    if (row.status !== 'ACTIVE') throw new DomainError('conflict', `The size curve "${row.name}" is archived: restore it, or choose another one.`, [{ path: 'body/curveId', message: 'Archived.' }])
+    if (row.status !== 'ACTIVE') throw new DomainError('conflict', `The size curve "${row.name}" is archived: restore it, or choose another one.`, [{ path: 'body/curveId', message: 'Archived.' }], { en: `The size curve "${row.name}" is archived: restore it, or choose another one.`, it: `La curva di taglie “${row.name}” è archiviata: ripristinala, o scegline un’altra.` })
     const sizes = await scaleSizes(db, row.sizeScaleId)
     const shares = sharesOf(storedShares(row.shares), sizes)
     return { kind: 'CURVE', id: row.id, name: row.name, sizeScaleId: row.sizeScaleId, shares, words: curveWords(shares) }
@@ -58,7 +58,7 @@ async function sourceOf(db: Reader, caller: CommandCaller, body: FillInput): Pro
   const order = await scaleSizes(db, scale.id)
   const lines = await readLines(db, [row.id])
   const view = prepackViewOf(row, lines, scale, order, await readColourways(db, row.styleId ? [row.styleId] : []), order)
-  if (row.status !== 'ACTIVE') throw new DomainError('conflict', `The prepack ${row.code} is archived: an archived pack is never taken.`, [{ path: 'body/prepackId', message: 'Archived.' }])
+  if (row.status !== 'ACTIVE') throw new DomainError('conflict', `The prepack ${row.code} is archived: an archived pack is never taken.`, [{ path: 'body/prepackId', message: 'Archived.' }], { en: `The prepack ${row.code} is archived: an archived pack is never taken.`, it: `L’assortimento ${row.code} è archiviato e non si usa più.` })
   return { kind: 'PREPACK', id: row.id, code: row.code, name: row.name, sizeScaleId: row.sizeScaleId, styleId: row.styleId, status: row.status, lines: view.lines.map((line) => ({ size: line.size, colourwayId: line.colourwayId, quantity: line.quantity })), ratio: view.ratio }
 }
 
@@ -75,35 +75,38 @@ async function planFill(db: Reader, caller: CommandCaller, current: QuoteRow, ve
     const path = `lines/${line.id}`
     const label = labels.get(line.id)!
     const facts = await gridFactsOf(db, current.companyId, line)
-    const refuse = (message: string) => planned.push({ ...planGrid(line, label, facts, line.sizes, [], path), problems: [{ code: 'GRID', path, message: `Line ${line.seq}: ${message}` }], fill: null })
+    const refuse = (message: string, it: string) => planned.push({ ...planGrid(line, label, facts, line.sizes, [], path), problems: [{ code: 'GRID', path, ...inWords(`Line ${line.seq}: ${message}`, `Riga ${line.seq}: ${it}`) }], fill: null })
     if ('problem' in facts) {
       planned.push({ ...planGrid(line, label, facts, line.sizes, [], path), fill: null })
       continue
     }
     if (facts.sizeScaleId !== source.sizeScaleId) {
-      refuse(`its style is sized on another scale than the ${source.kind === 'CURVE' ? `curve "${source.name}"` : `prepack ${source.code}`}.`)
+      refuse(
+        `its style is sized on another scale than the ${source.kind === 'CURVE' ? `curve "${source.name}"` : `prepack ${source.code}`}.`,
+        `il suo prodotto ha un’altra scala di taglie, non quella ${source.kind === 'CURVE' ? `della curva “${source.name}”` : `della confezione ${source.code}`}.`,
+      )
       continue
     }
     let fill: FillResult | Issue[]
     if (source.kind === 'CURVE') {
       if (entry.pieces === undefined || entry.pieces === null) {
-        refuse('type the pieces the curve shares out.')
+        refuse('type the pieces the curve shares out.', 'scrivi quanti pezzi divide la curva.')
         continue
       }
       fill = curveFill({ shares: source.shares, total: entry.pieces, offered: facts.offered, baseSize: facts.baseSize }, path)
     } else {
       if (source.styleId !== null && source.styleId !== line.styleId) {
-        refuse(`the prepack ${source.code} is another style's.`)
+        refuse(`the prepack ${source.code} is another style's.`, `la confezione ${source.code} è di un altro prodotto.`)
         continue
       }
       if (entry.packs === undefined || entry.packs === null) {
-        refuse('type how many packs.')
+        refuse('type how many packs.', 'scrivi quante confezioni.')
         continue
       }
       fill = packFill({ lines: source.lines, packs: entry.packs, colourwayId: line.colourwayId, offered: facts.offered }, path)
     }
     if (Array.isArray(fill)) {
-      refuse(fill.map((issue) => issue.message).join(' '))
+      refuse(fill.map((issue) => issue.message).join(' '), fill.map((issue) => issue.words?.it ?? issue.message).join(' '))
       continue
     }
     planned.push({ ...planGrid(line, label, facts, fill.sizes, schedules.get(line.id) ?? [], path), fill })
@@ -124,7 +127,7 @@ function answerOf(source: Source, planned: readonly (PlannedGrid & { fill: FillR
 
 /** POST /sales/quotes/:quoteId/lines/fill (quotes.manage): see the module comment. */
 export async function fillLines(caller: CommandCaller, quoteId: string, body: FillInput, idempotencyKey?: string) {
-  if (Boolean(body.curveId) === Boolean(body.prepackId)) throw new ValidationError('Fill from one size curve or one prepack.', [{ path: 'body/curveId', message: 'Send curveId or prepackId.' }])
+  if (Boolean(body.curveId) === Boolean(body.prepackId)) throw new ValidationError('Fill from one size curve or one prepack.', [{ path: 'body/curveId', ...inWords('Send curveId or prepackId.', 'Una curva o un assortimento.') }], 'Riempi con una curva di taglie o con un assortimento, uno solo.')
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   if (body.preview) {
     return caller.withClient(async (client) => {

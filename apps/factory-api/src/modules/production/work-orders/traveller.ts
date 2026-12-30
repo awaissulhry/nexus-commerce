@@ -122,7 +122,7 @@ export async function travellerPapers(caller: CommandCaller, workOrderIds: reado
       try {
         assertMay(context, WORKORDERS_VIEW, row)
       } catch (error) {
-        if (error instanceof NotFoundError && workOrderIds.length > 1) throw new NotFoundError(`Work order ${workOrderId} not found.`)
+        if (error instanceof NotFoundError && workOrderIds.length > 1) throw new NotFoundError(`Work order ${workOrderId} not found.`, `L’ordine di lavoro ${workOrderId} non è stato trovato.`)
         throw error
       }
       out.push(await paperOf(client, row!, language, now))

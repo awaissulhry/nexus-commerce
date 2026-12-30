@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, NotFoundError, said, bothOf } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, NotFoundError, said, bothOf } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -30,7 +30,7 @@ import { ITEM_SELECT, itemView, readItem, type ItemRow } from './store'
  * A role's kit is the role sheet's (B-W2b-128): it is read here, never written.
  */
 
-const MANAGE_WORDS = 'The PPE catalogue of this company is kept by a role that keeps it.'
+const MANAGE_WORDS = saidAlways('The PPE catalogue of this company is kept by a role that keeps it.', 'Il catalogo DPI di questa società lo tiene chi lo gestisce.')
 
 const holdsHere = (context: OfficeContext, permission: Parameters<typeof can>[1]): boolean => (context.companyId ? can(actorOf(context), permission, { companyId: context.companyId }) : holds(actorOf(context), permission))
 
@@ -246,7 +246,7 @@ export async function setItemStatus(caller: CommandCaller, itemId: string, statu
     await tx.$queryRaw`SELECT "id" FROM "PpeItem" WHERE "id" = ${itemId}::uuid FOR UPDATE`
     const current = (await readItem(tx, itemId))!
     assertVersion('PPE item', current.version, body.version)
-    if (current.status === status) refuse(status === 'ARCHIVED' ? 'ARCHIVED' : 'NOT_ARCHIVED', status === 'ARCHIVED' ? 'This PPE item is archived already.' : PPE_REFUSALS.NOT_ARCHIVED)
+    if (current.status === status) refuse(status === 'ARCHIVED' ? 'ARCHIVED' : 'NOT_ARCHIVED', status === 'ARCHIVED' ? said('This PPE item is archived already.', 'Questo DPI è già archiviato.') : PPE_REFUSALS.NOT_ARCHIVED)
     if (status === 'ARCHIVED') {
       const kits = await tx.ppeKitLine.findMany({ where: { ppeItemId: itemId, roleSheet: { status: 'ACTIVE' } }, select: { roleSheet: { select: { code: true } } }, take: 10 })
       if (kits.length > 0) refuse('IN_KIT', said(`${PPE_REFUSALS.IN_KIT} (${[...new Set(kits.map((line) => line.roleSheet.code))].join(', ')})`, `${bothOf(PPE_REFUSALS.IN_KIT)?.it ?? PPE_REFUSALS.IN_KIT} (${[...new Set(kits.map((line) => line.roleSheet.code))].join(', ')})`))

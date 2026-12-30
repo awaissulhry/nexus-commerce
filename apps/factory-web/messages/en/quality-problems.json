@@ -188,7 +188,7 @@
     "read": "The list could not be read.",
     "forbidden": "Your role may not do this.",
     "moved": "Somebody changed it in the meantime. Look again.",
-    "offline": "No connection. Nothing was changed.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "other": "That did not work. Try again.",
     "code": "Nothing here has this code. Check it, or leave it empty.",
     "voice": "The voice message did not open.",

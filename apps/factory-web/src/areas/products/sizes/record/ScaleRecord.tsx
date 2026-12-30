@@ -94,7 +94,7 @@ function Container({ scaleId }: { scaleId: string }) {
       if (change.type.startsWith('size_scale.') && change.fields.sizeScaleId === scaleId) {
         // The word of one's own press can come after its answer: only what the page does not show yet is somebody else's.
         const at = new Date().toISOString()
-        getScale(api, scaleId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? setChanged({ at }) : undefined), () => undefined)
+        getScale(api, scaleId).then((now) => (!writing.current && newerThanShown(now, latest.current) ? (change.own || setChanged({ at })) : undefined), () => undefined)
       }
     },
   })

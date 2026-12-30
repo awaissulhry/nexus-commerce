@@ -73,6 +73,8 @@ export const portalAccessSchema = z.object({
   roles: z.array(partnerRole),
   people: z.array(partnerPerson),
   termsInForce: z.boolean().nullable(),
+  /** The portal rules of the company an invitation is for are not published: who may change that. Null or absent: nothing to say. */
+  rulesMissing: z.object({ company: z.object({ id: z.string(), name: z.string() }), mayPublish: z.boolean(), ask: z.object({ id: z.string(), name: z.string() }).nullable() }).nullable().optional(),
   // B-CP-011: (follow-up 15) the reader gives a role only the Owner gives: true only for a live holder of the Owner role (a yes/no).
   mayGivePriceRole: z.boolean().optional(),
   /** Glitch hunt C1: whether a portal mail can go now; false → sign-in links by hand (absent, an older API: it can). */

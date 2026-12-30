@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_SAFETY_LOG, SALES_SAFETY_VIEW } from '@nexus/factory-domain/sales/safety-reports/permissions'
@@ -82,7 +82,7 @@ export async function accidentLog(caller: CommandCaller, query: LogQuery) {
   const now = serverClock.now()
   const limit = Math.min(query.limit ?? SAFETY_LIMITS.list, SAFETY_LIMITS.logRead)
   const asks = asksOf(actorOf(context), ACCIDENT_LOG_FILTERS, query.f)
-  if (query.from && query.to && query.from > query.to) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', message: 'On or after from.' }])
+  if (query.from && query.to && query.from > query.to) throw new ValidationError('The period ends before it starts.', [{ path: 'querystring/to', ...inWords('On or after from.', 'Dal primo giorno in poi.') }], 'Il periodo finisce prima di cominciare.')
   return caller.withClient(async (client) => {
     const today = await groupToday(client, now)
     // fix-pr-8 (the brand wall): a report about a garment of another customer's private-label style is that customer's.
@@ -204,12 +204,12 @@ export async function reviseAccident(caller: CommandCaller, reportId: string, bo
       now: tools.now,
       authorityDay: facts.authorityToldAt ? businessDate(facts.authorityToldAt, zone) : null,
     })
-    if (facts.styleId && !(isUuid(facts.styleId) && (await tools.tx.style.findUnique({ where: { id: facts.styleId }, select: { id: true } })))) problems.push({ path: 'body/styleId', message: 'Not a style of the tenant.' })
+    if (facts.styleId && !(isUuid(facts.styleId) && (await tools.tx.style.findUnique({ where: { id: facts.styleId }, select: { id: true } })))) problems.push({ path: 'body/styleId', ...inWords('Not a style of the tenant.', 'Prodotto non trovato.') })
     if (facts.authorityNoticeId && body.authorityNoticeId !== undefined) {
       const notice = isUuid(facts.authorityNoticeId) ? await tools.tx.authorityNotice.findUnique({ where: { id: facts.authorityNoticeId }, select: { companyId: true, status: true } }) : null
-      if (!notice || notice.companyId !== row.companyId || notice.status !== 'SENT') problems.push({ path: 'body/authorityNoticeId', message: 'A SENT authority notice of the report’s company.' })
+      if (!notice || notice.companyId !== row.companyId || notice.status !== 'SENT') problems.push({ path: 'body/authorityNoticeId', ...inWords('A SENT authority notice of the report’s company.', 'Un avviso già inviato all’autorità, dell’azienda della segnalazione.') })
     }
-    if (problems.length > 0) refuse(problems, 'The accident log cannot take this revision.')
+    if (problems.length > 0) refuse(problems, 'The accident log cannot take this revision.', 'Il registro degli incidenti non può prendere questa versione.')
     const id = newId()
     const revision = (newest?.revision ?? 0) + 1
     const written = await tools.tx.accidentLogEntry.create({

@@ -18,6 +18,7 @@ import { useJobWords } from './words'
 import { usePortalCapabilities, useToday } from './parts'
 import type { AcceptModel, BulkAcceptModel, DeclineModel } from './view/Dialogs'
 import { JobsListView } from './view/JobsListView'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /**
  * `/p/<party>/jobs` for a workshop (B-W2b-181, SCR-192; design portal.supplier.jobs): reads GET /portal/jobs with the chip
@@ -56,7 +57,7 @@ function JobsContainer() {
   const [readAt, setReadAt] = useState<string | null>(null)
   const [state, setState] = useState<'loading' | 'error' | 'ready' | 'forbidden'>('loading')
   const [selected, setSelected] = useState<string[]>([])
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [busy, setBusy] = useState(false)
   const [accept, setAccept] = useState<AcceptModel | null>(null)
   const [decline, setDecline] = useState<DeclineModel | null>(null)
@@ -97,7 +98,7 @@ function JobsContainer() {
     return () => reading.current?.abort()
   }, [load, allowed])
 
-  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? setUpdates((count) => count + 1) : undefined), onReconnect: () => setUpdates((count) => count + 1) }, allowed)
+  usePortalLive({ onChange: (change) => (read?.live.events.includes(change.type) ? news(change) : undefined), onReconnect: () => news({}) }, allowed)
 
   const facts: PersonFacts = { preview: frame.me.preview, offline, busy, mayAct }
   const go = (nextChip: JobChip | null, nextQ: string, nextF: string = f) => router.replace(`${pathname}${listQuery(nextChip, nextQ, nextF)}`, { scroll: false })

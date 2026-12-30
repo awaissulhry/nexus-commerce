@@ -90,7 +90,7 @@ describe('available = on hand − held − reserved', () => {
 describe('reserving', () => {
   it('gives what is available, line after line, and refuses the rest in words', () => {
     const refusals = reserveRefusals(STOCK, [reservation({ id: 'R1', quantity: '40' })], [request({ index: 0, baseQuantity: '30' }), request({ index: 1, baseQuantity: '30' })], holder)
-    expect(refusals).toEqual([{ index: 1, code: 'NOT_AVAILABLE', message: expect.stringMatching(/20\.0000 ft² available .* 30\.0000 ft² asked/) }])
+    expect(refusals).toMatchObject([{ index: 1, code: 'NOT_AVAILABLE', message: expect.stringMatching(/20\.0000 ft² available .* 30\.0000 ft² asked/) }])
   })
 
   it('checks the lot too: any-lot reservations do not free a lot that others hold', () => {

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { LAYOUT_LIMITS } from './layouts'
 
 /**
@@ -65,5 +65,5 @@ export const PRINTER_PROBLEM_WORDS: Readonly<Record<PrinterProblem, string>> = O
 export const payrollCodeOf = (value: string | null | undefined): string | null => (value?.trim() ? value.trim() : null)
 
 export function payrollCodeProblems(value: string | null, at = 'body'): Issue[] {
-  return value !== null && value.length > LAYOUT_LIMITS.companyCode ? [{ path: `${at}/payrollCode`, message: `At most ${LAYOUT_LIMITS.companyCode} characters.` }] : []
+  return value !== null && value.length > LAYOUT_LIMITS.companyCode ? [{ path: `${at}/payrollCode`, ...inWords(`At most ${LAYOUT_LIMITS.companyCode} characters.`, `Al massimo ${LAYOUT_LIMITS.companyCode} caratteri.`) }] : []
 }

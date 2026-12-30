@@ -653,7 +653,7 @@
       "forbidden": "You may not do this (a permission or a grain is missing).",
       "not_found": "What you pressed was not found: perhaps somebody changed it, or it is not for you. The page is read again.",
       "rate_limited": "Too many tries: wait a moment.",
-      "unavailable": "The factory system did not answer: nothing was done, try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "step_up": "A fresh code from your authenticator app is needed.",
       "invalid": "Something typed is not valid.",
       "internal": "Something went wrong on our side: nothing was done.",

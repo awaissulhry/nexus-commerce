@@ -283,8 +283,7 @@ services:
           uses=$$(echo VERSION | nc -w 10 127.0.0.1 3310 2>/dev/null | cut -d/ -f2)
           if [ "$$has" -gt "$${uses:-$$has}" ] 2>/dev/null && [ "$$has" != "$$told" ]; then
             echo "scanner: it uses the signatures $$uses, and $$has are there; it loads them now"
-            echo RELOAD | nc -w 10 127.0.0.1 3310 || true
-            told=$$has
+            if echo RELOAD | nc -w 10 127.0.0.1 3310 | grep RELOADING; then told=$$has; fi
           fi
         done &
         wait "$$scanner"

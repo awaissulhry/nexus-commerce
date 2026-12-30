@@ -46,7 +46,7 @@
       "title": "Not for your role",
       "body": "Subcontract orders need the right to see purchase orders: ask an administrator for it."
     },
-    "changed": "Changed at {time} by someone else · your open dialog is kept",
+    "changed": "This order changed at {time} · your open window is kept",
     "reload": "Reload",
     "cancelled": "Cancelled on {date}",
     "readOnly": "You read this order: changing it, sending its kit or receiving goods back need another role."

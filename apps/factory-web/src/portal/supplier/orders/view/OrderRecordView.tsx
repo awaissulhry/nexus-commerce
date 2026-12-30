@@ -26,6 +26,7 @@ import {
   type AnswerProblem,
   type RecordTab,
 } from '../model'
+import { countryName } from '../../../../lib/countries'
 import { useOrderWords } from '../words'
 import { ChangesList, ConfirmAllDialog, DeclineDialog, VersionDialog, type ConfirmAllModel, type DeclineModel, type VersionModel } from './Dialogs'
 import '../supplier-orders.css'
@@ -188,7 +189,7 @@ function LinesTab({ model, page, actions }: { model: OrderRecordViewModel; page:
       const delivery = lineDeliveryOf(data)
       const tone = delivery === 'delivered' ? 'success' : delivery === 'partly' ? 'info' : 'neutral'
       return (
-        <span className="fw-pso-what">
+        <span className="fw-pso-status">
           <Pill tone={tone}>{t(`lines.delivery.${delivery}`)}</Pill>
           {delivery === 'partly' && data.baseUom ? <span className="fw-pso-sub">{t('lines.received', { value: quantityWords(data.receivedBase, data.baseUom, words) })}</span> : null}
         </span>
@@ -464,8 +465,9 @@ function Requests({ model }: { model: OrderRecordViewModel }) {
 
 /** The order's facts for the Lines tab head (from, deliver to, terms): kept here for the record's first glance. */
 export function OrderFacts({ page }: { page: OrderPage }) {
-  const { t, day, at } = useOrderWords()
-  const address = page.deliverTo ? [page.deliverTo.name, page.deliverTo.line1, page.deliverTo.line2, `${page.deliverTo.postalCode} ${page.deliverTo.city}${page.deliverTo.province ? ` (${page.deliverTo.province})` : ''}`].filter(Boolean).join(', ') : '—'
+  const { t, day, at, locale } = useOrderWords()
+  // The country by its name: a supplier abroad sends the goods with it.
+  const address = page.deliverTo ? [page.deliverTo.name, page.deliverTo.line1, page.deliverTo.line2, `${page.deliverTo.postalCode} ${page.deliverTo.city}${page.deliverTo.province ? ` (${page.deliverTo.province})` : ''}`, countryName(page.deliverTo.country, locale)].filter(Boolean).join(', ') : '—'
   return (
     <KeyValue
       dense

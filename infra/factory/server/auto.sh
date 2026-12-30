@@ -323,17 +323,36 @@ on() {
   for name in "$home" "$settings"; do [ -O "$name" ] && chmod go-w "$name" || die "$name does not belong to this user: nothing was changed"; done
   mkdir -p "$place" || die "this user may not write in $home"
   [ -O "$place" ] && chmod go-w "$place" || die "$place does not belong to this user: nothing was changed"
-  for name in update.sh check.sh; do
-    if [ "$beside" = "$place" ]; then [ -f "$place/$name" ] || die "$name is not in $place"
-    elif [ -f "$beside/$name" ] && [ -z "${FACTORY_AUTO_TOOLS:-}" ]; then cp "$beside/$name" "$place/$name"
-    else get "${FACTORY_AUTO_TOOLS:?say where update.sh and check.sh are}/$name" -o "$place/$name" || die "$name cannot be downloaded"; fi
-    bash -n "$place/$name" || die "$name did not arrive whole"
-  done
-  grep -q FACTORY_UPDATE_IMAGES "$place/update.sh" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
-  [ "$self" = "$place/auto.sh" ] || cp "$self" "$place/auto.sh"
+  # A look that runs may be putting a build in, with these very scripts: nothing is changed under it. The lock is the one of guarded_look.
+  exec 9>"$place/lock" || die "this user may not write in $place"
+  if command -v flock >/dev/null && ! flock -n 9; then
+    say "a look runs now, perhaps a build goes in: this waits until it is done (at most an hour)"
+    flock -w 3600 9 || die "the other look still runs: nothing was changed. Look: bash $place/auto.sh status"
+  fi
+  # All of them arrive whole first, then all of them take their places: moved, not written over.
+  if [ "$beside" = "$place" ]; then
+    for name in update.sh check.sh; do [ -f "$place/$name" ] && bash -n "$place/$name" || die "$name is not whole in $place"; done
+  else
+    for name in update.sh check.sh; do
+      if [ -f "$beside/$name" ] && [ -z "${FACTORY_AUTO_TOOLS:-}" ]; then cp "$beside/$name" "$place/$name.new"
+      else get "${FACTORY_AUTO_TOOLS:?say where update.sh and check.sh are}/$name" -o "$place/$name.new"; fi || die "$name cannot be fetched: nothing was changed"
+      bash -n "$place/$name.new" || die "$name did not arrive whole: nothing was changed"
+    done
+    cp "$self" "$place/auto.sh.new" || die "auto.sh cannot be copied: nothing was changed"
+  fi
+  name=$place/update.sh; [ "$beside" = "$place" ] || name=$name.new
+  grep -q FACTORY_UPDATE_IMAGES "$name" || die "this update.sh does not work alone: take auto.sh and update.sh of one build"
+  if [ "$beside" != "$place" ]; then
+    # The auto.sh of before is kept, as the renewal does it.
+    if [ -f "$place/auto.sh" ] && ! cmp -s "$place/auto.sh" "$place/auto.sh.new"; then
+      { [ -e "$place/auto.sh.first" ] || cp -p "$place/auto.sh" "$place/auto.sh.first"; } && cp -p "$place/auto.sh" "$place/auto.sh.before" || die "the auto.sh of before cannot be kept: nothing was changed"
+    fi
+    for name in update.sh check.sh auto.sh; do mv "$place/$name.new" "$place/$name" || die "$name cannot take its place"; done
+  fi
   : >"$place/failed"; : >"$place/tried"; : >"$place/said"
   rm -f "$place/trouble" "$place/silent" "$place/full"
   echo "on since $(date -u '+%Y-%m-%d %H:%M UTC')" >"$place/state"
+  exec 9>&- # the first look takes the lock itself
 
   if [ -z "${FACTORY_AUTO_NO_TIMER:-}" ]; then
     printf '%s\n' '[Unit]' 'Description=Nexus Factory: each finished build goes live by itself' 'Wants=network-online.target docker.service' \

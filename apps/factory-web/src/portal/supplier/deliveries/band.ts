@@ -66,7 +66,7 @@ export function noticeBandOf(input: {
     // Their reference first; ours is the order the delivery is for (the title names the notice).
     refs: { theirs: notice.supplierRef, ours: notice.purchaseOrder.number },
     status: { label: t(`state.${notice.state}`), tone: stateTone(notice.state) },
-    actions: sent && !input.stepping ? [{ id: 'change', label: t('band.change'), variant: 'primary', href: noticeHref(prefix, notice.id, 'lines'), heldReason: held }] : [],
+    actions: sent && !input.stepping ? [{ id: 'change', label: t('band.change'), variant: 'secondary', href: noticeHref(prefix, notice.id, 'lines'), heldReason: held }] : [],
     more: [
       ...(draft || sent ? [{ id: 'cancel', label: draft ? t('band.discard') : t('band.cancel'), disabled: held !== null, description: held ?? undefined, onSelect: () => input.onCancel?.() }] : []),
       { id: 'order', label: t('band.order', { number: notice.purchaseOrder.number }), href: orderHref(prefix, notice.purchaseOrder.id) },

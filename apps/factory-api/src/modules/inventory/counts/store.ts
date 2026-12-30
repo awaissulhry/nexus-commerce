@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { StaleVersionError, type CommandTools, type CommandTx } from '../../../core/command'
@@ -311,7 +311,7 @@ export async function updateLine(tools: Tools, before: LineRow, changes: LineCha
   const { count } = await tools.tx.stockCountLine.updateMany({ where: { id: before.id, version }, data: { ...data, updatedAt: tools.now, version: { increment: 1 } } })
   if (count !== 1) {
     const current = await tools.tx.stockCountLine.findUnique({ where: { id: before.id }, select: { version: true } })
-    if (!current) throw new NotFoundError(`Line ${before.seq} not found.`)
+    if (!current) throw new NotFoundError(`Line ${before.seq} not found.`, `Riga ${before.seq} non trovata.`)
     throw new LineChangedError(before.seq, current.version, version)
   }
   const row = (await tools.tx.stockCountLine.findUnique({ where: { id: before.id }, select: LINE_COLUMNS }))!
@@ -332,7 +332,7 @@ export async function deleteLine(tools: Tools, before: LineRow, expectedVersion:
   const { count } = await tools.tx.stockCountLine.deleteMany({ where: { id: before.id, version: expectedVersion } })
   if (count !== 1) {
     const current = await tools.tx.stockCountLine.findUnique({ where: { id: before.id }, select: { version: true } })
-    if (!current) throw new NotFoundError(`Line ${before.seq} not found.`)
+    if (!current) throw new NotFoundError(`Line ${before.seq} not found.`, `Riga ${before.seq} non trovata.`)
     throw new LineChangedError(before.seq, current.version, expectedVersion)
   }
   tools.audit({ ...(options.action ? { action: options.action } : {}), recordType: 'StockCountLine', recordId: before.id, siteId: before.siteId, before: auditedLine(before), ...(options.reason ? { reason: options.reason } : {}) })
@@ -343,7 +343,7 @@ export class LineChangedError extends ConflictError {
   override name = 'LineChangedError'
   override readonly issues: readonly Issue[]
   constructor(seq: number, current: number, sent: number) {
-    super(`Line ${seq} changed since it was read (version ${sent}); it is now at version ${current}. Reload it and type it again.`)
-    this.issues = [{ path: `lines/${seq}/version`, message: `The current version is ${current}.` }]
+    super(said(`Line ${seq} changed since it was read (version ${sent}); it is now at version ${current}. Reload it and type it again.`, `La riga ${seq} è cambiata dopo che l’hai letta (versione ${sent}); ora è alla versione ${current}. Ricaricala e scrivila di nuovo.`))
+    this.issues = [{ path: `lines/${seq}/version`, ...inWords(`The current version is ${current}.`, `Ora è la versione ${current}.`) }]
   }
 }

@@ -186,9 +186,9 @@ export async function contentsView(db: CommandTx, shipmentId: string) {
  */
 export async function lockedStatus(tools: Pick<CommandTools, 'tx'>, shipmentId: string, allowed: readonly ShipmentStatus[], doing: string): Promise<ShipmentHeader> {
   const shipment = await readShipment(tools.tx, shipmentId)
-  if (!shipment) throw new InvalidStateError('The shipment is gone.')
+  if (!shipment) throw new InvalidStateError('The shipment is gone.', 'La spedizione non c’è più.')
   if (!allowed.includes(shipment.status)) {
-    throw new InvalidStateError(`The shipment is ${shipment.status}; ${doing} only while it is ${allowed.join(' or ')}.`)
+    throw new InvalidStateError(`The shipment is ${shipment.status}; ${doing} only while it is ${allowed.join(' or ')}.`, 'La spedizione è già più avanti: questo ora non si può più fare.')
   }
   return shipment
 }

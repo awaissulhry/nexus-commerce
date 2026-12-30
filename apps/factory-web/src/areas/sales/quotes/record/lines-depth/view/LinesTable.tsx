@@ -71,6 +71,7 @@ export function LinesTable({ model, actions }: { model: LinesTableModel; actions
     return [
       { colId: 'seq', headerName: t('table.col.seq'), width: 76, minWidth: 70, type: 'rightAligned', valueGetter: (params) => params.data?.seq ?? null },
       { colId: 'style', headerName: t('table.col.style'), minWidth: 200, flex: 1.6, valueGetter: (params) => (params.data ? `${params.data.style} ${params.data.styleName}` : ''), cellRenderer: LineCell },
+      { colId: 'warnings', headerName: t('table.col.warnings'), minWidth: 120, cellRenderer: WarnCell, valueGetter: (params) => params.data?.warnings ?? 0 },
       { colId: 'colourway', headerName: t('table.col.colourway'), minWidth: 140, flex: 1, valueGetter: (params) => (params.data ? `${params.data.colourway} · ${params.data.colourName}` : '') },
       { colId: 'kind', headerName: t('table.col.kind'), minWidth: 130, flex: 0.8, valueGetter: (params) => (params.data ? t(`table.kind.${params.data.kind}`) : '') },
       { colId: 'sizes', headerName: t('table.col.sizes'), minWidth: 200, flex: 1.6, valueGetter: (params) => params.data?.sizes || '—', wrapText: true, autoHeight: true },
@@ -86,7 +87,6 @@ export function LinesTable({ model, actions }: { model: LinesTableModel; actions
       ...(grains.cost ? ([{ colId: 'unitCost', headerName: sales('lines.col.unitCost'), minWidth: 120, type: 'rightAligned', valueGetter: (params) => (params.data ? (params.data.costComplete ? unitPrice(params.data.unitCost, currency, locale) : sales('lines.costMissing')) : '') }] satisfies ColDef<TableRow>[]) : []),
       ...(grains.margin ? ([{ colId: 'margin', headerName: sales('lines.col.margin'), minWidth: 130, type: 'rightAligned', cellRenderer: MarginCell, valueGetter: (params) => params.data?.marginPct ?? null }] satisfies ColDef<TableRow>[]) : []),
       { colId: 'delivery', headerName: t('table.col.delivery'), minWidth: 160, flex: 1, cellRenderer: DeliveryCell, valueGetter: (params) => params.data?.delivery?.first ?? '' },
-      { colId: 'warnings', headerName: t('table.col.warnings'), minWidth: 120, cellRenderer: WarnCell, valueGetter: (params) => params.data?.warnings ?? 0 },
     ]
   }, [t, sales, locale, grains.price, grains.cost, grains.margin, currency, model.priceBasis])
 

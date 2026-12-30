@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { FastifyRequest } from 'fastify'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -43,7 +43,7 @@ import { groupToday, onItsClock } from '../../../core/today'
  * already booked at the same time is a warning, never a refusal (the database has no overlap rule).
  */
 
-const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The appointment cannot be written like this.', issues)
+const invalid = (issues: Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The appointment cannot be written like this.', issues, issues.length === 1 ? undefined : 'L’appuntamento non si può scrivere così.')
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
 interface Sender {
@@ -61,7 +61,7 @@ async function senderOf(db: Reader, context: OfficeContext): Promise<Sender | nu
 async function fitterProblem(db: Reader, userId: string | null | undefined): Promise<Issue | null> {
   if (!userId) return null
   const user = isUuid(userId) ? await db.user.findUnique({ where: { id: userId }, select: { audience: true, status: true } }) : null
-  return !user || user.audience !== 'OFFICE' || user.status !== 'ACTIVE' ? { path: 'body/withUserId', message: 'An active office person of ours (someone outside is named by withName).' } : null
+  return !user || user.audience !== 'OFFICE' || user.status !== 'ACTIVE' ? { path: 'body/withUserId', ...inWords('An active office person of ours (someone outside is named by withName).', 'Una persona attiva del nostro ufficio (chi è di fuori si scrive per nome).') } : null
 }
 
 /** The office people of ours already booked at that time (a warning). */
@@ -73,20 +73,20 @@ async function overlapWarnings(db: Reader, row: { readonly id?: string; readonly
     orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
     take: 5,
   })
-  return others.filter((other) => overlaps(other, row)).map((other) => ({ path: 'body/withUserId', message: `The fitter has another appointment then (${toUtcIso(other.startsAt)}, ${other.place}).` }))
+  return others.filter((other) => overlaps(other, row)).map((other) => ({ path: 'body/withUserId', ...inWords(`The fitter has another appointment then (${toUtcIso(other.startsAt)}, ${other.place}).`, `In quel momento chi segue la prova ha un altro appuntamento (${other.place}).`) }))
 }
 
 /** The rider's profile revision named for an appointment of this customer (and contact), or the problem. */
 async function profileProblem(db: Reader, partyId: string, profileId: string, contactId: string | null): Promise<{ profile: Awaited<ReturnType<typeof profileOf>>; issue: Issue | null }> {
   const profile = await profileOf(db, profileId)
-  if (!profile || profile.partyId !== partyId) return { profile: null, issue: { path: 'body/measurementProfileId', message: "A measurement profile version of this customer's rider." } }
-  if (contactId && profile.contactId && profile.contactId !== contactId) return { profile, issue: { path: 'body/contactId', message: 'The rider is the contact the measurement profile names.' } }
+  if (!profile || profile.partyId !== partyId) return { profile: null, issue: { path: 'body/measurementProfileId', ...inWords("A measurement profile version of this customer's rider.", 'Una versione della scheda misure di una persona di questo cliente.') } }
+  if (contactId && profile.contactId && profile.contactId !== contactId) return { profile, issue: { path: 'body/contactId', ...inWords('The rider is the contact the measurement profile names.', 'La persona è il contatto scritto nella scheda misure.') } }
   return { profile, issue: null }
 }
 
 async function contactProblem(db: Reader, partyId: string, contactId: string): Promise<{ name: string | null; issue: Issue | null }> {
   const contact = isUuid(contactId) ? await db.partyContact.findFirst({ where: { id: contactId, partyId, status: 'ACTIVE' }, select: { name: true } }) : null
-  return contact ? { name: contact.name, issue: null } : { name: null, issue: { path: 'body/contactId', message: 'An active contact of this customer.' } }
+  return contact ? { name: contact.name, issue: null } : { name: null, issue: { path: 'body/contactId', ...inWords('An active contact of this customer.', 'Un contatto attivo di questo cliente.') } }
 }
 
 /** After the commit: the queued mail sent at once ('SENT' | 'FAILED' | 'QUEUED'), or null when none was queued or the answer is a repeat. */
@@ -114,12 +114,12 @@ async function writable(caller: CommandCaller, id: string): Promise<{ context: O
     return row ? { row, garmentType: await garmentOfAppointment(db, row) } : null
   })
   if (!found || !sees(context, found.row)) throw appointmentNotFound()
-  if (!mayOn(context, SALES_FITTINGS_MANAGE, found.row)) throw new ForbiddenError('Your roles do not book or record fittings.')
+  if (!mayOn(context, SALES_FITTINGS_MANAGE, found.row)) throw new ForbiddenError('Your roles do not book or record fittings.', 'Il tuo ruolo non fissa e non registra prove.')
   return { context, ...found }
 }
 
 async function assertStarted(db: Reader, garmentType: string | null): Promise<void> {
-  const refusal = garmentType ? await garmentRefusal(db, garmentType) : 'No garment type is known for this appointment.'
+  const refusal = garmentType ? await garmentRefusal(db, garmentType) : said('No garment type is known for this appointment.', 'Per questo appuntamento non si sa di che capo si tratta.')
   if (refusal) throw new ConflictError(refusal)
 }
 
@@ -173,7 +173,7 @@ export async function bookAppointment(caller: FastifyRequest, body: BookBody, id
   const actor = actorOf(context)
   const scope = { companyId: body.companyId, partyId: body.partyId }
   if (!can(actor, SALES_MEASUREMENTS_VIEW, scope)) throw new NotFoundError('Customer not found.')
-  if (!can(actor, SALES_FITTINGS_MANAGE, scope)) throw new ForbiddenError('Your roles do not book or record fittings.')
+  if (!can(actor, SALES_FITTINGS_MANAGE, scope)) throw new ForbiddenError('Your roles do not book or record fittings.', 'Il tuo ruolo non fissa e non registra prove.')
   const now = serverClock.now()
   const plan = await caller.withClient(async (db) => {
     const company = isUuid(body.companyId) ? await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }) : null
@@ -181,7 +181,7 @@ export async function bookAppointment(caller: FastifyRequest, body: BookBody, id
     const party = await db.party.findUnique({ where: { id: body.partyId }, select: { id: true, companyId: true, status: true, legalName: true } })
     if (!party || (party.companyId !== null && party.companyId !== company.id)) throw new NotFoundError('Customer not found.')
     const issues: Issue[] = []
-    if (party.status === 'ARCHIVED' || party.status === 'BLOCKED') issues.push({ path: 'body/partyId', message: `${party.legalName} is ${party.status.toLowerCase()}.` })
+    if (party.status === 'ARCHIVED' || party.status === 'BLOCKED') issues.push({ path: 'body/partyId', ...inWords(`${party.legalName} is ${party.status.toLowerCase()}.`, `${party.legalName} non è attivo.`) })
     const contactId = body.contactId ?? null
     const contact = contactId ? await contactProblem(db, party.id, contactId) : null
     if (contact?.issue) issues.push(contact.issue)
@@ -189,8 +189,8 @@ export async function bookAppointment(caller: FastifyRequest, body: BookBody, id
     if (named?.issue) issues.push(named.issue)
     const profile = named?.profile ?? null
     const garmentType = profile?.garmentType ?? blank(body.garmentType)
-    if (profile && body.garmentType && body.garmentType !== profile.garmentType) issues.push({ path: 'body/garmentType', message: `The version named is of ${profile.garmentType}.` })
-    if (!body.measurementProfileId && !garmentType && body.kind !== 'FITTING') issues.push({ path: 'body/garmentType', message: 'Name the garment type it is for (a measurement template), or the rider profile version.' })
+    if (profile && body.garmentType && body.garmentType !== profile.garmentType) issues.push({ path: 'body/garmentType', ...inWords(`The version named is of ${profile.garmentType}.`, `Questa versione è della scheda per ${profile.garmentType}.`) })
+    if (!body.measurementProfileId && !garmentType && body.kind !== 'FITTING') issues.push({ path: 'body/garmentType', ...inWords('Name the garment type it is for (a measurement template), or the rider profile version.', 'Indica per quale capo è, o la versione della scheda misure.') })
     const fitter = await fitterProblem(db, body.withUserId)
     if (fitter) issues.push(fitter)
     const draft = { kind: body.kind as AppointmentKind, startsAt: new Date(body.startsAt), endsAt: new Date(body.endsAt), place: body.place, riderName: blank(body.riderName) ?? profile?.riderName ?? contact?.name ?? null, withName: blank(body.withName), notes: blank(body.notes), hasProfile: body.measurementProfileId != null }
@@ -204,7 +204,7 @@ export async function bookAppointment(caller: FastifyRequest, body: BookBody, id
   })
   const language: MailLanguage = body.language ?? plan.target?.language ?? 'it'
   const warnings = [...plan.warnings]
-  if (body.invite && !plan.target) warnings.push({ path: 'body/invite', message: 'The rider has no address to mail the invite to: add one to the contact, then send it.' })
+  if (body.invite && !plan.target) warnings.push({ path: 'body/invite', ...inWords('The rider has no address to mail the invite to: add one to the contact, then send it.', 'La persona non ha un’e-mail per l’invito: aggiungila al contatto, poi invialo.') })
   const { result, replayed } = await command(caller, { name: 'fittings.book', idempotencyKey, input: body }, async (tools) => {
     const id = newId()
     const appointment = { id, kind: plan.kind, riderName: plan.riderName, startsAt: plan.startsAt, endsAt: plan.endsAt, place: plan.place, withUserId: body.withUserId ?? null, withName: plan.withName }
@@ -278,7 +278,7 @@ export async function moveAppointment(caller: FastifyRequest, id: string, body: 
     }
     const timesChanged = next.startsAt.getTime() !== row.startsAt.getTime() || next.endsAt.getTime() !== row.endsAt.getTime()
     if (row.status === 'BOOKED') issues.push(...appointmentProblems({ kind: row.kind as AppointmentKind, startsAt: next.startsAt, endsAt: next.endsAt, place: next.place, riderName: next.riderName, withName: next.withName, notes: next.notes, hasProfile: next.measurementProfileId !== null }, now, timesChanged))
-    else if (next.notes !== null && next.notes.length > FITTING_LIMITS.notes) issues.push({ path: 'body/notes', message: `Notes: 1 to ${FITTING_LIMITS.notes} characters.` })
+    else if (next.notes !== null && next.notes.length > FITTING_LIMITS.notes) issues.push({ path: 'body/notes', ...inWords(`Notes: 1 to ${FITTING_LIMITS.notes} characters.`, `Note: da 1 a ${FITTING_LIMITS.notes} caratteri.`) })
     if (issues.length > 0) throw invalid(issues)
     await assertStarted(db, garment)
     const changed = (Object.keys(next) as (keyof typeof next)[]).filter((field) => {
@@ -377,18 +377,18 @@ export async function inviteAgain(caller: FastifyRequest, id: string, body: Invi
   const { context, row, garmentType } = await writable(caller, id)
   const refusal = bookedRefusal(row.status as AppointmentStatus, 'invited')
   if (refusal) throw new ConflictError(refusal)
-  if (row.startsAt.getTime() <= serverClock.now().getTime()) throw new ConflictError('It has started: no invite is sent for it any more.')
+  if (row.startsAt.getTime() <= serverClock.now().getTime()) throw new ConflictError('It has started: no invite is sent for it any more.', 'È già cominciato: non si inviano più inviti.')
   const facts = await caller.withClient(async (db) => {
     await assertStarted(db, garmentType)
     return { target: await riderTargetOf(db, row), sender: await senderOf(db, context) }
   })
-  if (!facts.target) throw new ConflictError('The rider has no address to mail the invite to: add one to the contact first.')
+  if (!facts.target) throw new ConflictError('The rider has no address to mail the invite to: add one to the contact first.', 'La persona non ha un’e-mail per l’invito: prima aggiungila al contatto.')
   const target: MailTarget = facts.target
   const language: MailLanguage = body.language ?? target.language
   const mail: AppointmentMail = 'INVITE'
   const { result, replayed } = await command(caller, { name: 'fittings.invite', idempotencyKey, input: { id, ...body }, record: { type: 'Appointment', id: row.id, expectedVersion: body.version } }, async (tools) => {
     const queued = await queueAppointmentMail(tools, { mail, companyId: row.companyId, appointment: row, sequence: tools.record!.version, garmentType, to: target, language, sender: facts.sender })
-    if (!queued) throw new ConflictError('The company has no mail identity to send from: an administrator sets one up under Mail.')
+    if (!queued) throw new ConflictError('The company has no mail identity to send from: an administrator sets one up under Mail.', 'L’azienda non ha un indirizzo da cui scrivere: lo imposta un amministratore in Posta.')
     await tools.tx.appointment.update({ where: { id: row.id }, data: { inviteSentAt: tools.now, updatedAt: tools.now, updatedById: context.actorId }, select: { id: true } })
     tools.audit({ recordType: APPOINTMENT_RECORD, recordId: row.id, companyId: row.companyId, before: { inviteSentAt: row.inviteSentAt ? toUtcIso(row.inviteSentAt) : null }, after: { inviteSentAt: toUtcIso(tools.now), outboundId: queued.outboundId } })
     emitMailed(tools, row, queued)
@@ -401,7 +401,7 @@ export async function inviteAgain(caller: FastifyRequest, id: string, body: Invi
 /** POST /sales/fittings/appointments/:id/led-to */
 export async function ledTo(caller: CommandCaller, id: string, body: LedToBody, idempotencyKey?: string) {
   const { context, row } = await writable(caller, id)
-  if (row.status !== 'DONE' || row.measurementProfileId !== null) throw new ConflictError(row.status !== 'DONE' ? 'Only an appointment that took place names the version it led to.' : 'It names its version already.')
+  if (row.status !== 'DONE' || row.measurementProfileId !== null) throw new ConflictError(row.status !== 'DONE' ? 'Only an appointment that took place names the version it led to.' : 'It names its version already.', row.status !== 'DONE' ? 'Solo un appuntamento che c’è stato dice a quale versione ha portato.' : 'Dice già la sua versione.')
   await caller.withClient(async (db) => {
     const named = await profileProblem(db, row.partyId, body.profileId, row.contactId)
     if (named.issue) throw invalid([{ ...named.issue, path: 'body/profileId' }])

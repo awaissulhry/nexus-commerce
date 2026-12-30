@@ -50,10 +50,10 @@ describe('the moves (ServiceCase_guard)', () => {
     expect(moveHeld({ from: 'OPEN', to: 'RESOLVED', kind: 'QUESTION', coverDecided: false })).toBeNull()
     expect(moveHeld({ from: 'NEW', to: 'WAITING_PART', kind: 'REPAIR', coverDecided: false })).toBe('NOT_NEW')
     expect(moveHeld({ from: 'CLOSED', to: 'OPEN', kind: 'REPAIR', coverDecided: true })).toBe('CLOSED')
-    expect(moveProblems({ from: 'OPEN', to: 'RESOLVED' })).toEqual([{ path: 'body/resolution', message: 'Say what was done, in words.' }])
-    expect(moveProblems({ from: 'OPEN', to: 'CLOSED' })).toEqual([{ path: 'body/reason', message: 'Closed without a resolution: say why, in words.' }])
+    expect(moveProblems({ from: 'OPEN', to: 'RESOLVED' })).toMatchObject([{ path: 'body/resolution', message: 'Say what was done, in words.' }])
+    expect(moveProblems({ from: 'OPEN', to: 'CLOSED' })).toMatchObject([{ path: 'body/reason', message: 'Closed without a resolution: say why, in words.' }])
     expect(moveProblems({ from: 'RESOLVED', to: 'CLOSED' })).toEqual([])
-    expect(moveProblems({ from: 'OPEN', to: 'WAITING_PART', reason: 'x' })).toEqual([{ path: 'body/reason', message: 'A reason goes with the close only.' }])
+    expect(moveProblems({ from: 'OPEN', to: 'WAITING_PART', reason: 'x' })).toMatchObject([{ path: 'body/reason', message: 'A reason goes with the close only.' }])
   })
 
   it("lists the record's actions with the held code of each", () => {
@@ -129,7 +129,7 @@ describe('the warranty check (SAL-368)', () => {
   })
 
   it("checks the facts' shapes", () => {
-    expect(factProblems({}, TODAY, true)).toEqual([{ path: 'body/problem', message: "Say what is wrong, in the customer's words." }])
+    expect(factProblems({}, TODAY, true)).toMatchObject([{ path: 'body/problem', message: "Say what is wrong, in the customer's words." }])
     expect(factProblems({ problem: 'x', serial: 'a\nb', deliveredOn: '2026-07-01', factoryGuaranteeEndsOn: '2026-06-30' }, TODAY, true).map((issue) => issue.path)).toEqual(['body/serial', 'body/deliveredOn', 'body/factoryGuaranteeEndsOn'])
   })
 })

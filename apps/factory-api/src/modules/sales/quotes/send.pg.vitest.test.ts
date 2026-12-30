@@ -21,6 +21,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addTenant, addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { systemContext } from '../../../platform/outbox/system'
+import { runQuoteValidity } from '../quote-terms/validity'
 import { afterAcceptanceHandler, confirmAccept } from './after-acceptance' // F-CA-S3: confirmAccept
 
 /**
@@ -602,6 +603,110 @@ describe('the acceptance confirmation and an archived contact (R-B11)', () => {
   })
 })
 // ── F-CA-S3 end ──
+
+describe("the customer's answer, written down by the office", () => {
+  const today = () => businessDate(new Date())
+  const dayAfter = (day: string, days: number) => new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+  const answerUrl = (quote: Json) => `${quoteUrl(quote.id)}/their-answer`
+  const yes = (quote: Json, extra: Json = {}): Json => ({ version: quote.version, versionId: quote.current.id, answer: 'ACCEPTED', way: 'PHONE', name: 'Made-up Buyer', on: today(), ...extra })
+  const sentQuote = async (extra: Json = {}) => {
+    const sent = await send(await newQuote(extra))
+    tokens.push(sent.token)
+    return { quote: sent.answer.quote as Json, token: sent.token }
+  }
+
+  it('a yes on the phone does what the yes of the link does: the proof, the deposit, the order, the mail that confirms it', async () => {
+    const { quote, token } = await sentQuote({ customerRef: 'RFQ-PHONE' })
+    const asked = await as(owner, 'GET', answerUrl(quote))
+    expect(asked).toMatchObject({ versionId: quote.current.id, revision: 1, sentOn: today(), today: today(), person: false, yesWays: ['PHONE', 'IN_PERSON', 'MAIL', 'SIGNED'], noWithdrawal: false, mayYes: true, name: expect.any(String), confirms: true })
+    const press = key('phone')
+    const done = await as(owner, 'POST', answerUrl(quote), yes(quote), 200, { 'idempotency-key': press })
+    expect(done.quote).toMatchObject({ status: 'ACCEPTED', order: { state: 'MADE' } })
+    expect(await one('SELECT channel::text AS channel, "linkId", "emailCheck", "signerName", "documentSha256" = (SELECT "documentSha256" FROM "QuoteVersion" WHERE id = $1) AS "sameDocument" FROM "QuoteAcceptance" WHERE "versionId" = $1', [quote.current.id])).toEqual({
+      channel: 'OFFICE',
+      linkId: null,
+      emailCheck: null,
+      signerName: 'Made-up Buyer',
+      sameDocument: true,
+    })
+    expect((await one(`SELECT after FROM "AuditLog" WHERE action = 'quotes.accept' AND "recordId" = $1`, [quote.id])).after).toMatchObject({ writtenDown: true, way: 'PHONE', name: 'Made-up Buyer', on: today() })
+    expect((await eventsOf(quote.id)).find((event) => event.type === 'quote.accepted')!.payload).toMatchObject({ channel: 'OFFICE', versionId: quote.current.id, depositAsked: true })
+    expect((await admin('SELECT status::text AS status FROM "DepositRequest" WHERE "quoteVersionId" = $1', [quote.current.id]))).toEqual([{ status: 'OPEN' }])
+    expect((await admin('SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.current.id]))).toHaveLength(1)
+    // The office reads who said it, how and when, and who wrote it down.
+    expect((await as(owner, 'GET', `${quoteUrl(quote.id)}/versions`)).versions[0]).toMatchObject({ acceptance: { channel: 'OFFICE', evidence: null }, writtenDown: { way: 'PHONE', name: 'Made-up Buyer', on: today(), by: expect.any(String) } })
+    // The customer reads that we wrote their yes down, by mail and on their link.
+    expect((await admin(`SELECT count(*)::int AS n FROM "EmailOutbound" WHERE "recordId" = $1 AND subject LIKE 'Conferma%'`, [quote.id]))[0]!.n).toBe(1)
+    expect((await link(token, 'GET', '/link/quote')).body).toMatchObject({ state: 'ACCEPTED', acceptance: { signerName: 'Made-up Buyer' } })
+    // The same press again changes nothing; another answer finds it answered.
+    await as(owner, 'POST', answerUrl(quote), yes(quote), 200, { 'idempotency-key': press })
+    expect((await admin('SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.current.id]))).toHaveLength(1)
+    const late = await as(owner, 'POST', answerUrl(done.quote), yes(done.quote, { versionId: quote.current.id, answer: 'DECLINED' }), 409)
+    expect(late.error.words.it).toBe('Questa offerta non aspetta più una risposta: è già arrivata, oppure è stata sostituita o annullata.')
+  })
+
+  it('a no keeps their reason, makes no order, and a new version may follow', async () => {
+    const { quote } = await sentQuote({ customerRef: 'RFQ-NO' })
+    const done = await as(owner, 'POST', answerUrl(quote), yes(quote, { answer: 'DECLINED', reason: 'Made-up: too late for the season.' }))
+    expect(done.quote.status).toBe('DECLINED')
+    expect(await one('SELECT status::text AS status, "decisionNote" FROM "QuoteVersion" WHERE id = $1', [quote.current.id])).toEqual({ status: 'DECLINED', decisionNote: 'Made-up: too late for the season.' })
+    expect(await admin('SELECT id FROM "SalesOrder" WHERE "quoteVersionId" = $1', [quote.current.id])).toEqual([])
+    expect((await as(owner, 'POST', `${quoteUrl(quote.id)}/revise`, { version: done.quote.version })).quote.current).toMatchObject({ revision: 2, status: 'DRAFT' })
+  })
+
+  it('the day: not before the offer went out, not to come; a yes of its last day counts one day later, a later one does not', async () => {
+    const { quote } = await sentQuote({ customerRef: 'RFQ-DAY' })
+    const said = async (body: Json, status: number) => (await as(owner, 'POST', answerUrl(quote), yes(quote, body), status)).error?.issues?.[0]
+    expect(await said({ on: dayAfter(today(), -1) }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('prima non può aver risposto') } })
+    expect(await said({ on: dayAfter(today(), 1) }, 400)).toMatchObject({ path: 'body/on', words: { it: 'Questo giorno deve ancora venire.' } })
+    expect(await said({ name: '  ' }, 400)).toMatchObject({ path: 'body/name' })
+    // The same offer three days old, whose last day was yesterday (a sent version's days never change: its guards are off for this one write).
+    await admin(`SET session_replication_role = replica; UPDATE "QuoteVersion" SET "sentAt" = "sentAt" - interval '3 days', "validUntil" = '${dayAfter(today(), -1)}' WHERE id = '${quote.current.id}'; SET session_replication_role = DEFAULT`)
+    // The night's job ran in between: it puts no offer away while such a yes may still be written down.
+    expect((await runQuoteValidity({ database: h.database, log: { info() {}, warn() {}, error() {} } })).failed).toBe(0)
+    expect(await said({ on: today() }, 400)).toMatchObject({ path: 'body/on', words: { it: expect.stringContaining('questo sì è arrivato dopo') } })
+    await as(owner, 'POST', answerUrl(quote), yes(quote, { on: dayAfter(today(), -1) }))
+    // The money is asked from today: its last day is not counted from a day before anybody asked for it.
+    expect((await one<{ due: string }>('SELECT "dueDate"::text AS due FROM "DepositRequest" WHERE "quoteVersionId" = $1', [quote.current.id])).due).toBe(dayAfter(today(), 7))
+    // The mail says how and on which day they said it, never an hour that nobody named.
+    const { body } = await one<{ body: string }>(`SELECT m."bodyText" AS body FROM "EmailOutbound" o JOIN "Message" m ON m.id = o."messageId" WHERE o."recordId" = $1 AND o.subject LIKE 'Conferma%'`, [quote.id])
+    expect(body).toContain(`data al telefono il ${dayAfter(today(), -1).split('-').reverse().join('/')} da Made-up Buyer`)
+    const { acceptedAt } = await one<{ acceptedAt: Date }>('SELECT "acceptedAt" FROM "QuoteAcceptance" WHERE "versionId" = $1', [quote.current.id])
+    expect(businessDate(acceptedAt)).toBe(dayAfter(today(), -1))
+  })
+
+  it('a private person is bound by a yes in writing or signed, never by a call; a no counts however it is said', async () => {
+    const styles = await admin('SELECT id, "brandPartyId" FROM "Style" WHERE "tenantId" = $1 AND "brandPartyId" IS NOT NULL', [tenant])
+    await admin('UPDATE "Style" SET "brandPartyId" = NULL WHERE id = ANY($1::uuid[])', [styles.map((style) => style.id)])
+    try {
+      const party = (await as(sales, 'POST', '/parties', { code: 'T-PRIVATE', legalName: 'Made-up Rider', roles: ['CUSTOMER'], language: 'it', addresses: [{ kinds: ['BILL_TO', 'SHIP_TO'], line1: 'Via Finta 2', postalCode: '20100', city: 'Milano', province: 'MI', country: 'IT' }], contacts: [{ name: 'Made-up Rider', email: 'rider@example.com', roles: ['ORDERS'] }] }, 201)).party
+      await admin(`UPDATE "Party" SET kind = 'PERSON' WHERE id = $1`, [party.id])
+      const { quote } = await sentQuote({ partyId: party.id })
+      expect(await as(owner, 'GET', answerUrl(quote))).toMatchObject({ person: true, yesWays: ['MAIL', 'SIGNED'] })
+      const refused = await as(owner, 'POST', answerUrl(quote), yes(quote), 400)
+      expect(refused.error.issues[0]).toMatchObject({ path: 'body/way', words: { it: expect.stringContaining('solo da un sì scritto o firmato') } })
+      expect((await as(owner, 'POST', answerUrl(quote), yes(quote, { way: 'MAIL' }))).quote.status).toBe('ACCEPTED')
+    } finally {
+      for (const style of styles) await admin('UPDATE "Style" SET "brandPartyId" = $2 WHERE id = $1', [style.id, style.brandPartyId])
+    }
+  })
+
+  it('a new version is being made, or nothing was sent: there is nothing to answer; who may not send or not make orders does not write it', async () => {
+    const draft = await newQuote({ customerRef: 'RFQ-DRAFT' })
+    expect((await as(owner, 'POST', answerUrl(draft), yes(draft), 409)).error.words.it).toContain('non è ancora partita')
+    const { quote } = await sentQuote({ customerRef: 'RFQ-REV' })
+    const revised = (await as(owner, 'POST', `${quoteUrl(quote.id)}/revise`, { version: quote.version })).quote
+    const held = await as(owner, 'POST', answerUrl(quote), yes(revised, { versionId: quote.current.id }), 409)
+    expect(held.error.words.it).toContain('Si sta preparando una nuova versione')
+    // Sales of this factory sees no prices: the server says who writes it down.
+    expect((await as(sales, 'GET', answerUrl(quote), undefined, 403)).error.words.it).toContain('la registra chi vede i prezzi')
+    expect((await as(sales, 'POST', answerUrl(quote), yes(revised, { versionId: quote.current.id }), 403)).error.words.it).toContain('la registra chi vede i prezzi')
+    for (const [session, status] of [['viewer', 403], ['floor', 403], ['partner', 403], ['companyB', 404], ['otherTenant', 404]] as const) {
+      const answer = await walls.inject({ method: 'POST', url: answerUrl(quote), headers: { 'x-test-session': session, 'idempotency-key': key('wall') }, payload: yes(quote) })
+      expect([session, answer.statusCode]).toEqual([session, status])
+    }
+  })
+})
 
 // gh-s1-mail-links (glitch hunt 12-07, T1): a live server with mail off (own-server: no SES identity). The send's mail threw 400 "No
 // sending address" inside its one command, so nothing was frozen, no link was made and no quote could ever be accepted.

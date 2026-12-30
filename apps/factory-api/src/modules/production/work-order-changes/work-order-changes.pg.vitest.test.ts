@@ -603,7 +603,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     expect(await admin(`SELECT size, quantity FROM "WorkOrderSize" WHERE "workOrderId" = $1`, [made.workOrderId])).toEqual([{ size: '52', quantity: 2 }])
     expect(await admin(`SELECT status::text AS status FROM "WorkOrder" WHERE id = $1`, [released.id])).toEqual([{ status: 'RELEASED' }])
     expect(await quantityOf(cellOf(released, '52').id)).toBe(2)
-    // No number series: the new DRAFT cannot be made — the command runs again without it, the change waits with the words.
+    // No number series: the new DRAFT cannot be made — the command runs again without it, the change waits with the reason's own words.
     const other = await salesOrder({ '52': 2 })
     const otherReleased = await workOrderFor(other, { '52': 2 }, true)
     const closed = await admin<{ id: string }>(`SELECT id::text AS id FROM "NumberSeries" WHERE "tenantId" = $1 AND "companyId" = $2 AND kind = 'WORK_ORDER' AND status = 'ACTIVE'`, [A.tenant, A.companyA])
@@ -611,7 +611,7 @@ describe('B-OP-012: the work orders follow an office change in its command (R-4)
     try {
       const refusedMake = await amend('sales', other, { '52': 3 })
       expect(refusedMake.amendment).toMatchObject({ revision: 1 })
-      expect(refusedMake.workOrders).toEqual({ applied: [], waiting: [{ changeId: expect.any(String), workOrderId: null, number: null, words: { en: 'The new work order waits: it could not be made now — see why on the change, then apply it again.', it: 'Il nuovo ordine di lavoro è in attesa: non si è potuto fare ora — vedi il perché sulla modifica, poi applicala di nuovo.' } }] })
+      expect(refusedMake.workOrders).toEqual({ applied: [], waiting: [{ changeId: expect.any(String), workOrderId: null, number: null, words: { en: 'The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', it: 'L’azienda non ha una serie attiva di numeri per gli ordini di lavoro: la crea un amministratore in Numerazione.' } }] })
       expect(await changesOf(other.orderId)).toEqual([{ workOrderId: null, status: 'PROPOSED', lastError: expect.stringMatching(/no active work order number series/) }])
       expect(await quantityOf(cellOf(otherReleased, '52').id)).toBe(2)
     } finally {

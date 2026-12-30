@@ -4,6 +4,8 @@ import type { Askable, PartnerPerson, PartnerRequest, PortalAccess } from '../..
 import type { PartnerCan, PartnerInviteDraft, PersonDraft, RowAction, SettingsDraft } from '../../../admin/users/partners/model'
 import type { LimitsActions, LimitsModel } from './limits/model' // F-PR-07
 import type { WaitsModel } from './waits' // owr-s2-19 step 1 (O9)
+import type { Translate } from '../../../../lib/i18n/messages'
+import type { RulesMissing } from '../new-brand/model'
 
 /**
  * Customer › Portal access and Supplier › Portal access (B-W2b-180; design sales.customers rec:Customer/customer.portal,
@@ -54,6 +56,8 @@ export interface PortalAccessModel {
   /** The read failed (a key); the rest of the record stays usable. */
   problem: string | null
   can: PartnerCan
+  /** The portal rules an invitation waits for; absent or null: nothing to say. */
+  rules?: RulesMissing | null
   /** Today in the site's zone (YYYY-MM-DD) and now (ISO): the end of access, "ends soon". */
   today: string
   now: string
@@ -89,6 +93,8 @@ export interface PortalAccessModel {
 }
 
 export interface PortalAccessActions {
+  /** "Ask <name>" to publish the portal rules: a task, in the words the banner has. */
+  onAskRules?: (words: Translate) => void
   onRetry?: () => void
   onDialog?: (dialog: PortalDialog | null) => void
   onSelected?: (ids: string[]) => void

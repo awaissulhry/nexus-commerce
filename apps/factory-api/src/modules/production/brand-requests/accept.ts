@@ -211,7 +211,7 @@ async function sampleChecks(caller: CommandCaller, row: OfficeRequestRow): Promi
     const order = await client.salesOrder.findUnique({ where: { id: row.orderId }, select: { number: true, companyId: true } })
     return { line, style, order }
   })
-  if (!facts.line || !facts.style || !facts.order || !row.sampleKind) throw new DomainError('invalid_state', 'The sample round asked names no line of the order any more: refuse it with words.', [{ path: 'request/NO_LINE', message: 'The line is gone.' }])
+  if (!facts.line || !facts.style || !facts.order || !row.sampleKind) throw new DomainError('invalid_state', 'The sample round asked names no line of the order any more: refuse it with words.', [{ path: 'request/NO_LINE', ...inWords('The line is gone.', 'La riga non c’è più.') }], { en: 'The sample round asked names no line of the order any more: refuse it with words.', it: 'Il giro di campionatura chiesto non indica più una riga dell’ordine: rispondi di no, con due parole.' })
   const cells = sampleCellsOf(row.sampleKind, facts.line, facts.style)
   const body: CreateRoundBody = {
     styleId: facts.line.styleId,

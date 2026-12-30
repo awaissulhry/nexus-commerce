@@ -184,7 +184,7 @@ function NoticeContainer({ id }: { id: string | null }) {
         void fetchNotice(api, page.notice.id)
           .then((next) => {
             if (next.notice.version === page.notice.version && next.notice.state === page.notice.state) return
-            if (dirty) setStale(true)
+            if (dirty) void (change.own || setStale(true))
             else {
               setPage(next)
               startFrom(next, shippable, next.notice.purchaseOrder.id)

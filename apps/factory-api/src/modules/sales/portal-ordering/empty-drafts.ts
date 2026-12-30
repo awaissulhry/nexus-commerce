@@ -1,4 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
+import { noTakenOutMail } from '../../../platform/threads/chat/deleted'
 import { requestsWithValue } from './empty-rows'
 import { officeStartedIds } from './requests'
 
@@ -7,7 +8,7 @@ import { officeStartedIds } from './requests'
  * order of the customer's: not in their list or among their chats, not on their Home, in no count, and not in the number of drafts they may
  * keep. It is theirs to see as soon as it holds something they can read:
  *
- *   a line with a value (an empty row of the grid is none) · a subject, their PO, a note, a wanted day, a part named for later, a picture · a message they can read · a file they can read ·
+ *   a line with a value (an empty row of the grid is none) · a subject, their PO, a note, a wanted day, a part named for later, a picture · a message they can read (a mail of theirs that we put in and took out again is none) · a file they can read ·
  *   something asked of them on it
  *
  * Never a draft one of their own people started or saved (an empty one of theirs stays as it is), never one we made from a request of theirs
@@ -40,7 +41,7 @@ export async function ourEmptyDrafts(db: FactoryClient, partyId: string, ids: re
   const lined = await requestsWithValue(db, ours)
   const onIt = { recordType: 'PortalOrderRequest', recordId: { in: ours }, partyId }
   const held = [
-    ...(await db.thread.findMany({ where: { ...onIt, messages: { some: { audience: 'PARTNER' } } }, select: { recordId: true } })),
+    ...(await db.thread.findMany({ where: { ...onIt, messages: { some: { AND: [{ audience: 'PARTNER' }, noTakenOutMail] } } }, select: { recordId: true } })),
     ...(await db.storedFile.findMany({ where: { ...onIt, status: 'AVAILABLE', visibility: { has: 'PARTNER' } }, select: { recordId: true } })),
     ...(await db.customerFileAsk.findMany({ where: { ...onIt, withdrawnAt: null }, select: { recordId: true } })),
     ...(await db.partnerTask.findMany({ where: { ...onIt, status: 'OPEN' }, select: { recordId: true } })),

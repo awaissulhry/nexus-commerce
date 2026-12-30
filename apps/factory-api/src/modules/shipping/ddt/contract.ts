@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { DDT_FREIGHT, DDT_REASONS, DOCUMENT_LANGUAGES, REFERENCE_KINDS } from '@nexus/factory-domain/documents/model'
 import { UOMS } from '@nexus/factory-domain/product/units/units'
 import { DDT_SOURCE_TYPES, MAX_OTHER_GOODS } from '@nexus/factory-domain/shipping/ddt/sources'
@@ -145,7 +145,7 @@ export const previewContract = defineContract({
     200: output({
       draft: output(printed),
       /** Every reason it cannot be issued as it stands (state, fields, company, numbering); empty: it can. */
-      problems: z.array(output({ path: z.string(), message: z.string() })),
+      problems: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })),
       /** The number the company's DDT series would give it now: not reserved. */
       expectedNumber: z.string().nullable(),
       language: z.enum(DOCUMENT_LANGUAGES),
@@ -327,7 +327,7 @@ export const sourcePreviewContract = defineContract({
     200: output({
       draft: sourcePrinted,
       /** Every reason it cannot be issued as it stands (state, fields, company, numbering); empty: it can. */
-      problems: z.array(output({ path: z.string(), message: z.string() })),
+      problems: z.array(output({ path: z.string(), message: z.string(), words: bothWords().optional() })),
       expectedNumber: z.string().nullable(),
       language: z.enum(DOCUMENT_LANGUAGES),
       source: sourceState,

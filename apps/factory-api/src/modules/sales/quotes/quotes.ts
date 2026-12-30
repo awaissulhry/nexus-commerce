@@ -1,12 +1,12 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { fitsDecimal } from '@nexus/factory-domain/core/money'
 import { asMoney } from '@nexus/factory-domain/money/marked'
-import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
+import { addressUseSaid } from '@nexus/factory-domain/parties/address-approval'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
-import { addDays, OPEN_BEFORE_SEND, STATUS_WORDS, validityProblem, type DepositKind, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
+import { addDays, OPEN_BEFORE_SEND, STATUS_WORDS, validitySaid, type DepositKind, type QuoteStatus } from '@nexus/factory-domain/sales/quotes/quotes'
 import { parseDecimal } from '@nexus/factory-domain/tax/decimal'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
 import { actorOf } from '../../../core/context'
@@ -46,7 +46,7 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 export async function detailInCommand(tools: CommandTools, quoteId: string): Promise<{ quote: QuoteDetail }> {
   const quote = (await readQuote(tools.tx, quoteId))!
   const context = tools.context
-  if (context.audience !== 'office') throw new InvalidStateError('Quotes are written by the office.')
+  if (context.audience !== 'office') throw new InvalidStateError('Quotes are written by the office.', 'Le offerte le scrive l’ufficio.')
   return { quote: await quoteDetail(tools.tx, quote, tools.now, actorOf(context) /* B-CQ-031 */) }
 }
 
@@ -72,14 +72,14 @@ export async function onQuote<Result extends { quote: QuoteDetail }>(
 export function assertDraft(version: VersionRow): void {
   if (version.status === 'DRAFT') return
   const reopen = version.status === 'PENDING_APPROVAL' || version.status === 'APPROVED' ? ' Reopen it first: a waiting approval request is withdrawn, and an approval is asked again if a rule still breaks.' : ''
-  throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: its lines and terms change only while it is a draft.${reopen}`)
+  throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: its lines and terms change only while it is a draft.${reopen}`, 'Righe e condizioni cambiano solo mentre l’offerta è una bozza.')
 }
 
 /** A quote goes only to an active customer (or a prospect): a blocked or archived one gets none (B-W1-07). */
 export function assertQuotable(party: QuoteParty, path = 'body/partyId'): void {
-  if (!party.isCustomer) throw new ValidationError('This party is not a customer.', [{ path, message: 'Give the party the customer (or brand) role first.' }])
+  if (!party.isCustomer) throw new ValidationError('This party is not a customer.', [{ path, ...inWords('Give the party the customer (or brand) role first.', 'Prima dalle il ruolo di cliente (o di marchio).') }], 'Questa scheda non è di un cliente.')
   if (party.row.status === 'BLOCKED' || party.row.status === 'ARCHIVED') {
-    throw new DomainError('conflict', `${party.row.legalName} is ${party.row.status.toLowerCase()}: no quote goes to it until it is active again.`, [{ path, message: `The customer is ${party.row.status}.` }])
+    throw new DomainError('conflict', `${party.row.legalName} is ${party.row.status.toLowerCase()}: no quote goes to it until it is active again.`, [{ path, ...inWords(`The customer is ${party.row.status}.`, 'Il cliente non è attivo.') }], { en: `${party.row.legalName} is ${party.row.status.toLowerCase()}: no quote goes to it until it is active again.`, it: `A ${party.row.legalName} non si fanno offerte finché non torna attivo.` })
   }
 }
 
@@ -108,27 +108,27 @@ async function checkPartyRefs(tools: CommandTools, partyId: string, body: Header
   const issues: Issue[] = []
   if (body.contactId) {
     const contact = await tools.tx.partyContact.findUnique({ where: { id: body.contactId }, select: { partyId: true, status: true } })
-    if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE') issues.push({ path: 'body/contactId', message: "Not an active contact of this customer." })
+    if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE') issues.push({ path: 'body/contactId', ...inWords("Not an active contact of this customer.", 'Non è un contatto attivo di questo cliente.') })
   }
   for (const [field, kind] of [['billToAddressId', 'BILL_TO'], ['shipToAddressId', 'SHIP_TO']] as const) {
     const addressId = body[field]
     if (!addressId) continue
     const address = await tools.tx.partyAddress.findUnique({ where: { id: addressId }, select: { partyId: true, status: true, kinds: true, approvalStatus: true } })
-    if (!address || address.partyId !== partyId || address.status !== 'ACTIVE') issues.push({ path: `body/${field}`, message: 'Not an active address of this customer.' })
+    if (!address || address.partyId !== partyId || address.status !== 'ACTIVE') issues.push({ path: `body/${field}`, ...inWords('Not an active address of this customer.', 'Non è un indirizzo attivo di questo cliente.') })
     // B-W2b-F13b: an address a customer added in the portal waits for our check (the database refuses it on a quote too).
-    else if (addressUseProblem(address.approvalStatus)) issues.push({ path: `body/${field}`, message: addressUseProblem(address.approvalStatus)! })
-    else if (!address.kinds.includes(kind) && !(kind === 'BILL_TO' && address.kinds.includes('REGISTERED'))) issues.push({ path: `body/${field}`, message: `The address is not a ${kind === 'BILL_TO' ? 'billing' : 'delivery'} address.` })
+    else if (addressUseSaid(address.approvalStatus)) issues.push({ path: `body/${field}`, ...addressUseSaid(address.approvalStatus)! })
+    else if (!address.kinds.includes(kind) && !(kind === 'BILL_TO' && address.kinds.includes('REGISTERED'))) issues.push({ path: `body/${field}`, ...inWords(`The address is not a ${kind === 'BILL_TO' ? 'billing' : 'delivery'} address.`, `Questo non è un indirizzo di ${kind === 'BILL_TO' ? 'fatturazione' : 'consegna'}.`) })
   }
   if (body.validUntil) {
-    const problem = validityProblem(body.validUntil, today)
-    if (problem) issues.push({ path: 'body/validUntil', message: problem })
+    const problem = validitySaid(body.validUntil, today)
+    if (problem) issues.push({ path: 'body/validUntil', ...problem })
   }
-  if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', message: 'The promise date is today or later.' })
+  if (body.promiseDate && body.promiseDate < today) issues.push({ path: 'body/promiseDate', ...inWords('The promise date is today or later.', 'La data promessa è oggi o più avanti.') })
   if (body.depositPct !== undefined && body.depositPct !== null) {
     const pct = parseDecimal(body.depositPct)
-    if (pct === null || !fitsDecimal(body.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'body/depositPct', message: 'A deposit above 0 and at most 100 percent of the gross total, or none.' })
+    if (pct === null || !fitsDecimal(body.depositPct, 7, 4) || pct.lte(0) || pct.gt(100)) issues.push({ path: 'body/depositPct', ...inWords('A deposit above 0 and at most 100 percent of the gross total, or none.', 'Un acconto è più di 0 e al massimo il 100 % del totale con IVA; oppure nessuno.') })
   }
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The quote cannot be saved.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The quote cannot be saved.', issues, issues.length === 1 ? undefined : 'L’offerta non si può salvare.')
 }
 
 // ---- create -----------------------------------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ export async function updateQuote(caller: CommandCaller, quoteId: string, body: 
   const picked = body.paymentTermsId ? await termsForParty(caller, body.paymentTermsId, quote.companyId, 'body/paymentTermsId') : null
   return onQuote(caller, quote, { name: 'quotes.update', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     const fields = [...QUOTE_FIELDS, ...VERSION_FIELDS].filter((field) => body[field] !== undefined)
-    if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+    if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Cambia almeno un campo.') }], 'Non c’è niente da cambiare.')
     if (fields.some((field) => field !== 'internalNote')) assertDraft(version)
     const today = await companyDay(tools.tx, current.companyId, tools.now)
     await checkPartyRefs(tools, current.partyId, body, today)
@@ -288,7 +288,7 @@ export async function updateQuote(caller: CommandCaller, quoteId: string, body: 
     // W2b-5 (B-W2b-280; SAL-144): a version accepted by paying keeps its deposit (the database refuses it otherwise).
     if (depositPct === null && body.depositPct !== undefined) {
       const { acceptanceMode } = await tools.tx.quoteVersion.findUniqueOrThrow({ where: { id: version.id }, select: { acceptanceMode: true } })
-      if (acceptanceMode !== 'SIGN') throw new ValidationError('This quote is accepted by paying the deposit: it keeps a deposit.', [{ path: 'body/depositPct', message: 'A quote accepted by paying asks a deposit.' }])
+      if (acceptanceMode !== 'SIGN') throw new ValidationError('This quote is accepted by paying the deposit: it keeps a deposit.', [{ path: 'body/depositPct', ...inWords('A quote accepted by paying asks a deposit.', 'Un’offerta che si accetta pagando chiede un acconto.') }], 'Questa offerta si accetta pagando l’acconto: l’acconto resta.')
     }
     const versionData: Prisma.QuoteVersionUncheckedUpdateInput = {
       ...(body.validUntil !== undefined ? { validUntil: body.validUntil === null ? null : dayValue(body.validUntil) } : {}),
@@ -333,14 +333,14 @@ export async function updateQuote(caller: CommandCaller, quoteId: string, body: 
 export async function cancelQuote(caller: CommandCaller, quoteId: string, body: { version: number; reason?: string | null | undefined; batchId?: string | undefined /* B-CQ-040 */ }, idempotencyKey?: string): Promise<{ quote: QuoteDetail }> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   return onQuote(caller, quote, { name: 'quotes.cancel', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
-    if (!OPEN_BEFORE_SEND.includes(version.status) && version.status !== 'SENT') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}; it cannot be cancelled.`)
+    if (!OPEN_BEFORE_SEND.includes(version.status) && version.status !== 'SENT') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}; it cannot be cancelled.`, 'In questo stato l’offerta non si annulla.')
     const sent = await tools.tx.quoteVersion.findMany({ where: { quoteId: current.id, status: 'SENT' }, select: { id: true, revision: true, firmOffer: true, validUntil: true } })
     const reason = blankToNull(body.reason)
     if (sent.length > 0) {
-      if (reason === null) throw new ValidationError('Say why the sent quote is withdrawn: the customer is told it was withdrawn.', [{ path: 'body/reason', message: 'A reason is needed once the quote was sent.' }])
+      if (reason === null) throw new ValidationError('Say why the sent quote is withdrawn: the customer is told it was withdrawn.', [{ path: 'body/reason', ...inWords('A reason is needed once the quote was sent.', 'Serve un motivo, perché l’offerta è già inviata.') }], 'Scrivi perché ritiri l’offerta già inviata: il cliente legge che è ritirata.')
       const today = await companyDay(tools.tx, current.companyId, tools.now)
       const firm = sent.find((row) => row.firmOffer && row.validUntil !== null && day(row.validUntil)! >= today)
-      if (firm) throw new InvalidStateError(`Version ${firm.revision} is a firm offer until ${day(firm.validUntil)} (c.c. art. 1329): it cannot be withdrawn before then.`)
+      if (firm) throw new InvalidStateError(`Version ${firm.revision} is a firm offer until ${day(firm.validUntil)} (c.c. art. 1329): it cannot be withdrawn before then.`, `La versione ${firm.revision} è un’offerta irrevocabile fino al ${day(firm.validUntil)} (c.c. art. 1329): prima non si ritira.`)
     }
     const withdrawn = OPEN_BEFORE_SEND.includes(version.status) ? await withdrawPending(tools, version.id) : null
     const ids = [...new Set([version.id, ...sent.map((row) => row.id)])]

@@ -248,7 +248,7 @@
         "LOCATION": "Per l'ordine il laboratorio deve avere una sola ubicazione di magazzino attiva in questo stabilimento: archiviata, mancante o più di una.",
         "REASON": "Indica perché torna all'interno (almeno 3 caratteri).",
         "NOT_FOUND": "L'operazione non è più su questo ordine di lavoro: è stato riletto.",
-        "OFFLINE": "Nessuna connessione al server: non è stato cambiato nulla.",
+        "OFFLINE": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
         "FAILED": "Il server non l'ha cambiato. Riprova."
       }
     },
@@ -295,7 +295,7 @@
       "failed": {
         "FAILED": "Non è stato possibile creare gli ordini. Riprova.",
         "FORBIDDEN": "Non puoi creare ordini di lavorazione esterna in questo sito.",
-        "OFFLINE": "Nessuna connessione al server: non è stato creato nulla.",
+        "OFFLINE": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
         "NOT_FOUND": "Il sito non c'è più: la bacheca è stata riletta."
       }
     },

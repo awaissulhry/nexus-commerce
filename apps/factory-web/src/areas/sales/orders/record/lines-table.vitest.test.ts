@@ -33,19 +33,19 @@ describe('F-OL-01 (d): the company lock and the charges', () => {
 
 describe('F-OL-09: the totals — saved, or the server\'s of what is typed', () => {
   it('the order\'s own: the lines without the charges, the charges, the total before VAT', () => {
-    expect(designTotalsOf(production)).toEqual({ lines: 624000, charges: 0, total: 624000 })
-    expect(designTotalsOf(withFee)).toEqual({ lines: 576000, charges: 48000, total: 624000 })
+    expect(designTotalsOf(production)).toEqual({ lines: 624000, charges: 0, total: 624000, paid: null })
+    expect(designTotalsOf(withFee)).toEqual({ lines: 576000, charges: 48000, total: 624000, paid: null })
   })
 
-  it('a consumer\'s order its gross', () => {
-    expect(designTotalsOf({ ...production, priceBasis: 'GROSS' }).total).toBe(production.grossAmount)
+  it('a consumer\'s order the same, and what they pay with the VAT', () => {
+    expect(designTotalsOf({ ...withFee, priceBasis: 'GROSS' })).toEqual({ lines: 576000, charges: 48000, total: 624000, paid: production.grossAmount })
   })
 
   it('with the preview\'s figures: the server\'s net, or its gross', () => {
     const figures = serverFiguresOf(AMEND_PREVIEW)!
     expect(figures).toEqual({ net: 894000, gross: 1090680 })
-    expect(designTotalsOf(confirmed, figures)).toEqual({ lines: 894000, charges: 0, total: 894000 })
-    expect(designTotalsOf({ ...confirmed, priceBasis: 'GROSS' }, figures).total).toBe(1090680)
+    expect(designTotalsOf(confirmed, figures)).toEqual({ lines: 894000, charges: 0, total: 894000, paid: null })
+    expect(designTotalsOf({ ...confirmed, priceBasis: 'GROSS' }, figures)).toMatchObject({ total: 894000, paid: 1090680 })
   })
 
   it('no figures of a refused change, nor of a preview with no prices (Sales: the API sends no money)', () => {
@@ -56,7 +56,7 @@ describe('F-OL-09: the totals — saved, or the server\'s of what is typed', () 
 
   it('an order read without prices has no figure at all', () => {
     const blind = { ...production, netAmount: undefined, grossAmount: undefined, lines: production.lines.map((line) => ({ ...line, netAmount: undefined, unitPrice: undefined })) }
-    expect(designTotalsOf(blind)).toEqual({ lines: null, charges: 0, total: null })
+    expect(designTotalsOf(blind)).toEqual({ lines: null, charges: 0, total: null, paid: null })
   })
 
   it('the container asks them for a price reader only, a moment after the last change, never while the Review is open', () => {

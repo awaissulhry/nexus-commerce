@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -441,7 +441,7 @@ async function planFactsOf(db: Reader, order: OrderRow, rows: readonly Milestone
 }
 // ── end B-OM-004 ──
 
-const PLAN_RIGHT_WORDS = 'You do not read the payments of this order.'
+const PLAN_RIGHT_WORDS = saidAlways('You do not read the payments of this order.', 'I pagamenti di questo ordine non li leggi con il tuo ruolo.')
 
 /**
  * orders.view: the order's payment schedule (the design's order.money.schedule card): its steps in order, the open total,
@@ -591,26 +591,26 @@ export async function requestStep(caller: CommandCaller, orderId: string, milest
       throw new InvalidStateError(
         step.kind === 'DEPOSIT'
           ? `The deposit step of order ${order.number} has its request from the order itself: only a step before shipping is opened here.`
-          : `This step of order ${order.number} falls due with the invoice of the shipped goods (${MILESTONE_WORDS[step.kind].toLowerCase()}): it has no deposit request; only a step before shipping is opened here.`,
+          : `This step of order ${order.number} falls due with the invoice of the shipped goods (${MILESTONE_WORDS[step.kind].toLowerCase()}): it has no deposit request; only a step before shipping is opened here.`, step.kind === 'DEPOSIT' ? `L’acconto dell’ordine ${order.number} ha già la sua richiesta: qui si apre solo una rata prima della spedizione.` : `Questa rata dell’ordine ${order.number} si paga con la fattura della merce spedita: non ha una richiesta di acconto. Qui si apre solo una rata prima della spedizione.`,
       )
     }
-    if (step.status !== 'OPEN') throw new InvalidStateError(`This step of order ${order.number} is ${step.status.toLowerCase()}: there is nothing to ask.`)
-    if (step.depositRequestId !== null) throw new InvalidStateError(`This step of order ${order.number} has its deposit request already: the customer pays it (payments: deposit received).`)
+    if (step.status !== 'OPEN') throw new InvalidStateError(`This step of order ${order.number} is ${step.status.toLowerCase()}: there is nothing to ask.`, `Questa rata dell’ordine ${order.number} è già a posto: non c’è niente da chiedere.`)
+    if (step.depositRequestId !== null) throw new InvalidStateError(`This step of order ${order.number} has its deposit request already: the customer pays it (payments: deposit received).`, `Questa rata dell’ordine ${order.number} ha già la sua richiesta: la paga il cliente.`)
     if (!(OPENABLE as readonly string[]).includes(locked.status)) {
-      throw new InvalidStateError(`Order ${order.number} is ${locked.status.toLowerCase().replace('_', ' ')}: a step before shipping is opened only while nothing has left (confirmed, in production or ready).`)
+      throw new InvalidStateError(`Order ${order.number} is ${locked.status.toLowerCase().replace('_', ' ')}: a step before shipping is opened only while nothing has left (confirmed, in production or ready).`, `Una rata prima della spedizione dell’ordine ${order.number} si apre solo finché non è partito niente (confermato, in produzione o pronto).`)
     }
     // B-OP-043 (order page N6): goods of the order left on any shipment made for it or carrying its garments.
     const left = await tx.shipment.findFirst({ where: { ...shipmentsOfOrderWhere(order.id), shippedAt: { not: null } }, orderBy: { shippedAt: 'asc' }, select: { shippedAt: true } })
     if (left?.shippedAt) {
-      throw new InvalidStateError(`Goods of order ${order.number} left on ${await companyDay(tx, order.companyId, left.shippedAt)}: what is still due is paid on the goods' invoice, not as an advance before shipping.`)
+      throw new InvalidStateError(`Goods of order ${order.number} left on ${await companyDay(tx, order.companyId, left.shippedAt)}: what is still due is paid on the goods' invoice, not as an advance before shipping.`, `La merce dell’ordine ${order.number} è partita il ${await companyDay(tx, order.companyId, left.shippedAt)}: il resto si paga con la fattura della merce, non prima della spedizione.`)
     }
     const dueDate = body.dueDate ?? dayOrNull(step.dueDate)
     if (dueDate === null) {
-      throw new ValidationError('Say the day this step falls due.', [{ path: 'body/dueDate', message: `This step of order ${order.number} has no due day (the order had no promise date when it was made): give the day the customer pays it.` }])
+      throw new ValidationError('Say the day this step falls due.', [{ path: 'body/dueDate', ...inWords(`This step of order ${order.number} has no due day (the order had no promise date when it was made): give the day the customer pays it.`, `Questa rata dell’ordine ${order.number} non ha una scadenza (l’ordine non aveva una data promessa): scrivi il giorno in cui il cliente paga.`) }], 'Scrivi il giorno in cui scade questa rata.')
     }
     const profile = await profileNow(tx, step.partyId, tools.now, order.companyId)
     const requestId = await createStepRequest(tools, { id: order.id, number: order.number, companyId: order.companyId, partyId: order.partyId, currency: order.currency }, { kind: step.kind, amount: step.amount, sharePct: step.sharePct === null ? null : step.sharePct.toFixed(4), dueDate }, profile, step.id)
-    if (requestId === null) throw new InvalidStateError(`This step of order ${order.number} asks nothing.`)
+    if (requestId === null) throw new InvalidStateError(`This step of order ${order.number} asks nothing.`, `Questa rata dell’ordine ${order.number} non chiede niente.`)
     await tx.salesOrderMilestone.update({ where: { id: step.id }, data: { depositRequestId: requestId, dueDate: asDay(dueDate), updatedAt: tools.now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({
       action: 'orders.requestStep',
@@ -663,7 +663,7 @@ export async function waiveDeposit(
 ) {
   const order = await officeOrder(caller, orderId, ORDERS_WAIVE)
   const reason = body.reason.trim()
-  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why it is waived.', [{ path: 'body/reason', message: 'Say why the customer need not pay it in advance (it stays on the step and the request).' }])
+  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why it is waived.', [{ path: 'body/reason', ...inWords('Say why the customer need not pay it in advance (it stays on the step and the request).', 'Scrivi perché il cliente non deve pagarla prima (resta sulla rata e sulla richiesta).') }], 'Scrivi perché non si chiede più.')
   await stepUp()
   const { result } = await command(caller, { name: 'orders.waiveDeposit', idempotencyKey, input: { orderId, ...target, ...body } }, async (tools) => {
     const { tx, now } = tools
@@ -682,17 +682,17 @@ export async function waiveDeposit(
     const steps = step ? [step] : await tx.salesOrderMilestone.findMany({ where: { orderId: order.id, depositRequestId: request!.id, status: 'OPEN' }, select: stepColumns })
     const versioned = step ?? request!
     if (versioned.version !== body.version) throw new StaleVersionError(step ? 'SalesOrderMilestone' : 'DepositRequest', versioned.id, versioned.version, body.version)
-    if (locked.status === 'CANCELLED' || locked.status === 'CLOSED') throw new InvalidStateError(`Order ${order.number} is ${locked.status.toLowerCase()}: nothing on it is waived any more.`)
+    if (locked.status === 'CANCELLED' || locked.status === 'CLOSED') throw new InvalidStateError(`Order ${order.number} is ${locked.status.toLowerCase()}: nothing on it is waived any more.`, `Sull’ordine ${order.number} non si toglie più nessuna rata: è chiuso o annullato.`)
     for (const entry of steps) {
       if (!(WAIVABLE_KINDS as readonly string[]).includes(entry.kind)) {
-        throw new InvalidStateError(`This step of order ${order.number} falls due with the invoice of the shipped goods (${MILESTONE_WORDS[entry.kind].toLowerCase()}): it is billed there, so there is no advance to waive.`)
+        throw new InvalidStateError(`This step of order ${order.number} falls due with the invoice of the shipped goods (${MILESTONE_WORDS[entry.kind].toLowerCase()}): it is billed there, so there is no advance to waive.`, `Questa rata dell’ordine ${order.number} si paga con la fattura della merce spedita: non c’è un anticipo da togliere.`)
       }
-      if (entry.status !== 'OPEN') throw new InvalidStateError(`This step of order ${order.number} is ${entry.status.toLowerCase()}: there is nothing to waive.`)
+      if (entry.status !== 'OPEN') throw new InvalidStateError(`This step of order ${order.number} is ${entry.status.toLowerCase()}: there is nothing to waive.`, `Questa rata dell’ordine ${order.number} è già a posto: non c’è niente da togliere.`)
     }
-    if (request && request.status !== 'OPEN' && steps.length === 0) throw new InvalidStateError(`The deposit request is ${request.status.toLowerCase()}: there is nothing to waive.`)
+    if (request && request.status !== 'OPEN' && steps.length === 0) throw new InvalidStateError(`The deposit request is ${request.status.toLowerCase()}: there is nothing to waive.`, 'Questa richiesta di acconto non è più aperta: non c’è niente da togliere.')
     const paid = request ? ((await paidOnDeposits(tx, [request.id])).get(request.id) ?? 0) : 0
     if (paid !== 0) {
-      throw new InvalidStateError(`Money is already placed on this deposit request: it is not waived (the rest is billed on the goods' invoice, or take the allocation back in Finance first).`)
+      throw new InvalidStateError(`Money is already placed on this deposit request: it is not waived (the rest is billed on the goods' invoice, or take the allocation back in Finance first).`, 'Su questa richiesta di acconto c’è già del denaro: non si toglie. Il resto va nella fattura della merce, o prima si toglie l’abbinamento in Finanza.')
     }
     const note = `Waived: ${reason}`
     for (const entry of steps) {

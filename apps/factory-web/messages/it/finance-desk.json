@@ -70,7 +70,8 @@
     "partyTax": "Scrivi i suoi dati fiscali…",
     "bank": "Scrivi il conto bancario",
     "companyPage": "Apri la nostra azienda",
-    "look": "Dai il tuo aspetto"
+    "look": "Dai il tuo aspetto",
+    "tax": "Apri IVA e senza IVA"
   },
   "front": {
     "again": "Inviala di nuovo…",
@@ -134,7 +135,8 @@
     "ok": {
       "party": "Cliente e partita IVA",
       "price_one": "{count} pezzo, con prezzo",
-      "price_other": "Tutti i {count} pezzi hanno un prezzo"
+      "price_other": "Tutti i {count} pezzi hanno un prezzo",
+      "supplier": "Fornitore e suo codice fiscale o partita IVA"
     },
     "open": "Aperto",
     "order": "Ordine",
@@ -160,7 +162,8 @@
     "final": "10 secondi per annullare. Dopo ha il suo numero per sempre, e la corregge solo una nota di credito.",
     "finalCredit": "10 secondi per annullare. Dopo ha il suo numero per sempre.",
     "only": "Fai la fattura",
-    "send": "Fattura e invia"
+    "send": "Fattura e invia",
+    "finalOwn": "10 secondi per annullare. Poi ha il suo numero per sempre. Se qualcosa è sbagliato, il commercialista dice come correggerlo."
   },
   "goods": {
     "left": "partita {day}",

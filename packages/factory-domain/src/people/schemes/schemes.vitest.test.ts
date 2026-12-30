@@ -56,7 +56,7 @@ describe('scheme settings (MES-253)', () => {
     const bad = termsOf({ name: '', kind: 'STANDARD_MINUTE_BONUS', efficiencyThresholdPct: '250', reworkOwnFault: 'REDUCED_RATE', ownFaultRatePct: '100', guaranteedHourlyRate: '0', traineeHourlyRate: '7.1234567', validFrom: '2026-13-01' })
     expect(bad.terms).toBeNull()
     expect(bad.problems.map((problem) => problem.path)).toEqual(['name', 'efficiencyThresholdPct', 'guaranteedHourlyRate', 'traineeHourlyRate', 'ownFaultRatePct', 'validFrom'])
-    expect(termsOf({ name: 'T', kind: 'TEAM_INCENTIVE', validFrom: '2026-12-01' }).problems).toEqual([{ path: 'teamSplit', message: expect.stringContaining('by hours present or by skill weight') }])
+    expect(termsOf({ name: 'T', kind: 'TEAM_INCENTIVE', validFrom: '2026-12-01' }).problems).toMatchObject([{ path: 'teamSplit', message: expect.stringContaining('by hours present or by skill weight') }])
   })
 
   it('never lets a scheme leave waiting or work spoiled by others unpaid (c.c. art. 2100)', () => {
@@ -66,7 +66,7 @@ describe('scheme settings (MES-253)', () => {
   })
 
   it('starts a draft from today on, and says its rules in words without a pay figure', () => {
-    expect(firstDayProblems('2026-10-31', '2026-11-01')).toEqual([{ path: 'validFrom', message: expect.stringContaining('never changes pay already worked') }])
+    expect(firstDayProblems('2026-10-31', '2026-11-01')).toMatchObject([{ path: 'validFrom', message: expect.stringContaining('never changes pay already worked') }])
     expect(firstDayProblems('2026-11-01', '2026-11-01')).toEqual([])
     const words = rulesInWords(scheme({ kind: 'TEAM_INCENTIVE', teamSplit: 'SKILL_WEIGHT', reworkOwnFault: 'REDUCED_RATE', ownFaultRatePct: '50', traineeHourlyRate: '7.5' }))
     expect(words.join(' ')).toContain('never below it')

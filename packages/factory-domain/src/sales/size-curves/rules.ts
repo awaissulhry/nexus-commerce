@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, ZERO, parseDecimal, sum, type Decimal } from '../../tax/decimal'
@@ -33,7 +33,7 @@ export const shareText = (value: Decimal | string): string => new Dec(value).toF
 export function curveNameProblems(name: string | undefined, at = 'body/name'): Issue[] {
   if (name === undefined) return []
   const trimmed = name.trim()
-  if (trimmed.length === 0 || trimmed.length > SIZE_CURVE_LIMITS.name || /[\r\n]/.test(trimmed)) return [{ path: at, message: `A name of one line, 1 to ${SIZE_CURVE_LIMITS.name} characters.` }]
+  if (trimmed.length === 0 || trimmed.length > SIZE_CURVE_LIMITS.name || /[\r\n]/.test(trimmed)) return [{ path: at, ...inWords(`A name of one line, 1 to ${SIZE_CURVE_LIMITS.name} characters.`, `Un nome su una riga, da 1 a ${SIZE_CURVE_LIMITS.name} caratteri.`) }]
   return []
 }
 
@@ -44,18 +44,18 @@ export function curveNameProblems(name: string | undefined, at = 'body/name'): I
 export function sharesProblems(shares: Readonly<Record<string, string>>, scaleSizes: readonly string[], at = 'body/shares'): Issue[] {
   const issues: Issue[] = []
   const entries = Object.entries(shares)
-  if (entries.length === 0 || entries.length > SIZE_CURVE_LIMITS.sizes) return [{ path: at, message: `A curve shares 1 to ${SIZE_CURVE_LIMITS.sizes} sizes of its scale.` }]
+  if (entries.length === 0 || entries.length > SIZE_CURVE_LIMITS.sizes) return [{ path: at, ...inWords(`A curve shares 1 to ${SIZE_CURVE_LIMITS.sizes} sizes of its scale.`, `Una curva divide tra 1 e ${SIZE_CURVE_LIMITS.sizes} taglie della sua scala.`) }]
   let total: Decimal = ZERO
   for (const [size, share] of entries) {
-    if (!scaleSizes.includes(size)) issues.push({ path: `${at}/${size}`, message: `Size ${sizeShown(size)} is not a size of the scale (${sizeShown(scaleSizes.join(', '))}).` })
+    if (!scaleSizes.includes(size)) issues.push({ path: `${at}/${size}`, ...inWords(`Size ${sizeShown(size)} is not a size of the scale (${sizeShown(scaleSizes.join(', '))}).`, `La taglia ${sizeShown(size)} non è della scala (${sizeShown(scaleSizes.join(', '))}).`) })
     const value = SHARE.test(share.trim()) ? parseDecimal(share.trim()) : null
     if (value === null || value.lte(0) || value.gt(100) || !fitsDecimal(share.trim(), 7, 4)) {
-      issues.push({ path: `${at}/${size}`, message: `Size ${sizeShown(size)}: a share above 0 and at most 100 percent, at most 4 decimals.` })
+      issues.push({ path: `${at}/${size}`, ...inWords(`Size ${sizeShown(size)}: a share above 0 and at most 100 percent, at most 4 decimals.`, `Taglia ${sizeShown(size)}: una quota sopra 0 e al massimo 100 %, con al massimo 4 decimali.`) })
       continue
     }
     total = total.plus(value)
   }
-  if (issues.length === 0 && !total.eq(HUNDRED)) issues.push({ path: at, message: `The shares total ${decimalText(total)} %: a curve totals exactly 100 %.` })
+  if (issues.length === 0 && !total.eq(HUNDRED)) issues.push({ path: at, ...inWords(`The shares total ${decimalText(total)} %: a curve totals exactly 100 %.`, `Le quote fanno ${decimalText(total)} %: una curva fa esattamente 100 %.`) })
   return issues
 }
 
@@ -99,10 +99,10 @@ export interface FillResult {
  * line takes.
  */
 export function curveFill(input: { readonly shares: Readonly<Record<string, string>>; readonly total: number; readonly offered: readonly string[]; readonly baseSize: string | null }, at = 'body'): FillResult | Issue[] {
-  if (!Number.isInteger(input.total) || input.total < 1 || input.total > SIZE_CURVE_LIMITS.total) return [{ path: `${at}/total`, message: `A total of whole pieces from 1 to ${SIZE_CURVE_LIMITS.total}.` }]
+  if (!Number.isInteger(input.total) || input.total < 1 || input.total > SIZE_CURVE_LIMITS.total) return [{ path: `${at}/total`, ...inWords(`A total of whole pieces from 1 to ${SIZE_CURVE_LIMITS.total}.`, `Un totale di pezzi interi da 1 a ${SIZE_CURVE_LIMITS.total}.`) }]
   const kept = input.offered.filter((size) => input.shares[size] !== undefined && new Dec(input.shares[size]!).gt(0))
   const leftOut = Object.keys(input.shares).filter((size) => !kept.includes(size))
-  if (kept.length === 0) return [{ path: `${at}/curveId`, message: `The curve shares none of the sizes this line takes (${sizeShown(input.offered.join(', '))}).` }]
+  if (kept.length === 0) return [{ path: `${at}/curveId`, ...inWords(`The curve shares none of the sizes this line takes (${sizeShown(input.offered.join(', '))}).`, `La curva non ha nessuna delle taglie di questa riga (${sizeShown(input.offered.join(', '))}).`) }]
   const shares = kept.map((size) => new Dec(input.shares[size]!))
   const weight = sum(shares)
   const total = new Dec(input.total)
@@ -114,7 +114,7 @@ export function curveFill(input: { readonly shares: Readonly<Record<string, stri
   pieces[baseIndex] = pieces[baseIndex]! + left
   const issues: Issue[] = []
   kept.forEach((size, index) => {
-    if (pieces[index]! > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/total`, message: `Size ${sizeShown(size)} would take ${pieces[index]} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
+    if (pieces[index]! > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/total`, ...inWords(`Size ${sizeShown(size)} would take ${pieces[index]} pieces: at most ${MAX_SIZE_QUANTITY} a size.`, `La taglia ${sizeShown(size)} prenderebbe ${pieces[index]} pezzi: al massimo ${MAX_SIZE_QUANTITY} per taglia.`) })
   })
   if (issues.length > 0) return issues
   const sizes = kept.map((size, index) => ({ size, quantity: pieces[index]! })).filter((row) => row.quantity > 0)
@@ -140,16 +140,16 @@ export interface PackLine {
  * colourway, a size the line cannot take (a usable pack of the style never has one: the caller checked `usable`).
  */
 export function packFill(input: { readonly lines: readonly PackLine[]; readonly packs: number; readonly colourwayId: string; readonly offered: readonly string[] }, at = 'body'): FillResult | Issue[] {
-  if (!Number.isInteger(input.packs) || input.packs < 1 || input.packs > SIZE_CURVE_LIMITS.packs) return [{ path: `${at}/packs`, message: `Whole packs from 1 to ${SIZE_CURVE_LIMITS.packs}.` }]
+  if (!Number.isInteger(input.packs) || input.packs < 1 || input.packs > SIZE_CURVE_LIMITS.packs) return [{ path: `${at}/packs`, ...inWords(`Whole packs from 1 to ${SIZE_CURVE_LIMITS.packs}.`, `Assortimenti interi da 1 a ${SIZE_CURVE_LIMITS.packs}.`) }]
   const mine = input.lines.filter((line) => line.colourwayId === null || line.colourwayId === input.colourwayId)
-  if (mine.length === 0) return [{ path: `${at}/prepackId`, message: 'The prepack has no pieces for this colourway: it names other colourways.' }]
+  if (mine.length === 0) return [{ path: `${at}/prepackId`, ...inWords('The prepack has no pieces for this colourway: it names other colourways.', 'L’assortimento non ha pezzi per questo colore: è di altri colori.') }]
   const perSize = new Map<string, number>()
   for (const line of mine) perSize.set(line.size, (perSize.get(line.size) ?? 0) + line.quantity)
   const leftOut = [...perSize.keys()].filter((size) => !input.offered.includes(size))
-  if (leftOut.length > 0) return [{ path: `${at}/prepackId`, message: `The prepack has sizes this line does not take (${leftOut.join(', ')}): choose a pack of the style's range.` }]
+  if (leftOut.length > 0) return [{ path: `${at}/prepackId`, ...inWords(`The prepack has sizes this line does not take (${leftOut.join(', ')}): choose a pack of the style's range.`, `L’assortimento ha taglie che questa riga non prende (${leftOut.join(', ')}): scegline uno con le taglie del prodotto.`) }]
   const issues: Issue[] = []
   const sizes = input.offered.filter((size) => perSize.has(size)).map((size) => ({ size, quantity: perSize.get(size)! * input.packs }))
-  for (const row of sizes) if (row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/packs`, message: `Size ${sizeShown(row.size)} would take ${row.quantity} pieces: at most ${MAX_SIZE_QUANTITY} a size.` })
+  for (const row of sizes) if (row.quantity > MAX_SIZE_QUANTITY) issues.push({ path: `${at}/packs`, ...inWords(`Size ${sizeShown(row.size)} would take ${row.quantity} pieces: at most ${MAX_SIZE_QUANTITY} a size.`, `La taglia ${sizeShown(row.size)} prenderebbe ${row.quantity} pezzi: al massimo ${MAX_SIZE_QUANTITY} per taglia.`) })
   if (issues.length > 0) return issues
   const pieces = sizes.reduce((total, row) => total + row.quantity, 0)
   return { sizes, leftOut: [], remainder: null, words: `${input.packs} pack(s): ${sizes.map((row) => `${sizeShown(row.size)} × ${row.quantity}`).join(', ')} (${pieces} pieces)` }

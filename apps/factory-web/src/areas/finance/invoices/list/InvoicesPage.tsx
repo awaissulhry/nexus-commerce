@@ -30,6 +30,7 @@ import { withAsk } from '@nexus/factory-domain/views/filters/spec'
 import type { MenuItemDef } from '@nexus/ui/components'
 import { InvoicesDesk } from '../desk/InvoicesDesk'
 import { deskAddressOf, PAYMENT_OF, type DeskTab } from '../desk/model'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /** What the page around the list of invoices takes from it (../desk/InvoicesDesk): the list in one of its tabs, the menus, the windows. */
 export interface InvoicesPageParts {
@@ -81,7 +82,7 @@ function InvoicesContainer() {
   const [list, setList] = useState<InvoicesListModel['list']>({ items: null, more: false, problem: mayRead ? null : NOT_YOURS })
   const [cursor, setCursor] = useState<string | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<InvoicesListModel['notice']>(null)
   const returnId = params?.get('return') ?? null
   const [dialog, setDialog] = useState<InvoicesListModel['dialog']>(returnId ? { kind: 'returnCredit', returnId } : null)
@@ -156,7 +157,7 @@ function InvoicesContainer() {
   // Live: an invoice or a payment event → "N updates · Show".
   const live = useLive(
     (change) => {
-      if (listed && invoicesTouched(change) && (change.type.startsWith('invoice.') || change.type.startsWith('payment.'))) setUpdates((count) => count + 1)
+      if (listed && invoicesTouched(change) && (change.type.startsWith('invoice.') || change.type.startsWith('payment.'))) news(change)
     },
     () => {
       if (listed) void load()

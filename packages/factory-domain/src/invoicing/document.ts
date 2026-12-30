@@ -1,5 +1,5 @@
 import { legalProblems } from '../documents/legal'
-import { ownNumberProblems } from '../org/own-numbers'
+import { ownNumberProblems, ownPlaceProblems } from '../org/own-numbers'
 import { createHash } from 'node:crypto'
 import type { Issue } from '../core/errors'
 import { fromMinorUnits, type MinorUnits } from '../core/money'
@@ -133,7 +133,9 @@ export function sellerProblems(company: CompanySellerFacts & { readonly currency
   const said = new Set(own.map((issue) => (issue.path === 'company/taxNumber' ? 'company/vatNumber' : issue.path)))
   // A number that is there and is wrong: the file would be refused at the issue. (Not one that is asked for already.)
   const wrong = ownNumberProblems(company).filter((issue) => !said.has(`company/${issue.path}`)).map((issue) => ({ path: `company/${issue.path}/WRONG`, message: issue.message }))
-  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path)), ...wrong]
+  // The CAP and the province: the same file refuses them. (Not of an address that is asked for already.)
+  const place = said.has('company/address') ? [] : ownPlaceProblems(company).map((issue) => ({ path: `company/${issue.path}`, message: issue.message }))
+  return [...own, ...legalProblems(company as CompanyLegal).filter((issue) => !said.has(issue.path)), ...wrong, ...place]
 }
 
 /**

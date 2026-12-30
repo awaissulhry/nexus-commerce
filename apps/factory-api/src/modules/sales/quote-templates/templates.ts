@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -104,9 +104,9 @@ export async function getTemplate(caller: CommandCaller, templateId: string) {
 async function termsProblems(db: Reader, paymentTermsId: string | null, companyId: string | null): Promise<Issue[]> {
   if (paymentTermsId === null) return []
   const row = await db.paymentTerms.findUnique({ where: { id: paymentTermsId }, select: { code: true, companyId: true, status: true } })
-  if (!row) return [{ path: 'body/paymentTermsId', message: 'Not payment terms of the library.' }]
-  if (row.status !== 'ACTIVE') return [{ path: 'body/paymentTermsId', message: `${row.code} is archived: choose active terms.` }]
-  if (row.companyId !== null && row.companyId !== companyId) return [{ path: 'body/paymentTermsId', message: companyId === null ? `${row.code} belongs to one company: a template of every company names terms of every company.` : `${row.code} belongs to another company.` }]
+  if (!row) return [{ path: 'body/paymentTermsId', ...inWords('Not payment terms of the library.', 'Non sono condizioni di pagamento dell’elenco.') }]
+  if (row.status !== 'ACTIVE') return [{ path: 'body/paymentTermsId', ...inWords(`${row.code} is archived: choose active terms.`, `${row.code} è archiviato: scegli condizioni attive.`) }]
+  if (row.companyId !== null && row.companyId !== companyId) return [{ path: 'body/paymentTermsId', ...inWords(companyId === null ? `${row.code} belongs to one company: a template of every company names terms of every company.` : `${row.code} belongs to another company.`, `${row.code} è di ${companyId === null ? 'una sola azienda: un modello di tutte vuole condizioni di tutte' : 'un’altra azienda'}.`) }]
   return []
 }
 
@@ -120,16 +120,16 @@ async function lineStyleProblems(db: Reader, lines: readonly TemplateLineInput[]
     const path = `body/lines/${index}`
     const style = styles.get(line.styleId)
     if (!style || (style.companyId !== null && style.companyId !== companyId)) {
-      issues.push({ path: `${path}/styleId`, message: style && companyId === null ? `${style.code} belongs to one company: a template of every company names styles of every company.` : 'Not a style this company sells.' })
+      issues.push({ path: `${path}/styleId`, ...inWords(style && companyId === null ? `${style.code} belongs to one company: a template of every company names styles of every company.` : 'Not a style this company sells.', style && companyId === null ? `${style.code} è di una sola azienda: un modello di tutte vuole prodotti di tutte.` : 'Non è un prodotto venduto da questa azienda.') })
       return
     }
-    if (style.status === 'ARCHIVED') issues.push({ path: `${path}/styleId`, message: `${style.code} is archived: it is not quoted.` })
+    if (style.status === 'ARCHIVED') issues.push({ path: `${path}/styleId`, ...inWords(`${style.code} is archived: it is not quoted.`, `${style.code} è archiviato: non si mette in offerta.`) })
     if (line.colourwayId) {
       const colourway = colourways.get(line.colourwayId)
-      if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${path}/colourwayId`, message: `Not a colourway of ${style.code}.` })
-      else if (colourway.status !== 'ACTIVE') issues.push({ path: `${path}/colourwayId`, message: `${style.code} ${colourway.code} is archived: it is not quoted.` })
+      if (!colourway || colourway.styleId !== style.id) issues.push({ path: `${path}/colourwayId`, ...inWords(`Not a colourway of ${style.code}.`, `Non è un colore di ${style.code}.`) })
+      else if (colourway.status !== 'ACTIVE') issues.push({ path: `${path}/colourwayId`, ...inWords(`${style.code} ${colourway.code} is archived: it is not quoted.`, `${style.code} ${colourway.code} è archiviato: non si mette in offerta.`) })
     }
-    for (const size of Object.keys(line.sizes ?? {})) if (!style.sizes.includes(size)) issues.push({ path: `${path}/sizes/${size}`, message: `${style.code} has no size ${sizeShown(size)}.` })
+    for (const size of Object.keys(line.sizes ?? {})) if (!style.sizes.includes(size)) issues.push({ path: `${path}/sizes/${size}`, ...inWords(`${style.code} has no size ${sizeShown(size)}.`, `${style.code} non ha la taglia ${sizeShown(size)}.`) })
   })
   return issues
 }
@@ -149,7 +149,7 @@ const lineInputOf = (line: TemplateLineBody): TemplateLineInput => ({
 
 async function checkLines(db: Reader, lines: readonly TemplateLineInput[], companyId: string | null): Promise<void> {
   const issues = [...templateLineProblems(lines), ...(await lineStyleProblems(db, lines, companyId))]
-  if (issues.length > 0) throw invalid(issues, 'The template\'s lines cannot be saved.')
+  if (issues.length > 0) throw invalid(issues, 'The template\'s lines cannot be saved.', 'Le righe del modello di offerta non si possono salvare.')
 }
 
 async function writeLines(tools: CommandTools, templateId: string, lines: readonly TemplateLineInput[]): Promise<void> {
@@ -278,11 +278,11 @@ export async function updateTemplate(caller: CommandCaller, templateId: string, 
   const { context, template } = await officeTemplate(caller, templateId)
   assertMayManage(context, template)
   const fields = HEADER_FIELDS.filter((field) => body[field] !== undefined)
-  if (fields.length === 0) throw invalid([{ path: 'body', message: 'Send at least one field to change.' }], 'Nothing to change.')
+  if (fields.length === 0) throw invalid([{ path: 'body', ...inWords('Send at least one field to change.', 'Cambia almeno un campo.') }], 'Nothing to change.', 'Non c’è niente da cambiare.')
   const { result } = await command(caller, { name: 'quotes.templates.update', idempotencyKey, input: { templateId, ...body }, record: { type: 'QuoteTemplate', id: template.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = (await readTemplate(tx, template.id))!
-    if (current.status === 'ARCHIVED') throw new InvalidStateError('The template is archived: restore it before changing it.')
+    if (current.status === 'ARCHIVED') throw new InvalidStateError('The template is archived: restore it before changing it.', 'Il modello di offerta è archiviato: per cambiarlo prima ripristinalo.')
     const before = { ...headerOf(current), paymentTermsId: current.paymentTermsId }
     const depositPct = body.depositPct === undefined ? before.depositPct : blank(body.depositPct)
     const next = {
@@ -338,7 +338,7 @@ export async function replaceLines(caller: CommandCaller, templateId: string, bo
   const { result } = await command(caller, { name: 'quotes.templates.lines', idempotencyKey, input: { templateId, ...body }, record: { type: 'QuoteTemplate', id: template.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = (await readTemplate(tx, template.id))!
-    if (current.status === 'ARCHIVED') throw new InvalidStateError('The template is archived: restore it before changing it.')
+    if (current.status === 'ARCHIVED') throw new InvalidStateError('The template is archived: restore it before changing it.', 'Il modello di offerta è archiviato: per cambiarlo prima ripristinalo.')
     await checkLines(tx, lines, current.companyId)
     const before = await tx.quoteTemplateLine.findMany({ where: { templateId: current.id }, select: TEMPLATE_LINE_COLUMNS, orderBy: [{ seq: 'asc' }, { id: 'asc' }] })
     // ── B-CP-026 (Owner answer A, the money wall): a person without the price grain sends no unit price (the grain filter refuses
@@ -368,7 +368,7 @@ export async function setTemplateStatus(caller: CommandCaller, templateId: strin
   const { result } = await command(caller, { name: to === 'ARCHIVED' ? 'quotes.templates.archive' : 'quotes.templates.restore', idempotencyKey, input: { templateId, ...body }, record: { type: 'QuoteTemplate', id: template.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = (await readTemplate(tx, template.id))!
-    if (current.status === to) throw new InvalidStateError(to === 'ARCHIVED' ? 'The template is archived already.' : 'The template is in use already.')
+    if (current.status === to) throw new InvalidStateError(to === 'ARCHIVED' ? 'The template is archived already.' : 'The template is in use already.', `Il modello di offerta è già ${to === 'ARCHIVED' ? 'archiviato' : 'in uso'}.`)
     await tx.quoteTemplate.update({ where: { id: current.id }, data: { status: to }, select: { id: true } })
     tools.audit({ action: to === 'ARCHIVED' ? 'quotes.templates.archive' : 'quotes.templates.restore', recordType: 'QuoteTemplate', recordId: current.id, companyId: current.companyId, before: { status: current.status }, after: { status: to } })
     emitChanged(tools, current, to === 'ARCHIVED' ? 'ARCHIVED' : 'RESTORED', ['status'])

@@ -27,7 +27,7 @@ describe('the repair request from outside (SAL-384, RR1:02)', () => {
     expect(requestProblems({ kind: 'REPAIR' }).map((issue) => issue.path)).toEqual(['body/salesOrderLineId', 'body/problem'])
     expect(requestProblems({ kind: 'ALTERATION', serial: 'SN-1', problem: 'Too long' }).map((issue) => issue.path)).toEqual(['body/workWanted'])
     expect(requestProblems({ kind: 'ALTERATION', serial: 'SN-1', workWanted: 'Add 2 cm to the sleeves' })).toEqual([])
-    expect(requestProblems({ kind: 'REPAIR', serial: 'SN-1\nSN-2', problem: 'Torn seam' })).toEqual([{ path: 'body/serial', message: 'The serial is one line.' }])
+    expect(requestProblems({ kind: 'REPAIR', serial: 'SN-1\nSN-2', problem: 'Torn seam' })).toMatchObject([{ path: 'body/serial', message: 'The serial is one line.' }])
     expect(requestProblems({ kind: 'REPAIR', serial: 'x'.repeat(61), problem: 'Torn seam' })[0]!.path).toBe('body/serial')
   })
 

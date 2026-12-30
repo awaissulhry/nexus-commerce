@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma, StockMoveReason, Uom } from '@nexus/factory-db'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -93,7 +93,7 @@ export async function adjust(caller: CommandCaller, body: AdjustInput, idempoten
     command(caller, { name: 'inventory.adjust', idempotencyKey, input: body }, async (tools): Promise<{ move: MoveView } | { waiting: WaitingAdjustmentView }> => {
       if (body.reasonCode) {
         const code = await tools.tx.reasonCode.findFirst({ where: { list: 'ADJUSTMENT', code: body.reasonCode }, select: { active: true } })
-        if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/reasonCode', message: 'Pick an active adjustment reason.' }])
+        if (!code?.active) throw new ValidationError('Not an active adjustment reason of this company.', [{ path: 'body/reasonCode', ...inWords('Pick an active adjustment reason.', 'Scegli un motivo di rettifica attivo.') }], 'Non è un motivo di rettifica attivo di questa azienda.')
       }
       if (asking) {
         const waiting = await askToAdjust(tools, asking.pending)
@@ -197,7 +197,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
     // Giving an issued hide back to stock must leave what was already cut of it (the cut log's area check runs only when a
     // cut is logged): the pick list's reversal checks it under the cut log's own lock (modules/inventory/issue).
     throw new InvalidStateError(
-      `An ${original.reason} of a work order is reversed from its pick list (POST /inventory/picking/moves/${original.id}/reverse), which checks what was already cut from a hide.`,
+      `An ${original.reason} of a work order is reversed from its pick list (POST /inventory/picking/moves/${original.id}/reverse), which checks what was already cut from a hide.`, 'Un prelievo per un ordine di lavoro si annulla dalla sua lista di prelievo: lì si vede che cosa è già stato tagliato da una pelle.',
     )
   }
   // A count that needed a second person goes back with one, and as a whole (../stock-now/count-back): line by line here it would need nobody,
@@ -205,7 +205,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
   if (original.reason === 'COUNT') {
     const line = await caller.withClient((client) => client.stockCountLine.findFirst({ where: { moveId: original.id }, select: { count: { select: { number: true, approvalRequired: true } } } }))
     if (line?.count.approvalRequired) {
-      const message = `Two people said yes to count ${line.count.number}, so its way back needs two as well: take the whole count back under Stock › History.`
+      const message = said(`Two people said yes to count ${line.count.number}, so its way back needs two as well: take the whole count back under Stock › History.`, `Due persone hanno detto sì alla conta ${line.count.number}, quindi anche per tornare indietro ne servono due: riprendi tutta la conta in Magazzino › Storia.`)
       throw new DomainError('conflict', message, [{ path: 'refusal/COUNT_NEEDS_TWO', message }])
     }
   }
@@ -216,7 +216,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
     // reversing its scrap opens it again in the same command. A hide scrapped before W2b has no state kept: it stays.
     const hide = await caller.withClient((client) => client.hide.findUnique({ where: { id: original.hideId! }, select: { code: true, state: true, previousState: true } }))
     if (hide?.state === 'SCRAPPED' && !hide.previousState) {
-      throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed. A hide found again is counted in as new stock.`)
+      throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed. A hide found again is counted in as new stock.`, `La pelle ${hide.code} è stata scartata prima che si tenesse il suo stato: resta scartata e lo scarto non si annulla. Una pelle ritrovata si conta come merce nuova.`)
     }
   }
   const draft: MoveDraft = { ...reversalOf({ ...original, quantity: original.quantity.toString(), baseQuantity: original.baseQuantity.toString() }, body.note), uom: original.uom }
@@ -237,7 +237,7 @@ export async function reverse(caller: CommandCaller, moveId: string, body: { rea
 export async function reopenScrappedHide(tools: CommandTools, of: { readonly hideId: string; readonly companyId: string; readonly siteId: string }, note: string): Promise<{ id: string; code: string; state: string } | null> {
   const hide = await tools.tx.hide.findUnique({ where: { id: of.hideId }, select: { id: true, code: true, state: true, previousState: true } })
   if (!hide || hide.state !== 'SCRAPPED') return null
-  if (!hide.previousState) throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed.`)
+  if (!hide.previousState) throw new InvalidStateError(`Hide ${hide.code} was scrapped before the state it had was kept: it stays SCRAPPED, and its scrap is not reversed.`, `La pelle ${hide.code} è stata scartata prima che si tenesse il suo stato: resta scartata e lo scarto non si annulla.`)
   await tools.tx.hide.update({ where: { id: hide.id }, data: { state: hide.previousState, previousState: null, version: { increment: 1 } }, select: { id: true } })
   tools.audit({ action: 'inventory.hideState', recordType: 'Hide', recordId: hide.id, companyId: of.companyId, siteId: of.siteId, before: { state: 'SCRAPPED' }, after: { state: hide.previousState }, reason: note.trim() })
   // B-W2b-100: its tagged remnant scrapped with it is in stock again.
@@ -268,11 +268,11 @@ export async function postCount(caller: CommandCaller, body: CountInput, idempot
   const site = await siteFor(caller, body.siteId, INVENTORY_ADJUST, 'body/siteId')
   assertWholeWarehouse(context, INVENTORY_ADJUST, placeOf(site)) // FR-1f: at the site
   const location = isUuid(body.locationId) ? await caller.withClient((client) => client.location.findUnique({ where: { id: body.locationId }, select: { siteId: true } })) : null
-  if (location?.siteId !== site.id) throw new ValidationError('The location is not valid.', [{ path: 'body/locationId', message: 'Not a location of this site.' }])
+  if (location?.siteId !== site.id) throw new ValidationError('The location is not valid.', [{ path: 'body/locationId', ...inWords('Not a location of this site.', 'Non è un’ubicazione di questo stabilimento.') }], 'L’ubicazione non è valida.')
   const { result } = await command(caller, { name: 'inventory.count', idempotencyKey, input: body }, async (tools) => {
     const lines = (await completeKeys(tools.tx, body.lines)).map((line) => ({ ...line, siteId: site.id }))
     const problems = countProblems(lines)
-    if (problems.length > 0) throw new ValidationError('The count is not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    if (problems.length > 0) throw new ValidationError('The count is not valid.', problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), 'La conta non è valida.')
     const keys = lines.map((line) => ({ ...line, locationId: body.locationId }))
     await lockStock(tools.tx, context.tenantId, keys)
     const balances = await readBalances(tools.tx, keys)

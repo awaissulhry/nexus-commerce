@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { closeShortPlan, reopenPlan, type ShortLine } from '@nexus/factory-domain/sales/orders/daily'
 import { markMoney } from '@nexus/factory-domain/money/marked' // R6
@@ -45,7 +45,7 @@ import { plannedChangesOf, workOrderPreviewOf } from './work-order-plan'
 const reasonOf = (value: string | undefined): string => (value ?? '').trim()
 
 function invalid(issues: Issue[]): ValidationError {
-  return new ValidationError(issues.length === 1 ? issues[0]!.message : 'The lines cannot be closed like this.', issues)
+  return new ValidationError(issues.length === 1 ? issues[0]!.message : 'The lines cannot be closed like this.', issues, issues.length === 1 ? undefined : 'Le righe non si possono chiudere così.')
 }
 
 /** The lines as the close's plan reads them (B-W2b-183's change requests preview a cancel of lines with it). */
@@ -76,8 +76,8 @@ export interface CloseLinesBody extends LinesBody {
 async function checkReasonCode(tools: Pick<CommandTools, 'tx'>, code: string | undefined, reason: string): Promise<string | null> {
   if (code === undefined) return null
   const found = await reasonFor(tools.tx, 'CANCEL', code)
-  if (!found || !found.active) throw invalid([{ path: 'body/reasonCode', message: 'Pick an active reason of the cancel list.' }])
-  if (found.needsDetail && reason.trim().length < 3) throw invalid([{ path: 'body/reason', message: 'This reason asks for detail: say more in the words.' }])
+  if (!found || !found.active) throw invalid([{ path: 'body/reasonCode', ...inWords('Pick an active reason of the cancel list.', 'Scegli un motivo attivo dall’elenco degli annullamenti.') }])
+  if (found.needsDetail && reason.trim().length < 3) throw invalid([{ path: 'body/reason', ...inWords('This reason asks for detail: say more in the words.', 'Questo motivo chiede un dettaglio: scrivi qualche parola in più.') }])
   return found.code
 }
 
@@ -86,7 +86,7 @@ export async function closeLines(caller: CommandCaller, orderId: string, body: C
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OL-004 (order lines plan D2): words are optional (none: the automatic words); typed, they fit the column.
-  if (reasonOf(body.reason).length > MAX_REASON) throw invalid([{ path: 'body/reason', message: `At most ${MAX_REASON} characters.` }])
+  if (reasonOf(body.reason).length > MAX_REASON) throw invalid([{ path: 'body/reason', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) }])
   const { result } = await withAutoApply((autoApply) => command(caller, { name: 'orders.closeLines', idempotencyKey, input: { orderId, ...body } }, (tools) => closeLinesInCommand(tools, context, order, body, { autoApply })))
   return { order: await recordAfter(caller, order.id), ...result }
 }
@@ -226,7 +226,7 @@ export async function reopenLines(caller: CommandCaller, orderId: string, body: 
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
   // B-OL-004 (order lines plan D2): words are optional (none: the automatic words); typed, they fit the column.
-  if (reasonOf(body.reason).length > MAX_REASON) throw invalid([{ path: 'body/reason', message: `At most ${MAX_REASON} characters.` }])
+  if (reasonOf(body.reason).length > MAX_REASON) throw invalid([{ path: 'body/reason', ...inWords(`At most ${MAX_REASON} characters.`, `Al massimo ${MAX_REASON} caratteri.`) }])
   const reason = reasonOr('reopen', body.reason)
   const { result } = await command(caller, { name: 'orders.reopenLines', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
     const { tx, now } = tools

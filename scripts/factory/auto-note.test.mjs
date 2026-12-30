@@ -191,3 +191,59 @@ test('a helper that is cut, is something else or does not work here is not taken
     assert.deepEqual([read('auto', 'auto.sh') === auto, read('repo', 'backup.sh') === backup], [true, true], `${name}: ${text.slice(0, 20)}`)
   }
 })
+
+// `on` asks a person in a terminal: `script` gives it one. A machine without the two programs leaves these out (the server and the checks have them).
+const canOn = ['script', 'flock'].every((name) => spawnSync('bash', ['-c', `command -v ${name}`]).status === 0)
+/** `on` from another folder, as the Owner's line runs it; `before`: what the machine does meanwhile. */
+function on(text, before = '') {
+  mkdirSync(at('download'), { recursive: true })
+  writeFileSync(at('download', 'factory-auto.sh'), text)
+  writeFileSync(at('how'), 'well')
+  const env = { ...process.env, FACTORY_SETTINGS: settings, FACTORY_AUTO_NO_TIMER: '1', FACTORY_AUTO_TOOLS: `https://made.up/${NEW}/server`, PATH: `${at('bin')}:${process.env.PATH}` }
+  return spawnSync('bash', ['-c', `${before}\n(sleep 1; echo YES; sleep 6) | script -qec "bash '${at('download', 'factory-auto.sh')}' on" /dev/null`], { env, encoding: 'utf8' })
+}
+
+test('`on` waits for a look that runs, moves the scripts into place and keeps the one of before', { skip: !canOn }, () => {
+  start()
+  runs(NEW) // nothing waits: only the scripts change
+  for (const name of ['auto.sh.first', 'auto.sh.before']) rmSync(at('auto', name), { force: true })
+  // A script that runs reads its old file to the end, although the new one is longer in front: the running one says so afterwards.
+  const running = `#!/bin/bash\nexec 9>"${at('auto', 'lock')}"; flock 9\n: >"${at('begun')}"\nsleep 3\necho whole >"${at('ended')}"\n`
+  writeFileSync(at('auto', 'auto.sh'), running)
+  const run = on(REAL, `bash "${at('auto', 'auto.sh')}" & until [ -e "${at('begun')}" ]; do sleep 0.1; done`)
+  assert.match(run.stdout, /a look runs now[^]*DONE\. The factory runs the build sha-fedcba9876/)
+  assert.equal(read('ended'), 'whole\n')
+  assert.deepEqual([read('auto', 'auto.sh') === REAL, read('auto', 'auto.sh.first') === running, read('auto', 'auto.sh.before') === running], [true, true, true])
+  assert.match(read('auto', 'update.sh'), /FACTORY_UPDATE_IMAGES/)
+})
+
+test('`on` with tools that do not arrive changes nothing', { skip: !canOn }, () => {
+  start()
+  runs(NEW)
+  const stood = '#!/bin/bash\n# the one of before\n'
+  writeFileSync(at('auto', 'auto.sh'), stood)
+  writeFileSync(at('no-github'), '')
+  const run = on(REAL)
+  rmSync(at('no-github'))
+  assert.match(run.stdout, /STOP: update\.sh cannot be fetched: nothing was changed/)
+  assert.equal(read('auto', 'auto.sh'), stood)
+  writeFileSync(at('auto', 'auto.sh'), REAL)
+})
+
+test('a build that a person went back from is not put in again: the next look waits for a newer one', () => {
+  start()
+  const text = readFileSync(fileURLToPath(new URL('../../infra/factory/server/update.sh', import.meta.url)), 'utf8')
+  const noMore = text.match(/^no_more\(\) \{[^]*?^\}$/m)?.[0]
+  assert.ok(noMore)
+  // After the settings name the old build again, and before it starts: a start that needs help changes nothing about it.
+  assert.match(text, /mv "\$settings\.new" "\$settings"[^]*\[ "\$left" = "\$old" \] \|\| no_more "\$left"[^]*start_build "\$from"/)
+  const wentBack = () => spawnSync('bash', ['-c', `home="${home}"; say() { echo "$*"; }\n${noMore}\nno_more sha-${NEW.slice(0, 10)}`], { encoding: 'utf8' })
+  assert.match(wentBack().stdout, /does not go in again by itself/)
+  wentBack()
+  assert.equal(read('auto', 'failed'), `sha-${NEW.slice(0, 10)}\n`) // once, however often
+  const note = look('well')
+  assert.deepEqual([wrong(note)?.[0], note.build], ['STOPPED', `sha-${OLD.slice(0, 10)}`])
+  // A machine that puts nothing in by itself has no such folder: nothing is made there.
+  const bare = spawnSync('bash', ['-c', `home="${at('nowhere')}"; say() { echo "$*"; }\n${noMore}\nno_more sha-${NEW.slice(0, 10)}`], { encoding: 'utf8' })
+  assert.deepEqual([bare.status, bare.stdout], [0, ''])
+})

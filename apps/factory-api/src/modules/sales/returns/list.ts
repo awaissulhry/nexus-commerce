@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -66,8 +66,8 @@ function whereOf(caller: CommandCaller, query: ListQuery, today: GroupToday): Pr
   const context = officeOf(caller)
   const statuses = query.status ? query.status.split(',').map((entry) => entry.trim()).filter(Boolean) : []
   const bad = statuses.find((status) => !(RETURN_STATUSES as readonly string[]).includes(status))
-  if (bad) throw new ValidationError('Not a return status.', [{ path: 'querystring/status', message: `One or more of ${RETURN_STATUSES.join(', ')}.` }])
-  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', message: "A person's id, or me." }])
+  if (bad) throw new ValidationError('Not a return status.', [{ path: 'querystring/status', ...inWords(`One or more of ${RETURN_STATUSES.join(', ')}.`, 'Uno o più stati di un reso.') }], 'Non è uno stato di un reso.')
+  if (query.owner && query.owner !== 'me' && !isUuid(query.owner)) throw new ValidationError('Not an owner.', [{ path: 'querystring/owner', ...inWords("A person's id, or me.", 'Una persona, o tu.') }], 'Non è una persona che può averlo in carico.')
   const q = (query.q ?? '').trim()
   return {
     AND: [

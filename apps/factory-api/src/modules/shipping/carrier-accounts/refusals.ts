@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import type { ContractRefusalCode, CustomerAccountRefusalCode } from '@nexus/factory-domain/shipping/carrier-accounts/rules'
 import type { ServiceRefusalCode } from '@nexus/factory-domain/shipping/services/booking'
 
@@ -23,7 +23,7 @@ export function carriersRefusal(error: unknown): DomainError | null {
   }
   const target = String((error as { meta?: { target?: unknown } } | null)?.meta?.target ?? '')
   if ((cause?.originalCode === '23505' || (error as { code?: unknown } | null)?.code === 'P2002') && (/CarrierAccount_one_live/.test(message) || /CarrierAccount_one_live/.test(target))) {
-    return refusedFor('LIVE_EXISTS', 'A live contract with this carrier for the same site (or every site) was just added: switch it off or replace its number instead.')
+    return refusedFor('LIVE_EXISTS', said('A live contract with this carrier for the same site (or every site) was just added: switch it off or replace its number instead.', 'C’è già un contratto attivo con questo corriere per lo stesso stabilimento (o per tutti): spegnilo, oppure cambia il suo numero.'))
   }
   return null
 }

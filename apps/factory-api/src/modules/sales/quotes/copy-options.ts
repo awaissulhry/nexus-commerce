@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTools } from '../../../core/command'
@@ -68,13 +68,13 @@ async function sourcePicks(db: Reader, copies: readonly LineCopy[]): Promise<Map
 }
 
 /** A choice written on a line of the new quote, or why it was left out (English; the quote and the line are written). */
-async function applyOrSay(tools: CommandTools, quoteId: string, lineId: string, picks: readonly LinePick[], at: string, kept?: SourceChoice['kept']): Promise<{ readonly written: number } | { readonly problem: string }> {
+async function applyOrSay(tools: CommandTools, quoteId: string, lineId: string, picks: readonly LinePick[], at: string, kept?: SourceChoice['kept'], keepPrice = false): Promise<{ readonly written: number } | { readonly problem: string }> {
   const current = (await readQuote(tools.tx, quoteId))!
   const version = await readCurrentVersion(tools.tx, current)
   const line = (await readLineRecords(tools.tx, version.id)).find((entry) => entry.id === lineId)
   if (!line) return { problem: 'the line is not on the quote' }
   try {
-    const { rows } = await applyQuoteLinePicks(tools, current, version, line, picks, at, kept)
+    const { rows } = await applyQuoteLinePicks(tools, current, version, line, picks, at, kept, undefined, keepPrice)
     return { written: rows.length }
   } catch (error) {
     // Every refusal of applyQuoteLinePicks comes before its first write: the transaction goes on.
@@ -102,11 +102,21 @@ export async function carryOptionsToCopies(tools: CommandTools, quoteId: string,
   return { options, leftOut }
 }
 
+/**
+ * The leather of a request's line, as the option it is on the offer's line made from it: the offer and its order name it, and the floor cuts it. A price
+ * of ours or an agreed one holds it already (`inPrice`); a list price takes what the leather costs more. Null: written; else why not, in words: then the line's own words keep it.
+ */
+export async function writeLeather(tools: CommandTools, quoteId: string, lineId: string, leather: { readonly valueId: string; readonly inPrice: boolean; readonly line: number }): Promise<{ readonly it: string; readonly en: string } | null> {
+  const pick: LinePick = { valueId: leather.valueId, text: null, colourId: null, itemId: null, itemColourId: null }
+  const outcome = await applyOrSay(tools, quoteId, lineId, [pick], `lines/${leather.line}/options`, leather.inPrice ? [{ valueId: leather.valueId, amount: null, pct: null }] : undefined, leather.inPrice)
+  return 'written' in outcome ? null : { it: `Riga ${leather.line}: la pelle resta scritta nella nota, non è entrata nelle opzioni. Sceglila in Opzioni della riga.`, en: `Line ${leather.line}: its leather stays in its note, it did not go into its options (${outcome.problem}). Choose it in the line's Options.` }
+}
+
 /** The options of a pasted new line written (paste.ts, inside its command), or why they were left out (words). */
 export async function writePastedPicks(tools: CommandTools, quoteId: string, lineId: string, row: number, picks: readonly LinePick[]): Promise<string | null> {
   if (picks.length === 0) return null
   const outcome = await applyOrSay(tools, quoteId, lineId, picks, `rows/${row}/options`)
-  return 'written' in outcome ? null : `Row ${row}: the options were left out (${outcome.problem}): choose them in the line's Options.`
+  return 'written' in outcome ? null : said(`Row ${row}: the options were left out (${outcome.problem}): choose them in the line's Options.`, `Riga ${row}: le opzioni sono state lasciate fuori (${outcome.problem}): sceglile nelle Opzioni della riga.`)
 }
 
 // ---- the paste's Options column ------------------------------------------------------------------------------------------
@@ -150,9 +160,9 @@ export async function pastedPicks(db: Reader, styleId: string, row: number, cell
   for (const option of wanted) {
     const named = `${option.group ? `${option.group}:` : ''}${option.value}`
     const found = values.filter((value) => value.code.toLowerCase() === option.value.toLowerCase() && (option.group === null || codeOf.get(value.groupId) === option.group.toLowerCase()))
-    if (found.length === 0) problems.push(`Row ${row}: option ${named} is not one the style offers.`)
-    else if (found.length > 1) problems.push(`Row ${row}: option ${named} is in more than one group: write it as GROUP:VALUE.`)
-    else if (picks.some((pick) => pick.valueId === found[0]!.id)) problems.push(`Row ${row}: option ${named} is written twice.`)
+    if (found.length === 0) problems.push(said(`Row ${row}: option ${named} is not one the style offers.`, `Riga ${row}: il prodotto non offre l’opzione ${named}.`))
+    else if (found.length > 1) problems.push(said(`Row ${row}: option ${named} is in more than one group: write it as GROUP:VALUE.`, `Riga ${row}: l’opzione ${named} è in più di un gruppo: scrivila come GRUPPO:VALORE.`))
+    else if (picks.some((pick) => pick.valueId === found[0]!.id)) problems.push(said(`Row ${row}: option ${named} is written twice.`, `Riga ${row}: l’opzione ${named} è scritta due volte.`))
     else picks.push({ valueId: found[0]!.id, text: option.text })
   }
   return { picks, problems }

@@ -81,7 +81,10 @@ describe('validity: the reminder before the end, EXPIRED after (SAL-145)', () =>
   })
 
   it('is due to expire the day after its last day, and says where a closed version stands', () => {
-    expect(validityOf(sent, '2026-11-21')).toMatchObject({ state: 'ENDED', daysLeft: -1, expiryDue: true, reminderDue: false })
+    expect(validityOf(sent, '2026-11-21')).toMatchObject({ state: 'ENDED', daysLeft: -1, expiryDue: false, reminderDue: false })
+    // A yes of the last day may still be written down for a week; then it is put away.
+    expect(validityOf(sent, '2026-11-27')).toMatchObject({ state: 'ENDED', expiryDue: false })
+    expect(validityOf(sent, '2026-11-28')).toMatchObject({ state: 'ENDED', expiryDue: true })
     expect(validityOf({ ...sent, status: 'EXPIRED' }, '2026-11-25')).toMatchObject({ state: 'EXPIRED', expiryDue: false })
     expect(validityOf({ ...sent, status: 'DRAFT', sentOn: null }, '2026-11-12')).toMatchObject({ state: 'NOT_SENT', daysLeft: 8 })
     expect(validityOf({ ...sent, status: 'ACCEPTED' }, '2026-11-12')).toMatchObject({ state: 'CLOSED', daysLeft: null })

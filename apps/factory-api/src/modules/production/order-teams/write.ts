@@ -53,7 +53,7 @@ export async function putOrderTeams(caller: CommandCaller, orderId: string, body
     const order = (await readOrder(tx, orderId))!
     if ((ORDER_DONE_STATUSES as readonly string[]).includes(order.status)) refuse('ORDER_DONE', ORDER_TEAM_WRITE_WORDS.ORDER_DONE)
     const version = await orderTeamsVersion(tx, orderId)
-    if (version !== body.version) throw new ConflictError(`The order’s teams changed since you read them (version ${version}, not ${body.version}): read them again.`)
+    if (version !== body.version) throw new ConflictError(`The order’s teams changed since you read them (version ${version}, not ${body.version}): read them again.`, `Le squadre dell’ordine sono cambiate dopo che le hai lette (versione ${version}, non ${body.version}): leggile di nuovo.`)
     const current = await tx.orderTeam.findMany({ where: { salesOrderId: orderId, endedAt: null }, select: { id: true, teamId: true, inCharge: true, basketShare: true, siteId: true } })
     const printed = (await tx.orderPrint.findFirst({ where: { salesOrderId: orderId, ...STANDING_PRINT }, select: { id: true } })) !== null
     const plannedBaskets = (await basketsOfOrders(tx, [orderId])).get(orderId)?.planned ?? 0

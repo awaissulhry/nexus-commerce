@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { markMoney } from '@nexus/factory-domain/money/marked'
@@ -37,7 +37,7 @@ import { MEASURE_SELECT, measureViews, ownersAt, readAssessment, readMeasure, ty
  * command (an incident's "Add to improvement plan").
  */
 
-const MANAGE_WORDS = 'The improvement plan of this site is kept by a role that keeps the risk assessment.'
+const MANAGE_WORDS = saidAlways('The improvement plan of this site is kept by a role that keeps the risk assessment.', 'Il programma di miglioramento di questo stabilimento lo tiene chi gestisce la valutazione dei rischi.')
 
 const refuseWith = (refusal: RiskRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
@@ -127,12 +127,12 @@ export async function measureOwners(caller: CommandCaller, query: { readonly com
 async function checkRoleSheets(tools: Pick<CommandTools, 'tx'>, siteId: string, roleSheetIds: readonly string[]): Promise<void> {
   if (roleSheetIds.length === 0) return
   const found = await tools.tx.roleSheet.count({ where: { id: { in: [...roleSheetIds] }, siteId } })
-  if (found !== roleSheetIds.length) refuse('ROLE_SHEET_OTHER_SITE', 'A measure names role sheets of its own site only.', 'roleSheetIds')
+  if (found !== roleSheetIds.length) refuse('ROLE_SHEET_OTHER_SITE', said('A measure names role sheets of its own site only.', 'Una misura indica solo schede mansione del suo stabilimento.'), 'roleSheetIds')
 }
 
 async function checkOwner(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, companyId: string, ownerId: string): Promise<void> {
   const owners = await ownersAt(tools.tx, tools.context as OfficeContext, companyId, tools.now)
-  if (!owners.some((owner) => owner.id === ownerId)) refuse('OWNER_NOT_ALLOWED', 'The owner is an active office person who reads the safety pages of this company.', 'ownerId')
+  if (!owners.some((owner) => owner.id === ownerId)) refuse('OWNER_NOT_ALLOWED', said('The owner is an active office person who reads the safety pages of this company.', 'Il responsabile è una persona attiva dell’ufficio che legge le pagine della sicurezza di questa società.'), 'ownerId')
 }
 
 export interface MeasureBody {
@@ -168,23 +168,23 @@ export async function addMeasureInCommand(tools: CommandTools, assessment: Pick<
   if (body.source === 'DVR') {
     if (body.versionId) {
       const version = await tx.riskAssessmentVersion.findUnique({ where: { id: body.versionId }, select: { assessmentId: true, status: true } })
-      if (!version || version.assessmentId !== assessment.id || version.status === 'WITHDRAWN') refuse('VERSION_OTHER_ASSESSMENT', 'A measure from the DVR names a version of this assessment that was not withdrawn.', 'versionId')
+      if (!version || version.assessmentId !== assessment.id || version.status === 'WITHDRAWN') refuse('VERSION_OTHER_ASSESSMENT', said('A measure from the DVR names a version of this assessment that was not withdrawn.', 'Una misura dal DVR indica una versione di questa valutazione che non è ritirata.'), 'versionId')
       versionId = body.versionId
     } else {
       const latest = await tx.riskAssessmentVersion.findMany({ where: { assessmentId: assessment.id, status: { in: ['SIGNED', 'AWAITING_SIGNATURES'] } }, orderBy: [{ versionNo: 'desc' }], select: { id: true, status: true } })
       const chosen = latest.find((version) => version.status === 'SIGNED') ?? latest[0]
-      if (!chosen) throw bodyIssue('versionId', 'This assessment has no version yet: freeze the DVR first, or name another source.')
+      if (!chosen) throw bodyIssue('versionId', said('This assessment has no version yet: freeze the DVR first, or name another source.', 'Questa valutazione non ha ancora una versione: prima congela il DVR, o indica un’altra origine.'))
       versionId = chosen.id
     }
   }
   if (body.sourceRecordType === 'Incident' && body.sourceRecordId) {
     // The protected schema's incident: only its site is read.
     const incident = await tx.incident.findUnique({ where: { id: body.sourceRecordId }, select: { siteId: true } })
-    if (!incident || incident.siteId !== assessment.siteId) refuse('SOURCE_NOT_FOUND', 'The incident is one of this site’s.', 'sourceRecordId')
+    if (!incident || incident.siteId !== assessment.siteId) refuse('SOURCE_NOT_FOUND', said('The incident is one of this site’s.', 'L’evento è uno di quelli di questo stabilimento.'), 'sourceRecordId')
   }
   if (body.sourceRecordType === 'SafetyDeadline' && body.sourceRecordId) {
     const deadline = await tx.safetyDeadline.findUnique({ where: { id: body.sourceRecordId }, select: { companyId: true, siteId: true } })
-    if (!deadline || deadline.companyId !== assessment.companyId || (deadline.siteId !== null && deadline.siteId !== assessment.siteId)) refuse('SOURCE_NOT_FOUND', 'The deadline is one of the safety calendar of this site (or of the whole company).', 'sourceRecordId')
+    if (!deadline || deadline.companyId !== assessment.companyId || (deadline.siteId !== null && deadline.siteId !== assessment.siteId)) refuse('SOURCE_NOT_FOUND', said('The deadline is one of the safety calendar of this site (or of the whole company).', 'La scadenza è dello scadenzario sicurezza di questo stabilimento (o di tutta la società).'), 'sourceRecordId')
   }
   const status = body.status ?? 'PLANNED'
   const title = body.title.trim()
@@ -232,7 +232,7 @@ async function viewOf(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, id: s
 export async function addMeasure(caller: CommandCaller, body: MeasureBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const assessment = isUuid(body.assessmentId) ? await caller.withClient((client) => readAssessment(client, body.assessmentId)) : null
-  if (!assessment) throw bodyIssue('assessmentId', 'Choose a risk assessment of a site you keep.')
+  if (!assessment) throw bodyIssue('assessmentId', said('Choose a risk assessment of a site you keep.', 'Scegli una valutazione dei rischi di uno stabilimento che gestisci.'))
   assertMayAt(context, SAFETY_VIEW, assessment, 'Risk assessment')
   assertMayWriteAt(context, SAFETY_RISK_MANAGE, assessment, MANAGE_WORDS)
   const id = newId()
@@ -279,7 +279,7 @@ export async function editMeasure(caller: CommandCaller, measureId: string, body
     const { tx, now } = tools
     const row = await lockMeasure(tools, measureId, body.version)
     const fields = (['title', 'risk', 'roleSheetIds', 'ownerId', 'dueOn', 'cost'] as const).filter((field) => body[field] !== undefined)
-    if (fields.length > 0 && isFinal(row.status as MeasureStatus)) refuse('MEASURE_FINAL', `This measure is ${row.status === 'VERIFIED' ? 'verified' : 'cancelled'}: only its note changes.`)
+    if (fields.length > 0 && isFinal(row.status as MeasureStatus)) refuse('MEASURE_FINAL', said(`This measure is ${row.status === 'VERIFIED' ? 'verified' : 'cancelled'}: only its note changes.`, `Questa misura è ${row.status === 'VERIFIED' ? 'verificata' : 'annullata'}: si cambia solo la sua nota.`))
     if (body.dueOn !== undefined) refuseWith(farRefusal(body.dueOn, await placeDay(tx, row, now), 'dueOn'))
     if (body.roleSheetIds !== undefined) await checkRoleSheets(tools, row.siteId, body.roleSheetIds)
     if (body.ownerId) await checkOwner(tools, row.companyId, body.ownerId)
@@ -316,11 +316,11 @@ export async function moveMeasure(caller: CommandCaller, measureId: string, body
   const { context, row: seen } = await knownMeasure(caller, measureId)
   const mayMove = (row: MeasureRow): void => {
     if (mayAt(context, SAFETY_RISK_MANAGE, row)) return
-    if (row.ownerId !== context.actorId) throw new ForbiddenError('A measure is moved by its owner, or by a role that keeps the improvement plan.')
-    if (!OWNER_MOVES.includes(body.status)) throw new ForbiddenError('Verifying or cancelling a measure is for a role that keeps the improvement plan.')
+    if (row.ownerId !== context.actorId) throw new ForbiddenError('A measure is moved by its owner, or by a role that keeps the improvement plan.', 'Una misura la fa avanzare il suo responsabile, o chi gestisce il programma di miglioramento.')
+    if (!OWNER_MOVES.includes(body.status)) throw new ForbiddenError('Verifying or cancelling a measure is for a role that keeps the improvement plan.', 'Una misura la verifica o la annulla chi gestisce il programma di miglioramento.')
   }
   mayMove(seen)
-  if (body.status === 'CANCELLED' && !body.reason?.trim()) throw bodyIssue('reason', 'Say why the measure is cancelled.')
+  if (body.status === 'CANCELLED' && !body.reason?.trim()) throw bodyIssue('reason', said('Say why the measure is cancelled.', 'Scrivi perché la misura si annulla.'))
   const { result } = await command(caller, { name: 'safety.moveMeasure', idempotencyKey, input: { measureId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockMeasure(tools, measureId, body.version)

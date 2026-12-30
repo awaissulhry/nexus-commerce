@@ -104,7 +104,7 @@ export async function legalGateReader<T>(caller: CommandCaller, read: (db: GateR
   const context = caller.factoryContext
   if (!context) throw new UnauthenticatedError()
   if (context.audience === 'office' || context.audience === 'system') return caller.withClient((client) => read(client))
-  if (context.audience !== 'floor') throw new DomainError('forbidden', 'People data is read by the office and the floor only.')
+  if (context.audience !== 'floor') throw new DomainError('forbidden', 'People data is read by the office and the floor only.', undefined, { en: 'People data is read by the office and the floor only.', it: 'I dati delle persone li leggono solo l’ufficio e il reparto.' })
   const system = Object.create(caller) as CommandCaller & { factoryContext: CommandCaller['factoryContext'] }
   system.factoryContext = systemContext(context.tenantId, context.requestId)
   return system.withClient((client) => read(client))

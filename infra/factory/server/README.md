@@ -76,6 +76,7 @@ Going back, to the old build AND the data from before the update:
 What people did since then is not in it, and what the factory sent since then (mails, invoices to the tax office) it can
 send AGAIN: look at these lists first. The data of until now is not deleted: it is kept as another database in the same
 PostgreSQL, and the script says its name and its size. The stored files and Redis stay as they are.
+A build that a person went back from does not go in again by itself: auto.sh waits for a newer one (`auto.sh on` forgets it).
 
 By hand, without the rehearsal: put the tag in `FACTORY_IMAGE_TAG` of the settings file, then `dc pull`, then `dc up -d`.
 `migrate` runs the new migrations first, then the programs start again on the new images. The old tag alone brings you

@@ -17,6 +17,7 @@ import type { Department } from '../../department/model'
 import { RecordPicture } from '../../record-picture/view/RecordPicture'
 import { absAmount, euroWords } from '../decimal-sum'
 import { DeptDots } from '../../orders-sheet/view/DeptDots' // owr-s4-20d (K17): the ONE department bar part, read-only reuse
+import { paidWithVat } from '../../lines-grid/vat-on-top'
 import { equalOf, factoryTagOf, lineDepartmentOf, lineProblemOf, listTipOf, mainActOf, mayAddPiece, mayBack, mayDeleteDraft, mayTypeOurs, mayTypeOwn, orderEqualOf, orderKey, orderNameOf, orderPictureOf, orderStepsOf, pieceNoOf, sideActOf, type ActMay, type InPlaceAct, type HrefAct, type PriceColumn, type PricesDoor, type SheetRow, type Totals } from '../model'
 import type { PriceLine, PriceOrder } from '../schema'
 
@@ -378,6 +379,9 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
   const tag = factoryTagOf(line, door)
   const tagParams = tag?.tipParams?.price ? { price: euroWords(tag.tipParams.price, locale) } : tag?.tipParams
   const listTip = listTipOf(line)
+  // A private customer: our price is without VAT, the tip says what they pay.
+  const paid = paidWithVat(line.factory.price, order.vatOnTop, 'EUR', locale)
+  const tips = [listTip ? t(listTip) : null, paid ? t('cell.withVat', { price: paid }) : null].filter((words) => words !== null).join(' · ')
   return (
     <span className="fw-prs-fprice">
       {door === 'portal' && <Lock size={12} aria-hidden className="fw-prs-lockmark" />}
@@ -394,8 +398,9 @@ function FactoryPrice({ order, line, ctx }: { order: PriceOrder; line: PriceLine
       {line.factory.price === null ? (
         door === 'office' && mayTypeOurs(door, ctx.mayPrice) ? <span className="fw-prs-ph">{t('cell.typeOurs')}</span> : muted(t('cell.notPriced'))
       ) : (
-        <span className="fw-prs-num" title={listTip ? t(listTip) : undefined}>
+        <span className="fw-prs-num" title={tips || undefined}>
           {euroWords(line.factory.price, locale)}
+          {paid ? <span className="fw-prs-vat"> {t('cell.noVat')}</span> : null}
         </span>
       )}
     </span>

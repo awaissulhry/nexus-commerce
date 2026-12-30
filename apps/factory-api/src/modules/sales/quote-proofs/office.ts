@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -82,7 +82,7 @@ export async function listProofs(caller: CommandCaller, quoteId: string) {
     const people = await userNames(client, rows.map((row) => row.createdById))
     const current = versions.find((version) => version.revision === quote.currentRevision) ?? null
     const listed = versions.filter((version) => version.id === current?.id || rows.some((row) => row.recordId === version.id) || acceptances.some((row) => row.versionId === version.id))
-    const held = current ? (heldFor(caller, quote, current)?.message ?? null) : 'The quote has no version.'
+    const held = current ? (heldFor(caller, quote, current)?.message ?? null) : said('The quote has no version.', 'L’offerta non ha una versione.')
     const currentHas = new Set(current ? proofSeries(rows.filter((row) => row.recordId === current.id).map(factsOf)).map((entry) => entry.newest.row.sha256) : [])
     const earlier = versions.filter((version) => current !== null && version.revision < current.revision)
     const carry = earlier
@@ -140,7 +140,7 @@ function typeProblems(body: ProofUpload): Issue[] {
 export async function announceProof(files: FilesRuntime, caller: CommandCaller, quoteId: string, body: ProofUpload, idempotencyKey?: string) {
   const { quote, version } = await writable(caller, quoteId)
   const problems = typeProblems(body)
-  if (problems.length > 0) throw new ValidationError('The proof is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The proof is not valid.', problems, 'La bozza grafica non è valida.')
   const tooMany = tooManyRefusal(seriesCount(await caller.withClient((client) => proofFilesOf(client, [version.id]))))
   if (tooMany) throw new ConflictError(tooMany)
   return requestUpload(
@@ -176,9 +176,9 @@ export async function announceProofVersion(files: FilesRuntime, caller: CommandC
   const problems: Issue[] = [
     ...typeProblems(body),
     ...uploadProblems({ kind: named.kind as FileKind, contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }),
-    ...(originalName === null ? [{ path: 'body/originalName', message: 'The file needs a name.' }] : []),
+    ...(originalName === null ? [{ path: 'body/originalName', ...inWords('The file needs a name.', 'Il file vuole un nome.') }] : []),
   ]
-  if (problems.length > 0) throw new ValidationError('The new version is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The new version is not valid.', problems, 'La nuova versione non è valida.')
   const plan: VersionPlan = {
     root,
     companyId: quote.companyId,
@@ -267,7 +267,7 @@ export async function carryProofs(files: FilesRuntime, caller: CommandCaller, qu
     const sources = proofSeries(rows.filter((row) => row.recordId === from.id).map(factsOf)).flatMap((entry) => (entry.current && !has.has(entry.current.row.sha256) ? [entry.current.row] : []))
     return { from, sources, held: held.length }
   })
-  if (sources.length === 0) throw new ConflictError(`Version ${from.revision} has no proof the current version does not already have.`)
+  if (sources.length === 0) throw new ConflictError(`Version ${from.revision} has no proof the current version does not already have.`, `La versione ${from.revision} non ha bozze grafiche che questa non abbia già.`)
   const tooMany = tooManyRefusal(held + sources.length - 1)
   if (tooMany) throw new ConflictError(tooMany)
   const prepared: Awaited<ReturnType<typeof prepareFileCopy>>[] = []

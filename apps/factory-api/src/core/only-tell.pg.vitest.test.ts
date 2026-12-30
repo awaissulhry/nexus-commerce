@@ -252,9 +252,13 @@ describe('the program asks what was done', () => {
 
   it('the handler sees its own act and says "no longer open": "your press arrived", in both languages, and nothing is done twice', async () => {
     const key = newId()
-    expect((await press('office', 'confirm', key)).json()).toEqual({ confirmed: true })
+    const first = await press('office', 'confirm', key)
+    expect(first.json()).toEqual({ confirmed: true })
     const told = await ask('office', 'confirm', key)
-    expect([told.statusCode, told.json()]).toEqual([409, { error: { code: 'invalid_state', message: ARRIVED_WORDS.en, words: ARRIVED_WORDS, requestId: told.headers['x-request-id'], issues: [{ path: ARRIVED_PATH, message: ARRIVED_WORDS.en, words: ARRIVED_WORDS }] } }])
+    expect([told.statusCode, told.json()]).toEqual([409, { error: { code: 'invalid_state', message: ARRIVED_WORDS.en, words: ARRIVED_WORDS, requestId: expect.any(String), issues: [{ path: ARRIVED_PATH, message: ARRIVED_WORDS.en, words: ARRIVED_WORDS }] } }])
+    // The number of the request that did it: by it the page knows that the change was its own.
+    expect(told.headers['x-request-id']).toBe(first.headers['x-request-id'])
+    expect(told.json().error.requestId).not.toBe(first.headers['x-request-id'])
     expect(Number(told.headers['content-length'])).toBe(Buffer.byteLength(told.body))
     expect(await doneWith(key)).toEqual(['test.tellConfirm'])
     // A press hears the handler's own words, as ever.

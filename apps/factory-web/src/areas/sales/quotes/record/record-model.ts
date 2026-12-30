@@ -135,6 +135,8 @@ export interface QuoteRecordActions extends DuplicateActions {
   onCancelQuote?: (reason: string) => Promise<boolean>
   onRevise?: (changeNote: string) => Promise<boolean>
   onNewLink?: () => Promise<boolean>
+  /** "They answered…": the customer's answer to the sent offer, written down (TheirAnswer.tsx). */
+  onTheirAnswer?: () => void
   onOpenSend?: () => void
   onPreviewLanguage?: (language: 'it' | 'en') => void
   onDownload?: (fileId: string) => void

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { EMAIL_TRIAGE, THREADS_POST } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
-import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { bothWords, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { INBOUND_STATUSES } from '@nexus/factory-domain/email-in/rules'
@@ -34,7 +34,7 @@ import { caseRecordOf } from './view'
  * them). What is reported defaults to the mail's subject and text. Body: the case's fields and the MAIL's version.
  */
 
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 
 export const caseFromMailContract = defineContract({
   params: input({ inboundEmailId: id() }),
@@ -60,14 +60,14 @@ export async function openCaseFromMail(caller: CommandCaller, inboundEmailId: st
   const mail = isUuid(inboundEmailId) ? await caller.withClient((db) => db.inboundEmail.findUnique({ where: { id: inboundEmailId }, select: { ...MAIL_SORT, version: true, heldReason: true } })) : null
   if (!mail || !can(actor, EMAIL_TRIAGE, { companyId: mail.companyId })) throw new NotFoundError('Mail not found.')
   await caller.withClient((db) => assertReadsMail(db, context, mail))
-  if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new ConflictError(`This mail is ${mail.status.toLowerCase()}: only a mail that waits in Mail to sort is made into a case.`)
-  if (mail.companyId !== null && body.companyId !== undefined && body.companyId !== mail.companyId) throw new ValidationError('The case is for the company the mail came to.', [{ path: 'body/companyId', message: 'The company the mail came to.' }])
+  if (mail.status !== 'TRIAGE' && mail.status !== 'HELD') throw new ConflictError(`This mail is ${mail.status.toLowerCase()}: only a mail that waits in Mail to sort is made into a case.`, 'Un caso si fa solo da un’e-mail che aspetta in Posta da smistare.')
+  if (mail.companyId !== null && body.companyId !== undefined && body.companyId !== mail.companyId) throw new ValidationError('The case is for the company the mail came to.', [{ path: 'body/companyId', ...inWords('The company the mail came to.', 'L’azienda a cui è arrivata l’e-mail.') }], 'Il caso è dell’azienda a cui è arrivata l’e-mail.')
   const companyId = mail.companyId ?? body.companyId ?? null
-  if (companyId === null) throw new ValidationError('This mail came to an address of every company: say which company the case is for.', [{ path: 'body/companyId', message: 'Name the company.' }])
+  if (companyId === null) throw new ValidationError('This mail came to an address of every company: say which company the case is for.', [{ path: 'body/companyId', ...inWords('Name the company.', 'Indica l’azienda.') }], 'Questa e-mail è arrivata a un indirizzo di tutte le aziende: indica di quale azienda è il caso.')
   const partyId = body.partyId ?? mail.senderPartyId
-  if (!partyId) throw new ValidationError('Name the customer: the mail joins the case’s thread, shared with them.', [{ path: 'body/partyId', message: 'Name the customer.' }])
+  if (!partyId) throw new ValidationError('Name the customer: the mail joins the case’s thread, shared with them.', [{ path: 'body/partyId', ...inWords('Name the customer.', 'Indica il cliente.') }], 'Indica il cliente: l’e-mail entra nella chat del caso, che il cliente legge.')
   const contactId = body.contactId !== undefined ? body.contactId : partyId === mail.senderPartyId ? mail.senderContactId : null
-  if (!can(actor, THREADS_POST, { companyId, partyId })) throw new ForbiddenError('You may not write in this customer’s threads.')
+  if (!can(actor, THREADS_POST, { companyId, partyId })) throw new ForbiddenError('You may not write in this customer’s threads.', 'Non puoi scrivere nelle chat di questo cliente.')
   const copies = await copyMailFiles(processEmailIn(), caller, mail, companyId)
   const { version: _version, companyId: _company, problem, ...fields } = body
   const { result } = await command(caller, { name: 'serviceCases.fromMail', idempotencyKey, input: { inboundEmailId, ...body } }, async (tools) => {
@@ -75,11 +75,11 @@ export async function openCaseFromMail(caller: CommandCaller, inboundEmailId: st
     await tx.$queryRaw`SELECT id FROM "InboundEmail" WHERE id = ${inboundEmailId}::uuid FOR UPDATE`
     const current = await tx.inboundEmail.findUniqueOrThrow({ where: { id: inboundEmailId }, select: { version: true, status: true } })
     if (current.version !== body.version) throw new StaleVersionError('InboundEmail', inboundEmailId, current.version, body.version)
-    if (current.status !== 'TRIAGE' && current.status !== 'HELD') throw new ConflictError(`This mail is ${current.status.toLowerCase()} now: read it again.`)
+    if (current.status !== 'TRIAGE' && current.status !== 'HELD') throw new ConflictError(`This mail is ${current.status.toLowerCase()} now: read it again.`, 'Questa e-mail è cambiata nel frattempo: rileggila.')
     const { caseId, warnings } = await openInCommand(tools, context, { ...fields, companyId, channel: 'MAIL', partyId, contactId, problem: problem ?? problemOf(mail) })
     const { thread } = await ensureThread(tools, { type: SERVICE_CASE_RECORD, id: caseId }, context.actorId)
-    if (thread.partyId === null) throw new ConflictError('This case has no customer to share the mail with.')
-    if (mail.emailMessageId && (await tx.message.findFirst({ where: { emailMessageId: mail.emailMessageId }, select: { id: true } }))) throw new ConflictError('This mail is a message of a thread already.')
+    if (thread.partyId === null) throw new ConflictError('This case has no customer to share the mail with.', 'Questo caso non ha un cliente con cui condividere l’e-mail.')
+    if (mail.emailMessageId && (await tx.message.findFirst({ where: { emailMessageId: mail.emailMessageId }, select: { id: true } }))) throw new ConflictError('This mail is a message of a thread already.', 'Questa e-mail è già un messaggio di una chat.')
     const { messageId, fileIds } = await joinThread(tools, thread, mail, copies, mail.senderPartyId === thread.partyId ? mail.senderContactId : null)
     await tx.inboundEmail.update({
       where: { id: inboundEmailId },

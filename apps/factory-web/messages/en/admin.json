@@ -144,6 +144,8 @@
     "vat": "Expected a VAT number with its country, such as IT12345678901.",
     "vatDigit": "The last digit does not fit the others. Compare the number with your visura.",
     "fiscalCode": "A company has 11 digits, and the last one fits the others. Compare it with your visura.",
+    "cap": "An Italian postal code (CAP) has 5 digits.",
+    "province": "The province in 2 letters, for example MI.",
     "country": "Expected a 2-letter country code, such as IT.",
     "email": "Expected an e-mail address.",
     "amount": "Expected an amount such as 10000.00.",
@@ -312,6 +314,8 @@
       "OFFICE": "Office"
     },
     "issue": {
+      "postalCodeWrong": "Postal code of the registered office: it has 5 digits",
+      "province": "Province of the registered office (2 letters)",
       "vatNumberWrong": "VAT number: a digit is wrong",
       "fiscalCodeWrong": "Codice fiscale: a character is wrong",
       "rea": "Register entry (REA: office and number)",

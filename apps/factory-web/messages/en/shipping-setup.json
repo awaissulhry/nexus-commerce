@@ -60,7 +60,7 @@
       "forbidden": "You may not change these settings.",
       "signed_out": "You are signed out: sign in again, your changes stay here.",
       "rate_limited": "Too many tries: wait a moment and save again.",
-      "unavailable": "The factory server did not answer: nothing was saved. Save again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong on our side: nothing was saved. Save again."
     }
   },

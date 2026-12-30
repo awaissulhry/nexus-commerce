@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { layIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 import { dotsOf, fitText, stockProblems, zplText, type LabelStock } from '../../labels/zpl'
 import { sizeShown } from '../../product/sizes/shown'
@@ -51,12 +52,12 @@ export interface PlySticker {
 /** The run's parts from the body or the pattern: trimmed, none blank, none twice (paths under `parts/`). */
 export function partsProblems(parts: readonly string[]): Issue[] {
   const problems: Issue[] = []
-  if (parts.length === 0 || parts.length > PLY_LIMITS.parts) problems.push({ path: 'parts', message: `From 1 to ${PLY_LIMITS.parts} parts.` })
+  if (parts.length === 0 || parts.length > PLY_LIMITS.parts) problems.push({ path: 'parts', ...inWords(`From 1 to ${PLY_LIMITS.parts} parts.`, `Da 1 a ${PLY_LIMITS.parts} parti.`) })
   const seen = new Set<string>()
   parts.forEach((part, index) => {
     const name = part.trim()
-    if (name === '' || name.length > PLY_LIMITS.part) problems.push({ path: `parts/${index}`, message: `A part's name, 1 to ${PLY_LIMITS.part} characters.` })
-    else if (seen.has(name.toLowerCase())) problems.push({ path: `parts/${index}`, message: `${name} is named twice.` })
+    if (name === '' || name.length > PLY_LIMITS.part) problems.push({ path: `parts/${index}`, ...inWords(`A part's name, 1 to ${PLY_LIMITS.part} characters.`, `Il nome di una parte, da 1 a ${PLY_LIMITS.part} caratteri.`) })
+    else if (seen.has(name.toLowerCase())) problems.push({ path: `parts/${index}`, ...inWords(`${name} is named twice.`, `${name} è indicata due volte.`) })
     seen.add(name.toLowerCase())
   })
   return problems
@@ -85,14 +86,14 @@ export const stickersPerPly = (lines: readonly PlyLine[], parts: readonly string
 /** Why the run cannot be made (null: it can). `counted` is the lay's ply count (null: not counted). */
 export function plyRunRefusal(run: { readonly firstPly: number; readonly lastPly: number; readonly perPly: number }, lay: { readonly seq: number; readonly status: string; readonly counted: number | null }): PlyRefusal | null {
   if ((lay.status !== 'CHECKED' && lay.status !== 'CUT') || lay.counted === null) {
-    return { code: 'PLIES_NOT_COUNTED', message: `Lay ${lay.seq} is ${lay.status.toLowerCase()}: its plies are numbered once they were counted at both ends.` }
+    return { code: 'PLIES_NOT_COUNTED', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: its plies are numbered once they were counted at both ends.`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: i suoi strati si numerano dopo averli contati ai due capi.`) }
   }
-  if (run.lastPly > lay.counted) return { code: 'PLIES_BEYOND_COUNT', message: `Lay ${lay.seq} was counted at ${lay.counted} plies: ply ${run.lastPly} is not in it.` }
-  if (run.perPly === 0) return { code: 'NO_PARTS', message: 'None of these parts is cut from this material for the lay\'s sizes: name the parts to number.' }
+  if (run.lastPly > lay.counted) return { code: 'PLIES_BEYOND_COUNT', ...inWords(`Lay ${lay.seq} was counted at ${lay.counted} plies: ply ${run.lastPly} is not in it.`, `Nel materasso ${lay.seq} si sono contati ${lay.counted} strati: lo strato ${run.lastPly} non c’è.`) }
+  if (run.perPly === 0) return { code: 'NO_PARTS', ...inWords('None of these parts is cut from this material for the lay\'s sizes: name the parts to number.', 'Nessuna di queste parti si taglia da questo materiale per le taglie del materasso: indica le parti da numerare.') }
   const total = (run.lastPly - run.firstPly + 1) * run.perPly
   if (total > MAX_STICKERS_PER_RUN) {
     const plies = Math.max(1, Math.floor(MAX_STICKERS_PER_RUN / run.perPly))
-    return { code: 'RUN_TOO_BIG', message: `${total} stickers: a run prints at most ${MAX_STICKERS_PER_RUN}. Number ${plies} ${plies === 1 ? 'ply' : 'plies'} at a time.` }
+    return { code: 'RUN_TOO_BIG', ...inWords(`${total} stickers: a run prints at most ${MAX_STICKERS_PER_RUN}. Number ${plies} ${plies === 1 ? 'ply' : 'plies'} at a time.`, `${total} etichette: una serie ne stampa al massimo ${MAX_STICKERS_PER_RUN}. Numera ${plies} ${plies === 1 ? 'strato' : 'strati'} alla volta.`) }
   }
   return null
 }

@@ -35,15 +35,15 @@ describe('placing: what a production hold may say', () => {
   it('refuses in words: a code the database refuses, a note too long, the customer’s words too long or on two lines', () => {
     expect(placeProblems({ reasonCode: 'material missing' }).map((problem) => problem.path)).toEqual(['reasonCode'])
     expect(placeProblems({ reasonCode: 'A'.repeat(41) }).map((problem) => problem.path)).toEqual(['reasonCode'])
-    expect(placeProblems({ reasonCode: 'OTHER', note: 'x'.repeat(HOLD_NOTE_MAX + 1) })).toEqual([{ path: 'note', message: `At most ${HOLD_NOTE_MAX} characters.` }])
+    expect(placeProblems({ reasonCode: 'OTHER', note: 'x'.repeat(HOLD_NOTE_MAX + 1) })).toMatchObject([{ path: 'note', message: `At most ${HOLD_NOTE_MAX} characters.` }])
     expect(placeProblems({ reasonCode: 'OTHER', brandWords: 'y'.repeat(HOLD_BRAND_WORDS_MAX + 1) })).toEqual([{ path: 'brandWords', message: `At most ${HOLD_BRAND_WORDS_MAX} characters.` }])
     expect(placeProblems({ reasonCode: 'OTHER', brandWords: 'first line\nsecond line' })).toEqual([{ path: 'brandWords', message: 'One line, without line breaks.' }])
   })
 
   it('a lift says why, in one line', () => {
     expect(liftProblems({ reason: 'Material arrived' })).toEqual([])
-    expect(liftProblems({})).toEqual([{ path: 'reason', message: 'Say why the hold is lifted.' }])
-    expect(liftProblems({ reason: '   ' })).toEqual([{ path: 'reason', message: 'Say why the hold is lifted.' }])
+    expect(liftProblems({})).toMatchObject([{ path: 'reason', message: 'Say why the hold is lifted.' }])
+    expect(liftProblems({ reason: '   ' })).toMatchObject([{ path: 'reason', message: 'Say why the hold is lifted.' }])
     expect(liftProblems({ reason: 'z'.repeat(HOLD_LIFT_REASON_MAX + 1) })).toEqual([{ path: 'reason', message: `At most ${HOLD_LIFT_REASON_MAX} characters.` }])
     expect(liftProblems({ reason: 'one\ntwo' })).toEqual([{ path: 'reason', message: 'One line, without line breaks.' }])
   })

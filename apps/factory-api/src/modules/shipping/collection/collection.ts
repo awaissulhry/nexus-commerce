@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -130,7 +130,7 @@ export async function recordCollection(caller: CommandCaller, shipmentId: string
     return { facts, file }
   })
   if (typeof body.signatureFileId === 'string' && (!read.file || read.file.recordType !== 'Shipment' || read.file.recordId !== shipment.id || read.file.companyId !== shipment.companyId || read.file.status !== 'AVAILABLE')) {
-    problems.push({ path: 'body/signatureFileId', message: 'The signed DDT must be an available file of this shipment: upload it on the shipment first.' })
+    problems.push({ path: 'body/signatureFileId', ...inWords('The signed DDT must be an available file of this shipment: upload it on the shipment first.', 'Il DDT firmato deve essere un file di questa spedizione: caricalo prima sulla spedizione.') })
   }
   const data: { collectedByName?: string | null; vehiclePlate?: string | null; collectionSignatureFileId?: string | null } = {}
   if (body.collectedByName !== undefined) data.collectedByName = body.collectedByName === null ? null : collectorOf(body.collectedByName)
@@ -140,7 +140,7 @@ export async function recordCollection(caller: CommandCaller, shipmentId: string
   const asked = { collectedByName: data.collectedByName, vehiclePlate: data.vehiclePlate, signatureFileId: data.collectionSignatureFileId }
   const state = recordRefusal(read.facts, asked)
   if (state) refused(state.code, state.message)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The collection is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The collection is not valid.', problems, problems.length === 1 ? undefined : 'Il ritiro non è valido.')
   await command(caller, { name: 'shipping.recordCollection', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
     await recordInCommand(tools, shipment.id, data)
     return { shipmentId: shipment.id }

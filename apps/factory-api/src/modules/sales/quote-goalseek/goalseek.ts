@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits, toMinorUnits, type MinorUnits } from '@nexus/factory-domain/core/money'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -76,7 +76,7 @@ const amountOf = (priced: PricedVersion, indexes: ReadonlySet<number>): MinorUni
 function chosenLines(lines: readonly LineRecord[], lineIds: readonly string[] | undefined): LineRecord[] {
   if (lineIds === undefined) {
     const goods = lines.filter(isGoodsLine)
-    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no line of goods to price: add a style first.', [{ path: 'body/lineIds', message: 'No line of goods.' }])
+    if (goods.length === 0) throw new DomainError('conflict', 'The quote has no line of goods to price: add a style first.', [{ path: 'body/lineIds', ...inWords('No line of goods.', 'Nessuna riga di merce.') }], { en: 'The quote has no line of goods to price: add a style first.', it: 'L’offerta non ha ancora una riga di merce con un prezzo: prima aggiungi un prodotto.' })
     return goods
   }
   const issues: Issue[] = []
@@ -84,13 +84,13 @@ function chosenLines(lines: readonly LineRecord[], lineIds: readonly string[] | 
   const chosen: LineRecord[] = []
   lineIds.forEach((lineId, index) => {
     const line = lines.find((entry) => entry.id === lineId)
-    if (seen.has(lineId)) issues.push({ path: `body/lineIds/${index}`, message: 'This line is named twice.' })
-    else if (!line) issues.push({ path: `body/lineIds/${index}`, message: 'Not a line of the current version.' })
-    else if (line.kind === 'FEE') issues.push({ path: `body/lineIds/${index}`, message: `Line ${line.seq} is a fee: a fee is priced on its own (PATCH …/fees/:lineId).` })
+    if (seen.has(lineId)) issues.push({ path: `body/lineIds/${index}`, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
+    else if (!line) issues.push({ path: `body/lineIds/${index}`, ...inWords('Not a line of the current version.', 'Non è una riga della versione di ora.') })
+    else if (line.kind === 'FEE') issues.push({ path: `body/lineIds/${index}`, ...inWords(`Line ${line.seq} is a fee: a fee is priced on its own (PATCH …/fees/:lineId).`, `La riga ${line.seq} è un costo aggiuntivo: il suo prezzo si cambia da solo.`) })
     else chosen.push(line)
     seen.add(lineId)
   })
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some lines cannot be priced to a target.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'Some lines cannot be priced to a target.', issues, issues.length === 1 ? undefined : 'Alcune righe non possono arrivare a questo obiettivo.')
   return chosen
 }
 
@@ -251,7 +251,7 @@ export async function goalSeek(caller: CommandCaller, quoteId: string, body: Goa
   const context = officeContextOf(caller)
   const grains = grainsOf(context)
   if (body.target.kind === 'MARGIN' && !(grains.has('cost') && grains.has('margin'))) {
-    throw new ForbiddenError("A target margin is worked out from the cost, which your role does not show: ask for a target unit price, a discount or a total instead (or someone with the cost grain sets the margin).")
+    throw new ForbiddenError("A target margin is worked out from the cost, which your role does not show: ask for a target unit price, a discount or a total instead (or someone with the cost grain sets the margin).", 'Un margine obiettivo si calcola dal costo, che il tuo ruolo non vede: chiedi un prezzo, uno sconto o un totale, o fallo fare a chi vede i costi.')
   }
   const problems = goalProblems(body.target)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems)

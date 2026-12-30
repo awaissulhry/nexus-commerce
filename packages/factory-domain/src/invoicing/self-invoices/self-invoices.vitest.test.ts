@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { debitNoteCausale, debitProblem, vatDecreaseVerdict } from '../debit-notes/debit-notes'
-import { deadlineStateOf, depthRuleWords, integrationLines, isReverseChargeNature, isSelfInvoiceDocType, refusalWords, selfInvoiceCausale, selfInvoiceDeadline, selfInvoiceProblems, selfInvoiceNeed, suggestedKind, waitsWords } from './self-invoices'
+import { deadlineStateOf, depthRuleWords, integrationLines, isReverseChargeNature, isSelfInvoiceDocType, refusalWords, selfInvoiceCausale, selfInvoiceDeadline, selfInvoiceProblems, selfInvoiceNeed, throughCustoms, suggestedKind, waitsWords } from './self-invoices'
 
 // B-W2b-401 (FIN-095, FIN-071, FIN-073): self-invoices, the debit note and the VAT time limit. Every rule here is UNVERIFIED.
 
@@ -95,6 +95,12 @@ describe('the debit note (FIN-071) and the time limit on VAT decreases (FIN-073)
     const need = (country: string, lineKinds: string[], vatTotal = 0) => selfInvoiceNeed({ country, lineKinds, vatTotal })
     expect(need('ES', ['GOODS'])).toEqual({ kind: 'TD18' })
     expect(need('US', ['SERVICE'])).toEqual({ kind: 'TD17' })
+    // San Marino: no customs, and not the EU: its goods ask.
+    expect(need('SM', ['GOODS'])).toEqual({ kind: null })
+    expect(['DE', 'IT', 'SM', 'CH', 'PK'].map(throughCustoms)).toEqual([false, false, false, true, true])
+    // Written in by hand: the window calls every line a service, leather too. A person says what it is.
+    expect(selfInvoiceNeed({ country: 'DE', lineKinds: ['SERVICE'], vatTotal: 0, typed: true })).toEqual({ kind: null })
+    expect(selfInvoiceNeed({ country: 'DE', lineKinds: ['GOODS'], vatTotal: 0, typed: true })).toEqual({ kind: 'TD18' })
     expect(need('ES', ['GOODS', 'SERVICE'])).toEqual({ kind: null })
     expect(need('PK', ['GOODS', 'SERVICE'])).toEqual({ kind: null })
     for (const none of [need('PK', ['GOODS']), need('ES', ['GOODS'], 100), need('IT', ['GOODS'])]) expect(none).toBeNull()

@@ -135,11 +135,11 @@ describe('the waterfall (SAL-174, SAL-175)', () => {
   })
 
   it('a typed start and a manual net name their reason code', () => {
-    expect(buildWaterfall({ start: { kind: 'MANUAL', unitPrice: '300' }, currency: 'EUR' })).toEqual([{ path: 'body/startReasonCode', message: 'A typed starting price names its reason code (SAL-175).' }])
+    expect(buildWaterfall({ start: { kind: 'MANUAL', unitPrice: '300' }, currency: 'EUR' })).toMatchObject([{ path: 'body/startReasonCode', message: 'A typed starting price names its reason code (SAL-175).' }])
     const typed = built(buildWaterfall({ start: { kind: 'MANUAL', unitPrice: '300', reasonCode: 'GOODWILL' }, currency: 'EUR' }))
     expect(typed.steps).toEqual([{ kind: 'MANUAL', unitPrice: '300', reasonCode: 'GOODWILL' }, { kind: 'NET', unitPrice: '300' }])
     expect(typed.adjustmentReason).toBe('GOODWILL')
-    expect(buildWaterfall({ start: { kind: 'LIST', unitPrice: '300', source: { type: 'PriceListEntry', id: ENTRY } }, net: { unitPrice: '290', reasonCode: 'lower' }, currency: 'EUR' })).toEqual([{ path: 'body/net/reasonCode', message: 'A manual net names its reason code (SAL-175).' }])
+    expect(buildWaterfall({ start: { kind: 'LIST', unitPrice: '300', source: { type: 'PriceListEntry', id: ENTRY } }, net: { unitPrice: '290', reasonCode: 'lower' }, currency: 'EUR' })).toMatchObject([{ path: 'body/net/reasonCode', message: 'A manual net names its reason code (SAL-175).' }])
   })
 
   it('checks a stored waterfall as the database does', () => {

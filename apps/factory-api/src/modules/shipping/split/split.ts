@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
@@ -52,7 +52,8 @@ import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 type Reader = CommandTx
 
-function refused(code: SplitRefusalCode, message: string): never {
+function refused(code: SplitRefusalCode, message: string, it?: string): never {
+  if (it !== undefined) said(message, it)
   throw new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
 }
 
@@ -148,11 +149,11 @@ export interface SplitGroupBody extends DeliveryInput {
 function groupsOf(body: SplitBody): { readonly groups: readonly SplitGroupBody[]; readonly at: (index: number) => string } {
   if (body.groups !== undefined) {
     if (body.reason !== undefined || body.lines !== undefined || body.transportBy !== undefined || body.carrierCode !== undefined || body.serviceCode !== undefined || body.shipToAddressId !== undefined) {
-      throw new ValidationError('Send either the lines and their reason, or the new shipments (groups), not both.', [{ path: 'body/groups', message: 'Send either lines and reason, or groups.' }])
+      throw new ValidationError('Send either the lines and their reason, or the new shipments (groups), not both.', [{ path: 'body/groups', ...inWords('Send either lines and reason, or groups.', 'Le righe con il motivo, oppure i gruppi.') }], 'Manda le righe con il motivo, oppure le nuove spedizioni: non tutti e due.')
     }
     return { groups: body.groups, at: (index) => `body/groups/${index}/` }
   }
-  if (body.reason === undefined || body.lines === undefined) throw new ValidationError('Name the garments that move and why.', [{ path: body.reason === undefined ? 'body/reason' : 'body/lines', message: 'Required (or send groups).' }])
+  if (body.reason === undefined || body.lines === undefined) throw new ValidationError('Name the garments that move and why.', [{ path: body.reason === undefined ? 'body/reason' : 'body/lines', ...inWords('Required (or send groups).', 'Servono i capi, oppure i gruppi.') }], 'Indica quali capi si spostano e perché.')
   return { groups: [{ reason: body.reason, lines: body.lines, transportBy: body.transportBy, carrierCode: body.carrierCode, serviceCode: body.serviceCode, shipToAddressId: body.shipToAddressId }], at: () => 'body/' }
 }
 // ── end B-OS-010 ──
@@ -165,7 +166,7 @@ async function shipToOf(db: Reader, partyId: string, addressId: string): Promise
     ? await db.partyAddress.findUnique({ where: { id: addressId }, select: { partyId: true, kinds: true, status: true, approvalStatus: true, name: true, line1: true, line2: true, postalCode: true, city: true, province: true, country: true, contactName: true, phone: true } })
     : null
   if (!address || address.partyId !== partyId || address.status !== 'ACTIVE' || !address.kinds.includes('SHIP_TO')) {
-    throw new ValidationError('Not a delivery address of this customer.', [{ path: 'body/shipToAddressId', message: "Expected an active delivery (SHIP_TO) address of the order's party." }])
+    throw new ValidationError('Not a delivery address of this customer.', [{ path: 'body/shipToAddressId', ...inWords("Expected an active delivery (SHIP_TO) address of the order's party.", 'Scegli un indirizzo di consegna attivo del cliente dell’ordine.') }], 'Non è un indirizzo di consegna di questo cliente.')
   }
   const unchecked = addressUseProblem(address.approvalStatus)
   if (unchecked) throw new ValidationError(unchecked, [{ path: 'body/shipToAddressId', message: unchecked }])
@@ -190,7 +191,7 @@ async function splitInCommand(tools: CommandTools, parent: ShipmentHeader, group
   // Checked again under the lock: what was read before may have moved.
   const problems = groups.length > 1 ? groupMoveProblems(lines, groups) : moveProblems(lines, asks)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
-  if (garmentsLeft(lines, asks) < 1) refused('NOTHING_STAYS', `Something stays on shipment ${parent.number}: to send all of it another way, change its carrier or delivery address instead.`)
+  if (garmentsLeft(lines, asks) < 1) refused('NOTHING_STAYS', `Something stays on shipment ${parent.number}: to send all of it another way, change its carrier or delivery address instead.`, `Qualcosa resta sulla spedizione ${parent.number}: per mandare tutto in un altro modo, cambia il corriere o l’indirizzo di consegna.`)
   await lockCells(tx, tenantOf(tools.context), asks.map((ask) => byId.get(ask.lineId)!.workOrderSizeId))
   const facts = await tx.shipment.findUniqueOrThrow({ where: { id: parent.id }, select: { integrationAccountId: true, express: true, dutyPayer: true, paperless: true, transportMode: true } })
   const actorId = tools.context.audience === 'office' ? tools.context.actorId : null
@@ -342,7 +343,7 @@ export async function splitShipment(caller: CommandCaller, shipmentId: string, b
   }
   const { result } = await command(caller, { name: 'shipping.split', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: parent.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, parent.id))!
-    if (current.status !== 'DRAFT') refused('NOT_DRAFT', `Shipment ${current.number} is ${current.status}: only a DRAFT shipment's garments move onto another (unpack it first).`)
+    if (current.status !== 'DRAFT') refused('NOT_DRAFT', `Shipment ${current.number} is ${current.status}: only a DRAFT shipment's garments move onto another (unpack it first).`, `I capi della spedizione ${current.number} si spostano solo finché non è imballata: riaprila prima.`)
     const ids = await splitInCommand(tools, current, groups, false)
     // B-OS-010: every new shipment (the first one stays `shipment`, as before).
     const shipments = []
@@ -360,18 +361,18 @@ export interface SplitRuleBody {
 /** POST /shipping/shipments/:shipmentId/split-by-rule (shipping.plan or shipping.manage, owb-): the rule's new shipments, in ONE command. */
 export async function splitByRule(caller: CommandCaller, shipmentId: string, body: SplitRuleBody, idempotencyKey?: string) {
   const parent = await splittable(caller, shipmentId)
-  if (!(SPLIT_RULES as readonly string[]).includes(body.rule)) throw new ValidationError('Not a split rule.', [{ path: 'body/rule', message: `One of ${SPLIT_RULES.join(', ')}.` }])
+  if (!(SPLIT_RULES as readonly string[]).includes(body.rule)) throw new ValidationError('Not a split rule.', [{ path: 'body/rule', ...inWords(`One of ${SPLIT_RULES.join(', ')}.`, `Una di ${SPLIT_RULES.join(', ')}.`) }], 'Non è una regola per dividere.')
   const { result } = await command(caller, { name: 'shipping.splitByRule', idempotencyKey, input: { shipmentId, ...body }, record: { type: 'Shipment', id: parent.id, expectedVersion: body.version } }, async (tools) => {
     const current = (await readShipment(tools.tx, parent.id))!
-    if (current.status !== 'DRAFT') refused('NOT_DRAFT', `Shipment ${current.number} is ${current.status}: only a DRAFT shipment's garments move onto another (unpack it first).`)
+    if (current.status !== 'DRAFT') refused('NOT_DRAFT', `Shipment ${current.number} is ${current.status}: only a DRAFT shipment's garments move onto another (unpack it first).`, `I capi della spedizione ${current.number} si spostano solo finché non è imballata: riaprila prima.`)
     const lines = await readLines(tools.tx, current.id)
     const shipBy = await shipByLookup(tools.tx, lines)
     const dated = lines.map((line) => ({ ...line, shipBy: shipBy(line.salesOrderLineId, line.size) }))
     const rule = groupsByPromise(dated)
     if (rule.groups.length === 0) {
       const days = new Set(dated.map((line) => line.shipBy).filter((day) => day !== null))
-      if (days.size <= 1) refused('ONE_DAY', `Every garment of shipment ${current.number} is promised for ${earliestDay(dated.map((line) => line.shipBy)) ?? 'no known day'}: nothing to split by promise date.`)
-      refused('NOTHING_TO_MOVE', `The garments promised later on shipment ${current.number} are in cartons or carry serials: take them out first.`)
+      if (days.size <= 1) refused('ONE_DAY', `Every garment of shipment ${current.number} is promised for ${earliestDay(dated.map((line) => line.shipBy)) ?? 'no known day'}: nothing to split by promise date.`, `Tutti i capi della spedizione ${current.number} sono promessi per lo stesso giorno: non c’è nulla da dividere per data.`)
+      refused('NOTHING_TO_MOVE', `The garments promised later on shipment ${current.number} are in cartons or carry serials: take them out first.`, `I capi promessi per più tardi sulla spedizione ${current.number} sono già in scatole o hanno un numero: tirali fuori prima.`)
     }
     const delivery = fromOf(current)
     const ids = await splitInCommand(tools, current, rule.groups.map((group) => ({ reason: 'PROMISE_DATE' as const, moves: group.moves, delivery, shipTo: null })), true)

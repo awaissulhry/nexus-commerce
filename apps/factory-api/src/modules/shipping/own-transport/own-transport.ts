@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { carrierNameFor } from '@nexus/factory-domain/shipping/labels/labels'
@@ -196,7 +196,7 @@ export interface ArrangeBody extends ArrangementInput {
 export async function arrangeTransport(caller: CommandCaller, shipmentId: string, body: ArrangeBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const problems = arrangementProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The transport is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The transport is not valid.', problems, problems.length === 1 ? undefined : 'Il trasporto non è valido.')
   refuseIf(arrangeRefusal(await caller.withClient((client) => factsOf(client, shipment))))
   await command(
     caller,
@@ -249,7 +249,7 @@ export async function typeTrackingNumber(
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   // B-OS-022: the shipment's own number when it is sent (left out: kept), the parcels' when they are.
   const typesShipment = body.trackingNumber !== undefined
-  if (!typesShipment && body.parcels === undefined) throw new ValidationError('Type the tracking number, or the numbers of the parcels.', [{ path: 'body/trackingNumber', message: 'Required (or send parcels).' }])
+  if (!typesShipment && body.parcels === undefined) throw new ValidationError('Type the tracking number, or the numbers of the parcels.', [{ path: 'body/trackingNumber', ...inWords('Required (or send parcels).', 'Serve il numero, oppure i colli.') }], 'Scrivi il numero di tracciamento, oppure i numeri dei colli.')
   const trackingNumber = typesShipment ? body.trackingNumber?.trim() || null : null
   const problems = [
     ...(typesShipment ? [...trackingNumberProblems(body.trackingNumber), ...trackingUrlProblems(body.trackingUrl, trackingNumber !== null)] : []), // B-OP-034
@@ -422,7 +422,7 @@ export async function recordWholeStatus(tools: CommandTools, current: ShipmentHe
   tools.emit({ type: 'shipment.tracking_recorded', subject: current.id, companyId: current.companyId, siteId: current.siteId, payload: { shipmentId: current.id, number: current.number, events: 1, status, source: 'MANUAL', partyId: current.partyId /* B-SA-004 */ } })
   const move = moveOfStatus(status)
   if (move === null) return id
-  if (current.status !== 'SHIPPED') throw new InvalidStateError(`The shipment is ${current.status}; it moves to ${move} only once it left.`)
+  if (current.status !== 'SHIPPED') throw new InvalidStateError(`The shipment is ${current.status}; it moves to ${move} only once it left.`, 'La spedizione può cambiare così solo dopo che è partita.')
   await input.beforeMove?.()
   await tools.tx.shipment.update({ where: { id: current.id }, data: { status: move, ...(move === 'DELIVERED' ? { deliveredAt: occurredAt } : { returnedAt: occurredAt }) }, select: { id: true } })
   tools.audit({ action: 'shipping.trackingMove', recordType: 'Shipment', recordId: current.id, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: move, at: toUtcIso(occurredAt), source: 'MANUAL', /* B-OS-015 */ overrode, ...(reason ? { reason } : {}) }, ...(reason ? { reason } : {}) })
@@ -507,7 +507,7 @@ export interface EtaBody {
 export async function setExpectedArrival(caller: CommandCaller, shipmentId: string, body: EtaBody, idempotencyKey?: string) {
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   const at = body.expectedDeliveryAt === null ? null : parseInstant(body.expectedDeliveryAt)
-  if (body.expectedDeliveryAt !== null && at === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/expectedDeliveryAt', message: 'Expected an ISO 8601 time with a zone.' }])
+  if (body.expectedDeliveryAt !== null && at === null) throw new ValidationError('Expected an ISO 8601 time with a zone.', [{ path: 'body/expectedDeliveryAt', ...inWords('Expected an ISO 8601 time with a zone.', 'Serve un giorno e un’ora con il fuso orario.') }])
   const reason = blankToNull(body.reason)
   await command(
     caller,

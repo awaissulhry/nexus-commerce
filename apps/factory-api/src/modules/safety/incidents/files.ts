@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_MANAGE, SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { floorPhotoRefusal, INCIDENT_LIMITS, refusalOf } from '@nexus/factory-domain/safety/incidents/rules'
@@ -78,7 +78,7 @@ export async function announcePhoto(request: FastifyRequest, incidentId: string,
   const row = await officeIncident(request, incidentId)
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
   // The safety roles add photos; whoever reported it from the office adds to their own report.
-  if (row.reportedById !== context.actorId) assertMayWrite(context, SAFETY_INCIDENTS_MANAGE, row, 'Photos of an incident are added by the safety roles or by whoever reported it.')
+  if (row.reportedById !== context.actorId) assertMayWrite(context, SAFETY_INCIDENTS_MANAGE, row, said('Photos of an incident are added by the safety roles or by whoever reported it.', 'Le foto di un evento le aggiungono i ruoli della sicurezza o chi l’ha segnalato.'))
   if (row.status === 'CANCELLED') refuse(refusalOf('NOT_OPEN'))
   return photoUpload(request, context.tenantId, row, row.id, body, idempotencyKey)
 }
@@ -88,7 +88,7 @@ export async function completePhoto(request: FastifyRequest, incidentId: string,
   const context = officeOf(request)
   const row = await officeIncident(request, incidentId)
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
-  if (row.reportedById !== context.actorId) assertMayWrite(context, SAFETY_INCIDENTS_MANAGE, row, 'Photos of an incident are added by the safety roles or by whoever reported it.')
+  if (row.reportedById !== context.actorId) assertMayWrite(context, SAFETY_INCIDENTS_MANAGE, row, said('Photos of an incident are added by the safety roles or by whoever reported it.', 'Le foto di un evento le aggiungono i ruoli della sicurezza o chi l’ha segnalato.'))
   return completeOne(request, context.tenantId, row, 'Incident', row.id, fileId, 'PHOTO', idempotencyKey)
 }
 
@@ -156,7 +156,7 @@ async function filingPlace(request: FastifyRequest, incidentId: string, filingId
   const context = officeOf(request)
   const row = await officeIncident(request, incidentId)
   assertMay(context, SAFETY_INCIDENTS_VIEW, row)
-  assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, row, 'INAIL’s receipt is kept by the safety roles and HR.')
+  assertMayWrite(context, SAFETY_INCIDENTS_PEOPLE, row, said('INAIL’s receipt is kept by the safety roles and HR.', 'La ricevuta INAIL la tengono i ruoli della sicurezza e l’ufficio del personale.'))
   const filing = isUuid(filingId) ? await request.withClient((db) => db.inailFiling.findFirst({ where: { id: filingId, incidentId }, select: { id: true } })) : null
   if (!filing) throw new NotFoundError('Filing not found.', 'Denuncia non trovata.')
   return { context, row, filing }

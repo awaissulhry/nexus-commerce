@@ -204,7 +204,7 @@
     "FORBIDDEN": "Non puoi modificare il piano di lavoro di questo stabilimento.",
     "NOT_FOUND": "Non è più sul piano di lavoro: il tabellone è stato riletto.",
     "INVALID": "Il tabellone non ha potuto inviare questa modifica così com'è.",
-    "OFFLINE": "Nessuna connessione al server: non è stato salvato nulla.",
+    "OFFLINE": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "SIGNED_OUT": "La sessione è finita: accedi di nuovo.",
     "FAILED": "Il server non l'ha salvato. Riprova."
   },

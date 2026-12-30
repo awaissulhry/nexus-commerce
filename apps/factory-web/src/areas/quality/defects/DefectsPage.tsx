@@ -90,6 +90,7 @@ import {
 import { fieldOfVocabularyEdit, newCauseBody, newCauseProblems, newGradeBody, newGradeProblems, NEW_CAUSE, NEW_GRADE, vocabularyChange, vocabularyProblemOf, type VocabularyField } from './vocabulary'
 import { readsLists } from '../../../lib/i18n/program-lists'
 import { pageDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 readsLists('defects')
 
@@ -129,7 +130,7 @@ export function DefectsPage() {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [dialog, setDialog] = useState<DefectsDialog | null>(null)
   const [busy, setBusy] = useState(false)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [asOf, setAsOf] = useState<string | null>(null)
   const [picture, setPicture] = useState<PictureState>(EMPTY_PICTURE)
   const [thumbs, setThumbs] = useState<Readonly<Record<string, string>>>({})
@@ -218,7 +219,7 @@ export function DefectsPage() {
 
   const live = useLive(
     (change) => {
-      if (liveMatches(change, LIVE_EVENTS)) setUpdates((count) => count + 1)
+      if (liveMatches(change, LIVE_EVENTS)) news(change)
     },
     () => {
       void loadLibrary()

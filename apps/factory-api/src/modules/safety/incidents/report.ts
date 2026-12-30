@@ -1,7 +1,7 @@
 import type { BodyPart, BodySide, IncidentKind, InjuryNature, Involvement, PersonInput, Where } from '@nexus/factory-domain/safety/incidents/rules'
 import { anonymousRefusal, hasWhere, INCIDENT_LIMITS, UNNAMED_COLLEAGUE, injuryProblems, personProblems, refusalOf, reportRefusal, whatOf } from '@nexus/factory-domain/safety/incidents/rules'
 import { SAFETY_INCIDENTS_REPORT } from '@nexus/factory-domain/safety/incidents/permissions'
-import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { command, type CommandCaller, type CommandTools, type CommandTx } from '../../../core/command'
 import { allocateNumber } from '../../../platform/numbering/allocate'
@@ -271,7 +271,7 @@ async function callerOf(tools: CommandTools, call: { readonly workerId: string |
 export async function reportFromOffice(caller: CommandCaller, body: OfficeReportBody, idempotencyKey?: string): Promise<ReportAnswer & { readonly replayed: boolean }> {
   const context = officeOf(caller)
   const place = { companyId: body.companyId, siteId: body.siteId }
-  assertMayWrite(context, SAFETY_INCIDENTS_REPORT, place, 'Incidents are reported from the office by a role that reports them; anyone reports from a tablet.')
+  assertMayWrite(context, SAFETY_INCIDENTS_REPORT, place, said('Incidents are reported from the office by a role that reports them; anyone reports from a tablet.', 'Dall’ufficio un evento lo segnala chi ha quel ruolo; da un tablet lo segnala chiunque.'))
   const named = body.people ?? []
   shapeProblems(named)
   const occurredAt = toDate(body.occurredAt, 'occurredAt')

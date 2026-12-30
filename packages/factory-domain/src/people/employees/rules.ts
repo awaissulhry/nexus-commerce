@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 
 /**
@@ -92,7 +92,7 @@ export function employeeProblems(draft: EmployeeDraft): Issue[] {
       if (required) problems.push({ path: field, message: 'Required.' })
       return
     }
-    if (value!.trim().length > max) problems.push({ path: field, message: `At most ${max} characters.` })
+    if (value!.trim().length > max) problems.push({ path: field, ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) })
   }
   text('firstName', draft.firstName, EMPLOYEE_LIMITS.name, true)
   text('lastName', draft.lastName, EMPLOYEE_LIMITS.name, true)
@@ -100,23 +100,23 @@ export function employeeProblems(draft: EmployeeDraft): Issue[] {
   text('department', draft.department, EMPLOYEE_LIMITS.text, false)
   text('jobRole', draft.jobRole, EMPLOYEE_LIMITS.text, false)
   if (draft.employeeCode !== null) {
-    if (draft.employeeCode.length > EMPLOYEE_LIMITS.code) problems.push({ path: 'employeeCode', message: `At most ${EMPLOYEE_LIMITS.code} characters.` })
-    else if (!EMPLOYEE_CODE.test(draft.employeeCode)) problems.push({ path: 'employeeCode', message: 'Letters, digits and . _ - / only, no spaces: the code matches the payroll file.' })
+    if (draft.employeeCode.length > EMPLOYEE_LIMITS.code) problems.push({ path: 'employeeCode', ...inWords(`At most ${EMPLOYEE_LIMITS.code} characters.`, `Al massimo ${EMPLOYEE_LIMITS.code} caratteri.`) })
+    else if (!EMPLOYEE_CODE.test(draft.employeeCode)) problems.push({ path: 'employeeCode', ...inWords('Letters, digits and . _ - / only, no spaces: the code matches the payroll file.', 'Solo lettere, cifre e . _ - / senza spazi: il codice è quello del file paghe.') })
   }
-  if (!LOCALE.test(draft.locale)) problems.push({ path: 'locale', message: 'A language code of two or three small letters (it, en, ro).' })
-  if (!isBusinessDate(draft.startDate)) problems.push({ path: 'startDate', message: 'A calendar day written YYYY-MM-DD.' })
-  if (draft.endDate !== null && !isBusinessDate(draft.endDate)) problems.push({ path: 'endDate', message: 'A calendar day written YYYY-MM-DD.' })
+  if (!LOCALE.test(draft.locale)) problems.push({ path: 'locale', ...inWords('A language code of two or three small letters (it, en, ro).', 'Un codice di lingua di due o tre lettere minuscole (it, en, ro).') })
+  if (!isBusinessDate(draft.startDate)) problems.push({ path: 'startDate', ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno si scrive AAAA-MM-GG.') })
+  if (draft.endDate !== null && !isBusinessDate(draft.endDate)) problems.push({ path: 'endDate', ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno si scrive AAAA-MM-GG.') })
   if (draft.kind === 'AGENCY') {
-    if (draft.agencyPartyId === null) problems.push({ path: 'agencyPartyId', message: 'An agency worker names the agency that sends them.' })
-    if (draft.endDate === null) problems.push({ path: 'endDate', message: "An agency worker's contract ends: give the end date." })
+    if (draft.agencyPartyId === null) problems.push({ path: 'agencyPartyId', ...inWords('An agency worker names the agency that sends them.', 'Per un somministrato si indica l’agenzia che lo manda.') })
+    if (draft.endDate === null) problems.push({ path: 'endDate', ...inWords("An agency worker's contract ends: give the end date.", 'Il contratto di un somministrato ha una fine: scrivi la data.') })
   } else if (draft.agencyPartyId !== null) {
-    problems.push({ path: 'agencyPartyId', message: 'Only an agency worker names an agency.' })
+    problems.push({ path: 'agencyPartyId', ...inWords('Only an agency worker names an agency.', 'Solo per un somministrato si indica un’agenzia.') })
   }
   if (draft.endDate !== null && isBusinessDate(draft.endDate) && isBusinessDate(draft.startDate) && draft.endDate < draft.startDate) {
-    problems.push({ path: 'endDate', message: 'The end date is on or after the start date.' })
+    problems.push({ path: 'endDate', ...inWords('The end date is on or after the start date.', 'La data di fine è il giorno dell’inizio o dopo.') })
   }
   if (draft.weeklyMinutes !== null && (!Number.isInteger(draft.weeklyMinutes) || draft.weeklyMinutes < EMPLOYEE_LIMITS.weeklyMinutes.min || draft.weeklyMinutes > EMPLOYEE_LIMITS.weeklyMinutes.max)) {
-    problems.push({ path: 'weeklyMinutes', message: `Whole minutes a week, from ${EMPLOYEE_LIMITS.weeklyMinutes.min} to ${EMPLOYEE_LIMITS.weeklyMinutes.max} (80 hours).` })
+    problems.push({ path: 'weeklyMinutes', ...inWords(`Whole minutes a week, from ${EMPLOYEE_LIMITS.weeklyMinutes.min} to ${EMPLOYEE_LIMITS.weeklyMinutes.max} (80 hours).`, `Minuti interi a settimana, da ${EMPLOYEE_LIMITS.weeklyMinutes.min} a ${EMPLOYEE_LIMITS.weeklyMinutes.max} (80 ore).`) })
   }
   return problems
 }

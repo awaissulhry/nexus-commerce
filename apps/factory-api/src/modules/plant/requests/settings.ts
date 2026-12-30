@@ -1,5 +1,5 @@
 import type { PlantLockBy, PlantSignSafeBy, Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { lockSettingsRefusal, loosens, type LockBy, type LockSettings, type SignSafeBy } from '@nexus/factory-domain/plant/requests/lock'
@@ -44,7 +44,7 @@ async function siteOf(caller: CommandCaller, siteId: string, permission: typeof 
   if (!site) throw new NotFoundError('Site not found.')
   const scope = { companyId: site.companyId, siteId: site.id }
   assertMay(context, PLANT_VIEW, scope, 'Site')
-  if (permission === PLANT_SETTINGS_MANAGE) assertMayWrite(context, PLANT_SETTINGS_MANAGE, scope, "A site's plant settings are kept by a role that does it.")
+  if (permission === PLANT_SETTINGS_MANAGE) assertMayWrite(context, PLANT_SETTINGS_MANAGE, scope, said("A site's plant settings are kept by a role that does it.", 'Le impostazioni della manutenzione di uno stabilimento le cambia chi ha quel ruolo.'))
   return site
 }
 
@@ -177,17 +177,17 @@ async function lockRules(tx: CommandTx, siteId: string): Promise<void> {
 async function checkNamed(tx: CommandTx, site: SiteRow, rule: RuleBody, changed: ReadonlySet<string>): Promise<void> {
   if (changed.has('machineClassId') && rule.machineClassId) {
     const found = await tx.machineClass.findUnique({ where: { id: rule.machineClassId }, select: { active: true } })
-    if (!found || !found.active) throw bodyIssue('machineClassId', 'Not an active machine class of the group.')
+    if (!found || !found.active) throw bodyIssue('machineClassId', said('Not an active machine class of the group.', 'Non è un tipo di macchina attivo del gruppo.'))
   }
   if (changed.has('teamId') && rule.teamId) {
     const found = await tx.team.findFirst({ where: { id: rule.teamId, siteId: site.id }, select: { status: true } })
-    if (!found || found.status !== 'ACTIVE') throw bodyIssue('teamId', 'Not an active team of the site.')
+    if (!found || found.status !== 'ACTIVE') throw bodyIssue('teamId', said('Not an active team of the site.', 'Non è una squadra attiva dello stabilimento.'))
   }
   for (const field of ['technicianId', 'escalateToId', 'escalateAgainToId'] as const) {
     const id = rule[field]
     if (!changed.has(field) || !id) continue
     const found = await tx.employee.findFirst({ where: { id, companyId: site.companyId }, select: { status: true } })
-    if (!found || found.status !== 'ACTIVE') throw bodyIssue(field, "Not an active person of the site's company.")
+    if (!found || found.status !== 'ACTIVE') throw bodyIssue(field, said("Not an active person of the site's company.", 'Non è una persona attiva della società dello stabilimento.'))
   }
 }
 

@@ -110,9 +110,10 @@ function CostingPrint({ model }: { model: CostingPrintModel }) {
               ...rows.map((row) => ({
                 id: row.workOrder.id,
                 cells: [
-                  <>
+                  // One thing in its cell: on a phone the cell is a row of its own, and two would stand side by side in it.
+                  <span>
                     <span className="fw-fco-print-whole">{row.workOrder.number} ·</span> <span className="fw-fco-print-whole">{row.workOrder.style.code}</span>
-                  </>,
+                  </span>,
                   String(row.workOrder.pieces),
                   t(basisPhrase(row).key),
                   ...(cost

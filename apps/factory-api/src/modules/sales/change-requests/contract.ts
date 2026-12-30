@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import { MAX_ANSWER, ORDER_REQUEST_KINDS, REQUEST_STATUSES, VERDICT_CODES, CUTOFF_STATUSES, MAX_CUTOFF_DAYS } from '@nexus/factory-domain/sales/change-requests/rules'
 import { MAX_REASON, SALES_ORDER_STATUSES } from '@nexus/factory-domain/sales/orders/orders'
 import { MAX_SIZE_QUANTITY, SALES_LINE_KINDS } from '@nexus/factory-domain/sales/quotes/quotes'
@@ -36,7 +36,7 @@ import { APPLY_STEP_KINDS, APPLY_STEP_STATES, APPLY_TEAMS, FLOOR_STAGES, OUTCOME
 const words = output({ it: z.string(), en: z.string() })
 const day = businessDate()
 const named = output({ code: z.string(), name: z.string() })
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const live = output({ events: z.array(z.string()) })
 const version = z.number().int().min(1)
 const verdict = output({ possible: z.boolean(), code: z.enum(VERDICT_CODES), day: day.nullable(), words })

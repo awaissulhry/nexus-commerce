@@ -1,4 +1,5 @@
 // B-W2b-GF2: the EU's special fiscal territories, told apart by the address.
+import { saidAlways } from '../../core/errors'
 import { specialTerritoryOf, type TerritoryAddress } from '../../tax/special-territories'
 import type { CurrencyCode } from '../../core/money'
 import { Dec, type Decimal } from '../../tax/decimal'
@@ -198,10 +199,10 @@ export function postalFormOf(parcels: readonly PostalParcelFacts[], currency: Cu
 
 /** The words of why a CN 23 is needed. */
 export const CN23_BECAUSE_WORDS: Readonly<Record<Cn23Because, string>> = Object.freeze({
-  HEAVY: `A parcel weighs more than ${CN22_LIMITS.grossKg} kg: it travels as a postal parcel with a CN 23.`,
-  VALUE: `A parcel's contents are worth more than ${CN22_LIMITS.valueEur} EUR: a CN 23 declares them.`,
-  CURRENCY: 'The shipment is not priced in euro: a CN 23 declares its value without the CN 22 limit.',
-  NOT_WEIGHED: 'A parcel is not weighed yet: a CN 23 goes until every parcel is weighed under the CN 22 limit.',
+  HEAVY: saidAlways(`A parcel weighs more than ${CN22_LIMITS.grossKg} kg: it travels as a postal parcel with a CN 23.`, `Un collo pesa più di ${CN22_LIMITS.grossKg} kg: viaggia come pacco postale con un CN 23.`),
+  VALUE: saidAlways(`A parcel's contents are worth more than ${CN22_LIMITS.valueEur} EUR: a CN 23 declares them.`, `Il contenuto di un collo vale più di ${CN22_LIMITS.valueEur} EUR: lo dichiara un CN 23.`),
+  CURRENCY: saidAlways('The shipment is not priced in euro: a CN 23 declares its value without the CN 22 limit.', 'La spedizione non è in euro: un CN 23 dichiara il suo valore senza il limite del CN 22.'),
+  NOT_WEIGHED: saidAlways('A parcel is not weighed yet: a CN 23 goes until every parcel is weighed under the CN 22 limit.', 'Un collo non è ancora pesato: va un CN 23, finché tutti i colli non pesano meno del limite del CN 22.'),
 })
 
 /** The refusals of export and customs (409 `refusal/<CODE>`), with their words. */
@@ -236,29 +237,29 @@ export type CustomsRefusal = (typeof CUSTOMS_REFUSALS)[number]
 export const customsRefusalPath = (code: CustomsRefusal): string => `refusal/${code}`
 
 export const CUSTOMS_REFUSAL_WORDS: Readonly<Record<CustomsRefusal, string>> = Object.freeze({
-  NOT_EXPORT: 'The goods cross no customs border: a shipment inside one country, or inside the EU, has no export papers.',
-  NO_DESTINATION: 'The shipment has no country to go to: complete its delivery address first.',
-  CANCELLED: 'The shipment is cancelled: it has no export papers.',
-  NO_EORI: "The company has no EORI yet: give it in the shipping settings (EORI) before any customs paper is made.",
-  OTHER_COUNTRY: "Only the EU's export declaration, with its MRN, is kept here: the one of this country is made in the country's own system, by our agent there.",
-  NO_LINES: 'The shipment has no garments yet: add its lines first.',
-  IN_PIECES: 'Its pieces leave our warehouse one by one: each has customs papers of its own, with its own address.',
-  CUSTOMS_DATA: 'Every style on a customs paper needs its HS code and its country of origin.',
-  NO_PRICE: 'A line of the shipment has no price from its order: customs papers declare the value.',
-  NOT_PACKED: 'Every garment must be packed in a parcel first: the CN 22 or CN 23 says what each parcel holds.',
-  NOT_WEIGHED: 'Every parcel must be weighed first.',
-  CN22_LIMIT: 'These parcels need a CN 23 (see why); a CN 22 is not allowed.',
-  LETTERHEAD: "The company's letterhead is not complete: the commercial invoice cannot be printed.",
-  DECLARED: 'This shipment has its export declaration already: remove it while its pack is merely sent, or follow it up.',
-  BROKER: 'Choose an active party of the company that carries or supplies us (a carrier or a supplier) as the customs broker.',
-  NOT_FILED: 'The declaration has no MRN yet: record the MRN first.',
-  MRN_KEPT: 'The declaration has its MRN already; it never changes.',
-  NOT_LEFT: 'The goods have not left yet: the exit is confirmed once they are shipped.',
-  EXIT_TIME: 'The exit cannot be confirmed before the goods left, nor in the future.',
-  NO_INVOICE: 'Name the issued invoice of the export first: the exit is proven against it.',
-  INVOICE: "Choose an issued invoice of the company to the shipment's customer.",
-  INVOICE_KEPT: 'The declaration names its invoice already; it never changes.',
-  PROOF_FILE: 'The proof of exit is a file uploaded on the declaration (a PDF or a picture), available.',
-  EXITED: 'The exit is confirmed: the declaration never changes.',
-  KEPT: 'Only a declaration whose pack is merely sent is removed; once filed it is kept.',
+  NOT_EXPORT: saidAlways('The goods cross no customs border: a shipment inside one country, or inside the EU, has no export papers.', 'La merce non passa nessuna dogana: una spedizione dentro un paese, o dentro l’UE, non ha documenti di esportazione.'),
+  NO_DESTINATION: saidAlways('The shipment has no country to go to: complete its delivery address first.', 'La spedizione non ha un paese di arrivo: prima completa l’indirizzo di consegna.'),
+  CANCELLED: saidAlways('The shipment is cancelled: it has no export papers.', 'La spedizione è annullata: non ha documenti di esportazione.'),
+  NO_EORI: saidAlways("The company has no EORI yet: give it in the shipping settings (EORI) before any customs paper is made.", 'La società non ha ancora un codice EORI: indicalo nelle impostazioni di spedizione prima di fare un documento doganale.'),
+  OTHER_COUNTRY: saidAlways("Only the EU's export declaration, with its MRN, is kept here: the one of this country is made in the country's own system, by our agent there.", 'Qui si tiene solo la dichiarazione di esportazione dell’UE, con il suo MRN: quella di questo paese la fa il nostro agente di lì, nel sistema del paese.'),
+  NO_LINES: saidAlways('The shipment has no garments yet: add its lines first.', 'La spedizione non ha ancora capi: prima aggiungi le righe.'),
+  IN_PIECES: saidAlways('Its pieces leave our warehouse one by one: each has customs papers of its own, with its own address.', 'I suoi capi lasciano il nostro magazzino uno per uno: ognuno ha i suoi documenti doganali, con il suo indirizzo.'),
+  CUSTOMS_DATA: saidAlways('Every style on a customs paper needs its HS code and its country of origin.', 'Ogni modello su un documento doganale ha bisogno del codice HS e del paese di origine.'),
+  NO_PRICE: saidAlways('A line of the shipment has no price from its order: customs papers declare the value.', 'Una riga della spedizione non ha un prezzo dall’ordine: i documenti doganali dichiarano il valore.'),
+  NOT_PACKED: saidAlways('Every garment must be packed in a parcel first: the CN 22 or CN 23 says what each parcel holds.', 'Prima ogni capo deve essere in un collo: il CN 22 o il CN 23 dice che cosa contiene ogni collo.'),
+  NOT_WEIGHED: saidAlways('Every parcel must be weighed first.', 'Prima ogni collo deve essere pesato.'),
+  CN22_LIMIT: saidAlways('These parcels need a CN 23 (see why); a CN 22 is not allowed.', 'Questi colli hanno bisogno di un CN 23 (guarda perché); un CN 22 non è permesso.'),
+  LETTERHEAD: saidAlways("The company's letterhead is not complete: the commercial invoice cannot be printed.", 'La carta intestata della società non è completa: la fattura commerciale non si può stampare.'),
+  DECLARED: saidAlways('This shipment has its export declaration already: remove it while its pack is merely sent, or follow it up.', 'Questa spedizione ha già la sua dichiarazione di esportazione: toglila finché i documenti sono solo mandati, oppure portala avanti.'),
+  BROKER: saidAlways('Choose an active party of the company that carries or supplies us (a carrier or a supplier) as the customs broker.', 'Come spedizioniere scegli un contatto attivo della società che trasporta o fornisce (un corriere o un fornitore).'),
+  NOT_FILED: saidAlways('The declaration has no MRN yet: record the MRN first.', 'La dichiarazione non ha ancora un MRN: prima registralo.'),
+  MRN_KEPT: saidAlways('The declaration has its MRN already; it never changes.', 'La dichiarazione ha già il suo MRN: non cambia più.'),
+  NOT_LEFT: saidAlways('The goods have not left yet: the exit is confirmed once they are shipped.', 'La merce non è ancora partita: l’uscita si conferma dopo la partenza.'),
+  EXIT_TIME: saidAlways('The exit cannot be confirmed before the goods left, nor in the future.', 'L’uscita non si può confermare prima della partenza della merce, né nel futuro.'),
+  NO_INVOICE: saidAlways('Name the issued invoice of the export first: the exit is proven against it.', 'Prima indica la fattura emessa dell’esportazione: l’uscita si prova su quella.'),
+  INVOICE: saidAlways("Choose an issued invoice of the company to the shipment's customer.", 'Scegli una fattura emessa della società al cliente della spedizione.'),
+  INVOICE_KEPT: saidAlways('The declaration names its invoice already; it never changes.', 'La dichiarazione indica già la sua fattura: non cambia più.'),
+  PROOF_FILE: saidAlways('The proof of exit is a file uploaded on the declaration (a PDF or a picture), available.', 'La prova di uscita è un file caricato sulla dichiarazione (un PDF o un’immagine).'),
+  EXITED: saidAlways('The exit is confirmed: the declaration never changes.', 'L’uscita è confermata: la dichiarazione non cambia più.'),
+  KEPT: saidAlways('Only a declaration whose pack is merely sent is removed; once filed it is kept.', 'Si toglie solo una dichiarazione i cui documenti sono solo mandati; una volta presentata resta.'),
 })

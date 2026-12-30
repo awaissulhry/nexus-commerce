@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { instructionVersionIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import { STEP_CODE, stepsOfInstructions, type ChecklistStep } from '../checklists/rules'
 
 /**
@@ -106,15 +107,15 @@ export interface StepDraft {
 
 /** Words per language: at least one language when required, no blank one, known keys, each within its length. */
 export function wordsProblems(words: Words | null | undefined, at: string, limit: number, required: boolean): Issue[] {
-  if (words === null || words === undefined) return required ? [{ path: at, message: 'Write the words in at least one language.' }] : []
+  if (words === null || words === undefined) return required ? [{ path: at, ...inWords('Write the words in at least one language.', 'Scrivi il testo in almeno una lingua.') }] : []
   const entries = Object.entries(words)
   const problems: Issue[] = []
-  if (required && entries.length === 0) problems.push({ path: at, message: 'Write the words in at least one language.' })
-  if (entries.length > INSTRUCTION_LIMITS.languages) problems.push({ path: at, message: `At most ${INSTRUCTION_LIMITS.languages} languages.` })
+  if (required && entries.length === 0) problems.push({ path: at, ...inWords('Write the words in at least one language.', 'Scrivi il testo in almeno una lingua.') })
+  if (entries.length > INSTRUCTION_LIMITS.languages) problems.push({ path: at, ...inWords(`At most ${INSTRUCTION_LIMITS.languages} languages.`, `Al massimo ${INSTRUCTION_LIMITS.languages} lingue.`) })
   for (const [language, text] of entries) {
-    if (!WORDS_LANGUAGE.test(language)) problems.push({ path: `${at}/${language}`, message: 'A language is an ISO 639 code in lower case (it, en, ro).' })
-    else if (typeof text !== 'string' || text.trim() === '') problems.push({ path: `${at}/${language}`, message: 'Words are never blank: take the language out instead.' })
-    else if (text.length > limit) problems.push({ path: `${at}/${language}`, message: `At most ${limit} characters.` })
+    if (!WORDS_LANGUAGE.test(language)) problems.push({ path: `${at}/${language}`, ...inWords('A language is an ISO 639 code in lower case (it, en, ro).', 'Una lingua è un codice ISO 639 in minuscolo (it, en, ro).') })
+    else if (typeof text !== 'string' || text.trim() === '') problems.push({ path: `${at}/${language}`, ...inWords('Words are never blank: take the language out instead.', 'Il testo non è mai vuoto: togli invece la lingua.') })
+    else if (text.length > limit) problems.push({ path: `${at}/${language}`, ...inWords(`At most ${limit} characters.`, `Al massimo ${limit} caratteri.`) })
   }
   return problems
 }
@@ -125,21 +126,21 @@ export const trimmedWords = (words: Words): Record<string, string> => Object.fro
 /** The problems of a version's steps, each at its place (`steps/2/code`, `steps/0/text/it` …). */
 export function stepsProblems(steps: readonly StepDraft[]): Issue[] {
   const problems: Issue[] = []
-  if (steps.length > INSTRUCTION_LIMITS.steps) problems.push({ path: 'steps', message: `At most ${INSTRUCTION_LIMITS.steps} steps.` })
+  if (steps.length > INSTRUCTION_LIMITS.steps) problems.push({ path: 'steps', ...inWords(`At most ${INSTRUCTION_LIMITS.steps} steps.`, `Al massimo ${INSTRUCTION_LIMITS.steps} passi.`) })
   const seen = new Set<string>()
   steps.forEach((step, index) => {
     const at = `steps/${index}`
-    if (!STEP_CODE.test(step.code)) problems.push({ path: `${at}/code`, message: 'A step code is 1 to 40 capitals, digits, underscores or hyphens (SEAM_ALLOWANCE): the tablet ticks it by that code.' })
-    else if (seen.has(step.code)) problems.push({ path: `${at}/code`, message: `${step.code} is the code of an earlier step: each step has its own.` })
+    if (!STEP_CODE.test(step.code)) problems.push({ path: `${at}/code`, ...inWords('A step code is 1 to 40 capitals, digits, underscores or hyphens (SEAM_ALLOWANCE): the tablet ticks it by that code.', 'Il codice di un passo ha da 1 a 40 lettere maiuscole, cifre, trattini bassi o trattini (SEAM_ALLOWANCE): il tablet spunta il passo con quel codice.') })
+    else if (seen.has(step.code)) problems.push({ path: `${at}/code`, ...inWords(`${step.code} is the code of an earlier step: each step has its own.`, `${step.code} è già il codice di un passo precedente: ogni passo ha il suo.`) })
     seen.add(step.code)
     problems.push(...wordsProblems(step.text, `${at}/text`, INSTRUCTION_LIMITS.words, true))
     problems.push(...wordsProblems(step.safety, `${at}/safety`, INSTRUCTION_LIMITS.safety, false))
-    if (step.icon !== undefined && step.icon !== null && !(INSTRUCTION_ICONS as readonly string[]).includes(step.icon)) problems.push({ path: `${at}/icon`, message: `An icon is one of ${INSTRUCTION_ICONS.join(', ')}.` })
+    if (step.icon !== undefined && step.icon !== null && !(INSTRUCTION_ICONS as readonly string[]).includes(step.icon)) problems.push({ path: `${at}/icon`, ...inWords(`An icon is one of ${INSTRUCTION_ICONS.join(', ')}.`, `Scegli un’icona dall’elenco: ${INSTRUCTION_ICONS.join(', ')}.`) })
     const media = step.media ?? []
-    if (media.length > INSTRUCTION_LIMITS.mediaPerStep) problems.push({ path: `${at}/media`, message: `At most ${INSTRUCTION_LIMITS.mediaPerStep} photos or videos per step.` })
+    if (media.length > INSTRUCTION_LIMITS.mediaPerStep) problems.push({ path: `${at}/media`, ...inWords(`At most ${INSTRUCTION_LIMITS.mediaPerStep} photos or videos per step.`, `Al massimo ${INSTRUCTION_LIMITS.mediaPerStep} foto o video per passo.`) })
     const files = new Set<string>()
     media.forEach((medium, place) => {
-      if (files.has(medium.fileId)) problems.push({ path: `${at}/media/${place}/fileId`, message: 'The same file is on this step already.' })
+      if (files.has(medium.fileId)) problems.push({ path: `${at}/media/${place}/fileId`, ...inWords('The same file is on this step already.', 'Lo stesso file è già in questo passo.') })
       files.add(medium.fileId)
       problems.push(...wordsProblems(medium.caption, `${at}/media/${place}/caption`, INSTRUCTION_LIMITS.caption, false))
     })
@@ -255,22 +256,22 @@ export interface PublishFacts {
 /** Why this person cannot publish this version now, in the words the database's guard would use, or null. */
 export function publishRefusal(facts: PublishFacts): Refusal | null {
   const v = `Version ${facts.number} of ${facts.instructionNumber}`
-  if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', message: facts.status === 'DISCARDED' ? `${v} was discarded: a discarded draft is never published.` : `${v} is ${facts.status.toLowerCase()} already: a published version never changes.` }
-  if (facts.authorId === facts.approverId) return { code: 'OWN_DRAFT', message: `${v} is your own draft: another person approves it (four eyes).` }
+  if (facts.status !== 'DRAFT') return { code: 'NOT_DRAFT', ...inWords(facts.status === 'DISCARDED' ? `${v} was discarded: a discarded draft is never published.` : `${v} is ${facts.status.toLowerCase()} already: a published version never changes.`, facts.status === 'DISCARDED' ? `La versione ${facts.number} di ${facts.instructionNumber} è stata scartata: una bozza scartata non si pubblica mai.` : `La versione ${facts.number} di ${facts.instructionNumber} è già ${instructionVersionIs(facts.status)}: una versione pubblicata non cambia mai.`) }
+  if (facts.authorId === facts.approverId) return { code: 'OWN_DRAFT', ...inWords(`${v} is your own draft: another person approves it (four eyes).`, `La versione ${facts.number} di ${facts.instructionNumber} è la tua bozza: la approva un’altra persona (quattro occhi).`) }
   // Nobody approves their own work, the Owner included (Owner W2b-5 Q3): a person who changed the draft is never its approver.
-  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITED_DRAFT', message: `You changed version ${facts.number} of ${facts.instructionNumber}: a person who neither wrote nor changed it approves it (four eyes).` }
-  if (!facts.instructionActive) return { code: 'ARCHIVED', message: `${facts.instructionNumber} is archived: restore it before publishing a version.` }
-  if (facts.steps === 0) return { code: 'NO_STEPS', message: `${v} has no step: write at least one before it goes to the floor.` }
-  if (facts.number > 1 && !(facts.changeNote ?? '').trim()) return { code: 'CHANGE_NOTE_MISSING', message: `${v} needs a change note: say what changed from the version before, for the people who saw it.` }
-  if (facts.mediaNotReady > 0) return { code: 'MEDIA_NOT_READY', message: `${v} has ${facts.mediaNotReady === 1 ? 'a photo or video' : `${facts.mediaNotReady} photos or videos`} not uploaded yet: finish the upload or take ${facts.mediaNotReady === 1 ? 'it' : 'them'} off.` }
+  if (facts.editorIds.includes(facts.approverId)) return { code: 'EDITED_DRAFT', ...inWords(`You changed version ${facts.number} of ${facts.instructionNumber}: a person who neither wrote nor changed it approves it (four eyes).`, `Hai cambiato la versione ${facts.number} di ${facts.instructionNumber}: la approva una persona che non l’ha scritta né cambiata (quattro occhi).`) }
+  if (!facts.instructionActive) return { code: 'ARCHIVED', ...inWords(`${facts.instructionNumber} is archived: restore it before publishing a version.`, `${facts.instructionNumber} è archiviata: ripristinala prima di pubblicare una versione.`) }
+  if (facts.steps === 0) return { code: 'NO_STEPS', ...inWords(`${v} has no step: write at least one before it goes to the floor.`, `La versione ${facts.number} di ${facts.instructionNumber} non ha passi: scrivine almeno uno prima di mandarla in reparto.`) }
+  if (facts.number > 1 && !(facts.changeNote ?? '').trim()) return { code: 'CHANGE_NOTE_MISSING', ...inWords(`${v} needs a change note: say what changed from the version before, for the people who saw it.`, `La versione ${facts.number} di ${facts.instructionNumber} richiede una nota: scrivi che cosa è cambiato dalla versione prima, per chi l’ha vista.`) }
+  if (facts.mediaNotReady > 0) return { code: 'MEDIA_NOT_READY', ...inWords(`${v} has ${facts.mediaNotReady === 1 ? 'a photo or video' : `${facts.mediaNotReady} photos or videos`} not uploaded yet: finish the upload or take ${facts.mediaNotReady === 1 ? 'it' : 'them'} off.`, `La versione ${facts.number} di ${facts.instructionNumber} ha ${facts.mediaNotReady === 1 ? 'una foto o un video non ancora caricato: finisci il caricamento o toglilo' : `${facts.mediaNotReady} foto o video non ancora caricati: finisci il caricamento o toglili`}.`) }
   return null
 }
 
 /** A draft that is not a draft any more: its content never changes. */
 export function notDraftRefusal(number: number, status: VersionStatus): Refusal {
   return status === 'DISCARDED'
-    ? { code: 'NOT_DRAFT', message: `Version ${number} was discarded: it never changes. Draft a new version.` }
-    : { code: 'NOT_DRAFT', message: `Version ${number} is ${status.toLowerCase()}: a published version never changes. Draft a new version to change it.` }
+    ? { code: 'NOT_DRAFT', ...inWords(`Version ${number} was discarded: it never changes. Draft a new version.`, `La versione ${number} è stata scartata: non cambia più. Scrivi una nuova versione.`) }
+    : { code: 'NOT_DRAFT', ...inWords(`Version ${number} is ${status.toLowerCase()}: a published version never changes. Draft a new version to change it.`, `La versione ${number} è ${instructionVersionIs(status)}: una versione pubblicata non cambia mai. Per cambiarla scrivi una nuova versione.`) }
 }
 
 // ---- Seen (MES-119) and the version that opens before Start (MES-110) ------------------------------------------------------
@@ -290,4 +291,4 @@ export function acknowledgementDue(input: { readonly required: boolean; readonly
 }
 
 /** Seen of a version that is not the floor's (a draft, a discarded one): the database's guard in words. */
-export const notPublishedRefusal = (number: number): Refusal => ({ code: 'NOT_PUBLISHED', message: `Version ${number} is not published: only a version shown on the floor is seen.` })
+export const notPublishedRefusal = (number: number): Refusal => ({ code: 'NOT_PUBLISHED', ...inWords(`Version ${number} is not published: only a version shown on the floor is seen.`, `La versione ${number} non è pubblicata: si conferma di aver visto solo una versione mostrata in reparto.`) })

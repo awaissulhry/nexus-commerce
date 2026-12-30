@@ -289,7 +289,7 @@
     "dates": "Issued {issued} · received {received}",
     "creditOf": "Credits {number}",
     "company": "Company",
-    "changed": "Changed by someone else at {time}.",
+    "changed": "This invoice changed at {time}.",
     "reload": "Read again",
     "readOnly": "Read-only: your role sees the invoice and changes nothing.",
     "state": {

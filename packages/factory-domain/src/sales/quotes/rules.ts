@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { parseDecimal } from '../../tax/decimal'
 
@@ -41,7 +41,7 @@ const percent = (value: string | null, path: string, issues: Issue[], { allowZer
   if (value === null) return
   const parsed = parseDecimal(value)
   if (parsed === null || !fitsDecimal(value, 7, 4) || parsed.lt(0) || (!allowZero && parsed.isZero()) || parsed.gt(max)) {
-    issues.push({ path, message: `A percentage from ${allowZero ? 0 : 'above 0'} to ${max}, at most 4 decimals.` })
+    issues.push({ path, ...inWords(`A percentage from ${allowZero ? 0 : 'above 0'} to ${max}, at most 4 decimals.`, `Una percentuale da ${allowZero ? '0' : 'sopra 0'} a ${max}, con al massimo 4 decimali.`) })
   }
 }
 
@@ -55,7 +55,7 @@ export function quoteRuleProblems(rules: Omit<QuoteRules, 'source'>, at = 'body'
   percent(rules.discountLimitPct, `${at}/discountLimitPct`, issues, { allowZero: true, max: 100 })
   percent(rules.defaultDepositPct, `${at}/defaultDepositPct`, issues, { allowZero: false, max: 100 })
   if (!Number.isInteger(rules.defaultValidityDays) || rules.defaultValidityDays < VALIDITY_DAYS.min || rules.defaultValidityDays > VALIDITY_DAYS.max) {
-    issues.push({ path: `${at}/defaultValidityDays`, message: `Whole days from ${VALIDITY_DAYS.min} to ${VALIDITY_DAYS.max}.` })
+    issues.push({ path: `${at}/defaultValidityDays`, ...inWords(`Whole days from ${VALIDITY_DAYS.min} to ${VALIDITY_DAYS.max}.`, `Giorni interi da ${VALIDITY_DAYS.min} a ${VALIDITY_DAYS.max}.`) })
   }
   return issues
 }

@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { inWords, type Issue, said, saidAlways } from '../../core/errors'
 import { minorPlaces, toMinorUnits, type CurrencyCode, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -166,14 +166,14 @@ export function policyProblems(policy: ReturnPolicy): Issue[] {
   const problems: Issue[] = []
   for (const field of ['windowDays', 'goodsDueDays'] as const) {
     const days = policy[field]
-    if (days !== null && (!Number.isInteger(days) || days < 1 || days > RETURN_LIMITS.days)) problems.push({ path: field, message: `1 to ${RETURN_LIMITS.days} days, or none.` })
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > RETURN_LIMITS.days)) problems.push({ path: field, ...inWords(`1 to ${RETURN_LIMITS.days} days, or none.`, `Da 1 a ${RETURN_LIMITS.days} giorni, o nessuno.`) })
   }
-  if (policy.freightPaidBy !== null && !FREIGHT_PAYERS.includes(policy.freightPaidBy)) problems.push({ path: 'freightPaidBy', message: 'The customer, the company, or whoever caused the return.' })
+  if (policy.freightPaidBy !== null && !FREIGHT_PAYERS.includes(policy.freightPaidBy)) problems.push({ path: 'freightPaidBy', ...inWords('The customer, the company, or whoever caused the return.', 'Il cliente, l’azienda, o chi ha causato il reso.') })
   if (policy.restockingFeePct !== null) {
     const fee = parseDecimal(policy.restockingFeePct)
-    if (fee === null || fee.lte(0) || fee.gt(100) || fee.decimalPlaces() > 4) problems.push({ path: 'restockingFeePct', message: 'A fee above 0 and at most 100 percent (4 decimals), or none.' })
+    if (fee === null || fee.lte(0) || fee.gt(100) || fee.decimalPlaces() > 4) problems.push({ path: 'restockingFeePct', ...inWords('A fee above 0 and at most 100 percent (4 decimals), or none.', 'Un costo sopra 0 e al massimo 100 % (4 decimali), o nessuno.') })
   }
-  if (policy.conditions !== null && policy.conditions.length > RETURN_LIMITS.conditions) problems.push({ path: 'conditions', message: `At most ${RETURN_LIMITS.conditions} characters.` })
+  if (policy.conditions !== null && policy.conditions.length > RETURN_LIMITS.conditions) problems.push({ path: 'conditions', ...inWords(`At most ${RETURN_LIMITS.conditions} characters.`, `Al massimo ${RETURN_LIMITS.conditions} caratteri.`) })
   return problems
 }
 
@@ -335,11 +335,11 @@ export const heldForSafety = (line: Omit<GradedLine, 'grade'> & { readonly grade
  * no text stands in for it.
  */
 export const asksCause = (line: Pick<GradedLine, 'ppe' | 'cause'>, outcome: GoodsOutcome): boolean => line.ppe && line.cause === null && (outcome === 'RESTOCK' || outcome === 'SECOND_QUALITY' || outcome === 'BACK_TO_CUSTOMER')
-export const CAUSE_FIRST_WORDS = 'A protective garment: say first what was found at the look ("No fault found", "Normal wear" or another cause).'
+export const CAUSE_FIRST_WORDS = saidAlways('A protective garment: say first what was found at the look ("No fault found", "Normal wear" or another cause).', 'Un capo che protegge: prima di’ che cosa hai trovato guardandolo (“Nessun difetto”, “Usura normale” o un’altra causa).')
 
 /** Where a garment held for its safety may go. */
 export const SAFETY_OUTCOMES: readonly GoodsOutcome[] = Object.freeze(['REPAIR', 'QUARANTINE', 'SCRAP'])
-export const SAFETY_HELD_WORDS = 'A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.'
+export const SAFETY_HELD_WORDS = saidAlways('A protective garment with a fault goes back on the market only after a safety check: repair it (the repair checks it), hold it in quarantine or scrap it.', 'Un capo che protegge con un difetto torna in vendita solo dopo un controllo di sicurezza: riparalo (la riparazione lo controlla), mettilo in quarantena o scartalo.')
 
 /**
  * Where the goods should go after their grade (floor.returnsin "the suggested outcome from the return policy: restock,
@@ -364,7 +364,7 @@ export function suggestedOutcome(line: GradedLine): GoodsOutcome {
 export function restockHeldWords(line: GradedLine): string | null {
   if (heldForSafety(line)) return SAFETY_HELD_WORDS
   if (!usedProtective(line) && (line.grade === 'NEW' || line.grade === 'LIKE_NEW')) return null
-  return line.ppe ? 'A used protective garment is never restocked as new: second quality, quarantine or scrap.' : 'Only a new or like-new garment goes back into stock as new.'
+  return line.ppe ? said('A used protective garment is never restocked as new: second quality, quarantine or scrap.', 'Un capo che protegge già usato non torna mai a magazzino come nuovo: seconda scelta, quarantena o scarto.') : said('Only a new or like-new garment goes back into stock as new.', 'Solo un capo nuovo o come nuovo torna a magazzino come nuovo.')
 }
 
 /**
@@ -378,7 +378,7 @@ export const restockAsksWhy = (line: GradedLine): boolean => restockHeldWords(li
  * right; one more press takes it as it stands.
  */
 export const contradictsItself = (look: { readonly cause?: ReturnCause | string | null | undefined; readonly conditionNote?: string | null | undefined }): boolean => look.cause === 'NO_FAULT' && saysFault(look.conditionNote)
-export const WHICH_IS_RIGHT_WORDS = 'You chose "No fault found" and wrote of a fault: which is right? Choose the cause, or say that there is no fault.'
+export const WHICH_IS_RIGHT_WORDS = saidAlways('You chose "No fault found" and wrote of a fault: which is right? Choose the cause, or say that there is no fault.', 'Hai scelto “Nessun difetto” e hai scritto di un difetto: che cosa è giusto? Scegli la causa, o di’ che non c’è difetto.')
 
 /** Held for its safety, and "No fault found" would open it: the page says so. */
 export const noFaultOpens = (line: Pick<GradedLine, 'ppe' | 'reasonCode' | 'cause'> & { readonly grade: ReturnGrade | null }): boolean => line.ppe && line.cause !== 'NO_FAULT' && !heldForSafety({ ppe: true, reasonCode: line.reasonCode, grade: line.grade, cause: 'NO_FAULT' })
@@ -494,12 +494,12 @@ export function agreedCutWords(received: number, quantity: number): Words | null
 /** The problems of a decision, each at its field (`disposition`, `goodsOutcome`, `creditAmount`). */
 export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Issue[] {
   const problems: Issue[] = []
-  if (facts.received <= 0) return [{ path: 'disposition', message: 'Nothing of this line arrived yet: receive it first.' }]
-  if (!facts.grade) return [{ path: 'disposition', message: 'Grade the line first (new to unusable).' }]
+  if (facts.received <= 0) return [{ path: 'disposition', ...inWords('Nothing of this line arrived yet: receive it first.', 'Di questa riga non è ancora arrivato niente: prima ricevila.') }]
+  if (!facts.grade) return [{ path: 'disposition', ...inWords('Grade the line first (new to unusable).', 'Prima valuta la riga (da nuova a non usabile).') }]
   // B-W2b-368 (XF1:03): REMAKE is decided like the others (its outcomes above); that the line is a made-to-measure unit whose
   // made-to-measure is on is the API's check (sales/fittings/remake.ts remakeDecisionFor).
   const allowed = OUTCOMES_BY_DISPOSITION[draft.disposition]
-  if (!allowed.includes(draft.goodsOutcome)) problems.push({ path: 'goodsOutcome', message: `${dispositionWords(draft.disposition)}: the goods ${allowed.map(outcomeWords).join(', or ')}.` })
+  if (!allowed.includes(draft.goodsOutcome)) problems.push({ path: 'goodsOutcome', ...inWords(`${dispositionWords(draft.disposition)}: the goods ${allowed.map(outcomeWords).join(', or ')}.`, 'Con questa decisione la merce non può andare lì: scegli tra le possibilità mostrate.') })
   const line: GradedLine = { grade: facts.grade, cause: facts.cause ?? null, ppe: facts.ppe ?? false, reasonCode: facts.reasonCode ?? '', reasonNote: facts.reasonNote, conditionNote: facts.conditionNote, ownWords: facts.ownWords }
   if (draft.goodsOutcome === 'RESTOCK') {
     const held = restockHeldWords(line)
@@ -507,19 +507,19 @@ export function decisionProblems(draft: DecisionDraft, facts: DecisionFacts): Is
     if (held) problems.push({ path: 'goodsOutcome', message: held })
     else if (asksCause(line, 'RESTOCK')) problems.push({ path: 'cause', message: CAUSE_FIRST_WORDS })
     else if (why === '' && restockAsksWhy(line)) problems.push({ path: 'outcomeReason', ...inWords(RESTOCK_WHY_WORDS.en, RESTOCK_WHY_WORDS.it) })
-    else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', message: `At most ${RETURN_LIMITS.outcomeReason} characters.` })
+    else if (why.length > RETURN_LIMITS.outcomeReason) problems.push({ path: 'outcomeReason', ...inWords(`At most ${RETURN_LIMITS.outcomeReason} characters.`, `Al massimo ${RETURN_LIMITS.outcomeReason} caratteri.`) })
   } else if (!SAFETY_OUTCOMES.includes(draft.goodsOutcome) && heldForSafety(line)) {
     problems.push({ path: 'goodsOutcome', message: SAFETY_HELD_WORDS })
   } else if (asksCause(line, draft.goodsOutcome)) {
     problems.push({ path: 'cause', message: CAUSE_FIRST_WORDS })
   }
   if (draft.creditAmount !== undefined) {
-    if (!Number.isInteger(draft.creditAmount) || draft.creditAmount < 0) problems.push({ path: 'creditAmount', message: 'A credit of 0 or more, in cents.' })
-    else if (facts.value === null && draft.creditAmount > 0) problems.push({ path: 'creditAmount', message: 'No price is known for this line: it cannot be credited here.' })
-    else if (facts.value !== null && draft.creditAmount > facts.value) problems.push({ path: 'creditAmount', message: 'Never more than what came back is worth.' })
+    if (!Number.isInteger(draft.creditAmount) || draft.creditAmount < 0) problems.push({ path: 'creditAmount', ...inWords('A credit of 0 or more, in cents.', 'Un accredito di 0 o più.') })
+    else if (facts.value === null && draft.creditAmount > 0) problems.push({ path: 'creditAmount', ...inWords('No price is known for this line: it cannot be credited here.', 'Il prezzo di questa riga non è noto: qui non si può accreditare.') })
+    else if (facts.value !== null && draft.creditAmount > facts.value) problems.push({ path: 'creditAmount', ...inWords('Never more than what came back is worth.', 'Mai più di quanto vale ciò che è tornato.') })
   }
   const credit = draft.creditAmount ?? defaultCredit(draft.disposition, facts.value, facts.agreed)
-  if (draft.disposition === 'CREDIT_ONLY' && credit <= 0) problems.push({ path: 'creditAmount', message: facts.value === null ? 'No price is known for this line: decide another way.' : 'A credit only needs a credit above 0.' })
+  if (draft.disposition === 'CREDIT_ONLY' && credit <= 0) problems.push({ path: 'creditAmount', ...inWords(facts.value === null ? 'No price is known for this line: decide another way.' : 'A credit only needs a credit above 0.', facts.value === null ? 'Il prezzo di questa riga non è noto: decidi in un altro modo.' : 'Un solo accredito vuole un importo sopra 0.') })
   return problems
 }
 
@@ -708,15 +708,15 @@ export function returnActions(facts: ActionFacts): ActionState[] {
   const undecided = received.filter((line) => line.disposition === null)
   const held = (action: ReturnAction, why: string | null): ActionState => ({ action, allowed: why === null, held: why })
   return [
-    held('editLines', BEFORE_GOODS.includes(facts.status) ? null : final ? `The return is ${state}.` : 'The goods arrived: what comes back is fixed.'),
-    held('receive', !RECEIVING_STATUSES.includes(facts.status) ? `The return is ${state}.` : open ? null : 'Every piece arrived.'),
-    held('inspect', !DECIDING_STATUSES.includes(facts.status) ? (final ? `The return is ${state}.` : 'Nothing arrived yet.') : toGrade.length > 0 || received.length > 0 ? null : 'Nothing arrived yet.'),
-    held('decide', !DECIDING_STATUSES.includes(facts.status) ? (final ? `The return is ${state}.` : 'Nothing arrived yet.') : toDecide.length > 0 || received.some((line) => line.graded) ? null : 'Grade the received lines first.'),
-    held('makeReplacement', facts.replacementOrder ? 'The replacement order is made.' : final && facts.status !== 'CLOSED' ? `The return is ${state}.` : replace.length > 0 ? null : 'No line is decided Replace.'),
-    held('issueReturnDdt', !['RECEIVED', 'INSPECTED', 'CLOSED'].includes(facts.status) ? 'Nothing arrived yet.' : back.length > 0 ? null : 'No line goes back unchanged.'),
+    held('editLines', BEFORE_GOODS.includes(facts.status) ? null : final ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : said('The goods arrived: what comes back is fixed.', 'La merce è arrivata: quello che torna non cambia più.')),
+    held('receive', !RECEIVING_STATUSES.includes(facts.status) ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : open ? null : said('Every piece arrived.', 'Sono arrivati tutti i pezzi.')),
+    held('inspect', !DECIDING_STATUSES.includes(facts.status) ? (final ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : said('Nothing arrived yet.', 'Non è ancora arrivato niente.')) : toGrade.length > 0 || received.length > 0 ? null : said('Nothing arrived yet.', 'Non è ancora arrivato niente.')),
+    held('decide', !DECIDING_STATUSES.includes(facts.status) ? (final ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : said('Nothing arrived yet.', 'Non è ancora arrivato niente.')) : toDecide.length > 0 || received.some((line) => line.graded) ? null : said('Grade the received lines first.', 'Prima guarda e valuta le righe arrivate.')),
+    held('makeReplacement', facts.replacementOrder ? said('The replacement order is made.', 'L’ordine di sostituzione è già fatto.') : final && facts.status !== 'CLOSED' ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : replace.length > 0 ? null : said('No line is decided Replace.', 'Per nessuna riga è deciso “Sostituisci”.')),
+    held('issueReturnDdt', !['RECEIVED', 'INSPECTED', 'CLOSED'].includes(facts.status) ? said('Nothing arrived yet.', 'Non è ancora arrivato niente.') : back.length > 0 ? null : said('No line goes back unchanged.', 'Nessuna riga torna indietro com’è.')),
     // The customer asked and waits for an answer: a cancel tells them nothing, our no does.
-    held('cancel', facts.status === 'REQUESTED' ? 'Say no with Reject: the customer reads why.' : BEFORE_GOODS.includes(facts.status) ? null : final ? `The return is ${state}.` : 'The goods arrived: close it instead.'),
-    held('close', final ? `The return is ${state}.` : facts.status === 'REQUESTED' ? 'Authorise or reject it first.' : undecided.length > 0 ? `Decide the ${undecided.length} received line(s) first.` : null),
+    held('cancel', facts.status === 'REQUESTED' ? said('Say no with Reject: the customer reads why.', 'Per dire no usa “Rifiuta”: il cliente legge perché.') : BEFORE_GOODS.includes(facts.status) ? null : final ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : said('The goods arrived: close it instead.', 'La merce è arrivata: chiudilo.')),
+    held('close', final ? said(`The return is ${state}.`, 'Il reso non è più a questo punto.') : facts.status === 'REQUESTED' ? said('Authorise or reject it first.', 'Prima autorizzalo o rifiutalo.') : undecided.length > 0 ? said(`Decide the ${undecided.length} received line(s) first.`, `Prima decidi le righe arrivate (${undecided.length}).`) : null),
   ]
 }
 

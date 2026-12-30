@@ -1,8 +1,8 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
-import { priceText } from '@nexus/factory-domain/sales/quotes/quotes'
+import { priceBasisOf, priceText } from '@nexus/factory-domain/sales/quotes/quotes'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import { actorOf } from '../../../core/context'
 import { command, type CommandCaller } from '../../../core/command'
@@ -11,6 +11,7 @@ import { officeContextOf } from './access'
 import { amendInCommand } from './amend'
 import { askRevisedInCommand, deliverRevisedAsk, prepareRevisedAsk, type AskMailer, type RevisedAsked } from './ask-revised'
 import { officeOrder } from './moves'
+import { typedPricesOf } from '../order-price/with-vat'
 
 /**
  * owr-s2-9b G3 (walk 42; prototype rec.js:356 chargeAdd `{ label, amount }`, 381-382 Lines › Charges; contract
@@ -28,8 +29,8 @@ import { officeOrder } from './moves'
  * `orders.addCharge` (the amount marked as a price) beside the amendment's.
  */
 
-export const CHARGE_NEEDS_PRICES = 'Only a person who sees prices adds a charge.'
-export const CHARGE_AMOUNT_WORDS = 'Type the amount of the charge: a number above 0. A discount is a lower price on the line.'
+export const CHARGE_NEEDS_PRICES = saidAlways('Only a person who sees prices adds a charge.', 'Un costo aggiuntivo lo mette solo chi vede i prezzi.')
+export const CHARGE_AMOUNT_WORDS = saidAlways('Type the amount of the charge: a number above 0. A discount is a lower price on the line.', 'Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga.')
 const CHARGE_AMOUNT_MAX = '999999'
 
 export interface AddChargeBody {
@@ -49,10 +50,12 @@ export async function addCharge(caller: CommandCaller, orderId: string, body: Ad
   const amount = new Dec(typed)
   if (amount.lte(0) || amount.gt(CHARGE_AMOUNT_MAX)) throw new ValidationError(CHARGE_AMOUNT_WORDS, [{ path: 'body/amount', message: CHARGE_AMOUNT_WORDS }])
   const label = body.label.trim()
+  // Typed without VAT, as every price of ours; a private customer's order writes it with theirs.
+  const onOrder = (await caller.withClient((client) => typedPricesOf(client, { id: order.id, withVat: priceBasisOf(order.taxMode) === 'GROSS' }))).onOrder(priceText(typed))
   const ask = await prepareRevisedAsk(caller, context, order, mailer)
   let asked: RevisedAsked | null = null
   const { result } = await command(caller, { name: 'orders.addCharge', idempotencyKey, input: { orderId, version: body.version, label, amount: typed } }, async (tools) => {
-    const done = await amendInCommand(tools, context.tenantId, order, { version: body.version, reason: `Charge: ${label}`, charge: { label, amount: priceText(typed) } })
+    const done = await amendInCommand(tools, context.tenantId, order, { version: body.version, reason: `Charge: ${label}`, charge: { label, amount: onOrder } })
     tools.audit({ action: 'orders.addCharge', recordType: 'SalesOrder', recordId: order.id, companyId: order.companyId, after: { amendmentId: done.amendmentId, lineId: done.chargeLineId, label, amount: markMoney('price', priceText(typed)) } })
     asked = await askRevisedInCommand(tools, context, order.id, ask)
     return { lineId: done.chargeLineId }

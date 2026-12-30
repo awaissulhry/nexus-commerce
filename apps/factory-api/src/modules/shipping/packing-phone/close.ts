@@ -1,4 +1,4 @@
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { BoxSize } from '@nexus/factory-domain/shipping/packaging/typed-sizes'
 import { openAgainRefusal, OPEN_AGAIN_WORDS } from '@nexus/factory-domain/shipping/packing/phone'
@@ -38,7 +38,7 @@ export interface CloseBox {
 /** One packer for one box, asked before anything is written: somebody may have taken it over while this phone was still on it. */
 async function assertPacks(caller: CommandCaller, shipmentId: string): Promise<void> {
   const { packer } = await whoPacks(caller, shipmentId)
-  if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? `${packer.name} packs this box now.` : 'Somebody else packs this box now.')
+  if (packer && !packer.mine) finishRefused('PACKED_BY_OTHER', packer.name ? said(`${packer.name} packs this box now.`, `Adesso questa scatola la imballa ${packer.name}.`) : said('Somebody else packs this box now.', 'Adesso questa scatola la imballa qualcun altro.'))
 }
 
 export async function closeBox(deps: FinishDeps, callers: PackCallers & { readonly system: (tenantId: string) => CommandCaller }, shipmentId: string, parcelId: string, body: CloseBox, key: string) {

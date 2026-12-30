@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fromMinorUnits, isCurrencyCode, toMinorUnits, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec, parseDecimal } from '../../tax/decimal'
@@ -93,18 +93,18 @@ export interface PolicyDraft {
 /** The problems of a policy as typed, each at its field (the guard's rules, in words). */
 export function policyDraftProblems(draft: PolicyDraft): Issue[] {
   const problems: Issue[] = []
-  if (!POLICY_CHANNELS.includes(draft.channel)) problems.push({ path: 'channel', message: 'Business customers, or consumers who bought at a distance.' })
-  if (!oneLine(draft.name, DEPTH_LIMITS.name)) problems.push({ path: 'name', message: `A name of one line, 1 to ${DEPTH_LIMITS.name} characters.` })
+  if (!POLICY_CHANNELS.includes(draft.channel)) problems.push({ path: 'channel', ...inWords('Business customers, or consumers who bought at a distance.', 'Clienti con partita IVA, o consumatori che hanno comprato a distanza.') })
+  if (!oneLine(draft.name, DEPTH_LIMITS.name)) problems.push({ path: 'name', ...inWords(`A name of one line, 1 to ${DEPTH_LIMITS.name} characters.`, `Un nome su una riga, da 1 a ${DEPTH_LIMITS.name} caratteri.`) })
   const least = draft.channel === 'CONSUMER_DISTANCE' ? DEPTH_LIMITS.consumerDays : 1
   if (!Number.isInteger(draft.windowDays) || draft.windowDays < least || draft.windowDays > DEPTH_LIMITS.days) {
-    problems.push({ path: 'windowDays', message: draft.channel === 'CONSUMER_DISTANCE' ? `A consumer at a distance has at least ${DEPTH_LIMITS.consumerDays} days to ask (Codice del Consumo art. 52): ${DEPTH_LIMITS.consumerDays} to ${DEPTH_LIMITS.days}.` : `1 to ${DEPTH_LIMITS.days} days from delivery.` })
+    problems.push({ path: 'windowDays', ...inWords(draft.channel === 'CONSUMER_DISTANCE' ? `A consumer at a distance has at least ${DEPTH_LIMITS.consumerDays} days to ask (Codice del Consumo art. 52): ${DEPTH_LIMITS.consumerDays} to ${DEPTH_LIMITS.days}.` : `1 to ${DEPTH_LIMITS.days} days from delivery.`, draft.channel === 'CONSUMER_DISTANCE' ? `Un consumatore a distanza ha almeno ${DEPTH_LIMITS.consumerDays} giorni per chiedere (Codice del Consumo art. 52): da ${DEPTH_LIMITS.consumerDays} a ${DEPTH_LIMITS.days}.` : `Da 1 a ${DEPTH_LIMITS.days} giorni dalla consegna.`) })
   }
-  if (draft.goodsDueDays !== null && (!Number.isInteger(draft.goodsDueDays) || draft.goodsDueDays < 1 || draft.goodsDueDays > DEPTH_LIMITS.days)) problems.push({ path: 'goodsDueDays', message: `1 to ${DEPTH_LIMITS.days} days from the authorisation, or no deadline.` })
-  if (!FREIGHT_PAYERS.includes(draft.freightPaidBy)) problems.push({ path: 'freightPaidBy', message: 'The customer, the company, or whoever caused the return.' })
-  if (!wordsOk(draft.conditions, DEPTH_LIMITS.conditions)) problems.push({ path: 'conditions', message: `The conditions printed on the RMA: 1 to ${DEPTH_LIMITS.conditions} characters, or none.` })
-  if (draft.withdrawalWords !== null && draft.channel !== 'CONSUMER_DISTANCE') problems.push({ path: 'withdrawalWords', message: 'The withdrawal words are for consumers who bought at a distance only.' })
-  else if (!wordsOk(draft.withdrawalWords, DEPTH_LIMITS.withdrawalWords)) problems.push({ path: 'withdrawalWords', message: `1 to ${DEPTH_LIMITS.withdrawalWords} characters, or none.` })
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.effectiveFrom)) problems.push({ path: 'effectiveFrom', message: 'The day it applies from.' })
+  if (draft.goodsDueDays !== null && (!Number.isInteger(draft.goodsDueDays) || draft.goodsDueDays < 1 || draft.goodsDueDays > DEPTH_LIMITS.days)) problems.push({ path: 'goodsDueDays', ...inWords(`1 to ${DEPTH_LIMITS.days} days from the authorisation, or no deadline.`, `Da 1 a ${DEPTH_LIMITS.days} giorni dall’autorizzazione, o nessun termine.`) })
+  if (!FREIGHT_PAYERS.includes(draft.freightPaidBy)) problems.push({ path: 'freightPaidBy', ...inWords('The customer, the company, or whoever caused the return.', 'Il cliente, l’azienda, o chi ha causato il reso.') })
+  if (!wordsOk(draft.conditions, DEPTH_LIMITS.conditions)) problems.push({ path: 'conditions', ...inWords(`The conditions printed on the RMA: 1 to ${DEPTH_LIMITS.conditions} characters, or none.`, `Le condizioni stampate sul foglio del reso: da 1 a ${DEPTH_LIMITS.conditions} caratteri, o nessuna.`) })
+  if (draft.withdrawalWords !== null && draft.channel !== 'CONSUMER_DISTANCE') problems.push({ path: 'withdrawalWords', ...inWords('The withdrawal words are for consumers who bought at a distance only.', 'Le parole del recesso sono solo per i consumatori che hanno comprato a distanza.') })
+  else if (!wordsOk(draft.withdrawalWords, DEPTH_LIMITS.withdrawalWords)) problems.push({ path: 'withdrawalWords', ...inWords(`1 to ${DEPTH_LIMITS.withdrawalWords} characters, or none.`, `Da 1 a ${DEPTH_LIMITS.withdrawalWords} caratteri, o nessuna.`) })
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.effectiveFrom)) problems.push({ path: 'effectiveFrom', ...inWords('The day it applies from.', 'Il giorno da cui vale.') })
   return problems
 }
 
@@ -164,7 +164,7 @@ export interface WithdrawalCheck {
  * personalised (art. 59 c.1 c). Whether it applies, and why not, in words; the wording is the lawyer's to confirm.
  */
 export function withdrawalOf(input: { readonly channel: PolicyChannel; readonly today: BusinessDate; readonly lines: readonly WithdrawalLine[] }): WithdrawalCheck {
-  if (input.channel !== 'CONSUMER_DISTANCE') return { applies: false, why: ["The right of withdrawal is a consumer's who bought at a distance (Codice del Consumo art. 52): this return is under the business customers' policy."], notes: [] }
+  if (input.channel !== 'CONSUMER_DISTANCE') return { applies: false, why: [said("The right of withdrawal is a consumer's who bought at a distance (Codice del Consumo art. 52): this return is under the business customers' policy.", 'Il diritto di recesso è di un consumatore che ha comprato a distanza (art. 52 Codice del Consumo): questo reso segue le regole dei clienti con partita IVA.')], notes: [] }
   const why: string[] = []
   const notes: string[] = []
   for (const line of input.lines) {
@@ -227,27 +227,27 @@ export interface FeeRuleDraft {
 /** The problems of a fee rule as typed, each at its field. */
 export function feeRuleProblems(draft: FeeRuleDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.channel !== null && !POLICY_CHANNELS.includes(draft.channel)) problems.push({ path: 'channel', message: 'Business customers, consumers at a distance, or both.' })
-  if (!oneLine(draft.name, DEPTH_LIMITS.name)) problems.push({ path: 'name', message: `The reason group's name: one line, 1 to ${DEPTH_LIMITS.name} characters.` })
-  if (draft.reasonCodes.length > DEPTH_LIMITS.reasonCodes) problems.push({ path: 'reasonCodes', message: `At most ${DEPTH_LIMITS.reasonCodes} reason codes.` })
-  else if (new Set(draft.reasonCodes).size !== draft.reasonCodes.length) problems.push({ path: 'reasonCodes', message: 'Each reason once.' })
+  if (draft.channel !== null && !POLICY_CHANNELS.includes(draft.channel)) problems.push({ path: 'channel', ...inWords('Business customers, consumers at a distance, or both.', 'Clienti con partita IVA, consumatori a distanza, o tutti e due.') })
+  if (!oneLine(draft.name, DEPTH_LIMITS.name)) problems.push({ path: 'name', ...inWords(`The reason group's name: one line, 1 to ${DEPTH_LIMITS.name} characters.`, `Il nome del gruppo di motivi: una riga, da 1 a ${DEPTH_LIMITS.name} caratteri.`) })
+  if (draft.reasonCodes.length > DEPTH_LIMITS.reasonCodes) problems.push({ path: 'reasonCodes', ...inWords(`At most ${DEPTH_LIMITS.reasonCodes} reason codes.`, `Al massimo ${DEPTH_LIMITS.reasonCodes} motivi.`) })
+  else if (new Set(draft.reasonCodes).size !== draft.reasonCodes.length) problems.push({ path: 'reasonCodes', ...inWords('Each reason once.', 'Ogni motivo una volta sola.') })
   else {
     const bad = draft.reasonCodes.findIndex((code) => !REASON_CODE.test(code))
-    if (bad >= 0) problems.push({ path: `reasonCodes/${bad}`, message: 'A reason code: capitals, digits and _ (2 to 40).' })
+    if (bad >= 0) problems.push({ path: `reasonCodes/${bad}`, ...inWords('A reason code: capitals, digits and _ (2 to 40).', 'Il codice di un motivo: maiuscole, cifre e _ (da 2 a 40).') })
   }
   if (draft.kind === 'PERCENT') {
     const percent = draft.percent === null ? null : parseDecimal(draft.percent)
-    if (percent === null || percent.lte(0) || percent.gt(100) || percent.decimalPlaces() > 4) problems.push({ path: 'percent', message: 'A percent of the credit above 0 and at most 100 (4 decimals).' })
-    if (draft.amount !== null) problems.push({ path: 'amount', message: 'A percent rule has no amount.' })
-    if (draft.currency !== null) problems.push({ path: 'currency', message: 'A percent rule has no currency.' })
+    if (percent === null || percent.lte(0) || percent.gt(100) || percent.decimalPlaces() > 4) problems.push({ path: 'percent', ...inWords('A percent of the credit above 0 and at most 100 (4 decimals).', 'Una percentuale dell’accredito sopra 0 e al massimo 100 (4 decimali).') })
+    if (draft.amount !== null) problems.push({ path: 'amount', ...inWords('A percent rule has no amount.', 'Una regola in percentuale non ha un importo.') })
+    if (draft.currency !== null) problems.push({ path: 'currency', ...inWords('A percent rule has no currency.', 'Una regola in percentuale non ha una valuta.') })
   } else if (draft.kind === 'AMOUNT') {
-    if (draft.amount === null || !Number.isSafeInteger(draft.amount) || draft.amount <= 0) problems.push({ path: 'amount', message: 'A fee above 0, in cents.' })
-    if (draft.currency === null || !/^[A-Z]{3}$/.test(draft.currency) || !isCurrencyCode(draft.currency)) problems.push({ path: 'currency', message: 'The currency of the amount (EUR).' })
-    if (draft.percent !== null) problems.push({ path: 'percent', message: 'An amount rule has no percent.' })
+    if (draft.amount === null || !Number.isSafeInteger(draft.amount) || draft.amount <= 0) problems.push({ path: 'amount', ...inWords('A fee above 0, in cents.', 'Un costo sopra 0.') })
+    if (draft.currency === null || !/^[A-Z]{3}$/.test(draft.currency) || !isCurrencyCode(draft.currency)) problems.push({ path: 'currency', ...inWords('The currency of the amount (EUR).', 'La valuta dell’importo (EUR).') })
+    if (draft.percent !== null) problems.push({ path: 'percent', ...inWords('An amount rule has no percent.', 'Una regola con un importo non ha una percentuale.') })
   } else {
-    problems.push({ path: 'kind', message: 'A percent of the credit, or a fixed amount per line.' })
+    problems.push({ path: 'kind', ...inWords('A percent of the credit, or a fixed amount per line.', 'Una percentuale dell’accredito, o un importo fisso per riga.') })
   }
-  if (!Number.isInteger(draft.sequence) || draft.sequence < 1 || draft.sequence > DEPTH_LIMITS.sequence) problems.push({ path: 'sequence', message: `Its order among the rules: 1 to ${DEPTH_LIMITS.sequence} (lower first).` })
+  if (!Number.isInteger(draft.sequence) || draft.sequence < 1 || draft.sequence > DEPTH_LIMITS.sequence) problems.push({ path: 'sequence', ...inWords(`Its order among the rules: 1 to ${DEPTH_LIMITS.sequence} (lower first).`, `Il suo posto tra le regole: da 1 a ${DEPTH_LIMITS.sequence} (il più basso viene prima).`) })
   return problems
 }
 
@@ -347,15 +347,15 @@ export interface CreditWithoutReturnFacts {
 /** The problems of crediting a line without the goods coming back (`creditAmount` minor units; undefined: what it is worth). */
 export function creditWithoutReturnProblems(facts: CreditWithoutReturnFacts, creditAmount: number | undefined): Issue[] {
   if (!CREDIT_WITHOUT_RETURN_STATUSES.includes(facts.status)) {
-    return [{ path: 'status', message: facts.status === 'REQUESTED' ? 'Authorise the return first.' : `The return is ${facts.status.toLowerCase()}: nothing more is credited on it.` }]
+    return [{ path: 'status', ...inWords(facts.status === 'REQUESTED' ? 'Authorise the return first.' : `The return is ${facts.status.toLowerCase()}: nothing more is credited on it.`, facts.status === 'REQUESTED' ? 'Prima autorizza il reso.' : 'Il reso è chiuso: non si accredita più niente.') }]
   }
-  if (facts.decided) return [{ path: 'lineId', message: `Line ${facts.seq} is decided already.` }]
-  if (facts.received > 0) return [{ path: 'lineId', message: `Pieces of line ${facts.seq} arrived: decide them at the inspection (a credit without the goods is for a line none of whose pieces came).` }]
-  if (facts.waiting) return [{ path: 'lineId', message: `A credit of line ${facts.seq} without the goods waits for a yes already.` }]
-  if (facts.value === null) return [{ path: 'creditAmount', message: 'No price is known for this line: it cannot be credited here.' }]
+  if (facts.decided) return [{ path: 'lineId', ...inWords(`Line ${facts.seq} is decided already.`, `La riga ${facts.seq} è già decisa.`) }]
+  if (facts.received > 0) return [{ path: 'lineId', ...inWords(`Pieces of line ${facts.seq} arrived: decide them at the inspection (a credit without the goods is for a line none of whose pieces came).`, `Dei pezzi della riga ${facts.seq} sono arrivati: decidili al controllo. Un accredito senza la merce è per una riga di cui non è arrivato niente.`) }]
+  if (facts.waiting) return [{ path: 'lineId', ...inWords(`A credit of line ${facts.seq} without the goods waits for a yes already.`, `Un accredito della riga ${facts.seq} senza la merce aspetta già un sì.`) }]
+  if (facts.value === null) return [{ path: 'creditAmount', ...inWords('No price is known for this line: it cannot be credited here.', 'Il prezzo di questa riga non è noto: qui non si può accreditare.') }]
   const credit = creditAmount ?? facts.value
-  if (!Number.isSafeInteger(credit) || credit <= 0) return [{ path: 'creditAmount', message: 'A credit above 0, in cents.' }]
-  if (credit > facts.value) return [{ path: 'creditAmount', message: 'Never more than what its pieces are worth.' }]
+  if (!Number.isSafeInteger(credit) || credit <= 0) return [{ path: 'creditAmount', ...inWords('A credit above 0, in cents.', 'Un accredito sopra 0.') }]
+  if (credit > facts.value) return [{ path: 'creditAmount', ...inWords('Never more than what its pieces are worth.', 'Mai più di quanto valgono i suoi pezzi.') }]
   return []
 }
 

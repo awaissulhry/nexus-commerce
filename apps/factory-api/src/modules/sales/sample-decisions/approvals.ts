@@ -9,7 +9,7 @@ import { cellsOf, isOpenStage, roundLabel, type SampleKind, type SampleStage } f
 import { ANSWER_NOT_ON_RECORD_WORDS } from '@nexus/factory-domain/production-brand/override'
 import type { CutStart } from '@nexus/factory-domain/sales/change-requests/rules'
 import { OPEN_ORDER_STATUSES, type GateKind } from '@nexus/factory-domain/planning/milestones/rules'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import type { CommandTools } from '../../../core/command'
 import { ordersOfRounds } from '../../../platform/portal/tasks/sample-label'
 import { words, type ApprovalRecord, type RecordAdapter, type RecordReverseFacts, type RequestRef, type ReverseInput } from '../../../platform/approvals-out/adapter'
@@ -120,7 +120,7 @@ async function swatchReverseFacts(client: Reader, request: RequestRef): Promise<
 }
 
 /** A row the verdict let through changed meanwhile (the request's lock does not hold the record): the command stops. */
-const MOVED_MEANWHILE = 'The sample changed meanwhile: read it again.'
+const MOVED_MEANWHILE = saidAlways('The sample changed meanwhile: read it again.', 'Il campione è cambiato nel frattempo: rileggilo.')
 
 /**
  * B-PR-40: the round back UNDER_REVIEW with its decision cleared, then (GATE_WAITING) each gate it passed waiting again, in the

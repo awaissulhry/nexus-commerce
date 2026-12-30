@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_REPAIRS_MANAGE, SALES_REPAIRS_RECEIVE, SALES_REPAIRS_VIEW } from '@nexus/factory-domain/sales/repairs/permissions'
@@ -52,7 +52,7 @@ const tooLong = (value: string | null | undefined, max: number): boolean => (val
 export async function lockRepair(tools: Pick<CommandTools, 'tx'>, repairId: string, expectedVersion: number | undefined): Promise<RepairRow> {
   const [locked] = await tools.tx.$queryRaw<{ version: number; stage: RepairStage; number: string }[]>`SELECT "version", "stage"::text AS "stage", "number" FROM "RepairOrder" WHERE "id" = ${repairId}::uuid FOR UPDATE`
   if (!locked) throw new NotFoundError('Repair not found.')
-  if (isFinalRepair(locked.stage)) throw new InvalidStateError(`Repair ${locked.number} is ${stageWords(locked.stage)}: it changes no more.`)
+  if (isFinalRepair(locked.stage)) throw new InvalidStateError(`Repair ${locked.number} is ${stageWords(locked.stage)}: it changes no more.`, `La riparazione ${locked.number} è finita: non cambia più.`)
   if (expectedVersion !== undefined && locked.version !== expectedVersion) throw new StaleVersionError('RepairOrder', repairId, locked.version, expectedVersion)
   return (await readRepair(tools.tx, repairId))!
 }
@@ -110,7 +110,7 @@ export async function moveStageInCommand(
 
 function noteOf(value: string | null | undefined, needed: string | null): string | null {
   const note = blank(value)
-  if (note && note.length > REPAIR_LIMITS.note) refuse([{ path: 'body/note', message: `At most ${REPAIR_LIMITS.note} characters.` }], 'The note is too long.')
+  if (note && note.length > REPAIR_LIMITS.note) refuse([{ path: 'body/note', ...inWords(`At most ${REPAIR_LIMITS.note} characters.`, `Al massimo ${REPAIR_LIMITS.note} caratteri.`) }], 'The note is too long.', 'La nota è troppo lunga.')
   if (!note && needed) refuse([{ path: 'body/note', message: needed }], needed)
   return note
 }
@@ -149,12 +149,12 @@ export async function receiveRepair(caller: CommandCaller, repairId: string, bod
     const number = blank(body.inboundDdtNumber)
     const date = body.inboundDdtDate ?? null
     const problems: Issue[] = []
-    if (at.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', message: 'The garment arrived now or earlier.' })
-    if (tooLong(number, REPAIR_LIMITS.ddtNumber)) problems.push({ path: 'body/inboundDdtNumber', message: `At most ${REPAIR_LIMITS.ddtNumber} characters.` })
-    if (date && !number) problems.push({ path: 'body/inboundDdtNumber', message: "The customer's DDT number, with its date." })
+    if (at.getTime() > now.getTime() + 5 * 60_000) problems.push({ path: 'body/at', ...inWords('The garment arrived now or earlier.', 'Il capo è arrivato adesso o prima.') })
+    if (tooLong(number, REPAIR_LIMITS.ddtNumber)) problems.push({ path: 'body/inboundDdtNumber', ...inWords(`At most ${REPAIR_LIMITS.ddtNumber} characters.`, `Al massimo ${REPAIR_LIMITS.ddtNumber} caratteri.`) })
+    if (date && !number) problems.push({ path: 'body/inboundDdtNumber', ...inWords("The customer's DDT number, with its date.", 'Il numero del DDT del cliente, con la sua data.') })
     // The arrival's day at the company, never its day in world time.
-    if (date && date > (await companyDay(tools.tx, repair.companyId, at))) problems.push({ path: 'body/inboundDdtDate', message: "The customer's DDT is dated on or before the day the garment arrived." })
-    if (problems.length > 0) refuse(problems, 'The arrival cannot be recorded like this.')
+    if (date && date > (await companyDay(tools.tx, repair.companyId, at))) problems.push({ path: 'body/inboundDdtDate', ...inWords("The customer's DDT is dated on or before the day the garment arrived.", 'Il DDT del cliente ha la data del giorno dell’arrivo o di prima.') })
+    if (problems.length > 0) refuse(problems, 'The arrival cannot be recorded like this.', 'L’arrivo non si può registrare così.')
     const note = noteOf(body.note, null)
     await moveStageInCommand(tools, repair, 'RECEIVED', {
       data: { receivedAt: at, inboundDdtNumber: number, inboundDdtDate: date ? asDay(date) : null },
@@ -204,7 +204,7 @@ export async function cancelRepair(caller: CommandCaller, repairId: string, body
     const problems = cancelProblems({ number: repair.number, stage: repair.stage as RepairStage, workOrder: workOrder.live, liveDdt: await liveDdtOf(tx, repair.id) })
     if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
     const reason = blank(body.reason)
-    if (!reason || reason.length > REPAIR_LIMITS.reason) refuse([{ path: 'body/reason', message: `Say why the repair is cancelled (at most ${REPAIR_LIMITS.reason} characters).` }], 'A reason is needed.')
+    if (!reason || reason.length > REPAIR_LIMITS.reason) refuse([{ path: 'body/reason', ...inWords(`Say why the repair is cancelled (at most ${REPAIR_LIMITS.reason} characters).`, `Scrivi perché la riparazione si annulla (al massimo ${REPAIR_LIMITS.reason} caratteri).`) }], 'A reason is needed.', 'Serve un motivo.')
     await moveStageInCommand(tools, repair, 'CANCELLED', { data: { cancelledAt: now, cancelReason: reason }, note: reason, audit: { cancelledAt: toUtcIso(now) } })
     const site = await tx.site.findUniqueOrThrow({ where: { id: repair.siteId }, select: { code: true } })
     const warning = cancelWarning(repair.receivedAt, site.code)
@@ -269,17 +269,17 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
     if (body.kind !== undefined) set('kind', body.kind)
     if (body.problem !== undefined) {
       const problem = blank(body.problem)
-      if (!problem || problem.length > REPAIR_LIMITS.problem) problems.push({ path: 'body/problem', message: `Say what is wrong (at most ${REPAIR_LIMITS.problem} characters).` })
+      if (!problem || problem.length > REPAIR_LIMITS.problem) problems.push({ path: 'body/problem', ...inWords(`Say what is wrong (at most ${REPAIR_LIMITS.problem} characters).`, `Scrivi che cosa non va (al massimo ${REPAIR_LIMITS.problem} caratteri).`) })
       else set('problem', problem)
     }
     if (body.internalNote !== undefined) {
-      if (tooLong(body.internalNote, REPAIR_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${REPAIR_LIMITS.internalNote} characters.` })
+      if (tooLong(body.internalNote, REPAIR_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', ...inWords(`At most ${REPAIR_LIMITS.internalNote} characters.`, `Al massimo ${REPAIR_LIMITS.internalNote} caratteri.`) })
       else set('internalNote', blank(body.internalNote))
     }
     // B-W2b-342: the work wanted (its own column; the domain's limit).
     if (body.workWanted !== undefined) {
       const workWanted = blank(body.workWanted)
-      if (tooLong(workWanted, REPAIR_LIMITS.problem)) problems.push({ path: 'body/workWanted', message: `At most ${REPAIR_LIMITS.problem} characters.` })
+      if (tooLong(workWanted, REPAIR_LIMITS.problem)) problems.push({ path: 'body/workWanted', ...inWords(`At most ${REPAIR_LIMITS.problem} characters.`, `Al massimo ${REPAIR_LIMITS.problem} caratteri.`) })
       else {
         const current = (await tx.repairOrder.findUniqueOrThrow({ where: { id: repair.id }, select: { workWanted: true } })).workWanted
         if (workWanted !== current) {
@@ -292,16 +292,16 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
     if (body.ownerId !== undefined) {
       if (body.ownerId !== null) {
         const owner = isUuid(body.ownerId) ? await tx.user.findUnique({ where: { id: body.ownerId }, select: { status: true } }) : null
-        if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', message: 'An active person of the office.' })
+        if (!owner || owner.status !== 'ACTIVE') problems.push({ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') })
       }
       set('ownerId', body.ownerId)
     }
 
     if (garmentAsked) {
       const workOrder = await workOrderOf(tx, repair)
-      if (repair.returnLineId) problems.push({ path: 'body/serial', message: 'The garment of a repair made from a return line is the line’s.' })
-      else if (!GARMENT_STAGES.includes(repair.stage as RepairStage)) problems.push({ path: 'body/serial', message: `Repair ${repair.number} is ${stageWords(repair.stage as RepairStage)}: its garment no longer changes.` })
-      else if (workOrder.live) problems.push({ path: 'body/serial', message: `Repair work order ${workOrder.live.number} is made for this garment: cancel it first to change the garment.` })
+      if (repair.returnLineId) problems.push({ path: 'body/serial', ...inWords('The garment of a repair made from a return line is the line’s.', 'Il capo di una riparazione nata da un reso è quello della riga del reso.') })
+      else if (!GARMENT_STAGES.includes(repair.stage as RepairStage)) problems.push({ path: 'body/serial', ...inWords(`Repair ${repair.number} is ${stageWords(repair.stage as RepairStage)}: its garment no longer changes.`, `La riparazione ${repair.number} è già avanti: il suo capo non cambia più.`) })
+      else if (workOrder.live) problems.push({ path: 'body/serial', ...inWords(`Repair work order ${workOrder.live.number} is made for this garment: cancel it first to change the garment.`, `Per questo capo c’è già il lavoro di riparazione ${workOrder.live.number}: per cambiare il capo, prima annullalo.`) })
       else {
         const styleChanged = body.styleId !== undefined && body.styleId !== repair.styleId
         const garment = await planGarment(
@@ -339,17 +339,17 @@ export async function changeRepair(caller: CommandCaller, repairId: string, body
       const live = await liveDdtOf(tx, repair.id)
       const number = body.inboundDdtNumber !== undefined ? blank(body.inboundDdtNumber) : repair.inboundDdtNumber
       const date = body.inboundDdtDate !== undefined ? body.inboundDdtDate : dayOrNull(repair.inboundDdtDate)
-      if (!repair.receivedAt) problems.push({ path: 'body/inboundDdtNumber', message: "The garment has not arrived yet: the customer's DDT is recorded with its arrival." })
-      else if (live) problems.push({ path: 'body/inboundDdtNumber', message: `DDT ${live.number} printed the customer's DDT as its reference: cancel it first to change it.` })
+      if (!repair.receivedAt) problems.push({ path: 'body/inboundDdtNumber', ...inWords("The garment has not arrived yet: the customer's DDT is recorded with its arrival.", 'Il capo non è ancora arrivato: il DDT del cliente si registra con il suo arrivo.') })
+      else if (live) problems.push({ path: 'body/inboundDdtNumber', ...inWords(`DDT ${live.number} printed the customer's DDT as its reference: cancel it first to change it.`, `Il DDT ${live.number} ha stampato il DDT del cliente come riferimento: per cambiarlo, prima annullalo.`) })
       else {
-        if (tooLong(number, REPAIR_LIMITS.ddtNumber)) problems.push({ path: 'body/inboundDdtNumber', message: `At most ${REPAIR_LIMITS.ddtNumber} characters.` })
-        if (date && !number) problems.push({ path: 'body/inboundDdtNumber', message: "The customer's DDT number, with its date." })
-        if (date && date > (await companyDay(tools.tx, repair.companyId, repair.receivedAt))) problems.push({ path: 'body/inboundDdtDate', message: "The customer's DDT is dated on or before the day the garment arrived." })
+        if (tooLong(number, REPAIR_LIMITS.ddtNumber)) problems.push({ path: 'body/inboundDdtNumber', ...inWords(`At most ${REPAIR_LIMITS.ddtNumber} characters.`, `Al massimo ${REPAIR_LIMITS.ddtNumber} caratteri.`) })
+        if (date && !number) problems.push({ path: 'body/inboundDdtNumber', ...inWords("The customer's DDT number, with its date.", 'Il numero del DDT del cliente, con la sua data.') })
+        if (date && date > (await companyDay(tools.tx, repair.companyId, repair.receivedAt))) problems.push({ path: 'body/inboundDdtDate', ...inWords("The customer's DDT is dated on or before the day the garment arrived.", 'Il DDT del cliente ha la data del giorno dell’arrivo o di prima.') })
         set('inboundDdtNumber', number)
         set('inboundDdtDate', date ? asDay(date) : null, date)
       }
     }
-    if (problems.length > 0) refuse(problems, 'The repair cannot be changed like this.')
+    if (problems.length > 0) refuse(problems, 'The repair cannot be changed like this.', 'La riparazione non si può cambiare così.')
     // Written for the customer, as the window said (../repairs-depth/own-words.ts); the same words as before too: then only their reader is new.
     const typed = (body.customerReads ?? []).filter((field) => blank(body[field]))
     for (const field of typed) after[field] ??= blank(body[field])

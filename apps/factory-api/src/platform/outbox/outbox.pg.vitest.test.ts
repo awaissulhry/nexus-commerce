@@ -8,6 +8,7 @@ import { migratedDatabase, type MigratedDatabase } from '@nexus/factory-db/testi
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant } from '@nexus/factory-domain/core/permissions'
 import { fixedClock } from '@nexus/factory-domain/core/time'
+import { actMark } from '@nexus/factory-domain/events/act-mark'
 import { createCatalogue } from '@nexus/factory-domain/events/catalogue'
 import { defineEvent } from '@nexus/factory-domain/events/define'
 import type { EventEnvelope } from '@nexus/factory-domain/events/envelope'
@@ -21,6 +22,7 @@ import { LOCAL_COOKIE_SECRET } from '../../env'
 import { defineHandler, startEventWorkers, type EventWorkers } from './dispatch'
 import { outboxHealth, outboxLagCron } from './lag'
 import { queuePublisher, relayOnce, relayTenant, RELAY_SETTINGS, type Publish, type RelaySettings } from './relay'
+import { systemContext } from './system'
 import { eventually, openEventStream, testRedis, type TestRedis } from './testing'
 import { outboxWriter } from './writer'
 
@@ -47,7 +49,14 @@ const quotePriced = defineEvent({
   payload: z.strictObject({ quoteId: z.string(), totalMinor: z.number().int() }),
   live: { permission: 'sites.read', floor: 'floor.work', fields: ['quoteId'] },
 })
-const CATALOGUE = createCatalogue([siteRenamed, quotePriced])
+const siteFollowed = defineEvent({
+  type: 'site.followed',
+  context: 'sites',
+  description: 'A job of the server followed a quote (test event).',
+  payload: z.strictObject({ by: z.string() }),
+  live: { permission: 'sites.read', fields: ['by'] },
+})
+const CATALOGUE = createCatalogue([siteRenamed, quotePriced, siteFollowed])
 const SETTINGS: CommandSettings = { ...COMMAND_SETTINGS, clock: fixedClock(NOW), writeEvents: outboxWriter(CATALOGUE) }
 
 let db: MigratedDatabase
@@ -332,7 +341,18 @@ describe('handlers, retries and the dead-letter queue; live screens end to end',
         throw new Error('the mail server refused')
       },
     })
-    workers = startEventWorkers({ kit, handlers: [ok, failing], catalogue: CATALOGUE, database, live: connection, handlerBackoffMs: 10, log: { info() {}, warn() {}, error() {} } })
+    // What a job writes: with the caller it was given, with one it makes for itself, as the partner. None of them names the event.
+    const follows = defineHandler({
+      name: 'sites.follows',
+      events: ['quote.priced'],
+      async handle(event, { caller, asPartner }) {
+        const own = callerFor(database, systemContext(event.tenantId, event.correlationId))
+        for (const [by, writer] of [['given', caller], ['own', own], ['partner', asPartner!({ actorId: user, partyId: party })]] as const) {
+          await write(writer, ({ emit }) => emit({ type: 'site.followed', subject: plantA, companyId: companyA, payload: { by } }))
+        }
+      },
+    })
+    workers = startEventWorkers({ kit, handlers: [ok, failing, follows], catalogue: CATALOGUE, database, live: connection, handlerBackoffMs: 10, log: { info() {}, warn() {}, error() {} } })
     feed = new LiveFeed({ connect: () => redis.connect(), prefix: redis.prefix })
     useLiveFeed(feed)
     app = await buildApp(
@@ -385,6 +405,30 @@ describe('handlers, retries and the dead-letter queue; live screens end to end',
     await outboxLagCron({ database, kit, log, clock: later }).run({ name: 'outbox.lag', scheduledAt: new Date() })
     expect(lines).toEqual([['warn', expect.objectContaining({ pending: 1 })]])
     await settleOutbox()
+  })
+
+  it('the hint of a request carries its mark; what a job writes later under the same number names its cause and carries none', async () => {
+    const { stream: screen } = await openEventStream(`${base}/test-live`, { 'x-test-session': 'office-a' })
+    try {
+      await screen.next((event) => event.event === 'ready')
+      const context = office()
+      await write(as(context), ({ emit }) => emit({ type: 'quote.priced', subject: 'Q-1', payload: { quoteId: 'Q-1', totalMinor: 1 } }))
+      await relayOnce(database, queuePublisher(kit))
+      const pressed = await screen.next((event) => event.event === 'change')
+      expect(pressed.data).toMatchObject({ type: 'quote.priced', act: actMark(context.requestId) })
+      const [began] = await outboxRows(`type = 'quote.priced' AND "correlationId" = $1`, [context.requestId])
+      const later = () => outboxRows(`type = 'site.followed' AND "correlationId" = $1`, [context.requestId])
+      await eventually(async () => (await later()).length === 3)
+      expect((await later()).map((row) => [row.payload.by, row.causationId])).toEqual([['given', began!.id], ['own', began!.id], ['partner', began!.id]])
+      await relayOnce(database, queuePublisher(kit))
+      for (let told = 0; told < 3; told += 1) {
+        const change = await screen.next((event) => event.event === 'change')
+        expect(change.data).toMatchObject({ type: 'site.followed' })
+        expect(change.data).not.toHaveProperty('act')
+      }
+    } finally {
+      await screen.close()
+    }
   })
 
   it('streams a published event to the screens of its tenant only', async () => {

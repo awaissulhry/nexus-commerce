@@ -41,7 +41,7 @@ function checked(body: LineLayoutBody): LineLayout | null {
 
 async function writeLayout(tools: Pick<CommandTools, 'tx' | 'audit' | 'now'>, orderId: string, layout: LineLayout | null): Promise<{ lineLayout: LineLayoutView | null }> {
   const before = await tools.tx.salesOrder.findUniqueOrThrow({ where: { id: orderId }, select: { companyId: true, status: true, lineLayout: true } })
-  if (before.status === 'CLOSED' || before.status === 'CANCELLED') throw new InvalidStateError('A closed or cancelled order keeps its columns as they are.')
+  if (before.status === 'CLOSED' || before.status === 'CANCELLED') throw new InvalidStateError('A closed or cancelled order keeps its columns as they are.', 'Un ordine chiuso o annullato tiene le sue colonne come sono.')
   // factory-db exports Prisma's types, not its runtime DbNull: a JSON column is cleared in SQL.
   // Its updatedAt moves (the next draft starts with the NEWEST layout: own-columns/carry.ts startWithLastLayout).
   if (layout === null) await tools.tx.$executeRaw`UPDATE "SalesOrder" SET "lineLayout" = NULL, "updatedAt" = ${tools.now} WHERE "id" = ${orderId}::uuid AND "lineLayout" IS NOT NULL`

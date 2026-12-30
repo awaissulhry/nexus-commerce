@@ -13,7 +13,7 @@ import { usePortalBand, usePortalFrame, usePortalUnsaved } from '../../shell/fra
 import { closedHere } from '../../shell/model'
 import { AccountClosedView } from '../account/view/AccountClosedView'
 import { changePackage, fetchPackage, fetchPackages, fetchPieces, fetchPrice, sendPackage, type Pack, type PiecesRead, type Transport } from './api'
-import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, pickShare, readsPackages, refusalSaid, sendHeld, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
+import { addressOf, askOf, customersByOrder, draftFrom, EMPTY, hrefOf, isHidden, knownPlaces, NS, orderName, packageHref, packagesOpen, packName, pickedOf, pickRow, pickShare, readsPackages, refusalSaid, sendHeld, sendsPackages, shownList, tickBox, type Draft, type ListAsk, type PageAddress, type Tab } from './model'
 import { sendLabel, useKnown, usePackageActs, useRead } from './use-packages'
 import { PackageForm } from './view/PackageForm'
 import { PackageListView } from './view/PackageListView'
@@ -55,14 +55,14 @@ export function PackagesClosed() {
 function PackagesPage() {
   const words = usePackageWords()
   const { t } = words
-  const { prefix } = usePortalFrame()
+  const { prefix, me } = usePortalFrame()
   const router = useRouter()
   const params = useSearchParams()
   const address = useMemo(() => addressOf(params), [params])
   const [counts, setCounts] = useState<{ readonly ready: number; readonly mine: number } | null>(null)
   usePortalBand({
     title: t('title'),
-    actions: address.tab === 'ready' ? [] : [{ id: 'send', label: t('band.send'), variant: 'primary', href: hrefOf(prefix), icon: <Package size={16} aria-hidden /> }],
+    actions: address.tab === 'ready' || !sendsPackages(me) ? [] : [{ id: 'send', label: t('band.send'), variant: 'primary', href: hrefOf(prefix), icon: <Package size={16} aria-hidden /> }],
   })
   const tabs = (['ready', 'mine', 'arrived'] as const).map((tab: Tab) => ({ id: tab, label: t(`tab.${tab}`), href: hrefOf(prefix, { tab }), ...(counts && tab !== 'arrived' ? { count: counts[tab] } : {}) }))
   return (

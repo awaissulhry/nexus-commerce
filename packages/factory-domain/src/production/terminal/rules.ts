@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import { believedTime } from '../offstandard/rules'
 import { CLIENT_SCAN_ID, operationLabel, type ScanOperation } from '../scans/rules'
@@ -520,7 +521,7 @@ export function piecesRefusal(pieces: number, facts: { readonly earlier: number;
     return refusal(
       'PIECES_TOO_MANY',
       left < 1 ? `${where(facts.place)} carries ${facts.bundleQuantity}${before}: no more pieces so far fit.` : `${where(facts.place)} carries ${facts.bundleQuantity}${before}: at most ${left} more pieces so far.`,
-      'When the whole bundle is done, finish it instead.',
+      said('When the whole bundle is done, finish it instead.', 'Quando tutto il cesto è finito, usa invece Fatto.'),
     )
   }
   return null

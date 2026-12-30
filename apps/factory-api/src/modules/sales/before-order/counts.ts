@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -94,7 +94,7 @@ function countsOf(tally: Tally, rights: Rights): BeforeOrderCounts {
  */
 export async function beforeOrderCountsByParty(client: Reader, actor: Actor, partyIds: readonly string[]): Promise<Map<string, BeforeOrderCounts>> {
   if (partyIds.length > BEFORE_ORDER_PARTIES_MAX) {
-    throw new ValidationError(`At most ${BEFORE_ORDER_PARTIES_MAX} customers at once.`, [{ path: 'partyIds', message: `At most ${BEFORE_ORDER_PARTIES_MAX} customers.` }])
+    throw new ValidationError(`At most ${BEFORE_ORDER_PARTIES_MAX} customers at once.`, [{ path: 'partyIds', ...inWords(`At most ${BEFORE_ORDER_PARTIES_MAX} customers.`, `Al massimo ${BEFORE_ORDER_PARTIES_MAX} clienti.`) }], `Al massimo ${BEFORE_ORDER_PARTIES_MAX} clienti alla volta.`)
   }
   const rights = rightsOf(actor)
   const tallies = new Map<string, Tally>(partyIds.map((partyId) => [partyId, emptyTally()]))

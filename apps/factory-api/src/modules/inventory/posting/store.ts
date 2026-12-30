@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { postingDateProblem, rulesInForce, type RulesInForce, type SettingsRow } from '@nexus/factory-domain/inventory/posting/rules'
 import type { CommandTools, CommandTx } from '../../../core/command'
@@ -74,7 +74,7 @@ const tenantOf = (tools: Pick<CommandTools, 'context'>): string => {
 export async function honourPostingDate(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, moves: readonly { readonly companyId: string }[], day: BusinessDate, path: string): Promise<void> {
   const days = await groupToday(tools.tx, tools.now)
   if (tools.context.audience === 'floor') {
-    throw new ValidationError('A move from the floor counts on the day it is entered.', [{ path, message: postingDateProblem({ day, today: days.of(moves[0]?.companyId), backDatingDays: null, floor: true }) ?? 'A move from the floor counts on the day it is entered.' }])
+    throw new ValidationError('A move from the floor counts on the day it is entered.', [{ path, message: postingDateProblem({ day, today: days.of(moves[0]?.companyId), backDatingDays: null, floor: true }) ?? said('A move from the floor counts on the day it is entered.', 'Un movimento dal reparto vale per il giorno in cui è scritto.') }])
   }
   const tenantId = tenantOf(tools)
   for (const companyId of [...new Set(moves.map((move) => move.companyId))]) {

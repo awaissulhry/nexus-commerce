@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -90,11 +90,11 @@ export async function savePackageRule(caller: CommandCaller, body: PackageRuleBo
   const { companyId } = body
   const partyId = body.partyId ?? null
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_MANAGE, { companyId, partyId }, 'Company')
-  if (partyId && body.portalOn !== undefined) throw new ValidationError('The portal opens for all customers of a company at once.', [{ path: 'body/portalOn', message: 'Set it on the company.' }])
+  if (partyId && body.portalOn !== undefined) throw new ValidationError('The portal opens for all customers of a company at once.', [{ path: 'body/portalOn', ...inWords('Set it on the company.', 'Impostalo sulla società.') }], 'Il portale si apre per tutti i clienti di una società insieme.')
   const existing = await caller.withClient(async (client) => {
     if (partyId) {
       const party = isUuid(partyId) ? await client.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true } }) : null
-      if (!party || (party.companyId !== null && party.companyId !== companyId) || !party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer of this company.', [{ path: 'body/partyId', message: 'Expected a customer of the company.' }])
+      if (!party || (party.companyId !== null && party.companyId !== companyId) || !party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) throw new ValidationError('Not a customer of this company.', [{ path: 'body/partyId', ...inWords('Expected a customer of the company.', 'Scegli un cliente della società.') }], 'Non è un cliente di questa società.')
     }
     const { company, customer } = await rowsOf(client, companyId, partyId)
     return partyId ? customer : company

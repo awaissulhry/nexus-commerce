@@ -27,7 +27,7 @@ import {
 } from './contract'
 import { joinableShipments, shipmentOrderCandidates } from './orders-of'
 import { getCarrierReturn, receiveCarrierReturn } from './carrier-return'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { listBackorders, orderBackorder } from './backorder'
 import { getFreightRule, saveFreightRule, setFreight, setFreightCost } from './freight'
 import { manifest } from './manifest'
@@ -80,7 +80,7 @@ export default defineRoutes('shipping.shipments', manifest, async (app) => {
   app.get('/shipping/shipments/:shipmentId/packing-lists', { schema: packingListsContract }, async (request) => packingLists(request, request.params.shipmentId))
 
   app.put('/shipping/shipments/:shipmentId/freight', { schema: setFreightContract }, async (request) => {
-    if (request.body.freightCharge === undefined) throw new ValidationError('Give the freight charged (minor units), or null for the site\'s rule.', [{ path: 'body/freightCharge', message: 'Required (null: back to the rule).' }])
+    if (request.body.freightCharge === undefined) throw new ValidationError('Give the freight charged (minor units), or null for the site\'s rule.', [{ path: 'body/freightCharge', ...inWords('Required (null: back to the rule).', 'Serve un importo, oppure la regola.') }], 'Indica il trasporto da addebitare, oppure torna alla regola dello stabilimento.')
     return setFreight(request, request.params.shipmentId, { version: request.body.version, freightCharge: request.body.freightCharge }, idempotencyKeyFrom(request))
   })
 
@@ -90,7 +90,7 @@ export default defineRoutes('shipping.shipments', manifest, async (app) => {
 
   // B-W2b-19: shipping follow-ups.
   app.put('/shipping/shipments/:shipmentId/freight-cost', { schema: setFreightCostContract }, async (request) => {
-    if (request.body.freightCost === undefined) throw new ValidationError('Give the freight cost (minor units), or null to clear it.', [{ path: 'body/freightCost', message: 'Required (null: clear it).' }])
+    if (request.body.freightCost === undefined) throw new ValidationError('Give the freight cost (minor units), or null to clear it.', [{ path: 'body/freightCost', ...inWords('Required (null: clear it).', 'Serve un importo, oppure toglilo.') }], 'Indica il costo del trasporto, oppure toglilo.')
     return setFreightCost(request, request.params.shipmentId, { version: request.body.version, freightCost: request.body.freightCost, currency: request.body.currency }, idempotencyKeyFrom(request))
   })
 

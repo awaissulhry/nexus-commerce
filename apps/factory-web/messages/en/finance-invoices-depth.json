@@ -16,7 +16,7 @@
   "refusal": {
     "DATABASE": "Someone changed this at the same moment: it was read again, try once more.",
     "NOT_SENT": "Invoices are not at the tax office yet: say who gives them in.",
-    "SWITCH_OFF": "This waits for the accountant: its switch is off (Finance settings › Tax set-up).",
+    "SWITCH_OFF": "This waits for the accountant: its switch is off (Finance settings › Tax and no tax).",
     "IN_FORCE": "A code in force is never edited: make a new version from a later day.",
     "OVERLAP": "Another version of this code covers some of these days: change its days first.",
     "NOT_PLANNED": "Only a version not yet in force can be deleted: end it or archive it.",
@@ -207,7 +207,7 @@
     "year": "Year",
     "reading": "Reading the quarters…",
     "failed": "Couldn't read the stamp duty quarters",
-    "waits": "Waits for the accountant: stamp duty is printed on the e-invoice when due, but it is not charged to the customer and the quarters are not counted (Finance settings › Tax set-up). The figures below are what the issued invoices carry.",
+    "waits": "Waits for the accountant: stamp duty is printed on the e-invoice when due, but it is not charged to the customer and the quarters are not counted (Finance settings › Tax and no tax). The figures below are what the issued invoices carry.",
     "quarter": "Q{n} {year}",
     "tableLabel": "Stamp duty quarters of {year}",
     "col": {
@@ -259,7 +259,7 @@
       "DUE": "Stamp duty decided: {amount} due, charged to the customer as a line.",
       "DUE_NO_PRICE": "Stamp duty decided: due, charged to the customer as a line.",
       "NOT_DUE": "Stamp duty decided: not due (VAT is charged, or the amount without VAT is 77.47 EUR or less).",
-      "SWITCH_OFF": "Stamp duty: waits for the accountant — the e-invoice records it when due, the customer is not charged (Finance settings › Tax set-up).",
+      "SWITCH_OFF": "Stamp duty: waits for the accountant — the e-invoice records it when due, the customer is not charged (Finance settings › Tax and no tax).",
       "NOT_CHARGED_ON_TYPE": "Stamp duty decided: not charged on this kind of document (the e-invoice still records it when due).",
       "NOT_EURO": "Stamp duty: the invoice is not in euro — decided by hand.",
       "mismatch": "The draft's stamp duty line does not match the rule's decision (its lines changed): decide it again.",
@@ -283,7 +283,7 @@
     "pickNoneBody": "Issue the invoice first; a rejected one is fixed and sent again instead.",
     "infoReading": "Reading the invoice’s debit notes…",
     "infoFailed": "The invoice’s debit notes could not be read now ({why}).",
-    "waits": "Waits for the accountant: the debit note is drafted now, but its issue waits until the accountant switches debit notes on (Finance settings › Tax set-up).",
+    "waits": "Waits for the accountant: the debit note is drafted now, but its issue waits until the accountant switches debit notes on (Finance settings › Tax and no tax).",
     "earlier": "Debit notes of this invoice so far",
     "col": {
       "number": "Number",
@@ -344,7 +344,7 @@
     "BEYOND": "More than a year since the operation of {operation} (the limit was {until}): this credit note may not lower the VAT, which stays due. Ask your accountant before you issue it.",
     "NO_LIMIT": "No time limit for this reason: the credit note lowers the VAT.",
     "ASK": "For “other” reasons ask your accountant whether this credit note may lower the VAT.",
-    "WAITS": "Waits for the accountant: the time limit on lowering the VAT is not checked while its switch is off (Finance settings › Tax set-up)."
+    "WAITS": "Waits for the accountant: the time limit on lowering the VAT is not checked while its switch is off (Finance settings › Tax and no tax)."
   },
   "balance": {
     "title": "Balance before shipping",
@@ -380,7 +380,7 @@
   "self": {
     "title": "Self-invoices",
     "explain": "Self-invoices we must send to SDI for purchases from abroad, by the 15th of the month after the supplier invoice arrived.",
-    "waits": "Waits for the accountant: self-invoices are drafted, but their issue waits until the accountant switches them on (Finance settings › Tax set-up).",
+    "waits": "Waits for the accountant: self-invoices are drafted, but their issue waits until the accountant switches them on (Finance settings › Tax and no tax).",
     "createVerb": "Create from the supplier invoice",
     "keyCreate": "Create from the supplier invoice",
     "count_one": "{count} self-invoice",

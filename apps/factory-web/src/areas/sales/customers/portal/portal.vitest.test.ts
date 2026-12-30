@@ -96,6 +96,22 @@ describe('Portal access in the office (B-W2b-180)', () => {
     expect(previewHeld(customerAccess({ kinds: [] }), ALL_RIGHTS)).toBe('held.noKind')
   })
 
+  it('the portal rules are not published: said on the page and first in the window, with the way there or whom to ask; nothing is sent', () => {
+    const draw = (id: string, locale: 'en' | 'it' = 'en') => {
+      const View = portalScreen.view as ComponentType<{ model: unknown }>
+      const item = (portalScreen as DesignScreen<unknown>).cases.find((entry) => entry.id === id)!
+      return renderToString(createElement(I18nProvider, { locale, messages: messagesFor(locale, ['shell']) }, createElement(View, { model: item.model })))
+    }
+    expect(draw('no-terms-publish')).toContain('href="/w/DEMO/admin/privacy?write=PORTAL_TERMS"')
+    const window = draw('no-terms-invite')
+    expect(window.indexOf('Olivia Demo')).toBeGreaterThan(0)
+    expect(draw('no-terms-invite', 'it')).toContain('Olivia Demo')
+    const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
+    expect(source('./view/PortalDialogs.tsx')).toMatch(/<RulesLine model=\{model\} actions=\{actions\} \/>\s*<DialogProblem/)
+    expect(source('./view/PortalDialogs.tsx')).toContain('model.busy || noTerms) return')
+    expect(source('./PortalAccess.tsx')).toContain("href: writeHref(prefix, missing.company.id, 'PORTAL_TERMS')")
+  })
+
   it('the invite: what was sent is the same as long as nothing is typed; its id is of what was typed, so a corrected one is another', () => {
     const source = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8')
     expect(source('./view/PortalDialogs.tsx')).toMatch(/inviteProblems\(draft, access, model\.today, sent\.current === draft && answerLost\(model\.dialogProblem\)\)[\s\S]*?sent\.current = draft\n\s+void actions\?\.onInvite\?\.\(draft\)/)

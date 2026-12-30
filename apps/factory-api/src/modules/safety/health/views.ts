@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { SAFETY_HEALTH_VIEWS } from '@nexus/factory-domain/safety/health/permissions'
 import { HEALTH_LIMITS, PROTECTED_HEALTH_LAW, type HealthViewRecord, type ViewWhat } from '@nexus/factory-domain/safety/health/rules'
@@ -30,7 +30,7 @@ export async function healthViews(caller: CommandCaller, query: { readonly recor
   const take = query.limit ?? HEALTH_LIMITS.views
   const modes = [query.recordId !== undefined, query.employeeId !== undefined, query.lists === true].filter(Boolean).length
   if (modes !== 1 || (query.recordId !== undefined) !== (query.recordType !== undefined) || (query.lists === true && !query.companyId)) {
-    throw new ValidationError('Ask for one record (recordType and recordId), one person (employeeId), or a company’s lists (companyId and lists=true).', [{ path: 'query', message: 'One of: recordType + recordId, employeeId, companyId + lists=true.' }])
+    throw new ValidationError('Ask for one record (recordType and recordId), one person (employeeId), or a company’s lists (companyId and lists=true).', [{ path: 'query', ...inWords('One of: recordType + recordId, employeeId, companyId + lists=true.', 'Uno tra: recordType + recordId, employeeId, companyId + lists=true.') }], 'Chiedi una scheda (recordType e recordId), una persona (employeeId), o gli elenchi di una società (companyId e lists=true).')
   }
   return caller.withClient(async (client) => {
     let where: Prisma.ProtectedViewWhereInput

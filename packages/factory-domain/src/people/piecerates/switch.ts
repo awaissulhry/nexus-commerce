@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import type { MonitoringBasis, ScanSubject } from '../../production/settings/monitoring'
 import { reasonProblems } from './rates'
@@ -103,7 +103,7 @@ export function preconditionsOf(facts: SwitchFacts): Precondition[] {
       'SITE_BASIS',
       facts.scanSubject === 'WORKER' && facts.siteBasis !== null,
       facts.scanSubject !== 'WORKER'
-        ? "The site's scans record the station, not the worker: piece pay needs them to name workers, with a legal basis on record (Production › Settings)."
+        ? said("The site's scans record the station, not the worker: piece pay needs them to name workers, with a legal basis on record (Production › Settings).", 'Le scansioni dello stabilimento registrano la postazione, non il lavoratore: per il cottimo devono indicare i lavoratori, con una base giuridica registrata (Produzione › Impostazioni).')
         : facts.siteBasis === null
           ? "The site's scans name workers but no legal basis is on record (a union agreement, the Ispettorato's authorisation or counsel's opinion; Production › Settings)."
           : `The site's scans name workers on a recorded basis (${facts.siteBasis.reference}).`,
@@ -111,60 +111,60 @@ export function preconditionsOf(facts: SwitchFacts): Precondition[] {
     item(
       'PERFORMANCE_GATE',
       facts.performanceGateOpen,
-      facts.performanceGateOpen ? "One person's work figures are switched on at this site." : "One person's work figures are switched off at this site: switch them on first (People › Settings)."
+      facts.performanceGateOpen ? "One person's work figures are switched on at this site." : said("One person's work figures are switched off at this site: switch them on first (People › Settings).", 'In questo stabilimento i dati di lavoro di una persona sono spenti: prima accendili (Personale › Impostazioni).')
     ),
     item(
       'WORKER_NOTICE',
       facts.workerNotice !== null && facts.workerNotice.kind === 'WORKER_FLOOR' && facts.workerNotice.status === 'PUBLISHED',
       facts.workerNotice === null
-        ? 'Name the worker notice that tells the workers about piece pay (Admin › Privacy & notices).'
+        ? said('Name the worker notice that tells the workers about piece pay (Admin › Privacy & notices).', 'Indica l’informativa che parla ai lavoratori del cottimo (Sistema › Privacy e informative).')
         : facts.workerNotice.status !== 'PUBLISHED'
-          ? `The worker notice ${facts.workerNotice.label} is ${facts.workerNotice.status.toLowerCase()}: name the one in force.`
+          ? said(`The worker notice ${facts.workerNotice.label} is ${facts.workerNotice.status.toLowerCase()}: name the one in force.`, `L’informativa ai lavoratori ${facts.workerNotice.label} non è in vigore: indica quella in vigore.`)
           : `The worker notice ${facts.workerNotice.label} covers piece pay.`,
     ),
     item(
       'DPIA',
       facts.dpia !== null && facts.dpia.status === 'STORED',
       facts.dpia === null
-        ? 'Name the impact assessment that covers piece pay (Admin › Privacy & notices).'
+        ? said('Name the impact assessment that covers piece pay (Admin › Privacy & notices).', 'Indica la valutazione d’impatto che copre il cottimo (Sistema › Privacy e informative).')
         : facts.dpia.status !== 'STORED'
-          ? `Impact assessment version ${facts.dpia.versionNo} is ${facts.dpia.status.toLowerCase()}: name a stored one.`
+          ? said(`Impact assessment version ${facts.dpia.versionNo} is ${facts.dpia.status.toLowerCase()}: name a stored one.`, `La versione ${facts.dpia.versionNo} della valutazione d’impatto non è quella conservata: indicane una conservata.`)
           : `Impact assessment version ${facts.dpia.versionNo} covers piece pay.`,
     ),
     item(
       'CCNL',
       filled(facts.ccnlName) && filled(facts.ccnlArticle),
-      filled(facts.ccnlName) && filled(facts.ccnlArticle) ? `${facts.ccnlName}, ${facts.ccnlArticle}.` : 'Record the CCNL and the article of it that allows piece work.',
+      filled(facts.ccnlName) && filled(facts.ccnlArticle) ? `${facts.ccnlName}, ${facts.ccnlArticle}.` : said('Record the CCNL and the article of it that allows piece work.', 'Registra il CCNL e il suo articolo che permette il cottimo.'),
     ),
     item(
       'CONSULTANT',
       filled(facts.consultantName) && facts.consultantAgreedOn !== null && facts.consultantAgreedOn <= facts.today,
       !filled(facts.consultantName) || facts.consultantAgreedOn === null
-        ? 'Record the labour consultant who agreed the scheme, the make-up and the statement, and the day.'
+        ? said('Record the labour consultant who agreed the scheme, the make-up and the statement, and the day.', 'Registra il consulente del lavoro che ha concordato lo schema, l’integrazione e il prospetto, e il giorno.')
         : facts.consultantAgreedOn > facts.today
-          ? `The labour consultant's agreement is dated ${facts.consultantAgreedOn}, later than today.`
+          ? said(`The labour consultant's agreement is dated ${facts.consultantAgreedOn}, later than today.`, `L’accordo del consulente del lavoro ha la data ${facts.consultantAgreedOn}, dopo oggi.`)
           : `${facts.consultantName} agreed on ${facts.consultantAgreedOn}.`,
     ),
     item(
       'SCHEME',
       schemeFits,
       scheme === null
-        ? 'Name the incentive scheme piece pay starts with (its guaranteed pay is the labour consultant\'s).'
+        ? said('Name the incentive scheme piece pay starts with (its guaranteed pay is the labour consultant\'s).', 'Indica lo schema con cui parte il cottimo (la sua paga garantita la dà il consulente del lavoro).')
         : scheme.status !== 'ACTIVE'
-          ? `The scheme "${scheme.name}" is ${scheme.status.toLowerCase()}: it must be active.`
+          ? said(`The scheme "${scheme.name}" is ${scheme.status.toLowerCase()}: it must be active.`, `Lo schema «${scheme.name}» non è attivo: deve esserlo.`)
           : scheme.siteId !== null && scheme.siteId !== facts.siteId
-            ? `The scheme "${scheme.name}" is for a line of another site.`
+            ? said(`The scheme "${scheme.name}" is for a line of another site.`, `Lo schema «${scheme.name}» è per una linea di un altro stabilimento.`)
             : !schemeFits
-              ? `The scheme "${scheme.name}" is not in force on ${facts.onFrom} (from ${scheme.validFrom}${scheme.validTo ? ` to ${scheme.validTo}` : ''}).`
+              ? said(`The scheme "${scheme.name}" is not in force on ${facts.onFrom} (from ${scheme.validFrom}${scheme.validTo ? ` to ${scheme.validTo}` : ''}).`, `Il ${facts.onFrom} lo schema «${scheme.name}» non è in vigore (dal ${scheme.validFrom}${scheme.validTo ? ` al ${scheme.validTo}` : ''}).`)
               : `The scheme "${scheme.name}" is in force from ${scheme.validFrom}.`,
     ),
     item(
       'RATES_PUBLISHED',
       facts.ratesInForce > 0 && facts.workersNotTold === 0 && facts.activeWorkers > 0,
       facts.ratesInForce === 0
-        ? `No rate version is in force on ${facts.onFrom}: publish the rates to the workers and put them in force first.`
+        ? said(`No rate version is in force on ${facts.onFrom}: publish the rates to the workers and put them in force first.`, `Il ${facts.onFrom} nessuna versione di tariffe è in vigore: prima pubblica le tariffe ai lavoratori e mettile in vigore.`)
         : facts.activeWorkers === 0
-          ? 'The site has no active worker to tell the rates to.'
+          ? said('The site has no active worker to tell the rates to.', 'Nello stabilimento non c’è nessun lavoratore attivo a cui comunicare le tariffe.')
           : facts.workersNotTold > 0
             ? `${facts.workersNotTold} of ${facts.activeWorkers} active workers have not been given the rates in force on ${facts.onFrom}: publish them to them before work starts.`
             : `The rates in force on ${facts.onFrom} were published to all ${facts.activeWorkers} active workers.`,
@@ -173,9 +173,9 @@ export function preconditionsOf(facts: SwitchFacts): Precondition[] {
       'EARNING_CODES',
       facts.earningCodes > 0 && facts.unmappedEarningCodes.length === 0,
       facts.earningCodes === 0
-        ? "The company has no earning code for the payroll export yet (People › Payroll export)."
+        ? said("The company has no earning code for the payroll export yet (People › Payroll export).", 'La società non ha ancora un codice paga per l’esportazione (Personale › Esportazione paghe).')
         : facts.unmappedEarningCodes.length > 0
-          ? `Earning codes not mapped to the payroll provider's codes yet: ${facts.unmappedEarningCodes.join(', ')}.`
+          ? said(`Earning codes not mapped to the payroll provider's codes yet: ${facts.unmappedEarningCodes.join(', ')}.`, `Codici paga non ancora mappati ai codici del programma paghe: ${facts.unmappedEarningCodes.join(', ')}.`)
           : `Every earning code (${facts.earningCodes}) is mapped for the payroll export.`,
     ),
   ]
@@ -191,12 +191,12 @@ export interface SwitchWindow {
 /** "Start piece pay at <site> from <day>": refused in words until every precondition is met, from a day to come. */
 export function startProblems(input: { readonly facts: SwitchFacts; readonly window: SwitchWindow; readonly reason: string | null | undefined }): Issue[] {
   const { facts, window } = input
-  if (window.state === 'ON') return [{ path: 'state', message: `Piece pay is on at this site already (from ${window.onFrom ?? '?'}).` }]
+  if (window.state === 'ON') return [{ path: 'state', ...inWords(`Piece pay is on at this site already (from ${window.onFrom ?? '?'}).`, `In questo stabilimento il cottimo è già acceso (dal ${window.onFrom ?? '?'}).`) }]
   const problems: Issue[] = []
-  if (!isBusinessDate(facts.onFrom)) problems.push({ path: 'onFrom', message: 'The first day is a calendar day written YYYY-MM-DD.' })
+  if (!isBusinessDate(facts.onFrom)) problems.push({ path: 'onFrom', ...inWords('The first day is a calendar day written YYYY-MM-DD.', 'Il primo giorno si scrive AAAA-MM-GG.') })
   else {
-    if (facts.onFrom < facts.today) problems.push({ path: 'onFrom', message: `Piece pay starts from today (${facts.today}) or a later day, never in the past.` })
-    if (window.offFrom !== null && facts.onFrom < window.offFrom) problems.push({ path: 'onFrom', message: `The last window ended on ${window.offFrom}; start from that day or later.` })
+    if (facts.onFrom < facts.today) problems.push({ path: 'onFrom', ...inWords(`Piece pay starts from today (${facts.today}) or a later day, never in the past.`, `Il cottimo parte da oggi (${facts.today}) o da un giorno dopo, mai dal passato.`) })
+    if (window.offFrom !== null && facts.onFrom < window.offFrom) problems.push({ path: 'onFrom', ...inWords(`The last window ended on ${window.offFrom}; start from that day or later.`, `L’ultimo periodo è finito il ${window.offFrom}; parti da quel giorno o dopo.`) })
   }
   for (const precondition of preconditionsOf(facts)) if (!precondition.met) problems.push({ path: `preconditions/${precondition.code}`, message: precondition.words })
   problems.push(...reasonProblems(input.reason))
@@ -222,9 +222,9 @@ export function preconditionTextProblems(input: {
   const problems: Issue[] = []
   for (const field of ['ccnlName', 'ccnlArticle', 'consultantName'] as const) {
     const value = input[field]
-    if (typeof value === 'string' && value.trim().length > TEXT_MAX) problems.push({ path: field, message: `At most ${TEXT_MAX} characters.` })
+    if (typeof value === 'string' && value.trim().length > TEXT_MAX) problems.push({ path: field, ...inWords(`At most ${TEXT_MAX} characters.`, `Al massimo ${TEXT_MAX} caratteri.`) })
   }
-  if (typeof input.preconditionsNote === 'string' && input.preconditionsNote.trim().length > NOTE_MAX) problems.push({ path: 'preconditionsNote', message: `At most ${NOTE_MAX} characters.` })
-  if (input.consultantAgreedOn !== undefined && input.consultantAgreedOn !== null && !isBusinessDate(input.consultantAgreedOn)) problems.push({ path: 'consultantAgreedOn', message: 'A calendar day written YYYY-MM-DD.' })
+  if (typeof input.preconditionsNote === 'string' && input.preconditionsNote.trim().length > NOTE_MAX) problems.push({ path: 'preconditionsNote', ...inWords(`At most ${NOTE_MAX} characters.`, `Al massimo ${NOTE_MAX} caratteri.`) })
+  if (input.consultantAgreedOn !== undefined && input.consultantAgreedOn !== null && !isBusinessDate(input.consultantAgreedOn)) problems.push({ path: 'consultantAgreedOn', ...inWords('A calendar day written YYYY-MM-DD.', 'Un giorno si scrive AAAA-MM-GG.') })
   return problems
 }

@@ -105,7 +105,10 @@ export async function finishedItemFor(tools: CommandTools, sku: SkuRow, facts: O
   await tx.item.createMany({ data: [{ id, companyId: facts.companyId, ...draft, variantId: sku.variantId, createdById: actorId }], skipDuplicates: true })
   const made = await tx.item.findFirst({ where: { variantId: sku.variantId }, select: { id: true } })
   if (!made) {
-    throw new ConflictError(`Item code ${sku.sku} is taken by another item, so SKU ${sku.sku} gets no finished-goods item: give that item another code first (Product › Materials).`)
+    throw new ConflictError(
+      `Item code ${sku.sku} is taken by another item, so SKU ${sku.sku} gets no finished-goods item: give that item another code first (Product › Materials).`,
+      `Il codice ${sku.sku} è già di un altro articolo: prima dai a quello un altro codice (Prodotto › Materiali).`,
+    )
   }
   if (made.id === id) {
     tools.audit({ action: 'inventory.finishedItem', recordType: 'Item', recordId: id, after: { ...draft, variantId: sku.variantId, companyId: facts.companyId } })

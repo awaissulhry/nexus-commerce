@@ -3,9 +3,8 @@ import type { CommandTx } from '../../../core/command'
 import { serverClock } from '../../../core/time'
 import { heardOf, notOnPaper, ownLabelJobs } from '../cartons/label-jobs'
 import { BOX_LABEL_NOT_OUT, BOX_LABEL_OLD_ON } from '@nexus/factory-domain/shipping/leaving/door'
-import { askedAddressesOf } from '../packages/store'
 import { partsStand } from '../warehouse-parts/store'
-import { addressMark, sentToOf } from './way'
+import { addressMark, customerAddressesOf, sentToOf } from './way'
 
 /**
  * The new label of goods that go on from our own warehouse to the customer: the label on the box says our warehouse's address, so a new one with
@@ -41,8 +40,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     (await db.packageLine.findMany({ where: { warehouseShipmentId: { in: ids }, boxPieces: false, takenOutAt: null, package: { courier: 'OWN_LABEL', labelFileId: { not: null }, state: { notIn: ['REFUSED', 'TAKEN_BACK'] } } }, select: { warehouseShipmentId: true } })).map((line) => line.warehouseShipmentId),
   )
   const sent = shipments.filter((shipment) => ids.includes(shipment.id) && !theirs.has(shipment.id))
-  const asked = await askedAddressesOf(db, sent.map((shipment) => shipment.id))
-  const orders = new Map((await db.salesOrder.findMany({ where: { id: { in: [...new Set(sent.map((shipment) => shipment.salesOrderId))] } }, select: { id: true, shipTo: true } })).map((order) => [order.id, order.shipTo]))
+  const places = await customerAddressesOf(db, sent)
   const since = new Date(Math.min(...legs.map((leg) => leg.arrivedAt!.getTime())))
   const parcels = await db.parcel.findMany({ where: { shipmentId: { in: sent.map((shipment) => shipment.id) }, OR: [{ cartonNumber: { not: null } }, { lines: { some: {} } }] } satisfies Prisma.ParcelWhereInput, select: { id: true, seq: true, shipmentId: true, cartonNumber: true, marksPrintedAt: true }, orderBy: { seq: 'asc' } })
   const prints = await db.auditLog.findMany({ where: { recordType: 'Shipment', recordId: { in: sent.map((shipment) => shipment.id) }, action: { in: ['shipping.printMarks', 'shipping.marksPdf'] }, at: { gte: since } }, select: { recordId: true, action: true, at: true, after: true }, orderBy: [{ at: 'desc' }, { id: 'desc' }] })
@@ -60,7 +58,7 @@ export async function newLabelsOf(db: CommandTx, shipments: readonly Sent[]): Pr
     if (await partsStand(db, shipment.id)) continue
     if (gone.includes(shipment.id) && !sentTo.has(shipment.id)) continue
     const arrived = legs.find((leg) => leg.shipmentId === shipment.id)!.arrivedAt!
-    const to = addressMark(sentTo.get(shipment.id) ?? asked.get(shipment.id) ?? orders.get(shipment.salesOrderId) ?? null)
+    const to = addressMark(sentTo.get(shipment.id) ?? places.get(shipment.id) ?? null)
     const own = ownLabelJobs(jobs, shipment.number)
     found.set(
       shipment.id,

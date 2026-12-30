@@ -93,7 +93,7 @@ export function ItemsTab({ host }: { host: TabHost }) {
       if (change.type !== 'planning.item_parameters_changed' || change.fields.siteId !== site.id) return
       const key = rowKeyOf(String(change.fields.itemId), change.fields.itemColourId ? String(change.fields.itemColourId) : null)
       if (echoes.isOurs(key)) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => void read(),
   )

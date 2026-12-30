@@ -117,6 +117,8 @@ export interface TimingInput extends BundleRef {
   readonly clientScanId: string
   /** When it happened, by the device's clock (offline: the queue's time). */
   readonly occurredAt?: string | undefined
+  /** From the queue: when it was done, by the server's clock (../scans/worked-at). Never the caller's own word, and not part of "the same request". */
+  readonly workedAt?: Date | null | undefined
   /** START: why a station starts an operation of another kind of work. */
   readonly kindReason?: string | undefined
   /** START, RESUME, PARTIAL: a team's members, people of the tablet's crew (the one signed in is added). */
@@ -394,7 +396,7 @@ async function timeAs(caller: CommandCaller, context: TimingSender, action: Timi
   const deviceTime = input.occurredAt ? parseInstant(input.occurredAt) : null
   // The tablet's time is not part of "the same request": an online try has none, its retry from the queue has. When the try
   // is still running, the retry waits on the locks and then answers from the try's receipt.
-  const { occurredAt: _tabletTime, ...same } = input
+  const { occurredAt: _tabletTime, workedAt: _done, ...same } = input
   try {
     const { result, replayed } = await command(
       caller,
@@ -529,7 +531,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
   }
   // B-W2b-99 hook (./first-piece.ts; QHS-039): a run waiting for its first piece starts no other bundle (pause, hand back pass).
   if (working) {
-    const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id })
+    const firstPiece = await firstPieceAt(tx, { workOrderId: workOrder.id, bundleId: locked.bundle.id, workOrderOperationId: operation.id, workedAt: input.workedAt })
     if (firstPiece.refusal) refuseScan(firstPiece.refusal)
     await declarePasses(tools, firstPiece.covering) // owr-s5-c15-fold (C19)
   }
@@ -662,6 +664,7 @@ async function timeInCommand(tools: CommandTools, work: Work): Promise<TimingAns
       deviceId: context.deviceId,
       clientScanId: input.clientScanId,
       deviceTime: work.deviceTime,
+      workedAt: input.workedAt ?? null,
       serverTime: now,
       createdById: (forOther ? actsFor.workerId : named.workerId) ? context.actorId : null,
     },

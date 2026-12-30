@@ -46,7 +46,7 @@ describe('the plan (MES-034)', () => {
     expect(releaseRefusal({ ...order, marker: false })?.code).toBe('NO_MARKER')
     expect(releaseRefusal({ ...order, layPlies: [6] })?.message).toBe('Cut order CO-1: its lays plan 6 plies, its marker takes 10. Plan the lays again.')
     expect(releaseRefusal({ ...order, kind: 'LEATHER', marker: false, plies: null, layPlies: [] })).toBeNull()
-    expect(workOrderRefusal({ number: 'WO-1', status: 'ON_HOLD', holdReason: 'Shade check' })).toEqual({ code: 'WORK_ORDER_ON_HOLD', message: 'Work order WO-1 is on hold (Shade check): nothing is cut for it.' })
+    expect(workOrderRefusal({ number: 'WO-1', status: 'ON_HOLD', holdReason: 'Shade check' })).toMatchObject({ code: 'WORK_ORDER_ON_HOLD', message: 'Work order WO-1 is on hold (Shade check): nothing is cut for it.' })
     expect(workOrderRefusal({ number: 'WO-1', status: 'DRAFT', holdReason: null })?.code).toBe('WORK_ORDER_NOT_OPEN')
     expect(workOrderRefusal({ number: 'WO-1', status: 'IN_PROGRESS', holdReason: null })).toBeNull()
   })
@@ -180,7 +180,7 @@ describe('ply numbering (MES-043)', () => {
     // 50: 2 × (1 + 2); 52: 1 × 1 (no sleeve lining there); 54: 1 × 2 (no pattern: each part once).
     expect(stickersPerPly(lines, ['Body lining', 'Sleeve lining'])).toBe(9)
     expect(stickersPerPly(lines, ['Sleeve lining'])).toBe(5)
-    expect(partsProblems(['Body', ' body ', ''])).toEqual([
+    expect(partsProblems(['Body', ' body ', ''])).toMatchObject([
       { path: 'parts/1', message: 'body is named twice.' },
       { path: 'parts/2', message: "A part's name, 1 to 60 characters." },
     ])

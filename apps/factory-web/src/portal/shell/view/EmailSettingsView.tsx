@@ -95,7 +95,7 @@ export function EmailSettingsView({ model, onClose, onChange, onAllOff, onSave, 
           <div className="fw-pemail-all">
             <label htmlFor={switchId} className="fw-pemail-all-text">
               <span className="fw-pemail-all-title">{t('email.allOff')}</span>
-              <span className="fw-pemail-all-hint">{t('email.allOffHint')}</span>
+              <span className="fw-pemail-all-hint">{t(model.topics.some((topic) => topic.locked) ? 'email.allOffHint' : 'email.allOffHintAll')}</span>
             </label>
             <Toggle id={switchId} checked={model.allOff} onChange={(next) => onAllOff?.(next)} aria-label={t('email.allOff')} />
           </div>

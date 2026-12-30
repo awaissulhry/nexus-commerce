@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { cutOrderIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 
 /**
@@ -61,11 +62,11 @@ export function lineFigures(ordered: number, cut: number, recutDone: number): Li
 export function reconcileRefusal(order: { readonly number: string; readonly status: string }, unconfirmedLays: readonly number[]): ReconcileRefusal | null {
   if (order.status !== 'CUT') {
     const why = order.status === 'RECONCILED' ? 'is reconciled already' : order.status === 'CANCELLED' ? 'was cancelled' : `is ${order.status.toLowerCase().replace('_', ' ')}`
-    return { code: 'NOT_CUT', message: `Cut order ${order.number} ${why}: a cut order is reconciled once it is cut.` }
+    return { code: 'NOT_CUT', ...inWords(`Cut order ${order.number} ${why}: a cut order is reconciled once it is cut.`, `L’ordine di taglio ${order.number} ${order.status === 'RECONCILED' ? 'è già riconciliato' : order.status === 'CANCELLED' ? 'è stato annullato' : `è ${cutOrderIs(order.status)}`}: si riconcilia solo dopo il taglio.`) }
   }
   if (unconfirmedLays.length > 0) {
     const lays = unconfirmedLays.map((seq) => String(seq)).join(', ')
-    return { code: 'FABRIC_NOT_CONFIRMED', message: `The fabric used on lay${unconfirmedLays.length === 1 ? '' : 's'} ${lays} is not confirmed: confirm it first (it issues the fabric to the work orders).` }
+    return { code: 'FABRIC_NOT_CONFIRMED', ...inWords(`The fabric used on lay${unconfirmedLays.length === 1 ? '' : 's'} ${lays} is not confirmed: confirm it first (it issues the fabric to the work orders).`, `Il tessuto usato ${unconfirmedLays.length === 1 ? 'del materasso' : 'dei materassi'} ${lays} non è confermato: confermalo prima (così il tessuto si scarica sugli ordini di lavoro).`) }
   }
   return null
 }
@@ -81,21 +82,21 @@ export function reasonProblems(lines: readonly { readonly id: string; readonly s
   const problems: Issue[] = []
   const byLine = new Map(given.map((entry, index) => [entry.lineId, { entry, index }]))
   given.forEach((entry, index) => {
-    if (!lines.some((line) => line.id === entry.lineId)) problems.push({ path: `lines/${index}/lineId`, message: 'Not a line of this cut order still to reconcile.' })
+    if (!lines.some((line) => line.id === entry.lineId)) problems.push({ path: `lines/${index}/lineId`, ...inWords('Not a line of this cut order still to reconcile.', 'Non è una riga di questo ordine di taglio ancora da riconciliare.') })
   })
-  if (byLine.size !== given.length) problems.push({ path: 'lines', message: 'A line is named twice.' })
+  if (byLine.size !== given.length) problems.push({ path: 'lines', ...inWords('A line is named twice.', 'Una riga è indicata due volte.') })
   for (const line of lines) {
     const found = byLine.get(line.id)
     const code = found?.entry.reasonCode?.trim()
     const at = found ? `lines/${found.index}` : 'lines'
     if (line.figures.needsReason && !code) {
-      problems.push({ path: `${at}/reasonCode`, message: `Line ${line.seq} cut ${line.figures.cut} of ${line.figures.ordered}: say why (a variance reason).` })
+      problems.push({ path: `${at}/reasonCode`, ...inWords(`Line ${line.seq} cut ${line.figures.cut} of ${line.figures.ordered}: say why (a variance reason).`, `Nella riga ${line.seq} sono tagliati ${line.figures.cut} capi su ${line.figures.ordered}: scegli il motivo della differenza.`) })
     } else if (!line.figures.needsReason && code) {
-      problems.push({ path: `${at}/reasonCode`, message: `Line ${line.seq} cut what it ordered: it takes no variance reason.` })
+      problems.push({ path: `${at}/reasonCode`, ...inWords(`Line ${line.seq} cut what it ordered: it takes no variance reason.`, `Nella riga ${line.seq} si è tagliato quanto ordinato: non serve un motivo.`) })
     } else if (code && !isVarianceReason(code)) {
-      problems.push({ path: `${at}/reasonCode`, message: `A variance reason of the list: ${CUT_VARIANCE_REASONS.join(', ')}.` })
+      problems.push({ path: `${at}/reasonCode`, ...inWords(`A variance reason of the list: ${CUT_VARIANCE_REASONS.join(', ')}.`, 'Scegli un motivo della differenza dall’elenco.') })
     } else if (code === 'OTHER' && !(found?.entry.note ?? '').trim()) {
-      problems.push({ path: `${at}/note`, message: 'Other: say why in words.' })
+      problems.push({ path: `${at}/note`, ...inWords('Other: say why in words.', 'Altro: scrivi il motivo.') })
     }
   }
   return problems

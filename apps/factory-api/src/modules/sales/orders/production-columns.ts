@@ -11,7 +11,7 @@ import { OPEN_STATUSES, type SalesOrderStatus } from '@nexus/factory-domain/sale
 import type { SupervisorMark } from '@nexus/factory-domain/production-brand/supervisor'
 import type { WaitingOn } from '@nexus/factory-domain/production-brand/waiting'
 import { WORKORDERS_VIEW } from '@nexus/factory-domain/production/work-orders/permissions'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { brandProductionKey, orderSupervisorMarksOf } from '../../production/supervisor/resolver'
 import { readBackorders } from '../../shipping/shipments/backorder' // B-CW-013
 import { shownCountsByParty, shownCountsOf, shownStepWhere } from './step-read' // N16: the step shown (the ONE read)
@@ -169,7 +169,7 @@ export async function phaseCountsByParty(client: Reader, where: Prisma.SalesOrde
 export function idsTermOf(text: string): string[] {
   const ids = [...new Set(text.split(',').map((value) => value.trim()).filter((value) => value !== ''))]
   if (ids.length === 0 || ids.length > IDS_TERM_MAX || ids.some((value) => !isUuid(value))) {
-    throw new ValidationError(`Name 1 to ${IDS_TERM_MAX} orders by id, comma separated.`, [{ path: 'query/ids', message: `1 to ${IDS_TERM_MAX} order ids, comma separated.` }])
+    throw new ValidationError(`Name 1 to ${IDS_TERM_MAX} orders by id, comma separated.`, [{ path: 'query/ids', ...inWords(`1 to ${IDS_TERM_MAX} order ids, comma separated.`, `Da 1 a ${IDS_TERM_MAX} ordini.`) }], `Indica da 1 a ${IDS_TERM_MAX} ordini.`)
   }
   return ids
 }

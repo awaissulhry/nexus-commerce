@@ -7,6 +7,10 @@ import { isApiError } from '../../../../lib/api/errors'
 import { recordAddress } from '../../../../lib/records/record-links'
 import { companyPrefix } from '../../../../lib/session/session'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
+import type { Translate } from '../../../../lib/i18n/messages'
+import { writeHref } from '../../../admin/privacy/model'
+import type { RulesMissing } from '../new-brand/model'
+import { useAskToPublish } from '../new-brand/use-ask-to-publish'
 import { useLiveBus } from '../../../../shell/live/use-live'
 import { OFFICE_PAGES } from '../../../../shell/nav/office-nav'
 import { isStepUpCancelled, useStepUp } from '../../../admin/shared/step-up'
@@ -293,6 +297,27 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
 
   // ---- F-SA-274: an invitation asked by the address, once it can open.
   const search = useSearchParams()
+  // The portal rules an invitation waits for: said before anything is typed, with the way there. Read again when the person comes back
+  // from writing them in the other tab.
+  const taskWords = useRef<Translate>((key) => key)
+  const asking = useAskToPublish(api, (key, params) => taskWords.current(key, params))
+  const missing = access?.rulesMissing ?? null
+  const waitsForRules = missing !== null
+  useEffect(() => {
+    if (!waitsForRules) return
+    const onFocus = () => void load()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [waitsForRules, load])
+  const rules: RulesMissing | null = missing && {
+    companyId: missing.company.id,
+    ...(session.companies.length > 1 ? { at: missing.company.name } : {}),
+    mayPublish: missing.mayPublish,
+    ask: missing.ask,
+    asked: asking.askedOf(missing.company.id),
+    href: writeHref(prefix, missing.company.id, 'PORTAL_TERMS'),
+  }
+
   const router = useRouter() // F-CA-fx5
   const pathname = usePathname() // F-CA-fx5
   const invited = useRef(false)
@@ -318,6 +343,7 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
         access,
         problem,
         can,
+        rules,
         today,
         now,
         asOf,
@@ -349,6 +375,10 @@ export function usePortalAccess({ side, party, parts, enabled, waits: readsWaits
         onRetryWaits: () => {
           setWaits({ orders: null, problem: null })
           void loadWaits()
+        },
+        onAskRules: (words) => {
+          taskWords.current = words
+          if (missing?.ask) void asking.ask(missing.company.id, missing.ask.id, party.name).then((done) => (done ? undefined : setNotice({ key: 'problem.internal', tone: 'danger' })))
         },
         onDialog: setDialog,
         onSelected: setSelected,

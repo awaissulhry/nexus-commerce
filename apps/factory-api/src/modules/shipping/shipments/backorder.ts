@@ -317,7 +317,7 @@ export async function assertOrderCaps(tools: Pick<CommandTools, 'tx' | 'overridd
   for (const [at, garments] of more) {
     const [lineId, size] = at.split('|') as [string, string]
     const line = byLine.get(lineId)
-    if (!line) throw new InvalidStateError('An order line of these garments is gone.')
+    if (!line) throw new InvalidStateError('An order line of these garments is gone.', 'Una riga d’ordine di questi capi non c’è più.')
     const ordered = orderedSizes(line).find((entry) => entry.size === size)?.quantity ?? 0
     checks.push(
       ...orderCapChecks(

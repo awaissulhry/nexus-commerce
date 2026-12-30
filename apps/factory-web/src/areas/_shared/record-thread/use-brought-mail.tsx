@@ -1,16 +1,17 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { SKIP_REASONS } from '@nexus/factory-domain/email-in/rules'
 import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_WORDS } from '@nexus/factory-domain/threads/brought-mail'
+import { twice } from '../../../lib/ahead/twice'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
 import { useLocale } from '../../../lib/i18n/provider'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { readsLists } from '../../../lib/i18n/program-lists'
-import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, heldBy, notKept, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
+import { afterNo, asksWhen, asksWho, BROUGHT_MAIL_NS, changed, emptyWork, hasNothingElse, heldBy, notKept, pricedOr, tooLarge, withWriters, type BroughtWork, type MailLook, type MailSaid, type Writer } from '../../../lib/record-thread/brought-mail/model'
 import { BroughtMailWindow } from '../../../lib/record-thread/brought-mail/view/BroughtMailWindow'
 import { useUndo } from '../../../lib/undo/use-undo'
 
@@ -29,10 +30,16 @@ const lookSchema = z.object({
   at: z.string().nullable(),
   body: z.string(),
   cut: z.boolean(),
-  files: z.array(z.object({ name: z.string(), sizeBytes: z.number() })),
+  files: z.array(z.object({ key: z.string(), name: z.string(), sizeBytes: z.number() })),
   leftOut,
   asks: z.array(z.enum(BROUGHT_MAIL_ASKS)),
+  invoices: z.array(z.string()).catch([]),
 })
+const invoicesSchema = z.object({ files: z.array(z.object({ name: z.string(), content: z.string() })) })
+/** The file as it lay in the mail. */
+const fileOf = (one: { readonly name: string; readonly content: string }): File => new File([Uint8Array.from(atob(one.content), (sign) => sign.charCodeAt(0))], one.name)
+/** Finance's window comes only for who asks for it: a record's page does not carry it. */
+const InvoiceFromMail = lazy(twice(() => import('./InvoiceFromMail').then((part) => ({ default: part.InvoiceFromMail }))))
 const putSchema = z.object({ messageId: z.string(), leftOut, subject: z.string().nullable(), text: z.string() })
 const partySchema = z.object({ party: z.object({ contacts: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() }).passthrough()).default([]) }).passthrough() })
 
@@ -47,7 +54,7 @@ const writersOf = async (api: ApiClient, partyId: string): Promise<Writer[]> =>
 function putMail(api: ApiClient, record: RecordKey, work: BroughtWork, file: File | null): Promise<z.infer<typeof putSchema>> {
   const idempotencyKey = newIdempotencyKey()
   if (file) {
-    const query = { ...(asksWho(work) ? { contactId: work.contactId } : {}), ...(asksWhen(work) ? { at: work.at } : {}), ...(work.sure ? { sure: true } : {}) }
+    const query = { ...(asksWho(work) ? { contactId: work.contactId } : {}), ...(asksWhen(work) ? { at: work.at } : {}), ...(work.sure ? { sure: true } : {}), ...(work.priced.length > 0 ? { priced: work.priced.join(',') } : {}) }
     return api.post(`${mailsOf(record)}/file`, { file, query, idempotencyKey, schema: putSchema })
   }
   return api.post(mailsOf(record), { body: { text: work.text, contactId: work.contactId, at: work.at, ...(work.sure ? { sure: true } : {}) }, idempotencyKey, schema: putSchema })
@@ -63,7 +70,7 @@ export interface BroughtMail {
   readonly window: ReactNode
 }
 
-export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn }: { readonly api: ApiClient; readonly record: RecordKey; readonly party: { readonly id: string; readonly name: string } | null; readonly partyHref: string | null; readonly onDone: () => void; /** It went in: the page takes what the mail says; what comes back takes that away again (Undo). */ readonly onPutIn?: (mail: MailSaid) => () => void }): BroughtMail {
+export function useBroughtMail({ api, record, party, partyHref, companyId = null, onDone, onPutIn }: { readonly api: ApiClient; readonly record: RecordKey; readonly party: { readonly id: string; readonly name: string } | null; readonly partyHref: string | null; /** Whose books the e-invoice of a mail is read into; null: not offered. */ readonly companyId?: string | null; readonly onDone: () => void; /** It went in: the page takes what the mail says; what comes back takes that away again (Undo). */ readonly onPutIn?: (mail: MailSaid) => () => void }): BroughtMail {
   const locale = useLocale()
   const it = locale === 'it' ? 'it' : 'en'
   const t = useMemo(() => createTranslator(locale, messagesFor(locale, [BROUGHT_MAIL_NS])[BROUGHT_MAIL_NS] ?? {}), [locale])
@@ -72,6 +79,9 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
   const [work, setWork] = useState<BroughtWork | null>(null)
   const [writers, setWriters] = useState<Writer[] | null | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  /** The e-invoices of one mail (`mail`), while Finance's window has them; `taken`: at least one is in. */
+  const [invoices, setInvoices] = useState<{ readonly mail: File; readonly files: readonly File[]; readonly taken: boolean } | null>(null)
+  const [asking, setAsking] = useState(false)
   const file = useRef<File | null>(null)
   const partyId = party?.id ?? null
   // Another record's chat: nothing typed for the one before goes there.
@@ -80,6 +90,7 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
     setWork(null)
     setShown(null)
     setWriters(undefined)
+    setInvoices(null)
   }, [record.type, record.id, partyId])
 
   useEffect(() => {
@@ -99,7 +110,8 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
   const read = useCallback(
     async (mail: File) => {
       file.current = mail
-      const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, said: null })
+      setInvoices(null)
+      const put = (next: BroughtWork['file'], asks: BroughtWork['asks'] = []) => file.current === mail && setWork((now) => now && { ...now, file: next, asks, sure: false, priced: [], said: null })
       if (tooLarge(mail)) return void put({ state: 'refused', name: mail.name, why: BROUGHT_MAIL_WORDS.TOO_BIG[it] })
       put({ state: 'reading', name: mail.name })
       try {
@@ -122,16 +134,45 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
     [read, writers],
   )
 
+  /** Over: nothing of this mail waits in the window any more. */
+  function leave(): void {
+    file.current = null
+    setWork(null)
+    setShown(null)
+    setInvoices(null)
+  }
+
+  async function readIn(): Promise<void> {
+    const mail = file.current
+    if (!mail || asking) return
+    setAsking(true)
+    try {
+      const { files } = await api.post(`${mailsOf(record)}/invoices`, { file: mail, reread: true, schema: invoicesSchema })
+      // Another mail stands here now, or none: this answer is nobody's.
+      if (file.current === mail) setInvoices({ mail, files: files.map(fileOf), taken: false })
+    } catch (error) {
+      if (file.current === mail) setWork((now) => now && { ...now, said: saidOf(error) ?? t('notOut') })
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  /** One of them is in, or its Undo was answered (`out`): that says something of its own mail alone, also when another one stands here by then. */
+  function taken(mail: File, only: boolean, out: boolean): void {
+    if (file.current !== mail) return
+    if (!out && only && work && hasNothingElse(work)) return leave()
+    setInvoices((now) => (now?.mail === mail ? { ...now, taken: !out } : now))
+  }
+
   async function put(): Promise<void> {
     if (!work || busy || heldBy(work, new Date())) return
     setBusy(true)
     try {
       const { messageId, leftOut: out, ...said } = await putMail(api, record, work, file.current)
-      const without = notKept({ leftOut: out })
+      // An e-invoice that is in went another way: it is no file that was lost.
+      const without = notKept({ leftOut: out, invoices: invoices?.taken && invoices.mail === file.current && work.file?.state === 'read' ? work.file.look.invoices : [] })
       const takeBack = onPutIn?.(said)
-      file.current = null
-      setWork(null)
-      setShown(null)
+      leave()
       onDone()
       doneWithUndo({
         message: without.length > 0 ? t('doneWithout', { count: without.length, files: without.map((part) => part.name).join(', ') }) : t('done'),
@@ -153,24 +194,35 @@ export function useBroughtMail({ api, record, party, partyHref, onDone, onPutIn 
   return {
     open,
     window: window && (
-      <BroughtMailWindow
-        work={window.work}
-        party={window.party.name}
-        writers={writers === undefined ? [] : writers}
-        partyHref={partyHref}
-        busy={busy}
-        now={window.shown.now}
-        onChange={(by) => setWork((now) => now && changed(now, by))}
-        onSure={(sure) => setWork((now) => now && { ...now, sure })}
-        onFile={(mail) => void read(mail)}
-        onAgain={() => file.current && void read(file.current)}
-        onNoFile={() => {
-          file.current = null
-          setWork((now) => now && { ...now, file: null, asks: [], sure: false, said: null })
-        }}
-        onPut={() => void put()}
-        onClose={() => setShown(null)}
-      />
+      <>
+        <BroughtMailWindow
+          work={window.work}
+          party={window.party.name}
+          writers={writers === undefined ? [] : writers}
+          partyHref={partyHref}
+          busy={busy}
+          asking={asking}
+          now={window.shown.now}
+          onChange={(by) => setWork((now) => now && changed(now, by))}
+          onSure={(sure) => setWork((now) => now && { ...now, sure })}
+          onPriced={(key, on) => setWork((now) => now && pricedOr(now, key, on))}
+          onInvoices={() => void readIn()}
+          onFile={(mail) => void read(mail)}
+          onAgain={() => file.current && void read(file.current)}
+          onNoFile={() => {
+            file.current = null
+            setInvoices(null)
+            setWork((now) => now && { ...now, file: null, asks: [], sure: false, priced: [], said: null })
+          }}
+          onPut={() => void put()}
+          onClose={() => setShown(null)}
+        />
+        {invoices && companyId && (
+          <Suspense fallback={null}>
+            <InvoiceFromMail api={api} companyId={companyId} files={invoices.files} onTaken={(out = false) => taken(invoices.mail, invoices.files.length === 1, out)} />
+          </Suspense>
+        )}
+      </>
     ),
   }
 }

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { ReceiveBody, SettleBody, TransferView } from '@nexus/factory-domain/inventory/transfers/contracts'
 import {
@@ -92,7 +92,7 @@ function factsOf(row: TransferRowData, lines: readonly LineRowData[], transit: R
 /** A receiving place named by the request: a place of the receiving site, active, not a transit place. */
 async function receivingPlace(client: Reader, siteId: string, locationId: string, index: number): Promise<string> {
   const place = await client.location.findUnique({ where: { id: locationId }, select: { siteId: true, kind: true, status: true } })
-  if (!place || place.siteId !== siteId) invalid([{ path: `lines/${index}/toLocationId`, message: 'Not a place of the receiving site.' }])
+  if (!place || place.siteId !== siteId) invalid([{ path: `lines/${index}/toLocationId`, ...inWords('Not a place of the receiving site.', 'Non è un’ubicazione della sede che riceve.') }])
   if (place!.kind === 'TRANSIT' || place!.status !== 'ACTIVE') refuse([problem('PLACE_NOT_USABLE')])
   return locationId
 }
@@ -106,11 +106,11 @@ async function checkedEntries(client: Reader, row: TransferRowData, body: Receiv
   for (const [index, entry] of body.lines.entries()) {
     if (entry.toLocationId) places.set(entry.lineId, await receivingPlace(client, row.toSiteId, entry.toLocationId, index))
     const quantity = typedQuantity(entry.quantity, true)
-    if (quantity === null) fields.push({ path: `lines/${index}/quantity`, message: 'What arrived: 0 or more, at most 4 decimals.' })
+    if (quantity === null) fields.push({ path: `lines/${index}/quantity`, ...inWords('What arrived: 0 or more, at most 4 decimals.', 'Quanto è arrivato: da 0 in su, al massimo 4 decimali.') })
     quantities.push(quantity ?? ZERO)
   }
   invalid(fields)
-  if (new Set(body.lines.map((entry) => entry.lineId)).size !== body.lines.length) invalid([{ path: 'lines', message: 'Each line once.' }])
+  if (new Set(body.lines.map((entry) => entry.lineId)).size !== body.lines.length) invalid([{ path: 'lines', ...inWords('Each line once.', 'Ogni riga una volta sola.') }])
   const known = new Set((await differenceReasons(client)).map((reason) => reason.code))
   const checked = receiveProblems(
     row.status as TransferStatus,

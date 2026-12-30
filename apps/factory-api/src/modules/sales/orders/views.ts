@@ -1,3 +1,4 @@
+import { saidAlways } from '@nexus/factory-domain/core/errors'
 import { readsPeople } from '../portal-ordering/people'
 import { hearsWaitsOf } from './money-waits'
 import { mustBeDrawn } from '@nexus/factory-domain/sales/before-work/rules'
@@ -553,7 +554,7 @@ async function orderMoneyRead(db: Reader, order: OrderRow, viewer: Actor | null)
 
 // ── B-OP-023 (order page plan N5; review R-7) ─────────────────────────────────────────────────────────────────────────────────
 /** Typing a shipment's tracking number needs the right to manage shipments over its site. */
-export const NO_TRACKING_RIGHT_WORDS = 'A warehouse person adds the tracking number: it needs the right to manage shipments.'
+export const NO_TRACKING_RIGHT_WORDS = saidAlways('A warehouse person adds the tracking number: it needs the right to manage shipments.', 'Il numero di spedizione lo mette il magazzino: serve il permesso di gestire le spedizioni.')
 
 type MayTrack = { allowed: boolean; code: OwnTransportRefusalCode | 'NO_RIGHT' | null; why: string | null }
 const NO_TRACKING_RIGHT: MayTrack = { allowed: false, code: 'NO_RIGHT', why: NO_TRACKING_RIGHT_WORDS }

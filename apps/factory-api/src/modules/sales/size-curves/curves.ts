@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, grantsFor, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -33,10 +33,10 @@ const mayRead = (context: OfficeContext, curve: Pick<CurveRow, 'companyId'>): bo
 function assertMayKeep(context: OfficeContext, companyId: string | null): void {
   const actor = actorOf(context)
   if (companyId !== null ? can(actor, QUOTES_TEMPLATES_MANAGE, { companyId }) : grantsFor(actor, QUOTES_TEMPLATES_MANAGE).some((grant) => grant.companies === 'all')) return
-  throw new ForbiddenError(companyId === null ? 'A size curve of every company is kept only with the right to keep quote templates over every company.' : 'Keeping this size curve needs the right to keep quote templates for its company.')
+  throw new ForbiddenError(companyId === null ? 'A size curve of every company is kept only with the right to keep quote templates over every company.' : 'Keeping this size curve needs the right to keep quote templates for its company.', companyId === null ? 'Una curva di taglie di tutte le aziende la cura solo chi ha questo permesso su tutte.' : 'Per curare questa curva di taglie ti serve il permesso di curare i modelli di offerta della sua azienda.')
 }
 
-const invalid = (issues: readonly Issue[], fallback = 'The size curve cannot be saved.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : fallback, [...issues])
+const invalid = (issues: readonly Issue[], fallback = 'The size curve cannot be saved.', it = 'La curva di taglie non si può salvare.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : fallback, [...issues], issues.length === 1 ? undefined : it)
 
 /** The scale's sizes in their order (ACTIVE and archived: a curve keeps an archived size's share). */
 async function scaleOf(db: Reader, scaleId: string) {
@@ -129,13 +129,13 @@ export async function createCurve(caller: CommandCaller, body: CreateCurveBody, 
   const { result } = await command(caller, { name: 'sales.sizeCurves.create', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const scale = await scaleOf(tx, body.sizeScaleId)
-    if (!scale) throw invalid([{ path: 'body/sizeScaleId', message: 'Not a size scale.' }])
-    if (scale.companyId !== null && scale.companyId !== companyId) throw invalid([{ path: 'body/sizeScaleId', message: companyId === null ? "A curve of every company takes a scale of every company: this scale is one company's." : "Not a scale of this company (or of every company)." }])
-    if (scale.status === 'ARCHIVED') throw invalid([{ path: 'body/sizeScaleId', message: `${scale.code} is archived: choose an active scale.` }])
+    if (!scale) throw invalid([{ path: 'body/sizeScaleId', ...inWords('Not a size scale.', 'Non è una scala di taglie.') }])
+    if (scale.companyId !== null && scale.companyId !== companyId) throw invalid([{ path: 'body/sizeScaleId', ...inWords(companyId === null ? "A curve of every company takes a scale of every company: this scale is one company's." : "Not a scale of this company (or of every company).", companyId === null ? 'Una curva di tutte le aziende vuole una scala di tutte: questa è di una sola.' : 'Non è una scala di questa azienda, né di tutte.') }])
+    if (scale.status === 'ARCHIVED') throw invalid([{ path: 'body/sizeScaleId', ...inWords(`${scale.code} is archived: choose an active scale.`, `${scale.code} è archiviata: scegli una scala attiva.`) }])
     const issues = [...curveNameProblems(body.name), ...sharesProblems(body.shares, scale.sizes)]
     if (issues.length > 0) throw invalid(issues)
     const clash = await tx.sizeCurve.findFirst({ where: { sizeScaleId: scale.id, name: body.name.trim() }, select: { id: true } })
-    if (clash) throw new DomainError('conflict', `A curve "${body.name.trim()}" of ${scale.code} already exists: give this one another name.`, [{ path: 'body/name', message: 'The name is taken on this scale.' }])
+    if (clash) throw new DomainError('conflict', `A curve "${body.name.trim()}" of ${scale.code} already exists: give this one another name.`, [{ path: 'body/name', ...inWords('The name is taken on this scale.', 'Il nome è già usato su questa scala.') }], { en: `A curve "${body.name.trim()}" of ${scale.code} already exists: give this one another name.`, it: `Una curva “${body.name.trim()}” di ${scale.code} c’è già: dalle un altro nome.` })
     const id = newId()
     const shares = sharesOf(body.shares, scale.sizes)
     await tx.sizeCurve.create({ data: { id, companyId, sizeScaleId: scale.id, name: body.name.trim(), shares, createdById: context.actorId }, select: { id: true } }).catch(databaseRefusal)
@@ -157,17 +157,17 @@ export async function updateCurve(caller: CommandCaller, curveId: string, body: 
   const { context, curve } = await officeCurve(caller, curveId)
   assertMayKeep(context, curve.companyId)
   const fields = (['name', 'shares'] as const).filter((field) => body[field] !== undefined)
-  if (fields.length === 0) throw invalid([{ path: 'body', message: 'Send the name or the shares to change.' }], 'Nothing to change.')
+  if (fields.length === 0) throw invalid([{ path: 'body', ...inWords('Send the name or the shares to change.', 'Cambia il nome o le quote.') }], 'Nothing to change.', 'Non c’è niente da cambiare.')
   const { result } = await command(caller, { name: 'sales.sizeCurves.update', idempotencyKey, input: { curveId, ...body }, record: { type: 'SizeCurve', id: curve.id, expectedVersion: body.version } }, async (tools) => {
     const { tx } = tools
     const current = (await readCurve(tx, curve.id))!
-    if (current.status === 'ARCHIVED') throw new InvalidStateError('The size curve is archived: restore it before changing it.')
+    if (current.status === 'ARCHIVED') throw new InvalidStateError('The size curve is archived: restore it before changing it.', 'La curva di taglie è archiviata: per cambiarla prima ripristinala.')
     const scale = (await scaleOf(tx, current.sizeScaleId))!
     const issues = [...curveNameProblems(body.name), ...(body.shares ? sharesProblems(body.shares, scale.sizes) : [])]
     if (issues.length > 0) throw invalid(issues)
     const name = body.name?.trim() ?? current.name
     if (name !== current.name && (await tx.sizeCurve.findFirst({ where: { sizeScaleId: current.sizeScaleId, name, id: { not: current.id } }, select: { id: true } }))) {
-      throw new DomainError('conflict', `A curve "${name}" of ${scale.code} already exists: give this one another name.`, [{ path: 'body/name', message: 'The name is taken on this scale.' }])
+      throw new DomainError('conflict', `A curve "${name}" of ${scale.code} already exists: give this one another name.`, [{ path: 'body/name', ...inWords('The name is taken on this scale.', 'Il nome è già usato su questa scala.') }], { en: `A curve "${name}" of ${scale.code} already exists: give this one another name.`, it: `Una curva “${name}” di ${scale.code} c’è già: dalle un altro nome.` })
     }
     const before = { name: current.name, shares: storedShares(current.shares) }
     const shares = body.shares ? sharesOf(body.shares, scale.sizes) : before.shares

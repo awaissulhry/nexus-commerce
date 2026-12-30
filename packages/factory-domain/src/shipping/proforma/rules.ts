@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { createHash } from 'node:crypto'
 import { canonicalJson } from '../../accounting/manifest'
 import { isCurrencyCode, toMinorUnits, type CurrencyCode, type DecimalString } from '../../core/money'
@@ -88,15 +89,15 @@ export interface ProformaSource {
 /** What stops a proforma before anything is numbered (empty when nothing does), in words. */
 export function proformaSourceProblems(source: Pick<ProformaSource, 'purpose' | 'currency' | 'lines'>): string[] {
   const problems: string[] = []
-  if (!isCurrencyCode(source.currency)) problems.push('The record has no currency to price the proforma in.')
-  if (source.lines.length === 0) problems.push(source.purpose === 'CUSTOMS' ? 'The shipment has no garments yet: add its lines first.' : 'There is nothing to put on the proforma.')
+  if (!isCurrencyCode(source.currency)) problems.push(said('The record has no currency to price the proforma in.', 'Il documento non ha una valuta per i prezzi della proforma.'))
+  if (source.lines.length === 0) problems.push(source.purpose === 'CUSTOMS' ? said('The shipment has no garments yet: add its lines first.', 'La spedizione non ha ancora capi: prima aggiungi le righe.') : said('There is nothing to put on the proforma.', 'Non c’è nulla da mettere sulla proforma.'))
   for (const line of source.lines) {
-    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) problems.push(`${line.code ?? line.description}: the quantity must be at least 1.`)
+    if (!Number.isSafeInteger(line.quantity) || line.quantity < 1) problems.push(said(`${line.code ?? line.description}: the quantity must be at least 1.`, `${line.code ?? line.description}: la quantità deve essere almeno 1.`))
     const price = parseDecimal(line.unitPrice)
-    if (price === null || price.isNegative()) problems.push(`${line.code ?? line.description}: it has no price to print.`)
+    if (price === null || price.isNegative()) problems.push(said(`${line.code ?? line.description}: it has no price to print.`, `${line.code ?? line.description}: non ha un prezzo da stampare.`))
   }
-  if (source.purpose === 'PREPAYMENT' && source.lines.length !== 1) problems.push('A payment request has one line: the amount it asks.')
-  if (source.lines.some((line) => line.treatment === null) && source.lines.some((line) => line.treatment !== null)) problems.push('The lines either all carry VAT or none does.')
+  if (source.purpose === 'PREPAYMENT' && source.lines.length !== 1) problems.push(said('A payment request has one line: the amount it asks.', 'Una richiesta di pagamento ha una sola riga: l’importo che chiede.'))
+  if (source.lines.some((line) => line.treatment === null) && source.lines.some((line) => line.treatment !== null)) problems.push(said('The lines either all carry VAT or none does.', 'O tutte le righe hanno l’IVA, o nessuna.'))
   return problems
 }
 

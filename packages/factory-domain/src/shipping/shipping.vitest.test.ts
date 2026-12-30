@@ -53,9 +53,9 @@ describe('only released garments ship (LOG-002, QHS-058; Reg. (EU) 2016/425 art.
     expect(lineProblems(shipment, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-3' }, 1, 'body/lines/0')).toEqual([])
     // B-OP-046 (order page N6): the "other order" case is now the other-PARTY one — another customer's garments read as an
     // unknown cell (another order of the same customer joins only as joinProblems allows: see the B-OP-040 block).
-    expect(lineProblems(shipment, { siteId: 'A1', partyId: 'P2', salesOrderId: 'SO-2' }, 1, 'body/lines/0')).toEqual([{ path: 'body/lines/0/workOrderSizeId', message: 'Not a work order cell.' }])
+    expect(lineProblems(shipment, { siteId: 'A1', partyId: 'P2', salesOrderId: 'SO-2' }, 1, 'body/lines/0')).toMatchObject([{ path: 'body/lines/0/workOrderSizeId', message: 'Not a work order cell.' }])
     expect(lineProblems(shipment, { siteId: 'B1', partyId: 'P1', salesOrderId: 'SO-3' }, 1, 'body/lines/0')[0]!.message).toMatch(/another site/)
-    expect(lineProblems({ ...shipment, status: 'PACKED' }, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-3' }, 0, 'body')).toEqual([
+    expect(lineProblems({ ...shipment, status: 'PACKED' }, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-3' }, 0, 'body')).toMatchObject([
       { path: 'body', message: 'The shipment is PACKED; its lines change only while it is a DRAFT.' },
       { path: 'body/quantity', message: 'A line ships at least one garment.' },
     ])
@@ -83,7 +83,7 @@ describe('packing: garments into parcels (LOG-039)', () => {
 
   it('weighs in kilograms and measures in centimetres above 0, numbers parcels from 1 and closes the gaps', () => {
     expect(parcelMeasureProblems({ grossWeightKg: '3.1', lengthCm: '60', widthCm: '40.5', heightCm: null })).toEqual([])
-    expect(parcelMeasureProblems({ grossWeightKg: '0', lengthCm: '1.234' })).toEqual([
+    expect(parcelMeasureProblems({ grossWeightKg: '0', lengthCm: '1.234' })).toMatchObject([
       { path: 'body/grossWeightKg', message: 'Expected a weight in kilograms above 0, with at most 4 decimals.' },
       { path: 'body/lengthCm', message: 'Expected centimetres above 0, with at most 2 decimals.' },
     ])
@@ -191,7 +191,7 @@ describe('shipping settings (LOG-117)', () => {
       'body/defaultCarrierCode',
       'body/cutOffTime',
     ])
-    expect(shippingSettingsProblems({ senderAddress: sender, defaultServiceCode: 'x' })).toEqual([
+    expect(shippingSettingsProblems({ senderAddress: sender, defaultServiceCode: 'x' })).toMatchObject([
       { path: 'body/defaultServiceCode', message: 'A default service belongs to a default carrier: name the carrier too.' },
     ])
   })
@@ -313,19 +313,19 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
 
   it('says the real reason first, in words: another address, company, currency, tax mode, Incoterm, VAT number, state', () => {
     const bologna = { ...milano, line1: 'Via Altra 2', postalCode: '40100', city: 'Bologna' }
-    expect(joinProblems(shipment, other({ shipTo: bologna }))[0]).toEqual({ code: 'SHIP_TO', message: 'SO-0151 goes to Bologna, shipment SH-0012 to Milano: one shipment goes to one address.' })
+    expect(joinProblems(shipment, other({ shipTo: bologna }))[0]).toMatchObject({ code: 'SHIP_TO', message: 'SO-0151 goes to Bologna, shipment SH-0012 to Milano: one shipment goes to one address.' })
     expect(joinProblems(shipment, other({ shipTo: { ...milano, line1: 'Via Altra 2' } }))[0]!.message).toBe('SO-0151 goes to Via Altra 2, Milano, shipment SH-0012 to Via Esempio 1, Milano: one shipment goes to one address.')
     expect(joinProblems(shipment, other({ companyId: 'C2' }))[0]!.code).toBe('COMPANY')
     expect(joinProblems(shipment, other({ currency: 'USD' }))[0]!.message).toBe('SO-0151 is in USD, shipment SH-0012 in EUR: one shipment is in one currency.')
     expect(joinProblems(shipment, other({ taxMode: 'EU_B2B' }))[0]!.code).toBe('TAX_MODE')
     // Orders without tax details ship together; one with and one without do not (two kinds of invoice).
     expect(joinProblems({ ...shipment, taxMode: null }, other({ taxMode: null }))).toEqual([])
-    expect(joinProblems(shipment, other({ taxMode: null }))[0]).toEqual({ code: 'TAX_MODE', message: 'SO-0151 has no VAT decided yet, shipment SH-0012 is taxed as IT_B2B: one shipment has one tax treatment.' })
+    expect(joinProblems(shipment, other({ taxMode: null }))[0]).toMatchObject({ code: 'TAX_MODE', message: 'SO-0151 has no VAT decided yet, shipment SH-0012 is taxed as IT_B2B: one shipment has one tax treatment.' })
     expect(joinProblems(shipment, other({ incoterm: 'EXW' }))[0]!.message).toBe('SO-0151 ships EXW, shipment SH-0012 with no Incoterm: one shipment has one Incoterm.')
     expect(joinProblems(shipment, other({ billTo: { vatNumber: 'IT99999999999' } }))[0]!.code).toBe('BILL_TO_VAT')
     expect(joinProblems(shipment, other({ status: 'PENDING_APPROVAL' }))[0]!.message).toBe('SO-0151 is PENDING_APPROVAL: only an open order (confirmed, in production, ready or partly shipped) joins a shipment.')
     for (const status of ['CANCELLED', 'CLOSED', 'SHIPPED']) expect(joinProblems(shipment, other({ status }))[0]!.code).toBe('ORDER_STATE')
-    expect(joinProblems({ ...shipment, status: 'PACKED' }, other())[0]).toEqual({ code: 'SHIPMENT_STATE', message: 'Shipment SH-0012 is PACKED: orders join a shipment only while it is a DRAFT.' })
+    expect(joinProblems({ ...shipment, status: 'PACKED' }, other())[0]).toMatchObject({ code: 'SHIPMENT_STATE', message: 'Shipment SH-0012 is PACKED: orders join a shipment only while it is a DRAFT.' })
     expect(joinProblems(shipment, other({ siteIds: ['B1'] }))[0]!.code).toBe('SITE')
     // Garments at the shipment's site among others: it joins; every real reason is said, in order (B-OP-047: nothing after them).
     expect(joinProblems(shipment, other({ siteIds: ['A1', 'B1'] }))).toEqual([])
@@ -335,17 +335,17 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
   })
 
   it("never names another customer's order: it is answered as an unknown one, with no other reason", () => {
-    expect(joinProblems(shipment, other({ partyId: 'P2', currency: 'USD' }))).toEqual([{ code: 'CUSTOMER', message: 'Sales order not found.' }])
+    expect(joinProblems(shipment, other({ partyId: 'P2', currency: 'USD' }))).toMatchObject([{ code: 'CUSTOMER', message: 'Sales order not found.' }])
   })
 
   it("a line of another order joins only as joinProblems allows; another customer's cell reads as an unknown cell", () => {
     const draft = { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-1', status: 'DRAFT' as const }
     expect(ordersOn(draft)).toEqual(['SO-1'])
     expect(ordersOn({ ...draft, salesOrderIds: ['SO-1', 'SO-2'] })).toEqual(['SO-1', 'SO-2'])
-    expect(lineProblems(draft, { siteId: 'A1', partyId: 'P2', salesOrderId: 'SO-9' }, 1, 'body/lines/0')).toEqual([{ path: 'body/lines/0/workOrderSizeId', message: NOT_A_CELL }])
+    expect(lineProblems(draft, { siteId: 'A1', partyId: 'P2', salesOrderId: 'SO-9' }, 1, 'body/lines/0')).toMatchObject([{ path: 'body/lines/0/workOrderSizeId', message: NOT_A_CELL }])
     expect(NOT_A_CELL).toBe('Not a work order cell.')
     const currency = 'SO-0151 is in USD, shipment SH-0012 in EUR: one shipment is in one currency.'
-    expect(lineProblems(draft, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-2' }, 1, 'body/lines/0', [currency])).toEqual([{ path: 'body/lines/0/workOrderSizeId', message: currency }])
+    expect(lineProblems(draft, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-2' }, 1, 'body/lines/0', [currency])).toMatchObject([{ path: 'body/lines/0/workOrderSizeId', message: currency }])
     // Joining allowed (B-OP-047): the site rule still holds.
     expect(lineProblems(draft, { siteId: 'A1', partyId: 'P1', salesOrderId: 'SO-2' }, 1, 'body/lines/0', [])).toEqual([])
     expect(lineProblems(draft, { siteId: 'B1', partyId: 'P1', salesOrderId: 'SO-2' }, 1, 'body/lines/0', [])[0]!.message).toMatch(/another site/)

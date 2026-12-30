@@ -138,10 +138,10 @@ export async function assertBrandWall(db: Reader, partyId: string, lines: readon
   const ours = new Set<string | null>([null, partyId, ...(team?.teamPartyId ? [team.teamPartyId] : [])])
   const styles = new Map((styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, brandPartyId: true } })).map((row) => [row.id, row.brandPartyId]))
   const colourways = new Map((colourwayIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourwayIds } }, select: { id: true, brandPartyId: true } })).map((row) => [row.id, row.brandPartyId]))
-  const words = OTHER_PRODUCT_WORDS.OTHER_CUSTOMER.en
+  const words = inWords(OTHER_PRODUCT_WORDS.OTHER_CUSTOMER.en, OTHER_PRODUCT_WORDS.OTHER_CUSTOMER.it)
   const issues = lines.flatMap((line): Issue[] => [
-    ...(line.styleId !== null && !ours.has(styles.get(line.styleId) ?? null) ? [{ path: `${line.at}/styleId`, message: words }] : []),
-    ...(line.colourwayId !== null && !ours.has(colourways.get(line.colourwayId) ?? null) ? [{ path: `${line.at}/colourwayId`, message: words }] : []),
+    ...(line.styleId !== null && !ours.has(styles.get(line.styleId) ?? null) ? [{ path: `${line.at}/styleId`, ...words }] : []),
+    ...(line.colourwayId !== null && !ours.has(colourways.get(line.colourwayId) ?? null) ? [{ path: `${line.at}/colourwayId`, ...words }] : []),
   ])
   if (issues.length > 0) throw refusal(issues)
 }
@@ -297,7 +297,7 @@ async function scaleFor(tools: CommandTools, customer: MadeFor, typeScaleId: str
 /** The colour of these words on a product that is there: its own of that name, else added (with the SKUs of the sizes asked). */
 async function colourOf(tools: CommandTools, customer: MadeFor, asked: { readonly styleId: string; readonly at: string; readonly words: string; readonly sizes: readonly string[] }): Promise<{ readonly id: string; readonly made: boolean }> {
   const { tx } = tools
-  const none = refusal([{ path: `${asked.at}/styleId`, message: 'Not a style this company sells.' }])
+  const none = refusal([{ path: `${asked.at}/styleId`, ...inWords('Not a style this company sells.', 'Non è un prodotto venduto da questa azienda.') }])
   if (!isUuid(asked.styleId)) throw none
   await assertBrandWall(tx, customer.partyId, [{ at: asked.at, styleId: asked.styleId, colourwayId: null }])
   const style = await tx.style.findUnique({ where: { id: asked.styleId }, select: { id: true, companyId: true, brandPartyId: true, sizes: true, sizeScaleId: true, baseSize: true } })

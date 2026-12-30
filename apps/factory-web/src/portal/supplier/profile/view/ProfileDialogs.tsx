@@ -1,9 +1,10 @@
 'use client'
 
 import { Banner, Field } from '@nexus/ui/components'
-import { Button, CheckboxCard, Input, SegmentedControl } from '@nexus/ui/primitives'
+import { Button, CheckboxCard, Input, SegmentedControl, Select } from '@nexus/ui/primitives'
+import { countryOptions } from '../../../../lib/countries'
 import { ActionConfirm, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
-import { useT } from '../../../../lib/i18n/provider'
+import { useLocale, useT } from '../../../../lib/i18n/provider'
 import { isPeopleDialog, PeopleDialogs, type PeopleDialog, type PeopleDialogActions } from '../../../shared/account/view/PeopleDialogs'
 import { NS, OWN_KINDS, ROLES, type AddressDraft, type AddressText, type ContactDraft, type ContactText } from '../model'
 
@@ -32,6 +33,7 @@ export interface ProfileDialogActions extends PeopleDialogActions {
 
 export function ProfileDialogs({ dialog, actions }: { dialog: ProfileDialog | null; actions?: ProfileDialogActions | undefined }) {
   const t = useT(NS)
+  const locale = useLocale()
   const close = () => actions?.onClose?.()
   if (!dialog) return null
   if (isPeopleDialog(dialog)) return <PeopleDialogs dialog={dialog} actions={actions} prices={false} />
@@ -94,11 +96,17 @@ export function ProfileDialogs({ dialog, actions }: { dialog: ProfileDialog | nu
             <Field label={t('profile.field.city')} required error={problem('city')}>
               {input('city', { autoComplete: 'address-level2', maxLength: 60 })}
             </Field>
-            <Field label={t('profile.field.province')} hint={t('profile.address.provinceHint')} error={problem('province')}>
+            <Field label={t('profile.field.province')} hint={dialog.draft.country === 'IT' ? t('profile.address.provinceHint') : undefined} error={problem('province')}>
               {input('province', { autoComplete: 'address-level1', maxLength: 40 })}
             </Field>
-            <Field label={t('profile.field.country')} required hint={t('profile.address.countryHint')} error={problem('country')}>
-              {input('country', { autoComplete: 'country', maxLength: 2 })}
+            <Field label={t('profile.field.country')} required error={problem('country')}>
+              <Select value={dialog.draft.country} autoComplete="country" onChange={(event) => actions?.onAddressText?.('country', event.target.value)}>
+                {countryOptions(locale).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
             </Field>
           </div>
           <div className="fw-psprof-pair">

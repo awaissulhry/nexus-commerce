@@ -42,7 +42,7 @@ import { sizeKept } from '@nexus/factory-domain/product/sizes/read'
 export async function quoteInquiry(caller: CommandCaller, inquiryId: string, body: QuoteBody, idempotencyKey?: string) {
   const { context, inquiry } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
   refuse(quoteRefusal(factsOf(inquiry)))
-  if (!can(actorOf(context), QUOTES_MANAGE, { companyId: inquiry.companyId, partyId: inquiry.partyId! })) throw new ForbiddenError('Making the quote needs the right to make quotes for this company and customer.')
+  if (!can(actorOf(context), QUOTES_MANAGE, { companyId: inquiry.companyId, partyId: inquiry.partyId! })) throw new ForbiddenError('Making the quote needs the right to make quotes for this company and customer.', 'Per fare l’offerta ti serve il permesso di fare offerte per questa azienda e questo cliente.')
   const { result } = await command(caller, { name: 'sales.inquiries.quote', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const row = await lockForChange(tools, context, inquiryId, body.version)
@@ -120,7 +120,7 @@ export async function inquirySource(caller: CommandCaller, query: SourceQuery) {
   const context = officeOf(caller)
   const actor = actorOf(context)
   const named = [query.quoteId, query.salesOrderId, query.styleId].filter((value) => value !== undefined).length
-  if (named !== 1) throw new ValidationError('Name the quote, the order or the style (one of them).', [{ path: 'query', message: 'quoteId, salesOrderId or styleId, one of them.' }])
+  if (named !== 1) throw new ValidationError('Name the quote, the order or the style (one of them).', [{ path: 'query', message: 'quoteId, salesOrderId or styleId, one of them.' }], 'Indica l’offerta, l’ordine o il prodotto, uno solo.')
   return caller.withClient(async (db) => {
     let quoteId: string | null = null
     // B-TH-025: an order made straight from a request names it itself (Inquiry.salesOrderId), no quote between.

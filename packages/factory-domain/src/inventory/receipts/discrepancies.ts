@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { REASON_CODE } from '../../reasons/rules'
 import { defineMachine } from '../../state/machine'
 import { parseDecimal } from '../../tax/decimal'
@@ -84,11 +84,11 @@ export function kindAndReason(
   const code = given.reasonCode?.trim() ? given.reasonCode.trim().toUpperCase() : null
   const kind = given.kind ?? null
   const problems: Issue[] = []
-  if (code !== null && !REASON_CODE.test(code)) problems.push({ path: 'body/reasonCode', message: 'A reason code is upper-case letters, digits and underscores (SHORT).' })
-  else if (code !== null && !activeCodes.has(code)) problems.push({ path: 'body/reasonCode', message: `${code} is not an active reason of the discrepancy list: pick one of ${[...activeCodes].sort().join(', ') || 'none (an admin adds them under the reason lists)'}.` })
-  if (code !== null && kind !== null && isKind(code) && code !== kind) problems.push({ path: 'body/kind', message: `The reason ${code} is a ${DISCREPANCY_KIND_WORDS.en[code].toLowerCase()} delivery: its kind is ${code}, not ${kind}.` })
-  if (kind === null && code === null) problems.push({ path: 'body/kind', message: 'Say what was wrong: the kind (short, over, damaged, the wrong item or colour, a missing document) or the reason.' })
-  if (kind === null && code !== null && !isKind(code) && problems.length === 0) problems.push({ path: 'body/kind', message: `The reason ${code} is your own: name the kind of problem too (short, over, damaged, wrong item, wrong colour, missing document or other).` })
+  if (code !== null && !REASON_CODE.test(code)) problems.push({ path: 'body/reasonCode', ...inWords('A reason code is upper-case letters, digits and underscores (SHORT).', 'Un codice di motivo ha lettere maiuscole, cifre e trattini bassi (SHORT).') })
+  else if (code !== null && !activeCodes.has(code)) problems.push({ path: 'body/reasonCode', ...inWords(`${code} is not an active reason of the discrepancy list: pick one of ${[...activeCodes].sort().join(', ') || 'none (an admin adds them under the reason lists)'}.`, `${code} non è un motivo attivo dell’elenco delle differenze: scegline uno tra ${[...activeCodes].sort().join(', ') || 'nessuno (chi amministra li aggiunge negli elenchi dei motivi)'}.`) })
+  if (code !== null && kind !== null && isKind(code) && code !== kind) problems.push({ path: 'body/kind', ...inWords(`The reason ${code} is a ${DISCREPANCY_KIND_WORDS.en[code].toLowerCase()} delivery: its kind is ${code}, not ${kind}.`, `Il motivo ${code} è già un tipo di differenza (${DISCREPANCY_KIND_WORDS.it[code].toLowerCase()}): il suo tipo è ${code}, non ${kind}.`) })
+  if (kind === null && code === null) problems.push({ path: 'body/kind', ...inWords('Say what was wrong: the kind (short, over, damaged, the wrong item or colour, a missing document) or the reason.', 'Di’ che cosa non andava: il tipo (di meno, di più, danneggiato, articolo o colore sbagliato, manca un documento) oppure il motivo.') })
+  if (kind === null && code !== null && !isKind(code) && problems.length === 0) problems.push({ path: 'body/kind', ...inWords(`The reason ${code} is your own: name the kind of problem too (short, over, damaged, wrong item, wrong colour, missing document or other).`, `Il motivo ${code} è vostro: scrivi anche il tipo di problema (di meno, di più, danneggiato, articolo sbagliato, colore sbagliato, manca un documento o altro).`) })
   if (problems.length > 0) return { problems }
   const resolvedKind = kind ?? (code as DiscrepancyKind)
   return { kind: resolvedKind, reasonCode: code ?? (activeCodes.has(resolvedKind) ? resolvedKind : null) }
@@ -126,11 +126,11 @@ export function discrepancyQuantityProblems(quantity: string | null | undefined,
   const hasQuantity = quantity !== null && quantity !== undefined && quantity.trim() !== ''
   const hasUnit = uom !== null && uom !== undefined
   if (!hasQuantity && !hasUnit) return []
-  if (hasQuantity !== hasUnit) return [{ path: hasQuantity ? 'body/uom' : 'body/quantity', message: 'Give the quantity and its unit together, or neither.' }]
+  if (hasQuantity !== hasUnit) return [{ path: hasQuantity ? 'body/uom' : 'body/quantity', ...inWords('Give the quantity and its unit together, or neither.', 'Scrivi la quantità insieme alla sua unità, oppure nessuna delle due.') }]
   const value = parseDecimal(quantity)
-  if (value === null) return [{ path: 'body/quantity', message: 'Expected a plain decimal such as 12.5.' }]
-  if (value.lessThanOrEqualTo(0)) return [{ path: 'body/quantity', message: 'Above 0.' }]
-  if (value.decimalPlaces() > QUANTITY_SCALE) return [{ path: 'body/quantity', message: `At most ${QUANTITY_SCALE} decimals.` }]
+  if (value === null) return [{ path: 'body/quantity', ...inWords('Expected a plain decimal such as 12.5.', 'Scrivi un numero semplice, per esempio 12,5.') }]
+  if (value.lessThanOrEqualTo(0)) return [{ path: 'body/quantity', ...inWords('Above 0.', 'Maggiore di 0.') }]
+  if (value.decimalPlaces() > QUANTITY_SCALE) return [{ path: 'body/quantity', ...inWords(`At most ${QUANTITY_SCALE} decimals.`, `Al massimo ${QUANTITY_SCALE} decimali.`) }]
   return []
 }
 
@@ -141,8 +141,8 @@ export const nextDiscrepancySeq = (taken: readonly number[]): number => (taken.l
 export function discrepancyEditProblem(status: DiscrepancyStatus, what: 'change' | 'remove'): string | null {
   if (status === 'OPEN') return null
   return what === 'remove'
-    ? `This discrepancy was ${status === 'CLOSED' ? 'closed' : 'reported to the supplier'}: it is never removed; close it with what settled it.`
-    : `This discrepancy was ${status === 'CLOSED' ? 'closed' : 'reported to the supplier'}: what was found no longer changes. Record a new one if more was found.`
+    ? said(`This discrepancy was ${status === 'CLOSED' ? 'closed' : 'reported to the supplier'}: it is never removed; close it with what settled it.`, `Questa differenza è già stata ${status === 'CLOSED' ? 'chiusa' : 'segnalata al fornitore'}: non si toglie più; chiudila scrivendo come è finita.`)
+    : said(`This discrepancy was ${status === 'CLOSED' ? 'closed' : 'reported to the supplier'}: what was found no longer changes. Record a new one if more was found.`, `Questa differenza è già stata ${status === 'CLOSED' ? 'chiusa' : 'segnalata al fornitore'}: ciò che è stato trovato non cambia più. Se hai trovato altro, scrivine una nuova.`)
 }
 
 /** Why a settle move is refused, or null (a note is required to close). */
@@ -151,16 +151,16 @@ export function settleProblems(from: DiscrepancyStatus, to: SettleStatus, note: 
   if (!allowed.includes(to)) {
     const words =
       from === 'CLOSED'
-        ? 'It is closed: it changes no more.'
+        ? said('It is closed: it changes no more.', 'È chiusa: non cambia più.')
         : to === 'AGREED'
-          ? 'Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.'
+          ? said('Only a discrepancy reported to the supplier (SENT) is agreed: send the report, or mark it reported, first.', 'Il fornitore può accettare solo una differenza che gli è stata segnalata: prima manda la segnalazione, o segnala come mandata.')
           : to === 'CREDITED'
-            ? 'Only a discrepancy the supplier agreed (AGREED) is credited.'
-            : `It cannot move from ${from} to ${to}.`
+            ? said('Only a discrepancy the supplier agreed (AGREED) is credited.', 'Si accredita solo una differenza che il fornitore ha accettato.')
+            : said(`It cannot move from ${from} to ${to}.`, 'Da questo stato non può passare a quello.')
     return [{ path: 'body/to', message: words }]
   }
-  if (to === 'CLOSED' && !note?.trim()) return [{ path: 'body/note', message: 'Say what settled it, or why it is not pursued.' }]
-  if (to === 'SENT' && !note?.trim()) return [{ path: 'body/note', message: 'Say how the supplier was told (by phone, on paper, by your own mail).' }]
+  if (to === 'CLOSED' && !note?.trim()) return [{ path: 'body/note', ...inWords('Say what settled it, or why it is not pursued.', 'Di’ che cosa l’ha risolta, oppure perché non si va avanti.') }]
+  if (to === 'SENT' && !note?.trim()) return [{ path: 'body/note', ...inWords('Say how the supplier was told (by phone, on paper, by your own mail).', 'Di’ come lo ha saputo il fornitore (al telefono, su carta, con la tua posta).') }]
   return []
 }
 
@@ -171,10 +171,10 @@ export function reportSelection(rows: readonly { readonly id: string; readonly s
   const byId = new Map(rows.map((row) => [row.id, row]))
   wanted.forEach((id, index) => {
     const row = byId.get(id)
-    if (!row) problems.push({ path: `body/discrepancyIds/${index}`, message: 'Not a discrepancy of this receipt.' })
-    else if (row.status !== 'OPEN' && row.status !== 'SENT') problems.push({ path: `body/discrepancyIds/${index}`, message: `Discrepancy ${row.seq} is ${row.status.toLowerCase()}: the supplier answered it already.` })
+    if (!row) problems.push({ path: `body/discrepancyIds/${index}`, ...inWords('Not a discrepancy of this receipt.', 'Non è una differenza di questo ricevimento.') })
+    else if (row.status !== 'OPEN' && row.status !== 'SENT') problems.push({ path: `body/discrepancyIds/${index}`, ...inWords(`Discrepancy ${row.seq} is ${row.status.toLowerCase()}: the supplier answered it already.`, `Alla differenza ${row.seq} il fornitore ha già risposto.`) })
   })
-  if (wanted.length === 0) problems.push({ path: 'body/discrepancyIds', message: ids === null ? 'Nothing is open to report: every discrepancy of this receipt was reported or closed.' : 'Name at least one discrepancy.' })
+  if (wanted.length === 0) problems.push({ path: 'body/discrepancyIds', ...inWords(ids === null ? 'Nothing is open to report: every discrepancy of this receipt was reported or closed.' : 'Name at least one discrepancy.', ids === null ? 'Non c’è nulla da comunicare: ogni differenza di questo ricevimento è già comunicata o chiusa.' : 'Indica almeno una differenza.') })
   const chosen = wanted.filter((id) => byId.has(id))
   return { chosen, toSend: chosen.filter((id) => byId.get(id)!.status === 'OPEN'), problems }
 }

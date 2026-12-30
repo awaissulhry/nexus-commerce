@@ -125,8 +125,8 @@ async function repairRevision(db: Reader, styleId: string, asked: string | undef
   const chosen = asked ?? line.styleRevisionId ?? null
   if (!chosen) return readReleasedRevision(db, styleId)
   const revision = await db.styleRevision.findUnique({ where: { id: chosen }, select: REVISION_COLUMNS })
-  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path: 'body/styleRevisionId', message: "Expected a version of the garment's style." }])
-  if (revision.status === 'OBSOLETE') throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path: 'body/styleRevisionId', message: 'Expected the RELEASED version (or a DRAFT one, released before the work order).' }])
+  if (!revision || revision.styleId !== styleId) throw new ValidationError('Not a version of the style.', [{ path: 'body/styleRevisionId', ...inWords("Expected a version of the garment's style.", 'Serve una versione del modello di questo capo.') }], 'Non è una versione del modello.')
+  if (revision.status === 'OBSOLETE') throw new ValidationError(`Version ${revision.revision} is OBSOLETE.`, [{ path: 'body/styleRevisionId', ...inWords('Expected the RELEASED version (or a DRAFT one, released before the work order).', 'Serve la versione rilasciata (o una bozza, da rilasciare prima dell’ordine di lavoro).') }], `La versione ${revision.revision} è obsoleta.`)
   return revision
 }
 
@@ -153,7 +153,7 @@ async function plannedSteps(tx: CommandTx, revision: RevisionRow, siteId: string
   const steps = await readSteps(tx, revision.id)
   const centres = await tx.workCentre.findMany({ where: { siteId }, select: { id: true, code: true, name: true, kind: true, status: true } })
   const plan = repairStepPlan(steps, seqs, centres, revision.revision, 'body/routingSeqs')
-  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : 'These steps cannot be the repair.', plan.problems)
+  if (plan.problems.length > 0) throw new ValidationError(plan.problems.length === 1 ? plan.problems[0]!.message : 'These steps cannot be the repair.', plan.problems, plan.problems.length === 1 ? undefined : 'Queste fasi non possono essere la riparazione.')
   return plan.operations
 }
 
@@ -194,19 +194,19 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
     // FR-1d (the brand wall, a stop): a line the person does not reach is not used; one asked by id reads as no line at all.
     const hidden = line ? !(await reachesLine(tx, actor, WORKORDERS_MANAGE, line)) : false
     if (hidden && garment.from !== 'ASKED') throw new ValidationError(HIDDEN_LINE_WORDS.en, [{ path: lineAt, ...inWords(HIDDEN_LINE_WORDS.en, HIDDEN_LINE_WORDS.it) }], HIDDEN_LINE_WORDS.it)
-    if (!line || hidden) throw new ValidationError('Not a sales order line.', [{ path: lineAt, message: 'Expected the sales order line the garment was sold on.' }])
+    if (!line || hidden) throw new ValidationError('Not a sales order line.', [{ path: lineAt, ...inWords('Expected the sales order line the garment was sold on.', 'Serve la riga dell’ordine di vendita con cui il capo è stato venduto.') }], 'Non è una riga di un ordine di vendita.')
     const size = repairSizeOf({ salesOrderLineId: line.id, size: body.size ?? garment.size }, repairFacts(current), line)
     const problems = repairLineProblems(repairFacts(current), line, size, lineAt)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The garment's sales order line does not fit the repair.", problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The garment's sales order line does not fit the repair.", problems, problems.length === 1 ? undefined : 'La riga dell’ordine di vendita del capo non va bene per questa riparazione.')
 
     const site = await tx.site.findUniqueOrThrow({ where: { id: current.siteId }, select: SITE_COLUMNS })
-    if (site.kind !== 'PLANT' || site.status !== 'ACTIVE') throw new InvalidStateError(`Repair ${current.number}'s site ${site.code} is not an active plant: a work order is made at a plant.`)
+    if (site.kind !== 'PLANT' || site.status !== 'ACTIVE') throw new InvalidStateError(`Repair ${current.number}'s site ${site.code} is not an active plant: a work order is made at a plant.`, `Lo stabilimento ${site.code} della riparazione ${current.number} non è uno stabilimento di produzione attivo: un ordine di lavoro si fa in uno stabilimento di produzione.`)
     const style = await tx.style.findUniqueOrThrow({ where: { id: line.styleId }, select: STYLE_COLUMNS })
     const revision = await repairRevision(tx, style.id, body.styleRevisionId, line)
-    if (!revision) throw new InvalidStateError(`Style ${style.code} has no released version: release one (Product › Styles) before its repair work order.`)
+    if (!revision) throw new InvalidStateError(`Style ${style.code} has no released version: release one (Product › Styles) before its repair work order.`, `Il modello ${style.code} non ha una versione rilasciata: rilasciane una (Prodotto › Modelli) prima del suo ordine di lavoro di riparazione.`)
     const operations = await plannedSteps(tx, revision, site.id, body.routingSeqs)
     if (!(await hasSeries(tx, site.companyId, 'WORK_ORDER'))) {
-      throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).')
+      throw new InvalidStateError('The company has no active work order number series: an admin sets one up under Numbering (kind WORK_ORDER).', 'L’azienda non ha una serie attiva di numeri per gli ordini di lavoro: la crea un amministratore in Numerazione.')
     }
 
     const id = newId()
@@ -279,12 +279,12 @@ export async function createRepairWorkOrder(caller: CommandCaller, body: RepairI
 
 export async function setRepairSteps(caller: CommandCaller, workOrderId: string, body: { readonly version?: number | undefined; readonly routingSeqs: readonly number[] }, idempotencyKey?: string): Promise<{ workOrder: WorkOrderView }> {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_MANAGE)
-  if (workOrder.kind !== 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} is a ${workOrder.kind === 'SIZE_GRID' ? 'size run' : workOrder.kind === 'SAMPLE' ? 'sample work order' : 'made-to-measure unit'}: it takes its version's whole routing at the release; only a repair chooses its steps.`)
+  if (workOrder.kind !== 'REPAIR') throw new InvalidStateError(`Work order ${workOrder.number} is a ${workOrder.kind === 'SIZE_GRID' ? 'size run' : workOrder.kind === 'SAMPLE' ? 'sample work order' : 'made-to-measure unit'}: it takes its version's whole routing at the release; only a repair chooses its steps.`, `L’ordine di lavoro ${workOrder.number} è ${workOrder.kind === 'SIZE_GRID' ? 'di serie' : workOrder.kind === 'SAMPLE' ? 'di campioni' : 'di un capo su misura'}: al rilascio prende tutto il ciclo della sua versione. Solo una riparazione sceglie le sue fasi.`)
   return onWorkOrder(caller, workOrder, { name: 'workorders.setRepairSteps', idempotencyKey, input: { workOrderId, ...body }, version: body.version }, async (tools) => {
     const { tx } = tools
     const current = await lockedStatus(tx, workOrder.id, ['DRAFT'], 'its steps change')
     const revision = current.styleRevisionId ? await tx.styleRevision.findUnique({ where: { id: current.styleRevisionId }, select: REVISION_COLUMNS }) : null
-    if (!revision) throw new InvalidStateError(`Work order ${current.number} names no version.`)
+    if (!revision) throw new InvalidStateError(`Work order ${current.number} names no version.`, `L’ordine di lavoro ${current.number} non indica una versione.`)
     const operations = await plannedSteps(tx, revision, current.siteId, body.routingSeqs)
     const before = await tx.workOrderOperation.findMany({ where: { workOrderId: current.id }, select: { routingSeq: true }, orderBy: { seq: 'asc' } })
     // B-W2a-F3: a step that stays keeps its operation's row (the planning board's bars that book it stay); a step left

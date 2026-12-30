@@ -93,7 +93,7 @@ const allPhotos = (repair: { readonly id: string; readonly number: string }): Ro
   at: repair.id,
   where: { recordType: 'RepairOrder', recordId: repair.id, category: 'DAMAGE_PHOTO' },
   most: DEPTH_LIMITS.photos * 2,
-  full: () => new InvalidStateError(`Repair ${repair.number} holds ${DEPTH_LIMITS.photos * 2} damage photos already.`),
+  full: () => new InvalidStateError(`Repair ${repair.number} holds ${DEPTH_LIMITS.photos * 2} damage photos already.`, `La riparazione ${repair.number} ha già ${DEPTH_LIMITS.photos * 2} foto del danno.`),
 })
 
 /** POST /sales/repairs/:repairId/photos: an office photo of the damage (DAMAGE_PHOTO, OFFICE only), to PUT then confirm. */

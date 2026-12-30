@@ -73,7 +73,7 @@
     "forbidden": "Your access does not let you answer this request.",
     "changed": "This request changed in the meantime: open it again.",
     "invalid": "Your answer is not complete: open it again.",
-    "unavailable": "We could not reach the server: your answer was not sent. Try again.",
+    "unavailable": "No answer came. Check the connection and send your answer again.",
     "internal": "Something went wrong: your answer was not sent. Try again."
   }
 }

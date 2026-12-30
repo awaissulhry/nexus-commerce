@@ -29,7 +29,7 @@ import { markAwaitedInCommand } from '../documents/evidence'
 import { lawHoldsFor } from '../documents/law'
 import { askAtTheDoor } from '../leaving/door'
 import { orderRefsOfShipments, ordersOfShipment, shipmentsOfOrderWhere } from '../shipments/orders-of'
-import { askedAddressesOf, askedPiecesOf, piecesAskedOf } from '../packages/store'
+import { askedPiecesOf, piecesAskedOf } from '../packages/store'
 import { officeShipment, shipmentToPlan } from '../shipments/shipments'
 import { readShipment, type ShipmentHeader } from '../store'
 import { holdPackages } from '../warehouse-parts/package'
@@ -37,7 +37,7 @@ import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { printNewLabels } from './print-new-labels'
 import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
-import { customerAddressOf, sentToOf } from './way'
+import { customerAddressesOf, customerAddressOf, goDifferentWays, sentToOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 import { twinNamesOf } from '../twin-names'
 
@@ -122,6 +122,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     await holdPackages(tools, current.partyId)
     const waits = leg.forwardedAt === null ? wholeHeld(await piecesAskedOf(tools.tx, current.id)) : null
     if (waits) partRefused(waits)
+    if (leg.forwardedAt === null && (await goDifferentWays(tools.tx, current))) refusedLeg('SEVERAL_WAYS')
     // The customer fetches the box there: who takes it, as at the factory's own door, with the same words that are allowed.
     const typed = body.collectedBy ? collectionProblems({ collectedByName: body.collectedBy.name || undefined, vehiclePlate: body.collectedBy.plate || undefined }) : []
     if (typed.length > 0) throw new ValidationError(typed[0]!.message, typed.map((problem) => ({ ...problem, path: problem.path.replace('body/', 'body/collectedBy/').replace('collectedByName', 'name').replace('vehiclePlate', 'plate') })))
@@ -298,13 +299,12 @@ export async function orderLegs(caller: CommandCaller, query: { readonly salesOr
 
 /** What the goods in our warehouse meet on their way to the customer: a customs border, or another state of the EU (null: neither). */
 async function bordersOf(client: CommandTx, here: readonly { readonly shipmentId: string; readonly warehouseSiteId: string; readonly salesOrderId: string }[]) {
-  const asked = await askedAddressesOf(client, here.map((leg) => leg.shipmentId))
-  const orders = new Map((here.length === 0 ? [] : await client.salesOrder.findMany({ where: { id: { in: [...new Set(here.map((leg) => leg.salesOrderId))] } }, select: { id: true, shipTo: true } })).map((order) => [order.id, order.shipTo]))
+  const places = await customerAddressesOf(client, here.map((leg) => ({ id: leg.shipmentId, salesOrderId: leg.salesOrderId })))
   const from = new Map<string, string>()
   for (const siteId of new Set(here.map((leg) => leg.warehouseSiteId))) from.set(siteId, (await leavingFrom(client, siteId)).from)
   return new Map(
     here.map((leg) => {
-      const shipTo = asked.get(leg.shipmentId) ?? orders.get(leg.salesOrderId) ?? null
+      const shipTo = places.get(leg.shipmentId) ?? null
       const [home, to] = [from.get(leg.warehouseSiteId)!, toCountryOf(shipTo)]
       const destination = destinationClassOf(to, home, shipToPlace(shipTo))
       return [leg.shipmentId, to !== null && (destination === 'EXPORT' || destination === 'EU') ? { from: home, to, destination } : null] as const

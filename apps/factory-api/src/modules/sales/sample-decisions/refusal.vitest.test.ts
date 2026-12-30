@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { describe, expect, it } from 'vitest'
 import { mapError } from '../../../core/errors'
 import { adapterFor, adapterOf } from '../../../platform/approvals-out/records'
@@ -7,7 +8,7 @@ import { DecisionRefusedError } from './store'
 
 describe('sample decisions', () => {
   it('a refusal is a 409 with its code as the issue', () => {
-    const mapped = mapError(new DecisionRefusedError({ code: 'BRAND_ASKED', message: 'Sample round SR-2026-0001 waits for the brand\'s answer (by 2026-11-20): withdraw the request first, then record the decision.' }))
+    const mapped = mapError(new DecisionRefusedError({ code: 'BRAND_ASKED', ...inWords('Sample round SR-2026-0001 waits for the brand\'s answer (by 2026-11-20): withdraw the request first, then record the decision.', 'Made-up Italian.') }))
     expect(mapped).toMatchObject({ status: 409, code: 'conflict', issues: [{ path: 'refusal/BRAND_ASKED' }] })
   })
 

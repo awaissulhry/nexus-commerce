@@ -48,7 +48,7 @@ export const refuse = (refusal: DecisionRefusal | null): void => {
 }
 
 /** "Read it again": a row changed since the caller read it. */
-export const stale = (what: string, now: number): ConflictError => new ConflictError(`${what} changed since you read it (now version ${now}): read it again.`)
+export const stale = (what: string, now: number): ConflictError => new ConflictError(`${what} changed since you read it (now version ${now}): read it again.`, 'È cambiato nel frattempo: rileggilo.')
 
 export type Scope = { readonly companyId: string | null; readonly partyId: string | null }
 const scopeOf = (scope: Scope) => ({ ...(scope.companyId ? { companyId: scope.companyId } : {}), ...(scope.partyId ? { partyId: scope.partyId } : {}) })

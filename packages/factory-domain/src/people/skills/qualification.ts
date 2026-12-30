@@ -1,3 +1,4 @@
+import { said, inWords } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays } from '../employees/rules'
 import { authorisationStateOf, isTrainee, traineeStateOf, type SkillLevel } from './rules'
@@ -262,7 +263,7 @@ export function qualificationOf(facts: QualificationFacts): QualificationResult 
   }
 
   if (!person.active) {
-    findings.push({ code: 'PERSON_LEFT', kind: 'PERSON', mode: 'STRICT', overridable: false, requirement: null, message: `${person.name} has left: they take no work.`, fix: 'Give the work to another person.' })
+    findings.push({ code: 'PERSON_LEFT', kind: 'PERSON', mode: 'STRICT', overridable: false, requirement: null, ...inWords(`${person.name} has left: they take no work.`, `${person.name} non lavora più qui: non prende lavoro.`), fix: said('Give the work to another person.', 'Dai il lavoro a un’altra persona.') })
   }
   if (facts.operation) {
     const requirement = skillRequirement('OPERATION', facts.operation.code, facts.operation.name, facts.operation.skills, today)
@@ -275,13 +276,13 @@ export function qualificationOf(facts: QualificationFacts): QualificationResult 
     skillFinding(skill, `${machine.label} machines`)
     const authorisation = authorisationRequirement(machine, today)
     requirements.push(authorisation)
-    const fix = 'Only a person authorised on it works on it: the office authorises in People › Skills; meanwhile another person takes the work.'
+    const fix = said('Only a person authorised on it works on it: the office authorises in People › Skills; meanwhile another person takes the work.', 'Ci lavora solo una persona autorizzata: l’ufficio autorizza in Personale › Competenze; intanto il lavoro lo prende un’altra persona.')
     if (authorisation.state === 'NONE') {
-      findings.push({ code: 'NOT_AUTHORISED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, message: `${person.name} is not authorised on ${machine.label} machines${machinesOf(machine)}.`, fix })
+      findings.push({ code: 'NOT_AUTHORISED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, ...inWords(`${person.name} is not authorised on ${machine.label} machines${machinesOf(machine)}.`, `A ${person.name} manca l’autorizzazione alle macchine ${machine.label}${machinesOf(machine)}.`), fix })
     } else if (authorisation.state === 'EXPIRED') {
-      findings.push({ code: 'AUTHORISATION_EXPIRED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, message: `${person.name}'s authorisation on ${machine.label} machines ended on ${authorisation.validUntil}.`, fix })
+      findings.push({ code: 'AUTHORISATION_EXPIRED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, ...inWords(`${person.name}'s authorisation on ${machine.label} machines ended on ${authorisation.validUntil}.`, `L’autorizzazione di ${person.name} alle macchine ${machine.label} è finita il ${authorisation.validUntil}.`), fix })
     } else if (authorisation.state === 'NOT_YET') {
-      findings.push({ code: 'AUTHORISATION_NOT_YET', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, message: `${person.name}'s authorisation on ${machine.label} machines starts on ${authorisation.authorisedOn}.`, fix })
+      findings.push({ code: 'AUTHORISATION_NOT_YET', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, ...inWords(`${person.name}'s authorisation on ${machine.label} machines starts on ${authorisation.authorisedOn}.`, `L’autorizzazione di ${person.name} alle macchine ${machine.label} comincia il ${authorisation.authorisedOn}.`), fix })
     } else if (authorisation.state === 'AUTHORISED' && authorisation.authorisedOn !== null) {
       // B-W2b-139: the courses the class asks of who is authorised on it.
       for (const course of machine.courses ?? []) {
@@ -289,10 +290,10 @@ export function qualificationOf(facts: QualificationFacts): QualificationResult 
         requirements.push(requirement)
         const trainingFix = 'Only a person trained for it works on it: record the training in People › Skills & training (a session signed on the floor, or Record training); meanwhile another person takes the work.'
         if (requirement.state === 'EXPIRED') {
-          findings.push({ code: 'TRAINING_EXPIRED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, message: `${person.name}'s ${course.name}, which ${machine.label} machines ask, expired on ${course.validUntil}: the authorisation is held.`, fix: trainingFix })
+          findings.push({ code: 'TRAINING_EXPIRED', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, ...inWords(`${person.name}'s ${course.name}, which ${machine.label} machines ask, expired on ${course.validUntil}: the authorisation is held.`, `Il corso ${course.name} di ${person.name}, che serve per le macchine ${machine.label}, è scaduto il ${course.validUntil}: l’autorizzazione è ferma.`), fix: trainingFix })
         } else if (requirement.state === 'MISSING') {
           const when = course.withinDays === null ? 'before starting' : `within ${course.withinDays} days of the authorisation (by ${requirement.dueOn})`
-          findings.push({ code: 'TRAINING_MISSING', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, message: `${person.name} has not done ${course.name}, which ${machine.label} machines ask ${when}: the authorisation is held.`, fix: trainingFix })
+          findings.push({ code: 'TRAINING_MISSING', kind: 'AUTHORISATION', mode: 'STRICT', overridable: false, requirement: machine.code, ...inWords(`${person.name} has not done ${course.name}, which ${machine.label} machines ask ${when}: the authorisation is held.`, `${person.name} non ha fatto il corso ${course.name}, che serve per le macchine ${machine.label}: l’autorizzazione è ferma.`), fix: trainingFix })
         }
       }
     }

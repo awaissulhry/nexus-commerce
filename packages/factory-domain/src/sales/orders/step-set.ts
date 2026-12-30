@@ -1,4 +1,4 @@
-import { inWords } from '../../core/errors'
+import { inWords, type BothWords } from '../../core/errors'
 import { customerStatusOf, type CustomerOrderStatus, type LeftShipments, type Words } from '../portal-orders/status'
 import type { SheetLifeKeeps } from '../orders-sheet/rules'
 import type { SalesOrderStatus } from './orders'
@@ -104,6 +104,7 @@ export interface StepSetProblem {
   readonly code: StepSetRefusal
   readonly path: string
   readonly message: string
+  readonly words: BothWords
 }
 
 const problem = (code: StepSetRefusal, path: string): StepSetProblem => ({ code, path, ...inWords(STEP_SET_REFUSAL_WORDS[code].en, STEP_SET_REFUSAL_WORDS[code].it) })

@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
@@ -25,7 +25,7 @@ import { lockEmployee, readEmployee, type EmployeeRow } from './store'
 
 type Client = FactoryClient | CommandTx
 
-const MANAGE_WORDS = 'The departments a person can work in are kept by a role that keeps the HR register.'
+const MANAGE_WORDS = saidAlways('The departments a person can work in are kept by a role that keeps the HR register.', 'I reparti in cui una persona può lavorare li tiene chi gestisce il registro del personale.')
 const DEPARTMENT = { id: true, number: true, name: true, shortName: true, nameI18n: true, tone: true, icon: true } as const
 const ORDER = [{ seq: 'asc' as const }, { number: 'asc' as const }]
 
@@ -73,10 +73,10 @@ export async function setEmployeeDepartments(caller: CommandCaller, employeeId: 
     const { tx, now } = tools
     // The person's row locked: two presses on one person are decided one after the other (one row in force per department).
     const person = (await lockEmployee(tx, employeeId))!
-    if (person.status === 'LEFT') refuse('LEFT', 'This person has left: the departments they can work in no longer change.')
+    if (person.status === 'LEFT') refuse('LEFT', said('This person has left: the departments they can work in no longer change.', 'Questa persona non lavora più qui: i reparti in cui può lavorare non cambiano più.'))
     const offered = await offeredOf(tx, person.companyId)
     const unknown = wanted.filter((id) => !offered.some((dept) => dept.id === id))
-    if (unknown.length > 0) refuse('DEPARTMENT_NOT_OPEN', 'A department chosen is closed, or not one of this company: read the departments again.', 'departmentIds')
+    if (unknown.length > 0) refuse('DEPARTMENT_NOT_OPEN', said('A department chosen is closed, or not one of this company: read the departments again.', 'Un reparto scelto è chiuso, o non è di questa società: leggi di nuovo i reparti.'), 'departmentIds')
     const before = await departmentsOf(tx, person.id)
     const open = await tx.employeeDepartment.findMany({ where: { employeeId: person.id, until: null }, select: { id: true, departmentId: true } })
     const actorId = actorIdOf(tools.context)

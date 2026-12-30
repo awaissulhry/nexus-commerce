@@ -1,5 +1,6 @@
+import { cutOrderIs, layIs, cutTicketIs } from '@nexus/factory-domain/core/italian-states'
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { lengthText, type Language, type LengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
@@ -50,7 +51,7 @@ const SCAN_CARD_WORDS: Readonly<Record<Language, { readonly next: Readonly<Recor
 async function ticketByCode(db: Reader, context: OfficeContext | FloorContext, code: string): Promise<TicketRow> {
   const scan = scanCodeOf(code)
   const ticket = scan === '' ? null : await db.cutTicket.findFirst({ where: { scanCode: scan }, select: TICKET_COLUMNS })
-  if (!ticket || !may(context, PRODUCTION_CUT, ticket, await ticketParties(db, ticket.id))) throw new NotFoundError(`No cut ticket ${scan} at this site.`)
+  if (!ticket || !may(context, PRODUCTION_CUT, ticket, await ticketParties(db, ticket.id))) throw new NotFoundError(`No cut ticket ${scan} at this site.`, `In questo stabilimento non c’è un buono di taglio ${scan}.`)
   return ticket
 }
 
@@ -137,7 +138,7 @@ export async function scanTicket(caller: CommandCaller, code: string) {
   const context = workerOf(caller)
   return caller.withClient(async (db) => {
     const ticket = await ticketByCode(db, context, code)
-    if (ticket.kind === 'RECUT' || !ticket.cutOrderId) refuse({ code: 'TICKET_IS_RECUT', message: `Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.` })
+    if (ticket.kind === 'RECUT' || !ticket.cutOrderId) refuse({ code: 'TICKET_IS_RECUT', ...inWords(`Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.`, `Il buono ${ticket.number} è un buono di ritaglio: si taglia dall’elenco dei ritagli.`) })
     return cardOf(db, ticket)
   })
 }
@@ -158,7 +159,7 @@ async function holdRefusal(tx: CommandTx, workOrderIds: readonly string[]) {
   const holds = await activeHoldsOf(tx, 'WorkOrder', workOrderIds)
   if (holds.length > 0) {
     const held = orders.find((order) => holds.some((hold) => hold.subjectIds.includes(order.id)))
-    return { code: 'WORK_ORDER_ON_HOLD' as const, message: `Work order ${held?.number ?? ''} is on hold by quality: nothing is cut for it.` }
+    return { code: 'WORK_ORDER_ON_HOLD' as const, ...inWords(`Work order ${held?.number ?? ''} is on hold by quality: nothing is cut for it.`, `L’ordine di lavoro ${held?.number ?? ''} è in sospeso per la qualità: per lui non si taglia nulla.`) }
   }
   return null
 }
@@ -180,7 +181,7 @@ async function lockTicket(tx: CommandTx, ticketId: string): Promise<TicketRow> {
 async function scannedTicket(caller: CommandCaller, code: string) {
   const context = floorOf(caller)
   const ticket = await caller.withClient((db) => ticketByCode(db, context, code))
-  if (ticket.kind === 'RECUT' || !ticket.cutOrderId) refuse({ code: 'TICKET_IS_RECUT', message: `Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.` })
+  if (ticket.kind === 'RECUT' || !ticket.cutOrderId) refuse({ code: 'TICKET_IS_RECUT', ...inWords(`Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.`, `Il buono ${ticket.number} è un buono di ritaglio: si taglia dall’elenco dei ritagli.`) })
   await assertFloorReady(caller, context, ticket.siteId)
   return { context, ticket }
 }
@@ -251,7 +252,7 @@ async function managedTicket(caller: CommandCaller, ticketId: string): Promise<{
     return { ticket, order }
   })
   if (!found.ticket || !found.order || !may(context, PRODUCTION_CUTTING_VIEW, found.order, partiesOf(found.order))) throw new NotFoundError('Cut ticket not found.')
-  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, found.order, partiesOf(found.order))) throw new ForbiddenError('Tickets are voided and printed with the right to plan cut orders at the site.')
+  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, found.order, partiesOf(found.order))) throw new ForbiddenError('Tickets are voided and printed with the right to plan cut orders at the site.', 'I buoni si annullano e si stampano con il permesso di pianificare gli ordini di taglio nello stabilimento.')
   return { context, ticket: found.ticket, order: found.order }
 }
 
@@ -259,19 +260,19 @@ async function managedTicket(caller: CommandCaller, ticketId: string): Promise<{
 export async function voidTicket(caller: CommandCaller, ticketId: string, body: { readonly version: number; readonly reason: string; readonly replace?: boolean | undefined }, idempotencyKey?: string) {
   const { ticket } = await managedTicket(caller, ticketId)
   // A DONE or VOID ticket never changes, not even its version (the database's rule): refused in words before the bump.
-  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.` })
+  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not voided.`, `Il buono ${ticket.number} è ${cutTicketIs(ticket.status)}: non si può annullare.`) })
   const { result } = await command(caller, { name: 'production.voidCutTicket', idempotencyKey, input: { ticketId, ...body }, record: { type: 'CutTicket', id: ticketId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = await ticketInCommand(tx, ticketId)
     const order = (await readCutOrder(tx, current.cutOrderId!))!
-    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.` })
+    if (current.status === 'DONE' || current.status === 'VOID') refuse({ code: current.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${current.number} is ${current.status.toLowerCase()}: it is not voided.`, `Il buono ${current.number} è ${cutTicketIs(current.status)}: non si può annullare.`) })
     const reason = body.reason.trim()
     await tx.cutTicket.update({ where: { id: ticketId }, data: { status: 'VOID', voidedAt: now, voidReason: reason, updatedAt: now }, select: { id: true } })
     let replacement: Awaited<ReturnType<typeof makeTicket>> | null = null
     if (body.replace) {
       const lay = current.layId ? (await readLays(tx, [order.id])).find((row) => row.id === current.layId) : null
-      if (order.status !== 'PLANNED' && order.status !== 'RELEASED' && order.status !== 'IN_PROGRESS') refuse({ code: 'CUT_ORDER_NOT_RELEASED', message: `Cut order ${order.number} is ${order.status.toLowerCase()}: it takes no new ticket.` })
-      if (lay && (lay.status === 'CUT' || lay.status === 'CANCELLED')) refuse({ code: 'TICKET_DONE', message: `Lay ${lay.seq} is ${lay.status.toLowerCase()}: it takes no new ticket.` })
+      if (order.status !== 'PLANNED' && order.status !== 'RELEASED' && order.status !== 'IN_PROGRESS') refuse({ code: 'CUT_ORDER_NOT_RELEASED', ...inWords(`Cut order ${order.number} is ${order.status.toLowerCase()}: it takes no new ticket.`, `L’ordine di taglio ${order.number} è ${cutOrderIs(order.status)}: non prende un nuovo buono.`) })
+      if (lay && (lay.status === 'CUT' || lay.status === 'CANCELLED')) refuse({ code: 'TICKET_DONE', ...inWords(`Lay ${lay.seq} is ${lay.status.toLowerCase()}: it takes no new ticket.`, `Il materasso ${lay.seq} è ${layIs(lay.status)}: non prende un nuovo buono.`) })
       replacement = await makeTicket(tools, order, current.layId)
     }
     tools.audit({ action: 'production.voidCutTicket', recordType: 'CutTicket', recordId: ticketId, companyId: current.companyId, siteId: current.siteId, before: { status: current.status }, after: { status: 'VOID', replacedBy: replacement?.number ?? null }, reason })
@@ -317,7 +318,7 @@ export interface PrintBody {
 /** POST /production/cut-tickets/:ticketId/print: the ticket on a label printer of the site; its print time. */
 export async function printTicket(caller: CommandCaller, ticketId: string, body: PrintBody, idempotencyKey?: string) {
   const { context, ticket, order } = await managedTicket(caller, ticketId)
-  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', message: `Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not printed again.` })
+  if (ticket.status === 'DONE' || ticket.status === 'VOID') refuse({ code: ticket.status === 'DONE' ? 'TICKET_DONE' : 'TICKET_VOID', ...inWords(`Ticket ${ticket.number} is ${ticket.status.toLowerCase()}: it is not printed again.`, `Il buono ${ticket.number} è ${cutTicketIs(ticket.status)}: non si ristampa.`) })
   const language = body.language ?? 'it'
   const label = await caller.withClient((db) => labelOf(db, ticket, order, language))
   const target = await labelTarget(caller, context, { siteId: order.siteId, stationPrinterId: order.station?.labelPrinterId ?? null }, body.printerId)

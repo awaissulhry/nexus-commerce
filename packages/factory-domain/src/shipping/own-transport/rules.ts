@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import type { ShipmentStatus, TransportBy } from '../shipments'
 import { CARRIER_CODE } from '../settings'
 import { isTestLabel } from '../test-mode/rules'
@@ -49,15 +49,15 @@ export const ownTransportRefusalPath = (code: OwnTransportRefusalCode): string =
 
 /** The words of each refusal (English; the screens word the code themselves). */
 export const OWN_TRANSPORT_WORDS: Readonly<Record<OwnTransportRefusalCode, string>> = Object.freeze({
-  LEFT: 'The goods left: how they travel no longer changes.',
-  LABELLED: 'A parcel carries a carrier label: void the labels first (a Sendcloud label and a typed tracking number never both).',
-  DECLARED: 'The live DDT says how the goods travel: cancel the DDT first, then issue a new one.',
-  NOT_A_CARRIER: 'A tracking number is typed only for a carrier booked by hand: our own van and the customer collecting have none.',
+  LEFT: saidAlways('The goods left: how they travel no longer changes.', 'La merce è partita: il modo in cui viaggia non cambia più.'),
+  LABELLED: saidAlways('A parcel carries a carrier label: void the labels first (a Sendcloud label and a typed tracking number never both).', 'Un collo ha un’etichetta del corriere: prima annulla le etichette (un’etichetta Sendcloud e un numero scritto non vanno mai insieme).'),
+  DECLARED: saidAlways('The live DDT says how the goods travel: cancel the DDT first, then issue a new one.', 'Il DDT valido dice come viaggia la merce: prima annulla il DDT, poi emettine uno nuovo.'),
+  NOT_A_CARRIER: saidAlways('A tracking number is typed only for a carrier booked by hand: our own van and the customer collecting have none.', 'Il numero di tracciamento si scrive solo per un corriere prenotato a mano: il nostro furgone e il cliente che ritira non ne hanno.'),
   CANCELLED: 'The shipment is cancelled.',
-  NOT_LEFT: 'The goods have not left yet: their delivery is typed once they are shipped.',
-  CARRIER_TRACKED: "The parcels carry carrier labels: the carrier's tracking moves this shipment, not a typed status.",
-  CUSTOMER_COLLECTS: "The customer's own carrier collects these goods: the collection is recorded with the customer's pickup, not as a delivery.",
-  ARRIVED: 'The shipment is delivered or came back already: its status no longer changes.',
+  NOT_LEFT: saidAlways('The goods have not left yet: their delivery is typed once they are shipped.', 'La merce non è ancora partita: la consegna si scrive dopo la partenza.'),
+  CARRIER_TRACKED: saidAlways("The parcels carry carrier labels: the carrier's tracking moves this shipment, not a typed status.", 'I colli hanno etichette del corriere: questa spedizione la muove il suo tracciamento, non uno stato scritto.'),
+  CUSTOMER_COLLECTS: saidAlways("The customer's own carrier collects these goods: the collection is recorded with the customer's pickup, not as a delivery.", 'Questa merce la ritira il corriere del cliente: si registra il ritiro del cliente, non una consegna.'),
+  ARRIVED: saidAlways('The shipment is delivered or came back already: its status no longer changes.', 'La spedizione è già consegnata o tornata: il suo stato non cambia più.'),
 })
 
 /** A parcel as these rules read it: its label's provider id and tracking number. */
@@ -134,7 +134,7 @@ export const OVERRIDE_REASON = Object.freeze({ min: 3, max: 500 })
 export function overrideReasonProblems(reason: string | null | undefined): Issue[] {
   const text = (reason ?? '').trim()
   if (text.length < OVERRIDE_REASON.min || text.length > OVERRIDE_REASON.max) {
-    return [{ path: 'body/reason', message: `The carrier's labels track these goods: say why they are marked by hand (${OVERRIDE_REASON.min} to ${OVERRIDE_REASON.max} characters).` }]
+    return [{ path: 'body/reason', ...inWords(`The carrier's labels track these goods: say why they are marked by hand (${OVERRIDE_REASON.min} to ${OVERRIDE_REASON.max} characters).`, `Le etichette del corriere seguono questa merce: scrivi perché la segni a mano (da ${OVERRIDE_REASON.min} a ${OVERRIDE_REASON.max} caratteri).`) }]
   }
   return []
 }
@@ -145,10 +145,10 @@ export const ETA_REFUSALS = ['CARRIER_FED', 'NOT_LEFT_OR_PACKED', 'CANCELLED', '
 export type EtaRefusalCode = (typeof ETA_REFUSALS)[number]
 
 export const ETA_WORDS: Readonly<Record<EtaRefusalCode, string>> = Object.freeze({
-  CARRIER_FED: "The carrier's own tracking follows it: nothing to type.",
-  NOT_LEFT_OR_PACKED: 'An expected arrival is typed once the goods are packed.',
+  CARRIER_FED: saidAlways("The carrier's own tracking follows it: nothing to type.", 'La segue il tracciamento del corriere: non c’è nulla da scrivere.'),
+  NOT_LEFT_OR_PACKED: saidAlways('An expected arrival is typed once the goods are packed.', 'L’arrivo previsto si scrive dopo l’imballaggio della merce.'),
   CANCELLED: 'The shipment is cancelled.',
-  ARRIVED: 'The shipment is delivered or came back already: its arrival is known.',
+  ARRIVED: saidAlways('The shipment is delivered or came back already: its arrival is known.', 'La spedizione è già consegnata o tornata: il suo arrivo si conosce.'),
 })
 
 export const ETA_LIMITS = Object.freeze({ aheadDays: 366, reasonMin: 3, reasonMax: 500 })
@@ -174,12 +174,12 @@ export function etaRefusal(facts: Pick<OwnTransportFacts, 'status' | 'parcels'>)
  */
 export function etaProblems(at: Date | null, facts: { readonly now: Date; readonly since: Date | null; readonly before: Date | null; readonly reason: string | null | undefined }): Issue[] {
   const problems: Issue[] = []
-  if (at !== null && facts.since !== null && at.getTime() < facts.since.getTime()) problems.push({ path: 'body/expectedDeliveryAt', message: 'The expected arrival is before the goods left.' })
-  else if (at !== null && at.getTime() > facts.now.getTime() + ETA_LIMITS.aheadDays * 86_400_000) problems.push({ path: 'body/expectedDeliveryAt', message: 'At most a year ahead.' })
+  if (at !== null && facts.since !== null && at.getTime() < facts.since.getTime()) problems.push({ path: 'body/expectedDeliveryAt', ...inWords('The expected arrival is before the goods left.', 'L’arrivo previsto è prima della partenza.') })
+  else if (at !== null && at.getTime() > facts.now.getTime() + ETA_LIMITS.aheadDays * 86_400_000) problems.push({ path: 'body/expectedDeliveryAt', ...inWords('At most a year ahead.', 'Al massimo tra un anno.') })
   const reason = (facts.reason ?? '').trim()
   const changesSeen = facts.before !== null && (at === null || at.getTime() !== facts.before.getTime())
-  if (reason.length > ETA_LIMITS.reasonMax) problems.push({ path: 'body/reason', message: `A reason is at most ${ETA_LIMITS.reasonMax} characters.` })
-  else if (changesSeen && reason.length < ETA_LIMITS.reasonMin) problems.push({ path: 'body/reason', message: 'The customer reads the expected arrival: say why it changes (3 to 500 characters).' })
+  if (reason.length > ETA_LIMITS.reasonMax) problems.push({ path: 'body/reason', ...inWords(`A reason is at most ${ETA_LIMITS.reasonMax} characters.`, `Il motivo ha al massimo ${ETA_LIMITS.reasonMax} caratteri.`) })
+  else if (changesSeen && reason.length < ETA_LIMITS.reasonMin) problems.push({ path: 'body/reason', ...inWords('The customer reads the expected arrival: say why it changes (3 to 500 characters).', 'Il cliente legge l’arrivo previsto: scrivi perché cambia (da 3 a 500 caratteri).') })
   return problems
 }
 // ── end B-OS-016 ──
@@ -202,7 +202,7 @@ const oneLine = (value: string): boolean => !/[\r\n\t\u0000-\u001f\u007f]/.test(
 export function trackingNumberProblems(value: string | null | undefined, at = 'body/trackingNumber'): Issue[] {
   const number = clean(value)
   if (number === null) return []
-  if (number.length > OWN_TRANSPORT_LIMITS.trackingNumber || !oneLine(number)) return [{ path: at, message: `A tracking number is 1 to ${OWN_TRANSPORT_LIMITS.trackingNumber} characters on one line.` }]
+  if (number.length > OWN_TRANSPORT_LIMITS.trackingNumber || !oneLine(number)) return [{ path: at, ...inWords(`A tracking number is 1 to ${OWN_TRANSPORT_LIMITS.trackingNumber} characters on one line.`, `Un numero di tracciamento ha da 1 a ${OWN_TRANSPORT_LIMITS.trackingNumber} caratteri su una riga.`) }]
   return []
 }
 
@@ -222,9 +222,9 @@ export const TRACKING_URL_PATTERN = /^https:\/\/[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?
 export function trackingUrlProblems(value: string | null | undefined, hasNumber: boolean, at = 'body/trackingUrl'): Issue[] {
   const url = clean(value)
   if (url === null) return []
-  if (!hasNumber) return [{ path: at, message: 'A tracking link is typed only with its tracking number.' }]
+  if (!hasNumber) return [{ path: at, ...inWords('A tracking link is typed only with its tracking number.', 'Il link per seguire la spedizione si scrive solo insieme al suo numero.') }]
   if (url.length > OWN_TRANSPORT_LIMITS.trackingUrl || !oneLine(url) || !TRACKING_URL_PATTERN.test(url)) {
-    return [{ path: at, message: `A tracking link is an https address of 1 to ${OWN_TRANSPORT_LIMITS.trackingUrl} characters on one line, with no name or password in it.` }]
+    return [{ path: at, ...inWords(`A tracking link is an https address of 1 to ${OWN_TRANSPORT_LIMITS.trackingUrl} characters on one line, with no name or password in it.`, `Il link è un indirizzo https da 1 a ${OWN_TRANSPORT_LIMITS.trackingUrl} caratteri su una riga, senza nome né password.`) }]
   }
   return []
 }
@@ -237,13 +237,13 @@ export function arrangementProblems(input: ArrangementInput): Issue[] {
   const code = clean(input.carrierCode)
   if (input.mode === 'OWN_VAN') {
     for (const key of ['carrierName', 'carrierCode', 'trackingNumber'] as const) {
-      if (clean(input[key]) !== null) problems.push({ path: `body/${key}`, message: 'Our own van has no carrier and no tracking number.' })
+      if (clean(input[key]) !== null) problems.push({ path: `body/${key}`, ...inWords('Our own van has no carrier and no tracking number.', 'Il nostro furgone non ha un corriere né un numero di tracciamento.') })
     }
     return problems
   }
-  if (name === null && code === null) problems.push({ path: 'body/carrierName', message: 'Name the carrier (DPR 472/1996: the DDT prints who carries the goods).' })
-  if (name !== null && (name.length > OWN_TRANSPORT_LIMITS.carrierName || !oneLine(name))) problems.push({ path: 'body/carrierName', message: `The carrier's name is 1 to ${OWN_TRANSPORT_LIMITS.carrierName} characters on one line.` })
-  if (code !== null && !CARRIER_CODE.test(code)) problems.push({ path: 'body/carrierCode', message: "Expected a carrier code: lower-case letters, digits, '_', '.', '-'." })
+  if (name === null && code === null) problems.push({ path: 'body/carrierName', ...inWords('Name the carrier (DPR 472/1996: the DDT prints who carries the goods).', 'Indica il vettore (DPR 472/1996: il DDT stampa chi trasporta la merce).') })
+  if (name !== null && (name.length > OWN_TRANSPORT_LIMITS.carrierName || !oneLine(name))) problems.push({ path: 'body/carrierName', ...inWords(`The carrier's name is 1 to ${OWN_TRANSPORT_LIMITS.carrierName} characters on one line.`, `Il nome del corriere ha da 1 a ${OWN_TRANSPORT_LIMITS.carrierName} caratteri su una riga.`) })
+  if (code !== null && !CARRIER_CODE.test(code)) problems.push({ path: 'body/carrierCode', ...inWords("Expected a carrier code: lower-case letters, digits, '_', '.', '-'.", 'Serve il codice del corriere: lettere minuscole, cifre, "_", "." e "-".') })
   problems.push(...trackingNumberProblems(input.trackingNumber))
   return problems
 }
@@ -266,8 +266,8 @@ export function arrangementData(input: ArrangementInput, carrierNameOf: (code: s
 
 /** The typed time of a status: not in the future (a few minutes' clock skew), not before the goods left. */
 export function eventTimeProblems(occurredAt: Date, shippedAt: Date | null, now: Date, at = 'body/occurredAt'): Issue[] {
-  if (occurredAt.getTime() > now.getTime() + OWN_TRANSPORT_LIMITS.futureSkewMs) return [{ path: at, message: 'The time is in the future.' }]
-  if (shippedAt !== null && occurredAt.getTime() < shippedAt.getTime()) return [{ path: at, message: 'The time is before the goods left.' }]
+  if (occurredAt.getTime() > now.getTime() + OWN_TRANSPORT_LIMITS.futureSkewMs) return [{ path: at, ...inWords('The time is in the future.', 'L’ora è nel futuro.') }]
+  if (shippedAt !== null && occurredAt.getTime() < shippedAt.getTime()) return [{ path: at, ...inWords('The time is before the goods left.', 'L’ora è prima della partenza della merce.') }]
   return []
 }
 
@@ -285,8 +285,8 @@ export const PARCEL_TRACKING_REFUSALS = ['PARCEL_LABELLED', 'NOT_PACKED'] as con
 export type ParcelTrackingRefusalCode = (typeof PARCEL_TRACKING_REFUSALS)[number]
 
 export const PARCEL_TRACKING_WORDS: Readonly<Record<ParcelTrackingRefusalCode, string>> = Object.freeze({
-  PARCEL_LABELLED: 'This parcel carries a label: its number comes from the label, never typed.',
-  NOT_PACKED: 'Parcels get their numbers once the shipment is packed.',
+  PARCEL_LABELLED: saidAlways('This parcel carries a label: its number comes from the label, never typed.', 'Questo collo ha un’etichetta: il suo numero viene dall’etichetta, non si scrive.'),
+  NOT_PACKED: saidAlways('Parcels get their numbers once the shipment is packed.', 'I colli ricevono i loro numeri dopo che la spedizione è imballata.'),
 })
 
 export const PARCEL_TRACKING_LIMITS = Object.freeze({ parcels: 200, reasonMin: 3, reasonMax: 500 })
@@ -302,11 +302,11 @@ export interface ParcelTrackingAsk {
 /** The asks' field problems (400, paths under body/parcels/<i>): each parcel once, each number and link as the shipment's own. */
 export function parcelTrackingProblems(asks: readonly ParcelTrackingAsk[]): Issue[] {
   const problems: Issue[] = []
-  if (asks.length > PARCEL_TRACKING_LIMITS.parcels) return [{ path: 'body/parcels', message: `At most ${PARCEL_TRACKING_LIMITS.parcels} parcels at a time.` }]
+  if (asks.length > PARCEL_TRACKING_LIMITS.parcels) return [{ path: 'body/parcels', ...inWords(`At most ${PARCEL_TRACKING_LIMITS.parcels} parcels at a time.`, `Al massimo ${PARCEL_TRACKING_LIMITS.parcels} colli per volta.`) }]
   const seen = new Set<string>()
   asks.forEach((ask, index) => {
     const at = `body/parcels/${index}`
-    if (seen.has(ask.parcelId)) problems.push({ path: `${at}/parcelId`, message: 'Name each parcel once.' })
+    if (seen.has(ask.parcelId)) problems.push({ path: `${at}/parcelId`, ...inWords('Name each parcel once.', 'Indica ogni collo una volta sola.') })
     seen.add(ask.parcelId)
     problems.push(...trackingNumberProblems(ask.trackingNumber, `${at}/trackingNumber`), ...trackingUrlProblems(ask.trackingUrl, clean(ask.trackingNumber) !== null, `${at}/trackingUrl`))
   })
@@ -340,7 +340,7 @@ export const seenNumbersReasonNeeded = (status: ShipmentStatus, change: { readon
 export function parcelReasonProblems(reason: string | null | undefined): Issue[] {
   const text = (reason ?? '').trim()
   if (text.length < PARCEL_TRACKING_LIMITS.reasonMin || text.length > PARCEL_TRACKING_LIMITS.reasonMax) {
-    return [{ path: 'body/reason', message: `The customer could read this tracking number: say why it changes (${PARCEL_TRACKING_LIMITS.reasonMin} to ${PARCEL_TRACKING_LIMITS.reasonMax} characters).` }]
+    return [{ path: 'body/reason', ...inWords(`The customer could read this tracking number: say why it changes (${PARCEL_TRACKING_LIMITS.reasonMin} to ${PARCEL_TRACKING_LIMITS.reasonMax} characters).`, `Il cliente potrebbe aver letto questo numero: scrivi perché cambia (da ${PARCEL_TRACKING_LIMITS.reasonMin} a ${PARCEL_TRACKING_LIMITS.reasonMax} caratteri).`) }]
   }
   return []
 }

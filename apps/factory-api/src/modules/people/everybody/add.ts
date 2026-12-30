@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds } from '@nexus/factory-domain/core/permissions'
 import { PEOPLE_EMPLOYEES_MANAGE, PEOPLE_VIEW } from '@nexus/factory-domain/people/employees/permissions'
@@ -41,7 +41,7 @@ const DEFAULT_CONTRACT = { kind: 'EMPLOYEE', agencyPartyId: null, employeeCode: 
 export async function addOptions(caller: CommandCaller) {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  if (!holds(actor, PEOPLE_EMPLOYEES_MANAGE) && !holds(actor, WORKERS_MANAGE)) throw new ForbiddenError('People are added by who keeps them.')
+  if (!holds(actor, PEOPLE_EMPLOYEES_MANAGE) && !holds(actor, WORKERS_MANAGE)) throw new ForbiddenError('People are added by who keeps them.', 'Le persone le aggiunge chi le gestisce.')
   return caller.withClient(async (client) => {
     const sites = await client.site.findMany({ where: { status: 'ACTIVE' }, orderBy: [{ name: 'asc' }], select: { id: true, companyId: true, name: true, floorLocales: true } })
     const mine = sites.map((site) => ({ ...site, records: mayKeepRecords(context, { companyId: site.companyId, siteId: site.id }), floor: mayGiveFloor(context, { companyId: site.companyId, siteId: site.id }) })).filter((site) => site.records || site.floor)
@@ -72,8 +72,8 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
   const place = placed && { companyId: placed.companyId, siteId: placed.id }
   const records = place !== null && mayKeepRecords(context, place)
   const signIns = place !== null && mayGiveFloor(context, place)
-  if (!place || (!records && !signIns)) throw new ForbiddenError('People of this site are added by who keeps them.')
-  if (body.teamId && !(records && mayMoveTeams(context, place))) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.')
+  if (!place || (!records && !signIns)) throw new ForbiddenError('People of this site are added by who keeps them.', 'Le persone di questo stabilimento le aggiunge chi le gestisce.')
+  if (body.teamId && !(records && mayMoveTeams(context, place))) throw new ForbiddenError('The teams of this site are kept by a role that keeps them.', 'Le squadre di questo stabilimento le tiene chi le gestisce.')
   if (signIns) stepUp()
   const today = await caller.withClient((client) => siteDay(client, place.siteId, now))
   const drafts: EmployeeDraft[] = body.people.map((person) => {
@@ -91,7 +91,7 @@ export async function addPeople(caller: CommandCaller, body: AddBody, stepUp: St
   const { result, replayed } = await command(caller, { name: 'people.addPeople', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { id: true, companyId: true, name: true, status: true } })
-    if (!site || site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', 'This site is put away: it takes no new people.', 'siteId')
+    if (!site || site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', said('This site is put away: it takes no new people.', 'Questo stabilimento è messo via: non prende nuove persone.'), 'siteId')
     const roles = await floorRoles(tx, [body.floorRoleId])
     if (body.departmentId) await openDepartment(tx, body.departmentId, place.companyId)
     if (body.teamId) await openTeam(tx, body.teamId, place.siteId)
@@ -129,12 +129,12 @@ async function roleSigns(caller: CommandCaller, roleId: string): Promise<boolean
 
 async function openDepartment(tx: CommandTx, departmentId: string, companyId: string): Promise<void> {
   const row = await tx.department.findUnique({ where: { id: departmentId }, select: { status: true, companyId: true } })
-  if (!row || row.status !== 'ACTIVE' || (row.companyId !== null && row.companyId !== companyId)) refuse('DEPARTMENT_NOT_OPEN', 'This department is closed, or not one of this company: choose another one.', 'departmentId')
+  if (!row || row.status !== 'ACTIVE' || (row.companyId !== null && row.companyId !== companyId)) refuse('DEPARTMENT_NOT_OPEN', said('This department is closed, or not one of this company: choose another one.', 'Questo reparto è chiuso, o non è di questa società: scegline un altro.'), 'departmentId')
 }
 
 async function openTeam(tx: CommandTx, teamId: string, siteId: string): Promise<void> {
   const row = await tx.team.findUnique({ where: { id: teamId }, select: { status: true, siteId: true } })
-  if (!row || row.status !== 'ACTIVE' || row.siteId !== siteId) refuse('TEAM_NOT_OPEN', 'This team is closed, or works at another site: choose another one.', 'teamId')
+  if (!row || row.status !== 'ACTIVE' || row.siteId !== siteId) refuse('TEAM_NOT_OPEN', said('This team is closed, or works at another site: choose another one.', 'Questa squadra è chiusa, o lavora in un altro stabilimento: scegline un’altra.'), 'teamId')
 }
 
 /** The team's own history, and the screens that show it. */
@@ -187,7 +187,7 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
   if (known.employees.length !== employeeIds.length || known.workers.length !== workerIds.length) throw new NotFoundError('Person not found.')
   // A sign-in goes with its record or stands alone: never one half of a person.
   if (known.workers.some((worker) => worker.employeeId !== null && !employeeIds.includes(worker.employeeId))) throw new NotFoundError('Person not found.')
-  if (known.employees.some((row) => !mayKeepRecords(context, row)) || known.workers.some((row) => !mayGiveFloor(context, row))) throw new ForbiddenError('What you did not make is taken back by who made it.')
+  if (known.employees.some((row) => !mayKeepRecords(context, row)) || known.workers.some((row) => !mayGiveFloor(context, row))) throw new ForbiddenError('What you did not make is taken back by who made it.', 'Quello che non hai fatto tu lo annulla chi l’ha fatto.')
   if (workerIds.length > 0) stepUp()
   const { result } = await command(caller, { name: 'people.takeBackAdded', idempotencyKey, input: { employeeIds, workerIds, ...(body.theOthers ? { theOthers: true } : {}) } }, async (tools) => {
     const { tx, now } = tools
@@ -239,7 +239,7 @@ export async function takeBackAdded(caller: CommandCaller, body: { readonly empl
       tools.audit({ action: 'people.takeBackAdded', recordType: 'Employee', recordId: record.id, companyId: record.companyId, siteId: record.siteId, before: { status: record.status }, after: { status: 'LEFT', addedByMistake: true } })
       tools.emit({ type: 'employee.updated', subject: record.id, companyId: record.companyId, siteId: record.siteId, payload: { employeeId: record.id, change: 'LEFT', fields: ['status', 'endDate'], workerId: null, by: 'OFFICE' } })
     }
-    if (records.length + going.length === 0) refuse('NOBODY', 'Nobody to take back.')
+    if (records.length + going.length === 0) refuse('NOBODY', said('Nobody to take back.', 'Non c’è nessuno da annullare.'))
     return { takenBack: records.length + going.filter((worker) => worker.employeeId === null).length, stayed: problems.map((problem) => ({ name: problem.name, why: problem.why })) }
   })
   return result
@@ -252,16 +252,16 @@ export async function giveFloorSignIn(caller: CommandCaller, employeeId: string,
   const known = isUuid(employeeId) ? await caller.withClient((client) => readEmployee(client, employeeId)) : null
   if (!known) throw new NotFoundError('Employee not found.')
   assertMay(context, PEOPLE_VIEW, known, 'Employee')
-  if (!mayGiveFloor(context, known)) throw new ForbiddenError('A floor sign-in is given by who keeps the badges of this site.')
-  if (known.userId !== null && known.userId === context.actorId) throw new ForbiddenError('This person is you: another administrator gives you a floor sign-in.')
+  if (!mayGiveFloor(context, known)) throw new ForbiddenError('A floor sign-in is given by who keeps the badges of this site.', 'Un accesso in reparto lo dà chi gestisce i badge di questo stabilimento.')
+  if (known.userId !== null && known.userId === context.actorId) throw new ForbiddenError('This person is you: another administrator gives you a floor sign-in.', 'Questa persona sei tu: l’accesso in reparto te lo dà un altro amministratore.')
   stepUp()
   const minted = mintBadges(1)
   const told = await pinsFor([await roleSigns(caller, body.floorRoleId)], tellPin, [known.employeeCode])
   const { result, replayed } = await command(caller, { name: 'people.giveFloorSignIn', idempotencyKey, input: { employeeId, ...body } }, async (tools) => {
     const { tx } = tools
     const record = (await lockEmployee(tx, employeeId))!
-    if (record.status === 'LEFT') refuse('LEFT', 'This person left: "Came back…" opens the record first.')
-    if ((await tx.worker.count({ where: { employeeId, siteId: record.siteId } })) > 0) refuse('HAS_SIGN_IN', 'This person has a floor sign-in here already: open it again, or print a new badge.')
+    if (record.status === 'LEFT') refuse('LEFT', said('This person left: "Came back…" opens the record first.', 'Questa persona non lavora più qui: prima «È tornata…» riapre la scheda.'))
+    if ((await tx.worker.count({ where: { employeeId, siteId: record.siteId } })) > 0) refuse('HAS_SIGN_IN', said('This person has a floor sign-in here already: open it again, or print a new badge.', 'Questa persona ha già un accesso in reparto qui: riaprilo, o stampa un nuovo badge.'))
     const roles = await floorRoles(tx, [body.floorRoleId])
     const site = (await tx.site.findUnique({ where: { id: record.siteId }, select: { name: true } }))!
     const worker = { id: newId(), companyId: record.companyId, siteId: record.siteId, displayName: record.displayName }

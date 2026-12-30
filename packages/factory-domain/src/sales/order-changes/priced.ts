@@ -1,5 +1,5 @@
 import type { ApprovalField, Facts, PreviewChange, Words } from '../../approvals/rules'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { fromMinorUnits, isCurrencyCode, toMinorUnits, type MinorUnits } from '../../core/money'
 import { Dec, HUNDRED } from '../../tax/decimal'
 import type { LineChange } from '../amendments/amendments'
@@ -76,17 +76,17 @@ export function pricedInputProblems(input: PricedInput, currency: string, at = '
   const issues: Issue[] = []
   for (const [lineId, label] of Object.entries(input.labels ?? {})) {
     const text = label.trim()
-    if (text.length === 0 || text.length > PRICED_LIMITS.label || !ONE_LINE.test(text)) issues.push({ path: `${at}/labels/${lineId}`, message: `The words of a part are one line of 1 to ${PRICED_LIMITS.label} characters.` })
+    if (text.length === 0 || text.length > PRICED_LIMITS.label || !ONE_LINE.test(text)) issues.push({ path: `${at}/labels/${lineId}`, ...inWords(`The words of a part are one line of 1 to ${PRICED_LIMITS.label} characters.`, `Le parole di una parte stanno su una riga da 1 a ${PRICED_LIMITS.label} caratteri.`) })
   }
   if (input.fee !== undefined && input.fee !== null) {
-    if (!DECIMAL.test(input.fee) || new Dec(input.fee).lte(0)) issues.push({ path: `${at}/fee`, message: 'A change fee above 0, with at most 2 decimals.' })
-    else if (!isCurrencyCode(currency)) issues.push({ path: `${at}/fee`, message: 'The order has no currency to charge a fee in.' })
+    if (!DECIMAL.test(input.fee) || new Dec(input.fee).lte(0)) issues.push({ path: `${at}/fee`, ...inWords('A change fee above 0, with at most 2 decimals.', 'Un costo per la modifica sopra 0, con al massimo 2 decimali.') })
+    else if (!isCurrencyCode(currency)) issues.push({ path: `${at}/fee`, ...inWords('The order has no currency to charge a fee in.', 'L’ordine non ha una valuta in cui addebitare un costo.') })
   }
   const deposit = input.deposit
   if (deposit) {
-    if (deposit.pct !== undefined && deposit.amount !== undefined) issues.push({ path: `${at}/deposit`, message: 'Either a percent or an amount, not both.' })
-    if (deposit.pct !== undefined && (!PCT.test(deposit.pct) || new Dec(deposit.pct).lte(0) || new Dec(deposit.pct).gt(HUNDRED))) issues.push({ path: `${at}/deposit/pct`, message: 'A percent above 0 and at most 100.' })
-    if (deposit.amount !== undefined && (!DECIMAL.test(deposit.amount) || new Dec(deposit.amount).lte(0))) issues.push({ path: `${at}/deposit/amount`, message: 'An amount above 0, with at most 2 decimals.' })
+    if (deposit.pct !== undefined && deposit.amount !== undefined) issues.push({ path: `${at}/deposit`, ...inWords('Either a percent or an amount, not both.', 'Una percentuale o un importo, non tutti e due.') })
+    if (deposit.pct !== undefined && (!PCT.test(deposit.pct) || new Dec(deposit.pct).lte(0) || new Dec(deposit.pct).gt(HUNDRED))) issues.push({ path: `${at}/deposit/pct`, ...inWords('A percent above 0 and at most 100.', 'Una percentuale sopra 0 e al massimo 100.') })
+    if (deposit.amount !== undefined && (!DECIMAL.test(deposit.amount) || new Dec(deposit.amount).lte(0))) issues.push({ path: `${at}/deposit/amount`, ...inWords('An amount above 0, with at most 2 decimals.', 'Un importo sopra 0, con al massimo 2 decimali.') })
   }
   return issues
 }
@@ -113,7 +113,7 @@ export function extraDepositOf(input: { readonly growth: MinorUnits; readonly cu
   const asked = input.asked
   if (asked?.amount !== undefined) {
     const amount = toMinorUnits(asked.amount, input.currency)
-    if (amount > input.growth) return { path: 'body/deposit/amount', message: `The extra deposit is at most what the order grew by (${fromMinorUnits(input.growth, input.currency).toFixed(2)} ${input.currency}).` }
+    if (amount > input.growth) return { path: 'body/deposit/amount', ...inWords(`The extra deposit is at most what the order grew by (${fromMinorUnits(input.growth, input.currency).toFixed(2)} ${input.currency}).`, `L’acconto in più è al massimo quanto l’ordine è cresciuto (${fromMinorUnits(input.growth, input.currency).toFixed(2)} ${input.currency}).`) }
     return { amount, pct: new Dec(amount).dividedBy(input.growth).times(HUNDRED).toDecimalPlaces(4).toFixed(4), basis: 'AMOUNT' }
   }
   const pct = asked?.pct ?? input.orderPct
@@ -278,7 +278,7 @@ export const PENITENTIAL_OFF_WORDS: Words = Object.freeze({
   it: "La caparra penitenziale è disattivata finché il commercialista non ne dà la formulazione: chiedere un acconto o una caparra confirmatoria.",
 })
 export const PENITENTIAL_FISCAL_REASON =
-  "A caparra penitenziale (c.c. art. 1386) is the price of the right to withdraw, not a payment on the price: no deposit invoice when it is paid until the accountant's wording says otherwise (GATE-ACCOUNTANT)."
+  saidAlways("A caparra penitenziale (c.c. art. 1386) is the price of the right to withdraw, not a payment on the price: no deposit invoice when it is paid until the accountant's wording says otherwise (GATE-ACCOUNTANT).", 'Una caparra penitenziale (art. 1386 c.c.) è il prezzo del diritto di recedere, non un pagamento sul prezzo: quando è pagata non si fa la fattura di acconto, finché il commercialista non dice altro.')
 
 /** Every kind with its words and whether this company may ask it now. */
 export const DEPOSIT_KIND_WORDS: Readonly<Record<'ACCONTO' | 'CAPARRA' | 'CAPARRA_PENITENZIALE', Words>> = Object.freeze({

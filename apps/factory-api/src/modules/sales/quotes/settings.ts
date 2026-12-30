@@ -1,4 +1,4 @@
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -94,9 +94,9 @@ export function raisesApprovalLimit(before: { readonly marginFloorPct: string; r
 export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSettingsInput, idempotencyKey?: string, stepUp: () => void | Promise<void> = () => undefined) {
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined, companyId === null ? 'Le impostazioni di vendita di tutte le aziende le cambia solo chi ha il ruolo su tutte.' : undefined)
   if (companyId !== null) await assertCompany(caller, companyId)
-  if (body.marginFloorPct === undefined) throw new ValidationError('The sales settings are not valid.', [{ path: 'body/marginFloorPct', message: 'Send the margin floor.' }])
+  if (body.marginFloorPct === undefined) throw new ValidationError('The sales settings are not valid.', [{ path: 'body/marginFloorPct', ...inWords('Send the margin floor.', 'Scrivi il margine minimo.') }], 'Le impostazioni di vendita non sono valide.')
   const wanted = {
     marginFloorPct: decimalText(body.marginFloorPct),
     discountLimitPct: decimalText(body.discountLimitPct),
@@ -104,11 +104,11 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
     defaultDepositPct: body.defaultDepositPct === null ? null : decimalText(body.defaultDepositPct),
   }
   const problems = quoteRuleProblems({ marginFloorPct: body.marginFloorPct, discountLimitPct: body.discountLimitPct, defaultValidityDays: body.defaultValidityDays, defaultDepositPct: body.defaultDepositPct })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The sales settings are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The sales settings are not valid.', problems, problems.length === 1 ? undefined : 'Le impostazioni di vendita non sono valide.')
   const id = companyId ?? context.tenantId
   const existing = await caller.withClient((client) => client.salesSettings.findUnique({ where: { id }, select: SALES_SETTINGS_COLUMNS }))
-  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.')
-  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.')
+  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.', 'Queste impostazioni di vendita ci sono già: rileggile, poi cambiale.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.', 'Queste impostazioni di vendita non ci sono ancora: salvale come nuove.')
   // B-W2b-16: raising a limit (a higher discount limit, a lower margin floor) asks for a fresh step-up first.
   const inForce = existing ? settingsView(existing) : rulesInForce(await caller.withClient((client) => settingsRowsFor(client, companyId)), companyId)
   if (raisesApprovalLimit({ marginFloorPct: String(inForce.marginFloorPct), discountLimitPct: String(inForce.discountLimitPct) }, wanted)) await stepUp()
@@ -140,7 +140,7 @@ export async function saveSalesSettings(caller: CommandCaller, body: SaveSalesSe
       return { settings: settingsView(await tx.salesSettings.findUniqueOrThrow({ where: { id }, select: SALES_SETTINGS_COLUMNS })) }
     },
   ).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.', 'Qualcun altro ha appena salvato queste impostazioni di vendita: rileggile.')
     throw error
   })
   return result
@@ -185,7 +185,7 @@ export async function ownSettingsInCommand(tools: CommandTools, companyId: strin
       select: { id: true },
     })
     .catch((error: unknown) => {
-      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
+      if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.', 'Qualcun altro ha appena salvato queste impostazioni di vendita: rileggile.')
       throw error
     })
   tools.audit({
@@ -220,15 +220,15 @@ const SWITCHES = ['quoteRemindersEnabled', 'fittingRemindersEnabled'] as const
 export async function saveReminderSwitches(caller: CommandCaller, body: SaveReminderSwitchesInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide sales settings are changed only by a role over every company.' : undefined, companyId === null ? 'Le impostazioni di vendita di tutte le aziende le cambia solo chi ha il ruolo su tutte.' : undefined)
   if (companyId !== null) await assertCompany(caller, companyId)
   const id = companyId ?? context.tenantId
   const existing = await caller.withClient((client) => client.salesSettings.findUnique({ where: { id }, select: SALES_SETTINGS_COLUMNS }))
   if (!existing && companyId !== null) {
-    throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s reminders, or give the company its own sales settings first.', [{ path: 'body/companyId', message: 'No sales settings of its own.' }])
+    throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s reminders, or give the company its own sales settings first.', [{ path: 'body/companyId', ...inWords('No sales settings of its own.', 'Non ha impostazioni di vendita sue.') }], 'Questa azienda segue le impostazioni di vendita di tutte: cambia i promemoria lì, o prima dai all’azienda impostazioni sue.')
   }
-  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.')
-  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.')
+  if (existing && body.version === undefined) throw new ConflictError('These sales settings exist: send their version to change them.', 'Queste impostazioni di vendita ci sono già: rileggile, poi cambiale.')
+  if (!existing && body.version !== undefined) throw new ConflictError('These sales settings do not exist yet: save them without a version.', 'Queste impostazioni di vendita non ci sono ancora: salvale come nuove.')
   const wanted = { quoteRemindersEnabled: body.quoteRemindersEnabled, fittingRemindersEnabled: body.fittingRemindersEnabled }
   await command(
     caller,
@@ -250,7 +250,7 @@ export async function saveReminderSwitches(caller: CommandCaller, body: SaveRemi
       return null
     },
   ).catch((error: unknown) => {
-    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.')
+    if ((error as { code?: unknown } | null)?.code === 'P2002') throw new ConflictError('These sales settings were just saved by someone else: reload them.', 'Qualcun altro ha appena salvato queste impostazioni di vendita: rileggile.')
     throw error
   })
   return getSalesSettings(caller, companyId === null ? {} : { companyId })

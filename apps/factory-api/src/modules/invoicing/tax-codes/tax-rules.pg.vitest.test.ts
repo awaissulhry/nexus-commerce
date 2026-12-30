@@ -359,7 +359,7 @@ describe('stamp duty on VAT-free invoices charged to the customer, and the quart
       expect([blind.liveCount, 'total' in blind, 'liveTotal' in blind]).toEqual([1, false, false])
       const { quarter } = await as('POST', '/invoicing/stamp-duty/quarters/recount', { companyId: c1(), quarterStart: start })
       expect((await as('GET', url)).stillToPay).toEqual([expect.objectContaining({ id: quarter.id, invoiceCount: 1, stale: false })])
-      await as('POST', `/invoicing/stamp-duty/quarters/${quarter.id}/paid`, { version: quarter.version, paidOn: `${YEAR}-01-15` })
+      await as('POST', `/invoicing/stamp-duty/quarters/${quarter.id}/paid`, { version: quarter.version, paidOn: TODAY })
       expect((await as('GET', url)).stillToPay).toEqual([])
     } finally {
       await issuedOn(was!.day)

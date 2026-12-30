@@ -83,9 +83,9 @@ export interface FreightRuleBody {
 export async function saveFreightRule(caller: CommandCaller, siteId: string, body: FreightRuleBody, idempotencyKey?: string) {
   const site = await siteFor(caller, siteId, SHIPPING_FREIGHT_MANAGE)
   const problems = freightRuleProblems(body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The freight rule is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The freight rule is not valid.', problems, problems.length === 1 ? undefined : 'La regola per il trasporto non è valida.')
   const existing = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: site.id }, select: { id: true } }))
-  if (!existing) throw new InvalidStateError(`Site ${site.code} has no shipping settings yet: save them first (the sender address), then its freight rule.`)
+  if (!existing) throw new InvalidStateError(`Site ${site.code} has no shipping settings yet: save them first (the sender address), then its freight rule.`, `Lo stabilimento ${site.code} non ha ancora le impostazioni di spedizione: salvale prima (l’indirizzo del mittente), poi la regola per il trasporto.`)
   const amount = body.rule === 'NONE' ? null : (body.amount ?? null)
   const freeFrom = body.rule === 'NONE' ? null : (body.freeFrom ?? null)
   const { result } = await command(caller, { name: 'shipping.saveFreightRule', idempotencyKey, input: { siteId, ...body }, record: { type: 'ShippingSettings', id: site.id, expectedVersion: body.version } }, async (tools) => {

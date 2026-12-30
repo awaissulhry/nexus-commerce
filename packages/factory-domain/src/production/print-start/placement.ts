@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * Where the scan code sits on a design page (owb- order workflow, S3 ss2b; settle L8; design plan § 5f "Place the scan code"; factory-db
@@ -42,16 +42,16 @@ const finite = (value: number): boolean => Number.isFinite(value)
 /** Why the place is refused, field by field (empty: it may be saved). */
 export function placementProblems(ask: PlacementAsk): Issue[] {
   const problems: Issue[] = []
-  if (!Number.isSafeInteger(ask.page) || ask.page < 1) problems.push({ path: 'body/page', message: 'A page is a number from 1.' })
+  if (!Number.isSafeInteger(ask.page) || ask.page < 1) problems.push({ path: 'body/page', ...inWords('A page is a number from 1.', 'Una pagina è un numero da 1.') })
   for (const [field, value] of [['pageWidthMm', ask.pageWidthMm], ['pageHeightMm', ask.pageHeightMm]] as const) {
-    if (!finite(value) || value <= 0 || value > MAX_PAGE_MM) problems.push({ path: `body/${field}`, message: `A page side is above 0 and at most ${MAX_PAGE_MM} mm.` })
+    if (!finite(value) || value <= 0 || value > MAX_PAGE_MM) problems.push({ path: `body/${field}`, ...inWords(`A page side is above 0 and at most ${MAX_PAGE_MM} mm.`, `Il lato di una pagina è più di 0 e al massimo ${MAX_PAGE_MM} mm.`) })
   }
-  if (!finite(ask.sizeMm) || ask.sizeMm < MIN_CODE_MM) problems.push({ path: 'body/sizeMm', message: `The code is at least ${MIN_CODE_MM} mm: smaller, the floor's cameras do not read it.` })
-  if (!finite(ask.xMm) || ask.xMm < 0) problems.push({ path: 'body/xMm', message: 'The code starts inside the page (0 mm or more from the left edge).' })
-  if (!finite(ask.yMm) || ask.yMm < 0) problems.push({ path: 'body/yMm', message: 'The code starts inside the page (0 mm or more from the top edge).' })
+  if (!finite(ask.sizeMm) || ask.sizeMm < MIN_CODE_MM) problems.push({ path: 'body/sizeMm', ...inWords(`The code is at least ${MIN_CODE_MM} mm: smaller, the floor's cameras do not read it.`, `Il codice è almeno di ${MIN_CODE_MM} mm: se è più piccolo, le fotocamere del reparto non lo leggono.`) })
+  if (!finite(ask.xMm) || ask.xMm < 0) problems.push({ path: 'body/xMm', ...inWords('The code starts inside the page (0 mm or more from the left edge).', 'Il codice comincia dentro la pagina (almeno 0 mm dal bordo sinistro).') })
+  if (!finite(ask.yMm) || ask.yMm < 0) problems.push({ path: 'body/yMm', ...inWords('The code starts inside the page (0 mm or more from the top edge).', 'Il codice comincia dentro la pagina (almeno 0 mm dal bordo superiore).') })
   if (problems.length > 0) return problems
-  if (ask.xMm + ask.sizeMm > ask.pageWidthMm) problems.push({ path: 'body/xMm', message: 'The code runs off the right edge of the page: move it left or make it smaller.' })
-  if (ask.yMm + ask.sizeMm > ask.pageHeightMm) problems.push({ path: 'body/yMm', message: 'The code runs off the bottom edge of the page: move it up or make it smaller.' })
+  if (ask.xMm + ask.sizeMm > ask.pageWidthMm) problems.push({ path: 'body/xMm', ...inWords('The code runs off the right edge of the page: move it left or make it smaller.', 'Il codice esce dal bordo destro della pagina: spostalo a sinistra o fallo più piccolo.') })
+  if (ask.yMm + ask.sizeMm > ask.pageHeightMm) problems.push({ path: 'body/yMm', ...inWords('The code runs off the bottom edge of the page: move it up or make it smaller.', 'Il codice esce dal bordo inferiore della pagina: spostalo in alto o fallo più piccolo.') })
   return problems
 }
 

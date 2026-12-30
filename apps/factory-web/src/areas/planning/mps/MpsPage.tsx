@@ -12,6 +12,7 @@ import { bulkBody, bulkLines, cellBody, controlsOf, mpsCan, PAGE, queryOf, readP
 import type { BulkState, Loaded, MpsModel, MpsNotice, StrategyPage } from './view-model'
 import { MPS_NAMESPACE, MpsView } from './view/MpsView'
 import { pageTimeZone } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 /** How long a cell's "saved" mark stays (ms). */
 const SAVED_MARK_MS = 2500
@@ -49,7 +50,7 @@ function MpsContainer() {
   const [marks, setMarks] = useState<Record<string, CellMark>>({})
   const [bulk, setBulk] = useState<BulkState | null>(null)
   const [notice, setNotice] = useState<MpsNotice | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<{ kind: 'keys' } | null>(null)
   const controlsRef = useRef(controls)
   controlsRef.current = controls
@@ -236,7 +237,7 @@ function MpsContainer() {
       const itemId = typeof change.fields.itemId === 'string' ? change.fields.itemId : null
       const until = itemId ? mine.current.get(itemId) : undefined
       if (until !== undefined && until > Date.now()) return
-      setUpdates((count) => count + 1)
+      news(change)
     },
     () => void load(),
     can.view,

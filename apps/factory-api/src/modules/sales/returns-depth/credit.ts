@@ -1,5 +1,5 @@
 import { chooseRules } from '@nexus/factory-domain/approvals/rules'
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { SALES_RETURNS_DECIDE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -58,7 +58,7 @@ async function lineFacts(db: Reader, returnId: string, lineId: string): Promise<
   const line = isUuid(lineId) ? await db.returnLine.findFirst({ where: { id: lineId, returnId }, select: LINE_COLUMNS }) : null
   if (!line) throw new NotFoundError('Return line not found.')
   // s4 (N28, review #11; C1): a taken-out row is never credited without the goods (the guard refuses it too).
-  if (line.removedAt !== null) throw new InvalidStateError(takenOutWords(line.seq))
+  if (line.removedAt !== null) throw new InvalidStateError(...takenOutWords(line.seq))
   const sold = (await soldFactsOf(db, [line])).get(lineKeyOf(line))
   const task = await db.approvalTask.findFirst({ where: { kind: 'CREDIT_WITHOUT_RETURN', recordType: CREDIT_WITHOUT_RETURN_RECORD, recordId: line.id, status: 'PENDING' }, orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }], select: { id: true, requestedAt: true } })
   const value = lineValue(sold, line.quantity, (await creditedBefore(db, [line])).get(line.id))
@@ -112,7 +112,7 @@ export async function previewCreditWithoutReturn(caller: CommandCaller, returnId
 export async function creditWithoutReturn(caller: CommandCaller, returnId: string, lineId: string, body: CreditBody, idempotencyKey?: string) {
   const { context, rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_DECIDE)
   const note = body.note?.trim() ? body.note.trim() : null
-  if (note && note.length > DEPTH_LIMITS.reason) throw new ValidationError(`At most ${DEPTH_LIMITS.reason} characters.`, [{ path: 'body/note', message: `At most ${DEPTH_LIMITS.reason} characters.` }])
+  if (note && note.length > DEPTH_LIMITS.reason) throw new ValidationError(`At most ${DEPTH_LIMITS.reason} characters.`, [{ path: 'body/note', ...inWords(`At most ${DEPTH_LIMITS.reason} characters.`, `Al massimo ${DEPTH_LIMITS.reason} caratteri.`) }])
   const { result } = await command(caller, { name: 'returnsDepth.creditWithoutReturn', idempotencyKey, input: { returnId, lineId, ...body } }, async (tools) => {
     const { tx } = tools
     const tenantId = context.tenantId
@@ -123,7 +123,7 @@ export async function creditWithoutReturn(caller: CommandCaller, returnId: strin
     const creditAmount = body.creditAmount ?? undefined
     const problems = problemsOf(rma.status, facts, creditAmount)
     if (problems.length > 0) {
-      const words = problems.length === 1 ? problems[0]!.message : 'The line cannot be credited without the goods like this.'
+      const words = problems.length === 1 ? problems[0]!.message : said('The line cannot be credited without the goods like this.', 'Così la riga non si può accreditare senza la merce.')
       // An amount is the body's (400); a line decided, partly back or waiting for a yes is its state (409).
       throw problems.some((problem) => problem.path === 'body/creditAmount') ? new ValidationError(words, problems) : new DomainError('conflict', words, problems)
     }

@@ -14,6 +14,7 @@ import { stopsCanOf, stopsTouched } from './model'
 import { STOP_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { termOfAddress, valuesIn, withoutField } from '../../../../list-frame/filters/model'
 import { StopsSection, type StopDialog } from './view/StopsSection'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /**
  * Reminder stops' container (B-W2b-425 on B-W2b-402's API; Finance › Receivables, under Reminders): reads the company's stops
@@ -36,7 +37,7 @@ export function ReminderStops({ prefix }: { prefix: string }) {
   const go = (next: Readonly<Record<string, string | null>>) => router.replace(`${pathname}${withParams(params.toString(), next)}`, { scroll: false })
   const [stops, setStops] = useState<ReminderStop[] | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [dialog, setDialog] = useState<StopDialog | null>(null)
   const [busy, setBusy] = useState(false)
   const [writeProblem, setWriteProblem] = useState<PayProblem | null>(null)
@@ -63,7 +64,7 @@ export function ReminderStops({ prefix }: { prefix: string }) {
   }, [read, state, f])
   useLive(
     (change) => {
-      if (stopsTouched(change)) setUpdates((count) => count + 1)
+      if (stopsTouched(change)) news(change)
     },
     () => void read(),
     can.view,

@@ -1,3 +1,4 @@
+import { said, saidAlways } from '../../core/errors'
 import { createHash } from 'node:crypto'
 
 /**
@@ -65,7 +66,7 @@ export const mayHave = (kind: PackPart, seesPrices: boolean): boolean => seesPri
 export const TEST_PACK_WORDS = 'TEST labels of test mode: marked TEST LABEL - NOT FOR SHIPPING; nothing was sent to a carrier.'
 
 /** The words of a part not shown to the caller. */
-export const NOT_SHOWN_WORDS = 'It shows prices: it is printed by someone who sees prices.'
+export const NOT_SHOWN_WORDS = saidAlways('It shows prices: it is printed by someone who sees prices.', 'Mostra dei prezzi: lo stampa chi vede i prezzi.')
 
 /** The pack's fingerprint: the ready parts, in order, by their files' contents. */
 export function packFingerprint(parts: readonly PackPartFacts[]): string {
@@ -75,10 +76,10 @@ export function packFingerprint(parts: readonly PackPartFacts[]): string {
 
 /** What stops the pack (empty when it can be made), in words. */
 export function packProblems(status: string, parts: readonly PackPartFacts[]): string[] {
-  if (status === 'CANCELLED') return ['The shipment is cancelled: it has no papers to print.']
+  if (status === 'CANCELLED') return [said('The shipment is cancelled: it has no papers to print.', 'La spedizione è annullata: non ha documenti da stampare.')]
   if (!parts.some((part) => part.state === 'READY')) {
     const missing = parts.filter((part) => part.state === 'MISSING' && part.words).map((part) => part.words!)
-    return [missing.length > 0 ? `Nothing to print yet. ${missing.join(' ')}` : 'Nothing to print yet: the shipment has no stored papers.']
+    return [missing.length > 0 ? `Nothing to print yet. ${missing.join(' ')}` : said('Nothing to print yet: the shipment has no stored papers.', 'Non c’è ancora nulla da stampare: la spedizione non ha documenti salvati.')]
   }
   return []
 }

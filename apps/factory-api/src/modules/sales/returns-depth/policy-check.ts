@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { SALES_RETURNS_MANAGE } from '@nexus/factory-domain/sales/returns/permissions'
@@ -116,8 +116,8 @@ export async function checkPolicy(db: Reader, input: { readonly companyId: strin
   const withdrawalLines: WithdrawalLine[] = checked.map((line) => ({ seq: line.seq, deliveredOn: line.deliveredOn, madeToMeasure: line.madeToMeasure, personalised: line.personalised, orderSaysNone: line.orderSaysNone }))
   const withdrawal = withdrawalOf({ channel, today, lines: withdrawalLines })
   if (input.withdrawal && !withdrawal.applies) problems.push(...withdrawal.why.map((message) => ({ path: 'withdrawal', message })))
-  if (input.withdrawal && !live) problems.push({ path: 'withdrawal', message: `The company has no live return policy for ${channelWords(channel)}: make one in Sales settings (with the withdrawal words) first.` })
-  if (!live) warnings.push({ path: 'policy', message: `No live return policy for ${channelWords(channel)}: the sales settings' return policy applies.` })
+  if (input.withdrawal && !live) problems.push({ path: 'withdrawal', ...inWords(`The company has no live return policy for ${channelWords(channel)}: make one in Sales settings (with the withdrawal words) first.`, 'L’azienda non ha una politica dei resi attiva per questo canale: prima fanne una in Impostazioni vendite, con le parole del recesso.') })
+  if (!live) warnings.push({ path: 'policy', ...inWords(`No live return policy for ${channelWords(channel)}: the sales settings' return policy applies.`, 'Nessuna politica dei resi attiva per questo canale: vale quella delle Impostazioni vendite.') })
   const goodsDueDays = live ? live.goodsDueDays : (inForce?.goodsDueDays ?? null)
   return {
     channel,
@@ -182,16 +182,16 @@ export async function applyPolicyInCommand(tools: CommandTools, rma: RmaRow, bod
   })
   const problems: Issue[] = [...check.problems.map((problem) => ({ ...problem, path: `body/${problem.path}` }))]
   const reason = blank(body.reason)
-  if (check.outsideWindow && !reason) problems.push({ path: 'body/reason', message: `${check.lines.filter((line) => !line.window.inWindow).map((line) => line.window.words).join(' ')} Say why it is taken back anyway.` })
-  if (reason && reason.length > DEPTH_LIMITS.reason) problems.push({ path: 'body/reason', message: `At most ${DEPTH_LIMITS.reason} characters.` })
-  if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', message: 'The deadline for the goods is today or later.' })
+  if (check.outsideWindow && !reason) problems.push({ path: 'body/reason', ...inWords(`${check.lines.filter((line) => !line.window.inWindow).map((line) => line.window.words).join(' ')} Say why it is taken back anyway.`, 'Alcune righe sono fuori termine: scrivi perché tornano lo stesso.') })
+  if (reason && reason.length > DEPTH_LIMITS.reason) problems.push({ path: 'body/reason', ...inWords(`At most ${DEPTH_LIMITS.reason} characters.`, `Al massimo ${DEPTH_LIMITS.reason} caratteri.`) })
+  if (body.goodsDueBy && body.goodsDueBy < today) problems.push({ path: 'body/goodsDueBy', ...inWords('The deadline for the goods is today or later.', 'Il termine per la merce è oggi o più avanti.') })
   if (problems.length > 0) {
     const conflict = problems.every((problem) => problem.path === 'body/withdrawal')
-    if (conflict) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : 'The right of withdrawal does not apply to this return.', problems)
-    throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return cannot be checked against the policy like this.', problems)
+    if (conflict) throw new DomainError('conflict', problems.length === 1 ? problems[0]!.message : 'The right of withdrawal does not apply to this return.', problems, problems.length === 1 ? undefined : { en: 'The right of withdrawal does not apply to this return.', it: 'A questo reso il diritto di recesso non si applica.' })
+    throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return cannot be checked against the policy like this.', problems, problems.length === 1 ? undefined : 'Il reso non si può confrontare così con la politica.')
   }
   const live = check.policy ? await tx.returnPolicy.findUnique({ where: { id: check.policy.id }, select: { id: true } }) : null
-  if (!live || !check.policy) throw new DomainError('conflict', `The company has no live return policy for ${channelWords(check.channel)}: make one in Sales settings, or leave the return under the sales settings' policy.`, [{ path: 'body/channel', message: 'No live policy for this channel.' }])
+  if (!live || !check.policy) throw new DomainError('conflict', `The company has no live return policy for ${channelWords(check.channel)}: make one in Sales settings, or leave the return under the sales settings' policy.`, [{ path: 'body/channel', ...inWords('No live policy for this channel.', 'Nessuna politica attiva per questo canale.') }], { en: `The company has no live return policy for ${channelWords(check.channel)}: make one in Sales settings, or leave the return under the sales settings' policy.`, it: 'L’azienda non ha una politica dei resi attiva per questo canale: fanne una in Impostazioni vendite, o lascia il reso sotto quella generale.' })
   const goodsDueBy = body.goodsDueBy === undefined ? check.goodsDueBy : body.goodsDueBy
   const withdrawal = body.withdrawal ?? false
   await touchReturn(tools, rma, { policyId: live.id, withdrawal, goodsDueBy: goodsDueBy ? asDay(goodsDueBy) : null })
@@ -213,8 +213,8 @@ export async function applyPolicyInCommand(tools: CommandTools, rma: RmaRow, bod
 /** POST /sales/returns/:returnId/policy */
 export async function applyPolicy(caller: CommandCaller, returnId: string, body: ApplyBody, idempotencyKey?: string) {
   const { rma: seen } = await officeReturn(caller, returnId, SALES_RETURNS_MANAGE)
-  if (body.channel !== undefined && body.channel !== null && !POLICY_CHANNELS.includes(body.channel)) throw new ValidationError('Business customers, or consumers who bought at a distance.', [{ path: 'body/channel', message: 'B2B or CONSUMER_DISTANCE.' }])
-  if (seen.status === 'REQUESTED') throw new InvalidStateError(`Return ${seen.number} is requested: authorise it first (the deadline counts from the authorisation).`)
+  if (body.channel !== undefined && body.channel !== null && !POLICY_CHANNELS.includes(body.channel)) throw new ValidationError('Business customers, or consumers who bought at a distance.', [{ path: 'body/channel', ...inWords('B2B or CONSUMER_DISTANCE.', 'Aziende, o consumatori a distanza.') }], 'Clienti con partita IVA, o consumatori che hanno comprato a distanza.')
+  if (seen.status === 'REQUESTED') throw new InvalidStateError(`Return ${seen.number} is requested: authorise it first (the deadline counts from the authorisation).`, `Il reso ${seen.number} è solo chiesto: prima autorizzalo (il termine parte dall’autorizzazione).`)
   const { result } = await command(caller, { name: 'returnsDepth.applyPolicy', idempotencyKey, input: { returnId, ...body } }, async (tools) => {
     const rma = await lockReturn(tools, seen.id, body.version, ['AUTHORISED'] as ReturnStatus[], 'it is checked against the return policy (before the goods arrive)')
     const { check } = await applyPolicyInCommand(tools, rma, body)

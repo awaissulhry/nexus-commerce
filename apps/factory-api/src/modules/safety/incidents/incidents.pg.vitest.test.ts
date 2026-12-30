@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { lockDescription } from '@nexus/factory-domain/plant/requests/lock'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
+import { actMark } from '@nexus/factory-domain/events/act-mark'
 // The factory-db seeds are no package export: a test reads them where they live.
 import { seed as seedCore } from '../../../../../../packages/factory-db/seed/_core'
 import { seed as seedAuth } from '../../../../../../packages/factory-db/seed/auth'
@@ -152,7 +153,9 @@ describe('reporting from a tablet in three taps (QHS-265)', () => {
 
   it('sends a hazard without a name: no worker and no tablet in any row it leaves (audit, number ledger, receipt, event)', async () => {
     const key = `${T.tablet}.${newId()}`
-    anonymous = (await ok('tablet', 'POST', '/safety/floor/incidents', { kind: 'HAZARD', anonymous: true, place: 'Made-up stairs to the mezzanine' }, 201, key)).incident
+    const sent = await call('tablet', 'POST', '/safety/floor/incidents', { kind: 'HAZARD', anonymous: true, place: 'Made-up stairs to the mezzanine' }, key)
+    expect(sent.statusCode, sent.body).toBe(201)
+    anonymous = sent.json().incident
     expect(anonymous).toMatchObject({ kind: 'HAZARD', anonymous: true })
     const [row] = await admin(`SELECT "reporterAnonymous", "reportedByWorkerId", "deviceId", "createdById", "reportedVia"::text AS via FROM "Incident" WHERE id = $1`, [anonymous.id])
     expect(row).toEqual({ reporterAnonymous: true, reportedByWorkerId: null, deviceId: null, createdById: null, via: 'FLOOR' })
@@ -167,6 +170,10 @@ describe('reporting from a tablet in three taps (QHS-265)', () => {
     expect(receipts).toEqual([{ key: audits[0]!.idempotencyKey, actorId: SYSTEM_ACTOR_ID, siteId: T.siteA1 }])
     const [event] = await admin(`SELECT payload FROM "OutboxEvent" WHERE type = 'incident.reported' AND subject = $1`, [anonymous.id])
     expect(event!.payload).toEqual({ incidentId: anonymous.id, number: anonymous.number, kind: 'HAZARD', reportedVia: 'FLOOR', anonymous: true, fromRequestId: null })
+    // The live line carries a mark of the request a change comes from: this one's is of a number no answer gives, so it leads to no press.
+    const [hint] = await admin<{ correlationId: string }>(`SELECT "correlationId" FROM "OutboxEvent" WHERE type = 'incident.reported' AND subject = $1`, [anonymous.id])
+    expect(sent.headers['x-request-id']).toEqual(expect.any(String))
+    expect(actMark(hint!.correlationId)).not.toBe(actMark(String(sent.headers['x-request-id'])))
     // A resend with the same key answers from the same receipt.
     expect((await ok('tablet', 'POST', '/safety/floor/incidents', { kind: 'HAZARD', anonymous: true, place: 'Made-up stairs to the mezzanine' }, 200, key)).incident.id).toBe(anonymous.id)
   })

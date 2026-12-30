@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -87,13 +87,13 @@ export async function setCarrierServices(caller: CommandCaller, accountId: strin
   const row = isUuid(accountId) ? await caller.withClient((client) => client.integrationAccount.findFirst({ where: { id: accountId, provider: 'SENDCLOUD', companyId: { not: null } }, select: SELECT })) : null
   assertMay(context, SHIPPING_SETTINGS_VIEW, SHIPPING_SETTINGS_MANAGE, row?.companyId ? { companyId: row.companyId } : null, 'Sendcloud connection')
   const unmapped = body.services.filter((service) => !SENDCLOUD_SERVICE_MAPPING[service].mapped)
-  if (unmapped.length > 0) throw new ValidationError(`Sendcloud's API does not take ${unmapped.join(', ')} (not mapped): it cannot be chosen for live use.`, [{ path: 'body/services', message: 'Choose only services Sendcloud takes.' }])
+  if (unmapped.length > 0) throw new ValidationError(`Sendcloud's API does not take ${unmapped.join(', ')} (not mapped): it cannot be chosen for live use.`, [{ path: 'body/services', ...inWords('Choose only services Sendcloud takes.', 'Scegli solo servizi che Sendcloud accetta.') }], `Sendcloud non accetta ${unmapped.join(', ')}: non si può scegliere per l’uso vero.`)
   const contracts = new Map<string, number>()
   for (const [index, entry] of body.contracts.entries()) {
     const problem = carrierCodeProblem(entry.carrierCode, `body/contracts/${index}/carrierCode`)
     if (problem) throw new ValidationError(problem.message, [problem])
     const code = normalCarrierCode(entry.carrierCode)
-    if (contracts.has(code)) throw new ValidationError(`${code} is named twice.`, [{ path: `body/contracts/${index}/carrierCode`, message: 'One contract id per carrier.' }])
+    if (contracts.has(code)) throw new ValidationError(`${code} is named twice.`, [{ path: `body/contracts/${index}/carrierCode`, ...inWords('One contract id per carrier.', 'Un solo contratto per corriere.') }], `${code} è indicato due volte.`)
     contracts.set(code, entry.providerContractId)
   }
   const chosenBefore = chosenServicesOf(row!.settings)

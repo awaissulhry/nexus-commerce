@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { CASE_LIMITS } from '@nexus/factory-domain/sales/portal-returns/rules'
 import { FINISH_LIMITS, FINISH_REASONS, REMAKE_CHANNELS, REMAKE_LIMITS } from '@nexus/factory-domain/sales/returns-outcomes/rules'
 import { GOODS_OUTCOMES, RETURN_DISPOSITIONS, RETURN_LIMITS, RETURN_STATUSES } from '@nexus/factory-domain/sales/returns/rules'
@@ -16,7 +16,7 @@ import { dockView } from '../returns/contract'
  */
 
 const version = z.number().int().min(1)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const returnParams = input({ returnId: id() })
 const text = (max: number) => z.string().max(max * 2)
 const held = z.string().nullable()

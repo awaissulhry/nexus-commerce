@@ -146,7 +146,7 @@ function page(locale: Locale, input: { read?: SupplierProfile; edits?: ProfileEd
   const facts: ChangeFacts = { preview: false, offline: false, mayChange: read.mayChange, ...input.facts }
   const held = facts.preview ? 'held.previewChange' : !facts.mayChange ? 'held.adminChanges' : facts.offline ? 'held.offline' : null
   const edits = input.edits ?? NO_EDITS
-  const addresses = addressLines(read, edits, held)
+  const addresses = addressLines(read, edits, held, 'en')
   const contacts = contactLines(read, edits, held)
   const count = (edits.website !== null ? 1 : 0) + edits.addresses.length + edits.contacts.length
   return {

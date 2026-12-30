@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 
 /**
  * Split a lot into shade groups and regroup them (B-W2b-313; SCM-237 "Split a delivered lot into shade groups or grades
@@ -44,25 +44,25 @@ export interface SplitDraft {
 /** What the body says, before any row is read: at `groups/<i>/…`. */
 export function splitDraftProblems(draft: SplitDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.groups.length === 0) return [{ path: 'groups', message: 'Name at least one group: each becomes a child lot.' }]
-  if (draft.groups.length > SPLIT_LIMITS.groups) return [{ path: 'groups', message: `At most ${SPLIT_LIMITS.groups} groups at a time.` }]
+  if (draft.groups.length === 0) return [{ path: 'groups', ...inWords('Name at least one group: each becomes a child lot.', 'Indica almeno un gruppo: ognuno diventa un lotto.') }]
+  if (draft.groups.length > SPLIT_LIMITS.groups) return [{ path: 'groups', ...inWords(`At most ${SPLIT_LIMITS.groups} groups at a time.`, `Al massimo ${SPLIT_LIMITS.groups} gruppi per volta.`) }]
   const seen = new Map<string, number>()
   let hides = 0
   draft.groups.forEach((group, index) => {
     const at = `groups/${index}`
     const label = group.label?.trim() ?? ''
-    if (!group.shadeGroupId && label === '') problems.push({ path: `${at}/label`, message: 'Pick a shade group or type a label for this group.' })
-    if (label.length > SPLIT_LIMITS.label) problems.push({ path: `${at}/label`, message: `At most ${SPLIT_LIMITS.label} characters.` })
-    if (group.hideIds.length === 0) problems.push({ path: `${at}/hideIds`, message: 'A group holds at least one hide.' })
+    if (!group.shadeGroupId && label === '') problems.push({ path: `${at}/label`, ...inWords('Pick a shade group or type a label for this group.', 'Scegli un gruppo di tonalità oppure scrivi un nome per questo gruppo.') })
+    if (label.length > SPLIT_LIMITS.label) problems.push({ path: `${at}/label`, ...inWords(`At most ${SPLIT_LIMITS.label} characters.`, `Al massimo ${SPLIT_LIMITS.label} caratteri.`) })
+    if (group.hideIds.length === 0) problems.push({ path: `${at}/hideIds`, ...inWords('A group holds at least one hide.', 'Un gruppo ha almeno una pelle.') })
     group.hideIds.forEach((hideId, position) => {
       hides += 1
       const earlier = seen.get(hideId)
-      if (earlier !== undefined) problems.push({ path: `${at}/hideIds/${position}`, message: `This hide is in group ${earlier + 1} already: a hide goes to one group.` })
+      if (earlier !== undefined) problems.push({ path: `${at}/hideIds/${position}`, ...inWords(`This hide is in group ${earlier + 1} already: a hide goes to one group.`, `Questa pelle è già nel gruppo ${earlier + 1}: una pelle va in un solo gruppo.`) })
       else seen.set(hideId, index)
     })
   })
-  if (hides > SPLIT_LIMITS.hides) problems.push({ path: 'groups', message: `At most ${SPLIT_LIMITS.hides} hides at a time.` })
-  if ((draft.note?.length ?? 0) > SPLIT_LIMITS.note) problems.push({ path: 'note', message: `At most ${SPLIT_LIMITS.note} characters.` })
+  if (hides > SPLIT_LIMITS.hides) problems.push({ path: 'groups', ...inWords(`At most ${SPLIT_LIMITS.hides} hides at a time.`, `Al massimo ${SPLIT_LIMITS.hides} pelli per volta.`) })
+  if ((draft.note?.length ?? 0) > SPLIT_LIMITS.note) problems.push({ path: 'note', ...inWords(`At most ${SPLIT_LIMITS.note} characters.`, `Al massimo ${SPLIT_LIMITS.note} caratteri.`) })
   return problems
 }
 
@@ -75,9 +75,9 @@ export interface FamilyLotFacts {
 
 /** Why the lots of this family are not split or regrouped now (null: they may be). */
 export function familyRefusal(lot: FamilyLotFacts): string | null {
-  if (lot.tracking !== 'HIDE') return `Lot ${lot.code} is not counted by the hide: only a lot of hides is split into shade groups.`
-  if (lot.qualityStatus === 'BLOCKED') return `Lot ${lot.code} is blocked: release or reject it before its hides are sorted into other lots.`
-  if (lot.qualityStatus === 'REJECTED') return `Lot ${lot.code} is rejected: its hides go back or are scrapped, never into another lot.`
+  if (lot.tracking !== 'HIDE') return said(`Lot ${lot.code} is not counted by the hide: only a lot of hides is split into shade groups.`, `Il lotto ${lot.code} non si conta a pelli: solo un lotto di pelli si divide in gruppi di tonalità.`)
+  if (lot.qualityStatus === 'BLOCKED') return said(`Lot ${lot.code} is blocked: release or reject it before its hides are sorted into other lots.`, `Il lotto ${lot.code} è bloccato: prima rilascialo o respingilo, poi dividi le sue pelli.`)
+  if (lot.qualityStatus === 'REJECTED') return said(`Lot ${lot.code} is rejected: its hides go back or are scrapped, never into another lot.`, `Il lotto ${lot.code} è respinto: le sue pelli tornano indietro o si scartano, mai in un altro lotto.`)
   return null
 }
 
@@ -99,16 +99,16 @@ export interface HideMoveFacts {
 
 /** Why one hide does not move to another lot now, in words (null: it moves). */
 export function hideMoveRefusal(hide: HideMoveFacts): string | null {
-  if (hide.state !== 'FULL') return `Hide ${hide.code} is ${hide.state.toLowerCase().replace('_', ' ')}: only a whole hide moves to another lot.`
-  if (!(Number(hide.onHand) > 0)) return `Hide ${hide.code} holds nothing at the site.`
-  if (hide.reserved) return `Hide ${hide.code} is reserved for a work order or an order line: release the reservation first.`
-  if (hide.held) return `Hide ${hide.code} is on a quality hold: clear the hold first.`
-  if (hide.openInspection) return `Hide ${hide.code} is in incoming inspection ${hide.openInspection}, still open: decide or cancel it first.`
-  if (hide.openCount) return `Hide ${hide.code} is on stock count ${hide.openCount}, still open: finish or cancel the count first.`
-  if (hide.openTask) return `Hide ${hide.code} has an open warehouse task: do or cancel it first.`
-  if (hide.openTransfer) return `Hide ${hide.code} is on a transfer to another site: receive or cancel it first.`
-  if (hide.openClaim) return `Hide ${hide.code} is on a supplier claim not closed yet.`
-  if (hide.plannedKit) return `Hide ${hide.code} is planned in a subcontract kit: take it off the kit first.`
+  if (hide.state !== 'FULL') return said(`Hide ${hide.code} is ${hide.state.toLowerCase().replace('_', ' ')}: only a whole hide moves to another lot.`, `La pelle ${hide.code} non è più intera: solo una pelle intera passa a un altro lotto.`)
+  if (!(Number(hide.onHand) > 0)) return said(`Hide ${hide.code} holds nothing at the site.`, `Della pelle ${hide.code} in questo stabilimento non c’è niente.`)
+  if (hide.reserved) return said(`Hide ${hide.code} is reserved for a work order or an order line: release the reservation first.`, `La pelle ${hide.code} è riservata per un ordine di lavoro o una riga d’ordine: prima libera la riserva.`)
+  if (hide.held) return said(`Hide ${hide.code} is on a quality hold: clear the hold first.`, `La pelle ${hide.code} è in sospeso per la Qualità: prima chiudi la sospensione.`)
+  if (hide.openInspection) return said(`Hide ${hide.code} is in incoming inspection ${hide.openInspection}, still open: decide or cancel it first.`, `La pelle ${hide.code} è nell’ispezione in arrivo ${hide.openInspection}, ancora aperta: prima decidila o annullala.`)
+  if (hide.openCount) return said(`Hide ${hide.code} is on stock count ${hide.openCount}, still open: finish or cancel the count first.`, `La pelle ${hide.code} è nella conta ${hide.openCount}, ancora aperta: prima finisci o annulla la conta.`)
+  if (hide.openTask) return said(`Hide ${hide.code} has an open warehouse task: do or cancel it first.`, `La pelle ${hide.code} ha un compito di magazzino aperto: prima fallo o annullalo.`)
+  if (hide.openTransfer) return said(`Hide ${hide.code} is on a transfer to another site: receive or cancel it first.`, `La pelle ${hide.code} è in un trasferimento verso un altro stabilimento: prima ricevilo o annullalo.`)
+  if (hide.openClaim) return said(`Hide ${hide.code} is on a supplier claim not closed yet.`, `La pelle ${hide.code} è in un reclamo al fornitore ancora aperto.`)
+  if (hide.plannedKit) return said(`Hide ${hide.code} is planned in a subcontract kit: take it off the kit first.`, `La pelle ${hide.code} è prevista in un kit per un terzista: prima toglila dal kit.`)
   return null
 }
 

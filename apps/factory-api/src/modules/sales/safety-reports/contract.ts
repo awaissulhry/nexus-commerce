@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { filterTerm } from '@nexus/factory-domain/views/filters/term' // N33
-import { businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
 import { notMoney } from '@nexus/factory-domain/money/marked'
 import {
   ACCIDENT_OUTCOMES,
@@ -23,7 +23,7 @@ import {
  */
 
 const version = z.number().int().min(1)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const reportParams = input({ reportId: id() })
 const person = output({ id: id(), name: z.string() })
 const text = (max: number) => z.string().max(max * 2)

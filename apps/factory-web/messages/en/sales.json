@@ -190,7 +190,7 @@
       "account": "This names a bank account that is not ours. Take it out. Is it ours? Bring in a statement file of that bank first (Finance, Bank).",
       "noMail": "No mail can go yet. Download the PDF and give it by hand or with WhatsApp, or connect your mailbox under Connections.",
       "rate_limited": "Too many changes at once. Wait a moment and try again.",
-      "unavailable": "The server is not answering: not saved. Try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Not saved: something went wrong on the server.",
       "moved": "Someone changed this quote meanwhile: it was read again. Check and repeat your change.",
       "state": "The quote is in a state that does not allow this now: it was read again.",
@@ -231,9 +231,11 @@
     "reject": "Reject",
     "withdraw": "Withdraw request",
     "revise": "Make version {next}",
+    "theirAnswer": "They answered…",
     "previewPdf": "Preview PDF (new tab)",
     "reopen": "Reopen to edit",
     "newLink": "Send a new link",
+    "newLinkEnded": "The offer is over: make a new version and send it.",
     "cancel": "Cancel quote…",
     "copyNumber": "Copy number",
     "duplicate": "Duplicate"
@@ -293,6 +295,7 @@
       "NOT_MADE": "Order waits: the customer accepted the quote and its order is not made yet."
     },
     "makeOrder": "Make the order now",
+    "openOrder": "Open order {number}",
     "theirNumber": "Their order number",
     "noOrder": {
       "press": "No order comes of it",
@@ -357,6 +360,7 @@
     "issues": "To check in this grid"
   },
   "lines": {
+    "paid": "the customer pays {price}",
     "empty": {
       "title": "No lines yet",
       "body": "Type a product code or name above to add the first line.",
@@ -383,7 +387,7 @@
       "colour": "Colour line",
       "pieces": "Pieces",
       "unitNet": "Unit price (net)",
-      "unitGross": "Unit price (VAT incl.)",
+      "unitGross": "Unit price (without VAT)",
       "net": "Line net",
       "unitCost": "Unit cost",
       "margin": "Margin %",
@@ -464,7 +468,7 @@
       "qty": "Pieces",
       "list": "List price",
       "unitNet": "Net unit",
-      "unitGross": "Unit VAT incl.",
+      "unitGross": "Unit without VAT",
       "net": "Line net",
       "unitCost": "Unit cost",
       "source": "Cost source",
@@ -631,11 +635,13 @@
       "title": "Acceptance evidence",
       "none": "Not accepted yet",
       "signer": "Name as typed",
+      "saidBy": "Said by",
+      "writtenBy": "Written down by",
       "at": "Server time",
       "channel": "Channel",
       "channelOf": {
         "LINK": "One-off link",
-        "OFFICE": "Office (signed copy)"
+        "OFFICE": "Office"
       },
       "email": "Email check",
       "emailCheck": {
@@ -745,7 +751,56 @@
       "writeSeen": "So the margin is not known. Write a figure, an estimate is enough: who approves then sees the margin. You write the cost yourself, so another person looks before it goes."
     }
   },
+  "theirAnswer": {
+    "ended": "The offer stood until {date}: a yes counts when they said it by that day.",
+    "title": "The answer of {customer}",
+    "of": "Quote {number} v{revision}",
+    "what": "What did {customer} answer?",
+    "answer": {
+      "ACCEPTED": "They said yes",
+      "DECLINED": "They said no"
+    },
+    "how": "How did they answer?",
+    "way": {
+      "PHONE": "By phone",
+      "IN_PERSON": "In person",
+      "MAIL": "By e-mail",
+      "SIGNED": "They signed the copy"
+    },
+    "person": "A private person: only a yes in writing or signed counts.",
+    "who": "Who answered",
+    "whoHint": "The name of the person at the customer. It stands on the confirmation they get too.",
+    "when": "On which day",
+    "keeps": "They accepted that a made-to-measure garment cannot come back",
+    "why": "Why not",
+    "whyHint": "If they said it. It helps to see which quotes are lost.",
+    "afterYes": "Their yes makes the order, with the lines and prices of this quote. The customer gets the confirmation by e-mail.",
+    "afterYesTell": "Their yes makes the order, with the lines and prices of this quote. No e-mail can go to the customer: tell them yourself.",
+    "stays": "A yes cannot be taken back: to stop, cancel the order.",
+    "go": "Write down the answer",
+    "saidLine": "{name} · {how} · {on}",
+    "said": {
+      "PHONE": "by phone",
+      "IN_PERSON": "in person",
+      "MAIL": "by e-mail",
+      "SIGNED": "signed the copy"
+    },
+    "afterNo": "The quote closes. A no cannot be taken back: a new version opens the talk again.",
+    "goYes": "Write down their yes",
+    "goNo": "Write down their no",
+    "held": {
+      "answer": "Say whether they said yes or no.",
+      "mayYes": "A yes makes an order: somebody who may make orders writes it down.",
+      "way": "Say how they answered.",
+      "name": "Write who answered.",
+      "on": "Pick the day.",
+      "keeps": "They must accept it: a made-to-measure garment cannot come back."
+    }
+  },
   "notice": {
+    "theirYes": "Their yes is written down: order {number} is made.",
+    "theirYesWaits": "Their yes is written down. The order still waits: the reason stands below.",
+    "theirNo": "Their no is written down: the quote is closed.",
     "asked": "Approval asked. The lines are frozen until an approver decides.",
     "reopened": "Back to Draft: the quote can change again.",
     "approved": "Approved. The quote can be sent.",

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { businessDate, businessDayRange, type BusinessDate } from '../../core/time'
 import { CARRIER_CODE, ISO_WEEKDAYS, weekdayOf, type IsoWeekday } from '../queue/cutoff'
 import { shippingAddressProblems, type ShippingAddress } from '../settings'
@@ -58,10 +58,10 @@ export const pickupRefusalPath = (code: PickupRefusalCode): string => `refusal/$
 
 /** The words of each refusal (English; the screens word the code themselves). */
 export const PICKUP_WORDS: Readonly<Record<PickupRefusalCode, string>> = Object.freeze({
-  NO_CONNECTION: "A pickup is booked through the company's own Sendcloud connection, which is missing or not usable: book it by phone and note it here.",
-  FINAL: 'The pickup failed or was called off: nothing changes on it any more. A new try is a new request.',
-  NOT_REQUESTED: 'Only a pickup still waiting for an answer is confirmed by hand.',
-  NO_SETTINGS: 'The site has no shipping settings, so no address to collect from: give the address, or set the sender address in the shipping settings.',
+  NO_CONNECTION: saidAlways("A pickup is booked through the company's own Sendcloud connection, which is missing or not usable: book it by phone and note it here.", 'Un ritiro si prenota con il collegamento Sendcloud della società, che manca o non si può usare: prenotalo al telefono e segnalo qui.'),
+  FINAL: saidAlways('The pickup failed or was called off: nothing changes on it any more. A new try is a new request.', 'Il ritiro non è riuscito o è stato disdetto: non cambia più. Un nuovo tentativo è una nuova richiesta.'),
+  NOT_REQUESTED: saidAlways('Only a pickup still waiting for an answer is confirmed by hand.', 'A mano si conferma solo un ritiro che aspetta ancora una risposta.'),
+  NO_SETTINGS: saidAlways('The site has no shipping settings, so no address to collect from: give the address, or set the sender address in the shipping settings.', 'Lo stabilimento non ha le impostazioni di spedizione, quindi nessun indirizzo da cui ritirare: indicalo, oppure imposta l’indirizzo del mittente.'),
 })
 
 /** The prefix of a TEST pickup's reference (test mode: nothing was booked). */
@@ -101,32 +101,32 @@ export interface PickupBooking {
 /** Every field problem of a booking (400; empty: none). `now` is the server's time. */
 export function bookingProblems(booking: PickupBooking, now: Date): Issue[] {
   const problems: Issue[] = []
-  if (!CARRIER_CODE.test(booking.carrierCode)) problems.push({ path: 'body/carrierCode', message: "Expected the carrier's code: 1 to 40 characters, no spaces." })
-  if (Number.isNaN(booking.readyAt.getTime())) problems.push({ path: 'body/readyAt', message: 'Expected a time.' })
-  else if (booking.readyAt.getTime() < now.getTime() - PICKUP_LIMITS.pastSkewMs) problems.push({ path: 'body/readyAt', message: 'The ready time has passed: a pickup is booked for a time to come.' })
-  else if (booking.readyAt.getTime() > now.getTime() + PICKUP_LIMITS.aheadDays * 86_400_000) problems.push({ path: 'body/readyAt', message: `A pickup is booked at most ${PICKUP_LIMITS.aheadDays} days ahead.` })
-  if (!wholeIn(booking.parcels, PICKUP_LIMITS.count)) problems.push({ path: 'body/parcels', message: `Expected a whole number from 0 to ${PICKUP_LIMITS.count}.` })
-  if (!wholeIn(booking.pallets, PICKUP_LIMITS.count)) problems.push({ path: 'body/pallets', message: `Expected a whole number from 0 to ${PICKUP_LIMITS.count}.` })
+  if (!CARRIER_CODE.test(booking.carrierCode)) problems.push({ path: 'body/carrierCode', ...inWords("Expected the carrier's code: 1 to 40 characters, no spaces.", 'Serve il codice del corriere: da 1 a 40 caratteri, senza spazi.') })
+  if (Number.isNaN(booking.readyAt.getTime())) problems.push({ path: 'body/readyAt', ...inWords('Expected a time.', 'Serve un’ora.') })
+  else if (booking.readyAt.getTime() < now.getTime() - PICKUP_LIMITS.pastSkewMs) problems.push({ path: 'body/readyAt', ...inWords('The ready time has passed: a pickup is booked for a time to come.', 'L’ora in cui la merce è pronta è passata: un ritiro si prenota per un’ora che deve ancora venire.') })
+  else if (booking.readyAt.getTime() > now.getTime() + PICKUP_LIMITS.aheadDays * 86_400_000) problems.push({ path: 'body/readyAt', ...inWords(`A pickup is booked at most ${PICKUP_LIMITS.aheadDays} days ahead.`, `Un ritiro si prenota al massimo ${PICKUP_LIMITS.aheadDays} giorni prima.`) })
+  if (!wholeIn(booking.parcels, PICKUP_LIMITS.count)) problems.push({ path: 'body/parcels', ...inWords(`Expected a whole number from 0 to ${PICKUP_LIMITS.count}.`, `Serve un numero intero da 0 a ${PICKUP_LIMITS.count}.`) })
+  if (!wholeIn(booking.pallets, PICKUP_LIMITS.count)) problems.push({ path: 'body/pallets', ...inWords(`Expected a whole number from 0 to ${PICKUP_LIMITS.count}.`, `Serve un numero intero da 0 a ${PICKUP_LIMITS.count}.`) })
   if (wholeIn(booking.parcels, PICKUP_LIMITS.count) && wholeIn(booking.pallets, PICKUP_LIMITS.count) && booking.parcels + booking.pallets === 0) {
-    problems.push({ path: 'body/parcels', message: 'Say how many parcels or pallets the driver collects (at least one).' })
+    problems.push({ path: 'body/parcels', ...inWords('Say how many parcels or pallets the driver collects (at least one).', 'Indica quanti colli o pallet ritira l’autista (almeno uno).') })
   }
   if (booking.address !== null) problems.push(...shippingAddressProblems(booking.address, 'body/address'))
   const days = new Set<string>()
   for (const [index, day] of booking.repeatWeekdays.entries()) {
-    if (!(ISO_WEEKDAYS as readonly string[]).includes(day)) problems.push({ path: `body/repeatWeekdays/${index}`, message: `Expected a weekday: ${ISO_WEEKDAYS.join(', ')}.` })
-    else if (days.has(day)) problems.push({ path: `body/repeatWeekdays/${index}`, message: 'Each weekday once.' })
+    if (!(ISO_WEEKDAYS as readonly string[]).includes(day)) problems.push({ path: `body/repeatWeekdays/${index}`, ...inWords(`Expected a weekday: ${ISO_WEEKDAYS.join(', ')}.`, 'Serve un giorno della settimana.') })
+    else if (days.has(day)) problems.push({ path: `body/repeatWeekdays/${index}`, ...inWords('Each weekday once.', 'Ogni giorno della settimana una volta sola.') })
     days.add(day)
   }
   if (booking.via === 'PHONE') {
-    if (!filled(booking.note)) problems.push({ path: 'body/note', message: 'Say with whom the pickup was booked (a phone booking keeps its note).' })
-    else if (booking.note.trim().length > PICKUP_LIMITS.note) problems.push({ path: 'body/note', message: `At most ${PICKUP_LIMITS.note} characters.` })
+    if (!filled(booking.note)) problems.push({ path: 'body/note', ...inWords('Say with whom the pickup was booked (a phone booking keeps its note).', 'Indica con chi hai prenotato il ritiro: per una prenotazione al telefono la nota resta.') })
+    else if (booking.note.trim().length > PICKUP_LIMITS.note) problems.push({ path: 'body/note', ...inWords(`At most ${PICKUP_LIMITS.note} characters.`, `Al massimo ${PICKUP_LIMITS.note} caratteri.`) })
     if (booking.providerReference !== null) problems.push(...referenceProblems(booking.providerReference, 'body/providerReference'))
-    if (booking.weightKg !== null) problems.push({ path: 'body/weightKg', message: 'The weight is told to Sendcloud only: a phone booking keeps none.' })
+    if (booking.weightKg !== null) problems.push({ path: 'body/weightKg', ...inWords('The weight is told to Sendcloud only: a phone booking keeps none.', 'Il peso si dice solo a Sendcloud: una prenotazione al telefono non lo tiene.') })
   } else {
-    if (booking.repeatWeekdays.length > 0) problems.push({ path: 'body/repeatWeekdays', message: "Sendcloud books one pickup at a time: a recurring pickup is the carrier's regular round, agreed with the carrier: keep it as booked by phone." })
-    if (booking.note !== null) problems.push({ path: 'body/note', message: 'A note marks a pickup booked by phone: a Sendcloud booking keeps none.' })
-    if (booking.providerReference !== null) problems.push({ path: 'body/providerReference', message: "Sendcloud gives the reference: it is not typed." })
-    if (booking.weightKg !== null && !weightOk(booking.weightKg)) problems.push({ path: 'body/weightKg', message: `Expected kilograms above 0, at most ${PICKUP_LIMITS.weightKg}.` })
+    if (booking.repeatWeekdays.length > 0) problems.push({ path: 'body/repeatWeekdays', ...inWords("Sendcloud books one pickup at a time: a recurring pickup is the carrier's regular round, agreed with the carrier: keep it as booked by phone.", 'Sendcloud prenota un ritiro per volta: quello che si ripete è il giro normale del corriere, concordato con lui: segnalo come prenotato al telefono.') })
+    if (booking.note !== null) problems.push({ path: 'body/note', ...inWords('A note marks a pickup booked by phone: a Sendcloud booking keeps none.', 'La nota è per un ritiro prenotato al telefono: una prenotazione Sendcloud non ne ha.') })
+    if (booking.providerReference !== null) problems.push({ path: 'body/providerReference', ...inWords("Sendcloud gives the reference: it is not typed.", 'Il riferimento lo dà Sendcloud: non si scrive a mano.') })
+    if (booking.weightKg !== null && !weightOk(booking.weightKg)) problems.push({ path: 'body/weightKg', ...inWords(`Expected kilograms above 0, at most ${PICKUP_LIMITS.weightKg}.`, `Servono chilogrammi sopra 0, al massimo ${PICKUP_LIMITS.weightKg}.`) })
   }
   return problems
 }
@@ -137,7 +137,7 @@ const weightOk = (text: string): boolean => /^\d{1,5}(\.\d{1,3})?$/.test(text.tr
 export function referenceProblems(reference: string, at: string): Issue[] {
   const text = reference.trim()
   if (text === '') return [{ path: at, message: 'Required.' }]
-  if (text.length > PICKUP_LIMITS.reference || !oneLine(text)) return [{ path: at, message: `At most ${PICKUP_LIMITS.reference} characters on one line.` }]
+  if (text.length > PICKUP_LIMITS.reference || !oneLine(text)) return [{ path: at, ...inWords(`At most ${PICKUP_LIMITS.reference} characters on one line.`, `Al massimo ${PICKUP_LIMITS.reference} caratteri su una riga.`) }]
   return []
 }
 
@@ -160,11 +160,11 @@ export function moveRefusal(status: PickupStatus, move: PickupMove): { code: Pic
 /** The field problems of a move (400). `kept` is the reference the request has. */
 export function moveProblems(input: PickupMoveInput, kept: string | null): Issue[] {
   const problems: Issue[] = []
-  if (input.words !== null && (input.words.trim() === '' || input.words.trim().length > PICKUP_LIMITS.words)) problems.push({ path: 'body/words', message: `1 to ${PICKUP_LIMITS.words} characters.` })
-  if (input.status === 'FAILED' && !filled(input.words)) problems.push({ path: 'body/words', message: 'Say why the pickup failed: the request keeps it, visible to everyone.' })
+  if (input.words !== null && (input.words.trim() === '' || input.words.trim().length > PICKUP_LIMITS.words)) problems.push({ path: 'body/words', ...inWords(`1 to ${PICKUP_LIMITS.words} characters.`, `Da 1 a ${PICKUP_LIMITS.words} caratteri.`) })
+  if (input.status === 'FAILED' && !filled(input.words)) problems.push({ path: 'body/words', ...inWords('Say why the pickup failed: the request keeps it, visible to everyone.', 'Scrivi perché il ritiro non è riuscito: resta sulla richiesta e lo leggono tutti.') })
   if (input.providerReference !== null) {
-    if (input.status !== 'CONFIRMED') problems.push({ path: 'body/providerReference', message: 'A reference comes with the confirmation only.' })
-    else if (kept !== null && kept !== input.providerReference.trim()) problems.push({ path: 'body/providerReference', message: 'The request has its reference already: it is set once.' })
+    if (input.status !== 'CONFIRMED') problems.push({ path: 'body/providerReference', ...inWords('A reference comes with the confirmation only.', 'Il riferimento arriva solo con la conferma.') })
+    else if (kept !== null && kept !== input.providerReference.trim()) problems.push({ path: 'body/providerReference', ...inWords('The request has its reference already: it is set once.', 'La richiesta ha già il suo riferimento: si imposta una volta sola.') })
     else problems.push(...referenceProblems(input.providerReference, 'body/providerReference'))
   }
   return problems

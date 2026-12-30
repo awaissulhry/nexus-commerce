@@ -120,7 +120,7 @@ export interface TagInput {
 /** Tags a piece that came back to stock (rules in the header). Answers the new row. */
 export async function tagRemnantInCommand(tools: CommandTools, input: TagInput): Promise<RemnantRow> {
   const { move } = input
-  if (!move.toLocationId) throw new ConflictError('A remnant lies where its move put it: the move enters no place.')
+  if (!move.toLocationId) throw new ConflictError('A remnant lies where its move put it: the move enters no place.', 'Un ritaglio sta dove lo ha messo il suo movimento: il movimento non entra in nessuna ubicazione.')
   const baseArea = input.baseArea ?? move.baseQuantity
   // In the unit it was measured in when that is an area unit and the whole move; else in the base unit.
   const asMeasured = input.baseArea === undefined && isAreaUom(move.uom)

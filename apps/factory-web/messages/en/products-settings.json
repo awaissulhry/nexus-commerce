@@ -409,7 +409,7 @@
       "signed_out": "You were signed out. Sign in again; your changes are kept on this page.",
       "not_found": "It is no longer there: read again.",
       "rate_limited": "Too many requests just now. Wait a moment and save again.",
-      "unavailable": "The server did not answer: nothing was saved. Try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong on the server: nothing was saved."
     },
     "typeGone": "That product type is not here any more."

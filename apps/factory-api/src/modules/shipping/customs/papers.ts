@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, DomainError, ForbiddenError, NotFoundError, said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
@@ -51,7 +51,8 @@ const customsMade = customsEvents.find((event) => event.type === 'customs.docume
 export const CUSTOMS_KINDS = ['COMMERCIAL_INVOICE', 'CN22', 'CN23'] as const
 export type CustomsKind = (typeof CUSTOMS_KINDS)[number]
 
-export function refused(code: CustomsRefusal, message: string = CUSTOMS_REFUSAL_WORDS[code]): never {
+export function refused(code: CustomsRefusal, message: string = CUSTOMS_REFUSAL_WORDS[code], it?: string): never {
+  if (it !== undefined) said(message, it)
   throw new DomainError('conflict', message, [{ path: customsRefusalPath(code), message }])
 }
 
@@ -65,7 +66,7 @@ export async function customsShipment(caller: CommandCaller, shipmentId: string,
 export const seesValuesOf = (context: OfficeContext): boolean => holds(actorOf(context), 'money.price')
 
 function needValues(context: OfficeContext): void {
-  if (!seesValuesOf(context)) throw new ForbiddenError('Customs papers declare the goods\' values: they need the price grain.')
+  if (!seesValuesOf(context)) throw new ForbiddenError('Customs papers declare the goods\' values: they need the price grain.', 'I documenti doganali dichiarano il valore della merce: serve il diritto di vedere i prezzi.')
 }
 
 const DOC_SELECT = { id: true, kind: true, version: true, number: true, language: true, fingerprint: true, fileId: true, createdAt: true } as const
@@ -149,12 +150,12 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
   const held = papersHeld(shipment, facts)
   if (held) refused(held, heldWords(held, facts))
   const problems = commercialInvoiceProblems(facts)
-  if (problems.length > 0) refused('NO_LINES', problems.join(' '))
+  if (problems.length > 0) refused('NO_LINES', saidInOne(problems))
   const company = await companyLegalOf(caller, shipment.companyId, { partyId: shipment.partyId })
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) refused('LETTERHEAD', letterhead.length === 1 ? letterhead[0]!.message : CUSTOMS_REFUSAL_WORDS.LETTERHEAD)
   const reason: ExportReason = body.reason ?? 'SALE_OF_GOODS'
-  if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', message: 'OTHER needs its words.' }])
+  if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', ...inWords('OTHER needs its words.', 'Con «altro» scrivi di che cosa si tratta.') }])
   const language = body.language ?? facts.language
   // The shipment's declaration names the invoice of the whole; a piece has none of its own.
   const invoice = piece ? null : await caller.withClient((db) => invoiceReferenceOf(db, shipment.id))
@@ -233,12 +234,12 @@ export async function makePostalForm(files: FilesRuntime, caller: CommandCaller,
   if (facts.unpacked > 0 || facts.parcels.length === 0 || facts.packages !== facts.parcels.length || facts.parcels.some((parcel) => parcel.items.length === 0)) refused('NOT_PACKED')
   if (facts.parcels.some((parcel) => parcel.grossKg === null)) refused('NOT_WEIGHED')
   const noMass = [...new Set(facts.parcels.flatMap((parcel) => parcel.items.filter((item) => item.netKg === null).map((item) => item.code)))]
-  if (noMass.length > 0) refused('CUSTOMS_DATA', `Every style on a CN 22 or CN 23 needs its net weight: ${noMass.join(', ')}.`)
+  if (noMass.length > 0) refused('CUSTOMS_DATA', `Every style on a CN 22 or CN 23 needs its net weight: ${noMass.join(', ')}.`, `Ogni modello su un CN 22 o CN 23 ha bisogno del suo peso netto: ${noMass.join(', ')}.`)
   const choice = postalChoiceOf(facts)!
   const form: PostalForm = body.form ?? choice.form
   if (form === 'CN22' && choice.form === 'CN23') refused('CN22_LIMIT', `${CUSTOMS_REFUSAL_WORDS.CN22_LIMIT} ${choice.words.join(' ')}`)
   const reason: ExportReason = body.reason ?? 'SALE_OF_GOODS'
-  if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', message: 'OTHER needs its words.' }])
+  if (reason === 'OTHER' && !body.reasonText?.trim()) throw new ValidationError('Say the reason in words.', [{ path: 'body/reasonText', ...inWords('OTHER needs its words.', 'Con «altro» scrivi di che cosa si tratta.') }])
   const language = body.language ?? facts.language
   const company = await companyLegalOf(caller, shipment.companyId)
   // The shipment's declaration names the invoice of the whole; a piece has none of its own.

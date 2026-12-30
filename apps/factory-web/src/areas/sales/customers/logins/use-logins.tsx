@@ -134,7 +134,7 @@ export function useLogins(partyId: string | null): LoginsState {
         (key.current ??= newIdempotencyKey()),
       )
       const phone = brand.contact?.email.toLowerCase() === typed.email.trim().toLowerCase() ? brand.contact.phone : null
-      setGive({ ...linkToGive(brand, { id: made.invitation.userId, name: typed.name.trim(), email: made.invitation.email, phone, language: typed.language, version: made.invitation.version ?? 1 }, 'INVITATION', { expiresAt: made.invitation.expiresAt, link: made.link, delivery: made.delivery }), ...(already ? {} : { noOther: true }) })
+      setGive({ ...linkToGive(brand, { id: made.invitation.userId, name: typed.name.trim(), email: made.invitation.email, phone, language: typed.language, version: made.invitation.version ?? 1, kind }, 'INVITATION', { expiresAt: made.invitation.expiresAt, link: made.link, delivery: made.delivery }), ...(already ? {} : { noOther: true }) })
       return
     }
     if (open.kind === 'closeDoor' || open.kind === 'openDoor') {
@@ -149,7 +149,7 @@ export function useLogins(partyId: string | null): LoginsState {
     switch (open.kind) {
       case 'newLink': {
         const way = person.way ?? 'INVITATION'
-        const who = { id: person.id, name, email: person.email, phone: person.phone, language: person.locale }
+        const who = { id: person.id, name, email: person.email, phone: person.phone, language: person.locale, kind: person.kind }
         if (way === 'INVITATION') {
           const made = await resendInvitation(api, partyKey, person.id, !brand.portalOn)
           setGive(linkToGive(brand, { ...who, version: made.invitation.version ?? person.version + 1 }, way, { expiresAt: made.invitation.expiresAt, link: made.link, delivery: made.delivery }))

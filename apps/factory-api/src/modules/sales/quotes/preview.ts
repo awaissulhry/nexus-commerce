@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify'
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
 import { legalProblems } from '@nexus/factory-domain/documents/legal'
 import { quoteDocument } from '@nexus/factory-domain/sales/quotes/document'
@@ -47,8 +47,8 @@ export async function previewQuotePdf(request: FastifyRequest, quoteId: string, 
   const facts = await caller.withClient((client) => readSendFacts(client, quote, now, companyLegal, { language: shown }))
   const missing: Issue[] = facts.checks.checks.filter((check) => check.severity === 'BLOCKS' && PREVIEW_NEEDS.has(check.code)).map((check) => ({ path: check.path, message: check.message }))
   if (!facts.customer || companyLegal.length > 0) {
-    const issues = missing.length > 0 ? missing : companyLegal.length > 0 ? [...companyLegal] : [{ path: 'quote', message: 'The quote needs its bill-to and ship-to addresses and a validity before its PDF can be made.' }]
-    throw new DomainError('conflict', `The PDF cannot be made yet. ${issues.map((issue) => issue.message).join(' ')}`, issues)
+    const issues = missing.length > 0 ? missing : companyLegal.length > 0 ? [...companyLegal] : [{ path: 'quote', ...inWords('The quote needs its bill-to and ship-to addresses and a validity before its PDF can be made.', 'Prima del PDF servono l’indirizzo di fatturazione, quello di consegna e fino a quando vale l’offerta.') }]
+    throw new DomainError('conflict', `The PDF cannot be made yet. ${issues.map((issue) => issue.message).join(' ')}`, issues, { en: `The PDF cannot be made yet. ${issues.map((issue) => issue.message).join(' ')}`, it: 'Il PDF non si può ancora fare: la pagina dell’offerta dice che cosa manca.' })
   }
   const composed = composeDocument({ ...quoteDocument(facts.customer), company, sample: true })
   return { pdf: await renderDocumentPdf(composed), fileName: documentFileName(composed) }

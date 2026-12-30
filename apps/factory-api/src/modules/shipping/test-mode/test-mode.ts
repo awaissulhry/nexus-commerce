@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -161,7 +161,7 @@ export async function switchTestMode(caller: CommandCaller, siteId: string, body
     { name: live ? 'shipping.goLive' : 'shipping.backToTestMode', idempotencyKey, input: { siteId, ...body }, record: { type: 'ShippingSettings', id: site!.id, expectedVersion: body.version } },
     async (tools) => {
       const { settings, refusal } = await refusalOf(tools.tx)
-      if (refusal || !settings) return refused(refusal?.code ?? 'NO_SETTINGS', refusal?.message ?? 'This site has no shipping settings yet.')
+      if (refusal || !settings) return refused(refusal?.code ?? 'NO_SETTINGS', refusal?.message ?? said('This site has no shipping settings yet.', 'Questo stabilimento non ha ancora le impostazioni di spedizione.'))
       // When it went live: the app's clock, never ahead of the database's (its rule refuses a time in the future).
       const databaseNow = (await tools.tx.$queryRaw<{ now: Date }[]>`SELECT now() AS "now"`)[0]!.now
       const at = tools.now.getTime() > databaseNow.getTime() ? databaseNow : tools.now

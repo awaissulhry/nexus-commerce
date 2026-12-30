@@ -1,6 +1,6 @@
 import { clockText, isoWeekday } from '../../calendars/dates'
 import { shiftsOf, weekdaysWithShifts, type Pattern } from '../../calendars/patterns'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -139,12 +139,12 @@ export function shiftFromPattern(pattern: Pattern, date: BusinessDate, pick: { r
 /** What is wrong with a typed shift window (paths `label`, `startMinute`, `endMinute`, `breakMinutes`). */
 export function windowProblems(window: ShiftWindow): Issue[] {
   const issues: Issue[] = []
-  if (window.label !== null && (window.label.trim() === '' || window.label.length > SHIFT_LIMITS.label)) issues.push({ path: 'label', message: `A shift's name has 1 to ${SHIFT_LIMITS.label} characters, or none.` })
-  if (!Number.isInteger(window.startMinute) || window.startMinute < 0 || window.startMinute > 1439) issues.push({ path: 'startMinute', message: 'A shift starts in its day: 0 (00:00) to 1439 (23:59).' })
+  if (window.label !== null && (window.label.trim() === '' || window.label.length > SHIFT_LIMITS.label)) issues.push({ path: 'label', ...inWords(`A shift's name has 1 to ${SHIFT_LIMITS.label} characters, or none.`, `Il nome di un turno ha da 1 a ${SHIFT_LIMITS.label} caratteri, o niente.`) })
+  if (!Number.isInteger(window.startMinute) || window.startMinute < 0 || window.startMinute > 1439) issues.push({ path: 'startMinute', ...inWords('A shift starts in its day: 0 (00:00) to 1439 (23:59).', 'Un turno comincia nel suo giorno: da 0 (00:00) a 1439 (23:59).') })
   else if (!Number.isInteger(window.endMinute) || window.endMinute <= window.startMinute || window.endMinute - window.startMinute > 1440) {
-    issues.push({ path: 'endMinute', message: 'It ends after it starts, at most 24 hours later (a night shift ends past 1440: 22:00-06:00 is 1320-1800).' })
+    issues.push({ path: 'endMinute', ...inWords('It ends after it starts, at most 24 hours later (a night shift ends past 1440: 22:00-06:00 is 1320-1800).', 'Finisce dopo l’inizio, al massimo 24 ore dopo (un turno di notte finisce oltre 1440: 22:00-06:00 è 1320-1800).') })
   } else if (!Number.isInteger(window.breakMinutes) || window.breakMinutes < 0 || window.breakMinutes >= window.endMinute - window.startMinute) {
-    issues.push({ path: 'breakMinutes', message: 'The break is 0 or more minutes and shorter than the shift.' })
+    issues.push({ path: 'breakMinutes', ...inWords('The break is 0 or more minutes and shorter than the shift.', 'La pausa è di 0 o più minuti e più corta del turno.') })
   }
   return issues
 }
@@ -217,22 +217,22 @@ export type OvertimeAction = (typeof OVERTIME_ACTIONS)[number]
 /** Why a request may not take an action now (in words), or null. */
 export function overtimeActionRefusal(action: OvertimeAction, request: { readonly status: OvertimeStatus; readonly asked: number; readonly agreed: number }): string | null {
   const { status } = request
-  if (status === 'DONE' || status === 'CANCELLED') return `This request is ${status === 'DONE' ? 'done' : 'cancelled'}: it no longer changes.`
+  if (status === 'DONE' || status === 'CANCELLED') return said(`This request is ${status === 'DONE' ? 'done' : 'cancelled'}: it no longer changes.`, `Questa richiesta è ${status === 'DONE' ? 'fatta' : 'annullata'}: non cambia più.`)
   switch (action) {
     case 'EDIT':
-      return status === 'DRAFT' ? null : 'The people were asked: what it asks no longer changes (cancel it and ask again).'
+      return status === 'DRAFT' ? null : said('The people were asked: what it asks no longer changes (cancel it and ask again).', 'Le persone sono già state chiamate: quello che si chiede non cambia più (annullala e chiedi di nuovo).')
     case 'ASK':
-      if (status !== 'DRAFT') return 'The people were asked already.'
-      return request.asked === 0 ? 'Add the people to ask first.' : null
+      if (status !== 'DRAFT') return said('The people were asked already.', 'Alle persone è già stato chiesto.')
+      return request.asked === 0 ? said('Add the people to ask first.', 'Prima aggiungi le persone a cui chiedere.') : null
     case 'ADD_PEOPLE':
     case 'REMOVE_PEOPLE':
-      return status === 'APPROVED' ? 'The request is approved: the people asked no longer change.' : null
+      return status === 'APPROVED' ? said('The request is approved: the people asked no longer change.', 'La richiesta è approvata: le persone non cambiano più.') : null
     case 'ANSWER':
-      return status === 'ASKED' || status === 'AGREED' ? null : status === 'DRAFT' ? 'The people are not asked yet.' : 'The request is approved: the answers no longer change.'
+      return status === 'ASKED' || status === 'AGREED' ? null : status === 'DRAFT' ? said('The people are not asked yet.', 'Alle persone non è ancora stato chiesto.') : said('The request is approved: the answers no longer change.', 'La richiesta è approvata: le risposte non cambiano più.')
     case 'APPROVE':
-      if (status === 'APPROVED') return 'The request is approved already.'
-      if (status === 'DRAFT') return 'The people are not asked yet.'
-      return request.agreed === 0 ? 'Nobody agreed yet: overtime is worked only by agreement (D.Lgs. 66/2003 art. 5).' : null
+      if (status === 'APPROVED') return said('The request is approved already.', 'La richiesta è già approvata.')
+      if (status === 'DRAFT') return said('The people are not asked yet.', 'Alle persone non è ancora stato chiesto.')
+      return request.agreed === 0 ? said('Nobody agreed yet: overtime is worked only by agreement (D.Lgs. 66/2003 art. 5).', 'Nessuno ha ancora detto di sì: lo straordinario si fa solo d’accordo (D.Lgs. 66/2003 art. 5).') : null
     case 'CANCEL':
       return null
   }
@@ -241,9 +241,9 @@ export function overtimeActionRefusal(action: OvertimeAction, request: { readonl
 /** What is wrong with a request's plan (paths `minutes`, `startMinute`, `reason`). */
 export function overtimePlanProblems(plan: { readonly minutes: number; readonly startMinute: number | null; readonly reason: string }): Issue[] {
   const issues: Issue[] = []
-  if (!Number.isInteger(plan.minutes) || plan.minutes < SHIFT_LIMITS.overtimeMinutes.min || plan.minutes > SHIFT_LIMITS.overtimeMinutes.max) issues.push({ path: 'minutes', message: 'Overtime is 1 minute to 12 hours per person.' })
-  if (plan.startMinute !== null && (!Number.isInteger(plan.startMinute) || plan.startMinute < 0 || plan.startMinute > 1439)) issues.push({ path: 'startMinute', message: 'It starts in its day: 0 (00:00) to 1439 (23:59).' })
-  if (plan.reason.trim() === '') issues.push({ path: 'reason', message: 'Say why the overtime is needed.' })
-  else if (plan.reason.length > SHIFT_LIMITS.reason) issues.push({ path: 'reason', message: `At most ${SHIFT_LIMITS.reason} characters.` })
+  if (!Number.isInteger(plan.minutes) || plan.minutes < SHIFT_LIMITS.overtimeMinutes.min || plan.minutes > SHIFT_LIMITS.overtimeMinutes.max) issues.push({ path: 'minutes', ...inWords('Overtime is 1 minute to 12 hours per person.', 'Lo straordinario va da 1 minuto a 12 ore per persona.') })
+  if (plan.startMinute !== null && (!Number.isInteger(plan.startMinute) || plan.startMinute < 0 || plan.startMinute > 1439)) issues.push({ path: 'startMinute', ...inWords('It starts in its day: 0 (00:00) to 1439 (23:59).', 'Comincia nel suo giorno: da 0 (00:00) a 1439 (23:59).') })
+  if (plan.reason.trim() === '') issues.push({ path: 'reason', ...inWords('Say why the overtime is needed.', 'Scrivi perché serve lo straordinario.') })
+  else if (plan.reason.length > SHIFT_LIMITS.reason) issues.push({ path: 'reason', ...inWords(`At most ${SHIFT_LIMITS.reason} characters.`, `Al massimo ${SHIFT_LIMITS.reason} caratteri.`) })
   return issues
 }

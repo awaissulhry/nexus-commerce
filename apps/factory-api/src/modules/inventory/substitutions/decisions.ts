@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { INVENTORY_ISSUE } from '@nexus/factory-domain/inventory/permissions'
 import { SUBSTITUTION_LIMITS, withdrawRefusal, type SubstitutionStatus } from '@nexus/factory-domain/inventory/substitutions/rules'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -85,7 +85,7 @@ export async function withdrawSubstitute(caller: CommandCaller, substitutionId: 
     const row = await lockSubstitution(tools.tx, substitutionId)
     if (!row) throw new NotFoundError('Substitute not found.')
     if (row.version !== body.version) {
-      throw new DomainError('conflict', 'This substitute changed since you looked: read it again.', [{ path: 'body/version', message: `Now version ${row.version}.` }])
+      throw new DomainError('conflict', 'This substitute changed since you looked: read it again.', [{ path: 'body/version', ...inWords(`Now version ${row.version}.`, `Ora è la versione ${row.version}.`) }], { en: 'This substitute changed since you looked: read it again.', it: 'Questo sostituto è cambiato nel frattempo: rileggilo.' })
     }
     refuse(withdrawRefusal(row.status as SubstitutionStatus))
     const reason = body.reason.trim()

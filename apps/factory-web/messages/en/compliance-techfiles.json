@@ -436,7 +436,7 @@
     "certificate": "Certificate {number} ({standard})",
     "noCertificate": "No certificate named",
     "noKeeper": "Nobody keeps it yet",
-    "changed": "Changed at {time} by someone else.",
+    "changed": "This file changed at {time}.",
     "reload": "Read it again",
     "completeSince": "Complete since {date} ({name})",
     "completeBody": "Every point is reviewed or not applicable. To change it, reopen it from More › Reopen…; a new signed risk assessment reopens it by itself.",

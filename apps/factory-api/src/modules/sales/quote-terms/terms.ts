@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import type { ScheduleBody, TermsBody, TermsView } from '@nexus/factory-domain/sales/quote-terms/contracts'
@@ -120,7 +120,7 @@ async function onDraft(caller: CommandCaller, quote: QuoteRow, spec: { readonly 
 export async function saveTerms(caller: CommandCaller, quoteId: string, body: TermsBody, idempotencyKey?: string): Promise<TermsView> {
   const quote = await officeQuote(caller, quoteId, QUOTES_MANAGE)
   const fields = (['incoterm', 'incotermPlace', 'shipComplete', 'acceptanceMode'] as const).filter((field) => body[field] !== undefined)
-  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one of incoterm, incotermPlace, shipComplete, acceptanceMode.' }])
+  if (fields.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one of incoterm, incotermPlace, shipComplete, acceptanceMode.', 'Cambia almeno una delle condizioni di consegna.') }], 'Non c’è niente da cambiare.')
   return onDraft(caller, quote, { name: 'quotes.terms', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     const { tx } = tools
     const before = await tx.quoteVersion.findUniqueOrThrow({ where: { id: version.id }, select: TERMS_COLUMNS })
@@ -133,7 +133,7 @@ export async function saveTerms(caller: CommandCaller, quoteId: string, body: Te
       acceptanceMode: (body.acceptanceMode ?? before.acceptanceMode) as StoredAcceptanceMode,
     }
     const issues = deliveryTermsProblems({ ...next, depositPct: decimal(version.depositPct) })
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The delivery terms cannot be saved.', issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The delivery terms cannot be saved.', issues, issues.length === 1 ? undefined : 'Le condizioni di consegna non si possono salvare.')
     await tx.quoteVersion.update({ where: { id: version.id }, data: next, select: { id: true } })
     tools.audit({ action: 'quotes.terms', recordType: 'Quote', recordId: current.id, companyId: current.companyId, before: { versionId: version.id, incoterm: before.incoterm, incotermPlace: before.incotermPlace, shipComplete: before.shipComplete, acceptanceMode: before.acceptanceMode }, after: { versionId: version.id, ...next } })
     tools.emit({ type: 'quote.updated', subject: current.id, companyId: current.companyId, payload: { quoteId: current.id, versionId: version.id, fields: [...fields], partyId: current.partyId /* B-SA-004b */ } })
@@ -148,7 +148,7 @@ export async function saveSchedule(caller: CommandCaller, quoteId: string, lineI
     const line = (await readLineRecords(tx, version.id)).find((entry) => entry.id === lineId)
     if (!line) throw new NotFoundError('Quote line not found.')
     const { deliveries, issues } = planSchedule({ seq: line.seq, kind: line.kind, sizes: line.sizes }, body.deliveries, await companyDay(tx, quote.companyId, now))
-    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : `The delivery schedule of line ${line.seq} cannot be saved.`, issues)
+    if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : `The delivery schedule of line ${line.seq} cannot be saved.`, issues, issues.length === 1 ? undefined : `Il piano di consegna della riga ${line.seq} non si può salvare.`)
     const before = await tx.quoteLineDelivery.findMany({ where: { lineId: line.id }, select: { deliveryDate: true, sizeQuantities: true, quantity: true, note: true }, orderBy: [{ deliveryDate: 'asc' }, { id: 'asc' }] })
     await tx.quoteLineDelivery.deleteMany({ where: { lineId: line.id } })
     const actorId = actorIdOf(tools)

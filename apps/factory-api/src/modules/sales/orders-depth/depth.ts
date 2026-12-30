@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -74,7 +74,7 @@ export async function orderDepth(caller: CommandCaller, orderId: string) {
 export async function ordersDepth(caller: CommandCaller, query: { readonly orderIds: string }) {
   const context = officeContextOf(caller)
   const ids = [...new Set(query.orderIds.split(',').map((id) => id.trim()).filter((id) => id !== ''))]
-  if (ids.length === 0 || ids.length > MAX_IDS || ids.some((id) => !isUuid(id))) throw new ValidationError(`1 to ${MAX_IDS} order ids, separated by commas.`, [{ path: 'query/orderIds', message: `1 to ${MAX_IDS} order ids.` }])
+  if (ids.length === 0 || ids.length > MAX_IDS || ids.some((id) => !isUuid(id))) throw new ValidationError(`1 to ${MAX_IDS} order ids, separated by commas.`, [{ path: 'query/orderIds', ...inWords(`1 to ${MAX_IDS} order ids.`, `Da 1 a ${MAX_IDS} ordini.`) }], `Indica da 1 a ${MAX_IDS} ordini.`)
   return caller.withClient(async (db) => {
     const today = await groupToday(db, serverClock.now())
     const rows = await db.salesOrder.findMany({ where: { AND: [{ id: { in: ids } }, scopeWhere(actorOf(context), ORDERS_VIEW, { company: 'companyId', party: 'partyId' }) as Prisma.SalesOrderWhereInput] }, select: COLUMNS, orderBy: [{ number: 'asc' }, { id: 'asc' }] })

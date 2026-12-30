@@ -1,7 +1,7 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
-import { closedSeasonWords } from '@nexus/factory-domain/sales/seasons/rules'
+import { closedSeasonSaid } from '@nexus/factory-domain/sales/seasons/rules'
 import type { CommandTx } from '../../../core/command'
 
 /**
@@ -28,8 +28,8 @@ export async function openSeasonOrNull(db: Reader, seasonId: string | null | und
 export async function assertOpenSeason(db: Reader, seasonId: string | null | undefined, companyId: string, at = 'body/seasonId'): Promise<{ id: string; code: string } | null> {
   if (seasonId === null || seasonId === undefined) return null
   const season = isUuid(seasonId) ? await db.season.findUnique({ where: { id: seasonId }, select: { id: true, companyId: true, code: true, status: true } }) : null
-  if (!season || season.companyId !== companyId) throw new ValidationError('Not a season of this company.', [{ path: at, message: 'Expected a season of the company.' }])
-  if (season.status !== 'OPEN') throw new DomainError('conflict', closedSeasonWords(season.code), [{ path: at, message: closedSeasonWords(season.code) }])
+  if (!season || season.companyId !== companyId) throw new ValidationError('Not a season of this company.', [{ path: at, ...inWords('Expected a season of the company.', 'Una stagione dell’azienda.') }], 'Non è una stagione di questa azienda.')
+  if (season.status !== 'OPEN') throw new DomainError('conflict', closedSeasonSaid(season.code).message, [{ path: at, ...closedSeasonSaid(season.code) }], closedSeasonSaid(season.code).words)
   return { id: season.id, code: season.code }
 }
 

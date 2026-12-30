@@ -1,4 +1,4 @@
-import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -40,7 +40,7 @@ const valuesChanged = contractEvents.find((event): event is Extract<(typeof cont
 const ruleChanged = contractEvents.find((event): event is Extract<(typeof contractEvents)[number], { type: 'shipping.insurance_rule_changed' }> => event.type === 'shipping.insurance_rule_changed')!
 
 function assertPrice(caller: CommandCaller, what: string): void {
-  if (!holdsPrice(caller)) throw new ForbiddenError(`${what} is a price: it needs the price grain.`)
+  if (!holdsPrice(caller)) throw new ForbiddenError(`${what} is a price: it needs the price grain.`, 'Questo è un prezzo: serve il diritto di vedere i prezzi.')
 }
 
 /** The parcels' state allows a value change (not left, not cancelled, the parcels concerned without a label). */
@@ -68,7 +68,7 @@ export async function setParcelValue(caller: CommandCaller, shipmentId: string, 
   const first = await caller.withClient((client) => readBooking(client, shipment, { amounts: true }))
   if (!isUuid(parcelId) || !first.facts.parcels.some((parcel) => parcel.id === parcelId)) throw new NotFoundError('Parcel not found in this shipment.')
   assertChangeable(first, shipment.status, [parcelId])
-  if (body.declaredValue === undefined && body.insuredValue === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send the declared value, the insured value, or both.' }])
+  if (body.declaredValue === undefined && body.insuredValue === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send the declared value, the insured value, or both.', 'Indica il valore dichiarato, il valore assicurato, o tutti e due.') }], 'Non c’è nulla da cambiare.')
   const present = first.facts.parcels.find((parcel) => parcel.id === parcelId)!
   const typed = parcelValueProblems(body.declaredValue === undefined ? present.declaredValue : body.declaredValue, body.insuredValue ?? null)
   if (typed.length > 0) throw new ValidationError(typed[0]!.message, typed)
@@ -105,7 +105,7 @@ export async function valuesByRule(caller: CommandCaller, shipmentId: string, bo
   const shipment = await officeShipment(caller, shipmentId, SHIPPING_MANAGE)
   assertPrice(caller, "A parcel's declared or insured value")
   const first = await caller.withClient((client) => readBooking(client, shipment, { amounts: true }))
-  if (first.facts.parcels.length === 0) throw new InvalidStateError('The shipment has no parcel yet: add its parcels first.')
+  if (first.facts.parcels.length === 0) throw new InvalidStateError('The shipment has no parcel yet: add its parcels first.', 'La spedizione non ha ancora colli: aggiungili prima.')
   assertChangeable(first, shipment.status, [])
   await refusingInWords(() =>
     command(caller, { name: 'shipping.parcelValuesByRule', idempotencyKey, input: { shipmentId, version: body.version }, record: { type: 'Shipment', id: shipment.id, expectedVersion: body.version } }, async (tools) => {
@@ -169,12 +169,12 @@ export async function getInsuranceRule(caller: CommandCaller, siteId: string) {
 export async function setInsuranceRule(caller: CommandCaller, siteId: string, body: { readonly version?: number | undefined; readonly insureAbove?: number | null | undefined }, idempotencyKey?: string) {
   const site = await siteFor(caller, siteId, SHIPPING_SETTINGS_MANAGE)
   assertPrice(caller, "The site's insurance value")
-  if (body.insureAbove === undefined) throw new ValidationError('Send the value above which parcels are insured, or null for no rule.', [{ path: 'body/insureAbove', message: 'Required (null: no rule).' }])
+  if (body.insureAbove === undefined) throw new ValidationError('Send the value above which parcels are insured, or null for no rule.', [{ path: 'body/insureAbove', ...inWords('Required (null: no rule).', 'Serve un valore, oppure nessuna regola.') }], 'Indica il valore oltre il quale i colli si assicurano, oppure nessuna regola.')
   const insureAbove = body.insureAbove
   const problem = insureAboveProblem(insureAbove)
   if (problem) throw new ValidationError(problem, [{ path: 'body/insureAbove', message: problem }])
   const exists = await caller.withClient((client) => client.shippingSettings.findUnique({ where: { id: site.id }, select: { id: true } }))
-  if (!exists) throw new InvalidStateError('This site has no shipping settings yet: save its sender address first.')
+  if (!exists) throw new InvalidStateError('This site has no shipping settings yet: save its sender address first.', 'Questo stabilimento non ha ancora le impostazioni di spedizione: salva prima l’indirizzo del mittente.')
   await refusingInWords(() =>
     command(caller, { name: 'shipping.setInsuranceRule', idempotencyKey, input: { siteId, ...body }, record: { type: 'ShippingSettings', id: site.id, expectedVersion: body.version } }, async (tools) => {
       const { tx } = tools

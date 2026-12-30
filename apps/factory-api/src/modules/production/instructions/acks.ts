@@ -1,5 +1,5 @@
 import { besideTransaction } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_INSTRUCTIONS_PEOPLE } from '@nexus/factory-domain/production/instructions/permissions'
@@ -9,7 +9,7 @@ import { command, IdempotencyKeyReusedError, type CommandCaller, type CommandToo
 import type { FloorContext } from '../../../core/context'
 import { floorOf, refuse as refuseScan, systemView } from '../scans/access'
 import { acknowledgementsOf } from './office'
-import { ACK_RECORD, assertMay, inWords, officeOf, operationsOf, readInstruction, readVersion, refuse, statusOf, type Db } from './store'
+import { ACK_RECORD, assertMay, guarded, officeOf, operationsOf, readInstruction, readVersion, refuse, statusOf, type Db } from './store'
 
 /**
  * Seen (B-W2b-214; MES-119; design floor.instructions "Seen: store that a changed instruction was seen", production.instructions
@@ -104,10 +104,10 @@ export async function acknowledge(caller: CommandCaller, body: SeenBody): Promis
     return { version, instruction, worker: await workerOf(db, context.actorId) }
   })
   const locale = body.locale ?? languageOf(facts.worker.locale)
-  if (!ACK_LANGUAGE.test(locale)) throw new ValidationError('The language is its ISO 639-1 code (it, en, ro).', [{ path: 'body/locale', message: 'Expected two lower-case letters.' }])
+  if (!ACK_LANGUAGE.test(locale)) throw new ValidationError('The language is its ISO 639-1 code (it, en, ro).', [{ path: 'body/locale', ...inWords('Expected two lower-case letters.', 'Servono due lettere minuscole.') }], 'La lingua è il suo codice ISO 639-1 (it, en, ro).')
   const deviceTime = body.occurredAt ? parseInstant(body.occurredAt) : null
   try {
-    const { result, replayed } = await inWords(() =>
+    const { result, replayed } = await guarded(() =>
       command(caller, { name: 'production.acknowledgeInstruction', idempotencyKey: keyOf(context, body.clientEventId), input: { ...body, locale }, ...(deviceTime ? { deviceTime } : {}) }, async (tools): Promise<SeenAnswer> => {
         const { tx, now } = tools
         await lockSeen(tx, facts.version.id, facts.worker.id)
@@ -191,20 +191,20 @@ export async function recordPaper(caller: CommandCaller, instructionId: string, 
     const version = await readVersion(db, instruction, versionId)
     if (statusOf(version) !== 'PUBLISHED' && statusOf(version) !== 'SUPERSEDED') refuse(notPublishedRefusal(version.number))
     const worker = isUuid(body.workerId) ? await db.worker.findUnique({ where: { id: body.workerId }, select: { id: true, siteId: true, companyId: true, employeeId: true, status: true } }) : null
-    if (!worker || worker.companyId !== instruction.companyId) throw new ValidationError('Not a floor worker of this company.', [{ path: 'body/workerId', message: 'Pick a floor worker of the instruction’s company.' }])
+    if (!worker || worker.companyId !== instruction.companyId) throw new ValidationError('Not a floor worker of this company.', [{ path: 'body/workerId', ...inWords('Pick a floor worker of the instruction’s company.', 'Scegli un lavoratore del reparto dell’azienda dell’istruzione.') }], 'Non è un lavoratore del reparto di questa azienda.')
     return { instruction, version, worker }
   })
-  if (!ACK_LANGUAGE.test(body.locale)) throw new ValidationError('The language is its ISO 639-1 code (it, en, ro).', [{ path: 'body/locale', message: 'Expected two lower-case letters.' }])
+  if (!ACK_LANGUAGE.test(body.locale)) throw new ValidationError('The language is its ISO 639-1 code (it, en, ro).', [{ path: 'body/locale', ...inWords('Expected two lower-case letters.', 'Servono due lettere minuscole.') }], 'La lingua è il suo codice ISO 639-1 (it, en, ro).')
   const at = body.acknowledgedAt ? parseInstant(body.acknowledgedAt) : null
-  await inWords(() =>
+  await guarded(() =>
     command(caller, { name: 'production.recordInstructionPaper', idempotencyKey, input: { instructionId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const signed = at ?? now
-      if (signed.getTime() > now.getTime()) throw new ValidationError('A paper is signed today or before.', [{ path: 'body/acknowledgedAt', message: 'Not in the future.' }])
-      if (facts.version.publishedAt && signed.getTime() < facts.version.publishedAt.getTime()) throw new ValidationError(`Version ${facts.version.number} was published on ${toUtcIso(facts.version.publishedAt).slice(0, 10)}: nobody saw it before.`, [{ path: 'body/acknowledgedAt', message: 'Before the version was published.' }])
+      if (signed.getTime() > now.getTime()) throw new ValidationError('A paper is signed today or before.', [{ path: 'body/acknowledgedAt', ...inWords('Not in the future.', 'Non nel futuro.') }], 'Un foglio si firma oggi o prima di oggi.')
+      if (facts.version.publishedAt && signed.getTime() < facts.version.publishedAt.getTime()) throw new ValidationError(`Version ${facts.version.number} was published on ${toUtcIso(facts.version.publishedAt).slice(0, 10)}: nobody saw it before.`, [{ path: 'body/acknowledgedAt', ...inWords('Before the version was published.', 'Prima della pubblicazione della versione.') }], `La versione ${facts.version.number} è stata pubblicata il ${toUtcIso(facts.version.publishedAt).slice(0, 10)}: prima nessuno l’ha vista.`)
       await lockSeen(tx, facts.version.id, facts.worker.id)
       const earlier = await tx.instructionAcknowledgement.findFirst({ where: { versionId: facts.version.id, workerId: facts.worker.id }, select: { acknowledgedAt: true } })
-      if (earlier) refuse({ code: 'SEEN_ALREADY', message: `This person saw version ${facts.version.number} already (${toUtcIso(earlier.acknowledgedAt).slice(0, 10)}): one acknowledgement per version.` })
+      if (earlier) refuse({ code: 'SEEN_ALREADY', ...inWords(`This person saw version ${facts.version.number} already (${toUtcIso(earlier.acknowledgedAt).slice(0, 10)}): one acknowledgement per version.`, `Questa persona ha già visto la versione ${facts.version.number} (${toUtcIso(earlier.acknowledgedAt).slice(0, 10)}): una presa visione per versione.`) })
       const id = newId()
       await tx.instructionAcknowledgement.create({ data: { id, siteId: facts.worker.siteId, versionId: facts.version.id, workerId: facts.worker.id, employeeId: facts.worker.employeeId, locale: body.locale, acknowledgedAt: signed, createdById: context.actorId }, select: { id: true } })
       tools.audit({ recordType: ACK_RECORD, recordId: id, companyId: facts.instruction.companyId, siteId: facts.worker.siteId, after: { instructionId: facts.instruction.id, versionId: facts.version.id, versionNumber: facts.version.number, workerId: facts.worker.id, locale: body.locale, acknowledgedAt: toUtcIso(signed), way: 'PAPER' } })

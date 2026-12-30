@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, said, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { eventFor } from '@nexus/factory-domain/events/define'
 import { events as partyEvents } from '@nexus/factory-domain/parties/events'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
@@ -62,7 +62,7 @@ const SELECT = {
 } as const satisfies Prisma.PartySelect
 type AccountRow = Prisma.PartyGetPayload<{ select: typeof SELECT }>
 
-const refused = (code: CustomerAccountRefusalCode, message: string) => refusedFor(code, message)
+const refused = (code: CustomerAccountRefusalCode, message: string, it?: string) => refusedFor(code, it === undefined ? message : said(message, it))
 
 const viewOf = (row: AccountRow) => ({
   partyId: row.id,
@@ -118,18 +118,18 @@ export async function setCustomerAccount(secrets: SecretsService, caller: Comman
     body.accountNumber === undefined || body.accountNumber === null ? null : accountNumberProblem(body.accountNumber),
     serviceCodeProblem(body.defaultCarrierService),
   ].filter((issue): issue is Issue => issue !== null)
-  if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : "The customer's carrier terms are not valid.", fields)
+  if (fields.length > 0) throw new ValidationError(fields.length === 1 ? fields[0]!.message : "The customer's carrier terms are not valid.", fields, fields.length === 1 ? undefined : 'Le condizioni di trasporto del cliente non sono valide.')
   const sent = (['carrierCode', 'accountNumber', 'freightBilling', 'defaultCarrierService'] as const).filter((field) => body[field] !== undefined)
-  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (sent.length === 0) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Manda almeno un campo.') }], 'Non c’è nulla da cambiare.')
 
   const check = (row: AccountRow) => {
-    if (!isCustomer(row.roles as PartyRole[])) throw refused('NOT_A_CUSTOMER', `${row.code} is not a customer: a carrier account for its freight is a customer's (give it the customer or brand role first).`)
+    if (!isCustomer(row.roles as PartyRole[])) throw refused('NOT_A_CUSTOMER', `${row.code} is not a customer: a carrier account for its freight is a customer's (give it the customer or brand role first).`, `${row.code} non è un cliente: il conto presso un corriere è di un cliente (dagli prima il ruolo di cliente o di marchio).`)
     const next = nextOf(row, body)
     if (next.carrierChanged && row.carrierAccountSecretId !== null && body.accountNumber === undefined && next.carrierCode !== null) {
-      throw new ValidationError("The account on file is the customer's account with its present carrier: give its account with the new carrier, or remove the account.", [{ path: 'body/accountNumber', message: 'Give the account with the new carrier, or null to remove it.' }])
+      throw new ValidationError("The account on file is the customer's account with its present carrier: give its account with the new carrier, or remove the account.", [{ path: 'body/accountNumber', ...inWords('Give the account with the new carrier, or null to remove it.', 'Indica il conto con il nuovo corriere, oppure toglilo.') }], 'Il conto registrato è quello del cliente con il corriere attuale: indica il suo conto con il nuovo corriere, oppure togli il conto.')
     }
     const problems = customerAccountProblems(next)
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The customer's carrier terms are not valid.", problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : "The customer's carrier terms are not valid.", problems, problems.length === 1 ? undefined : 'Le condizioni di trasporto del cliente non sono valide.')
     return next
   }
   const first = await caller.withClient((client) => readAccount(client, partyId))

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 import { FILES_READ, FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { Grant, Permission } from '@nexus/factory-domain/core/permissions'
 import { letterCompany } from '@nexus/factory-domain/documents/legal'
@@ -62,7 +62,7 @@ async function knownResult(request: FastifyRequest, resultId: string, write: boo
   const result = isUuid(resultId) ? await request.withClient((client) => readResult(client, resultId)) : null
   if (!result) throw new NotFoundError('Check result not found.')
   assertMay(context, PLANT_VIEW, result, 'Check result')
-  if (write) assertMayWrite(context, PLANT_CHECKS_MANAGE, result, 'Reports of check results are added by a role that keeps the statutory checks.')
+  if (write) assertMayWrite(context, PLANT_CHECKS_MANAGE, result, said('Reports of check results are added by a role that keeps the statutory checks.', 'I verbali delle verifiche li aggiunge chi gestisce le verifiche di legge.'))
   return { context, result }
 }
 

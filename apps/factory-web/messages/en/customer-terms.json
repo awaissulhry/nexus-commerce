@@ -48,7 +48,7 @@
       "terms": "Those payment terms cannot be used: archived, or of another company.",
       "currency": "The currency does not fit its price list: change both together.",
       "fields": "Some fields were refused: check them.",
-      "unavailable": "The server did not answer: nothing was changed, try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong on the server: nothing was changed."
     }
   },

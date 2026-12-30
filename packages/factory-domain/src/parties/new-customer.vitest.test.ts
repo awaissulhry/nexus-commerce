@@ -62,6 +62,12 @@ describe('the link', () => {
     expect(en).toContain('It works once, until 29 December.')
     const it = welcomeMessage({ ...base, locale: 'it' })
     expect(it).toContain('Funziona una volta sola, fino al 29 dicembre.')
+    // What they come for is theirs: a supplier's or a workshop's person sends no orders, an accountant reads our books.
+    expect(en).toContain('Here you send us orders, see your designs')
+    expect(welcomeMessage({ ...base, locale: 'en', kind: 'SUPPLIER' })).toContain('Here you read our orders, tell us when the goods leave and write to us:')
+    expect(welcomeMessage({ ...base, locale: 'it', kind: 'SUBCONTRACTOR' })).toContain('Qui leggete i nostri ordini, ci dite quando parte la merce e ci scrivete:')
+    expect(welcomeMessage({ ...base, locale: 'en', kind: 'GUEST' })).toContain('Here you find our accounting files and write to us:')
+    expect(welcomeMessage({ ...base, locale: 'en', kind: null })).toBe(en)
     expect(welcomeMessage({ ...base, locale: 'en', again: true })).toContain('you choose a new password')
     expect(welcomeMessage({ ...base, locale: 'en', again: true, signIn: true })).toContain('It works once, for 15 minutes.')
   })

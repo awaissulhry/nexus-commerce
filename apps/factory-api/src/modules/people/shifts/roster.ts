@@ -2,7 +2,7 @@ import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { daysFrom, eachDay, isoWeekday, plusDays } from '@nexus/factory-domain/calendars/dates'
 import type { Pattern } from '@nexus/factory-domain/calendars/patterns'
 import { daysOf } from '@nexus/factory-domain/calendars/working-time'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue, said, bothOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { BUSINESS_TIME_ZONE, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { LIMIT_KINDS, type LimitRules } from '@nexus/factory-domain/people/shifts/limits'
@@ -61,11 +61,11 @@ import { workedBetween } from '../employees/stays'
 type Client = FactoryClient | CommandTx
 type Value = CellValue | null
 
-const VIEW_WORDS = 'You read this roster; planning it needs the right to plan the roster, or to plan it for the teams you lead.'
+const VIEW_WORDS = saidAlways('You read this roster; planning it needs the right to plan the roster, or to plan it for the teams you lead.', 'Questi turni li puoi leggere; per pianificarli serve il permesso di pianificare i turni, o quelli delle squadre che guidi.')
 
 function rangeIssue(from: BusinessDate, to: BusinessDate, where: 'querystring' | 'body'): void {
-  if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: `${where}/to`, message: 'On or after the start.' }])
-  if (daysFrom(from, to) + 1 > SHIFT_LIMITS.rangeDays) throw new ValidationError(`A range covers at most ${SHIFT_LIMITS.rangeDays} days.`, [{ path: `${where}/to`, message: `At most ${SHIFT_LIMITS.rangeDays} days after the start.` }])
+  if (to < from) throw new ValidationError('The range ends before it starts.', [{ path: `${where}/to`, ...inWords('On or after the start.', 'Il giorno dell’inizio o dopo.') }], 'Il periodo finisce prima di cominciare.')
+  if (daysFrom(from, to) + 1 > SHIFT_LIMITS.rangeDays) throw new ValidationError(`A range covers at most ${SHIFT_LIMITS.rangeDays} days.`, [{ path: `${where}/to`, ...inWords(`At most ${SHIFT_LIMITS.rangeDays} days after the start.`, `Al massimo ${SHIFT_LIMITS.rangeDays} giorni dopo l’inizio.`) }], `Un periodo copre al massimo ${SHIFT_LIMITS.rangeDays} giorni.`)
 }
 
 // ---- who may plan whom -------------------------------------------------------------------------------------------------
@@ -125,7 +125,7 @@ async function selectPeople(client: Client, context: OfficeContext, selection: S
     ],
   }
   const people = await peopleFacts(client, where, SHIFT_LIMITS.rosterPeople + 1)
-  if (people.length > SHIFT_LIMITS.rosterPeople) throw new ValidationError(`More than ${SHIFT_LIMITS.rosterPeople} people: narrow the roster by site, line or team.`, [{ path: 'querystring/siteId', message: 'Narrow by site, line or team.' }])
+  if (people.length > SHIFT_LIMITS.rosterPeople) throw new ValidationError(`More than ${SHIFT_LIMITS.rosterPeople} people: narrow the roster by site, line or team.`, [{ path: 'querystring/siteId', ...inWords('Narrow by site, line or team.', 'Restringi per stabilimento, linea o squadra.') }], `Più di ${SHIFT_LIMITS.rosterPeople} persone: restringi i turni per stabilimento, linea o squadra.`)
   return people
 }
 
@@ -299,12 +299,12 @@ function valueOfSet(set: ShiftSet | null, date: BusinessDate, patterns: Readonly
   if (set.kind === 'OFF') return { kind: 'OFF' }
   if (set.patternId) {
     const pattern = patterns.get(set.patternId)
-    if (!pattern) throw new ValidationError('That shift pattern is not one of this company (or it is archived).', [{ path: `${path}/patternId`, message: 'Pick a shift of an active pattern of the company.' }])
+    if (!pattern) throw new ValidationError('That shift pattern is not one of this company (or it is archived).', [{ path: `${path}/patternId`, ...inWords('Pick a shift of an active pattern of the company.', 'Scegli un turno di uno schema attivo della società.') }], 'Quello schema di turni non è di questa società (o è archiviato).')
     const shift = shiftFromPattern(pattern, date, { label: set.label ?? null, startMinute: set.startMinute })
-    if (!shift) throw new ValidationError(`Pattern ${pattern.code} has no shift "${set.label ?? 'without a name'}".`, [{ path: `${path}/label`, message: `Pattern ${pattern.code} has no such shift.` }])
+    if (!shift) throw new ValidationError(`Pattern ${pattern.code} has no shift "${set.label ?? 'without a name'}".`, [{ path: `${path}/label`, ...inWords(`Pattern ${pattern.code} has no such shift.`, `Lo schema ${pattern.code} non ha quel turno.`) }], `Lo schema ${pattern.code} non ha il turno "${set.label ?? 'senza nome'}".`)
     return { kind: 'WORK', patternId: pattern.id, shift }
   }
-  if (set.startMinute === undefined || set.endMinute === undefined) throw new ValidationError('A shift typed by hand has its start and end.', [{ path: `${path}/startMinute`, message: 'Required without a pattern.' }])
+  if (set.startMinute === undefined || set.endMinute === undefined) throw new ValidationError('A shift typed by hand has its start and end.', [{ path: `${path}/startMinute`, ...inWords('Required without a pattern.', 'Serve quando non c’è uno schema.') }], 'Un turno scritto a mano ha inizio e fine.')
   const shift = { label: set.label ?? null, startMinute: set.startMinute, endMinute: set.endMinute, breakMinutes: set.breakMinutes ?? 0 }
   const problems = windowProblems(shift)
   if (problems.length > 0) throw new ValidationError(problems[0]!.message, problems.map((problem) => ({ ...problem, path: `${path}/${problem.path}` })))
@@ -349,7 +349,7 @@ async function refuseClosedMonths(tx: CommandTx, changes: readonly Change[]): Pr
   for (const change of changes) months.set(`${change.person.companyId}|${change.date.slice(0, 7)}`, { companyId: change.person.companyId, month: `${change.date.slice(0, 7)}-01` })
   if (months.size === 0) return
   const closed = await tx.attendanceMonthClose.findMany({ where: { status: 'CLOSED', OR: [...months.values()].map((entry) => ({ companyId: entry.companyId, month: dateOf(entry.month) })) }, select: { month: true } })
-  if (closed.length > 0) refuse('MONTH_CLOSED', `The attendance of ${closed.map((row) => row.month.toISOString().slice(0, 7)).join(', ')} is closed (its LUL calendar is out): its roster no longer changes.`)
+  if (closed.length > 0) refuse('MONTH_CLOSED', said(`The attendance of ${closed.map((row) => row.month.toISOString().slice(0, 7)).join(', ')} is closed (its LUL calendar is out): its roster no longer changes.`, `Le presenze di ${closed.map((row) => row.month.toISOString().slice(0, 7)).join(', ')} sono chiuse (il calendario LUL è uscito): i turni non cambiano più.`))
 }
 
 const rowData = (value: Extract<CellValue, { kind: 'WORK' }> | { kind: 'OFF' }) =>
@@ -384,9 +384,9 @@ async function applyChanges(tools: CommandTools, changes: readonly Change[], cha
   for (const entry of changes) {
     if (entry.version === undefined) continue
     const row = existing.get(`${entry.person.id}|${entry.date}`)
-    if ((row?.version ?? null) !== entry.version) stale.push({ path: entry.path ?? 'cells', message: row ? `Changed since you read it (version ${row.version}).` : 'Cleared since you read it.' })
+    if ((row?.version ?? null) !== entry.version) stale.push({ path: entry.path ?? 'cells', ...inWords(row ? `Changed since you read it (version ${row.version}).` : 'Cleared since you read it.', row ? `Cambiato da quando l’hai letto (versione ${row.version}).` : 'Svuotato da quando l’hai letto.') })
   }
-  if (stale.length > 0) throw new DomainError('conflict', 'Someone changed these cells since you read them: read the roster again.', stale)
+  if (stale.length > 0) throw new DomainError('conflict', 'Someone changed these cells since you read them: read the roster again.', stale, { en: 'Someone changed these cells since you read them: read the roster again.', it: 'Qualcuno ha cambiato queste caselle da quando le hai lette: leggi di nuovo i turni.' })
 
   // The warnings with and without the write; a new one whose rule blocks holds it.
   const people = [...new Map(changes.map((entry) => [entry.person.id, entry.person])).values()]
@@ -488,7 +488,7 @@ export async function writeCells(caller: CommandCaller, body: CellsBody, idempot
   const seen = new Set<string>()
   body.cells.forEach((cell, index) => {
     const key = `${cell.employeeId}|${cell.date}`
-    if (seen.has(key)) throw new ValidationError('A cell is named twice.', [{ path: `body/cells/${index}`, message: 'Each person and day once.' }])
+    if (seen.has(key)) throw new ValidationError('A cell is named twice.', [{ path: `body/cells/${index}`, ...inWords('Each person and day once.', 'Ogni persona e giorno una volta sola.') }], 'Una casella è indicata due volte.')
     seen.add(key)
   })
   const { result } = await command(caller, { name: 'people.setRosterCells', idempotencyKey, input: body }, async (tools) => {
@@ -502,7 +502,7 @@ export async function writeCells(caller: CommandCaller, body: CellsBody, idempot
       const value = valueOfSet(cell.set, cell.date, patternOf(patterns, person), `${path}/set`)
       const issue = employmentIssue(person, cell.date)
       if (issue && value !== null && value.kind === 'WORK') {
-        refuse(issue, issue === 'NOT_EMPLOYED' ? `${fullName(person)} does not work for the company on ${cell.date}.` : `${fullName(person)} is leaving: their last working day is ${person.lastWorkingDay}, no shift after it.`, `cells/${index}`)
+        refuse(issue, issue === 'NOT_EMPLOYED' ? said(`${fullName(person)} does not work for the company on ${cell.date}.`, `Il ${cell.date} ${fullName(person)} non lavora per la società.`) : said(`${fullName(person)} is leaving: their last working day is ${person.lastWorkingDay}, no shift after it.`, `${fullName(person)} sta per andare via: il suo ultimo giorno di lavoro è il ${person.lastWorkingDay}, dopo nessun turno.`), `cells/${index}`)
       }
       return { person, date: cell.date, value, note: cell.note, version: cell.version, path }
     })
@@ -617,7 +617,7 @@ export async function applyAssign(caller: CommandCaller, body: AssignBody, idemp
   const { result } = await command(caller, { name: 'people.assignShifts', idempotencyKey, input: body }, async (tools) => {
     const plan = await assignPlan(tools.tx, context, body, await sitesToday(tools.tx, now))
     const refused = plan.skipped.filter((entry) => entry.why === 'NO_EDIT')
-    if (refused.length > 0) throw new ForbiddenError(`${VIEW_WORDS} (${[...new Set(refused.map((entry) => fullName(entry.person)))].join(', ')})`)
+    if (refused.length > 0) throw new ForbiddenError(`${VIEW_WORDS} (${[...new Set(refused.map((entry) => fullName(entry.person)))].join(', ')})`, `${bothOf(VIEW_WORDS)?.it ?? VIEW_WORDS} (${[...new Set(refused.map((entry) => fullName(entry.person)))].join(', ')})`)
     const applied = await applyChanges(tools, plan.changes, 'ASSIGNED')
     return { changed: applied.written, people: applied.people, skipped: plan.skipped.length, warnings: applied.warnings }
   })
@@ -625,7 +625,7 @@ export async function applyAssign(caller: CommandCaller, body: AssignBody, idemp
 }
 
 async function copyPlan(client: Client, context: OfficeContext, body: CopyBody, clock: GroupToday): Promise<Plan> {
-  if (isoWeekday(body.week) !== 1) throw new ValidationError('A week starts on a Monday.', [{ path: 'body/week', message: 'Pick the Monday of the week to fill.' }])
+  if (isoWeekday(body.week) !== 1) throw new ValidationError('A week starts on a Monday.', [{ path: 'body/week', ...inWords('Pick the Monday of the week to fill.', 'Scegli il lunedì della settimana da riempire.') }], 'Una settimana comincia di lunedì.')
   const site = await client.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
   if (!site || !may(context, PEOPLE_SHIFTS_VIEW, { companyId: site.companyId, siteId: body.siteId })) throw new NotFoundError('Site not found.')
   const source = { from: plusDays(body.week, -7), to: plusDays(body.week, -1) }

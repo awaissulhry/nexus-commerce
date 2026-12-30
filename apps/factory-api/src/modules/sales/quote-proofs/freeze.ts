@@ -62,7 +62,7 @@ export async function freezeProofsInCommand(tools: Pick<CommandTools, 'tx' | 'au
   const facts = rows.map(factsOf)
   const blockers = proofSendBlockers(facts)
   if (blockers.length > 0) {
-    throw new DomainError('conflict', `The quote cannot be sent yet. ${blockers.map((blocker) => blocker.message).join(' ')}`, blockers.map((blocker) => ({ path: `proofs/${blocker.fileId}`, message: blocker.message })))
+    throw new DomainError('conflict', `The quote cannot be sent yet. ${blockers.map((blocker) => blocker.message).join(' ')}`, blockers.map((blocker) => ({ path: `proofs/${blocker.fileId}`, message: blocker.message })), { en: `The quote cannot be sent yet. ${blockers.map((blocker) => blocker.message).join(' ')}`, it: 'L’offerta non si può ancora inviare: la finestra dell’invio dice che cosa manca.' })
   }
   const frozen = frozenProofs(facts).map((fact) => fact.row)
   if (frozen.length === 0) return []

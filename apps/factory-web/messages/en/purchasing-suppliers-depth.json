@@ -848,7 +848,7 @@
       "invalid": "Something typed is not right: check the IBAN.",
       "forbidden": "Only your admin changes the bank details.",
       "wait": "Too many tries: wait a minute.",
-      "network": "It was not sent: check the connection and try again."
+      "network": "The server did not answer. Check the connection and try again."
     }
   },
   "uom": {

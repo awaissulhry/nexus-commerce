@@ -22,10 +22,11 @@ import { freshGuard, mailedCode, portalBrowser } from '../../auth/portal/testing
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
-import { partnerFanOut, partnerFanOutEvents, partnerInstantMailHandler, partnerNotificationsHandler } from './fan-out'
+import { paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents, partnerInstantMailHandler, partnerNotificationsHandler } from './fan-out'
 import { unsubscribeKeyOf } from './mail'
 // th3b follow-up 5: a task opened as the office's ask opens it, and the office's own view of it.
 import { command } from '../../../core/command'
+import { ensureThread, writeMessage } from '../../threads/threads'
 import { openTaskInCommand, taskById } from '../tasks/store'
 import { taskView } from '../tasks/views'
 import { SHARE_RECORDS } from '../../shares/records'
@@ -456,6 +457,69 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
     expect(text).not.toContain(SHIP_NO)
     expect(text).not.toContain(order.number)
     expect(h.ses.mails.slice(before).some((mail) => mail.to[0] === brandB.buyer)).toBe(false)
+  })
+
+  it('one parcel, one mail for each person: whom our mail with its page and papers reached gets no second one; one that came back told them nothing; the chat’s copy of it rings for nobody', async () => {
+    const options = { cookieSecret: () => LOCAL_COOKIE_SECRET, clock: h.clock }
+    const as = (row: { id: string; type: string; payload: Json }) => ({ eventId: row.id, type: row.type, tenantId: T, companyId: companyA, siteId: null, payload: row.payload }) as never
+    const tools = () => ({ caller: system() }) as never
+    const parcel = await one<{ id: string }>('SELECT id FROM "Shipment" WHERE number = $1', [SHIP_NO])
+    const anyMail = await one<{ id: string }>('SELECT id FROM "EmailOutbound" WHERE "tenantId" = $1 AND status = \'SENT\' LIMIT 1', [T])
+    for (const [index, status] of (['SENT', 'BOUNCED'] as const).entries()) {
+      const [shipmentId, eventId] = [newId(), newId()]
+      await copyRow('Shipment', parcel.id, { id: shipmentId, number: `${SHIP_NO}-${index}` })
+      // The bell first, in its own queue; our mail with the parcel's page and papers a moment later; then the mails of the bell, which waited for it.
+      await partnerNotificationsHandler(options).handle(as({ id: eventId, type: 'shipment.status_changed', payload: { shipmentId, number: `${SHIP_NO}-${index}`, from: 'PACKED', to: 'SHIPPED' } }), tools())
+      expect((await admin('SELECT "userId" FROM "Notification" WHERE "recordId" = $1', [shipmentId])).map((row) => row.userId)).toContain(ids.aBuyer)
+      const outboundId = newId()
+      await copyRow('EmailOutbound', anyMail.id, { id: outboundId, recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer], status, emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date() })
+      const told = (await outbox('partner_notification.created')).find((row) => row.payload.sourceEventId === eventId)!
+      const mailer = partnerInstantMailHandler(options)
+      expect(mailer.delayMs!(as(told), h.clock.now())).toBe(60_000)
+      const before = h.ses.mails.length
+      await mailer.handle(as(told), tools())
+      const theirs = () => h.ses.mails.slice(before).filter((mail) => mail.to[0] === brandA.buyer)
+      expect(theirs()).toHaveLength(status === 'SENT' ? 0 : 1)
+      // It came back later: then they had no mail at all, so the news goes by mail after all, once.
+      const back = as({ id: newId(), type: 'email.status_changed', payload: { outboundId, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'BOUNCED' } })
+      await paperMailNotGoneHandler(options).handle(back, tools())
+      expect(theirs(), 'nothing came back yet').toHaveLength(status === 'SENT' ? 0 : 1)
+      const forced = async (sql: string, values: unknown[]) => {
+        await admin('SET session_replication_role = replica')
+        await admin(sql, values)
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      if (status === 'SENT') {
+        // A message about the parcel that fails eight days later is no reason to tell old news.
+        const [message, papers] = [newId(), newId()]
+        const mailed = { recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer] }
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: message, status: 'FAILED', emailMessageId: `<${newId()}@example.com>`, sesMessageId: null, createdAt: new Date(Date.now() + 8 * 86_400_000) })
+        await paperMailNotGoneHandler(options).handle(as({ id: newId(), type: 'email.status_changed', payload: { outboundId: message, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'FAILED' } }), tools())
+        expect(theirs(), 'eight days later').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [outboundId])
+        // The papers went in a mail of their own, five seconds before: that one told them.
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: papers, status: 'SENT', emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date(Date.now() - 5_000) })
+        await paperMailNotGoneHandler(options).handle(back, tools())
+        expect(theirs(), 'the papers arrived').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [papers])
+      }
+      for (let again = 0; again < 2; again++) await paperMailNotGoneHandler(options).handle(back, tools())
+      expect(theirs()).toHaveLength(1)
+    }
+    const other = (await outbox('partner_notification.created')).find((row) => row.payload.sourceType !== 'shipment.status_changed')!
+    expect(partnerInstantMailHandler(options).delayMs!(as(other), h.clock.now())).toBe(0)
+
+    const rings = async (author: { kind: 'SYSTEM'; id: null; name: string } | { kind: 'USER'; id: string; name: string }) => {
+      const { result } = await command(system(), { name: 'test.message', input: { author } }, async (inside) => {
+        const { thread } = await ensureThread(inside, { type: 'Shipment', id: parcel.id }, null)
+        const { id } = await writeMessage(inside, thread, { direction: 'OUTBOUND', channel: 'EMAIL', author, bodyText: 'Made-up words of a mail.', emailMessageId: `<${newId()}@example.com>` })
+        return { id }
+      })
+      const posted = (await outbox('thread.message_posted')).find((row) => row.payload.messageId === result.id)!
+      return partnerFanOut(system(), as(posted), { clock: h.clock, unsubscribeKey: unsubscribeKeyOf(h.auth.secrets), bellOnly: true })
+    }
+    expect(await rings({ kind: 'SYSTEM', id: null, name: 'Seed A' })).toBe(0)
+    expect(await rings({ kind: 'USER', id: PEOPLE.sales, name: 'Made-up sales' })).toBeGreaterThan(0)
   })
 
   it('a task on A’s order: the office reads its own number; A’s task list, its notice and mail read "#N", never SO-', async () => {

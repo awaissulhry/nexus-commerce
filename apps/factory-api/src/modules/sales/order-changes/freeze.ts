@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, saidAlways, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { kindFits } from '@nexus/factory-domain/auth/partners/kinds'
@@ -101,7 +101,7 @@ const CUSTOMER_READS: readonly Permission[] = [ORDERS_VIEW, SALES_SETTINGS_MANAG
 const CUSTOMER_KEEPS: readonly Permission[] = [SALES_SETTINGS_MANAGE, PARTNERS_PRODUCTION_MANAGE]
 const mayOnCustomer = (context: OfficeContext, permissions: readonly Permission[], companyId: string, partyId: string): boolean => permissions.some((permission) => can(actorOf(context), permission, { companyId, partyId }))
 const CUSTOMER_NOT_FOUND = 'Customer not found.'
-const ONLY_CUSTOMERS = "A customer's own freeze rules are for a customer or a brand."
+const ONLY_CUSTOMERS = saidAlways("A customer's own freeze rules are for a customer or a brand.", 'Le regole di blocco proprie sono di un cliente o di un marchio.')
 
 /**
  * The customer a set of rules is for, as the caller reaches it: a party of this company (or of every company) that the caller
@@ -171,13 +171,13 @@ export async function listFreezeRules(caller: CommandCaller, query: { readonly c
 }
 
 const isCode = (error: unknown, code: string): boolean => (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null)?.meta?.driverAdapterError?.cause?.originalCode === code || (code === '23505' && (error as { code?: unknown } | null)?.code === 'P2002')
-const twin = (field: OrderFreezeField, stage: OrderFreezeStage, customer = false) => new DomainError('conflict', `${customer ? 'This customer' : 'The company'} has an active rule for the ${FIELD_WORDS[field].en} from "${STAGE_WORDS[stage].en.toLowerCase()}" already: switch it off or change it.`, [{ path: 'body/frozenFrom', message: 'One active rule per field and stage.' }])
+const twin = (field: OrderFreezeField, stage: OrderFreezeStage, customer = false) => new DomainError('conflict', `${customer ? 'This customer' : 'The company'} has an active rule for the ${FIELD_WORDS[field].en} from "${STAGE_WORDS[stage].en.toLowerCase()}" already: switch it off or change it.`, [{ path: 'body/frozenFrom', ...inWords('One active rule per field and stage.', 'Una sola regola attiva per campo e per fase.') }], { en: `${customer ? 'This customer' : 'The company'} has an active rule for the ${FIELD_WORDS[field].en} from "${STAGE_WORDS[stage].en.toLowerCase()}" already: switch it off or change it.`, it: `${customer ? 'Questo cliente' : 'L’azienda'} ha già una regola attiva per ${FIELD_WORDS[field].it} da “${STAGE_WORDS[stage].it.toLowerCase()}”: spegnila o cambiala.` })
 const loosens = (message: string) => new DomainError('conflict', message, [{ path: 'body/action', message }])
 
 /** The refusals the database speaks (one active per field and stage; no loosening after a block), in words. */
 function mapped(error: unknown, field: OrderFreezeField, stage: OrderFreezeStage, customer = false): unknown {
   if (isCode(error, '23505')) return twin(field, stage, customer)
-  if (isCode(error, '23514')) return loosens(`The ${FIELD_WORDS[field].en} cannot be opened again for a change request at a later stage than a block.`)
+  if (isCode(error, '23514')) return loosens(said(`The ${FIELD_WORDS[field].en} cannot be opened again for a change request at a later stage than a block.`, 'Dopo un blocco lo stesso campo non si riapre a una richiesta di modifica in una fase più avanti.'))
   return error
 }
 
@@ -248,7 +248,7 @@ export async function updateFreezeRule(caller: CommandCaller, ruleId: string, bo
   if (!row || (partyId === null ? !mayRead(context, row.companyId) : !mayOnCustomer(context, CUSTOMER_READS, row.companyId, partyId))) throw new NotFoundError('Freeze rule not found.')
   if (partyId === null) assertManage(context, row.companyId)
   else if (!mayOnCustomer(context, CUSTOMER_KEEPS, row.companyId, partyId)) throw new ForbiddenError()
-  if (body.active === undefined && body.action === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one of active, action, note.' }])
+  if (body.active === undefined && body.action === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one of active, action, note.', 'Cambia almeno una cosa della regola.') }], 'Non c’è niente da cambiare.')
   const issues = freezeRuleProblems(body)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   const field = row.field as OrderFreezeField

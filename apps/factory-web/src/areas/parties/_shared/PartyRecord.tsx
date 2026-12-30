@@ -247,7 +247,7 @@ export function usePartyRecord(side: Side, partyId: string, slots: PartySlots = 
     (change) => {
       const event = partyEvent(change)
       if (!event || event.partyId !== partyId) return
-      if (dialog || dirty.current) setChangedAt(new Date().toISOString())
+      if (dialog || dirty.current) void (change.own || setChangedAt(new Date().toISOString()))
       else {
         void load()
         if (change.type === 'party.vies_checked' && tab === 'terms') void loadHistory()

@@ -238,7 +238,7 @@
       "changed": "L'ordine è cambiato nel frattempo: leggi di nuovo il report e sollecita ancora.",
       "forbidden": "Sollecitare questo ordine non è nel tuo ruolo.",
       "nothing": "Nessuna riga di questo ordine è più in ritardo, non confermata o confermata più tardi del necessario.",
-      "offline": "Nessuna risposta dal server: il sollecito non è stato inviato.",
+      "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "send": "Non è stato possibile inviare il sollecito."
     }
   },

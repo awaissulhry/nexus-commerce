@@ -8,7 +8,7 @@ import { isApiError, issuePath, uploadsClosed } from '../../../lib/api/errors'
 import { WithMessages } from '../../../record-panels/i18n'
 import { usePortalApi, usePortalFrame, usePortalLive, usePortalUnsaved } from '../../shell/frame'
 import { closedHere } from '../../shell/model'
-import { addAddress } from '../account/api'
+import { addAddress, fetchAddresses, type DeliveryAddresses } from '../account/api'
 import { addressBody, addressProblems, addressTyped, EMPTY_ADDRESS, type AddressDraft } from '../account/model'
 import { fetchCatalogue, fetchStyle } from '../catalogue/api'
 import { useModelStyles } from '../catalogue/use-model-styles'
@@ -74,7 +74,7 @@ import { useOrderingWords } from './words'
 import { DRAFT_NS, useDraftWords } from '../../../lib/order-draft/words'
 // ---- F-CP-150 (customer page plan C5, D9–D11): the draft order page — its conversation docked, who may send, who changed it.
 import { fetchColleagues, fetchDraft, remakeInto } from './api'
-import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, whoMayOrder } from './model'
+import { draftDiscardHeld, draftSendHeld, draftTitleOf, mayOf, noSendOf, ownNewestDraft, whoMayOrder } from './model'
 // ---- end F-CP-150
 // ---- F-CP-151 (B-CP-072; D14): the draft's files — announced, PUT to the store, completed; taken out by their version.
 import { useT } from '../../../lib/i18n/provider'
@@ -89,7 +89,7 @@ import type { UploadRow } from '../../../lib/order-draft/view/files'
 import type { CustomLineFields } from './api'
 import { customLinesOf, draftFilesOf, personBody, personChanges, personDraftOf, personProblems, type PersonDraft } from './model'
 // ---- od-w1.2 (THE SIMPLE ORDER START R1): the mail and the products table — the shared part's rows, windows and words.
-import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, draftMailName, draftViewOf, filesAddHeld, filesClosedWords, holdsNothing, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
+import { TYPING_PAUSE_MS, changedByOf, headerOnDraft, waitedForDraft, draftMailName, draftViewOf, filesAddHeld, filesClosedWords, holdsNothing, HEADER_FIELDS, personCalled, productRowsOf, savedWhenOf, uploadsOpenOf } from '../../../lib/order-draft/model'
 import type { RowVerdict, SavedBy } from '../../../lib/order-draft/schema'
 import type { SaveGridRows } from '../../../lib/lines-grid/draft/model'
 import { NotSavedWindow } from '../../../lib/lines-grid/draft/NotSavedWindow'
@@ -369,6 +369,7 @@ function NewOrderContainer() {
   /** What the draft holds becomes what the page shows (typed work is dropped only by a read the person asked for). */
   const startFrom = useCallback((next: DraftRecord) => {
     setHeader(headerDraftOf(next.request))
+    headerRef.current = headerDraftOf(next.request) // at once: a save before the next drawing never compares with the empty page
     setHeaderErrors({})
     setStale(false)
     setStaleBy(null) // F-CP-150
@@ -439,7 +440,18 @@ function NewOrderContainer() {
   }, [offline])
 
   // ---- F-CP-150 (D11): a colleague who fills drafts but may not order reads who may send it (their names; else the admins).
-  const maySend = record ? mayOf(record.request).send : true
+  const maySend = record ? mayOf(record.request).send : mayOrder
+  // Before the first word there is no draft to read them from: the addresses are the customer's own list, and who may not see them reads so.
+  const [ownAddresses, setOwnAddresses] = useState<DeliveryAddresses | null>(null)
+  const readsAddresses = allowed && !draftId && record === null && ownAddresses === null && can('portal.addresses.view')
+  useEffect(() => {
+    if (!readsAddresses) return
+    const controller = new AbortController()
+    fetchAddresses(api, controller.signal)
+      .then(setOwnAddresses)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [api, readsAddresses])
   useEffect(() => {
     if (maySend || orderers !== null) return
     if (!can('portal.colleagues.view')) {
@@ -456,21 +468,27 @@ function NewOrderContainer() {
   // ── od-w1.2 (R1): the first input makes the draft ──────────────────────────────────────────────────────────────────────
   // Nothing is required and there is no Start button: a subject typed, a message, a file dropped, a row filled or the first Add of
   // "Add from" makes the draft with what was typed (never an empty draft on a click), and the address keeps it (`?draft=`). Arriving
-  // from the catalogue ("Add to order") or an order ("Reorder this line"), the newest draft takes the Add, else a new one.
+  // from the catalogue ("Add to order") or an order ("Reorder this line"), the person's own newest draft takes the Add, else a new one:
+  // never a colleague's; and who types or chooses anything first (a subject, a day, an address) starts a new order.
   const arrived = stylesParam.length > 0 || reorderParam !== null
   const making = useRef<Promise<DraftRecord> | null>(null)
+  const saveHeaderNow = useRef<(field?: HeaderField) => Promise<boolean>>(() => Promise.resolve(true))
   const ensureDraft = useCallback(
     (first: { subject?: string | null; note?: string | null } = {}): Promise<DraftRecord> => {
       const current = recordRef.current
       if (current) return Promise.resolve(current)
       if (making.current) return making.current
       const made = (async () => {
-        const existing = arrived ? (await fetchDrafts(api).catch(() => []))[0] : undefined
+        const existing = arrived && !headerDirty(headerDraftOf(null), headerRef.current) ? ownNewestDraft(await fetchDrafts(api).catch(() => [])) : undefined
         const next = existing ? await port.read(existing.id) : await createDraft(api, { source: 'PICKER', ...first }, keyFor('create', { first, at: Date.now() }))
         apply(next)
         // owb-po-f4b: a draft OPENED shows what it holds; a draft MADE from the first input keeps what was typed since (`headerOnDraft`).
         if (existing) startFrom(next)
-        else setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
+        else {
+          setHeader((typed) => headerOnDraft(typed, next.request, 'made'))
+          headerRef.current = headerOnDraft(headerRef.current, next.request, 'made')
+          if (Object.keys(waitedForDraft(headerRef.current, next.request, 'made')).length > 0) void saveHeaderNow.current()
+        }
         setLoad('ready')
         router.replace(newOrderHref(frame.prefix, { draft: next.request.id, way }), { scroll: false })
         return next
@@ -556,6 +574,8 @@ function NewOrderContainer() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [api, apply, refused, preview, offline, today, t, ensureDraft],
   )
+
+  saveHeaderNow.current = saveHeader
 
   /** Everything typed goes to the server (before a send, or from the unsaved guard). */
   const flush = useCallback(async (): Promise<boolean> => {
@@ -1177,7 +1197,7 @@ function NewOrderContainer() {
   // What holds Send, in words: the foot says the first, each line's cell its own.
   const holding = sendHeldNow?.key === 'held.problems'
   // Who fills a draft and may not send it: the button says what its press does, and the foot who sends it.
-  const noSendNow = record && record.request.status === 'DRAFT' ? noSendOf(record.request, orderers ?? []) : null
+  const noSendNow = !record || record.request.status === 'DRAFT' ? noSendOf(record?.request ?? { may: { send: mayOrder, withdraw: false, discard: true } }, orderers ?? []) : null
   const asksColleague = noSendNow ? { act: noSendNow.names && (orderers ?? []).length <= 2 ? t('draftPage.askSend', { names: noSendNow.names }) : t('draftPage.askSendNobody'), who: t(noSendNow.key, noSendNow.names !== undefined ? { names: noSendNow.names } : undefined) } : null
   const kitOf = (of: { readonly currency: string }) => ({ t: dw.t, price: (value: string | null | undefined) => priceText(value, of.currency, locale), locale })
   const sendWords = sendHeldNow ? t(sendHeldNow.key, sendHeldNow.count !== undefined ? { count: sendHeldNow.count } : undefined) : null
@@ -1391,8 +1411,8 @@ function NewOrderContainer() {
     startsWithWords: !readingProducts && styles.length === 0,
     asksSubject: asksSubject && !header.subject.trim() && (!request || holdsNothing(request)),
     headerErrors: headerProblem('requestedDate', header, today) ? { ...headerErrors, requestedDate: 'head.problem.datePast' } : headerErrors, // a day that passed since it was typed holds Send: its field says it
-    shipTo: shipToOptions(record?.addresses ?? [], header.shipToAddressId || null),
-    shipToHidden: record?.addressesHidden === true, // N22 (session 6)
+    shipTo: shipToOptions(record?.addresses ?? ownAddresses?.addresses ?? [], header.shipToAddressId || null),
+    shipToHidden: (record ? record.addressesHidden : ownAddresses?.hidden) === true, // N22 (session 6)
     // owr-s2-7 step 1 (R5 P3): the book open here → "For your customer" in Ship to's place; else Ship to as before.
     forCustomer: draftBook.model.state === 'ready' ? { value: draftBook.model.value, choices: draftBook.model.choices, held: heldWords ?? (!draftBook.model.manage ? dw.t('window.forCustomerRead') : draftBook.model.busy ? dw.t('window.saving') : null), said: draftBook.model.said } : null,
     today,
@@ -1465,6 +1485,11 @@ function NewOrderContainer() {
           onHeader: (field, value) => {
             setHeader((now) => ({ ...now, [field]: value }))
             headerRef.current = { ...headerRef.current, [field]: value }
+            // The subject is there: "Type a subject first" has its answer.
+            if (asksSubject && field === 'subject' && value.trim() !== '') {
+              setAsksSubject(false)
+              setNoSendSaid(null)
+            }
             // od-fx12: the draft saves as you type — after a short pause (the first words make the draft), and again on leaving the box.
             if (typingTimer.current) clearTimeout(typingTimer.current)
             typingTimer.current = setTimeout(() => {

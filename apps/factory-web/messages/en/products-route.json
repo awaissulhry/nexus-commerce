@@ -111,7 +111,7 @@
     "invalid": "Something typed is not accepted: check the fields.",
     "signedOut": "You were signed out: sign in again.",
     "rateLimited": "Too many requests: wait a moment.",
-    "offline": "The factory server is not answering: nothing was changed.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "unavailable": "Something went wrong on the server: nothing was changed."
   },
   "builder": {

@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { UNITS } from '../../product/units/units'
 import { Dec, type Decimal, type DecimalInput } from '../../tax/decimal'
 import { areaIn, isAreaUom, type AreaUom } from '../hides/area'
@@ -80,7 +81,7 @@ export function remnantSizeRefusal(facts: { readonly hideCode: string; readonly 
   if (piece.gte(least)) return null
   return {
     code: 'REMNANT_TOO_SMALL',
-    message: `${two(piece)} ${symbol(facts.baseUom)} of hide ${facts.hideCode} is smaller than the smallest remnant kept, ${minimumWords(facts.baseUom, minimum)}: it is waste. Close the hide without a remnant.`,
+    ...inWords(`${two(piece)} ${symbol(facts.baseUom)} of hide ${facts.hideCode} is smaller than the smallest remnant kept, ${minimumWords(facts.baseUom, minimum)}: it is waste. Close the hide without a remnant.`, `${two(piece)} ${symbol(facts.baseUom)} della pelle ${facts.hideCode} sono meno del ritaglio più piccolo che si tiene, ${minimumWords(facts.baseUom, minimum)}: è scarto. Chiudi la pelle senza ritaglio.`),
   }
 }
 
@@ -91,7 +92,7 @@ export function goneOnRefusal(pieces: readonly { readonly code: string; readonly
   const first = gone[0]!
   return {
     code: 'REMNANT_GONE_ON',
-    message: `Remnant ${first.code} is ${first.state === 'ISSUED' ? 'issued to a work order' : first.state === 'USED' ? 'cut already' : 'scrapped'}: the move that brought it back is not reversed. Undo what happened to the remnant first.`,
+    ...inWords(`Remnant ${first.code} is ${first.state === 'ISSUED' ? 'issued to a work order' : first.state === 'USED' ? 'cut already' : 'scrapped'}: the move that brought it back is not reversed. Undo what happened to the remnant first.`, `Il ritaglio ${first.code} ${first.state === 'ISSUED' ? 'è in un ordine di lavoro' : first.state === 'USED' ? 'è già tagliato' : 'è scartato'}: il movimento che l’ha riportato non si annulla. Prima annulla ciò che è successo al ritaglio.`),
   }
 }
 
@@ -106,10 +107,10 @@ export function backfillRefusal(facts: {
   readonly lastReturn: { readonly reversed: boolean } | null
   readonly liveTags: number
 }): RemnantRefusal | null {
-  if (facts.hideState !== 'REMNANT') return { code: 'NOT_A_REMNANT', message: `Hide ${facts.hideCode} is not a remnant (it is ${facts.hideState}): only a hide that came back cut gets a remnant tag.` }
-  if (!new Dec(facts.onHand.toString()).greaterThan(0)) return { code: 'NOT_A_REMNANT', message: `None of hide ${facts.hideCode} is in stock: there is no remnant to tag.` }
-  if (!facts.lastReturn || facts.lastReturn.reversed) return { code: 'NOT_A_REMNANT', message: `Hide ${facts.hideCode} has no return from a work order that brought it back: nothing to tag.` }
-  if (facts.liveTags > 0) return { code: 'TAGGED_ALREADY', message: `Hide ${facts.hideCode}'s remnant has its tag already.` }
+  if (facts.hideState !== 'REMNANT') return { code: 'NOT_A_REMNANT', ...inWords(`Hide ${facts.hideCode} is not a remnant (it is ${facts.hideState}): only a hide that came back cut gets a remnant tag.`, `La pelle ${facts.hideCode} non è un ritaglio: riceve il cartellino solo una pelle tornata già tagliata.`) }
+  if (!new Dec(facts.onHand.toString()).greaterThan(0)) return { code: 'NOT_A_REMNANT', ...inWords(`None of hide ${facts.hideCode} is in stock: there is no remnant to tag.`, `Della pelle ${facts.hideCode} non c’è nulla a magazzino: non c’è un ritaglio da segnare.`) }
+  if (!facts.lastReturn || facts.lastReturn.reversed) return { code: 'NOT_A_REMNANT', ...inWords(`Hide ${facts.hideCode} has no return from a work order that brought it back: nothing to tag.`, `La pelle ${facts.hideCode} non ha un reso da un ordine di lavoro: non c’è nulla da segnare.`) }
+  if (facts.liveTags > 0) return { code: 'TAGGED_ALREADY', ...inWords(`Hide ${facts.hideCode}'s remnant has its tag already.`, `Il ritaglio della pelle ${facts.hideCode} ha già il suo cartellino.`) }
   return null
 }
 

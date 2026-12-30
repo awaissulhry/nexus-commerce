@@ -715,6 +715,10 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'APPROVED' WHERE id = $1`, [P2])
     expect(await seen('approver')).toMatchObject({ of: 'PARTY' })
     await wall('approver', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version })
+    // Blocked before it was ever approved: no press here lifts that.
+    await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'BLOCKED', "supplierStatusReason" = 'Made-up.' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toBeNull()
+    await replica(`UPDATE "Party" SET status = 'ACTIVE', "supplierStatus" = 'APPROVED', "supplierStatusReason" = NULL WHERE id = $1`, [P2])
     // An active party whose status with us is a potential one.
     await replica(`UPDATE "Party" SET "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
     expect(await seen('approver')).toMatchObject({ of: 'SUPPLIER', mayApprove: true })

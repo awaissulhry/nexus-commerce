@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { compose } from '@nexus/factory-domain/email/compose'
@@ -73,8 +73,8 @@ const linkUrl = (email: EmailRuntime, token: string): string => `${email.webOrig
 
 /** The file may travel: EXPORTED, and not replaced by a correction. */
 function assertLatest(row: ExportRow): void {
-  if (row.status !== 'EXPORTED') refusePayroll('NOT_EXPORTED', `This export is ${row.status}: only an exported file is sent.`)
-  if (row.correctedBy.length > 0) refusePayroll('REPLACED', 'A correction replaced this file: send the latest one.')
+  if (row.status !== 'EXPORTED') refusePayroll('NOT_EXPORTED', said(`This export is ${row.status}: only an exported file is sent.`, 'Si invia solo un file esportato.'))
+  if (row.correctedBy.length > 0) refusePayroll('REPLACED', said('A correction replaced this file: send the latest one.', 'Una correzione ha sostituito questo file: invia l’ultimo.'))
 }
 
 /** POST /people/payroll/exports/:exportId/send. */
@@ -109,7 +109,7 @@ export async function sendExport(request: FastifyRequest, exportId: string, body
     assertLatest(current)
     // B-W2b-163: pay figures never go by link (Owner, 11-02): a file with amounts is refused (409 refusal/PAY_FIGURES).
     await assertNoPayByLink(tx, { recordType: RECORD, recordId: exportId })
-    if ((await suppressedAmong(tx, [address])).size > 0) refusePayroll('SUPPRESSED', 'This address bounced or complained: correct it first.', 'email')
+    if ((await suppressedAmong(tx, [address])).size > 0) refusePayroll('SUPPRESSED', said('This address bounced or complained: correct it first.', 'Questo indirizzo ha respinto la posta o l’ha segnalata come indesiderata: prima correggilo.'), 'email')
     const older = await tx.oneOffLink.findMany({ where: { recordType: RECORD, recordId: exportId, email: address, revokedAt: null }, select: { id: true, expiresAt: true, revokedAt: true, uses: true, maxUses: true } })
     const withdrawn: string[] = []
     for (const link of older.filter((entry) => linkState(entry, now) === 'LIVE')) {
@@ -178,7 +178,7 @@ export async function withdrawLink(caller: CommandCaller, exportId: string, link
   const { result } = await command(caller, { name: 'people.withdrawPayrollLink', idempotencyKey: key, input: { exportId, linkId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const { count } = await tx.oneOffLink.updateMany({ where: { id: linkId, recordType: RECORD, recordId: exportId, revokedAt: null }, data: { revokedAt: now, revokedById: context.actorId } })
-    if (count !== 1) refusePayroll('LINK_NOT_LIVE', 'This link is withdrawn already, or is not a link of this export.')
+    if (count !== 1) refusePayroll('LINK_NOT_LIVE', said('This link is withdrawn already, or is not a link of this export.', 'Questo link è già ritirato, o non è di questa esportazione.'))
     tools.audit({ action: 'links.revoke', recordType: 'OneOffLink', recordId: linkId, companyId: row.companyId, after: { revokedAt: toUtcIso(now) }, ...(body.reason ? { reason: body.reason } : {}) })
     tools.emit({ type: 'payroll_export.link_withdrawn', subject: exportId, companyId: row.companyId, payload: { exportId, companyId: row.companyId, linkId } })
     return { id: linkId, state: 'REVOKED' as const, revokedAt: toUtcIso(now) }

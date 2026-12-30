@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { monthLabel } from '@nexus/factory-domain/accounting/periods'
@@ -218,11 +218,11 @@ export async function closeMonth(caller: CommandCaller, body: CloseBody, key?: s
   const period = periodOfMonth(body.month, 'body/month')
   if (!closePhraseMatches(body.month, body.phrase)) {
     const phrases = closePhrases(body.month)
-    throw new ValidationError(`Closing ${monthLabel(body.month)} needs its phrase typed.`, [{ path: 'body/phrase', message: `Type "${phrases.en}" (or "${phrases.it}").` }])
+    throw new ValidationError(`Closing ${monthLabel(body.month)} needs its phrase typed.`, [{ path: 'body/phrase', ...inWords(`Type "${phrases.en}" (or "${phrases.it}").`, `Scrivi "${phrases.it}" (o "${phrases.en}").`) }], `Per chiudere ${monthLabel(body.month)} si scrive la sua frase.`)
   }
   const { place, lineDaysOpen } = await caller.withClient(async (db) => {
     const found = await companyFor(db, context, body.companyId, [...VIEW, PEOPLE_ATTENDANCE_CLOSE])
-    if (!reachesCompany(context, found, [PEOPLE_ATTENDANCE_CLOSE])) throw new ForbiddenError('Closing a month needs the right to close attendance months over every site of the company.')
+    if (!reachesCompany(context, found, [PEOPLE_ATTENDANCE_CLOSE])) throw new ForbiddenError('Closing a month needs the right to close attendance months over every site of the company.', 'Per chiudere un mese serve il permesso di chiudere le presenze in ogni stabilimento della società.')
     requireSomeGate(await gatesOf(db, found))
     return { place: found, lineDaysOpen: await lineDaysLeft(db, found, period) }
   })
@@ -289,12 +289,12 @@ export async function sealMonth(caller: CommandCaller, closeId: string, key?: st
   const context = officeOf(caller)
   const { close, place } = await caller.withClient(async (db) => {
     const found = await closeHead(db, context, closeId, [...VIEW, PEOPLE_ATTENDANCE_CLOSE])
-    if (!reachesCompany(context, found.place, [PEOPLE_ATTENDANCE_CLOSE])) throw new ForbiddenError('Sealing a calendar needs the right to close attendance months over every site of the company.')
+    if (!reachesCompany(context, found.place, [PEOPLE_ATTENDANCE_CLOSE])) throw new ForbiddenError('Sealing a calendar needs the right to close attendance months over every site of the company.', 'Per sigillare un calendario serve il permesso di chiudere le presenze in ogni stabilimento della società.')
     await requireGatesOfMonth(db, found.place, found.close)
     return found
   })
-  if (close.status !== 'CLOSED') refuse('NOT_CLOSED', 'This month is not closed: there is no calendar to seal yet.')
-  if (close.lulFileId !== null) refuse('ALREADY_SEALED', 'This calendar is sealed already: a seal is set once.')
+  if (close.status !== 'CLOSED') refuse('NOT_CLOSED', said('This month is not closed: there is no calendar to seal yet.', 'Questo mese non è chiuso: non c’è ancora un calendario da sigillare.'))
+  if (close.lulFileId !== null) refuse('ALREADY_SEALED', said('This calendar is sealed already: a seal is set once.', 'Questo calendario è già sigillato: un sigillo si mette una volta sola.'))
   await seal(caller, place, close, key)
   return caller.withClient((db) => panelOf(db, context, place, monthOfClose(close), serverClock.now()))
 }
@@ -309,7 +309,7 @@ export async function openLul(caller: CommandCaller, closeId: string, body: Open
     const row = await db.storedFile.findFirst({ where: { recordType: 'AttendanceMonthClose', recordId: found.close.id, status: 'AVAILABLE', contentType: format === 'PDF' ? 'application/pdf' : 'text/csv' }, select: { id: true, originalName: true, sha256: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     return { ...found, file: row }
   })
-  if (close.lulFileId === null || !file) throw new InvalidStateError('The LUL calendar of this month is not sealed yet.')
+  if (close.lulFileId === null || !file) throw new InvalidStateError('The LUL calendar of this month is not sealed yet.', 'Il calendario LUL di questo mese non è ancora sigillato.')
   await command(caller, { name: 'people.openLulCalendar', idempotencyKey: key, input: { closeId, format } }, async (tools) => {
     await requireGatesOfMonth(tools.tx, place, close)
     tools.audit({ recordType: 'AttendanceMonthClose', recordId: close.id, companyId: close.companyId, after: { month: monthOfClose(close), format } })

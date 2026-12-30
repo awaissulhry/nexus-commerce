@@ -42,6 +42,7 @@ import { useShipmentsDepth } from '../queue/use-queue'
 // B-W2b-412
 import { useDispatch } from '../end-of-day/use-dispatch'
 import { plantTimeZone } from '../../../../lib/i18n/clock'
+import { useUpdates } from '../../../../shell/live/use-updates'
 
 /** The open shipments the ship-today queue reads at once (its cards, tiles and rows). */
 const QUEUE_LIMIT = 200
@@ -90,7 +91,7 @@ function ShipmentsContainer() {
   const [inTransit, setInTransit] = useState<number | null>(null)
   const [sites, setSites] = useState<SiteSettings[] | null>(null)
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<ShipmentsListModel['notice']>(null)
   const [printDdts, setPrintDdts] = useState<PrintDdtsModel | null>(null)
   const printKeys = useRef<Record<string, string>>({})
@@ -172,7 +173,7 @@ function ShipmentsContainer() {
   const live = useLive(
     (change) => {
       if (!liveTouches(change)) return
-      setUpdates((count) => count + 1)
+      news(change)
       if (create) return
       reread()
     },

@@ -24,6 +24,7 @@ import { MovesView } from './view/MovesView'
 import { readPostedLedger, waitingAdjustments, whyFigure, type WaitingAdjustment, type Why } from '../stock/depth/api'
 import { DEPTH_NAMESPACE } from '../stock/depth/model'
 import { pageTimeZone, pageDayOf, plantDayOf } from '../../../lib/i18n/clock'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const PAGE = 500
 
@@ -81,7 +82,7 @@ function MovesContainer() {
   const [reverse, setReverse] = useState<ReverseModel | null>(null)
   const [sites, setSites] = useState<SiteChoice[]>([])
   const [asOf, setAsOf] = useState<string | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [notice, setNotice] = useState<MovesPageModel['notice']>(null)
   const readId = useRef(0)
   const reverseKey = useRef<string | null>(null)
@@ -181,7 +182,7 @@ function MovesContainer() {
 
   const live = useLive(
     (change) => {
-      if (change.type === 'inventory.moved') setUpdates((count) => count + 1)
+      if (change.type === 'inventory.moved') news(change)
       if (change.type === 'inventory.adjustment_request_changed') loadWaiting()
     },
     () => void load(),

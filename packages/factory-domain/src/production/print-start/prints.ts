@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { workOrderIs } from '../work-orders/status-words'
+import { inWords, type Issue } from '../../core/errors'
 
 /**
  * The prints of an order (owb- order workflow, S3 ss2 steps 2.2 + 2.3; settles L7, L8; design plan § 5zj B, prototype reprint.js).
@@ -58,32 +59,32 @@ export interface PrintAgainFacts {
 export function printAgainProblems(ask: PrintAgainAsk, facts: PrintAgainFacts): Issue[] {
   const problems: Issue[] = []
   const note = ask.note?.trim() ?? ''
-  if (ask.reason === 'SMALL_CHANGE' && note === '') problems.push({ path: 'body/note', message: 'Say in words what changed: the floor reads it with the design.' })
-  if (note.length > SMALL_CHANGE_NOTE_MAX) problems.push({ path: 'body/note', message: `At most ${SMALL_CHANGE_NOTE_MAX} characters.` })
-  if (ask.pages.length === 0 && ask.cards.length === 0) problems.push({ path: 'body/pages', message: 'Tick at least one page or one basket card to print again.' })
+  if (ask.reason === 'SMALL_CHANGE' && note === '') problems.push({ path: 'body/note', ...inWords('Say in words what changed: the floor reads it with the design.', 'Scrivi che cosa è cambiato: il reparto lo legge insieme al disegno.') })
+  if (note.length > SMALL_CHANGE_NOTE_MAX) problems.push({ path: 'body/note', ...inWords(`At most ${SMALL_CHANGE_NOTE_MAX} characters.`, `Al massimo ${SMALL_CHANGE_NOTE_MAX} caratteri.`) })
+  if (ask.pages.length === 0 && ask.cards.length === 0) problems.push({ path: 'body/pages', ...inWords('Tick at least one page or one basket card to print again.', 'Spunta almeno una pagina o un cartellino da ristampare.') })
   const seenPages = new Set<string>()
   ask.pages.forEach((page, index) => {
     const at = `body/pages/${index}`
-    if (!facts.lineIds.has(page.salesOrderLineId)) problems.push({ path: `${at}/salesOrderLineId`, message: 'Not a line of this order.' })
-    if (!Number.isSafeInteger(page.page) || page.page < 1) problems.push({ path: `${at}/page`, message: 'A page is a number from 1.' })
+    if (!facts.lineIds.has(page.salesOrderLineId)) problems.push({ path: `${at}/salesOrderLineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+    if (!Number.isSafeInteger(page.page) || page.page < 1) problems.push({ path: `${at}/page`, ...inWords('A page is a number from 1.', 'Una pagina è un numero da 1.') })
     // owr-s3-6: a measurement page — page 1 of the line's measurement sheet, for a reader of measurements only.
     if (pageKindOf(page) === 'MEASUREMENTS') {
-      if (!(facts.measurementLineIds?.has(page.salesOrderLineId) ?? false)) problems.push({ path: `${at}/kind`, message: 'This line has no measurement page you may print.' })
-      else if (page.page !== 1) problems.push({ path: `${at}/page`, message: 'A measurement page prints its first page.' })
+      if (!(facts.measurementLineIds?.has(page.salesOrderLineId) ?? false)) problems.push({ path: `${at}/kind`, ...inWords('This line has no measurement page you may print.', 'Questa riga non ha una pagina delle misure che puoi stampare.') })
+      else if (page.page !== 1) problems.push({ path: `${at}/page`, ...inWords('A measurement page prints its first page.', 'Di una pagina delle misure si stampa la prima pagina.') })
     }
     const key = `${page.salesOrderLineId}|${page.page}|${pageKindOf(page)}`
-    if (seenPages.has(key)) problems.push({ path: at, message: 'This page is ticked twice.' })
+    if (seenPages.has(key)) problems.push({ path: at, ...inWords('This page is ticked twice.', 'Questa pagina è spuntata due volte.') })
     seenPages.add(key)
   })
   const seenCards = new Set<string>()
   ask.cards.forEach((card, index) => {
     const at = `body/cards/${index}/bundleId`
     const basket = facts.baskets.get(card.bundleId)
-    if (!basket) problems.push({ path: at, message: 'Not a basket of this order.' })
-    else if (basket.status !== 'ACTIVE') problems.push({ path: at, message: `Basket ${basket.code} is void: its card never prints again.` })
-    else if (basket.shipped) problems.push({ path: at, message: `Basket ${basket.code} left with its goods: its card never prints again.` })
-    else if (NO_CARD_AGAIN_STATUSES.includes(basket.workOrderStatus)) problems.push({ path: at, message: `The work order of basket ${basket.code} is ${basket.workOrderStatus}: its card never prints again.` })
-    if (seenCards.has(card.bundleId)) problems.push({ path: at, message: 'This basket card is ticked twice.' })
+    if (!basket) problems.push({ path: at, ...inWords('Not a basket of this order.', 'Non è un cesto di questo ordine.') })
+    else if (basket.status !== 'ACTIVE') problems.push({ path: at, ...inWords(`Basket ${basket.code} is void: its card never prints again.`, `Il cesto ${basket.code} è annullato: il suo cartellino non si ristampa più.`) })
+    else if (basket.shipped) problems.push({ path: at, ...inWords(`Basket ${basket.code} left with its goods: its card never prints again.`, `Il cesto ${basket.code} è partito con la sua merce: il suo cartellino non si ristampa più.`) })
+    else if (NO_CARD_AGAIN_STATUSES.includes(basket.workOrderStatus)) problems.push({ path: at, ...inWords(`The work order of basket ${basket.code} is ${basket.workOrderStatus}: its card never prints again.`, `L’ordine di lavoro del cesto ${basket.code} è ${workOrderIs(basket.workOrderStatus)}: il suo cartellino non si ristampa più.`) })
+    if (seenCards.has(card.bundleId)) problems.push({ path: at, ...inWords('This basket card is ticked twice.', 'Questo cartellino è spuntato due volte.') })
     seenCards.add(card.bundleId)
   })
   return problems

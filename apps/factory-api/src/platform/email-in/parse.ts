@@ -41,8 +41,8 @@ export interface ParsedMail {
   readonly referenceIds: readonly string[]
   readonly text: string
   readonly html: string | null
-  /** In the mail's order: each kept or skipped. */
-  readonly parts: readonly ({ readonly kept: true; readonly part: KeptPart } | { readonly kept: false; readonly part: SkippedPart })[]
+  /** In the mail's order: each kept or skipped (the bytes of a skipped one are for who reads it another way: an e-invoice). */
+  readonly parts: readonly ({ readonly kept: true; readonly part: KeptPart } | { readonly kept: false; readonly part: SkippedPart; readonly body: Buffer })[]
 }
 
 const ATTACHMENT = KIND_RULES.ATTACHMENT
@@ -88,7 +88,7 @@ export async function parseRawMail(raw: Buffer): Promise<ParsedMail> {
     const contentType = sniffedType(normaliseContentType(attachment.mimeType ?? ''), body)
     const inline = attachment.related === true
     const name = cleanFileName(attachment.filename ?? '') ?? (inline ? inlinePictureName(contentType, index + 1) : `attachment-${index + 1}`)
-    const skipped = (reason: SkipReason) => ({ kept: false as const, part: { name, contentType, sizeBytes: body.length, reason } })
+    const skipped = (reason: SkipReason) => ({ kept: false as const, part: { name, contentType, sizeBytes: body.length, reason }, body })
     // A part of the HTML (multipart/related) is kept only as a pasted picture (B-TH-088): a small or repeated one is a signature's
     // logo or icon, never a file of the record.
     if (inline && !keepsInlinePart({ contentType, sizeBytes: body.length, copies: copies.get(hashes[index]!) ?? 1 })) return skipped('inline')

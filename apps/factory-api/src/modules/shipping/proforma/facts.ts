@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { fromMinorUnits } from '@nexus/factory-domain/core/money'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -113,7 +113,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   const live = await db.ddt.findFirst({ where: { shipmentId, cancellations: { none: {} } }, select: { number: true } })
   const language = paperLanguageOf(order?.language)
   const problems: string[] = []
-  if (shipment.status === 'CANCELLED') problems.push(`${shipment.number} is cancelled: it has no proforma.`)
+  if (shipment.status === 'CANCELLED') problems.push(said(`${shipment.number} is cancelled: it has no proforma.`, `${shipment.number} è annullata: non ha una proforma.`))
   // A price our own second person has not said yes to stands on no paper for the customer.
   for (const { id } of paperOrders) {
     const open = await priceYesOpen(db, id)
@@ -138,7 +138,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
       continue
     }
     if (orderLine.priceToFollow) {
-      const words = `${style.code} ${colour.code}: its price is still to come. Set the price on the order first.`
+      const words = said(`${style.code} ${colour.code}: its price is still to come. Set the price on the order first.`, `${style.code} ${colour.code}: il prezzo deve ancora arrivare. Prima mettilo sull’ordine.`)
       if (!problems.includes(words)) problems.push(words)
       continue
     }
@@ -163,7 +163,7 @@ async function shipmentFacts(db: CommandTx, shipmentId: string): Promise<Proform
   for (const group of [...groups.values()].sort((a, b) => a.orderLineSeq - b.orderLineSeq)) {
     // Undecided VAT (no tax details yet): the line prints without VAT and the totals say that VAT is added later.
     if (!group.treatment && !vatLater) {
-      problems.push(`${group.code}: its order line has a VAT the proforma cannot print.`)
+      problems.push(said(`${group.code}: its order line has a VAT the proforma cannot print.`, `${group.code}: la sua riga d’ordine ha un’IVA che la proforma non può stampare.`))
       continue
     }
     const sizes = [...group.sizes].map(([size, quantity]) => sizeTimes(size, quantity, language)).join(', ')
@@ -225,14 +225,14 @@ async function sampleFacts(db: CommandTx, sampleShipmentId: string, asked: Sampl
   const colours = new Map((colourIds.length === 0 ? [] : await db.colourway.findMany({ where: { id: { in: colourIds } }, select: { id: true, code: true, name: true } })).map((row) => [row.id, row]))
   const language = paperLanguageOf(party?.language)
   const problems: string[] = []
-  if (shipment.direction !== 'OUTBOUND') problems.push('This sample shipment comes back to us: a proforma goes with samples we send.')
+  if (shipment.direction !== 'OUTBOUND') problems.push(said('This sample shipment comes back to us: a proforma goes with samples we send.', 'Questa spedizione di campioni torna da noi: la proforma va con i campioni che mandiamo.'))
   const pieces = cells.reduce((sum, cell) => sum + (typeof cell.quantity === 'number' ? cell.quantity : 0), 0)
   const charged = round.chargeAmountMinor !== null && round.chargeCurrency !== null && round.chargeAmountMinor > 0
   const currency = asked.currency ?? (charged ? round.chargeCurrency! : (company?.currency ?? 'EUR'))
   // The value per piece: the person's, else the round's charge spread over its pieces.
   const value = asked.unitValue !== undefined ? parseDecimal(asked.unitValue) : charged && pieces > 0 ? fromMinorUnits(round.chargeAmountMinor!, round.chargeCurrency!).dividedBy(pieces).toDecimalPlaces(6) : null
-  if (value === null || value.isNegative()) problems.push(charged ? 'Give a value per piece for customs.' : "Give a value per piece for customs: the round is not charged, so the samples have no price of their own.")
-  if (charged && asked.currency !== undefined && asked.currency !== round.chargeCurrency) problems.push(`The round is charged in ${round.chargeCurrency}: value the samples in it.`)
+  if (value === null || value.isNegative()) problems.push(charged ? said('Give a value per piece for customs.', 'Indica un valore per capo per la dogana.') : said("Give a value per piece for customs: the round is not charged, so the samples have no price of their own.", 'Indica un valore per capo per la dogana: il giro di campioni non si addebita, quindi i campioni non hanno un prezzo loro.'))
+  if (charged && asked.currency !== undefined && asked.currency !== round.chargeCurrency) problems.push(said(`The round is charged in ${round.chargeCurrency}: value the samples in it.`, `Il giro di campioni si addebita in ${round.chargeCurrency}: valuta i campioni in questa valuta.`))
   const lines: ProformaLineInput[] = cells.map((cell) => {
     const colour = typeof cell.colourwayId === 'string' ? colours.get(cell.colourwayId) : undefined
     const goods = [style?.name ?? '', colour?.name, typeof cell.size === 'string' ? sizeShown(cell.size) : null].filter(Boolean).join(', ')
@@ -291,11 +291,11 @@ async function depositFacts(db: CommandTx, depositRequestId: string): Promise<Pr
   // No invoice of its own: from outside Italy, for a business of the EU whose number is checked, or by the rule it was asked with.
   const noDepositInvoice = abroad || request.fiscalDocument === 'NONE' || (await noDepositInvoiceNow(db, request, serverClock.now()))
   const problems: string[] = []
-  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? (noDepositInvoice ? 'This deposit is paid: the invoice of the goods takes it off.' : 'This deposit is paid: its invoice is the document now.') : `This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`)
+  if (request.status !== 'OPEN') problems.push(request.status === 'PAID' ? (noDepositInvoice ? said('This deposit is paid: the invoice of the goods takes it off.', 'Questo acconto è pagato: lo toglie la fattura della merce.') : said('This deposit is paid: its invoice is the document now.', 'Questo acconto è pagato: ora il documento è la sua fattura.')) : said(`This deposit request is ${request.status.toLowerCase()}: it asks for no payment.`, 'Questa richiesta di acconto non chiede più un pagamento.'))
   // Undecided VAT (no tax details yet): the amount asked, and that VAT is added later.
   const vatLater = vatLine !== null && vatLine.vatRatePct === null
   const treatment = vatLine ? treatmentOfStored(vatLine.vatRatePct?.toFixed(2) ?? null, vatLine.vatNature, abroad) : null
-  if (!treatment && !vatLater) problems.push('The order has no VAT the proforma can print the payment with.')
+  if (!treatment && !vatLater) problems.push(said('The order has no VAT the proforma can print the payment with.', 'L’ordine non ha un’IVA con cui la proforma possa stampare il pagamento.'))
   // The office's name of the record (its screens only: the proforma list's label), as before.
   const quoteNumber = version ? `${version.quote.number}/${version.revision}` : null
   // Q2 = A (next round PR-12, D6): the paper names the order and the quote by the customer's own numbers, never SO-… or QT-….

@@ -198,7 +198,7 @@
     "declineReason": "Di’ perché la nuova data è rifiutata.",
     "forbidden": "Il tuo ruolo non lo consente.",
     "gone": "Questa riga o questa proposta non c’è più.",
-    "offline": "Nessuna connessione: non è stato inviato nulla. Riprova.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "failed": "Non è stato possibile. Riprova tra poco."
   },
   "notice": {

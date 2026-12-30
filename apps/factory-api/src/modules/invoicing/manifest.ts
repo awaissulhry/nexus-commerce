@@ -132,6 +132,7 @@ export const manifest = defineManifest({
   'GET /invoicing/self-invoices': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/self-invoices/candidates': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'GET /invoicing/self-invoices/needs/:supplierInvoiceId': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
+  'POST /invoicing/self-invoices/needs/:supplierInvoiceId/customs': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'POST /invoicing/self-invoices/made-by': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },
   'GET /invoicing/self-invoices/:selfInvoiceId': { audiences: ['office'], permission: 'invoices.view', scope: 'record' },
   'POST /invoicing/self-invoices': { audiences: ['office'], permission: 'invoices.manage', scope: 'record' },

@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { describe, expect, it } from 'vitest'
 import { ConflictError } from '@nexus/factory-domain/core/errors'
 import { mapError } from '../../../core/errors'
@@ -17,7 +18,7 @@ const caught = (error: unknown): unknown => {
 
 describe('sample round refusals', () => {
   it('a module refusal is a 409 with its code as the issue', () => {
-    const mapped = mapError(new SampleRefusedError({ code: 'SENT_ONCE', message: 'The shipment was already sent: when it was sent stays as it was.' }))
+    const mapped = mapError(new SampleRefusedError({ code: 'SENT_ONCE', ...inWords('The shipment was already sent: when it was sent stays as it was.', 'Made-up Italian.') }))
     expect(mapped).toMatchObject({ status: 409, code: 'conflict', issues: [{ path: 'refusal/SENT_ONCE' }] })
   })
 

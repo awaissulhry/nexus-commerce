@@ -30,6 +30,7 @@ import { CostPane } from '../costs/by-order/view/CostPane'
 import { AddCostWindow, GoalWindow } from '../costs/by-order/view/CostWindows'
 import { GroupsView } from '../costs/by-order/view/GroupsView'
 import type { MarginHandLine, OrderMargin } from './api'
+import { useUpdates } from '../../../shell/live/use-updates'
 
 const SLOW_MS = 1000
 const SEARCH_MS = 300
@@ -64,7 +65,7 @@ function Page() {
   const [rows, setRows] = useState<OrderMarginRow[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
   const [readAt, setReadAt] = useState<number | null>(null)
-  const [updates, setUpdates] = useState(0)
+  const [updates, setUpdates, news] = useUpdates()
   const [detail, setDetail] = useState<OrderDetailState | null>(null)
   const [documents, setDocuments] = useState<DocumentsState | null>(null)
   const [notice, setNotice] = useState<MarginsModel['notice']>(null)
@@ -141,7 +142,7 @@ function Page() {
 
   const live = useLive(
     (change) => {
-      if (liveTouches(change)) setUpdates((count) => count + 1)
+      if (liveTouches(change)) news(change)
     },
     () => void load(),
     can.view,
