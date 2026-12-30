@@ -134,7 +134,7 @@ export async function adherenceWorkOrdersAnswer(caller: CommandCaller, query: Ad
     let line: Ref | null = null
     if (query.lineId && query.lineId !== 'none') {
       line = await db.line.findFirst({ where: { id: query.lineId, siteId: place.site.id }, select: { id: true, code: true, name: true } })
-      if (!line) throw new NotFoundError('Line not found.')
+      if (!line) throw new NotFoundError('Production line not found.')
     }
     const rows = read.rows
       .filter((row) => (query.lineId ? lineKeyOf(row) === query.lineId : true))

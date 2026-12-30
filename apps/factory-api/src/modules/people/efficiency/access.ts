@@ -25,7 +25,7 @@ export function refuseAnyPerson(query: PersonKeys): void {
 }
 
 export function requireLine(setup: SiteLines, lineId: string | undefined): void {
-  if (lineId !== undefined && !setup.lines.has(lineId)) throw new NotFoundError('Line not found.')
+  if (lineId !== undefined && !setup.lines.has(lineId)) throw new NotFoundError('Production line not found.')
 }
 
 /**

@@ -372,7 +372,7 @@ const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
   MTM_PIECES: { it: 'Una riga su misura non ha una taglia: ogni persona ha le sue misure.', en: 'A made-to-measure row has no size: each person has their own measures.' },
   NOT_MTM: { it: 'Una riga è su misura esattamente quando la sua taglia dice "Su misura".', en: 'A row is made to measure exactly when its size says "Made to measure".' },
   NAME_THE_SIZE: { it: 'Questa riga ha più taglie: dite quale taglia cambia.', en: 'This line has several sizes: say which size changes.' },
-  LINE_NOT_FOUND: { it: 'Riga o linea non trovata.', en: 'Line not found.' },
+  LINE_NOT_FOUND: { it: 'La riga non si trova.', en: 'Line not found.' },
   LINE_TAKEN_OUT: { it: 'Questa riga è stata tolta: rimettetela prima di cambiarla.', en: 'This line was taken out: put it back before changing it.' },
   KEY_REPEATED: { it: 'La stessa riga compare due volte in questo salvataggio.', en: 'The same row is twice in this save.' },
   INVALID: { it: 'Questa riga non è valida.', en: 'This row is not valid.' },

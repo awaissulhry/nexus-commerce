@@ -149,7 +149,7 @@ export async function jobRecord(caller: CommandCaller, jobId: string) {
   const now = new Date()
   return caller.withClient(async (client) => {
     const row = isUuid(jobId) ? await readJob(client, jobId) : null
-    if (!row) throw new NotFoundError('Job not found.')
+    if (!row) throw new NotFoundError('Maintenance job not found.')
     assertSees(context, row)
     const [job] = await jobViews(client, [row], context, now, { record: true })
     const requests = await client.maintenanceRequest.findMany({ where: { jobId: row.id }, orderBy: [{ reportedAt: 'asc' }, { id: 'asc' }], select: REQUEST_COLUMNS })
@@ -268,7 +268,7 @@ const sameAssignee = (job: Pick<JobRow, 'assigneeId' | 'assigneeWorkerId'>, next
 
 async function knownJob(caller: CommandCaller, context: PlantContext, jobId: string): Promise<JobRow> {
   const known = isUuid(jobId) ? await caller.withClient((client) => readJob(client, jobId)) : null
-  if (!known) throw new NotFoundError('Job not found.')
+  if (!known) throw new NotFoundError('Maintenance job not found.')
   assertSees(context, known)
   return known
 }
@@ -328,7 +328,7 @@ export async function assignJobs(caller: CommandCaller, body: { readonly jobs: r
   const known = await caller.withClient((client) => client.maintenanceJob.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, machineId: true } }))
   body.jobs.forEach((entry, index) => {
     const job = known.find((row) => row.id === entry.id)
-    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, ...inWords('Job not found.', 'Lavoro o lavorazione non trovata.') }], 'Uno dei lavori indicati non c’è.')
+    if (!job || !may(context, PLANT_VIEW, job)) throw new ValidationError('A job named is not there.', [{ path: `body/jobs/${index}`, ...inWords('Maintenance job not found.', 'L’intervento non si trova.') }], 'Uno dei lavori indicati non c’è.')
     if (!may(context, PLANT_JOBS_MANAGE, job)) throw new ValidationError('A job named is of a site you do not plan.', [{ path: `body/jobs/${index}`, ...inWords('Assigned only by a role that plans its jobs.', 'Lo assegna solo chi pianifica i suoi lavori.') }], 'Uno dei lavori indicati è di uno stabilimento che non pianifichi tu.')
   })
   const { result, replayed } = await command(caller, { name: 'plant.assignJobs', idempotencyKey, input: body }, async (tools) => {

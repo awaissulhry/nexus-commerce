@@ -155,7 +155,7 @@ export async function archiveArea(caller: CommandCaller, areaId: string, body: {
 export async function setLineArea(caller: CommandCaller, lineId: string, body: { readonly version: number; readonly areaId: string | null }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = isUuid(lineId) ? await caller.withClient((client) => client.line.findUnique({ where: { id: lineId }, select: { id: true, companyId: true, siteId: true } })) : null
-  if (!known) throw new NotFoundError('Line not found.')
+  if (!known) throw new NotFoundError('Production line not found.')
   assertMay(context, SITES_VIEW, known, 'Line')
   assertMayWrite(context, SITES_MANAGE, known, WORDS)
   const { result } = await command(caller, { name: 'org.setLineArea', idempotencyKey, input: { lineId, ...body }, record: { type: 'Line', id: lineId, expectedVersion: body.version } }, async (tools) => {
