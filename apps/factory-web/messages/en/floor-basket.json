@@ -384,6 +384,8 @@
     "hide_other": "Hides {code}",
     "given": "Already given to this work",
     "instead": "Cut in its place: {name}",
+    "more_one": "One more below.",
+    "more_other": "{count} more below.",
     "why": {
       "NONE_HERE": "None is here. Tell the warehouse.",
       "SHORT": "Not enough is here. Tell the warehouse.",

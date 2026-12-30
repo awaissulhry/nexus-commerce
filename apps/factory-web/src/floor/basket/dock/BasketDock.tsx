@@ -59,6 +59,8 @@ export interface BasketDockModel {
   readonly busy: boolean
   /** A refusal or a failure, in words. */
   readonly problem: string | null
+  /** What to know before the act, said above Start and Done (the leather is on hold: do not cut it). */
+  readonly beware?: ReactNode
   /** This person paused it: Start says "Go on", as their list does. */
   readonly again?: boolean
   /** owb-fl-lm6: a short message after a tap (Passed before the check is complete); null: none now. */
@@ -292,6 +294,7 @@ export function BasketDock({ model, onAction }: { readonly model: BasketDockMode
 
   return (
     <div className="fw-bk-dock" role="group" aria-label={tb('dock.label')}>
+      {dock.kind === 'start' || dock.kind === 'working' ? model.beware : null}
       {note ? (
         <p className="fw-bk-dock-note" data-tone={note.tone}>
           {note.tone ? (
