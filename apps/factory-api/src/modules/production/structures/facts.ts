@@ -1,6 +1,6 @@
 import { STANDING_PRINT } from '../print-start/store'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { anyOf, can, NO_ROWS, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { roleWordsOf } from '@nexus/factory-domain/people/by-customer/rules'
 import { PRODUCTION_STRUCTURES_MANAGE, PRODUCTION_STRUCTURES_RULES } from '@nexus/factory-domain/production/structures/permissions'
@@ -64,7 +64,7 @@ export const writesRulesAt = (context: OfficeContext, scope: { readonly companyI
  */
 export async function companyOf(client: Client, context: OfficeContext, permissions: readonly Permission[], fallback: string | null): Promise<string> {
   const companyId = context.companyId ?? fallback ?? (await onlyCompany(client, context, permissions))
-  if (!companyId) throw new ValidationError('Open this from the page of one company: structures and their rules belong to a company.', [{ path: 'headers/x-factory-company', message: 'Name the company.' }])
+  if (!companyId) throw new ValidationError('Open this from the page of one company: structures and their rules belong to a company.', [{ path: 'headers/x-factory-company', ...inWords('Name the company.', 'Indica l’azienda.') }], 'Apri questo dalla pagina di una sola azienda: le strutture e le loro regole sono di un’azienda.')
   return companyId
 }
 

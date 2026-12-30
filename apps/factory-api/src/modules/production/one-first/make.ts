@@ -118,7 +118,7 @@ export function openOf(groups: Awaited<ReturnType<typeof draftGroupsOf>>, lines:
 
 /** The piece that is there makes room for another one: it keeps its answer, and it is one of the order or its work is cancelled. */
 async function makeRoom(tools: CommandTools, context: OfficeContext, live: PieceRow | null, another: NonNullable<OneFirstBody['another']>): Promise<void> {
-  if (!live || live.id !== another.pieceId) throw new ConflictError('Somebody changed the first piece at the same time: load it again.')
+  if (!live || live.id !== another.pieceId) throw new ConflictError('Somebody changed the first piece at the same time: load it again.', 'Qualcuno ha cambiato il primo capo nello stesso momento: ricaricalo.')
   const counts = await oldPieceCounts(tools.tx, live)
   const out = another.old === 'OUT' && counts === null && live.workOrder.status !== 'CANCELLED'
   if (another.old === 'OUT' && counts !== null) {

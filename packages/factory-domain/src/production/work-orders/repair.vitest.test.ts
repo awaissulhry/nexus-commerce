@@ -42,8 +42,8 @@ describe('the garment: asked, else the RMA line, else the serial', () => {
 
   it("is the repair's customer's, company's, style's and colourway's, in a size the line sold", () => {
     expect(repairLineProblems(repair, line, '50', 'body/salesOrderLineId')).toEqual([])
-    expect(repairLineProblems(repair, line, '52', 'x')).toEqual([{ path: 'x/size', message: 'SO-1 line 10 sold no size 52.' }])
-    expect(repairLineProblems(repair, line, null, 'x')).toEqual([{ path: 'x/size', message: "Name the garment's size (SO-1 line 10)." }])
+    expect(repairLineProblems(repair, line, '52', 'x')).toMatchObject([{ path: 'x/size', message: 'SO-1 line 10 sold no size 52.' }])
+    expect(repairLineProblems(repair, line, null, 'x')).toMatchObject([{ path: 'x/size', message: "Name the garment's size (SO-1 line 10)." }])
     expect(repairLineProblems({ ...repair, partyId: 'p2', colourwayId: 'red' }, line, '50', 'x').map((problem) => problem.message)).toEqual([
       "SO-1 line 10 was sold to another customer than repair REP-1's.",
       'SO-1 line 10 is another colourway than repair REP-1 names.',
@@ -66,8 +66,8 @@ describe('the steps (factory-db: a repair is released with at least one operatio
   })
 
   it('refuses none, twice, unknown, and a step the site cannot run, in words', () => {
-    expect(repairStepPlan(routing, [], centres, 1, 'p').problems).toEqual([{ path: 'p', message: 'Choose at least one routing step the repair needs.' }])
-    expect(repairStepPlan(routing, [20, 20, 40, 30], centres, 1, 'p').problems).toEqual([
+    expect(repairStepPlan(routing, [], centres, 1, 'p').problems).toMatchObject([{ path: 'p', message: 'Choose at least one routing step the repair needs.' }])
+    expect(repairStepPlan(routing, [20, 20, 40, 30], centres, 1, 'p').problems).toMatchObject([
       { path: 'p/1', message: 'Name each step once.' },
       { path: 'p/2', message: "Version 1's routing has no step 40." },
       { path: 'p/3', message: 'Step 30 QC (qc) needs an active INSPECTION work centre on the site; it has none.' },

@@ -45,7 +45,7 @@ describe('what a cell can report (GAP-003: only released garments go into stock)
   })
 
   it('checks the shape: a cell of the work order, once, whole garments from 1', () => {
-    expect(reportShapeProblems([{ cellId: 'c1', quantity: 1 }, { cellId: 'c1', quantity: 0 }, { cellId: 'x', quantity: 1.5 }], new Set(['c1']))).toEqual([
+    expect(reportShapeProblems([{ cellId: 'c1', quantity: 1 }, { cellId: 'c1', quantity: 0 }, { cellId: 'x', quantity: 1.5 }], new Set(['c1']))).toMatchObject([
       { path: 'body/cells/1/cellId', message: 'Name each cell once.' },
       { path: 'body/cells/1/quantity', message: 'Whole garments, from 1.' },
       { path: 'body/cells/2/cellId', message: 'Not a cell of this work order.' },

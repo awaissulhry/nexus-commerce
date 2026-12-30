@@ -856,14 +856,14 @@ function twiceIn(orderIds: readonly string[]): Issue[] {
   return orderIds.flatMap((orderId, index) => {
     const twice = seen.has(orderId)
     seen.add(orderId)
-    return twice ? [{ path: `body/orderIds/${index}`, message: 'This order is named twice.' }] : []
+    return twice ? [{ path: `body/orderIds/${index}`, ...inWords('This order is named twice.', 'Questo ordine è indicato due volte.') }] : []
   })
 }
 
 /** The office command over the orders (the caller's step-up first: nothing is read or written before it). */
 async function officeCommand(auth: OfficeAuth, request: FastifyRequest, input: { readonly kind: 'SET_BACK' | 'UNLOCK'; readonly body: OfficeUrgencyBody; readonly idempotencyKey: string | undefined }) {
   const twice = twiceIn(input.body.orderIds)
-  if (twice.length > 0) throw new ValidationError('Name each order once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each order once.', twice, 'Indica ogni ordine una volta sola.')
   const reason = input.kind === 'SET_BACK' ? (input.body.reason ?? '').trim() : null
   if (input.kind === 'SET_BACK') {
     const problems = lockReasonProblems(input.body.reason)

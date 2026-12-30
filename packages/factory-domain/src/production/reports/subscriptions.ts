@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -31,10 +31,10 @@ export interface SubscriptionSettings {
 /** What is wrong with a subscription's time and weekdays (empty: nothing). */
 export function subscriptionProblems(settings: SubscriptionSettings): Issue[] {
   const problems: Issue[] = []
-  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', message: 'A time of day is HH:MM (07:00).' })
+  if (!SEND_TIME.test(settings.sendTime)) problems.push({ path: 'body/sendTime', ...inWords('A time of day is HH:MM (07:00).', 'Un’ora del giorno si scrive HH:MM (07:00).') })
   const days = settings.weekdays
   if (days.length === 0 || days.some((day, index) => !Number.isInteger(day) || day < 1 || day > 7 || (index > 0 && day <= days[index - 1]!)))
-    problems.push({ path: 'body/weekdays', message: 'Weekdays are 1 (Monday) to 7 (Sunday), ascending, at least one.' })
+    problems.push({ path: 'body/weekdays', ...inWords('Weekdays are 1 (Monday) to 7 (Sunday), ascending, at least one.', 'I giorni vanno da 1 (lunedì) a 7 (domenica), in ordine, almeno uno.') })
   return problems
 }
 

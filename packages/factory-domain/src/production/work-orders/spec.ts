@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { colourIn, lineNeed } from '../../product/bom/requirements'
 import type { BomLineData } from '../../product/bom/rules'
 import type { WorkCentreKind } from '../../product/routing/operations'
@@ -135,17 +136,17 @@ export function planMaterials(
       if (line.colourwayId !== null && line.colourwayId !== cell.colourwayId) continue
       const colour = colourIn(line, cell.colourwayId)
       if (colour === undefined) {
-        gaps.push({ code: 'COLOURWAY_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: the colourway is not in the version's BOM (${what} names no colour for it).` })
+        gaps.push({ code: 'COLOURWAY_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, ...inWords(`${label}: the colourway is not in the version's BOM (${what} names no colour for it).`, `${label}: la variante non è nella distinta della versione (${what.replace(/^line /, 'riga ')} non indica un colore per lei).`) })
         continue
       }
       if (line.sizeDependent && !line.sizes.some((entry) => entry.size === cell.size)) {
-        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, message: `${label}: size ${sizeShown(cell.size)} is not in the version's BOM (${what} has no quantity for it).` })
+        gaps.push({ code: 'SIZE_NOT_IN_BOM', cellId: cell.id, bomLineId: line.id, ...inWords(`${label}: size ${sizeShown(cell.size)} is not in the version's BOM (${what} has no quantity for it).`, `${label}: la taglia ${sizeShown(cell.size)} non è nella distinta della versione (${what.replace(/^line /, 'riga ')} non ha una quantità per lei).`) })
         continue
       }
       const units = unitsOf(line.itemId)
       const need = units ? lineNeed(line, cell.size, units) : null
       if (!units || need === null) {
-        gaps.push({ code: 'UNIT_NOT_CONVERTIBLE', cellId: cell.id, bomLineId: line.id, message: `${label}: ${what} is in ${unitShort(line.uom, 'en')}, which the material does not convert to its stock unit.` })
+        gaps.push({ code: 'UNIT_NOT_CONVERTIBLE', cellId: cell.id, bomLineId: line.id, ...inWords(`${label}: ${what} is in ${unitShort(line.uom, 'en')}, which the material does not convert to its stock unit.`, `${label}: ${what.replace(/^line /, 'riga ')} è in ${unitShort(line.uom, 'it')}, e il materiale non lo converte nella sua unità di magazzino.`) })
         continue
       }
       if (need.gross.isZero()) continue

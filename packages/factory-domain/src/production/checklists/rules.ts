@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { inBoth, type CheckResult } from '../../core/overrides'
 import type { ScanRefusal } from '../scans/rules'
 
@@ -85,7 +86,7 @@ const refused = (code: ScanRefusal['code'], message: string, fix: string, final:
 export const nothingTickedRefusal = (step: Pick<ChecklistStep, 'words'>): ScanRefusal => refused('CHECKLIST_NOT_TICKED', `${step.words}: this step has no tick to take off.`, 'Open the basket again.', true)
 
 /** A tick on a tile of the final check that does not name the points that stood on the screen (quality/final/tiles tilePointsProblem). */
-export const pointsRefusal = (message: string): ScanRefusal => refused('CHECKLIST_POINTS', message, 'Open the word and look at each point, then tick it.', true)
+export const pointsRefusal = (message: string): ScanRefusal => refused('CHECKLIST_POINTS', message, said('Open the word and look at each point, then tick it.', 'Apri la parola, guarda ogni punto e poi spuntalo.'), true)
 
 /** Finish is held while a required step is open; not final: it passes once they are ticked (a photo step: photographed). */
 export function checklistHold(open: readonly ChecklistStep[], place: { readonly bundleCode: string }): ScanRefusal | null {
@@ -95,7 +96,7 @@ export function checklistHold(open: readonly ChecklistStep[], place: { readonly 
   const photos = open.some((step) => step.photo === true)
   return refused(
     'CHECKLIST_OPEN',
-    `Bundle ${place.bundleCode}: ${open.length === 1 ? 'one step is' : `${open.length} steps are`} not ${photos ? 'done' : 'ticked'} yet (${named}${more}).`,
+    said(`Bundle ${place.bundleCode}: ${open.length === 1 ? 'one step is' : `${open.length} steps are`} not ${photos ? 'done' : 'ticked'} yet (${named}${more}).`, `Cesto ${place.bundleCode}: ${open.length === 1 ? 'un passo non è ancora' : `${open.length} passi non sono ancora`} ${photos ? (open.length === 1 ? 'fatto' : 'fatti') : open.length === 1 ? 'spuntato' : 'spuntati'} (${named}${more.replace(' and ', ' e altri ').replace(' more', '')}).`),
     photos ? 'Tick the steps and take the photos, then Finish.' : 'Tick the steps, then Finish.',
     false,
   )

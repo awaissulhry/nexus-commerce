@@ -1,5 +1,5 @@
 import type { WorkOrderStatus as DbWorkOrderStatus } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { bothOf, said, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_HOLD_LIST, type WorkOrderHoldKind } from '@nexus/factory-domain/production/holds/kinds'
@@ -193,10 +193,10 @@ export interface PlacedWorkOrderHold {
  */
 export async function placeWorkOrderHoldsInCommand(tools: CommandTools, input: PlaceWorkOrderHolds): Promise<PlacedWorkOrderHold[]> {
   const { tx, context } = tools
-  if (context.audience !== 'office') throw new ForbiddenError('Work orders are put on hold in the office.')
+  if (context.audience !== 'office') throw new ForbiddenError('Work orders are put on hold in the office.', 'Gli ordini di lavoro si mettono in sospeso dall’ufficio.')
   const tenantId = tenantOf(tools)
   const problems = placeProblems(input)
-  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
+  if (problems.length > 0) refuse(problems, said('The hold is not valid.', 'Il blocco non è valido.'))
   if ((input.kind === 'BRAND') !== Boolean(input.requestId)) throw new Error("a customer's hold answers its HOLD ask; a production hold none")
   const note = wordsOrNull(input.note)
   const brandWords = wordsOrNull(input.brandWords)
@@ -204,8 +204,8 @@ export async function placeWorkOrderHoldsInCommand(tools: CommandTools, input: P
   let reasonWordsEn = input.reasonCode
   if (input.kind === 'PRODUCTION') {
     const reason = await reasonFor(tx, PRODUCTION_HOLD_LIST, input.reasonCode)
-    if (!reason || !reason.active) refuse([{ path: 'reasonCode', message: 'Pick an active reason of the production hold list.' }], 'The reason is not an active production hold reason.')
-    if (reason!.needsDetail && !note) refuse([{ path: 'note', message: `${reason!.labelEn} needs a note: say what is missing or wrong.` }], 'The reason needs a note.')
+    if (!reason || !reason.active) refuse([{ path: 'reasonCode', ...inWords('Pick an active reason of the production hold list.', 'Scegli un motivo attivo dall’elenco dei blocchi di produzione.') }], said('The reason is not an active production hold reason.', 'Il motivo non è un motivo attivo dei blocchi di produzione.'))
+    if (reason!.needsDetail && !note) refuse([{ path: 'note', ...inWords(`${reason!.labelEn} needs a note: say what is missing or wrong.`, `${reason!.labelIt} richiede una nota: scrivi che cosa manca o che cosa non va.`) }], said('The reason needs a note.', 'Questo motivo richiede una nota.'))
     reasonWordsEn = reason!.labelEn
   }
   // B-PR-27a: a customer's pause (its accepted HOLD ask) shows its own words, never a code (factory-domain production-brand/accept).
@@ -233,7 +233,7 @@ export async function placeWorkOrderHoldsInCommand(tools: CommandTools, input: P
     const words = unholdableWords(row.number, row.status as WorkOrderStatus)
     return words ? [words] : []
   })
-  if (refused.length > 0) throw new InvalidStateError(refused.length === 1 ? refused[0]! : `${refused.length} of these work orders take no hold now. ${refused.join(' ')}`)
+  if (refused.length > 0) throw new InvalidStateError(refused.length === 1 ? refused[0]! : `${refused.length} of these work orders take no hold now. ${refused.join(' ')}`, refused.length === 1 ? undefined : `${refused.length} di questi ordini di lavoro ora non si possono mettere in sospeso. ${refused.map((words) => bothOf(words)?.it ?? words).join(' ')}`)
   const placed = new Map<string, PlacedWorkOrderHold>()
   for (const row of rows) placed.set(row.id, await placeOne(tools, row, { ...input, note, brandWords, holdReason }))
   return input.workOrderIds.map((id) => placed.get(id)!)
@@ -313,7 +313,7 @@ export interface PlaceBody {
 export async function placeWorkOrderHold(caller: CommandCaller, workOrderId: string, body: PlaceBody, idempotencyKey?: string) {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_HOLD)
   const problems = placeProblems(body)
-  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
+  if (problems.length > 0) refuse(problems, said('The hold is not valid.', 'Il blocco non è valido.'))
   const { result } = await command(caller, { name: 'workorders.placeHold', idempotencyKey, input: { workOrderId, ...body } }, async (tools) => {
     const [placed] = await placeWorkOrderHoldsInCommand(tools, { workOrderIds: [workOrder.id], kind: 'PRODUCTION', reasonCode: body.reasonCode, note: body.note, brandWords: body.brandWords, version: body.version })
     const [hold] = await holdViews(tools.tx, [placed!.hold])
@@ -340,7 +340,7 @@ function staleWorkOrders(stale: readonly Header[], asked: readonly string[]): Do
     rows.length === 1
       ? `Work order ${rows[0]!.number} changed since you read it (now version ${rows[0]!.version}): reload it and hold again. Nothing was held.`
       : `${rows.length} of these work orders changed since you read them: ${rows.map((row) => row.number).join(', ')}. Reload them and hold again. Nothing was held.`
-  return new DomainError('conflict', message, rows.map((row) => ({ path: `body/versions/${row.id}`, message: `Work order ${row.number} is now at version ${row.version}.` })))
+  return new DomainError('conflict', message, rows.map((row) => ({ path: `body/versions/${row.id}`, ...inWords(`Work order ${row.number} is now at version ${row.version}.`, `L’ordine di lavoro ${row.number} ora è alla versione ${row.version}.`) })))
 }
 
 /** A version may only name a work order of this hold. */
@@ -348,7 +348,7 @@ function versionProblems(body: Pick<PlaceManyBody, 'workOrderIds' | 'versions'>)
   const asked = new Set(body.workOrderIds)
   return Object.keys(body.versions ?? {})
     .filter((id) => !asked.has(id))
-    .map((id) => ({ path: `versions/${id}`, message: 'A version only for a work order of this hold.' }))
+    .map((id) => ({ path: `versions/${id}`, ...inWords('A version only for a work order of this hold.', 'Una versione solo per un ordine di lavoro di questo blocco.') }))
 }
 // ---- end B-OO-005
 
@@ -363,18 +363,18 @@ export async function placeWorkOrderHolds(caller: CommandCaller, body: PlaceMany
   const problems = placeProblems(body)
   const seen = new Set<string>()
   body.workOrderIds.forEach((id, index) => {
-    if (seen.has(id)) problems.push({ path: `workOrderIds/${index}`, message: 'Name each work order once.' })
+    if (seen.has(id)) problems.push({ path: `workOrderIds/${index}`, ...inWords('Name each work order once.', 'Indica ogni ordine di lavoro una volta sola.') })
     seen.add(id)
   })
   problems.push(...versionProblems(body)) // B-OO-005
-  if (problems.length > 0) refuse(problems, 'The hold is not valid.')
+  if (problems.length > 0) refuse(problems, said('The hold is not valid.', 'Il blocco non è valido.'))
   const rows = await caller.withClient(async (client) => Promise.all(body.workOrderIds.map((id) => (isUuid(id) ? readWorkOrder(client, id) : null))))
   const missing = body.workOrderIds.flatMap((_, index) => {
     const row = rows[index]
-    return row && mayOn(context, WORKORDERS_VIEW, row) ? [] : [{ path: `workOrderIds/${index}`, message: 'Work order not found.' }]
+    return row && mayOn(context, WORKORDERS_VIEW, row) ? [] : [{ path: `workOrderIds/${index}`, ...inWords('Work order not found.', 'Ordine di lavoro non trovato.') }]
   })
-  if (missing.length > 0) refuse(missing, 'Some of these work orders are not found.')
-  if (rows.some((row) => !mayOn(context, WORKORDERS_HOLD, row!))) throw new ForbiddenError('You put work orders on hold only where your role reaches.')
+  if (missing.length > 0) refuse(missing, said('Some of these work orders are not found.', 'Alcuni di questi ordini di lavoro non sono stati trovati.'))
+  if (rows.some((row) => !mayOn(context, WORKORDERS_HOLD, row!))) throw new ForbiddenError('You put work orders on hold only where your role reaches.', 'Metti in sospeso gli ordini di lavoro solo dove arriva il tuo ruolo.')
   const { result } = await command(caller, { name: 'workorders.placeHolds', idempotencyKey, input: body }, async (tools) => {
     const placed = await placeWorkOrderHoldsInCommand(tools, { workOrderIds: body.workOrderIds, kind: 'PRODUCTION', reasonCode: body.reasonCode, note: body.note, brandWords: body.brandWords, versions: body.versions /* B-OO-005 */ })
     return {
@@ -401,16 +401,16 @@ export interface LiftedWorkOrderHold {
  */
 export async function liftWorkOrderHoldInCommand(tools: CommandTools, input: { readonly workOrderId: string; readonly holdId: string; readonly reason: string; readonly version?: number | undefined }): Promise<LiftedWorkOrderHold> {
   const { tx, now, context } = tools
-  if (context.audience !== 'office') throw new ForbiddenError('Holds are lifted in the office.')
+  if (context.audience !== 'office') throw new ForbiddenError('Holds are lifted in the office.', 'I blocchi si tolgono dall’ufficio.')
   const tenantId = tenantOf(tools)
   const problems = liftProblems(input)
-  if (problems.length > 0) refuse(problems, 'Say why the hold is lifted.')
+  if (problems.length > 0) refuse(problems, said('Say why the hold is lifted.', 'Scrivi perché togli il blocco.'))
   const reason = input.reason.trim()
   await lockWorkOrderRow(tx, input.workOrderId)
   await waitForHolds(tx, tenantId, [input.workOrderId])
   const [locked] = await tx.$queryRaw<{ version: number; status: string; workOrderId: string }[]>`SELECT "version", "status"::text AS "status", "workOrderId" FROM "WorkOrderHold" WHERE "id" = ${input.holdId}::uuid FOR UPDATE`
   if (!locked || locked.workOrderId !== input.workOrderId) throw new NotFoundError('Hold not found.')
-  if (locked.status !== 'ACTIVE') throw new InvalidStateError('This hold is lifted already: a lifted hold never changes.')
+  if (locked.status !== 'ACTIVE') throw new InvalidStateError('This hold is lifted already: a lifted hold never changes.', 'Questo blocco è già stato tolto: un blocco tolto non cambia più.')
   if (input.version !== undefined && locked.version !== input.version) throw new StaleVersionError('WorkOrderHold', input.holdId, locked.version, input.version)
   const actorId = (context as OfficeContext).actorId
   // The hold FIRST (WorkOrder_production_holds counts the ACTIVE ones when the work order leaves ON_HOLD), then the work order.
@@ -465,7 +465,7 @@ export async function liftWorkOrderHoldInCommand(tools: CommandTools, input: { r
 export async function liftWorkOrderHold(caller: CommandCaller, workOrderId: string, holdId: string, body: { readonly version: number; readonly reason: string }, idempotencyKey?: string) {
   const workOrder = await officeWorkOrder(caller, workOrderId, WORKORDERS_HOLD)
   const problems = liftProblems(body)
-  if (problems.length > 0) refuse(problems, 'Say why the hold is lifted.')
+  if (problems.length > 0) refuse(problems, said('Say why the hold is lifted.', 'Scrivi perché togli il blocco.'))
   // A hold of another work order (another customer's among them) is as unknown as a made-up id.
   const known = await caller.withClient((client) => client.workOrderHold.findFirst({ where: { id: holdId, workOrderId: workOrder.id }, select: { id: true } }))
   if (!known) throw new NotFoundError('Hold not found.')
@@ -494,7 +494,7 @@ function liftedAlready(numbers: readonly string[]): InvalidStateError {
   return new InvalidStateError(
     numbers.length === 1
       ? `The hold on work order ${numbers[0]} is lifted already: reload it and lift again. Nothing was lifted.`
-      : `${numbers.length} of these holds are lifted already: ${numbers.join(', ')}. Reload them and lift again. Nothing was lifted.`,
+      : `${numbers.length} of these holds are lifted already: ${numbers.join(', ')}. Reload them and lift again. Nothing was lifted.`, numbers.length === 1 ? `Il blocco dell’ordine di lavoro ${numbers[0]} è già stato tolto: ricaricalo e riprova. Non è stato tolto nulla.` : `${numbers.length} di questi blocchi sono già stati tolti: ${numbers.join(', ')}. Ricaricali e riprova. Non è stato tolto nulla.`,
   )
 }
 
@@ -504,7 +504,7 @@ function liftStale(stale: readonly { readonly index: number; readonly number: st
     stale.length === 1
       ? `The hold on work order ${stale[0]!.number} changed since you read it: reload it and lift again. Nothing was lifted.`
       : `${stale.length} of these holds changed since you read them: ${stale.map((entry) => entry.number).join(', ')}. Reload them and lift again. Nothing was lifted.`
-  return new DomainError('conflict', message, stale.map((entry) => ({ path: `body/holds/${entry.index}/version`, message: entry.version === null ? 'Read the hold again.' : `The current version is ${entry.version}.` })))
+  return new DomainError('conflict', message, stale.map((entry) => ({ path: `body/holds/${entry.index}/version`, ...inWords(entry.version === null ? 'Read the hold again.' : `The current version is ${entry.version}.`, entry.version === null ? 'Leggi di nuovo il blocco.' : `La versione attuale è la ${entry.version}.`) })))
 }
 
 /**
@@ -523,22 +523,22 @@ export async function liftWorkOrderHolds(caller: CommandCaller, body: LiftManyBo
   const problems = liftProblems(body)
   const seen = new Set<string>()
   body.holds.forEach((entry, index) => {
-    if (seen.has(entry.holdId)) problems.push({ path: `holds/${index}/holdId`, message: 'Name each hold once.' })
+    if (seen.has(entry.holdId)) problems.push({ path: `holds/${index}/holdId`, ...inWords('Name each hold once.', 'Indica ogni blocco una volta sola.') })
     seen.add(entry.holdId)
   })
-  if (problems.length > 0) refuse(problems, 'The lift is not valid.')
+  if (problems.length > 0) refuse(problems, said('The lift is not valid.', 'La richiesta di togliere il blocco non è valida.'))
   const rows = await caller.withClient(async (client) => Promise.all(body.holds.map((entry) => readWorkOrder(client, entry.workOrderId))))
   const missing = body.holds.flatMap((_, index) => {
     const row = rows[index]
-    return row && mayOn(context, WORKORDERS_VIEW, row) ? [] : [{ path: `holds/${index}/workOrderId`, message: 'Work order not found.' }]
+    return row && mayOn(context, WORKORDERS_VIEW, row) ? [] : [{ path: `holds/${index}/workOrderId`, ...inWords('Work order not found.', 'Ordine di lavoro non trovato.') }]
   })
-  if (missing.length > 0) refuse(missing, 'Some of these work orders are not found.')
-  if (rows.some((row) => !mayOn(context, WORKORDERS_HOLD, row!))) throw new ForbiddenError('You lift holds only where your role reaches.')
+  if (missing.length > 0) refuse(missing, said('Some of these work orders are not found.', 'Alcuni di questi ordini di lavoro non sono stati trovati.'))
+  if (rows.some((row) => !mayOn(context, WORKORDERS_HOLD, row!))) throw new ForbiddenError('You lift holds only where your role reaches.', 'Togli i blocchi solo dove arriva il tuo ruolo.')
   // A hold of another work order (another customer's among them) is as unknown as a made-up id.
   const known = await caller.withClient((client) => client.workOrderHold.findMany({ where: { id: { in: body.holds.map((entry) => entry.holdId) } }, select: { id: true, workOrderId: true } }))
   const workOrderOfHold = new Map(known.map((hold) => [hold.id, hold.workOrderId]))
-  const unknown = body.holds.flatMap((entry, index) => (workOrderOfHold.get(entry.holdId) === entry.workOrderId ? [] : [{ path: `holds/${index}/holdId`, message: 'Hold not found.' }]))
-  if (unknown.length > 0) refuse(unknown, 'Some of these holds are not found.')
+  const unknown = body.holds.flatMap((entry, index) => (workOrderOfHold.get(entry.holdId) === entry.workOrderId ? [] : [{ path: `holds/${index}/holdId`, ...inWords('Hold not found.', 'Blocco non trovato.') }]))
+  if (unknown.length > 0) refuse(unknown, said('Some of these holds are not found.', 'Alcuni di questi blocchi non sono stati trovati.'))
   const numberOf = new Map(rows.map((row) => [row!.id, row!.number]))
 
   const { result } = await command(caller, { name: 'workorders.liftHolds', idempotencyKey, input: body }, async (tools) => {

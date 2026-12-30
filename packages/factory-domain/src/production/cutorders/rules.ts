@@ -1,4 +1,6 @@
-import type { Issue } from '../../core/errors'
+import { workOrderIs } from '../work-orders/status-words'
+import { cutOrderIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import { isLengthUom, lengthIn, numberText, type Language, type LengthUom } from '../../inventory/rolls/rolls'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { sizeShown } from '../../product/sizes/shown'
@@ -134,13 +136,13 @@ const DECIMAL = /^\d{1,14}(\.\d{1,4})?$/
 export function markerProblems(marker: MarkerDraft): Issue[] {
   const problems: Issue[] = []
   const name = marker.name.trim()
-  if (name === '' || name.length > CUT_ORDER_LIMITS.markerName) problems.push({ path: 'marker/name', message: `The marker's name, 1 to ${CUT_ORDER_LIMITS.markerName} characters.` })
-  if (!isLengthUom(marker.uom)) problems.push({ path: 'marker/uom', message: 'The marker is measured in M, CM or MM.' })
-  else if (!DECIMAL.test(marker.length.trim()) || new Dec(marker.length.trim()).lessThanOrEqualTo(0)) problems.push({ path: 'marker/length', message: 'The marker is longer than 0 (at most four decimals).' })
-  else if (lengthIn(marker.length.trim(), marker.uom, 'M').greaterThan(CUT_ORDER_LIMITS.markerMetres)) problems.push({ path: 'marker/length', message: `A marker is at most ${CUT_ORDER_LIMITS.markerMetres} m long.` })
+  if (name === '' || name.length > CUT_ORDER_LIMITS.markerName) problems.push({ path: 'marker/name', ...inWords(`The marker's name, 1 to ${CUT_ORDER_LIMITS.markerName} characters.`, `Il nome del piazzamento, da 1 a ${CUT_ORDER_LIMITS.markerName} caratteri.`) })
+  if (!isLengthUom(marker.uom)) problems.push({ path: 'marker/uom', ...inWords('The marker is measured in M, CM or MM.', 'Il piazzamento si misura in m, cm o mm.') })
+  else if (!DECIMAL.test(marker.length.trim()) || new Dec(marker.length.trim()).lessThanOrEqualTo(0)) problems.push({ path: 'marker/length', ...inWords('The marker is longer than 0 (at most four decimals).', 'Il piazzamento è più lungo di 0 (al massimo quattro decimali).') })
+  else if (lengthIn(marker.length.trim(), marker.uom, 'M').greaterThan(CUT_ORDER_LIMITS.markerMetres)) problems.push({ path: 'marker/length', ...inWords(`A marker is at most ${CUT_ORDER_LIMITS.markerMetres} m long.`, `Un piazzamento è lungo al massimo ${CUT_ORDER_LIMITS.markerMetres} m.`) })
   const width = marker.widthCm?.trim()
   if (width && (!DECIMAL.test(width) || new Dec(width).lessThanOrEqualTo(0) || new Dec(width).greaterThan(CUT_ORDER_LIMITS.markerWidthCm))) {
-    problems.push({ path: 'marker/widthCm', message: `The marker's usable width in cm, above 0 and at most ${CUT_ORDER_LIMITS.markerWidthCm}.` })
+    problems.push({ path: 'marker/widthCm', ...inWords(`The marker's usable width in cm, above 0 and at most ${CUT_ORDER_LIMITS.markerWidthCm}.`, `L’altezza utile del piazzamento in cm, più di 0 e al massimo ${CUT_ORDER_LIMITS.markerWidthCm}.`) })
   }
   return problems
 }
@@ -148,41 +150,41 @@ export function markerProblems(marker: MarkerDraft): Issue[] {
 /** The plan's own problems, before any cell is read (paths relative to the body). */
 export function planProblems(plan: PlanDraft): Issue[] {
   const problems: Issue[] = []
-  if (plan.lines.length === 0 || plan.lines.length > CUT_ORDER_LIMITS.lines) problems.push({ path: 'lines', message: `From 1 to ${CUT_ORDER_LIMITS.lines} cells.` })
+  if (plan.lines.length === 0 || plan.lines.length > CUT_ORDER_LIMITS.lines) problems.push({ path: 'lines', ...inWords(`From 1 to ${CUT_ORDER_LIMITS.lines} cells.`, `Da 1 a ${CUT_ORDER_LIMITS.lines} celle.`) })
   const seen = new Set<string>()
   plan.lines.forEach((line, index) => {
-    if (seen.has(line.workOrderSizeId)) problems.push({ path: `lines/${index}/workOrderSizeId`, message: 'A cell is on a cut order once.' })
+    if (seen.has(line.workOrderSizeId)) problems.push({ path: `lines/${index}/workOrderSizeId`, ...inWords('A cell is on a cut order once.', 'Una cella sta su un ordine di taglio una volta sola.') })
     seen.add(line.workOrderSizeId)
   })
   if (plan.kind === 'LEATHER') {
-    if (plan.marker) problems.push({ path: 'marker', message: 'A leather cut order is cut hide by hide: it has no marker.' })
-    if (plan.plies !== undefined) problems.push({ path: 'plies', message: 'A leather cut order has no plies.' })
-    if (plan.lays !== undefined) problems.push({ path: 'lays', message: 'A leather cut order has no lays.' })
+    if (plan.marker) problems.push({ path: 'marker', ...inWords('A leather cut order is cut hide by hide: it has no marker.', 'Un ordine di taglio di pelle si taglia pelle per pelle: non ha un piazzamento.') })
+    if (plan.plies !== undefined) problems.push({ path: 'plies', ...inWords('A leather cut order has no plies.', 'Un ordine di taglio di pelle non ha strati.') })
+    if (plan.lays !== undefined) problems.push({ path: 'lays', ...inWords('A leather cut order has no lays.', 'Un ordine di taglio di pelle non ha materassi.') })
     plan.lines.forEach((line, index) => {
-      if (!whole(line.quantity, 1, 100_000)) problems.push({ path: `lines/${index}/quantity`, message: 'The garments of the cell, from 1.' })
-      if (line.ratio !== undefined) problems.push({ path: `lines/${index}/ratio`, message: 'A leather line has no ratio.' })
+      if (!whole(line.quantity, 1, 100_000)) problems.push({ path: `lines/${index}/quantity`, ...inWords('The garments of the cell, from 1.', 'I capi della cella, almeno 1.') })
+      if (line.ratio !== undefined) problems.push({ path: `lines/${index}/ratio`, ...inWords('A leather line has no ratio.', 'Una riga di pelle non ha un rapporto.') })
     })
     return problems
   }
   if (plan.marker) problems.push(...markerProblems(plan.marker))
   if (!whole(plan.plies, 1, CUT_ORDER_LIMITS.plies)) {
-    problems.push({ path: 'plies', message: `The plies of the marker, from 1 to ${CUT_ORDER_LIMITS.plies}.` })
+    problems.push({ path: 'plies', ...inWords(`The plies of the marker, from 1 to ${CUT_ORDER_LIMITS.plies}.`, `Gli strati del piazzamento, da 1 a ${CUT_ORDER_LIMITS.plies}.`) })
     return problems
   }
   const plies = plan.plies as number
   plan.lines.forEach((line, index) => {
-    if (!whole(line.ratio, 1, CUT_ORDER_LIMITS.ratio)) problems.push({ path: `lines/${index}/ratio`, message: `The cell's garments in one ply of the marker, from 1 to ${CUT_ORDER_LIMITS.ratio}.` })
+    if (!whole(line.ratio, 1, CUT_ORDER_LIMITS.ratio)) problems.push({ path: `lines/${index}/ratio`, ...inWords(`The cell's garments in one ply of the marker, from 1 to ${CUT_ORDER_LIMITS.ratio}.`, `I capi della cella in uno strato del piazzamento, da 1 a ${CUT_ORDER_LIMITS.ratio}.`) })
     else if (line.quantity !== undefined && line.quantity !== (line.ratio as number) * plies) {
-      problems.push({ path: `lines/${index}/quantity`, message: `Ratio ${line.ratio} × ${plies} plies is ${(line.ratio as number) * plies} garments.` })
+      problems.push({ path: `lines/${index}/quantity`, ...inWords(`Ratio ${line.ratio} × ${plies} plies is ${(line.ratio as number) * plies} garments.`, `${line.ratio} in uno strato × ${plies} strati fanno ${(line.ratio as number) * plies} capi.`) })
     }
   })
   const lays = plan.lays ?? [plies]
-  if (lays.length === 0 || lays.length > CUT_ORDER_LIMITS.lays) problems.push({ path: 'lays', message: `From 1 to ${CUT_ORDER_LIMITS.lays} lays.` })
+  if (lays.length === 0 || lays.length > CUT_ORDER_LIMITS.lays) problems.push({ path: 'lays', ...inWords(`From 1 to ${CUT_ORDER_LIMITS.lays} lays.`, `Da 1 a ${CUT_ORDER_LIMITS.lays} materassi.`) })
   lays.forEach((value, index) => {
-    if (!whole(value, 1, CUT_ORDER_LIMITS.pliesPerLay)) problems.push({ path: `lays/${index}`, message: `The plies of a lay, from 1 to ${CUT_ORDER_LIMITS.pliesPerLay}.` })
+    if (!whole(value, 1, CUT_ORDER_LIMITS.pliesPerLay)) problems.push({ path: `lays/${index}`, ...inWords(`The plies of a lay, from 1 to ${CUT_ORDER_LIMITS.pliesPerLay}.`, `Gli strati di un materasso, da 1 a ${CUT_ORDER_LIMITS.pliesPerLay}.`) })
   })
   if (lays.every((value) => whole(value, 1, CUT_ORDER_LIMITS.pliesPerLay)) && lays.reduce((sum, value) => sum + value, 0) !== plies) {
-    problems.push({ path: 'lays', message: `The lays' plies add up to ${lays.reduce((sum, value) => sum + value, 0)}; the marker takes ${plies}.` })
+    problems.push({ path: 'lays', ...inWords(`The lays' plies add up to ${lays.reduce((sum, value) => sum + value, 0)}; the marker takes ${plies}.`, `Gli strati dei materassi insieme sono ${lays.reduce((sum, value) => sum + value, 0)}: il piazzamento ne prende ${plies}.`) })
   }
   return problems
 }
@@ -219,13 +221,13 @@ export function perPlyLength(marker: { readonly length: string; readonly uom: Le
 
 export const notPlanned = (number: string, status: CutOrderStatus): CutOrderRefusal => ({
   code: 'NOT_PLANNED',
-  message: `Cut order ${number} is ${status.toLowerCase().replace('_', ' ')}: its plan changes only while it is planned${status === 'RELEASED' ? ' (send it back to planning first)' : ''}.`,
+  ...inWords(`Cut order ${number} is ${status.toLowerCase().replace('_', ' ')}: its plan changes only while it is planned${status === 'RELEASED' ? ' (send it back to planning first)' : ''}.`, `L’ordine di taglio ${number} è ${cutOrderIs(status)}: il suo piano cambia solo mentre è in pianificazione${status === 'RELEASED' ? ' (prima rimandalo in pianificazione)' : ''}.`),
 })
 
 export function workOrderRefusal(workOrder: { readonly number: string; readonly status: string; readonly holdReason: string | null }): CutOrderRefusal | null {
-  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', message: `Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: nothing is cut for it.` }
+  if (workOrder.status === 'ON_HOLD') return { code: 'WORK_ORDER_ON_HOLD', ...inWords(`Work order ${workOrder.number} is on hold${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: nothing is cut for it.`, `L’ordine di lavoro ${workOrder.number} è in sospeso${workOrder.holdReason ? ` (${workOrder.holdReason})` : ''}: per lui non si taglia nulla.`) }
   if (workOrder.status !== 'RELEASED' && workOrder.status !== 'IN_PROGRESS') {
-    return { code: 'WORK_ORDER_NOT_OPEN', message: `Work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: a cut order takes released or running work orders.` }
+    return { code: 'WORK_ORDER_NOT_OPEN', ...inWords(`Work order ${workOrder.number} is ${workOrder.status.toLowerCase().replace('_', ' ')}: a cut order takes released or running work orders.`, `L’ordine di lavoro ${workOrder.number} è ${workOrderIs(workOrder.status)}: un ordine di taglio prende ordini di lavoro rilasciati o in lavorazione.`) }
   }
   return null
 }
@@ -250,12 +252,12 @@ export function releaseRefusal(order: {
   readonly layPlies: readonly number[]
 }): CutOrderRefusal | null {
   if (order.status !== 'PLANNED') return notPlanned(order.number, order.status)
-  if (order.lines === 0) return { code: 'NO_LINE', message: `Cut order ${order.number} has no cell: add the work orders' cells it cuts first.` }
+  if (order.lines === 0) return { code: 'NO_LINE', ...inWords(`Cut order ${order.number} has no cell: add the work orders' cells it cuts first.`, `L’ordine di taglio ${order.number} non ha celle: aggiungi prima le celle degli ordini di lavoro che taglia.`) }
   if (order.kind === 'FABRIC') {
-    if (!order.marker) return { code: 'NO_MARKER', message: `Cut order ${order.number} has no marker: a fabric cut order is released with its marker (name and length).` }
+    if (!order.marker) return { code: 'NO_MARKER', ...inWords(`Cut order ${order.number} has no marker: a fabric cut order is released with its marker (name and length).`, `L’ordine di taglio ${order.number} non ha un piazzamento: un ordine di taglio di tessuto si rilascia con il suo piazzamento (nome e lunghezza).`) }
     const spread = order.layPlies.reduce((sum, value) => sum + value, 0)
     if (order.layPlies.length === 0 || spread !== order.plies) {
-      return { code: 'LAYS_PLIES', message: `Cut order ${order.number}: its lays plan ${spread} plies, its marker takes ${order.plies ?? 0}. Plan the lays again.` }
+      return { code: 'LAYS_PLIES', ...inWords(`Cut order ${order.number}: its lays plan ${spread} plies, its marker takes ${order.plies ?? 0}. Plan the lays again.`, `Ordine di taglio ${order.number}: i suoi materassi hanno ${spread} strati, il suo piazzamento ne prende ${order.plies ?? 0}. Pianifica di nuovo i materassi.`) }
     }
   }
   return null

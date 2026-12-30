@@ -1,3 +1,4 @@
+import { workOrderIs } from '@nexus/factory-domain/production/work-orders/status-words'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sizesAsMade } from '@nexus/factory-domain/product/styles/to-measure'
 import { DomainError, InvalidStateError } from '@nexus/factory-domain/core/errors'
@@ -81,8 +82,8 @@ export async function readWorkOrder(db: Reader, workOrderId: string): Promise<He
 /** Inside a command on the work order (its row locked by the version bump): it as it is now, in one of `allowed`. */
 export async function lockedStatus(tx: CommandTx, workOrderId: string, allowed: readonly WorkOrderStatus[], doing: string): Promise<Header> {
   const row = await readWorkOrder(tx, workOrderId)
-  if (!row) throw new InvalidStateError('The work order is gone.')
-  if (!allowed.includes(row.status)) throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is ${allowed.join(' or ')}.`)
+  if (!row) throw new InvalidStateError('The work order is gone.', 'L’ordine di lavoro non c’è più.')
+  if (!allowed.includes(row.status)) throw new InvalidStateError(`Work order ${row.number} is ${row.status}; ${doing} only while it is ${allowed.join(' or ')}.`, `L’ordine di lavoro ${row.number} è ${workOrderIs(row.status)}: questo si può fare solo mentre è ${allowed.map(workOrderIs).join(' o ')}.`)
   return row
 }
 

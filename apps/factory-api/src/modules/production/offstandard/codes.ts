@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { PRODUCTION_OFFSTANDARD_CODES, PRODUCTION_OFFSTANDARD_VIEW } from '@nexus/factory-domain/production/offstandard/permissions'
@@ -25,7 +25,7 @@ const prefixed = (issues: readonly Issue[]): Issue[] => issues.map((issue) => ({
 
 function checkDraft(draft: CodeDraft): void {
   const problems = codeDraftProblems(draft)
-  if (problems.length > 0) throw new ValidationError('The code is not valid.', prefixed(problems))
+  if (problems.length > 0) throw new ValidationError('The code is not valid.', prefixed(problems), 'Il codice non è valido.')
 }
 
 /** What an audit row keeps of a code (its words too: they are not personal). */
@@ -78,12 +78,12 @@ export async function createCode(caller: CommandCaller, body: CreateCodeBody, id
   const actor = actorOf(context)
   const company = await caller.withClient((db) => db.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))
   if (!company || !can(actor, PRODUCTION_OFFSTANDARD_VIEW, { companyId: body.companyId })) throw new NotFoundError('Company not found.')
-  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: body.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.")
+  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: body.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori standard di questa azienda.')
   const code = body.code.trim().toUpperCase()
   checkDraft({ code, labelIt: body.labelIt, labelEn: body.labelEn, labelI18n: body.labelI18n, icon: body.icon, colour: body.colour })
   const { result } = await command(caller, { name: 'production.offStandardCodeCreate', idempotencyKey, input: { ...body, code } }, async (tools: CommandTools) => {
     const existing = await tools.tx.offStandardCode.findMany({ where: { companyId: body.companyId }, select: { code: true, sortOrder: true } })
-    if (existing.some((row) => row.code === code)) throw new ValidationError('The code is taken.', [{ path: 'body/code', message: `${code} is a code of this company already (active or not): pick another.` }])
+    if (existing.some((row) => row.code === code)) throw new ValidationError('The code is taken.', [{ path: 'body/code', ...inWords(`${code} is a code of this company already (active or not): pick another.`, `${code} è già un codice di questa azienda (attivo o no): scegline un altro.`) }], 'Il codice è già usato.')
     const row = await tools.tx.offStandardCode.create({
       data: {
         id: newId(),
@@ -116,7 +116,7 @@ export async function editCode(caller: CommandCaller, codeId: string, body: Edit
   const actor = actorOf(context)
   const found = await caller.withClient((db) => readCode(db, codeId))
   if (!found || !can(actor, PRODUCTION_OFFSTANDARD_VIEW, { companyId: found.companyId })) throw new NotFoundError('Off-standard code not found.')
-  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: found.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.")
+  if (!can(actor, PRODUCTION_OFFSTANDARD_CODES, { companyId: found.companyId })) throw new ForbiddenError("You may not keep this company's off-standard codes.", 'Non puoi gestire i codici fuori standard di questa azienda.')
   if (body.kind !== undefined && body.kind !== found.kind) refuse(KIND_FIXED)
   checkDraft({ labelIt: body.labelIt, labelEn: body.labelEn, labelI18n: body.labelI18n, icon: body.icon, colour: body.colour })
   const { result } = await command(

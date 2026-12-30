@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { InstructionChange } from '@nexus/factory-domain/production-instructions/events'
 import { PRODUCTION_INSTRUCTIONS_APPROVE, PRODUCTION_INSTRUCTIONS_MANAGE } from '@nexus/factory-domain/production/instructions/permissions'
@@ -23,7 +23,7 @@ import {
   FILE_RECORD,
   INSTRUCTION,
   INSTRUCTION_RECORD,
-  inWords,
+  guarded,
   mediaOf,
   officeOf,
   readInstruction,
@@ -168,8 +168,8 @@ async function mediaProblems(db: Db, instructionId: string, steps: readonly Step
     (step.media ?? []).forEach((medium, place) => {
       const at = `steps/${index}/media/${place}`
       const file = files.get(medium.fileId)
-      if (!file || !((file.recordType === FILE_RECORD && file.recordId === instructionId) || named.has(file.id))) return void problems.push({ path: `${at}/fileId`, message: 'Not a photo or video uploaded to this instruction: upload it here first.' })
-      if (file.status === 'DELETED' || file.status === 'QUARANTINED') return void problems.push({ path: `${at}/fileId`, message: `This file is ${String(file.status).toLowerCase()}: upload it again.` })
+      if (!file || !((file.recordType === FILE_RECORD && file.recordId === instructionId) || named.has(file.id))) return void problems.push({ path: `${at}/fileId`, ...inWords('Not a photo or video uploaded to this instruction: upload it here first.', 'Non è una foto o un video caricato in questa istruzione: caricalo prima qui.') })
+      if (file.status === 'DELETED' || file.status === 'QUARANTINED') return void problems.push({ path: `${at}/fileId`, ...inWords(`This file is ${String(file.status).toLowerCase()}: upload it again.`, 'Questo file ora non si può usare: caricalo di nuovo.') })
       const wrong = mediaTypeProblem(medium.kind, file.contentType)
       if (wrong) problems.push({ path: `${at}/kind`, message: wrong })
     }),
@@ -193,7 +193,7 @@ const activeTwin = (db: Db, place: { readonly companyId: string; readonly operat
 
 const twinRefusal = (number: string, forRevision: boolean) => ({
   code: 'ACTIVE_EXISTS',
-  message: `${number} is the instruction in force of this operation ${forRevision ? 'for this style version' : 'for every style'}: write a new version of it, or archive it first.`,
+  ...inWords(`${number} is the instruction in force of this operation ${forRevision ? 'for this style version' : 'for every style'}: write a new version of it, or archive it first.`, `${number} è l’istruzione in vigore di questa operazione ${forRevision ? 'per questa versione del modello' : 'per tutti i modelli'}: scrivi una sua nuova versione, o prima archiviala.`),
 })
 
 /** POST /production/instructions. */
@@ -205,13 +205,13 @@ export async function createInstruction(caller: CommandCaller, body: CreateBody,
     const company = await db.company.findUnique({ where: { id: body.companyId }, select: { id: true } })
     if (!company) throw new NotFoundError('Company not found.')
     const operation = await db.operation.findUnique({ where: { id: body.operationId }, select: { id: true, companyId: true, code: true, status: true } })
-    if (!operation || (operation.companyId !== null && operation.companyId !== body.companyId)) invalid([{ path: 'operationId', message: 'Not an operation of the library of this company.' }], 'Not an operation of this company.')
-    if (operation!.status !== 'ACTIVE') invalid([{ path: 'operationId', message: `${operation!.code} is archived in the library: an instruction is for an operation in use.` }], 'The operation is archived.')
+    if (!operation || (operation.companyId !== null && operation.companyId !== body.companyId)) invalid([{ path: 'operationId', ...inWords('Not an operation of the library of this company.', 'Non è un’operazione della libreria di questa azienda.') }], said('Not an operation of this company.', 'Non è un’operazione di questa azienda.'))
+    if (operation!.status !== 'ACTIVE') invalid([{ path: 'operationId', ...inWords(`${operation!.code} is archived in the library: an instruction is for an operation in use.`, `${operation!.code} è archiviata nella libreria: un’istruzione è per un’operazione in uso.`) }], said('The operation is archived.', 'L’operazione è archiviata.'))
     let styleId: string | null = null
     if (body.styleRevisionId) {
       const revision = await db.styleRevision.findUnique({ where: { id: body.styleRevisionId }, select: { id: true, styleId: true } })
       const style = revision ? await db.style.findUnique({ where: { id: revision.styleId }, select: { companyId: true } }) : null
-      if (!revision || !style || (style.companyId !== null && style.companyId !== body.companyId)) invalid([{ path: 'styleRevisionId', message: 'Not a version of a style of this company.' }], 'Not a style version of this company.')
+      if (!revision || !style || (style.companyId !== null && style.companyId !== body.companyId)) invalid([{ path: 'styleRevisionId', ...inWords('Not a version of a style of this company.', 'Non è una versione di un modello di questa azienda.') }], said('Not a style version of this company.', 'Non è una versione di un modello di questa azienda.'))
       styleId = revision!.styleId
     }
     const twin = await activeTwin(db, { companyId: body.companyId, operationId: body.operationId, styleRevisionId: body.styleRevisionId ?? null })
@@ -220,14 +220,14 @@ export async function createInstruction(caller: CommandCaller, body: CreateBody,
     if (body.copyVersionId) {
       const source = isUuid(body.copyVersionId) ? await db.workInstructionVersion.findUnique({ where: { id: body.copyVersionId }, select: { id: true, instructionId: true } }) : null
       const owner = source ? await db.workInstruction.findUnique({ where: { id: source.instructionId }, select: { companyId: true } }) : null
-      if (!source || !owner || owner.companyId !== body.companyId) invalid([{ path: 'copyVersionId', message: 'Not a version of an instruction of this company.' }], 'The version to copy was not found.')
+      if (!source || !owner || owner.companyId !== body.companyId) invalid([{ path: 'copyVersionId', ...inWords('Not a version of an instruction of this company.', 'Non è una versione di un’istruzione di questa azienda.') }], said('The version to copy was not found.', 'La versione da copiare non è stata trovata.'))
       copy = await contentOf(db, source!.id)
       return { styleId, copy, copyFrom: source!.instructionId }
     }
     return { styleId, copy, copyFrom: null as string | null }
   })
   const instructionId = newId()
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'production.createInstruction', idempotencyKey, input: body }, async (tools) => {
       const { tx, now } = tools
       await lockOperationInstructions(tx, body.companyId, body.operationId)
@@ -258,9 +258,9 @@ export async function setInstructionStatus(caller: CommandCaller, instructionId:
   const before = await caller.withClient((client) => readInstruction(client as Db, context, instructionId))
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, before.companyId, 'You keep work instructions only for the companies your role reaches.')
   const reason = body.reason?.trim() || null
-  if (reason && reason.length > INSTRUCTION_LIMITS.reason) invalid([{ path: 'reason', message: `At most ${INSTRUCTION_LIMITS.reason} characters.` }], 'The reason is too long.')
-  if (before.status === to) refuse({ code: to === 'ACTIVE' ? 'ALREADY_ACTIVE' : 'ALREADY_ARCHIVED', message: `${before.number} is ${to === 'ACTIVE' ? 'in use' : 'archived'} already.` })
-  await inWords(() =>
+  if (reason && reason.length > INSTRUCTION_LIMITS.reason) invalid([{ path: 'reason', ...inWords(`At most ${INSTRUCTION_LIMITS.reason} characters.`, `Al massimo ${INSTRUCTION_LIMITS.reason} caratteri.`) }], said('The reason is too long.', 'Il motivo è troppo lungo.'))
+  if (before.status === to) refuse({ code: to === 'ACTIVE' ? 'ALREADY_ACTIVE' : 'ALREADY_ARCHIVED', ...inWords(`${before.number} is ${to === 'ACTIVE' ? 'in use' : 'archived'} already.`, `${before.number} è già ${to === 'ACTIVE' ? 'in uso' : 'archiviata'}.`) })
+  await guarded(() =>
     command(caller, { name: to === 'ACTIVE' ? 'production.restoreInstruction' : 'production.archiveInstruction', idempotencyKey, input: { instructionId, ...body }, record: { type: 'WorkInstruction', id: before.id, expectedVersion: body.version } }, async (tools) => {
       const { tx, now } = tools
       if (to === 'ACTIVE') {
@@ -292,16 +292,16 @@ export async function draftVersion(caller: CommandCaller, instructionId: string,
   const instruction = await caller.withClient((client) => readInstruction(client as Db, context, instructionId))
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, instruction.companyId, 'You write work instructions only for the companies your role reaches.')
   const note = body.changeNote?.trim() || null
-  if (note && note.length > INSTRUCTION_LIMITS.changeNote) invalid([{ path: 'changeNote', message: `At most ${INSTRUCTION_LIMITS.changeNote} characters.` }], 'The change note is too long.')
-  if (instruction.status !== 'ACTIVE') refuse({ code: 'ARCHIVED', message: `${instruction.number} is archived: restore it before writing a new version.` })
-  const { result } = await inWords(() =>
+  if (note && note.length > INSTRUCTION_LIMITS.changeNote) invalid([{ path: 'changeNote', ...inWords(`At most ${INSTRUCTION_LIMITS.changeNote} characters.`, `Al massimo ${INSTRUCTION_LIMITS.changeNote} caratteri.`) }], said('The change note is too long.', 'La nota sulla modifica è troppo lunga.'))
+  if (instruction.status !== 'ACTIVE') refuse({ code: 'ARCHIVED', ...inWords(`${instruction.number} is archived: restore it before writing a new version.`, `${instruction.number} è archiviata: ripristinala prima di scrivere una nuova versione.`) })
+  const { result } = await guarded(() =>
     command(caller, { name: 'production.draftInstructionVersion', idempotencyKey, input: { instructionId, ...body }, record: { type: 'WorkInstruction', id: instruction.id, expectedVersion: body.version } }, async (tools) => {
       const { tx, now } = tools
       const versions = await versionsOf(tx, [instruction.id])
       const open = versions.find((row) => row.status === 'DRAFT')
-      if (open) refuse({ code: 'DRAFT_EXISTS', message: `Version ${open.number} is being written already: change it, or discard it first.` })
+      if (open) refuse({ code: 'DRAFT_EXISTS', ...inWords(`Version ${open.number} is being written already: change it, or discard it first.`, `Si sta già scrivendo la versione ${open.number}: cambia quella, o prima scartala.`) })
       const source = body.fromVersionId ? versions.find((row) => row.id === body.fromVersionId) : (versions.find((row) => row.status === 'PUBLISHED') ?? versions.find((row) => row.status !== 'DISCARDED'))
-      if (body.fromVersionId && !source) invalid([{ path: 'fromVersionId', message: 'Not a version of this instruction.' }], 'Not a version of this instruction.')
+      if (body.fromVersionId && !source) invalid([{ path: 'fromVersionId', ...inWords('Not a version of this instruction.', 'Non è una versione di questa istruzione.') }], said('Not a version of this instruction.', 'Non è una versione di questa istruzione.'))
       const content = source ? await contentOf(tx, source.id) : []
       const number = (versions[0]?.number ?? 0) + 1
       const version = await tx.workInstructionVersion.create({ data: { id: newId(), instructionId: instruction.id, number, changeNote: note, authorId: context.actorId, createdAt: now, updatedAt: now, createdById: context.actorId }, select: VERSION })
@@ -333,7 +333,7 @@ export async function saveVersion(caller: CommandCaller, instructionId: string, 
     const before = await readVersion(db, instruction, versionId)
     const problems: Issue[] = []
     const note = body.changeNote?.trim()
-    if (note && note.length > INSTRUCTION_LIMITS.changeNote) problems.push({ path: 'changeNote', message: `At most ${INSTRUCTION_LIMITS.changeNote} characters.` })
+    if (note && note.length > INSTRUCTION_LIMITS.changeNote) problems.push({ path: 'changeNote', ...inWords(`At most ${INSTRUCTION_LIMITS.changeNote} characters.`, `Al massimo ${INSTRUCTION_LIMITS.changeNote} caratteri.`) })
     if (body.steps) {
       problems.push(...stepsProblems(body.steps))
       if (problems.length === 0) problems.push(...(await mediaProblems(db, instruction.id, body.steps)))
@@ -342,8 +342,8 @@ export async function saveVersion(caller: CommandCaller, instructionId: string, 
   })
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, instruction.companyId, 'You write work instructions only for the companies your role reaches.')
   if (statusOf(before) !== 'DRAFT') refuse(notDraftRefusal(before.number, statusOf(before)))
-  if (problems.length > 0) invalid(problems, 'The version is not valid.')
-  await inWords(() =>
+  if (problems.length > 0) invalid(problems, said('The version is not valid.', 'La versione non è valida.'))
+  await guarded(() =>
     command(caller, { name: 'production.saveInstructionVersion', idempotencyKey, input: { instructionId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const current = await lockVersion(tx, instruction.id, versionId, body.version)
@@ -369,7 +369,7 @@ export async function publishVersion(caller: CommandCaller, instructionId: strin
   const context = officeOf(caller)
   const instruction = await caller.withClient((client) => readInstruction(client as Db, context, instructionId))
   assertMay(context, PRODUCTION_INSTRUCTIONS_APPROVE, instruction.companyId, 'You approve work instructions only for the companies your role reaches.')
-  const { result } = await inWords(() =>
+  const { result } = await guarded(() =>
     command(caller, { name: 'production.publishInstructionVersion', idempotencyKey, input: { instructionId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       // One publication of an instruction at a time: the one-PUBLISHED index is never met by two at once.
@@ -420,9 +420,9 @@ export async function discardVersion(caller: CommandCaller, instructionId: strin
   const instruction = await caller.withClient((client) => readInstruction(client as Db, context, instructionId))
   assertMay(context, PRODUCTION_INSTRUCTIONS_MANAGE, instruction.companyId, 'You keep work instructions only for the companies your role reaches.')
   const reason = body.reason.trim()
-  if (reason === '') invalid([{ path: 'reason', message: 'Say why the draft is discarded.' }], 'Say why the draft is discarded.')
-  if (reason.length > INSTRUCTION_LIMITS.reason) invalid([{ path: 'reason', message: `At most ${INSTRUCTION_LIMITS.reason} characters.` }], 'The reason is too long.')
-  await inWords(() =>
+  if (reason === '') invalid([{ path: 'reason', ...inWords('Say why the draft is discarded.', 'Scrivi perché scarti la bozza.') }], said('Say why the draft is discarded.', 'Scrivi perché scarti la bozza.'))
+  if (reason.length > INSTRUCTION_LIMITS.reason) invalid([{ path: 'reason', ...inWords(`At most ${INSTRUCTION_LIMITS.reason} characters.`, `Al massimo ${INSTRUCTION_LIMITS.reason} caratteri.`) }], said('The reason is too long.', 'Il motivo è troppo lungo.'))
+  await guarded(() =>
     command(caller, { name: 'production.discardInstructionVersion', idempotencyKey, input: { instructionId, versionId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const current = await lockVersion(tx, instruction.id, versionId, body.version)

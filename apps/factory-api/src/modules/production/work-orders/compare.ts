@@ -38,7 +38,7 @@ export async function compareWithMaster(caller: CommandCaller, workOrderId: stri
   const workOrder = await officeWorkOrder(caller, workOrderId)
   return caller.withClient(async (client) => {
     const basics = await readBasics(client, workOrder)
-    if (!basics.revision) throw new InvalidStateError(`Work order ${workOrder.number} has no version chosen yet: there is no specification to compare.`)
+    if (!basics.revision) throw new InvalidStateError(`Work order ${workOrder.number} has no version chosen yet: there is no specification to compare.`, `Per l’ordine di lavoro ${workOrder.number} non è ancora scelta una versione: non c’è una specifica da confrontare.`)
     const frozen = await snapshotOf(client, basics.revision)
     const released = await readReleasedRevision(client, workOrder.styleId)
     const master = released ? await snapshotOf(client, released) : null

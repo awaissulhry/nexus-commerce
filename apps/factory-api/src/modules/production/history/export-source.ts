@@ -1,4 +1,4 @@
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_DISPATCH_VIEW } from '@nexus/factory-domain/production/dispatch/permissions'
@@ -70,7 +70,7 @@ export const historyExport = defineExportSource<HistoryQuery, HistoryRowView>({
     return caller.withClient(async (client) => {
       const { where, cut } = await historyWhere(client, actor, context, query)
       // A file cannot say that rows are missing: it is made whole or not at all.
-      if (cut) throw new ValidationError('This search finds too many orders or people for one file. Type more of the number or the name.', [{ path: 'address/q', message: 'Type more.' }])
+      if (cut) throw new ValidationError('This search finds too many orders or people for one file. Type more of the number or the name.', [{ path: 'address/q', ...inWords('Type more.', 'Scrivi di più.') }], 'Questa ricerca trova troppi ordini o persone per un solo file. Scrivi di più del numero o del nome.')
       const { rows, nextBefore } = await historyPage(client, where, cursor, limit)
       return { rows: await historyViews(client, rows), next: nextBefore }
     })
