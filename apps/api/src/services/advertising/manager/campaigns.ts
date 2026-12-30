@@ -259,7 +259,7 @@ export async function campaignLines(rows: SqlLine[], scope: ManagerScope, sets: 
     return {
       level: 'campaigns', ...lineOf(r, scope), status: r.st as AdsManagerStatus, kind: r.kind as AdsManagerKind, shopId: a?.externalCampaignId ?? e?.externalCampaignId ?? null,
       setBy: setBy.get(r.id) ?? null, low: low.get(r.id) ?? null,
-      ...(held?.has(r.id) ? { limitPause: { since: held.get(r.id)!.since.toISOString(), backOn: held.get(r.id)!.backOn, ...(held.get(r.id)!.backAt ? { coming: true as const } : {}) } } : {}),
+      ...(held?.has(r.id) ? { limitPause: { since: held.get(r.id)!.since.toISOString(), backOn: held.get(r.id)!.backOn, ...(held.get(r.id)!.backAt ? { coming: true as const } : {}), ...(held.get(r.id)!.asks ? { asks: true as const } : {}) } } : {}),
       portfolio: a?.portfolioId ? { id: a.portfolioId, name: names.get(a.portfolioId) ?? a.portfolioId } : null, products: { count: p?.count ?? 0, first: p?.first ?? [] },
       ...(has('settings') ? { settings } : {}), ...(delivery ? { delivery: delivery.get(r.id)! } : {}), ...(has('auto') ? { auto: auto() } : {}),
       ...(has('orders') ? { orders: ordersOf(r) } : {}), ...(has('new') ? { new: newOf(r) } : {}),

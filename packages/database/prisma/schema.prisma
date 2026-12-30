@@ -24194,7 +24194,8 @@ model AdsLimitPause {
   pausedAt  DateTime  @default(now())
   arrivedAt DateTime?
   /// Since when it shall be on again; null: the limit still holds it. `backWhy`: month_over | limit_raised | no_limit |
-  /// guard_off | switched_off | person.
+  /// guard_off | switched_off | person. With `backAt` null, `not_sure`: it is off, and nobody knows if Nexus or a person did it
+  /// (Amazon gave no answer); it waits for a person.
   backAt    DateTime?
   backWhy   String?
   backBy    String?

@@ -814,6 +814,11 @@ interface EnqueueArgs {
   act?: object
   /** The kept-paused hold this turn-on releases (waste/hold.ts). Kept the same way: stopped in time, it holds again. */
   releasedHold?: HoldColumns | null
+  /**
+   * Asked on what Amazon said just before (the pause at the month limit and its way back, limit-pause.service.ts): sent once, and not when it waited too long.
+   * The queue never repeats it by itself: Nexus reads Amazon again first. On the queue row's JSON, like `force`; the worker tells the gate when it was asked.
+   */
+  oneTry?: boolean
 }
 /** A queued write: its row, until when it can be stopped (null: it went at once), and when its job comes (null: its press asks for it). */
 interface Queued { id: string; stopUntil: string | null; jobDelayMs: number | null }
@@ -983,6 +988,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         ...(args.remembered ? { remembered: args.remembered } : {}),
         ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
         ...(args.act ? { act: args.act } : {}),
+        ...(args.oneTry ? { oneTry: true } : {}),
         // The press it belongs to, and who pressed: they may stop it (stop-writes.ts).
         ...(press ? { pressId: press.id } : {}),
         ...(personsWindow()?.press.by ? { pressedBy: personsWindow()!.press.by } : {}),
@@ -991,6 +997,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
       } as object,
       holdUntil,
       externalListingId: args.externalId,
+      ...(args.oneTry ? { maxRetries: 1 } : {}),
     },
     select: { id: true },
   })
@@ -1755,6 +1762,8 @@ export async function updateCampaignWithSync(args: {
    * campaign's name, start and end date, portfolio and archive.
    */
   allowSbSd?: boolean
+  /** The pause at the month limit and its way back: one try, no repeat by the queue (EnqueueArgs.oneTry). */
+  oneTry?: boolean
   /**
    * Editing correctness (group 3) — the values the caller judged this write against: the Ad Manager's bulk budget sends
    * the daily budget it showed (read through a cache up to 5 minutes old); a person's Undo the values the change it puts
@@ -1978,6 +1987,7 @@ export async function updateCampaignWithSync(args: {
     letsGo: args.letsGo,
     transfer: args.transfer,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
+    ...(args.oneTry ? { oneTry: true } : {}),
   }, local)
   if (notQueued(queued)) return queued.refused
   if (queued == null) {

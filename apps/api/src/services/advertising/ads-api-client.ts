@@ -1147,7 +1147,7 @@ export async function listSdTargets(ctx: ClientContext, opts: { externalCampaign
  * All of `/sd/*` uses GET with comma-separated query filters (the older style), unlike the v3
  * POST `/list` endpoints. Same shape as listSdTargets, which is proven live.
  */
-async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignIds: string[]): Promise<T[]> {
+async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignIds: string[], allStates = false): Promise<T[]> {
   if (adsMode() === 'sandbox') return []
   if (!externalCampaignIds.length) return []
   const out: T[] = []
@@ -1155,7 +1155,7 @@ async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignId
     const chunk = externalCampaignIds.slice(i, i + 50)
     const res = await liveCall<T[]>({
       profileId: ctx.profileId, region: ctx.region, method: 'GET',
-      path: `/sd/${resource}?campaignIdFilter=${encodeURIComponent(chunk.join(','))}`,
+      path: `/sd/${resource}?campaignIdFilter=${encodeURIComponent(chunk.join(','))}${allStates ? `&stateFilter=${encodeURIComponent('enabled,paused,archived')}` : ''}`,
       contentType: 'application/json', acceptHeader: 'application/json',
     })
     for (const r of res ?? []) out.push(r)
@@ -1163,8 +1163,9 @@ async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignId
   return out
 }
 
-export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[] }): Promise<V3CampaignSettings[]> {
-  const raw = await sdGet<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; tactic?: string; budget?: number; costType?: string }>(ctx, 'campaigns', opts.externalCampaignIds ?? [])
+/** `allStates`: names every state in the call, for a caller that has to see the paused ones too (Amazon's page does not say what it leaves out by itself). */
+export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[]; allStates?: boolean }): Promise<V3CampaignSettings[]> {
+  const raw = await sdGet<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; tactic?: string; budget?: number; costType?: string }>(ctx, 'campaigns', opts.externalCampaignIds ?? [], opts.allStates)
   // Normalised onto the same DTO the SP path produces so the comparison layer stays one shape.
   // SD reports `budget` as a bare number and has no targetingType or dynamicBidding.
   return raw.map((c) => ({
@@ -1183,7 +1184,7 @@ export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampai
  * false MISSING_ON_AMAZON storm that SD did (4 campaigns, all of them). Caught before it shipped
  * only because the SD investigation made the pattern obvious.
  */
-export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[] }): Promise<V3CampaignSettings[]> {
+export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[]; /** As for listSdCampaigns. */ allStates?: boolean }): Promise<V3CampaignSettings[]> {
   if (adsMode() === 'sandbox') return []
   const ids = opts.externalCampaignIds ?? []
   if (!ids.length) return []
@@ -1194,6 +1195,7 @@ export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampai
     const body: Record<string, unknown> = {
       maxResults: 100,
       campaignIdFilter: { include: ids },
+      ...(opts.allStates ? { stateFilter: { include: ['ENABLED', 'PAUSED', 'ARCHIVED'] } } : {}),
       ...(nextToken ? { nextToken } : {}),
     }
     const res = await liveCall<{ campaigns?: Array<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; budget?: number; budgetType?: string }>; nextToken?: string }>({

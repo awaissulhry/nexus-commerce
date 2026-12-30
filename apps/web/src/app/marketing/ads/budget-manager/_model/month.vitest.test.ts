@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdsMonthBrands, AdsMonthPlan, AdsMonthRow } from '@nexus/shared/ads-month'
-import { backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
+import { asksWords, backWords, curveOf, endAt, firstFault, goesOnWords, guardWords, haltOf, haltWords, laneTag, lineOf, monthName, oldLimits, pausedWhy, pausedWords, placeWords, reviewOf, saveBrands, savesOf, sums, sumWords, troubleWords, withChange, withoutPlan, type MonthDraft } from './month'
 
 const plan = (x: Partial<AdsMonthPlan> = {}): AdsMonthPlan => ({ id: 'p1', budgetCents: 100_000, pace: false, stop: false, calendar: [], ...x })
 const row = (x: Partial<AdsMonthRow> = {}): AdsMonthRow => ({
@@ -55,6 +55,9 @@ describe('a line with its changes', () => {
     // The Overview: only paused is stopped too, and never "Stops …" or "… over" beside "Nexus stopped".
     const tag = (x: Parameters<typeof row>[0]) => laneTag(line(row(x)), '2026-12'), spent = { plan: plan({ stop: true }), spendCents: 200_000 }
     expect([tag({ ...spent, brands: at.brands }), tag({ ...spent, stopped: at.stopped, brands: at.brands }), tag(spent)?.word, tag({ ...spent, plan: plan({ stop: false }) })?.tone, tag({ plan: plan({ stop: true }), spendCents: 0, dailySpendCents: [] })]).toEqual([{ word: 'Stopped: paused', tone: 'danger' }, { word: 'Stopped: very low bids', tone: 'danger' }, expect.stringMatching(/^Stops/), 'warning', null])
+    // Nobody knows who switched it off: it waits for a person. The limit does not hold it, and it is said with what to do.
+    const waits = (n: number, x = {}) => row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: Array.from({ length: n }, (_, i) => c(`w${i}`, { asks: true, ...x })) } }) })
+    expect([haltOf(waits(1)), asksWords([waits(1)]), asksWords([waits(2), row()]), asksWords([row()]), pausedWords([waits(1)]), pausedWhy([waits(1)])]).toEqual([null, '1 campaign waits for you: switch it on, or leave it off.', '2 campaigns wait for you: switch them on, or leave them off.', '', '1 campaign waits for you: switch it on, or leave it off.', ''])
     // What is on its way back does not hold the market any more.
     expect(haltOf(row({ brands: brands({ paused: { since: 'x', backOn: '2027-01-01', campaigns: [c('d', { coming: true })] } }) }))).toBeNull()
     const save = saveBrands(at, false); expect([save.send, save.back(null)]).toEqual([{ method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: false } }, { method: 'POST', path: 'money-pages/month/brands', body: { place: 'amazon-IT', on: true } }])

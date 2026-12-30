@@ -121,6 +121,8 @@ describe('a market at the limit of its month while Brands and Display go on', ()
     const c = (id: string, x: object = {}) => ({ id, name: `Test ${id}`, since: `2026-03-2${id}T00:00:00Z`, arrived: true, coming: true, late: true, ...x }), paused = (...campaigns: ReturnType<typeof c>[]) => month({ goesOn: null, spendCents: 5, brands: { on: true, campaigns: 0, paused: { since: 'x', backOn: '2026-04-01', campaigns } } })
     expect(stillPausedAlerts([paused(c('5'), c('4'), c('3', { late: false }))])).toEqual([expect.objectContaining({ id: 'still_paused|IT', trouble: 'still_paused', serious: true, market: 'IT', moneyCents: null, since: '2026-03-24T00:00:00Z', facts: { n: 2 }, campaigns: [{ id: '5', name: 'Test 5' }, { id: '4', name: 'Test 4' }] })])
     expect(stillPausedAlerts([paused(c('3', { late: false })), month({}), { ...paused(c('5')), tag: 'gifts' }])).toEqual([])
+    // One that waits for a person is told at once, and beside those that Nexus still asks for.
+    expect(stillPausedAlerts([paused(c('5'), c('6', { late: false, asks: true }), c('7', { late: false, asks: true }))]).map((x) => [x.id, x.facts, x.campaigns.map((q) => q.id)])).toEqual([['still_paused|IT', { n: 1 }, ['5']], ['still_paused|IT|asks', { n: 2, asks: 1 }, ['6', '7']]])
   })
   it('none before the limit, without a stop, where Nexus only reads, and where nothing goes on or it costs nothing', () => {
     for (const x of [{ spendCents: 99_999 }, { spendCents: null }, { plan: { ...month().plan, stop: false } }, { noWrite: 'only read' }, { tag: 'gifts' }, { goesOn: null }, { goesOn: { campaigns: 2, dayCents: 0 } }, { goesOn: { campaigns: 2, dayCents: null } }] as Array<Partial<AdsMonthRow>>) expect(of(x), JSON.stringify(x)).toEqual([])

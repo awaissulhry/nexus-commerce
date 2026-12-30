@@ -83,7 +83,7 @@ export interface AdsMonthBrands {
 }
 export interface AdsMonthPaused {
   since: string
-  campaigns: Array<{ id: string; name: string; since: string; /** Amazon has it off (false: Nexus still asks). */ arrived: boolean; /** Its way back has begun, and Amazon does not have it yet. */ coming: boolean; /** … for longer than a day. */ late: boolean }>
+  campaigns: Array<{ id: string; name: string; since: string; /** Amazon has it off (false: Nexus still asks). */ arrived: boolean; /** Its way back has begun, and Amazon does not have it yet. */ coming: boolean; /** … for longer than a day. */ late: boolean; /** Nobody knows who switched it off, Nexus or a person: it stays off until a person chooses. */ asks?: true }>
   /** `2027-01-01`: the day they come back by themselves. */
   backOn: string
 }

@@ -29,6 +29,9 @@ describe('an alert is one sentence', () => {
     const at = (...names: string[]) => alert({ trouble: 'still_paused', product: null, campaigns: names.map((name) => ({ id: name, name })), choices: [choice('look', { lines: [] })], facts: { n: names.length }, moneyCents: null })
     expect([titleOf(at('Lamp brand')), titleOf(at('a', 'b')), pageOf(at('a'))]).toEqual(['“Lamp brand” is still paused by Nexus', '2 campaigns in Italy are still paused by Nexus', '/marketing/ads/budget-manager?win=paused&market=IT'])
     expect(textOf(at('a'))).toBe('Nexus paused it at the month limit. That is over for more than a day, but Amazon does not have it on again. Nexus asks on by itself.'); expect(repairWords(at('a'), at('a').choices[0]!).says).toMatch(/Press “Bring back” there/)
+    // Nobody knows who switched it off: it waits for a person.
+    const asks = (...names: string[]) => ({ ...at(...names), facts: { n: names.length, asks: 1 } })
+    expect([titleOf(asks('Lamp brand')), titleOf(asks('a', 'b')), textOf(asks('a')), repairWords(asks('a'), asks('a').choices[0]!).says]).toEqual(['“Lamp brand” is off and waits for you', '2 campaigns in Italy are off and wait for you', 'Amazon gave no answer when Nexus switched it at the month limit, so Nexus does not know if a person switched it off. It stays off until you choose: switch it on, or leave it off.', '“Open the page” shows them. Press “Switch it on” or “Leave it off” there.'])
   })
   it('a market at its month limit while Brands and Display go on: what is spent, how many, for how much a day, and that only Amazon can pause them', () => {
     const a = alert({ trouble: 'month_goes_on', product: null, campaigns: [], choices: [choice('look', { lines: [] })], moneyCents: 5_040, facts: { month: '2026-03', spent: 101_000, budget: 100_000, perDay: 420, n: 3 } })

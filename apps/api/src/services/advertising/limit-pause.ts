@@ -89,6 +89,32 @@ async function readRule(month: string, now: Date): Promise<LimitRule> {
   }
 }
 
+// ── what became of an ask ────────────────────────────────────────────────────────────────
+
+/**
+ * Amazon does not say who switched a campaign off. So Nexus knows its own pause only by the answer to it, and asks nothing twice without a look in between:
+ * the queue sends each of these writes once (EnqueueArgs.oneTry), and not at all when it waited longer than this. The next look reads Amazon and asks anew.
+ */
+const ASK_MS = 10 * 60_000
+export const askedTooLongAgo = (asked: Date, now: Date = new Date()): boolean => now.getTime() - asked.getTime() > ASK_MS
+export const ASKED_TOO_LONG_AGO = 'it waited in the queue for more than 10 minutes, so it is not sent: Nexus reads first at Amazon whether the campaign is on, and asks again'
+
+/** Amazon said no (a 4xx, "too busy" too, or a no for this campaign), or nothing left Nexus: the quota, the sign-in, a lock of Nexus. */
+const SAID_NO = /(?:→|\bHTTP) 4(?!08)\d\d\b/
+const NEVER_LEFT = /nothing was sent|never sent|quota (?:exhausted|store unavailable)|forbidden by nexus|no_active_ads_connection|writes are paused until the operator|holds the refresh lease|^refresh for |^token (?:refresh|endpoint)|refresh token|^invalid (?:token|access-token)|has no credentials|^channelconnection |^connection \S+ is env-managed|select one connected advertising account|^ambiguous /i
+const ITS_SERVER = /internal.?(?:server.?)?error|temporar|unavailable|time.?out/i
+/**
+ * Did a write that failed surely change nothing at Amazon? No answer at all (a time-out, a lost line, a fault of its server, a process that ended) is no
+ * "no": it may be there. So is a text that nobody knows here. Pure.
+ */
+export function surelyNotTaken(error: string | null | undefined): boolean {
+  if (!error) return false
+  if (/^amazon_rejected/i.test(error)) return !ITS_SERVER.test(error)
+  return SAID_NO.test(error.slice(0, 200)) || NEVER_LEFT.test(error)
+}
+/** `backWhy` of a note that waits for a person: it is off, and nobody knows who did it. Nexus does nothing with it by itself. */
+export const NOT_SURE = 'not_sure' as const
+
 // ── the lock ─────────────────────────────────────────────────────────────────────────
 
 /**

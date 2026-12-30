@@ -9,7 +9,7 @@ import { Button, Tag, Toggle, Tooltip } from '@/design-system/primitives'
 import { isBrand, isEbay, isTest, notForYouWhy, placesWords, shopHeldWhy, heldWhy } from '../_manager/changes'
 import { setterWords } from '../_manager/columns'
 import { DASH, money, percent, whenWords } from '../_manager/format'
-import { LIMIT_PAUSE_WHY, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, limitPauseWords, lowShort, shopTone } from '../_manager/levels'
+import { SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, limitPauseWhy, limitPauseWords, lowShort, shopTone } from '../_manager/levels'
 import { Name } from '../_manager/parts'
 import { agoWords } from './numbers'
 
@@ -40,7 +40,7 @@ export function FactBar({ head, onOpen }: { head: AdsOneCampaign; onOpen: (what:
         {d && <Button variant="ghost" size="xs" className="am-tagbtn" onClick={() => onOpen('shop')} aria-haspopup="dialog" aria-label={`${SHOP_WORDS[d.shop]}. Why, and did my last change arrive?`}><Tag tone={shopTone(d.shop)}>{SHOP_WORDS[d.shop]}</Tag></Button>}
       </Fact>
       {l.low && <Fact><span className="am-low">{isGoingBack(l.low) ? <Clock size={11} aria-hidden /> : <Moon size={11} aria-hidden />} {lowShort(l.low)}</span>{isGoingBack(l.low) ? null : <Button size="xs" heldReason={held ?? undefined} onClick={() => onOpen('giveback')}>Give back…</Button>}</Fact>}
-      {l.limitPause && <Fact><Tooltip label={LIMIT_PAUSE_WHY} portal><span className="am-low">{l.limitPause.coming ? <Clock size={11} aria-hidden /> : <Moon size={11} aria-hidden />} {limitPauseWords(l.limitPause)}</span></Tooltip>{!l.limitPause.coming && <Button size="xs" heldReason={heldWhy(l) ?? undefined} onClick={() => onOpen('onoff')}>Turn on…</Button>}</Fact>}
+      {l.limitPause && <Fact><Tooltip label={limitPauseWhy(l.limitPause)} portal><span className="am-low">{l.limitPause.coming ? <Clock size={11} aria-hidden /> : <Moon size={11} aria-hidden />} {limitPauseWords(l.limitPause)}</span></Tooltip>{!l.limitPause.coming && <Button size="xs" heldReason={heldWhy(l) ?? undefined} onClick={() => onOpen('onoff')}>Turn on…</Button>}</Fact>}
       {locks.length > 0 && <Fact><LockKeyhole size={13} aria-hidden /><b>{locks.join(', ')}</b><em>only you</em></Fact>}
       {general ? <PressFact held={heldWhy(l) ?? notForYouWhy(l, 'rate')} onClick={() => onOpen('rate')} label="The rate. Change it"><em>Rate</em><b>{rule || shop ? `${shop ? 'to ' : ''}${percent(shop ? head.ebay?.rateCapPct ?? s.ratePct : s.ratePct, 1)}${rule ? ' for all' : ''}` : rateSpan(head.ebay ? head.ebay.rates : null)}</b><em>{shop ? 'eBay moves it each day' : rule ? 'only when it sells' : `${s.products} listings, each its own`}</em></PressFact>
         : s.budgetCents !== null && <PressFact held={held ?? notForYouWhy(l, 'budget')} onClick={() => onOpen('budget')} label="The budget a day. Change it"><em>Budget a day</em><b>{money(s.budgetCents, l.currency)}</b>{!isBrand(l) && <em>{d?.budgetUsed ? `${Math.round(d.budgetUsed.pct)}% used ${d.budgetUsed.day}` : 'use not reported yet'}</em>}</PressFact>}

@@ -15,7 +15,7 @@ import { goalWords, heldWhy, isEbay, isTest, placesWords, rateWords, shopHeldWhy
 import { DASH, count, dayWords, money, ordersWords, percent, ratio, whenWords } from './format'
 import { act, attrs, button, domCell, h, icon, link, losesCell, mark, muted, nameButton, nameWords, reactCell, tag, twoLines, type Draw, type Drawn } from './dom'
 import { NO_RATE } from './ebayListings'
-import { KIND_WORDS, MATCH_WORDS, LIMIT_PAUSE_WHY, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, limitPauseWords, lowShort, matchOf, shopTone } from './levels'
+import { KIND_WORDS, MATCH_WORDS, SETTER_WORDS, SHOP_WORDS, STATUS_WORDS, isGoingBack, keywordWords, limitPauseWhy, limitPauseWords, lowShort, matchOf, shopTone } from './levels'
 import { insideName, isLine, type Row } from './rows'
 import { searchUse } from './searchUse'
 import { stamp } from './stamps'
@@ -154,7 +154,7 @@ export function campaignName(l: AdsManagerCampaignLine, w: CellWorld, o: { insid
   const sub = h('em', 'am-subwords', attrs(h('span', 'am-dots', parts.join(' · ')), { title: kind }))
   if (warn) sub.append(h('span', 'am-warnword', '· ', icon('warn'), ` ${warn}`))
   if (l.low) sub.append('· ', attrs(h('span', 'am-low', icon(isGoingBack(l.low) ? 'clock' : 'moon'), ` ${lowShort(l.low)}`), { title: lowWords(l.low) }))
-  if (l.limitPause) sub.append('· ', attrs(h('span', 'am-low', icon(l.limitPause.coming ? 'clock' : 'moon'), ` ${limitPauseWords(l.limitPause)}`), { title: LIMIT_PAUSE_WHY }))
+  if (l.limitPause) sub.append('· ', attrs(h('span', 'am-low', icon(l.limitPause.coming ? 'clock' : 'moon'), ` ${limitPauseWords(l.limitPause)}`), { title: limitPauseWhy(l.limitPause) }))
   return h('span', 'am-rn', o.inside == null ? mark(l.channel) : null, h('span', '', link(w.campaignHref(l), o.inside ?? l.name), sub))
 }
 

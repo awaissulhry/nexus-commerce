@@ -835,6 +835,8 @@ async function processAdsSyncJob(job: Job<AdsJobData>): Promise<{ status: string
     queueId,
     ...(endsBrainFloor(row.payload, intendedBidCents) ? { endsFloor: true } : {}),
     ...(sbSdRoute ? { write: sbSdWriteOf(payload, sbSdRoute) } : {}),
+    // A pause at the month limit, or its way back: how old it is decides too (limit-pause.ts askedTooLongAgo).
+    ...((row.payload as { oneTry?: unknown } | null)?.oneTry === true ? { askedAt: row.createdAt } : {}),
   })
   if (gate.allowed === false) {
     logGateDeny(

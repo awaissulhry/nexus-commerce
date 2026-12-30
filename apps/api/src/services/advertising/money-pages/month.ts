@@ -128,7 +128,7 @@ async function brandsNow(month: string, now: Date, places: readonly PlaceRow[], 
       goesOn: it ? { ...it, ...(count(market, 'kept') ? { kept: count(market, 'kept') } : {}), ...(count(market, 'closed') ? { closed: count(market, 'closed') } : {}) } : null,
       brands: {
         on: rule.on(market), campaigns: pauses.filter((c) => adsMarketCode(c.marketplace) === market).length,
-        paused: mine.length ? { since: mine[0]!.since.toISOString(), backOn: firstOf(adsMonthPlus(month, 1)), campaigns: mine.map((h) => ({ id: h.campaignId, name: h.name, since: h.since.toISOString(), arrived: h.arrived, coming: h.backAt != null, late: h.late })) } : null,
+        paused: mine.length ? { since: mine[0]!.since.toISOString(), backOn: firstOf(adsMonthPlus(month, 1)), campaigns: mine.map((h) => ({ id: h.campaignId, name: h.name, since: h.since.toISOString(), arrived: h.arrived, coming: h.backAt != null, late: h.late, ...(h.asks ? { asks: true as const } : {}) })) } : null,
       },
     }
   }
