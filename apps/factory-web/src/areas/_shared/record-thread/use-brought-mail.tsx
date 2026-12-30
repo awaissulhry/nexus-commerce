@@ -1,10 +1,11 @@
 'use client'
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { z } from 'zod'
 import { SKIP_REASONS } from '@nexus/factory-domain/email-in/rules'
 import { BROUGHT_MAIL_ASKS, BROUGHT_MAIL_WORDS } from '@nexus/factory-domain/threads/brought-mail'
 import { twice } from '../../../lib/ahead/twice'
+import { laterWindows } from '../../../lib/ahead/later-windows'
 import { newIdempotencyKey, type ApiClient } from '../../../lib/api/client'
 import { isApiError, issuePath } from '../../../lib/api/errors'
 import { chatPanelApiOf } from '../../../lib/chat-panel/api'
@@ -39,7 +40,7 @@ const invoicesSchema = z.object({ files: z.array(z.object({ name: z.string(), co
 /** The file as it lay in the mail. */
 const fileOf = (one: { readonly name: string; readonly content: string }): File => new File([Uint8Array.from(atob(one.content), (sign) => sign.charCodeAt(0))], one.name)
 /** Finance's window comes only for who asks for it: a record's page does not carry it. */
-const InvoiceFromMail = lazy(twice(() => import('./InvoiceFromMail').then((part) => ({ default: part.InvoiceFromMail }))))
+const { Part: InvoiceFromMail } = laterWindows(twice(() => import('./InvoiceFromMail').then((part) => part.InvoiceFromMail)), ({ files }) => files)
 const putSchema = z.object({ messageId: z.string(), leftOut, subject: z.string().nullable(), text: z.string() })
 const partySchema = z.object({ party: z.object({ contacts: z.array(z.object({ id: z.string(), name: z.string(), status: z.string() }).passthrough()).default([]) }).passthrough() })
 
