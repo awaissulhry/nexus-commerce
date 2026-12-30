@@ -40,7 +40,9 @@ export interface OwnLots {
 /** The lots of a delivery that wait for their release, taken in by this reader while nobody else may release them; null: there is none, or somebody else does. */
 export async function ownLotsWaiting(client: Reader, context: OfficeContext, receipt: { readonly companyId: string; readonly siteId: string }, lotIds: readonly string[]): Promise<OwnLots | null> {
   if (lotIds.length === 0 || !can(actorOf(context), QUALITY_LOTS_RELEASE, receipt)) return null
-  const lots = await client.lot.findMany({ where: { id: { in: [...lotIds] }, createdById: context.actorId, qualityStatus: 'QUARANTINE' }, select: { id: true, code: true }, orderBy: { code: 'asc' } })
+  // Taken in at their desk, or by themselves at a tablet or on the phone (./store receiverOf).
+  const me = [context.actorId, ...(await client.worker.findMany({ where: { userId: context.actorId }, select: { id: true } })).map((worker) => worker.id)]
+  const lots = await client.lot.findMany({ where: { id: { in: [...lotIds] }, createdById: { in: me }, qualityStatus: 'QUARANTINE' }, select: { id: true, code: true }, orderBy: { code: 'asc' } })
   if (lots.length === 0 || (await othersMayRelease(client, receipt, context.actorId))) return null
   const protect = await lotsThatProtect(client, lots.map((lot) => lot.id))
   const free = lots.some((lot) => !protect.has(lot.id))
