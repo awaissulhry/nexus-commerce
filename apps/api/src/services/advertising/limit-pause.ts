@@ -134,13 +134,15 @@ export function limitPausePatchRefusal(actor: string, patch: object): string | n
 
 /**
  * Asked by the write gate as the write is queued, and again as it leaves: the note decides. A pause goes out only while its note says "off": one that waited
- * in the queue over the 1st stays here. A switch-on goes out only for a campaign with a note of its own that says "back". Null: it may go.
+ * in the queue over the 1st stays here. A switch-on goes out only for a campaign with a note of its own that says "back": when a look has read since that somebody
+ * else switched it, the note is over, and a person's "bring back" that still waits stays here too. Null: it may go.
  */
 export async function limitPauseRefusal(campaignId: string, write: AdWrite | null | undefined): Promise<string | null> {
   const to = String(write?.toStatus ?? '').toUpperCase(), fields = (write?.fields ?? []).filter(Boolean)
   if (write?.entity !== 'CAMPAIGN' || fields.length !== 1 || fields[0] !== 'status' || (to !== 'PAUSED' && to !== 'ENABLED')) return `${LIMIT_PAUSE_ACTOR} switches a campaign off or on, and writes nothing else`
-  const note = await prisma.adsLimitPause.findFirst({ where: { campaignId, endedAt: null }, select: { backAt: true } })
-  if (!note) return 'Nexus has no note that it paused this campaign at the month limit, so it does not touch it'
+  const note = await prisma.adsLimitPause.findFirst({ where: { campaignId, endedAt: null }, select: { backAt: true, backWhy: true } })
+  if (!note) return 'Nexus has no note any more that it paused this campaign at the month limit, so it does not touch it'
+  if (note.backWhy === NOT_SURE) return 'nobody knows who switched this campaign off, so it waits for a person'
   if (to === 'PAUSED' && note.backAt) return 'the month limit does not hold this campaign any more, so it is not paused'
   if (to === 'ENABLED' && !note.backAt) return 'the month limit still holds this campaign, so it stays off'
   return null

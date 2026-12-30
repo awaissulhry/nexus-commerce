@@ -62,7 +62,7 @@ type State = 'ENABLED' | 'PAUSED'
  * A write of the state of a campaign. `waits`: still on its way. `arrived`: Amazon said yes. `no`: surely not there, because it never left, or Amazon said no.
  * `unknown`: it was sent, and no answer came.
  */
-interface Write { to: string; by: string | null; fate: 'waits' | 'arrived' | 'no' | 'unknown'; at: Date; settledAt: Date | null }
+interface Write { to: string; by: string | null; fate: 'waits' | 'arrived' | 'no' | 'unknown'; /** The queue has taken it out at least once: Amazon may have it. */ left: boolean; at: Date; settledAt: Date | null }
 /** A write that is still "on its way" after this never says any more what became of it. */
 const LOST_MS = 2 * 60 * MINUTE
 async function stateWrites(campaignId: string, since: Date, now: Date): Promise<Write[]> {
@@ -71,7 +71,7 @@ async function stateWrites(campaignId: string, since: Date, now: Date): Promise<
     const open = r.state === 'PENDING' || r.state === 'IN_FLIGHT'
     // Each write is sent once (oneTry). A second try is one that a process which ended had begun: nobody knows about the first.
     const no = r.attempts === 0 || (r.attempts === 1 && (r.state === 'CANCELLED' || r.state === 'SUPERSEDED' || (r.state === 'FAILED' && surelyNotTaken(r.lastError))))
-    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : open && now.getTime() - r.createdAt.getTime() < LOST_MS ? 'waits' : no ? 'no' : 'unknown', at: r.createdAt, settledAt: r.settledAt }
+    return { to: r.intendedValue ?? '', by: r.actor, fate: r.state === 'APPLIED' ? 'arrived' : open && now.getTime() - r.createdAt.getTime() < LOST_MS ? 'waits' : no ? 'no' : 'unknown', left: r.attempts > 0, at: r.createdAt, settledAt: r.settledAt }
   })
 }
 
@@ -201,7 +201,19 @@ async function lookAt(note: AdsLimitPause, c: Camp | null, r: Rule, now: Date, o
     if (real === 'PAUSED' && n.month !== r.month) await prisma.adsLimitPause.updateMany({ where: { id: n.id, endedAt: null, backWhy: NOT_SURE }, data: { month: r.month } })
     out.unsure++; return
   }
-  if (ours?.fate === 'waits') { out.waiting++; return }
+  if (ours?.fate === 'waits') {
+    // What Nexus asks for is there already, before its write has left the queue: somebody else did it. The note ends, and with it the write that waits
+    // (the write gate reads the note as it leaves), so nobody who changes it again within these minutes is overruled.
+    if (real === ours.to && real === 'ENABLED' && !freshPause(yes, now)) {
+      if (c.status !== real) await sayAgain(c, real)
+      return ours.left ? ends('back', n.backBy) : ends('somebody_on', 'amazon', monthOfWord(note, now))
+    }
+    if (real === ours.to && real === 'PAUSED' && !ours.left && !n.arrivedAt) {
+      if (c.status !== real) await sayAgain(c, real)
+      return pauses.some((w) => w.fate === 'unknown') ? notSure(n, c, now, out) : ends('stays_paused', 'amazon')
+    }
+    out.waiting++; return
+  }
   if (ours?.fate === 'arrived' && ours.to === 'ENABLED') { out.back++; return ends('back', n.backBy) }
   const asks = ours != null && ours.to === (n.backAt ? 'ENABLED' : 'PAUSED')
   if (!n.arrivedAt) {
@@ -379,7 +391,7 @@ export async function keepOff(args: { campaignIds: readonly string[]; actor: Ads
     if (n.backAt) {
       // On its way back, or back already and no look has seen it: only what is surely off now can stay off.
       if (last?.fate === 'waits' || (last?.fate === 'arrived' && last.to === 'ENABLED') || real !== 'PAUSED') { await no('It is on its way back already. When it is on, switch it off at Amazon'); continue }
-    } else if (!n.arrivedAt && !yes) { await no('Amazon has not switched it off yet: try again in a minute'); continue }
+    } else if (!n.arrivedAt && !yes && real !== 'PAUSED') { await no('Amazon has not switched it off yet: try again in a minute'); continue }
     // Switched on there since, and no look has seen it. When Amazon does not say it now, what Nexus knows counts: it is off.
     else if (real === 'ENABLED') {
       if (!freshPause(yes, now)) { await sayAgain(c, real); await end(n, 'somebody_on', now, 'amazon', monthOfWord(n, now)) }
