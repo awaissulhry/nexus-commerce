@@ -1047,15 +1047,15 @@ export async function queueDetail(id: string, viewer: ToolPrincipal | null): Pro
  * GET …/:id/plan, for the drawer: each step this viewer may see gets its change lines in the grid's own words
  * (`stepChangesOf`: "Base price: €154.00 → €149.00", never the preview's raw 154 → 149). A hidden step gets none.
  */
-export function withStepChanges<T extends { tool: string; preview?: unknown }>(list: T[]): Array<T & { changes?: QueueChange[]; changeCount?: number }> {
+export function withStepChanges<T extends { tool: string; preview?: unknown }>(list: T[]): Array<T & { changes?: QueueChange[]; changeCount?: number; says?: string }> {
   const ctx: TargetContext = { masterCurrency: masterCurrency() }
   // Every line, as a single request shows them. A plan has up to 200 steps: after so many lines each step keeps three, and says how many more.
   let left = PLAN_LINES_MAX
   return list.map((step) => {
     if (step.preview == null) return step
-    const { changes, changeCount } = stepChangesOf(step.tool, step.preview, ctx, Math.max(3, Math.min(200, left)))
+    const { changes, changeCount, summary } = stepChangesOf(step.tool, step.preview, ctx, Math.max(3, Math.min(200, left)))
     left -= changes.length
-    return { ...step, changes: changes.map((c) => clipLine(c, 2000)), changeCount }
+    return { ...step, changes: changes.map((c) => clipLine(c, 2000)), changeCount, ...(summary ? { says: clip(summary, 2000) } : {}) }
   })
 }
 

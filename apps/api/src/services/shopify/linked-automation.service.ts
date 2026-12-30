@@ -2,17 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { ShopifyLinkedAutomation } from '@nexus/shared/shopify-linked-products'
 import { contentDestination, type ContentScope } from './content-workspace.service.js'
-import { AUTOMATION_KEY, advanceLinkedSync, beginLinkedSync, getLinkedWorkspace, linkedState, linkedTransaction, previewLinkedWorkspace, writeLinkedState } from './linked-products.service.js'
+import { AUTOMATION_KEY, advanceLinkedSync, beginLinkedSync, getLinkedWorkspace, linkedReview, linkedState, linkedTransaction, previewLinkedWorkspace, writeLinkedState } from './linked-products.service.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 
 export async function configureLinkedAutomation(productId: string, scope: ContentScope, body: unknown) {
   const input = z.object({ mode: z.enum(['PAUSED', 'MONITOR', 'AUTOMATIC']), expectedRevision: z.string(), planRevision: z.string().optional() }).strict().parse(body)
   const destination = await contentDestination(productId, scope)
   if (input.mode === 'AUTOMATIC') {
-    const { workspace, plan } = await previewLinkedWorkspace(productId, scope)
+    // The page reviewed with the listing's own title and description in the plan, so its revision is of that plan. The automation never sends them: they do not hold it up.
+    const { workspace, plan, ownTexts } = await linkedReview(productId, scope)
     if (workspace.revision !== input.expectedRevision || plan.revision !== input.planRevision) throw new WorkspaceScopeError('The rules or Shopify values changed. Review automation again.')
     if (plan.changes.some(c => c.nextValue === null)) throw new WorkspaceScopeError('Review and synchronize field removals manually before enabling automation.', 422)
-    if (plan.nativeEdits?.length || plan.mediaEdits?.length || plan.sheetGalleries?.length) throw new WorkspaceScopeError('Review and synchronize saved cell and gallery changes manually before enabling automation.', 422)
+    if ((plan.nativeEdits?.length ?? 0) > ownTexts || plan.mediaEdits?.length || plan.sheetGalleries?.length) throw new WorkspaceScopeError('Review and synchronize saved cell and gallery changes manually before enabling automation.', 422)
     if (!workspace.draft.relationship && !workspace.draft.sharedFields?.length) throw new WorkspaceScopeError('Choose a family relationship or a shared-content rule first.', 422)
   }
   return linkedTransaction(async tx => {

@@ -168,6 +168,7 @@ const FIELD_WORDS: Record<string, string> = {
   bulletPoints: 'Bullet points',
   keywords: 'Search keywords',
   SKU: 'SKU',
+  sku: 'SKU',
 }
 
 /** A field as a person reads it: "bulletPoints" → "Bullet points", "base price" → "Base price", a SKU stays a SKU. */
@@ -537,6 +538,15 @@ function genericLines(p: Rec, currency: string | null): { changes: QueueChange[]
   return { changes: [], items: [] }
 }
 
+/** How Nexus holds a request, never what it does. */
+const NOT_A_FACT = new Set(['action', 'basis', 'revision', 'order', 'mode', 'planHash', 'trust', 'personDecides', 'seen', 'version'])
+/**
+ * A request that would stand on the card without one word (a tool this file does not know well): the facts of its preview as they are. A yes to
+ * something that nobody could read is worse than a clumsy line.
+ */
+const plainFacts = (p: Rec): QueueChange[] => Object.entries(p).filter(([key, value]) => !NOT_A_FACT.has(key) && !/id$/i.test(key) && value !== null && value !== '' && !(Array.isArray(value) && !value.length))
+  .flatMap(([key, value]) => { const inside = rec(value); return inside ? Object.entries(inside).filter(([, v]) => v !== null && v !== '').map(([k, v]) => ({ label: `${fieldLabel(key)}: ${fieldLabel(k)}`, from: null, to: plainValue(v, 1) })) : [{ label: fieldLabel(key), from: null, to: plainValue(value) }] }).slice(0, 40)
+
 /* ── ADS AUTONOMY W1-4: a change of the ads strategy ─────────────────────────────────────────── */
 
 /** The strategy's columns that hold money, in cents of the market's currency (apps/api ads-strategy/fields.ts). */
@@ -663,6 +673,13 @@ function harvestChangeSet(p: Rec, toolName: string): Part {
 }
 
 /** What the person must know before they say yes: "Look first: this order is cancelled", "The buyer wrote and waits for an answer". */
+/** "5 Jan 2027, 09:00" by the clock of the business's home market, or the day alone when that is what stands there. */
+function momentWords(value: unknown): string | null {
+  const said = text(value)
+  if (!said || !Number.isFinite(Date.parse(said))) return said
+  const day = /^\d{4}-\d{2}-\d{2}(T00:00:00(\.000)?Z)?$/.test(said)
+  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(day ? { timeZone: 'UTC' } : { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' }) }).format(new Date(said))
+}
 const knowThis = (p: Rec): QueueChange[] => strings(p.warnings).map((words) => ({ label: 'Know this', from: null, to: words }))
 
 /** An answer to a buyer, or a draft of one. It leads to the chat: who decides reads there what the buyer asked. */
@@ -696,7 +713,7 @@ const READERS: Record<string, Reader> = {
   /* Prices of the master record, in the master currency. */
   'bulk-price-change': (p, _a, ctx) => {
     const currency = text(rec(p.change)?.currency) ?? ctx.masterCurrency
-    const items = skuKeyedLines(rec(p.changes) ?? {}, 'base price', currency)
+    const items = skuKeyedLines(inOrder(p), 'base price', currency)
     const totals = rec(p.totals) ?? {}
     const first = items[0]?.sku ?? null
     return {
@@ -705,6 +722,56 @@ const READERS: Record<string, Reader> = {
       changeCount: num(totals.changing) ?? items.length + moreOf(p),
       ...(first ? { target: productTarget({ sku: first }, num(totals.products) ?? items.length, ctx) } : {}),
     }
+  },
+  /*
+   * 30 December 2026 — these four said nothing at all on the card: no line, no sentence. A person said yes to a price they could not read.
+   */
+  'schedule-price-change': (p, _a, ctx) => {
+    if (p.changes) return {}
+    const c = rec(p.change) ?? {}, currency = text(c.currency) ?? ctx.masterCurrency, on = momentWords(c.at)
+    const now = num(c.masterPriceNow), next = num(c.wouldBe), price = next === null ? (num(c.adjustPercent) === null ? null : `${plainValue(c.adjustPercent)} %`) : money(next, currency), follow = num(p.listingsFollowingMaster)
+    return {
+      target: productTarget({ sku: text(c.sku), name: text(c.name) }, 1, ctx),
+      changes: [
+        p.action === 'cancel' ? { label: `Planned price${on ? `, ${on}` : ''}`, from: price, to: 'cancelled' } : { label: `Base price${on ? ` from ${on}` : ''}`, from: now === null ? null : money(now, currency), to: price },
+        ...(num(c.changePercent) === null || p.action === 'cancel' ? [] : [{ label: 'It moves by', from: null, to: `${plainValue(c.changePercent)} %` }]),
+        ...(follow === null ? [] : [{ label: 'Listings that follow it', from: null, to: String(follow) }]), ...(text(p.applies) ? [{ label: 'What happens', from: null, to: text(p.applies) }] : []),
+      ],
+    }
+  },
+  'set-ebay-price-promotion': (p) => {
+    const dates = rec(p.dates) ?? {}, listings = recs(p.listings), tiers = recs(p.tiers)
+    const items = listings.map((l) => ({ sku: text(l.sku), name: null, change: { label: [text(l.sku), whereWords('EBAY', marketOf(l.marketplace))].filter(Boolean).join(' · '), from: num(l.price) === null ? null : money(num(l.price)!, null), to: num(l.markdownPrice) === null ? null : money(num(l.markdownPrice)!, null) } }))
+    return {
+      channel: 'EBAY', items, changeCount: items.length + tiers.length + moreOf(p),
+      ...(p.live === false ? { nexusRecord: true } : {}),
+      changes: [
+        { label: 'Days', from: null, to: `${momentWords(dates.start) ?? '?'} to ${momentWords(dates.end) ?? '?'}` }, ...tiers.map((t) => ({ label: `From ${plainValue(t.minQty)} pieces on`, from: null, to: `${plainValue(t.percentOff)} % off each` })),
+        ...(strings(p.products).length ? [{ label: 'For', from: null, to: strings(p.products).join(', ') }] : []), ...items.map((i) => i.change), ...(num(p.moreListings) ? [{ label: 'And', from: null, to: plural(num(p.moreListings)!, 'more listing') }] : []),
+      ],
+    }
+  },
+  'set-promotion': (p) => {
+    if (p.changes) return {}
+    const promotion = rec(p.promotion) ?? {}, scope = rec(p.scope) ?? {}, discount = rec(promotion.discount), ends = p.action === 'end'
+    const gives = discount && num(discount.value) !== null ? (/PERCENT/.test(String(discount.action)) ? `${discount.value} % off` : `for ${money(num(discount.value)!, null)}`) : text(promotion.discount)
+    return {
+      target: target('other', { id: text(promotion.id), name: `Sale event “${text(promotion.name) ?? '?'}”`, href: '/pricing/sales' }),
+      changes: [
+        ...(ends ? [{ label: 'The sale event', from: 'on', to: 'ended now' }] : [{ label: 'Discount', from: null, to: gives }]), { label: 'Days', from: null, to: `${momentWords(promotion.from) ?? '?'} to ${momentWords(promotion.until) ?? '?'}` },
+        ...(text(promotion.channel) ? [{ label: 'Where', from: null, to: whereWords(channelOf(promotion.channel), marketOf(promotion.marketplace)) }] : []), ...(text(promotion.productType) ? [{ label: 'Only products of the kind', from: null, to: text(promotion.productType) }] : []),
+        ...(num(scope.onSale) === null ? [] : [{ label: 'Listings on sale', from: null, to: `${scope.onSale} of ${plainValue(scope.listings)}` }]), ...Object.entries(rec(scope.noSale) ?? {}).map(([where, why]) => ({ label: `No sale on ${channelOf(where) ? CHANNEL_WORDS[channelOf(where)!] : where}`, from: null, to: text(why) })),
+        ...(num(scope.salesToEnd) === null ? [] : [{ label: 'Sales that end', from: null, to: String(scope.salesToEnd) }]), ...(text(p.applies) ? [{ label: 'What happens', from: null, to: text(p.applies) }] : []),
+      ],
+    }
+  },
+  'set-product-costs': (p, _a, ctx) => {
+    const cash = (value: unknown) => (num(value) === null ? null : money(num(value)!, ctx.masterCurrency)), cents = (value: unknown, currency: unknown) => (num(value) === null ? null : money(num(value)! / 100, text(currency)))
+    const items = [
+      ...recs(p.costs).map((c) => ({ sku: text(c.sku), name: null, change: { label: `${text(c.sku) ?? '?'} · Cost`, from: cash(c.costPriceBefore), to: cash(c.costPrice) } })),
+      ...recs(p.landed).map((c) => ({ sku: text(c.sku), name: null, change: { label: `${text(c.sku) ?? '?'} · Landed cost`, from: cents(c.landedCostCentsBefore, c.currencyCode), to: cents(c.landedCostCents, c.currencyCode) } })),
+    ]
+    return { items, changes: [...items.map((i) => i.change), ...(moreOf(p) ? [{ label: 'And', from: null, to: plural(moreOf(p), 'more product') }] : [])], changeCount: Math.max(num(rec(p.totals)?.products) ?? 0, items.length), ...(items[0]?.sku ? { target: productTarget({ sku: items[0].sku }, items.length, ctx) } : {}) }
   },
   'bulk-attribute-change': (p) => {
     const items = skuKeyedLines(rec(p.changes) ?? {}, null, false)
@@ -1662,6 +1729,7 @@ export function resolveRequest(toolName: string, args: unknown, preview: unknown
   const items = own.items ?? generic.items
   const where = genericWhere(toolName, a, p)
   const said = own.summary !== undefined ? own.summary : (text(p.summary) ?? text(p.effect))
+  if (!changes.length && !said) changes.push(...plainFacts(p))
   // 4A + 3A (Owner decided 2026-10-06) — a request past his own limits says so on the card BEFORE he approves: his
   // approval is his "Send anyway". First, so the 400-character card summary never cuts it off. W4-4 — a change plan
   // carries its steps' on its own preview, each named by its step (change-plan.service.ts mergedPastOwnLimits).
@@ -1686,10 +1754,10 @@ export function resolveRequest(toolName: string, args: unknown, preview: unknown
  * resolver, so a step reads "Base price: €154.00 → €149.00" as the grid's row does. No preview, no lines. Until 30 December 2026
  * it kept three: a plan with 24 prices in one step got a yes to prices that nobody could read. `most`: a whole plan has an end.
  */
-export function stepChangesOf(toolName: string, preview: unknown, ctx: TargetContext, most = 200): { changes: QueueChange[]; changeCount: number } {
-  if (!rec(preview)) return { changes: [], changeCount: 0 }
+export function stepChangesOf(toolName: string, preview: unknown, ctx: TargetContext, most = 200): { changes: QueueChange[]; changeCount: number; summary: string | null } {
+  if (!rec(preview)) return { changes: [], changeCount: 0, summary: null }
   const out = resolveRequest(toolName, {}, preview, ctx)
-  return { changes: out.changes.slice(0, most), changeCount: out.changeCount }
+  return { changes: out.changes.slice(0, most), changeCount: Math.max(out.changeCount, out.changes.length), summary: out.summary }
 }
 
 /** The tools this file reads beyond the convention (for the report and the tests). */

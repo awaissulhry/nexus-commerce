@@ -22,6 +22,8 @@ export interface ContentWrite {
    */
   sourceModel?: string
   reason?: string
+  /** A listing's own text that is the CHANNEL's own (its product file, read into Nexus), not one that somebody wrote here: it never goes back there by itself (`shopify/own-text.ts`). */
+  fromChannel?: boolean
   /** A shared write: the listings a person chose it for, which follow it explicitly (master-content `follow`). */
   follow?: readonly string[]
 }
@@ -95,7 +97,7 @@ export async function writeContent(input: ContentWrite) {
       if (saved.count !== 1) throw refuse(input.label)
     } else await prisma.channelListingTranslation.create({ data: { ...data, channelListingId: listing.id, language: address.language, version: 1 } })
     await prisma.auditLog.create({ data: { entityType: 'ChannelListing', entityId: listing.id, action: 'update', userId: input.userId ?? null, ip: input.ip,
-      before: prior as any ?? {}, after: { values, reset: resets } as any, metadata: { layer: 'pin', language: address.language, coordinate: c as any, ...(input.reason ? { reason: input.reason } : {}) } } })
+      before: prior as any ?? {}, after: { values, reset: resets } as any, metadata: { layer: 'pin', language: address.language, coordinate: c as any, ...(input.reason ? { reason: input.reason } : {}), ...(input.fromChannel ? { fromChannel: true } : {}) } } })
     await produceReadiness(product.id, { channel: listing.channel, market: listing.marketplace, accountId: listing.channelConnectionId })
     return prisma.channelListingTranslation.findUniqueOrThrow({ where: { channelListingId_language: workspaceKey({ channelListingId: listing.id, language: address.language }) } })
   })

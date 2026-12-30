@@ -15,7 +15,8 @@ import { shopifyAdmin } from './admin-client.js'
 import { planGalleryFamily, readSheetGallerySources } from './channel-sheet-media.js'
 import { object, PUBLISH_KEY } from './content-workspace.service.js'
 import { LINKED_KEY, OPERATION_KEY } from './linked-products.service.js'
-import { ownTextEdits, ownTextsOf, OWN_TEXT_INCLUDE, type OwnText } from './own-text.js'
+import { OWN_TEXT_SINCE } from './own-text-since.js'
+import { ownTextEdits, ownTextsOf, OWN_TEXT_INCLUDE, readOwnTextHistory, type OwnText } from './own-text.js'
 
 export interface WaitingFamily {
   productId: string
@@ -50,7 +51,7 @@ const candidates = (accountId: string, cursor: string, take: number) => prisma.$
       OR jsonb_path_exists(l."platformAttributes", '$."_nexusLinkedProducts"."mediaEdits"[*]') OR jsonb_typeof(l."platformAttributes"->'_nexusLinkedProducts'->'relationship') = 'object'
       OR l."platformAttributes"->'_nexusLinkedProductsOperation'->>'status' IN ('RUNNING', 'UNVERIFIED')
       OR jsonb_exists(l."platformAttributes", '_productMediaLocales')
-      OR EXISTS (SELECT 1 FROM "ChannelListingTranslation" t WHERE t."channelListingId" = l."id" AND (t."name" IS NOT NULL OR t."description" IS NOT NULL OR jsonb_exists_any(t."attributes", ARRAY['title', 'description'])))
+      OR EXISTS (SELECT 1 FROM "ChannelListingTranslation" t WHERE t."channelListingId" = l."id" AND t."updatedAt" >= ${OWN_TEXT_SINCE} AND (t."name" IS NOT NULL OR t."description" IS NOT NULL OR jsonb_exists_any(t."attributes", ARRAY['title', 'description'])))
       OR EXISTS (SELECT 1 FROM "ShopifyColourProduct" c JOIN "ProductMediaPlan" m ON m."productId" = c."familyId" AND m."layer" = 'SHARED'
         WHERE c."familyId" = COALESCE(p."parentId", p."id") AND c."channelConnectionId" = ${accountId} AND c."aliasKey" = l."aliasKey" AND c."state" = 'LINKED' AND c."shopifyProductId" IS NOT NULL) )
   ORDER BY 1, 2 LIMIT ${take}`
@@ -71,11 +72,12 @@ export async function waitingChanges(accountId: string, options: { cursor?: stri
     const roots = found.map(({ family, alias }) => of(family, alias).find((l) => l.productId === family) ?? null), rootIds = roots.flatMap((l) => (l ? [l.id] : []))
     const edited = rootIds.length ? await prisma.auditLog.groupBy({ by: ['entityId'], where: { entityType: 'ChannelListing', entityId: { in: rootIds }, action: { in: EDITED } }, _max: { createdAt: true } }) : []
     // The titles and descriptions of all of them, compared with the store in one go.
-    const texts = languages.length ? found.map(({ family, alias }) => ownTextsOf(of(family, alias) as never, languages)) : found.map(() => [] as OwnText[])
+    const past = await readOwnTextHistory(prisma, listings.filter((l) => l.translations.length).map((l) => l.id))
+    const texts = languages.length ? found.map(({ family, alias }) => ownTextsOf(of(family, alias) as never, languages, past)) : found.map(() => [] as OwnText[])
     let wait = new Set<string>()
     if (texts.some((t) => t.length)) try {
       const { graphql } = await shopifyAdmin(accountId), schema = await readShopifyDisplaySchema(accountId)
-      const { edits } = await ownTextEdits(graphql, texts.flat().map((t) => ({ ...t, unreviewed: false })), schema)
+      const { edits } = await ownTextEdits(graphql, texts.flat().filter((t) => t.standing === 'new').map((t) => ({ ...t, unreviewed: false })), schema)
       wait = new Set(edits.map((e) => `${e.ownerId}|${e.translation?.fieldId ?? e.field}|${e.translation ? 'other' : 'main'}`))
     } catch (error) { textsNotRead = `The titles and descriptions were not compared with the store: ${error instanceof Error ? error.message.replace(/[.\s]+$/, '') : 'no answer'}.` }
     for (const [i, { family, alias }] of found.entries()) {

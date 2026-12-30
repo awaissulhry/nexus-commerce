@@ -155,6 +155,8 @@ export function importTestStore(options: { recordQueries?: boolean } = {}) {
     // the alias-SKU column is there, and these fixtures hold no listing under another product's channel SKU.
     if (sql.includes('information_schema.columns') && sql.includes('ProductListingAlias')) return [{ alias_sku: true }]
     if (sql.includes('FROM unnest(') && sql.includes('"ChannelListing" cl')) return []
+    // A crossed-out price that is still on its way to a Shopify store (`newest-price.ts` `struckNotThereYet`): this fixture's store waits for none.
+    if (sql.includes('FROM "OutboundSyncQueue" q JOIN "ChannelListing" l')) return []
     throw new Error(`Unsupported fixture raw query: ${sql}`)
   }
   db.$executeRawUnsafe = async (sql: string, ...values: unknown[]) => {

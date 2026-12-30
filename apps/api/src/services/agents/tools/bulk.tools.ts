@@ -423,7 +423,10 @@ async function pricePreview(plan: PricePlan) {
     }
   }
   const changes: Record<string, { from: number | null; to: number }> = {}
-  for (const item of plan.items.slice(0, PREVIEW_LINES)) changes[`${item.sku} base price`] = { from: item.from, to: item.to }
+  // Every price, the biggest move first: a yes stands for all of them (until 30 December 2026 a 1.00 on line 21 was only counted).
+  const move = (item: { from: number | null; to: number }) => (item.from ? Math.abs(item.to - item.from) / item.from : Infinity)
+  const items = [...plan.items].sort((a, b) => move(b) - move(a) || a.sku.localeCompare(b.sku))
+  for (const item of items) changes[`${item.sku} base price`] = { from: item.from, to: item.to }
   const deltas = plan.items.filter((item) => item.from).map((item) => ((item.to - item.from!) / item.from!) * 100)
   const pct = (n: number) => Math.round(n * 10) / 10
   const how = describeOperation(plan.operation, plan.value, plan.currency)
@@ -438,8 +441,7 @@ async function pricePreview(plan: PricePlan) {
       (plan.unchanged.length ? ` (${plan.unchanged.length} already at that price)` : '') +
       `. ${sent}`,
     change: { operation: plan.operation, value: plan.value, currency: plan.currency },
-    changes,
-    ...(plan.items.length > PREVIEW_LINES ? { moreProducts: plan.items.length - PREVIEW_LINES } : {}),
+    changes, order: Object.keys(changes),
     ...(deltas.length ? { changePercentRange: { lowest: pct(Math.min(...deltas)), highest: pct(Math.max(...deltas)) } } : {}),
     // C1 — only when there are some (a `set` can price a product that had none), so other previews read as before.
     ...(plan.items.length > deltas.length ? { productsWithoutPrice: plan.items.length - deltas.length } : {}),

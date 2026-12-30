@@ -16,8 +16,9 @@ import { resolveSharedContent } from './linked-shared-content.service.js'
 import { readInformation, readInformationNativeOwners, verifyInformationPlan, applyNativeEdit, advanceMediaOrder, nativeEditArrived } from './information-gateway.js'
 import { informationRegistry, nativeValuesEqual, nativeSchemaError, type NativeEdit, type MediaOrderEdit } from '@nexus/shared/shopify-information'
 import { verifyTranslationEdits } from './information-translations.js'
-import { ownTextEdits, ownTextSentPatch, readOwnTexts } from './own-text.js'
-import { priceInSale } from './price-in-sale.js'
+import { ownTextEdits, ownTextSentPatch, readOwnTexts, type SameText } from './own-text.js'
+import { familyListings, priceInSale, variantListings } from './price-in-sale.js'
+import { storedCompareAt, withCompareAt } from '../pim/compare-at-price.js'
 import { readSheetGallerySources, reviewSheetGalleries, advanceSheetGallery, verifySheetGallery, planGalleryFamily, SHEET_MEDIA_SYNC, type SheetGalleryProgress } from './channel-sheet-media.js'
 
 export const AUTOMATION_KEY = '_nexusLinkedAutomation'
@@ -26,6 +27,8 @@ export const LINKED_KEY = '_nexusLinkedProducts'
 export const OPERATION_KEY = '_nexusLinkedProductsOperation'
 interface Operation { origin?: 'MANUAL' | 'AUTOMATIC'; sources?: ShopifyFieldSnapshot[]; id: string; status: 'RUNNING' | 'UNVERIFIED' | 'VERIFIED'; changes: ShopifyFieldEdit[]; verification: ShopifyFieldEdit[]; completed: number; error: string | null; schemaRevision: string; lease: string | null; leaseUntil: number
   actorUserId?: string | null
+  /** Own texts that the store had already: written down as such when the send is verified. */
+  ownSame?: SameText[]
   nativeEdits?: NativeEdit[]; mediaEdits?: MediaOrderEdit[]; mediaJobs?: Record<string, { submitted: boolean; jobId?: string }>
   sheetGalleries?: ShopifyLinkedPlan['sheetGalleries']; galleryRevision?: string; sheetGalleryJobs?: Record<string, SheetGalleryProgress>
 }
@@ -244,9 +247,14 @@ export async function buildLinkedPlan(gql: ShopifyGraphql, draft: ShopifyLinkedD
  * shared fields, never a person's text, and a text that waits must not hold it up.
  */
 export async function previewLinkedWorkspace(productId: string, scope: ContentScope, options: { ownText?: boolean } = {}) {
+  const { workspace, plan } = await linkedReview(productId, scope, options)
+  return { workspace, plan }
+}
+/** The review with what only Nexus needs of it. `ownTexts`: how many edits of the plan are the listing's own title and description. `sale`: why a price of it cannot go now. */
+export async function linkedReview(productId: string, scope: ContentScope, options: { ownText?: boolean } = {}) {
   const workspace = await getLinkedWorkspace(productId, scope), { graphql } = await shopifyAdmin(workspace.destination.accountId)
   const plan = await buildLinkedPlan(graphql, workspace.draft)
-  if (options.ownText !== false) await addOwnTexts(graphql, plan, productId, scope, workspace.syncPaused === true)
+  const own = options.ownText === false ? { count: 0, same: [] as SameText[] } : await addOwnTexts(graphql, plan, productId, scope, workspace.syncPaused === true)
   if (workspace.hasSheetMedia) {
     const destination = await contentDestination(productId, scope), schema = await readShopifyMappingSchema(destination.accountId)
     const media = await readSheetGallerySources(prisma, destination, schema)
@@ -259,16 +267,16 @@ export async function previewLinkedWorkspace(productId: string, scope: ContentSc
   // The start and the step of the price refuse it (`priceInSale`); who looks at the review must know before the press.
   const sale = await priceInSale(prisma, { accountId: workspace.destination.accountId, aliasKey: scope.aliasKey, familyId: workspace.familyId }, plan.nativeEdits)
   if (sale) plan.warnings.push(sale)
-  return { workspace, plan, sale }
+  return { workspace, plan, sale, ownTexts: own.count, ownSame: own.same }
 }
 
 /** The listing's own title and description join the plan as edits of one field each. A plan without any keeps its revision. */
-async function addOwnTexts(gql: ShopifyGraphql, plan: ShopifyLinkedPlan, productId: string, scope: ContentScope, paused: boolean) {
+async function addOwnTexts(gql: ShopifyGraphql, plan: ShopifyLinkedPlan, productId: string, scope: ContentScope, paused: boolean): Promise<{ count: number; same: SameText[] }> {
   const destination = await contentDestination(productId, scope)
   const family = await prisma.product.findFirst({ where: { id: destination.familyId, deletedAt: null }, select: { id: true, children: { where: { deletedAt: null }, select: { id: true } } } })
   const texts = family ? await readOwnTexts(prisma as unknown as Tx, destination, [family.id, ...family.children.map(c => c.id)]) : []
-  if (!texts.length) return
-  const { edits, waits } = await ownTextEdits(gql, texts, await readLinkedStoreSchema(gql), plan.nativeEdits)
+  if (!texts.length) return { count: 0, same: [] }
+  const { edits, waits, same } = await ownTextEdits(gql, texts, await readLinkedStoreSchema(gql), plan.nativeEdits)
   // A paused listing still sends its metafields after review (`pushLockView`); a text must not take that away, so it waits.
   if (edits.length && paused) waits.push(`${edits.length === 1 ? 'The title or description' : 'The titles and descriptions'} of this listing ${edits.length === 1 ? 'waits' : 'wait'}: its sync is paused.`)
   else if (edits.length) {
@@ -276,6 +284,7 @@ async function addOwnTexts(gql: ShopifyGraphql, plan: ShopifyLinkedPlan, product
     plan.revision = linkedDigest([plan.revision, edits])
   }
   plan.warnings.push(...waits)
+  return { count: paused ? 0 : edits.length, same }
 }
 
 /**
@@ -344,14 +353,14 @@ export async function reviewLinkedSend(productId: string, scope: ContentScope): 
       stop: linkedPushStop(now, shopifyFieldsOnlyPlan(op))?.message ?? await priceInSale(prisma, destination, op.nativeEdits?.slice(Math.max(0, op.completed - op.changes.length))),
       half: { id: op.id, status: op.status, completed: op.completed, total: operationTotal(op), error: op.error, busy: !!op.lease && op.leaseUntil > Date.now(), plan: parts, origin: op.origin ?? 'MANUAL' } }
   }
-  const { workspace, plan, sale } = await previewLinkedWorkspace(productId, scope)
+  const { workspace, plan, sale } = await linkedReview(productId, scope)
   const grouping = colourGroupingIssue(await colourGrouping(destination, [...workspace.draft.members.map(m => m.id), ...plan.changes.map(c => c.ownerId)]), workspace.draft, plan.changes)
   return { workspace, half: null, plan, stop: linkedPushStop(now, shopifyFieldsOnlyPlan(plan))?.message ?? grouping ?? sale, stopFields }
 }
 
 export async function beginLinkedSync(productId: string, scope: ContentScope, body: unknown, origin: 'MANUAL' | 'AUTOMATIC' = 'MANUAL', actorUserId: string | null = null) {
   const input = object(body), destination = await contentDestination(productId, scope)
-  const { workspace, plan } = await previewLinkedWorkspace(productId, scope, { ownText: origin === 'MANUAL' })
+  const { workspace, plan, ownSame } = await linkedReview(productId, scope, { ownText: origin === 'MANUAL' })
   if (input.expectedRevision !== workspace.revision || input.planRevision !== plan.revision) throw new WorkspaceScopeError('The draft or Shopify changed after review. Refresh the review.')
   if (!plan.changes.length && !plan.nativeEdits?.length && !plan.mediaEdits?.length && !plan.sheetGalleries?.length) return workspace
   // Covers the Product family tab, the sheet cells and the family automation: all of them synchronize here.
@@ -372,7 +381,7 @@ export async function beginLinkedSync(productId: string, scope: ContentScope, bo
     if (gallerySchema && (await readSheetGallerySources(tx, destination, gallerySchema)).revision !== plan.galleryRevision) throw new WorkspaceScopeError('A gallery changed after review. Refresh the review before synchronizing.')
     const verification = new Map<string, ShopifyFieldEdit>(current.draft.baselineLinks.map(f => [fieldAddress(f), { ...f, nextValue: f.value, ownerLabel: 'Family member' }]))
     for (const change of [...(plan.verification ?? []), ...plan.changes]) verification.set(fieldAddress(change), change)
-    const operation: Operation = { actorUserId, origin, sources: plan.sources, id: randomUUID(), status: 'RUNNING', changes: plan.changes, nativeEdits: plan.nativeEdits, mediaEdits: plan.mediaEdits, sheetGalleries: plan.sheetGalleries, galleryRevision: plan.galleryRevision, verification: [...verification.values()], completed: 0, error: null, schemaRevision: plan.schemaRevision, lease: null, leaseUntil: 0 }
+    const operation: Operation = { actorUserId, origin, sources: plan.sources, id: randomUUID(), status: 'RUNNING', changes: plan.changes, nativeEdits: plan.nativeEdits, ...(ownSame.length ? { ownSame } : {}), mediaEdits: plan.mediaEdits, sheetGalleries: plan.sheetGalleries, galleryRevision: plan.galleryRevision, verification: [...verification.values()], completed: 0, error: null, schemaRevision: plan.schemaRevision, lease: null, leaseUntil: 0 }
     await writeLinkedState(tx, destination, current, { [OPERATION_KEY]: operation })
     const saved = await linkedState(tx, destination)
     await auditLinkedChange(tx, destination, saved.listing!.id, actorUserId, 'shopify.sync.started', { status: 'REVIEWED' }, { changes: plan.changes, nativeEdits: plan.nativeEdits ?? [], mediaEdits: plan.mediaEdits ?? [], sheetGalleries: plan.sheetGalleries ?? [], origin }, operation.id)
@@ -515,9 +524,22 @@ export async function advanceLinkedSync(productId: string, scope: ContentScope, 
             if (result.count !== 1) throw new WorkspaceScopeError('The gallery draft changed before verification could be saved.')
           }
         }
+        // The crossed-out price that the store has now stands on the size's listing, as the price door writes it: the end of a sale that the store once
+        // refused is then history, and the next price does not wipe it (`newest-price.ts` `struckNotThereYet`).
+        const struck = (operation.nativeEdits ?? []).filter(e => e.field === 'compareAtPrice')
+        const sizes = struck.length ? variantListings(await familyListings(tx, destination), destination.familyId) : null
+        for (const edit of struck) {
+          const id = sizes!.get(edit.ownerId)?.id, value = edit.nextValue ? Number(edit.nextValue) : null
+          if (!id) continue
+          if (id === current.listing?.id) { current.pa = withCompareAt(current.pa, value); continue }
+          const listing = await tx.channelListing.findUniqueOrThrow({ where: { id }, select: { version: true, platformAttributes: true } }), held = storedCompareAt(listing.platformAttributes)
+          if (held.state === 'stored' && held.value === value) continue
+          const result = await tx.channelListing.updateMany({ where: { id, version: listing.version }, data: { platformAttributes: withCompareAt(listing.platformAttributes, value) as Prisma.InputJsonValue, version: { increment: 1 } } })
+          if (result.count !== 1) throw new WorkspaceScopeError('Another editor changed this family. Reload the saved draft.')
+        }
       }
       await writeLinkedState(tx, destination, current, { [OPERATION_KEY]: { ...operation, completed, status: finished ? 'VERIFIED' : 'RUNNING', error: null, lease: null, leaseUntil: 0 }, [LINKED_KEY]: draft,
-        ...(finished ? ownTextSentPatch(current.pa, operation.nativeEdits ?? [], schema.locales.find(l => l.primary)?.locale) : {}) })
+        ...(finished ? ownTextSentPatch(current.pa, [...(operation.ownSame ?? []), ...(operation.nativeEdits ?? [])], schema.locales.find(l => l.primary)?.locale) : {}) })
       if (advanced || finished) await auditLinkedChange(tx, destination, current.listing!.id, actorUserId ?? operation.actorUserId ?? null, finished ? 'shopify.sync.verified' : 'shopify.sync.progress', { completed: operation.completed }, { completed, total: operationTotal(operation), status: finished ? 'VERIFIED' : 'RUNNING' }, operationId)
       return (await linkedState(tx, destination)).workspace
     })

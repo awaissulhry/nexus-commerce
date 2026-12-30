@@ -39,6 +39,8 @@ export interface PlanStep {
    * absent when this viewer may not see the step's preview, or from an API that does not send them yet.
    */
   changes?: QueueChange[]
+  /** Its sentence, as the card of a single request says it. */
+  says?: string
   /** How many change lines the step makes in all (`changes` can hold fewer in a very long plan). */
   changeCount?: number
 }
@@ -116,6 +118,7 @@ export function stepWhat(step: PlanStep): string {
     const more = changes.length > 2 ? `; and ${changes.length - 2} more` : ''
     return `${sku}${what}${more}`
   }
+  if (step.says) return short(step.says)
   if (typeof preview.effect === 'string') return preview.effect
   return step.title
 }
@@ -127,11 +130,11 @@ const short = (text: string) => (text.length > 160 ? `${text.slice(0, 159).trimE
  * a step and "and 22 more", and one of the 22 was a price of €1.00).
  */
 export function stepLines(step: PlanStep): string[] {
-  if (step.preview == null || !step.changes?.length) return [stepWhat(step)]
-  const { sku, summary } = step.preview as { sku?: unknown; summary?: unknown }
+  if (step.preview == null || !step.changes?.length) return [step.preview != null && step.says ? step.says : stepWhat(step)]
+  const { sku, summary } = step.preview as { sku?: unknown; summary?: unknown }, says = step.says ?? (typeof summary === 'string' ? summary : '')
   const more = (step.changeCount ?? 0) - step.changes.length
   // Its sentence first, as on the card of a single request: the days of a sale stand only there.
-  return [...(typeof summary === 'string' && summary ? [summary] : []), ...step.changes.map((line, i) => `${i === 0 && typeof sku === 'string' ? `${sku} · ` : ''}${changeLineArrowText(line)}`), ...(more > 0 ? [`and ${more} more, not shown here`] : [])]
+  return [...(says ? [says] : []), ...step.changes.map((line, i) => `${i === 0 && typeof sku === 'string' ? `${sku} · ` : ''}${changeLineArrowText(line)}`), ...(more > 0 ? [`and ${more} more, not shown here`] : [])]
 }
 /** Does the one line leave something out? */
 export const stepHides = (step: PlanStep): boolean => stepLines(step).join('; ') !== stepWhat(step)

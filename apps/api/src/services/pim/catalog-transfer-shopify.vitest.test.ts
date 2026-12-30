@@ -19,7 +19,7 @@ vi.mock('./content-write.js', () => ({ writeContent: async (input: any) => {
   const db = state.store.db
   const c = input.address.coordinate
   const listing = await db.channelListing.findFirst({ where: { productId: input.productId, channel: c.channel, marketplace: c.market, channelConnectionId: c.accountId, aliasKey: c.aliasId ?? '' } })
-  return db.channelListing.update({ where: { id: listing.id }, data: { translations: [{ language: input.address.language, ...input.values }], version: { increment: 1 } } })
+  return db.channelListing.update({ where: { id: listing.id }, data: { translations: [{ language: input.address.language, ...input.values, ...(input.fromChannel ? { fromChannel: true } : {}) }], version: { increment: 1 } } })
 } }))
 vi.mock('../../db.js', () => ({ default: new Proxy({}, { get: (_target, key) => state.store.db[key as string] }) }))
 vi.mock('./sheet-columns.service.js', () => ({ getSheetColumns: async () => ({ columns: [] }), clearSheetColumnCache: vi.fn() }))
@@ -171,7 +171,8 @@ describe('NCF N6 — an adopted colour family’s Shopify product CSV through th
     expect((await waitFor(job.jobId, ['COMPLETED', 'PARTIAL'])).state).toBe('COMPLETED')
     const listing = (id: string) => state.store.data.channelListing.get(id)!
     // The pins the content writer stored (its stand-in here keeps the last write), on each colour's owner row only.
-    expect(listing('l-blk-m').translations).toEqual([expect.objectContaining({ title: 'Ride jacket – Black', description: '<p>The black ride jacket.</p>' })])
+    // Recorded as the store's own words (`own-text.ts`): a later change in the store is never written over by them.
+    expect(listing('l-blk-m').translations).toEqual([expect.objectContaining({ title: 'Ride jacket – Black', description: '<p>The black ride jacket.</p>', fromChannel: true })])
     expect(listing('l-red-m').translations).toEqual([expect.objectContaining({ title: 'Ride jacket – Red' })])
     for (const id of ['l-ride', 'l-blk-s', 'l-red-s']) expect(listing(id).translations).toBeUndefined()
     expect(listing('l-blk-m').platformAttributes).toMatchObject({ shopifyColourProductId: 'c-black', vendor: 'ACME', [SHOPIFY_CSV_IDENTITY]: { handle: 'acme-ride-black' } })

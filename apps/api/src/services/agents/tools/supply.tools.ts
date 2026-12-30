@@ -1345,7 +1345,7 @@ const setProductCosts: AgentTool = {
         ok: true,
         preview: {
           action: 'copy-landed-cost', purchaseOrder: { id: plan.po!.id, poNumber: plan.po!.poNumber, supplier: plan.po!.supplier },
-          landed: plan.landed.slice(0, PREVIEW_LINES).map((l) => ({ sku: l.sku, landedCostCentsBefore: l.from, landedCostCents: l.to, currencyCode: 'EUR' })),
+          landed: plan.landed.map((l) => ({ sku: l.sku, landedCostCentsBefore: l.from, landedCostCents: l.to, currencyCode: 'EUR' })),
           totals: { products: plan.landed.length },
           note: `${NOT_YET} The supplier's catalogue keeps the latest landed cost per product (reorders and their value use it); the product's own cost price is not changed.`,
         },
@@ -1355,8 +1355,8 @@ const setProductCosts: AgentTool = {
       ok: true,
       preview: {
         action: 'set-costs',
-        costs: plan.costs.slice(0, PREVIEW_LINES).map((c) => ({ sku: c.sku, costPriceBefore: c.from, costPrice: c.to, changePercent: pctMove(c.from, c.to) })),
-        ...(plan.costs.length > PREVIEW_LINES ? { moreProducts: plan.costs.length - PREVIEW_LINES } : {}),
+        // Every one, the biggest move first: a yes stands for all of them, and `costWithinLimits` looks at each (until 30 December 2026 at the first 20 only).
+        costs: plan.costs.map((c) => ({ sku: c.sku, costPriceBefore: c.from, costPrice: c.to, changePercent: pctMove(c.from, c.to) })).sort((a, b) => Math.abs(b.changePercent ?? Infinity) - Math.abs(a.changePercent ?? Infinity) || a.sku.localeCompare(b.sku)),
         totals: { products: plan.costs.length },
         note: `${NOT_YET} Costs are in the master currency (${masterCurrency()}). Selling prices are not changed.`,
       },

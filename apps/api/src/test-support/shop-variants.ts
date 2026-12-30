@@ -15,6 +15,8 @@ export function shopVariants() {
     timezone: 'Europe/Rome',
     trouble: null as null | (() => never),
     lost: null as null | (() => never),
+    /** What somebody does at the moment the store is asked for its prices (once). */
+    meanwhile: null as null | (() => Promise<unknown>),
     /** The store takes the price and leaves the crossed-out price as it is. */
     forgetsCompareAt: false,
     add(n: number, sku: string, price: string, compareAtPrice: string | null = null) {
@@ -27,7 +29,7 @@ export function shopVariants() {
       const v = [...shop.variants.values()].find((one) => one.sku === sku)!
       return v.compareAtPrice !== null && Number(v.compareAtPrice) > Number(v.price) ? `${v.price} (was ${v.compareAtPrice})` : v.price
     },
-    reset() { shop.variants.clear(); shop.writes.length = 0; shop.reads = 0; shop.trouble = null; shop.lost = null; shop.forgetsCompareAt = false; shop.timezone = 'Europe/Rome' },
+    reset() { shop.variants.clear(); shop.writes.length = 0; shop.reads = 0; shop.trouble = null; shop.lost = null; shop.meanwhile = null; shop.forgetsCompareAt = false; shop.timezone = 'Europe/Rome' },
   }
   const node = (v: ShopVariant | undefined) => v && {
     id: v.id, sku: v.sku, price: v.price, compareAtPrice: v.compareAtPrice, product: { id: v.productId, identity: null },
@@ -48,6 +50,7 @@ export function shopVariants() {
       return { productVariantsBulkUpdate: { productVariants: [], userErrors: [] } }
     }
     shop.reads++
+    if (shop.meanwhile) { const act = shop.meanwhile; shop.meanwhile = null; await act() }
     if (/\bnodes\s*\(ids/.test(query)) return { shop: { ianaTimezone: shop.timezone }, nodes: variables.ids.map((id: string) => node(shop.variants.get(id)) ?? null) }
     if (/productVariant\s*\(id/.test(query)) return { productVariant: node(shop.variants.get(variables.id)) ?? null }
     throw new Error(`unexpected question: ${query.slice(0, 60)}`)

@@ -728,15 +728,56 @@ describe('the lines stand in the order in which the tool said them', () => {
   })
 })
 
+describe('🔴 no request stands on the card without a word', () => {
+  const lines = (tool: string, preview: Record<string, unknown>) => resolveRequest(tool, {}, preview, ctx).changes.map((c) => `${c.label}: ${c.from ?? ''} → ${c.to ?? ''}`)
+
+  it('a new master price on a later day, and one that is taken back', () => {
+    const change = { sku: 'A-1', name: 'Jacket', masterPriceNow: 100, newPrice: 1, adjustPercent: null, wouldBe: 1, changePercent: -99, at: '2027-01-05T08:00:00.000Z', daysAhead: 6, currency: 'EUR' }
+    expect(lines('schedule-price-change', { action: 'create', change, bounds: { min: null, max: null }, listingsFollowingMaster: 4, applies: 'It runs at that time.' })).toEqual([
+      'Base price from 5 Jan 2027, 09:00: €100.00 → €1.00', 'It moves by:  → -99 %', 'Listings that follow it:  → 4', 'What happens:  → It runs at that time.',
+    ])
+    expect(lines('schedule-price-change', { action: 'cancel', change, applies: 'Cancelled now: it will not run.' })[0]).toBe('Planned price, 5 Jan 2027, 09:00: €1.00 → cancelled')
+  })
+
+  it('a price cut on eBay, and “buy more, pay less”', () => {
+    const cut = resolveRequest('set-ebay-price-promotion', {}, { kind: 'markdown', live: true, dates: { start: '2027-01-05', end: '2027-01-09' }, discount: { type: 'PERCENTAGE', value: 20 }, listings: [{ sku: 'A-1', marketplace: 'IT', price: 100, markdownPrice: 80 }], totals: { listings: 1, products: 0 } }, ctx)
+    expect(cut.changes).toEqual([{ label: 'Days', from: null, to: '5 Jan 2027 to 9 Jan 2027' }, { label: 'A-1 · eBay IT', from: '100.00', to: '80.00' }])
+    expect(cut.channel).toBe('EBAY')
+    expect(lines('set-ebay-price-promotion', { kind: 'volume', live: true, dates: { start: '2027-01-05', end: '2027-01-09' }, products: ['A-1', 'A-2'], tiers: [{ minQty: 2, percentOff: 10 }], marketplace: 'IT', name: 'V' })).toEqual(['Days:  → 5 Jan 2027 to 9 Jan 2027', 'From 2 pieces on:  → 10 % off each', 'For:  → A-1, A-2'])
+  })
+
+  it('a sale event, and its end; the costs of products, whole', () => {
+    expect(lines('set-promotion', { action: 'create', promotion: { name: 'January', from: '2027-01-05', until: '2027-01-09', days: 5, channel: 'AMAZON', marketplace: 'IT', productType: null, discount: { action: 'PERCENT_OFF', value: 20 } }, scope: { listings: 10, onSale: 9, noSale: { SHOPIFY: '1 (not there)' } }, applies: 'Set by the clock.' }))
+      .toEqual(['Discount:  → 20 % off', 'Days:  → 5 Jan 2027 to 9 Jan 2027', 'Where:  → Amazon IT', 'Listings on sale:  → 9 of 10', 'No sale on Shopify:  → 1 (not there)', 'What happens:  → Set by the clock.'])
+    expect(lines('set-promotion', { action: 'end', promotion: { id: 'e1', name: 'January', from: '2027-01-05T00:00:00.000Z', until: '2027-01-09T00:00:00.000Z' }, scope: { salesToEnd: 9 }, applies: 'Ending runs now.' })).toEqual(['The sale event: on → ended now', 'Days:  → 5 Jan 2027 to 9 Jan 2027', 'Sales that end:  → 9', 'What happens:  → Ending runs now.'])
+    const costs = Array.from({ length: 60 }, (_, i) => ({ sku: `A-${i}`, costPriceBefore: 10, costPrice: i === 59 ? 0.1 : 9, changePercent: -10 }))
+    const all = resolveRequest('set-product-costs', {}, { action: 'set-costs', costs, totals: { products: 60 } }, ctx)
+    expect([all.changes.length, all.changes[59], all.changeCount]).toEqual([60, { label: 'A-59 · Cost', from: '€10.00', to: '€0.10' }, 60])
+    expect(lines('set-product-costs', { action: 'copy-landed-cost', landed: [{ sku: 'A-1', landedCostCentsBefore: null, landedCostCents: 1234, currencyCode: 'EUR' }], totals: { products: 1 } })).toEqual(['A-1 · Landed cost:  → €12.34'])
+  })
+
+  it('a tool this file does not know: the facts of its preview, never its inner marks; with a sentence or a line of its own nothing is added', () => {
+    expect(lines('some-new-tool', { action: 'go', basis: 'abc', revision: 'r1', sku: 'A-1', newPrice: 1, where: { market: 'IT', listingId: 'l1' }, warnings: [] })).toEqual(['SKU:  → A-1', 'New price:  → 1', 'Where: Market:  → IT', 'Where: Listing id:  → l1'])
+    expect(lines('some-new-tool', { summary: 'It does one thing.', newPrice: 1 })).toEqual([])
+    expect(resolveRequest('some-new-tool', {}, null, ctx).changes).toEqual([])
+    expect(stepChangesOf('some-new-tool', { summary: 'It does one thing.', newPrice: 1 }, ctx)).toEqual({ changes: [], changeCount: 0, summary: 'It does one thing.' })
+  })
+
+  it('prices of many products: each one, the biggest move first', () => {
+    const changes = { 'A-1 base price': { from: 100, to: 95 }, 'B-1 base price': { from: 100, to: 1 } }
+    expect(lines('set-master-prices', { changes, order: ['B-1 base price', 'A-1 base price'], totals: { products: 2, changing: 2 } })).toEqual(['B-1 · Base price: €100.00 → €1.00', 'A-1 · Base price: €100.00 → €95.00'])
+  })
+})
+
 describe('stepChangesOf — a plan step in the grid’s words', () => {
   it('a master-price step reads in the master currency, as a single request does', () => {
     const preview = { action: 'set-price', sku: 'XR-GLOVE-M', scope: 'master', changes: { 'base price': { from: 154, to: 149 } } }
-    expect(stepChangesOf('set-price', preview, ctx)).toEqual({ changes: [{ label: 'Base price', from: '€154.00', to: '€149.00' }], changeCount: 1 })
+    expect(stepChangesOf('set-price', preview, ctx)).toEqual({ changes: [{ label: 'Base price', from: '€154.00', to: '€149.00' }], changeCount: 1, summary: null })
     expect(stepChangesOf('set-price', preview, ctx).changes[0]).toEqual(resolveRequest('set-price', {}, preview, ctx).changes[0])
   })
 
   it('a step whose preview is hidden has no lines; a long step keeps every line, up to the end it is given, and counts the rest', () => {
-    expect(stepChangesOf('set-price', null, ctx)).toEqual({ changes: [], changeCount: 0 })
+    expect(stepChangesOf('set-price', null, ctx)).toEqual({ changes: [], changeCount: 0, summary: null })
     const many = Object.fromEntries(Array.from({ length: 5 }, (_v, i) => [`field${i}`, { from: i, to: i + 1 }]))
     const out = stepChangesOf('apply-content', { changes: many }, ctx)
     expect(out.changes).toHaveLength(5)

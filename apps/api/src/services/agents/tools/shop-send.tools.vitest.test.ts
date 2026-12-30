@@ -23,6 +23,9 @@ vi.mock('../../pim/readiness-index.service.js', async () => (await import('../..
 const at = vi.hoisted(() => ({ store: null as any }))
 vi.mock('../../shopify/admin-client.js', async (actual) => ({ ...(await actual<typeof import('../../shopify/admin-client.js')>()), shopifyAdmin: async () => ({ graphql: at.store.graphql, domain: 'test.myshopify.com' }) }))
 
+// The moment from which own texts go: before every save of this suite, but for a test of older texts (`longAgo`).
+const began = vi.hoisted(() => ({ at: new Date(0) }))
+vi.mock('../../shopify/own-text-since.js', () => ({ get OWN_TEXT_SINCE() { return began.at } }))
 // The photo plan has its own suite (images/photos-many.service.vitest.test.ts): here only what it is handed.
 const photos = vi.hoisted(() => ({ place: null as any, started: [] as any[], refuse: null as string | null, asked: [] as string[] }))
 vi.mock('../../images/photos-many.service.js', async (actual) => ({ ...(await actual<object>()),
@@ -38,9 +41,11 @@ import { lockedByPreview } from '../person-locks.js'
 import { applyInformationCells } from '@nexus/shared/shopify-information-editing'
 import { informationRegistry } from '@nexus/shared/shopify-information'
 import { readInformation } from '../../shopify/information-gateway.js'
-import { readLinkedStoreSchema } from '../../shopify/linked-products-gateway.js'
-import { beginLinkedSync, getLinkedWorkspace, previewLinkedWorkspace, saveLinkedWorkspace } from '../../shopify/linked-products.service.js'
+import { configureLinkedAutomation, runLinkedAutomation } from '../../shopify/linked-automation.service.js'
+import { readLinkedFields, readLinkedStoreSchema } from '../../shopify/linked-products-gateway.js'
+import { beginLinkedSync, getLinkedWorkspace, importLinkedFamily, previewLinkedWorkspace, saveLinkedWorkspace } from '../../shopify/linked-products.service.js'
 import { writeContent } from '../../pim/content-write.js'
+import { struckNotThereYet } from '../../pim/newest-price.js'
 
 const A = LEGACY_WORKSPACE_ID
 const business = { workspaceId: A, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -96,6 +101,8 @@ async function draft(productId: string, cells: Array<{ field: string; value: str
 }
 /** The listing's own title or description, as the product sheet and set-listing-content write it. */
 const ownText = (productId: string, values: Data, language = 'it', state: 'reviewed' | 'draft' = 'reviewed') => inside(() => writeContent({ productId, label: 'Title', values, state, userId: approverId, address: { tier: 'pin', language, coordinate: { channel: 'SHOPIFY', market: 'GLOBAL', accountId: shopId } } } as never))
+/** Everything saved until now was saved before own texts went to the store. */
+const longAgo = async () => { await new Promise((resolve) => setTimeout(resolve, 20)); began.at = new Date(); await new Promise((resolve) => setTimeout(resolve, 20)) }
 const field = (p: StoreProduct, key: string) => p.metafields.find((m) => m.key === key)?.value ?? null
 const on = (p: StoreProduct) => [...p.publications.keys()].map((id) => store.publications.find((x) => x.id === id)!.name).sort()
 
@@ -115,7 +122,7 @@ beforeAll(async () => {
     await db().marketplace.create({ data: { channel: 'SHOPIFY', code: 'GLOBAL', name: 'Shopify', region: 'GLOBAL', currency: 'EUR', language: 'it', languages: ['it', 'en'] } as never })
   })
 }, 180_000)
-beforeEach(() => { store = at.store = shopWithProducts() })
+beforeEach(() => { store = at.store = shopWithProducts(); began.at = new Date(0) })
 // Every call that the real senders made, for a check against Shopify's own description of its API (outside the repository).
 afterEach(() => { const file = process.env.NEXUS_SHOP_CALLS_FILE; if (file) appendFileSync(file, store.calls.map(({ query, variables }) => `${JSON.stringify({ query, variables })}\n`).join('')) })
 afterAll(async () => { vi.unstubAllEnvs(); await database.close() })
@@ -262,7 +269,7 @@ describe('one product', () => {
     expect((await look({ product: 'ZAINO' })).data!.changes.map((c: Data) => c.what)).toEqual(['Title', 'Description'])
     // An AI text that nobody reviewed stays, and says why.
     await inside(() => db().channelListingTranslation.updateMany({ where: { channelListing: { productId: id } }, data: { source: 'ai', reviewedAt: null } }))
-    expect((await look({ product: 'ZAINO' })).data).toMatchObject({ state: 'nothing waits', warnings: ['ZAINO: title stays in Nexus: an AI wrote it and nobody reviewed it. Review it in the product sheet.', 'ZAINO: description stays in Nexus: an AI wrote it and nobody reviewed it. Review it in the product sheet.'] })
+    expect((await look({ product: 'ZAINO' })).data).toMatchObject({ state: 'nothing waits', warnings: ['2 titles and descriptions (ZAINO: title, ZAINO: description) stay in Nexus: an AI wrote it and nobody reviewed it. Review it in the product sheet.'] })
     await inside(() => db().channelListingTranslation.updateMany({ where: { channelListing: { productId: id } }, data: { source: 'manual', reviewedAt: new Date() } }))
     // Shopify keeps a description in its own spelling and takes markup out: that is an arrival, not a fault.
     store.spells = (html) => html.replace(/ & /g, ' &amp; ').replace(/<\/?b>/g, '')
@@ -298,6 +305,101 @@ describe('one product', () => {
     expect(p).toMatchObject({ title: 'Marsupio, changed by a person', vendor: 'Nuova' })
     await ownText(id, { title: 'Marsupio Nuovo' })
     expect((await look({ product: 'MARSUPIO' })).data!.changes).toEqual([{ what: 'Title', language: 'it', from: 'Marsupio, changed by a person', to: 'Marsupio Nuovo' }])
+  })
+
+  it('a text that stood in Nexus before own texts went to the store goes nowhere by itself, whatever else of its row is saved, until it is changed', async () => {
+    const p = store.add({ title: 'Zaino', descriptionHtml: '<p>Comodo</p>', variants: [{ sku: 'OL-1' }] }), id = await family('OLDTEXT', p)
+    await ownText(id, { title: 'Zaino', description: '<p>Comodo</p>' }); await longAgo()
+    p.title = 'Zaino moto 2027 (typed in Shopify)'; p.descriptionHtml = '<p>Comodo, nuovo testo scritto in Shopify</p>'
+    await draft(id, [{ field: 'vendor', value: 'Nuova' }])
+    const seen = (await look({ product: 'OLDTEXT' })).data!
+    expect(seen.changes).toEqual([{ what: 'Vendor', from: 'Test brand', to: 'Nuova' }])
+    expect(seen.warnings).toEqual(['2 titles and descriptions (OLDTEXT: title, OLDTEXT: description): saved in Nexus before 30 December 2026; the store has others. To send one, save it again in Nexus with a change.'])
+    // The press of the page is the same review.
+    const { plan } = await inside(() => previewLinkedWorkspace(id, scope()))
+    expect(plan.nativeEdits!.map((e) => e.field)).toEqual(['vendor'])
+    expect((await send({ products: ['OLDTEXT'] })).ok).toBe(true)
+    expect(p).toMatchObject({ title: 'Zaino moto 2027 (typed in Shopify)', descriptionHtml: '<p>Comodo, nuovo testo scritto in Shopify</p>', vendor: 'Nuova' })
+    expect((await look()).data!.products.some((x: Data) => x.sku === 'OLDTEXT')).toBe(false)
+    // Title and description stand in one row: a new description takes the old title with it nowhere.
+    await ownText(id, { description: '<p>Comodo e leggero</p>' })
+    expect((await look({ product: 'OLDTEXT' })).data).toMatchObject({ changes: [{ what: 'Description', to: 'Comodo e leggero' }], warnings: ['OLDTEXT: title: saved in Nexus before 30 December 2026; the store has another one. To send it, save it again in Nexus with a change.'] })
+    // Another title, and an undo that puts the old one back: it is the old one again.
+    await ownText(id, { title: 'Zaino X' })
+    expect((await look({ product: 'OLDTEXT' })).data!.changes).toHaveLength(2)
+    await ownText(id, { title: 'Zaino' })
+    expect((await look({ product: 'OLDTEXT' })).data!.changes.map((c: Data) => c.what)).toEqual(['Description'])
+    await ownText(id, { title: 'Zaino moto' })
+    expect((await send({ products: ['OLDTEXT'], inEnglish: 'Backpack' })).ok).toBe(true)
+    expect(p).toMatchObject({ title: 'Zaino moto', descriptionHtml: '<p>Comodo e leggero</p>' })
+  })
+  it('the store’s own words that an import recorded are the store’s: a later change there is not written over; changed in Nexus, the text goes', async () => {
+    const p = store.add({ title: 'Casco', variants: [{ sku: 'IM-1' }] }), id = await family('IMPORTED', p)
+    await inside(() => writeContent({ productId: id, label: 'Import', values: { title: 'Casco' }, state: 'reviewed', fromChannel: true, address: { tier: 'pin', language: 'it', coordinate: { channel: 'SHOPIFY', market: 'GLOBAL', accountId: shopId } } } as never))
+    expect((await look({ product: 'IMPORTED' })).data!.warnings).toBeUndefined()
+    p.title = 'Casco 2027'
+    await draft(id, [{ field: 'vendor', value: 'Nuova' }])
+    expect((await look({ product: 'IMPORTED' })).data).toMatchObject({ changes: [{ what: 'Vendor' }], warnings: ['IMPORTED: title: Nexus read it from the store, and the store has another one now. The store keeps its text. To send the one of Nexus, save it again in Nexus with a change.'] })
+    expect((await send({ products: ['IMPORTED'] })).ok).toBe(true)
+    expect(p.title).toBe('Casco 2027')
+    await ownText(id, { title: 'Casco integrale' })
+    expect((await send({ products: ['IMPORTED'], inEnglish: 'Helmet' })).ok).toBe(true)
+    // Back to the first words, after Nexus sent others: somebody wants them there now.
+    await ownText(id, { title: 'Casco' })
+    expect((await look({ product: 'IMPORTED' })).data!.changes).toEqual([{ what: 'Title', language: 'it', from: 'Casco integrale', to: 'Casco' }])
+  })
+  it('a text that the store had already when Nexus sent something is written down like a sent one', async () => {
+    const p = store.add({ title: 'Uguale', variants: [{ sku: 'EQ-1' }] }), id = await family('EQUAL', p)
+    await ownText(id, { title: 'Uguale' }); await ownText(id, { title: 'Same' }, 'en'); p.translations.en = { title: 'Same' }
+    await draft(id, [{ field: 'vendor', value: 'Prima' }])
+    expect((await send({ products: ['EQUAL'] })).ok).toBe(true)
+    p.title = 'Another'; p.translations.en = { title: 'Another in English' }
+    await draft(id, [{ field: 'vendor', value: 'Seconda' }])
+    expect((await look({ product: 'EQUAL' })).data!.changes.map((c: Data) => c.what)).toEqual(['Vendor'])
+  })
+  it('a family of many colours says once why its texts wait', async () => {
+    const colours = Array.from({ length: 12 }, (_, i) => store.add({ title: `Tuta ${i}`, descriptionHtml: '<p>Vecchia</p>', variants: [{ sku: `MC-${String(i).padStart(2, '0')}` }] }))
+    const id = await family('MANYCOLOURS', { ...colours[0], variants: colours.flatMap((c) => c.variants) } as StoreProduct)
+    await inside(async () => {
+      await db().channelListing.updateMany({ where: { productId: id }, data: { externalListingId: null } })
+      for (const colour of colours) {
+        const size = await db().product.findFirstOrThrow({ where: { sku: colour.variants[0].sku } })
+        await db().channelListing.updateMany({ where: { productId: size.id }, data: { externalListingId: colour.id.split('/').at(-1), platformAttributes: { shopifyProductId: colour.id.split('/').at(-1), variantId: colour.variants[0].id.split('/').at(-1) } } })
+        await writeContent({ productId: size.id, label: 'Text', values: { title: 'Prima', description: '<p>Prima</p>' }, state: 'reviewed', address: { tier: 'pin', language: 'it', coordinate: { channel: 'SHOPIFY', market: 'GLOBAL', accountId: shopId } } } as never)
+      }
+    })
+    await longAgo()
+    expect((await look({ product: 'MANYCOLOURS' })).data!.warnings).toEqual(['24 titles and descriptions (MC-00: title, MC-00: description, MC-01: title and 21 more): saved in Nexus before 30 December 2026; the store has others. To send one, save it again in Nexus with a change.'])
+  })
+  it('Shopify takes markup out of a description that Nexus sent: nobody changed it, so nothing is said; another link is a change', async () => {
+    const p = store.add({ title: 'Guanto', descriptionHtml: '<p>Vecchio</p>', variants: [{ sku: 'MK-1' }] }), id = await family('MARKUPOUT', p)
+    store.spells = (html) => html.replace(/ (class|style|onclick)="[^"]*"/g, '').replace(/<\/?span>/g, '')
+    await ownText(id, { description: '<div class="x"><p style="color:red" onclick="go()">Nuovo <span>testo</span></p><a href="https://a.example/1">qui</a></div>' })
+    expect((await send({ products: ['MARKUPOUT'], inEnglish: 'New text' })).ok).toBe(true)
+    const after = (await look({ product: 'MARKUPOUT' })).data!
+    expect(after).toMatchObject({ state: 'nothing waits', changes: [] })
+    expect(after.warnings).toBeUndefined()
+    p.descriptionHtml = p.descriptionHtml.replace('a.example/1', 'b.example/9')
+    expect((await look({ product: 'MARKUPOUT' })).data!.warnings).toEqual([expect.stringMatching(/^MARKUPOUT: description: somebody changed it in the store after Nexus sent it/)])
+  })
+  it('an own title that waits does not hold up the automation of the family, which never sends it; a cell of the draft does', async () => {
+    const metafields = (value: string) => [{ namespace: 'custom', key: 'care', type: 'multi_line_text_field', value }]
+    const p = store.add({ title: 'Uno', variants: [{ sku: 'FA-1' }], metafields: metafields('Lavare a mano') }), q = store.add({ title: 'Due', variants: [{ sku: 'FA-2' }], metafields: metafields('Altro') }), id = await family('AUTOFAMILY', p)
+    const linked = async (extra: Data = {}) => inside(async () => {
+      const [first, second] = [await importLinkedFamily(store.graphql, p.id, null), await importLinkedFamily(store.graphql, q.id, null)], now = await getLinkedWorkspace(id, scope())
+      const baseline = await readLinkedFields(store.graphql, [p.id, q.id].map((ownerId) => ({ ownerId, namespace: 'custom', key: 'care' })))
+      return saveLinkedWorkspace(id, scope(), { expectedRevision: now.revision, draft: { ...first, members: [...first.members, ...second.members], sharedFields: [{ namespace: 'custom', key: 'care', sourceProductId: p.id, excludedProductIds: [], baseline }], ...extra } }, approverId)
+    })
+    const enable = async () => { const { workspace, plan } = await inside(() => previewLinkedWorkspace(id, scope())); return { plan, on: inside(() => configureLinkedAutomation(id, scope(), { mode: 'AUTOMATIC', expectedRevision: workspace.revision, planRevision: plan.revision })) } }
+    await linked(); await ownText(id, { title: 'Un altro titolo' })
+    const { plan, on: enabled } = await enable()
+    // What the page showed holds the title too, and its revision is the one that counts.
+    expect(plan.nativeEdits!.map((e) => e.field)).toEqual(['title'])
+    expect((await enabled).automation).toMatchObject({ mode: 'AUTOMATIC' })
+    expect((await inside(() => runLinkedAutomation(id, scope()))).automation).toMatchObject({ status: 'VERIFIED' })
+    expect([field(q, 'care'), p.title]).toEqual(['Lavare a mano', 'Uno'])
+    await draft(id, [{ field: 'vendor', value: 'Nuova' }])
+    await expect((await enable()).on).rejects.toThrow('Review and synchronize saved cell and gallery changes manually before enabling automation.')
   })
 
   it('sales channels stand by name, and are added and taken off exactly', async () => {
@@ -483,6 +585,28 @@ describe('what the one who says yes must read (the fresh reader, 30 December)', 
     expect((await preview({ products: ['SALEBOOT'], action: 'look-again' })).preview).toMatchObject({ warnings: ['SALEBOOT: the send that stopped half way (1 of 2) is closed. What is not in the store yet waits again as a change.'] })
   })
 
+  it('a crossed-out price that arrived is written down on its size, as the price door does: the end of an old sale that the store refused wipes it no more', async () => {
+    const p = store.add({ title: 'Barrato', variants: [{ sku: 'XO-1' }, { sku: 'XO-2' }] }), id = await family('CROSSED', p)
+    const size = async (sku: string) => inside(() => db().channelListing.findFirstOrThrow({ where: { product: { sku } } })) as Promise<any>, one = await size('XO-1'), two = await size('XO-2')
+    // The end of a sale took the crossed-out price away, and Shopify refused that: the next normal price would carry it.
+    await inside(async () => {
+      await db().channelListing.update({ where: { id: one.id }, data: { platformAttributes: { ...one.platformAttributes, compareAtPrice: null, shopifyCompareAtPrice: 90 } } })
+      await db().outboundSyncQueue.create({ data: { productId: one.productId, channelListingId: one.id, targetChannel: 'SHOPIFY', syncType: 'PRICE_UPDATE', syncStatus: 'FAILED', payload: { price: 100, compareAtPrice: null } } as never })
+    })
+    expect(await inside(() => struckNotThereYet(db() as never, [one.id]))).toEqual(new Map([[one.id, null]]))
+    await draft(id, [{ field: 'compareAtPrice', value: '150.00', sku: 'XO-1' }, { field: 'price', value: '99.00', sku: 'XO-2' }])
+    expect((await send({ products: ['CROSSED'] })).ok).toBe(true)
+    expect(p.variants[0].compareAtPrice).toBe('150.00')
+    expect((await size('XO-1')).platformAttributes).toMatchObject({ compareAtPrice: 150, variantId: one.platformAttributes.variantId })
+    expect((await size('XO-1')).platformAttributes).not.toHaveProperty('shopifyCompareAtPrice')
+    expect(await inside(() => struckNotThereYet(db() as never, [one.id]))).toEqual(new Map())
+    // A price alone is not written down there: only its own door knows whether the listing follows the shared one.
+    expect((await size('XO-2')).platformAttributes).toEqual(two.platformAttributes)
+    expect(await size('XO-2')).toMatchObject({ price: two.price, priceOverride: two.priceOverride })
+    await draft(id, [{ field: 'compareAtPrice', value: null, sku: 'XO-1' }])
+    expect((await send({ products: ['CROSSED'] })).ok).toBe(true)
+    expect((await size('XO-1')).platformAttributes.compareAtPrice).toBeNull()
+  })
   it('look-again says that it switches the automation of the family off, and waits for a person then', async () => {
     const p = store.add({ title: 'Auto', variants: [{ sku: 'AU-1' }] }), id = await family('AUTOX', p)
     await draft(id, [{ field: 'vendor', value: 'V' }])

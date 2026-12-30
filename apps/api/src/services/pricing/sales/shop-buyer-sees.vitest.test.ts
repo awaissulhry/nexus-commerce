@@ -25,9 +25,10 @@ import { __resetShopifyPublishGateForTests } from '../../shopify-publish-gate.se
 import { resetSaleWindowColumnCache } from '../../pim/sale-window.js'
 import { forgetPrices } from '../prices/prices-read.js'
 import { MasterPriceService } from '../../master-price.service.js'
-import { sendHeldPrices } from '../../pim/channel-price-write.service.js'
+import { sendHeldPrices, writeChannelPrices } from '../../pim/channel-price-write.service.js'
 import type { SaleAsk } from './sale-plan.js'
 import { salesList } from './sales-read.js'
+import { runAdsRetentionOnce } from '../../../jobs/ads-retention.job.js'
 import { endSale, makeSale, putBack, tickSales, undoEnd } from './sale-write.js'
 
 const scoped = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }, work)
@@ -326,5 +327,189 @@ describe('🔴 what else can move a price while a sale ends, and after it', () =
       expect(await prisma.channelListing.findUniqueOrThrow({ where: { id: one.listingId }, select: { followMasterPrice: true, priceOverride: true } })).toEqual({ followMasterPrice: true, priceOverride: null })
       expect((await lineOf(saleId)).state).toBe('ENDED')
     } finally { await prisma.marketplace.updateMany({ where: { channel: 'SHOPIFY' }, data: { currency: 'EUR' } }) }
+  }))
+})
+
+describe('🔴 a crossed-out price is said again only when it is still the one that Nexus holds', () => {
+  const today = { firstDay: '2027-03-01', lastDay: '2027-03-02' }
+  const master = (productId: string, price: number) => new MasterPriceService(prisma as never).update(productId, price, { actor: 'person-1' } as never)
+  const typed = (listingId: string, price: number) => writeChannelPrices({ targets: [{ listingId, price, unguardedReason: 'test' as never }], actor: 'person-1', source: 'MANUAL_OVERRIDE', reason: 'typed' })
+  const send = (at: Date) => { vi.setSystemTime(at); return outboundSyncService.processPendingSyncs() }
+  const inStore = (sku: string) => [...shop.variants.values()].find((v) => v.sku === sku)!
+  const no = () => { throw new Error('Shopify request failed (HTTP 402).') }
+  const forGood = () => prisma.outboundSyncQueue.updateMany({ where: { syncStatus: 'FAILED' }, data: { isDead: true, nextRetryAt: null } })
+  /** What a person writes in Shopify, and Nexus reads from the file of the store. */
+  const fromTheFile = async (listingId: string, sku: string, compareAt: number) => {
+    inStore(sku).compareAtPrice = compareAt.toFixed(2)
+    await writeChannelPrices({ targets: [{ listingId, compareAt, unguardedReason: 'channel-file-import' as never }], recordOnly: 'channel-file-import', actor: 'person-1', source: 'CHANNEL_FILE_IMPORT' as never, reason: 'file' })
+  }
+
+  it('the store refused the START for good, the sale ended well, and the clean-up took the good rows: weeks later a new price brings nothing back', () => scoped(async () => {
+    const [byMaster, byHand] = [await sells('B-WEEKS'), await sells('B-WEEKS-HAND')]
+    await sale([byMaster.productId, byHand.productId], today)
+    shop.trouble = no
+    await clock(rome('2027-03-01', '12:05')); await forGood()
+    shop.trouble = null; __resetShopifyPublishGateForTests()
+    await clock(rome('2027-03-03', '00:05'))
+    vi.setSystemTime(rome('2027-04-08', '12:00'))
+    await runAdsRetentionOnce({ dryRun: false })
+    const left = await prisma.outboundSyncQueue.findMany({ where: { channelListingId: { in: [byMaster.listingId, byHand.listingId] } }, select: { syncStatus: true, payload: true } })
+    expect(left.map((q) => [q.syncStatus, (q.payload as { compareAtPrice?: number }).compareAtPrice])).toEqual([['FAILED', 100], ['FAILED', 100]])
+    await master(byMaster.productId, 95); await typed(byHand.listingId, 95)
+    await send(rome('2027-04-08', '12:01'))
+    expect([inStore('B-WEEKS'), inStore('B-WEEKS-HAND')].map((v) => [v.price, v.compareAtPrice])).toEqual([['95.00', null], ['95.00', null]])
+  }))
+  it('the store refused the END for good, a person repaired it there with 140, and Nexus read that: the next prices leave it alone, also a late retry', () => scoped(async () => {
+    const all = [await sells('B-HAND-MASTER'), await sells('B-HAND-TYPED'), await sells('B-HAND-RETRY')]
+    const { saleId } = await sale(all.map((one) => one.productId), today)
+    await clock(rome('2027-03-01', '12:05'))
+    await endSale(saleId!, 'person-1')
+    shop.trouble = no
+    await clock(rome('2027-03-01', '12:10')); await forGood()
+    shop.trouble = null; __resetShopifyPublishGateForTests()
+    for (const [i, sku] of ['B-HAND-MASTER', 'B-HAND-TYPED', 'B-HAND-RETRY'].entries()) await fromTheFile(all[i].listingId, sku, 140)
+    await master(all[0].productId, 105); await typed(all[1].listingId, 105)
+    // This one is not dead yet: its retry comes after the person was there.
+    await prisma.outboundSyncQueue.updateMany({ where: { channelListingId: all[2].listingId, syncStatus: 'FAILED' }, data: { isDead: false, nextRetryAt: new Date(), retryCount: 1 } })
+    await send(rome('2027-03-01', '12:30'))
+    expect(['B-HAND-MASTER', 'B-HAND-TYPED', 'B-HAND-RETRY'].map((sku) => shop.buyerSees(sku))).toEqual(['105.00 (was 140.00)', '105.00 (was 140.00)', '100.00 (was 140.00)'])
+  }))
+  it('an old file of the store is read in while the sale price is on its way: beside the sale price stands what the sale says', () => scoped(async () => {
+    const one = await sells('B-OLD-FILE')
+    await sale([one.productId], today)
+    await writeChannelPrices({ targets: [{ listingId: one.listingId, compareAt: 150, unguardedReason: 'channel-file-import' as never }], recordOnly: 'channel-file-import', actor: 'person-1', source: 'CHANNEL_FILE_IMPORT' as never, reason: 'file' })
+    await clock(rome('2027-03-01', '12:05'))
+    expect(shop.buyerSees('B-OLD-FILE')).toBe('80.00 (was 100.00)')
+  }))
+  it('the end is on its way and fails after a newer price went out: its retry takes the crossed-out price of the sale away, but never one that a person made since', () => scoped(async () => {
+    const [open, hand] = [await sells('B-LATE'), await sells('B-LATE-HAND')]
+    const { saleId } = await sale([open.productId, hand.productId], today)
+    await clock(rome('2027-03-01', '12:05'))
+    await endSale(saleId!, 'person-1')
+    // On its way at the moment the new prices are saved, so these cannot carry it.
+    await prisma.outboundSyncQueue.updateMany({ where: { syncStatus: 'PENDING' }, data: { syncStatus: 'IN_PROGRESS' } })
+    vi.setSystemTime(rome('2027-03-01', '12:10')); await master(open.productId, 95); await master(hand.productId, 95)
+    await send(rome('2027-03-01', '12:12'))
+    await fromTheFile(hand.listingId, 'B-LATE-HAND', 140)
+    await prisma.outboundSyncQueue.updateMany({ where: { syncStatus: 'IN_PROGRESS' }, data: { syncStatus: 'FAILED', nextRetryAt: new Date(), retryCount: 1 } })
+    await send(rome('2027-03-01', '12:20'))
+    expect([shop.buyerSees('B-LATE'), shop.buyerSees('B-LATE-HAND')]).toEqual(['95.00', '95.00 (was 140.00)'])
+  }))
+  it('the note of the crossed-out price is gone from the listing: the end of a sale is still said, a refused start never', () => scoped(async () => {
+    const [end, start] = [await sells('B-NO-NOTE-END'), await sells('B-NO-NOTE-START')]
+    const { saleId } = await sale([end.productId], today)
+    await clock(rome('2027-03-01', '12:05'))
+    await endSale(saleId!, 'person-1')
+    await sale([start.productId], { ...today, name: 'Start' })
+    shop.trouble = no
+    await clock(rome('2027-03-01', '12:10')); await forGood()
+    shop.trouble = null; __resetShopifyPublishGateForTests()
+    await prisma.priceSaleLine.updateMany({ where: { channelListingId: start.listingId }, data: { state: 'ENDED', endedAt: new Date() } })
+    for (const one of [end, start]) {
+      const { platformAttributes } = await prisma.channelListing.findUniqueOrThrow({ where: { id: one.listingId } })
+      const { compareAtPrice: _gone, ...bag } = platformAttributes as Record<string, unknown>
+      await prisma.channelListing.update({ where: { id: one.listingId }, data: { platformAttributes: bag as never } })
+    }
+    await typed(end.listingId, 95); await typed(start.listingId, 95)
+    await send(rome('2027-03-01', '12:20'))
+    expect([inStore('B-NO-NOTE-END'), inStore('B-NO-NOTE-START')].map((v) => [v.price, v.compareAtPrice])).toEqual([['95.00', null], ['95.00', null]])
+  }))
+})
+
+describe('🔴 a sale never puts the price up', () => {
+  const today = { firstDay: '2027-03-01', lastDay: '2027-03-05' }
+  const master = (productId: string, price: number) => new MasterPriceService(prisma as never).update(productId, price, { actor: 'person-1' } as never)
+  const lineOf = (saleId: string | null) => prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: saleId! } })
+  const said = (saleId: string | null) => lineOf(saleId).then((l) => [l.state, l.words])
+
+  it('the master price falls under the sale price at midnight of the first day: the clock leaves the price alone and says why', () => scoped(async () => {
+    const one = await sells('B-UP')
+    const { saleId } = await sale([one.productId])
+    vi.setSystemTime(rome('2027-03-03', '00:00')); await master(one.productId, 70)
+    await clock(rome('2027-03-03', '00:05'))
+    expect([shop.buyerSees('B-UP'), await said(saleId)]).toEqual(['70.00', ['REFUSED', '€80.00 is not below the price €70.00']])
+    forgetPrices()
+    expect((await salesList(true, new Date())).rows.find((r) => r.id === saleId)).toMatchObject({ state: { code: 'NOT_SENT', words: '€80.00 is not below the price €70.00' } })
+  }))
+  it('the master price falls to the very sale price: that is no sale either', () => scoped(async () => {
+    const one = await sells('B-SAME')
+    const { saleId } = await sale([one.productId])
+    vi.setSystemTime(rome('2027-03-03', '00:00')); await master(one.productId, 80)
+    await clock(rome('2027-03-03', '00:05'))
+    expect([shop.buyerSees('B-SAME'), await said(saleId)]).toEqual(['80.00', ['REFUSED', '€80.00 is not below the price €80.00']])
+  }))
+  it('"Undo" of an end, after the master price fell: refused in words, and the store keeps the new price', () => scoped(async () => {
+    const one = await sells('B-UP-UNDO')
+    const { saleId } = await sale([one.productId], today)
+    await clock(rome('2027-03-01', '12:05'))
+    await endSale(saleId!, 'person-1'); await master(one.productId, 70)
+    await clock(rome('2027-03-01', '12:10'))
+    expect(await undoEnd(saleId!, 'person-1')).toMatchObject({ count: 0, refused: [{ sku: 'B-UP-UNDO', words: '€80.00 is not below the price €70.00' }] })
+    await clock(rome('2027-03-01', '12:15'))
+    expect([shop.buyerSees('B-UP-UNDO'), (await said(saleId))[0]]).toEqual(['70.00', 'REFUSED'])
+  }))
+  it('it waited behind another sale, and the master price fell in between', () => scoped(async () => {
+    const one = await sells('B-UP-WAITS')
+    const { saleId: a } = await sale([one.productId], { firstDay: '2027-03-01', lastDay: '2027-03-02', name: 'A' })
+    const { saleId: b } = await sale([one.productId], { value: 30, name: 'B' })
+    await clock(rome('2027-03-01', '12:05'))
+    // The old price of A could not be written, so Nexus still has the sale price of A, and B waits.
+    await prisma.priceSaleLine.updateMany({ where: { saleId: a! }, data: { state: 'NOT_BACK', words: 'refused' } })
+    await clock(rome('2027-03-03', '00:05'))
+    expect((await said(b))[0]).toBe('PLANNED')
+    await putBack(a!, 'person-1'); await master(one.productId, 65)
+    await clock(rome('2027-03-03', '00:10'))
+    expect([shop.buyerSees('B-UP-WAITS'), await said(b)]).toEqual(['65.00', ['REFUSED', '€70.00 is not below the price €65.00']])
+  }))
+  it('the master price falls in the very second the sale begins: the second look sees it', () => scoped(async () => {
+    const one = await sells('B-UP-SECOND')
+    const { saleId } = await sale([one.productId])
+    shop.meanwhile = () => master(one.productId, 70)
+    await clock(rome('2027-03-03', '00:05'))
+    expect([shop.meanwhile, shop.buyerSees('B-UP-SECOND'), await said(saleId)]).toEqual([null, '70.00', ['REFUSED', '€80.00 is not below the price €70.00']])
+  }))
+})
+
+describe('🔴 "not back: its listing is paused" is said of the sale whose end waits there, and of no other', () => {
+  const today = { firstDay: '2027-03-01', lastDay: '2027-03-02' }
+  const row = async (saleId: string | null) => { forgetPrices(); return (await salesList(true, new Date())).rows.find((r) => r.id === saleId)! }
+  const typed = (listingId: string, price: number) => writeChannelPrices({ targets: [{ listingId, price, unguardedReason: 'test' as never }], actor: 'person-1', source: 'MANUAL_OVERRIDE', reason: 'typed' })
+  const pause = (id: string, syncPaused: boolean) => prisma.channelListing.update({ where: { id }, data: { syncPaused } })
+  const BACK = { code: 'ENDED', words: 'Every price is back' }, WAITS = { code: 'NOT_BACK', words: '1 price not back: its listing is paused' }
+
+  it('a sale of seven weeks ago with a word on its line, and a pause of today with a normal price in it, then with a new sale in it', () => scoped(async () => {
+    const one = await sells('B-OLD-WORDS')
+    const { saleId: a } = await sale([one.productId], { ...today, name: 'A' })
+    await clock(rome('2027-03-01', '12:05'))
+    await prisma.channelListing.update({ where: { id: one.listingId }, data: { price: 85, priceOverride: 85 } })
+    await clock(rome('2027-03-03', '00:05'))
+    expect([shop.buyerSees('B-OLD-WORDS'), (await prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: a! } })).words]).toEqual(['85.00', 'The price was changed during the sale. It stays.'])
+    vi.setSystemTime(rome('2027-04-20', '12:00'))
+    const { saleId: b } = await sale([one.productId], { firstDay: '2027-04-21', lastDay: '2027-04-22', value: 40, name: 'B' })
+    await pause(one.listingId, true); await typed(one.listingId, 90)
+    expect(await row(a)).toMatchObject({ state: BACK, problems: [] })
+    // The price of another sale waits in the same pause: that is no old price of the first one.
+    await clock(rome('2027-04-21', '00:05'))
+    expect((await prisma.priceSaleLine.findFirstOrThrow({ where: { saleId: b! } })).state).toBe('ON')
+    expect(await row(a)).toMatchObject({ state: BACK, problems: [] })
+    // B ends in the pause: its old price waits, and only B says it.
+    await endSale(b!, 'person-1')
+    expect([(await row(a)).state, (await row(b)).state]).toEqual([BACK, WAITS])
+  }))
+  it('the sale ended in the pause, and other prices came in that pause: it is still not back, until the pause ends', () => scoped(async () => {
+    const one = await sells('B-STILL-WAITS')
+    const { saleId } = await sale([one.productId], today)
+    await clock(rome('2027-03-01', '12:05'))
+    await pause(one.listingId, true)
+    await clock(rome('2027-03-03', '00:05'))
+    vi.setSystemTime(rome('2027-03-10', '12:00')); await typed(one.listingId, 95)
+    expect((await row(saleId)).state).toEqual(WAITS)
+    await pause(one.listingId, false)
+    await sendHeldPrices({ listingIds: [one.listingId], actor: 'person-1', cause: 'resume' })
+    await clock(rome('2027-03-10', '12:05'))
+    expect([shop.buyerSees('B-STILL-WAITS'), (await row(saleId)).state]).toEqual(['95.00', BACK])
+    // The next pause is no matter of it.
+    await pause(one.listingId, true); await typed(one.listingId, 97)
+    expect((await row(saleId)).state).toEqual(BACK)
   }))
 })

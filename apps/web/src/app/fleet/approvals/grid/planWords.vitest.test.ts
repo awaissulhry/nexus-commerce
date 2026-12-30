@@ -62,6 +62,9 @@ describe('the steps', () => {
     expect([stepWhat(text).length < 200, stepHides(text), stepLines(text)[0].includes('x'.repeat(400))]).toEqual([true, true, true])
     // The sentence of a step comes first: the days of a sale stand only there.
     expect(stepLines({ ...long, preview: { summary: 'Makes the sale “January”, 6 Jan to 11 Jan.' } }).slice(0, 2)).toEqual(['Makes the sale “January”, 6 Jan to 11 Jan.', 'Size 1: €50.00 → €45.00'])
+    // The server's own sentence wins; a step without a line says that sentence, not only what kind of change it is.
+    expect(stepLines({ ...long, says: 'Makes the sale.' })[0]).toBe('Makes the sale.')
+    expect([stepWhat({ ...step, preview: {}, changes: [], says: 'Takes it back.' }), stepLines({ ...step, preview: {}, changes: [], says: 'Takes it back.' })]).toEqual(['Takes it back.', ['Takes it back.']])
     expect(stepHides(step)).toBe(false)
     expect(stepLines({ ...long, preview: null, previewHidden: 'Hidden.' })).toEqual(['Hidden.'])
   })

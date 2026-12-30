@@ -33,6 +33,7 @@ import { askMany } from '../prices/price-change.js'
 import { cents } from '../prices/price-now.js'
 import { forgetPrices, priceTable, readPriceTable } from '../prices/prices-read.js'
 import { dayWords } from '../days-words.js'
+import { money } from '../money-words.js'
 import { saleMoments, savedEnd, saleWhen, todayIn, type SaleWhen } from '../sale-days.js'
 import { crossedOutBefore, NOT_SEEN } from './shop-now.js'
 import { checkAsk, EBAY_OFF, ebayCuts, inOther, otherSales, planSale, SaleAskError, salePriceOf, notBeforeToday, type EbayCut, type SaleAsk, type SalePlan, type SalePlanLine } from './sale-plan.js'
@@ -180,7 +181,7 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
   if (shops.length) {
     const before = new Map((await prisma.channelListing.findMany({ where: { id: { in: shops.map(listing) } }, select: { id: true, version: true, productId: true, channel: true, marketplace: true, price: true, priceOverride: true, followMasterPrice: true, platformAttributes: true, channelConnectionId: true } })).map((l) => [l.id, l]))
     for (const l of shops) if (!before.has(listing(l))) await refuse(l, 'The listing is not there any more.')
-    const there = shops.filter((l) => before.has(listing(l)))
+    const here = shops.filter((l) => before.has(listing(l)))
     // The old price is written down before the sale price goes in: a server that stops in between can still put it back.
     // When the shop has the sale price already, the note from before is the true one: the sale price is never "the old price".
     const normalOf = (at: { price: unknown; priceOverride: unknown; followMasterPrice: boolean }) => cents(at.followMasterPrice ? at.price : at.priceOverride ?? at.price)
@@ -191,8 +192,11 @@ async function begin(sale: SaleDays, lines: readonly Line[], now: Date, cuts?: R
       const priceCents = normalOf(at)
       return l.putBack && !at.followMasterPrice && priceCents === cents(l.salePrice) ? l.putBack : { follow: at.followMasterPrice, priceCents, compareAt: crossed.get(at.id)!.compareAt }
     }
-    const backs = new Map(there.map((l) => [l.id, backOf(l) as { follow: boolean; priceCents: number | null; compareAt: number | null }]))
+    const backs = new Map(here.map((l) => [l.id, backOf(l) as { follow: boolean; priceCents: number | null; compareAt: number | null }]))
     const wasOf = (l: Line) => backs.get(l.id)!.priceCents ?? cents(l.wasPrice)!
+    // The normal price can have fallen since "Send" (a new master price at midnight of the first day): a sale never puts the price up.
+    const there: Line[] = []
+    for (const l of here) if (cents(l.salePrice)! < wasOf(l)) there.push(l); else await refuse(l, `${money(cents(l.salePrice)!, l.currency)} is not below the price ${money(wasOf(l), l.currency)}`)
     // The struck-through price is what a buyer could pay before: the lowest of the 30 days (EU rule), looked at on the day itself.
     const lowest = await lowestBefore(there.map((l) => { const at = before.get(listing(l))!; return { listingId: at.id, productId: at.productId, channel: at.channel, marketplace: at.marketplace, normalCents: wasOf(l) } }), day(sale.firstDay), 30, sale.id)
     const oldOf = (l: Line) => Math.min(wasOf(l), lowest.get(listing(l)) ?? wasOf(l))
