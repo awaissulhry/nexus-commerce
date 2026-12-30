@@ -1,6 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import { protects } from '@nexus/factory-domain/product/styles/rules'
-import { inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { SHIPPING_MANAGE } from '@nexus/factory-domain/shipping/permissions'
 import { carrierHoldNote, carrierReturnNote, carrierReturnProblems, carrierReturnState, wholeAskedWords } from '@nexus/factory-domain/shipping/shipments/stock'
@@ -172,7 +172,7 @@ export async function receiveCarrierReturn(caller: CommandCaller, shipmentId: st
       const garments = cells.reduce((sum, cell) => sum + cell.garments, 0)
       const received = (await returnMovesOf(tx, current.id)).length > 0
       const problems = carrierReturnProblems({ number: current.number, status: current.status, received, garments })
-      if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+      if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
 
       const siteCode = (await tx.site.findUnique({ where: { id: current.siteId }, select: { code: true } }))?.code ?? current.siteId
       const protective = await protectiveCells(tx, cells)

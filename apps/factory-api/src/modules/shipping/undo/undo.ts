@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, ConflictError, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { businessDate } from '@nexus/factory-domain/core/time'
@@ -266,7 +266,7 @@ async function undoFetched(caller: CommandCaller, shipment: ShipmentHeader, body
 async function undoDeliveredInCommand(tools: CommandTools, shipmentId: string, body: UndoBody) {
   const current = (await readShipment(tools.tx, shipmentId))!
   const stops = deliveryUndoStops(await deliveryUndoFactsOf(tools.tx, current))
-  if (stops.length > 0) throw new ConflictError(stops.join(' '))
+  if (stops.length > 0) throw new ConflictError(saidInOne(stops))
   await passChecks(tools, [deliveryUndoCheck(current.number, current.status)], body.override)
   const reason = body.override!.reason.trim()
   const what = current.status as 'DELIVERED' | 'RETURNED'

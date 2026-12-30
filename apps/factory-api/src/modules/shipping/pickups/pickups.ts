@@ -239,13 +239,13 @@ export async function pickupDraft(caller: CommandCaller, query: { siteId: string
     const shipments = asked.length === 0 ? [] : await db.shipment.findMany({ where: { id: { in: asked } }, select: { id: true, number: true, companyId: true, siteId: true, partyId: true, status: true, transportBy: true, carrierCode: true } })
     const parcels = shipments.length === 0 ? [] : await db.parcel.findMany({ where: { shipmentId: { in: shipments.map((row) => row.id) } }, select: { shipmentId: true, grossWeightKg: true, packagingType: { select: { kind: true } } } })
     const taken: { id: string; number: string; parcels: number; pallets: number }[] = []
-    const skipped: { id: string; number: string | null; words: string }[] = []
+    const skipped: { id: string; number: string | null; words: string; wordsIt: string }[] = []
     for (const id of asked) {
       const shipment = shipments.find((row) => row.id === id)
-      if (!shipment || !mayOn(context, SHIPPING_VIEW, shipment)) skipped.push({ id, number: null, words: 'Not found.' })
-      else if (shipment.siteId !== site.id) skipped.push({ id, number: shipment.number, words: 'It leaves from another site: book its pickup there.' })
-      else if (shipment.transportBy !== 'CARRIER') skipped.push({ id, number: shipment.number, words: 'It does not travel with a carrier (our van or the customer collecting).' })
-      else if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') skipped.push({ id, number: shipment.number, words: `It is ${shipment.status}: only shipments still at the dock are collected.` })
+      if (!shipment || !mayOn(context, SHIPPING_VIEW, shipment)) skipped.push({ id, number: null, words: 'Not found.', wordsIt: 'Non si trova.' })
+      else if (shipment.siteId !== site.id) skipped.push({ id, number: shipment.number, words: 'It leaves from another site: book its pickup there.', wordsIt: 'Parte da un altro stabilimento: prenota lì il suo ritiro.' })
+      else if (shipment.transportBy !== 'CARRIER') skipped.push({ id, number: shipment.number, words: 'It does not travel with a carrier (our van or the customer collecting).', wordsIt: 'Non viaggia con un corriere (va con il nostro furgone o la ritira il cliente).' })
+      else if (shipment.status !== 'DRAFT' && shipment.status !== 'PACKED') skipped.push({ id, number: shipment.number, words: `It is ${shipment.status}: only shipments still at the dock are collected.`, wordsIt: 'È già partita, o annullata: si ritirano solo le spedizioni ancora al molo.' })
       else {
         const own = parcels.filter((parcel) => parcel.shipmentId === id)
         const pallets = own.filter((parcel) => parcel.packagingType?.kind === 'PALLET').length

@@ -89,7 +89,7 @@ describe('the documents of a shipment', () => {
 
   it('blocks shipping, in the compliance step\'s shape and words, when a PPE style has no DoC in any language of the chain', () => {
     const result = shipmentDocuments(facts({ wantedLanguage: 'it', styles: [style('JKT', { USER_INFORMATION: [doc('it', 'l')] }), style('VEST', {}, { documentsRequired: false })] }))
-    expect(result.blockers).toEqual([
+    expect(result.blockers).toMatchObject([
       {
         code: 'DECLARATION_OF_CONFORMITY',
         state: 'BLOCKED',

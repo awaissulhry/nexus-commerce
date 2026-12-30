@@ -1,5 +1,5 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { closedShortAtShipProblems, repairCellWords } from '@nexus/factory-domain/shipping/shipments/backorder'
 import type { CommandTools } from '../../../core/command'
 import { lockCells, tenantOf } from '../cells'
@@ -62,7 +62,7 @@ function assertNoRepair(cells: Awaited<ReturnType<typeof shippedCells>>): void {
 
 async function assertNoneClosedShort(tools: CommandTools, shipmentId: string): Promise<void> {
   const closed = closedShortAtShipProblems(await closedShortLinesOf(tools.tx, shipmentId))
-  if (closed.length > 0) throw new InvalidStateError(closed.join(' '))
+  if (closed.length > 0) throw new InvalidStateError(saidInOne(closed))
 }
 
 /**

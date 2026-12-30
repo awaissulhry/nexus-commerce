@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto' // owr-f1-wall3
 import type { Prisma } from '@nexus/factory-db'
 import { PRINT_DOCUMENTS } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { asSaid, inWords, DomainError, ForbiddenError, NotFoundError, said, saidTogether } from '@nexus/factory-domain/core/errors'
+import { saidInOne, asSaid, inWords, DomainError, ForbiddenError, NotFoundError, said, saidTogether } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -304,7 +304,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
   }
   parts = parts.map((part) => (part.state === 'READY' && part.rows.some((row) => !bytesOf.has(row.id)) ? notReady(part.kind, 'MISSING', said('Its file is missing from the file store: print it again in the office.', 'Il suo file manca dall’archivio: ristampalo in ufficio.')) : part))
   const problems = packProblems(shipment.status, parts)
-  if (problems.length > 0) throw refused(problems.join(' '))
+  if (problems.length > 0) throw refused(saidInOne(problems))
   let { fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId) // owr-f1-wall3 (owr-ov-d1: again when a part is left out)
   const language = await store.withClient(async (db) => {
     const order = await db.salesOrder.findUnique({ where: { id: shipment.salesOrderId }, select: { language: true } })
@@ -356,7 +356,7 @@ export async function makePack(files: FilesRuntime, callers: Callers, shipmentId
       if (kept === parts) throw notMerged(error)
       parts = kept
       const left = packProblems(shipment.status, parts)
-      if (left.length > 0) throw refused(left.join(' '))
+      if (left.length > 0) throw refused(saidInOne(left))
       ;({ fingerprint, priced, floorShared } = sharingOf(parts, shipment.siteId))
       same = newest && newest.fingerprint === fingerprint ? newest : null
       if (!same) {

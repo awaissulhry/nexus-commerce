@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidInOne, inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { withPackAnswer } from '@nexus/factory-domain/shipping/leaving/door'
@@ -151,10 +151,10 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   // What stops the note for the whole stops its preview too.
   const waits = await caller.withClient(async (client) => wholeHeld(await piecesAskedOf(client, shipment.id)))
   const all: Issue[] = [
-    ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
+    ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), ...asSaid(elsewhere) }] : []),
     ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), ...inWords(PART_WORDS.PARTS_LEFT.en, PART_WORDS.PARTS_LEFT.it) }] : []),
     ...(waits ? [{ path: partRefusalPath(waits), ...inWords(PART_WORDS[waits].en, PART_WORDS[waits].it) }] : []),
-    ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
+    ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', ...asSaid(message) })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', ...inWords('The company has no single active DDT series: an administrator sets it up under numbering.', 'La società non ha una sola serie attiva per i DDT: un amministratore la imposta nella numerazione.') }] : []),
   ]
@@ -295,7 +295,7 @@ export async function issueInCommand(tools: CommandTools, shipmentId: string, co
   if (waits) partRefused(waits)
   const facts = await readDdtFacts(tools.tx, current, company)
   const state = issueStateProblems(current.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body))
-  if (state.length > 0) throw new InvalidStateError(state.join(' '))
+  if (state.length > 0) throw new InvalidStateError(saidInOne(state))
   // owb- (S3 ss1 step 1.4; settle L2): the goods leave now — to the customer, a payment due is a warning passed on (409 until then);
   // to our own warehouse first, none (the goods stay ours).
   const passed = body.ship === true ? await assertMayLeave(tools, current, { mayPass: mayPassPapers, toOurWarehouse: Boolean(facts.warehouseLeg), printsLabels: body.printsLabels ?? null, override: body.override, overrides: body.overrides }) : { now: [], before: [] }
@@ -647,7 +647,7 @@ export async function cancelDdtInCommand(tools: CommandTools, ddt: Pick<DdtRow, 
      ORDER BY i."id" FOR UPDATE`
   const { issued, drafts } = invoicesOfDdt(invoices)
   const problems = cancelDdtProblems({ cancelled, shipmentStatus: shipment.status, invoiceNumbers: issued })
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const cancellationId = newId()
   await tools.tx.ddtCancellation.create({
     data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },
@@ -696,7 +696,7 @@ export async function cancelSourceDdtInCommand(tools: CommandTools, ddtId: strin
      ORDER BY i."id" FOR UPDATE`
   const { issued, drafts } = invoicesOfDdt(invoices)
   const problems = cancelSourceDdtProblems({ cancelled, source, invoiceNumbers: issued })
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const cancellationId = newId()
   await tools.tx.ddtCancellation.create({
     data: { id: cancellationId, siteId: ddt.siteId, partyId: ddt.partyId, ddtId: ddt.id, reason, cancelledAt: tools.now, createdById: actorIdOf(tools) },

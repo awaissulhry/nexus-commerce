@@ -1,4 +1,4 @@
-import { said, inWords, type Issue } from '../../core/errors'
+import { asSaid, said, inWords, type Issue } from '../../core/errors'
 import { PURPOSE_RULES } from '../../links/purposes'
 import { isLanguageCode } from '../../parties/geo'
 import { DOCUMENT_RETENTION_YEARS, DOCUMENT_WORDS, type ComplianceCheck, type ComplianceCheckState, type DocumentKind } from '../../product/compliance/rules'
@@ -217,6 +217,10 @@ function packingListDocument(facts: ShipmentDocumentsFacts): ShipmentDocument {
     : { ...base, state: 'MISSING', source: null, message: said('No packing list is printed yet: print it for the parcels.', 'La packing list non è ancora stampata: stampala per i colli.') }
 }
 
+/** The two papers of the law and their article, as an Italian page says them. */
+const PAPERS_IT: Readonly<Record<DocumentKind, string>> = { DECLARATION_OF_CONFORMITY: 'dichiarazione di conformità UE', USER_INFORMATION: 'nota informativa' }
+const lawIt = (kind: DocumentKind): string => TRAVEL_LAW[kind].replace('Reg. (EU)', 'Reg. (UE)').replace('Annex', 'allegato')
+
 function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readonly string[], facts: ShipmentDocumentsFacts): ShipmentDocument {
   const words = DOCUMENT_WORDS[kind]
   const wanted = chain[0] ?? null
@@ -228,9 +232,9 @@ function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readon
     wantedLanguage: wanted,
   }
   const none = { language: null, fallback: false, number: null, date: null, documentId: null, source: null, copy: null }
-  if (!style.documentsRequired) return { ...base, ...none, state: 'NOT_REQUIRED', message: `${style.code} is not PPE: no ${words} travels with it.` }
+  if (!style.documentsRequired) return { ...base, ...none, state: 'NOT_REQUIRED', message: said(`${style.code} is not PPE: no ${words} travels with it.`, `${style.code} non è un DPI: con lui non viaggia nessuna ${PAPERS_IT[kind]}.`) }
   if (style.revision === null) {
-    return { ...base, ...none, state: 'MISSING', message: `The garments of ${style.code} come from a work order with no frozen style version, so no ${words} can be chosen for them.` }
+    return { ...base, ...none, state: 'MISSING', message: said(`The garments of ${style.code} come from a work order with no frozen style version, so no ${words} can be chosen for them.`, `I capi di ${style.code} vengono da un ordine di lavoro senza una versione fissata del modello: non si può scegliere la loro ${PAPERS_IT[kind]}.`) }
   }
   const chosen = chooseDocument(chain, style.onFile[kind])
   if (!chosen) {
@@ -238,7 +242,10 @@ function styleDocument(kind: DocumentKind, style: StyleOnShipment, chain: readon
       ...base,
       ...none,
       state: 'MISSING',
-      message: `No signed ${words} of ${style.code} for version ${style.revision} is on file in ${languagesText(chain)}: PPE is shipped only with it (${TRAVEL_LAW[kind]}).`,
+      message: said(
+        `No signed ${words} of ${style.code} for version ${style.revision} is on file in ${languagesText(chain)}: PPE is shipped only with it (${TRAVEL_LAW[kind]}).`,
+        `Manca la ${PAPERS_IT[kind]} firmata di ${style.code} per la versione ${style.revision} (lingue cercate: ${chain.join(', ')}): un DPI si spedisce solo con questa carta (${lawIt(kind)}).`,
+      ),
     }
   }
   const fallback = chosen.language !== wanted
@@ -272,9 +279,9 @@ function travelCheck(kind: DocumentKind, styles: readonly StyleOnShipment[], doc
     const stop = done(
       'BLOCKED',
       `The ${words} is not on file for ${which} (${TRAVEL_LAW[kind]}): PPE is shipped only with it.`,
-      missing.map((document) => ({ path: `documents/${kind}/${document.style!.code}`, message: document.message })),
+      missing.map((document) => ({ path: `documents/${kind}/${document.style!.code}`, ...asSaid(document.message) })),
     )
-    return { ...stop, messageIt: `${paperIt} per ${whichIt} (${TRAVEL_LAW[kind].replace('Reg. (EU)', 'Reg. (UE)').replace('Annex', 'allegato')}): un DPI si spedisce solo con questa carta.` }
+    return { ...stop, messageIt: `${paperIt} per ${whichIt} (${lawIt(kind)}): un DPI si spedisce solo con questa carta.` }
   }
   return done('OK', `The ${words} of every PPE style on the shipment is on file (${own.map((document) => `${document.style!.code} in ${document.language}`).join(', ')}).`)
 }

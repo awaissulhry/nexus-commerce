@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { isDocumentLanguage, paperLanguageOf, type DocumentLanguage, type PostalAddress } from '@nexus/factory-domain/documents/model'
@@ -131,7 +131,7 @@ export async function packingList(
   const { contents, order, orders, party, company, versions } = facts
   const unpacked = contents.lines.filter((line) => line.parcelId === null).reduce((garments, line) => garments + line.quantity, 0)
   const problems = packingListProblems(shipment.status, contents.lines.length, unpacked)
-  if (problems.length > 0) throw new InvalidStateError(problems.join(' '))
+  if (problems.length > 0) throw new InvalidStateError(saidInOne(problems))
   const language: DocumentLanguage = body.language ?? paperLanguageOf(order?.language)
   const fingerprint = fingerprintOf(contents)
   const next = nextPackingList(versions, fingerprint, language)

@@ -279,6 +279,9 @@ const LINK_SELECT = { id: true, email: true, expiresAt: true, maxUses: true, use
 
 const iso = (date: Date | null): string | null => (date === null ? null : toUtcIso(date))
 
+/** A check as the page reads it: in both languages where the rule says it in both. */
+const checkOf = ({ messageIt, ...check }: ComplianceCheck) => ({ ...check, blocks: [...check.blocks], problems: [...check.problems], ...(messageIt === undefined ? {} : { words: { en: check.message, it: messageIt } }) })
+
 /** The office's view of the documents: the rules' answer, who the link goes to, and the links made (never a token). */
 export async function documentsView(db: Reader, shipment: ShipmentHeader, now: Date): Promise<ShipmentDocumentsView> {
   const { documents } = await readDocuments(db, shipment)
@@ -293,8 +296,8 @@ export async function documentsView(db: Reader, shipment: ShipmentHeader, now: D
     shipment: { id: shipment.id, number: shipment.number, status: shipment.status, partyId: shipment.partyId, shippedAt: iso(shipment.shippedAt) },
     languages: [...documents.languages],
     documents: documents.documents.map((document) => ({ ...document, style: document.style ? { ...document.style } : null, source: document.source ? { ...document.source } : null, copy: document.copy ? { ...document.copy } : null })),
-    checks: documents.checks.map((check) => ({ ...check, blocks: [...check.blocks], problems: [...check.problems] })),
-    blockers: documents.blockers.map((check) => ({ ...check, blocks: [...check.blocks], problems: [...check.problems] })),
+    checks: documents.checks.map(checkOf),
+    blockers: documents.blockers.map(checkOf),
     warnings: [...documents.warnings],
     counts: { ...documents.counts },
     recipients: recipients.map((contact) => ({ contactId: contact.id, name: contact.name, email: contact.email! })),

@@ -1,4 +1,4 @@
-import { inWords, DomainError, ForbiddenError, NotFoundError, said, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, inWords, DomainError, ForbiddenError, NotFoundError, said, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { holds, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toMinorUnits } from '@nexus/factory-domain/core/money'
@@ -150,7 +150,7 @@ export async function makeCommercialInvoice(files: FilesRuntime, caller: Command
   const held = papersHeld(shipment, facts)
   if (held) refused(held, heldWords(held, facts))
   const problems = commercialInvoiceProblems(facts)
-  if (problems.length > 0) refused('NO_LINES', problems.join(' '))
+  if (problems.length > 0) refused('NO_LINES', saidInOne(problems))
   const company = await companyLegalOf(caller, shipment.companyId, { partyId: shipment.partyId })
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) refused('LETTERHEAD', letterhead.length === 1 ? letterhead[0]!.message : CUSTOMS_REFUSAL_WORDS.LETTERHEAD)

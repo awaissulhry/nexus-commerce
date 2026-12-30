@@ -1,4 +1,4 @@
-import { said, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
+import { saidInOne, said, DomainError, ForbiddenError, NotFoundError, UnauthenticatedError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -115,7 +115,7 @@ export async function makeProforma(files: FilesRuntime, caller: CommandCaller, b
   const { recordType, recordId } = body
   const { context, facts } = await factsFor(caller, recordType, recordId, { unitValue: body.unitValue, currency: body.currency })
   const problems = [...facts.problems, ...proformaSourceProblems(facts.source)]
-  if (problems.length > 0) throw refused(problems.join(' '))
+  if (problems.length > 0) throw refused(saidInOne(problems))
   const company = await companyLegalOf(caller, facts.companyId, { partyId: facts.partyId })
   const letterhead = legalProblems(company)
   if (letterhead.length > 0) throw refused(letterhead.length === 1 ? letterhead[0]!.message : said("The company's letterhead is not complete: the proforma cannot be printed.", 'La carta intestata della società non è completa: la proforma non si può stampare.'))

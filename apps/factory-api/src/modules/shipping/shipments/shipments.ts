@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, InvalidStateError, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidInOne, ConflictError, ForbiddenError, InvalidStateError, inWords, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { ORDER_STOP_WORDS } from '@nexus/factory-domain/sales/orders/order-stops' // owr-s2-ov3 (BLOCKS A18)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
@@ -813,7 +813,7 @@ export async function changeLine(caller: CommandCaller, shipmentId: string, line
     const current = await lockedStatus(tools, shipment.id, ['DRAFT'], 'its lines change')
     const line = await lineOf(tools.tx, current.id, lineId)
     const problems = lineQuantityProblems({ id: line.id, workOrderSizeId: line.workOrderSizeId, parcelId: line.parcelId, quantity: line.quantity, serials: line.serials.length, serialTracked: false }, body.quantity)
-    if (problems.length > 0) throw new ConflictError(problems.join(' '))
+    if (problems.length > 0) throw new ConflictError(saidInOne(problems))
     const label = `${line.workOrderSize.workOrder.number} ${line.workOrderSize.colourway.code} ${sizeShown(line.workOrderSize.size)}`
     // B-W2b-19: a repair cell's line (made before the rule) never grows; it can only come off.
     if (body.quantity > line.quantity && line.workOrderSize.workOrder.kind === 'REPAIR') throw new InvalidStateError(repairCellWords(line.workOrderSize.workOrder.number))
@@ -900,7 +900,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
       if (facts.parcels.some((parcel) => parcel.labelled) || facts.liveDdts > 0) throw new InvalidStateError('A carrier label or a DDT names these delivery details: void the labels and cancel the DDT first.', 'Un’etichetta del corriere o un DDT riporta questi dati di consegna: prima annulla le etichette e il DDT.')
     }
     const mode = body.transportMode !== undefined ? transportModeProblems(current.status) : []
-    if (mode.length > 0) throw new InvalidStateError(mode.join(' '))
+    if (mode.length > 0) throw new InvalidStateError(saidInOne(mode))
     const modeBefore = body.transportMode !== undefined ? ((await tools.tx.shipment.findUnique({ where: { id: current.id }, select: { transportMode: true } }))?.transportMode ?? null) : null
     const data: Prisma.ShipmentUncheckedUpdateInput = {
       ...(body.shipToAddressId ? { shipToAddressId: body.shipToAddressId, shipTo } : {}),

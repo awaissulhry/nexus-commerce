@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidInOne, inWords, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -107,7 +107,7 @@ export async function previewSourceDdt(caller: CommandCaller, source: SourceRef,
   const { draft, problems } = draftSourceDdt(facts, body, serverClock.now())
   const expectedNumber = await caller.withClient((client) => expectedDdtNumber(client, header.companyId, draft.documentDate))
   const all: Issue[] = [
-    ...sourceIssueStateProblems(facts).map((message) => ({ path: 'state', message })),
+    ...sourceIssueStateProblems(facts).map((message) => ({ path: 'state', ...asSaid(message) })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', ...inWords('The company has no single active DDT series: an administrator sets it up under numbering.', 'La società non ha una sola serie attiva per i DDT: un amministratore la imposta nella numerazione.') }] : []),
   ]
@@ -166,7 +166,7 @@ export async function issueSourceDdtInCommand(tools: CommandTools, company: Comp
   if (body.version !== undefined && body.version !== header.version) throw new StaleVersionError(header.type, header.id, header.version, body.version)
   const facts = await readSourceFacts(tools.tx, header, company, tools.now)
   const state = sourceIssueStateProblems(facts)
-  if (state.length > 0) throw new InvalidStateError(state.join(' '))
+  if (state.length > 0) throw new InvalidStateError(saidInOne(state))
   const { draft, problems } = draftSourceDdt(facts, body, tools.now)
   if (problems.length > 0) throw issues(problems)
   const layout = layoutProblems(draft, facts)
