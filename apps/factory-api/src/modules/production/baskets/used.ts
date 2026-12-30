@@ -12,6 +12,7 @@ import { COMMAND_SETTINGS, runCommand, type CommandCaller, type CommandTools } f
 import { lockWorkOrderIssues, readAtWorkOrder, readPickHeader, type PickHeader } from '../../inventory/issue/store'
 import { choiceFor, codesOf, giveForWork, namesOf, placesOf, type WorkMaterial } from '../../inventory/stock-now/for-work'
 import { substitutesOf } from '../../inventory/substitutions/store'
+import { heldByQualityHolds } from '../../quality/holds/stock'
 import { readBundle } from '../bundles/store'
 import { floorOf, scanWorkOrder } from '../scans/access'
 import { readBundleScans, readOperations } from '../scans/store'
@@ -103,6 +104,14 @@ async function usedFacts(reads: Reads, bundleId: string, workOrderId: string): P
   return facts?.isCut ? facts : null
 }
 
+/** Does quality hold one of these lots or hides, or was one of the lots stopped since it was given? */
+async function onHoldNow(tx: Reads['tx'], held: readonly { readonly lotId: string | null; readonly hideId: string | null }[]): Promise<boolean> {
+  const lotIds = held.flatMap((row) => row.lotId ?? [])
+  const holds = await heldByQualityHolds(tx, { lotIds, hideIds: held.map((row) => row.hideId) })
+  if (holds.lots.size + holds.hides.size > 0) return true
+  return lotIds.length > 0 && (await tx.lot.count({ where: { id: { in: lotIds }, qualityStatus: { not: 'RELEASED' } } })) > 0
+}
+
 /** The basket at the device's own site, its work one this floor may report for (else not a basket of this site), and one this person may know. */
 async function basketHere(caller: CommandCaller, bundleId: string) {
   const context = floorOf(caller)
@@ -183,7 +192,8 @@ export async function askCutFrom(caller: CommandCaller, bundleId: string) {
             continue
           }
           const codes = await codesOf(reads.tx, { lotIds: held.map((row) => row.lotId), hideIds: held.map((row) => row.hideId), placeIds: [] })
-          materials.push({ ...line, given: true, hides: 0, why: null, lots: codes.lots(held.map((row) => row.lotId)), hideCodes: codes.hides(held.map((row) => row.hideId)), places: [] })
+          // Given yesterday, and on hold since: it is not cut, wherever it lies.
+          materials.push({ ...line, given: true, hides: 0, why: (await onHoldNow(reads.tx, held)) ? 'ON_HOLD' : null, lots: codes.lots(held.map((row) => row.lotId)), hideCodes: codes.hides(held.map((row) => row.hideId)), places: [] })
           continue
         }
         const { choice, lying } = await choiceFor(reads, facts.work, material, item, rulesOf(item))

@@ -251,6 +251,10 @@ describe('what is cut, before the first cut', { timeout: 120_000 }, () => {
   it('what the work was given already says so, with its own lots', async () => {
     const all = await giveAll()
     expect((await cutFrom()).find((row) => row.itemId === A.lining)).toMatchObject({ quantity: '1.8900', given: true, lots: ['SEED-LOT-LIN-01'], places: [] })
+    // Stopped by quality since: it is not cut, though it is with the work.
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED' WHERE code = 'SEED-LOT-LIN-01' AND "itemId" = $1`, [A.lining])
+    expect((await cutFrom()).find((row) => row.itemId === A.lining)).toMatchObject({ given: true, why: 'ON_HOLD' })
+    await past(`UPDATE "Lot" SET "qualityStatus" = 'RELEASED' WHERE code = 'SEED-LOT-LIN-01' AND "itemId" = $1`, [A.lining])
     expect((await back('warehouse', all.actId)).statusCode).toBe(200)
   })
 
