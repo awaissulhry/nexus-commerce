@@ -83,7 +83,8 @@ describe('export-rows', () => {
     expect(plain.rows.map((row) => row.sku)).toEqual(['TEST-EXP-GLOVES', 'TEST-EXP-JACKET', 'TEST-EXP-JACKET-L', 'TEST-EXP-JACKET-M', 'TEST-EXP-JACKET-S'])
     expect(plain.rows[2]).toMatchObject({ parentSku: 'TEST-EXP-JACKET', basePrice: 100, totalStock: 3, brand: 'Alpine' })
     expect(JSON.stringify(plain)).not.toContain('costPrice')
-    expect(JSON.stringify(plain)).not.toContain('42.42')
+    // Without the time of the last change: at 42.42 seconds past the minute the clock itself reads like the cost price.
+    expect(JSON.stringify(plain.rows.map(({ updatedAt: _changed, ...row }) => row))).not.toContain('42.42')
     const cleared = await rows(CLEARED(), { entity: 'products', sku: 'TEST-EXP-GLOVES' })
     expect(cleared.rows).toEqual([expect.objectContaining({ sku: 'TEST-EXP-GLOVES', costPrice: 7.77, status: 'DRAFT' })])
   })

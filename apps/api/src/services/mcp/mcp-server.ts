@@ -214,7 +214,8 @@ export function createNexusMcpHandler(): McpHttpHandler {
       return buildMcpServer(principal, await claudeOffTools())
     },
     {
-      onerror: (error) => logger.warn('[mcp] request refused or failed', { error: error.message }),
+      // Round 37 — what cannot be read is quoted by the one who could not read it (JSON, a schema): of those only the kind is kept.
+      onerror: (error) => logger.warn('[mcp] request refused or failed', { error: /JSON|parse|invalid/i.test(`${error.name} ${error.message}`) ? error.name : error.message }),
     },
   )
 }

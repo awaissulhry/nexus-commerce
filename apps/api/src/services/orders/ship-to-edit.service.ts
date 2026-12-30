@@ -58,6 +58,15 @@ export interface ShipToEditAnswer {
     warnings?: ValidationIssue[]
     rerouted?: boolean
   }
+  /** What this call wrote, or (`look`) would write: which parts, never their values. Absent when nothing changes. Not part of the route's answer. */
+  wrote?: { changed: ShipToPart[]; /** The history row of this change; null for a look. */ mark: string | null }
+}
+
+export interface ShipToEditOptions {
+  /** Every check, and nothing is written: what a save would do now. */
+  look?: boolean
+  /** Back to the channel's address: the address it was asked for. Somebody changed it since: refused, as `seen` of a new one. */
+  seen?: unknown
 }
 
 type Db = any
@@ -79,10 +88,23 @@ export function normaliseShipToInput(body: unknown): ShipToOverride {
   return out as unknown as ShipToOverride
 }
 
+const PARTS = ['name', 'company', 'line1', 'line2', 'city', 'state', 'postalCode', 'countryCode', 'phone'] as const
+export type ShipToPart = (typeof PARTS)[number]
 /** Which ShipTo fields differ (names only — the values stay out of the audit row). */
-function changedFields(before: ShipTo, after: ShipTo): string[] {
-  const keys = ['name', 'company', 'line1', 'line2', 'city', 'state', 'postalCode', 'countryCode', 'phone'] as const
-  return keys.filter((k) => (before[k] ?? null) !== (after[k] ?? null))
+function changedFields(before: ShipTo, after: ShipTo): ShipToPart[] {
+  return PARTS.filter((k) => (before[k] ?? null) !== (after[k] ?? null))
+}
+
+/** An address as the window sends it (and as `seen` names the one that was looked at). */
+export const shipToForm = (to: ShipTo): Partial<ShipToOverride> => ({
+  ...(to.name ? { name: to.name } : {}), company: to.company, ...(to.line1 ? { addressLine1: to.line1 } : {}), addressLine2: to.line2, ...(to.city ? { city: to.city } : {}), stateOrProvince: to.state,
+  ...(to.postalCode ? { postalCode: to.postalCode } : {}), ...(to.countryCode ? { countryCode: to.countryCode } : {}), phone: to.phone,
+})
+
+/** The history row of the last change of this order's address made in Nexus; null = never. It says who changed it last without the address. */
+export async function lastShipToMark(orderId: string): Promise<string | null> {
+  const row = await prisma.auditLog.findFirst({ where: { entityType: 'Order', entityId: orderId, action: { in: [...SHIP_TO_AUDIT_ACTIONS] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true } })
+  return row?.id ?? null
 }
 
 /** The order ships to this address now. Both sides are read the way the form is stored: trimmed and capped. */
@@ -105,10 +127,10 @@ const refusal = (status: number, code: ShipToEditCode, error: string): ShipToEdi
  * PUT (override = the new address) or DELETE (override = null: back to the channel's address). One transaction:
  * locks, refusals, write, version bump, audit row, `order.updated` event. The country re-run follows the commit.
  */
-export async function setShipToOverride(orderId: string, input: unknown | null, userId: string | null): Promise<ShipToEditAnswer> {
+export async function setShipToOverride(orderId: string, input: unknown | null, userId: string | null, options: ShipToEditOptions = {}): Promise<ShipToEditAnswer> {
   const revert = input === null
   const override = revert ? null : normaliseShipToInput(input)
-  const opened = (input as { seen?: unknown } | null)?.seen
+  const opened = revert ? options.seen : (input as { seen?: unknown } | null)?.seen
   const seen = opened && typeof opened === 'object' ? normaliseShipToInput(opened) : null
 
   let warnings: ValidationIssue[] = []
@@ -120,7 +142,8 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
   }
 
   const result = await prisma.$transaction(async (tx: Db) => {
-    await lockOrderAndParcels(tx, orderId)
+    // A look writes nothing, so it stops nobody.
+    if (!options.look) await lockOrderAndParcels(tx, orderId)
 
     const order = await tx.order.findUnique({
       where: { id: orderId },
@@ -148,28 +171,30 @@ export async function setShipToOverride(orderId: string, input: unknown | null, 
 
     const before = shipToOf(order)
     // The second press after a lost answer finds its own address: that is no change of somebody else.
-    if (override && seen && !isThis(before, seen) && !isThis(before, override)) return { answer: refusal(409, 'ADDRESS_CHANGED', ADDRESS_CHANGED_REFUSAL) }
+    if (seen && !isThis(before, seen) && !(override && isThis(before, override))) return { answer: refusal(409, 'ADDRESS_CHANGED', ADDRESS_CHANGED_REFUSAL) }
     if (override && isThis(before, override)) return { answer: { status: 200, body: { shipTo: before, warnings, rerouted: false } } }
     const nextOrder = { ...order, shippingAddressOverride: override }
     const after = shipToOf(nextOrder)
+    const changed = changedFields(before, after)
+    if (options.look) return { answer: { status: 200, body: { shipTo: after, warnings }, wrote: { changed, mark: null } } as ShipToEditAnswer }
 
     await tx.order.update({ where: { id: orderId }, data: { shippingAddressOverride: override ? (override as unknown as Prisma.InputJsonValue) : Prisma.DbNull } })
     if (shipments.length > 0) {
       await tx.shipment.updateMany({ where: { id: { in: shipments.map((s) => s.id) } }, data: { version: { increment: 1 } } })
     }
-    await tx.auditLog.create({
+    const history = await tx.auditLog.create({
       data: {
         entityType: 'Order',
         entityId: orderId,
         action: revert ? 'ship-to-revert' : 'ship-to-edit',
         userId,
         // Never the street, postal code, phone or name: only which fields changed and the country.
-        metadata: { changedFields: changedFields(before, after), countryBefore: before.countryCode, countryAfter: after.countryCode } as never,
+        metadata: { changedFields: changed, countryBefore: before.countryCode, countryAfter: after.countryCode } as never,
       },
     })
     await publishEvent(tx, 'order.updated', { orderId, channel: order.channel, status: order.status, marketplace: order.marketplace ?? null })
     return {
-      answer: { status: 200, body: { shipTo: after, warnings } } as ShipToEditAnswer,
+      answer: { status: 200, body: { shipTo: after, warnings }, wrote: { changed, mark: history?.id ?? null } } as ShipToEditAnswer,
       countryChanged: before.countryCode !== after.countryCode,
       shipmentIds: shipments.map((s) => s.id),
     }

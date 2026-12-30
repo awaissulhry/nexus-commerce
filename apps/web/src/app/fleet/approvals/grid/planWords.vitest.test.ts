@@ -4,7 +4,7 @@
  * the assertions that still describe what the drawer says. The old counted button (`planButton`) left with its card.
  */
 import { describe, expect, it } from 'vitest'
-import { STEP_STATUS, kindSentence, plainValue, rovingTarget, stepMatches, stepWhat, type PlanKind, type PlanStep } from './planWords'
+import { STEP_STATUS, kindSentence, plainValue, rovingTarget, stepHides, stepLines, stepMatches, stepWhat, type PlanKind, type PlanStep } from './planWords'
 
 const kinds: PlanKind[] = [
   { tool: 'set-price', title: 'Set master price', count: 120, outbound: true, reversibility: 'full' },
@@ -44,6 +44,29 @@ describe('the steps', () => {
     // A hidden step stays hidden, whatever else it carries.
     expect(stepWhat({ ...worded, preview: null, previewHidden: 'Hidden.' })).toBe('Hidden.')
     expect(stepMatches(worded, '€21.00')).toBe(true)
+  })
+
+  it('🔴 every line of a step can be read: the 24th price is not behind "and 22 more"', () => {
+    const prices = Array.from({ length: 24 }, (_, i) => ({ label: `Size ${i + 1}`, from: '€50.00', to: i === 23 ? '€1.00' : '€45.00' }))
+    const long = { ...step, changes: prices, changeCount: 24 }
+    expect(stepWhat(long)).toBe('TEST-SKU-1 · Size 1: €50.00 → €45.00; Size 2: €50.00 → €45.00; and 22 more')
+    expect(stepHides(long)).toBe(true)
+    expect(stepLines(long)).toHaveLength(24)
+    expect(stepLines(long)[0]).toBe('TEST-SKU-1 · Size 1: €50.00 → €45.00')
+    expect(stepLines(long)[23]).toBe('Size 24: €50.00 → €1.00')
+    // The filter finds what stands in any line; a line the server left out is counted, not hidden.
+    expect(stepMatches(long, '€1.00')).toBe(true)
+    expect(stepLines({ ...long, changeCount: 30 }).at(-1)).toBe('and 6 more, not shown here')
+    // A long text is cut in the one line and whole below; a short step hides nothing; a hidden one stays hidden.
+    const text = { ...step, changes: [{ label: 'Text', from: null, to: 'x'.repeat(400) }], changeCount: 1 }
+    expect([stepWhat(text).length < 200, stepHides(text), stepLines(text)[0].includes('x'.repeat(400))]).toEqual([true, true, true])
+    // The sentence of a step comes first: the days of a sale stand only there.
+    expect(stepLines({ ...long, preview: { summary: 'Makes the sale “January”, 6 Jan to 11 Jan.' } }).slice(0, 2)).toEqual(['Makes the sale “January”, 6 Jan to 11 Jan.', 'Size 1: €50.00 → €45.00'])
+    // The server's own sentence wins; a step without a line says that sentence, not only what kind of change it is.
+    expect(stepLines({ ...long, says: 'Makes the sale.' })[0]).toBe('Makes the sale.')
+    expect([stepWhat({ ...step, preview: {}, changes: [], says: 'Takes it back.' }), stepLines({ ...step, preview: {}, changes: [], says: 'Takes it back.' })]).toEqual(['Takes it back.', ['Takes it back.']])
+    expect(stepHides(step)).toBe(false)
+    expect(stepLines({ ...long, preview: null, previewHidden: 'Hidden.' })).toEqual(['Hidden.'])
   })
 
   // The 2026-10-02 browser check showed raw JSON in this line: 'tags: [] → ["Clearance","Winter"]'.

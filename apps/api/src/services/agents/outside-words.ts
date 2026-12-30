@@ -19,6 +19,7 @@
  * with their code in Claude. The request keeps the reason (`AgentApproval.reason`), so that the person who decides reads it.
  */
 import type { Prisma } from '@nexus/database'
+import { readAsRun } from './as-run.js'
 import { NO_APPROVAL_VIA, PLAN_TOOL, type AgentTool } from './tool-types.js'
 import prisma from '../../db.js'
 import { withWorkspace, workspaceIdForQuery } from '../../lib/workspace-context.js'
@@ -135,12 +136,20 @@ const said = (what: string, read: Awaited<ReturnType<typeof outsideWordsRead>>, 
 
 export interface AskedChange { toolName: string; args?: unknown }
 
+/** Judged by what the tool will run, never by what was typed; one that cannot be read waits. */
+function waits(change: AskedChange): boolean {
+  const tool = getTool(change.toolName)
+  if (!tool || typeof tool.afterOutsideWords !== 'function') return waitsAfterOutsideWords(tool, change.args)
+  const read = readAsRun(change.toolName, change.args)
+  return !read || waitsAfterOutsideWords(tool, read)
+}
+
 /**
  * Why these changes (one, or the steps of a plan) of this person's Claude wait for a person after words from outside, or null. No read is
  * made when none of them is money, goods or an order. `at`: when they were asked for (default: now).
  */
 export async function outsideWordsHold(userId: string | null | undefined, changes: readonly AskedChange[], at?: Date, but?: string): Promise<{ claude: string; person: string } | null> {
-  const index = changes.findIndex((change) => waitsAfterOutsideWords(getTool(change.toolName), change.args))
+  const index = changes.findIndex(waits)
   if (index < 0) return null
   const what = changes.length > 1 ? `step ${index + 1} (${changes[index].toolName})` : changes[index].toolName
   try {

@@ -622,22 +622,22 @@ describe('MCP.10 — another business', { timeout: DB_TEST_TIMEOUT }, () => {
 })
 
 describe('MCP.10 — the re-check before a scheduled approval runs', { timeout: DB_TEST_TIMEOUT }, () => {
-  it('sees every product, not only the 20 the preview shows: product 21 moving makes it stale', async () => {
+  it('shows every product, and sees every one: the last of 21 moving makes it stale', async () => {
     const skus = Array.from({ length: 21 }, (_, i) => `BULK-S-${String(i + 1).padStart(2, '0')}`)
     const made = await inside(A, () => Promise.all(skus.map((sku) => database.client.product.create({ data: { sku, name: sku, basePrice: '5.00' } }))))
     const queued = await queue(PRICER, 'bulk-price-change', { products: skus, operation: 'set', value: 6 })
     expect(queued).toMatchObject({ ok: true, mode: 'queued' })
     const shown = Object.keys((queued.preview as any).changes)
-    expect(shown).toHaveLength(20)
-    expect(shown).not.toContain('BULK-S-21 base price')
+    expect(shown).toHaveLength(21)
+    expect(shown).toContain('BULK-S-21 base price')
     expect(await inside(A, () => checkStaleness(queued.approvalId!))).toEqual({ stale: false, why: null })
 
-    // Only the one product the preview does not show moves.
+    // Only the last one moves.
     await inside(A, () => database.client.product.update({ where: { id: made[20].id }, data: { basePrice: '5.50' } }))
     const verdict = await inside(A, () => checkStaleness(queued.approvalId!))
     expect(verdict.stale).toBe(true)
     expect(verdict.why).toContain('basis changed')
-    expect(verdict.why).not.toContain('changes changed')
+    expect(verdict.why).toContain('changes changed')
     await inside(A, () => decideApproval(queued.approvalId!, 'reject', PRICER))
   })
 

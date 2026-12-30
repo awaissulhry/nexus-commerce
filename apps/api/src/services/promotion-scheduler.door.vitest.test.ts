@@ -339,7 +339,7 @@ describe('🔴 a promotion\'s sale: one currency, the product\'s own floor/ceili
     const { result, skipped } = await tick()
     await untouched(l['SHOPIFY:GLOBAL'].id)
     await untouched(l['WOOCOMMERCE:GLOBAL'].id)
-    expect(skipped.find((x) => x.listingId === l['SHOPIFY:GLOBAL'].id)?.reason).toBe("Shopify's price sender does not send a sale price, so a promotion is not set on Shopify listings.")
+    expect(skipped.find((x) => x.listingId === l['SHOPIFY:GLOBAL'].id)?.reason).toMatch(/^A promotion is not set on Shopify listings.*Make a sale in Pricing/)
     expect(skipped.find((x) => x.listingId === l['WOOCOMMERCE:GLOBAL'].id)?.reason).toBe("WooCommerce's price sender does not send a sale price, so a promotion is not set on WooCommerce listings.")
     // Only the Amazon listing was updated in this tick (the other arms' promotions were entered already).
     expect(Number((await listingRow(l['AMAZON:IT'].id)).salePrice)).toBe(15)
@@ -385,7 +385,7 @@ describe('🔴 a promotion\'s sale: one currency, the product\'s own floor/ceili
 
       const first = await linesOf('promotion skipped on a listing', 'info', ids, () => runPromotionScheduler(prisma as never))
       expect(first.lines.map((l) => l.listingId).sort()).toEqual([...ids].sort())
-      expect(first.lines.find((l) => l.listingId === shopify.id)?.reason).toBe("Shopify's price sender does not send a sale price, so a promotion is not set on Shopify listings.")
+      expect(first.lines.find((l) => l.listingId === shopify.id)?.reason).toMatch(/^A promotion is not set on Shopify listings.*Make a sale in Pricing/)
       expect(first.lines.find((l) => l.listingId === uk.id)?.reason).toBe('The fixed price EUR 15.00 is not set on a market that sells in GBP.')
       expect(first.lines.find((l) => l.listingId === it.id)?.reason).toBe('Not changed: 15.00 is above its pricing ceiling of 12.00.')
       // Counted as said: the tick's count is its lines.

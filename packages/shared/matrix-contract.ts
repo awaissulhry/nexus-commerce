@@ -674,6 +674,8 @@ export const MATRIX_COPY = {
   clamped: (which: 'floor' | 'ceiling') => `Clamped to the ${which}`,
   absentSaleEbay: 'eBay sale prices are promotions — Volume pricing',
   absentSaleEtsy: 'Etsy has no sale price on a listing; sales are set on Etsy (Marketing → Sales and discounts)',
+  absentSaleShopify: 'Shopify has no sale dates. Make the sale in Pricing, Sales and offers: Nexus puts the price in and takes it back',
+  absentSaleWoo: 'WooCommerce gets no sale price from Nexus; make the sale in WooCommerce',
   absentFulfilmentShopify: 'Shopify has no fulfilment method',
   absentFulfilment: (channelLabel: string) => `${channelLabel} has no fulfilment method`,
   /* 2026-10-08: the sentence names no market — it is said per coordinate, and Customise groups the markets that share it. */

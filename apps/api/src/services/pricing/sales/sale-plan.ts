@@ -10,6 +10,7 @@
  *   BY_HAND   Etsy and WooCommerce: no way for an app. Nexus reminds you
  */
 import { FLOOR_MARGIN, keepOf, lowestPriceFor } from '@nexus/shared/price-keep'
+import type { PrismaClient } from '@prisma/client'
 import prisma from '../../../db.js'
 import { ebayMarkdownBenefit } from '../../ebay-markdown-benefit.js'
 import { daysBetween, isDay } from '../../numbers/period.js'
@@ -149,11 +150,11 @@ const placeOf = (size: PriceSize, cell: PriceCell, column: PriceColumn) => ({ li
 
 interface Other { name: string; first: string; last: string | null }
 /** The open lines of other sales on these listings. eBay discounts a listing as a whole: a sale on one size is a sale on all sizes of it. */
-async function otherSales(listingIds: readonly string[], not?: string): Promise<Map<string, Other[]>> {
-  const onEbay = await prisma.channelListing.findMany({ where: { id: { in: [...listingIds] }, channel: 'EBAY', externalListingId: { not: null } }, select: { id: true, externalListingId: true } })
+export async function otherSales(listingIds: readonly string[], not?: string, db: Pick<PrismaClient, 'channelListing' | 'priceSaleLine'> = prisma): Promise<Map<string, Other[]>> {
+  const onEbay = await db.channelListing.findMany({ where: { id: { in: [...listingIds] }, channel: 'EBAY', externalListingId: { not: null } }, select: { id: true, externalListingId: true } })
   const mates = new Map<string, string[]>()
   for (const l of onEbay) mates.set(l.externalListingId!, [...(mates.get(l.externalListingId!) ?? []), l.id])
-  const rows = await prisma.priceSaleLine.findMany({
+  const rows = await db.priceSaleLine.findMany({
     where: { OR: [{ channelListingId: { in: [...listingIds] } }, ...(mates.size ? [{ way: 'EBAY', channelListing: { externalListingId: { in: [...mates.keys()] } } }] : [])], state: { in: ['PLANNED', 'SENT', 'ON'] }, ...(not ? { saleId: { not } } : {}) },
     select: { channelListingId: true, way: true, channelListing: { select: { externalListingId: true } }, sale: { select: { name: true, firstDay: true, lastDay: true } } },
   })
@@ -163,6 +164,12 @@ async function otherSales(listingIds: readonly string[], not?: string): Promise<
     for (const id of new Set([r.channelListingId!, ...(r.way === 'EBAY' ? mates.get(r.channelListing?.externalListingId ?? '') ?? [] : [])])) by.set(id, [...(by.get(id) ?? []), other])
   }
   return by
+}
+
+/** The sale that has this price on one of these days already, in words. */
+export function inOther(others: readonly Other[], days: Pick<SaleAsk, 'firstDay' | 'lastDay'>): string | null {
+  const other = others.find((o) => overlaps(o, { first: days.firstDay, last: days.lastDay }))
+  return other ? `Already in "${other.name}"${other.last ? ` until ${dayWords(other.last)}` : ''}` : null
 }
 
 function lineOf({ row, size, cell, column }: Spot, ask: SaleAsk, table: PriceTable, at: { others: Other[]; lowest: number | null; held: string | null; saleId?: string; today: string }): SalePlanLine {
@@ -183,8 +190,8 @@ function lineOf({ row, size, cell, column }: Spot, ask: SaleAsk, table: PriceTab
   if (saleCents <= 0) return { ...no('NOT_BELOW', `That is more off than the price ${say(cell.normalCents)}`), saleCents: null }
   if (saleCents >= cell.normalCents) return no('NOT_BELOW', `${say(saleCents)} is not below the price ${say(cell.normalCents)}`)
   if (at.lowest !== null && at.lowest > 0) base.shownPercent = Math.round((1 - saleCents / at.lowest) * 100)
-  const other = at.others.find((o) => overlaps(o, { first: ask.firstDay, last: ask.lastDay }))
-  if (other) return no('OTHER_SALE', `Already in "${other.name}"${other.last ? ` until ${dayWords(other.last)}` : ''}`)
+  const other = inOther(at.others, ask)
+  if (other) return no('OTHER_SALE', other)
   // A sale typed on the listing itself, that no sale of this page made.
   const typed = cell.sale && !cell.sale.saleId ? { first: cell.sale.from ?? at.today, last: cell.sale.until } : cell.next && !cell.next.name ? { first: cell.next.from, last: cell.next.until } : null
   if (typed && overlaps(typed, { first: ask.firstDay, last: ask.lastDay })) return no('OTHER_SALE', `It has a sale of its own${typed.last ? ` until ${dayWords(typed.last)}` : ` from ${dayWords(typed.first)}`}`)

@@ -39,6 +39,7 @@ import { decideByRule, EXPIRY_HOURS, requestDoor, type GateOutcome, type GateRul
 import { callTool, executeTool, ToolAccessError, type ToolPrincipal, type UserPrincipal } from './call-tool.js'
 import { partlyReason, ranPartly, recordExecutedChangeSafely } from './change-record.service.js'
 import { callBusinessId, sealSecretArgs } from './secret-args.js'
+import { mayHoldAddress, PLAN_TITLE, takeAddressesOut, takesAddress } from './address-records.js'
 import { autoFreshRefusal, autoPlanStepRefusal, noApprovalCommitRefusal, noteAutoFailure } from './claude-trust.service.js'
 import { askedOrders, askedWords } from './person-locks.js'
 import { mergedStepUp } from './step-up-approval.js'
@@ -601,6 +602,7 @@ export async function runPlan(approvalId: string, opts: { maxSteps?: number } = 
     if (claimed.count === 0) continue
     ran++
     await runStep(ap, step, rebased, notRebased)
+    if (mayHoldAddress(step.toolName)) await takeAddressesOut(approvalId)
   }
 
   const open = await prisma.agentPlanStep.count({ where: { approvalId, status: { in: ['pending', 'executing'] } } })
@@ -769,7 +771,8 @@ export async function amendPlan(approvalId: string, keep: unknown, principal: Us
   if (kept.length === 0) return { ok: false, status: 400, error: 'Keep at least one step; to drop the whole plan, reject it.' }
   if (kept.length === steps.length) return { ok: false, status: 400, error: 'Untick at least one step to make a smaller plan, or approve it as it is.' }
 
-  const title = String((original.args as { title?: unknown } | null)?.title ?? 'A change plan')
+  // Round 37 — a plan that held an address, without that step: nothing would clean its title later (address-records.ts).
+  const title = steps.some((step) => takesAddress(step.toolName)) ? PLAN_TITLE : String((original.args as { title?: unknown } | null)?.title ?? 'A change plan')
   const plan: PlanRequest = {
     title,
     steps: kept.map((step) => ({ tool: step.toolName, args: (step.args ?? {}) as Record<string, unknown> })),
@@ -796,6 +799,7 @@ export async function amendPlan(approvalId: string, keep: unknown, principal: Us
     await prisma.agentApproval.updateMany({ where: { id: queued.approvalId, status: 'pending' }, data: { status: 'rejected', reason: 'withdrawn: the plan it replaced was decided meanwhile' } })
     return { ok: false, status: 409, error: 'The plan was decided meanwhile; nothing was changed.' }
   }
+  await takeAddressesOut(approvalId)
   // An undo plan: the kept steps' changes now wait on the new plan; the unticked ones are free to be undone again.
   const keptUndoes = kept.map((step) => step.undoesChangeId).filter((id): id is string => !!id)
   if (keptUndoes.length) {

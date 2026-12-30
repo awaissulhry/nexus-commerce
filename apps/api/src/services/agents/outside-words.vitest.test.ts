@@ -184,6 +184,20 @@ describe('🔴 the switch "Claude\'s changes need no approval" is on, and a buye
     } finally { await db().workspaceMembership.update({ where: { id: member.id }, data: { status: 'active' } }) }
   })
 
+  it('🔴 round 37 — a space before an id does not open the lock: a planned price is not taken back by itself after such words', async () => {
+    await switchTo(true)
+    const planned = await inside(() => db().scheduledProductChange.create({ data: { productId: ids.product, kind: 'PRICE', payload: { basePrice: 120 }, scheduledFor: new Date(Date.now() + 9 * 86_400_000), createdBy: ids.person } as never })) as { id: string }
+    try {
+      await read()
+      for (const [action, saleId] of [['end', `change:${planned.id}`], ['end', ` change:${planned.id}`], [' END', `\tchange:${planned.id} `], ['End', `\n change:${planned.id}`]]) {
+        const { answer } = await call('set-price-sale', { action, saleId })
+        expect(answer, `${JSON.stringify([action, saleId])}: ${JSON.stringify(answer).slice(0, 300)}`).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringContaining('words that somebody outside wrote') } })
+        const plan = await call('submit-change-plan', { title: 'One end', steps: [{ tool: 'set-price-sale', args: { action, saleId } }] })
+        expect(plan.answer, JSON.stringify([action, saleId])).toMatchObject({ status: 'waiting_for_approval' })
+      }
+    } finally { await inside(() => db().scheduledProductChange.delete({ where: { id: planned.id } })) }
+  })
+
   it('it counts for 60 minutes', async () => {
     await switchTo(true)
     await read()

@@ -75,6 +75,8 @@ import { approvalStepUp, stepUpOf, type StepUp } from '../agents/step-up-approva
 import { askedOrders, askedWords, OWNER_LOCKS, OWNER_ONLY, ownerOnly } from '../agents/person-locks.js'
 import { keptWhyAPerson, outsideWordsCommitRefusal } from '../agents/outside-words.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
+import { takeAddressesOut } from '../agents/address-records.js'
+import { readAsRun } from '../agents/as-run.js'
 import { approvedOnVersion, NO_APPROVAL_VIA, PLAN_TOOL } from '../agents/tool-types.js'
 import type { QueueBulkResult } from '@nexus/shared/approval-queue'
 import { BULK_MAX_IDS, bulkApproveRefusal } from './bulk-approve-policy.js'
@@ -490,7 +492,7 @@ const notAnOwner = (actor: ToolPrincipal | null | undefined): boolean => actor?.
 export async function planApprovalRefusal(id: string, actor: ToolPrincipal): Promise<string | null> {
   if (actor.kind !== 'user') return null
   const head = await prisma.agentApproval.findUnique({ where: { id }, select: { toolName: true, args: true } })
-  if (head && notAnOwner(actor) && ownerOnly(head.toolName, head.args)) return OWNER_ONLY
+  if (head && notAnOwner(actor) && ownerOnly(head.toolName, readAsRun(head.toolName, head.args))) return OWNER_ONLY
   if (head?.toolName !== PLAN_TOOL) return null
   const tools = await prisma.agentPlanStep.findMany({ where: { approvalId: id }, distinct: ['toolName'], select: { toolName: true } })
   for (const { toolName } of tools) {
@@ -500,7 +502,7 @@ export async function planApprovalRefusal(id: string, actor: ToolPrincipal): Pro
   }
   if (notAnOwner(actor) && tools.some(({ toolName }) => toolName in OWNER_LOCKS)) {
     const owners = await prisma.agentPlanStep.findMany({ where: { approvalId: id, toolName: { in: Object.keys(OWNER_LOCKS) } }, select: { toolName: true, args: true } })
-    if (owners.some((step) => ownerOnly(step.toolName, step.args))) return OWNER_ONLY
+    if (owners.some((step) => ownerOnly(step.toolName, readAsRun(step.toolName, step.args)))) return OWNER_ONLY
   }
   return null
 }
@@ -1294,6 +1296,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'cancel-order': ['order', 'inNexus', 'channelCancel'],
   // Another size: the line and its size now, the size asked for, and whether Shopify changes the order itself.
   'change-order-size': ['order', 'line', 'changes', 'way'],
+  // Round 37 — never the address: what moved is said in words that are kept. The tool compares the address itself (`basis`) when it runs.
+  'set-order-address': ['does', 'order'],
   // 07 O12 — returns: the order and its lines (create); each return's starting state and step (update); what each
   // restock puts back where (dispose); the refund, what is still refundable and the channel's mode (refund).
   'create-return': ['order', 'items', 'returnType'],
@@ -1306,7 +1310,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // changed stays out, and one that is new is never asked by an old yes. The rules behind it: what changes, and what stood there.
   'request-reviews': ['how', 'basis'],
   'set-review-requests': ['action', 'changes', 'basis'],
-  'reply-to-review': ['review', 'reply', 'mode'],
+  // Round 37 — and the last try: one that got no clear answer may be in the store, and a yes from before did not know of it.
+  'reply-to-review': ['review', 'reply', 'mode', 'lastTry'],
   // Reviews eBay REST (PR G) — the sale (its state, buyer, order, sale date), the feedback text and eBay's live/dry-run mode.
   'leave-buyer-feedback': ['line', 'text', 'mode'],
   // Reviews PR J — a timing test as approved (never its status or counts, which move while it waits); a winner and the rule.
@@ -1340,6 +1345,9 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // go on sale, how many sales end); a scheduled change's master price now (the percent it moves is worked out from it).
   'set-pricing-rule': ['action', 'rule', 'changes', 'products'],
   'set-promotion': ['action', 'promotion', 'scope'],
+  // Round 37 — a sale: what is asked for, and every price in it as it was shown (now, in the sale, the old price a buyer reads, in or out and why).
+  // Never what a price leaves: costs and fees move all day.
+  'set-price-sale': ['action', 'basis'],
   'schedule-price-change': ['action', 'change', 'bounds'],
   // 08 S11 — every product's floor and ceiling and every listing's price as they were (`basis` fingerprints all of them),
   // and what is sent again. 2.3 — a listing's price stands on its own price, sale and pricing and its master price
@@ -1361,6 +1369,11 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'set-product-costs': ['action', 'costs', 'landed', 'totals'],
   'replenishment-action': ['action', 'suggestions', 'preferred', 'substitutions', 'cashOnHandCents', 'totals'],
   // 08 S13 — an eBay promotion (live or dry run, the prices it sets), an FBA plan's lines.
+  // Round 37 — a discount code: what it gives, its days and how it stands in the store. Never the prices: they move every day, and are only shown.
+  'set-shop-discount': ['action', 'does', 'code', 'gives', 'days', 'basis'],
+  // Round 37 — a collection: which one, every part from → to, and what the yes stands on (publish: also its words and rules). Never how many
+  // products fit a rule: that moves by itself, and is only shown.
+  'set-shop-collection': ['action', 'collection', 'changes', 'basis'],
   'set-ebay-price-promotion': ['kind', 'live', 'dates', 'discount', 'listings', 'products', 'tiers', 'marketplace'],
   // Step 4 Send to FBA — where it leaves from (the warehouse and its address), the day, each SKU's cases / units / free
   // units / owners and the box totals: a sale or a changed owner between preview and approval changes what is held.
@@ -1390,6 +1403,10 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'ship-fba-shipment': ['action', 'plan', 'labels', 'shipment', 'lines', 'tracking'],
   // `basis` fingerprints the Shopify sheet's own cell tokens and baselines: a draft edit or a store change in between.
   'set-shopify-content': ['changes', 'reach', 'basis'],
+  // Round 37 — one product: `revision` is the print of the draft and of what the store has in these fields. With several, each one is held to its own
+  // print when the run comes to it (shop-send.tools.ts), so one that moved does not stop the others.
+  // `automation`: the families whose automation a look-again switches off; one that came later was not read.
+  'send-shopify-changes': ['action', 'accountId', 'asked', 'revision', 'automation'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),
   // what it stands on at Amazon (the document's content, status and last update; its ASINs), the exact document and new
   // images it sends (each photo's bytes by hash), and the ASINs a new draft is applied to.
@@ -1833,6 +1850,9 @@ export async function runApprovalMaintenance(): Promise<{
     logger.error('[naf-ap] plan drain failed', { error: String(err) })
     return 0
   })
+
+  // Round 37 — whatever ended a request with an address in it (too old, closed, replaced, a run that died): it goes out now.
+  await takeAddressesOut()
 
   if (expired.count || committed || failed || plans) {
     logger.info('[naf-ap] approval maintenance', {

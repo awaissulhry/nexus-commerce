@@ -2,17 +2,18 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { ShopifyLinkedAutomation } from '@nexus/shared/shopify-linked-products'
 import { contentDestination, type ContentScope } from './content-workspace.service.js'
-import { AUTOMATION_KEY, advanceLinkedSync, beginLinkedSync, getLinkedWorkspace, linkedState, linkedTransaction, previewLinkedWorkspace, writeLinkedState } from './linked-products.service.js'
+import { AUTOMATION_KEY, advanceLinkedSync, beginLinkedSync, getLinkedWorkspace, linkedReview, linkedState, linkedTransaction, previewLinkedWorkspace, writeLinkedState } from './linked-products.service.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 
 export async function configureLinkedAutomation(productId: string, scope: ContentScope, body: unknown) {
   const input = z.object({ mode: z.enum(['PAUSED', 'MONITOR', 'AUTOMATIC']), expectedRevision: z.string(), planRevision: z.string().optional() }).strict().parse(body)
   const destination = await contentDestination(productId, scope)
   if (input.mode === 'AUTOMATIC') {
-    const { workspace, plan } = await previewLinkedWorkspace(productId, scope)
+    // The page reviewed with the listing's own title and description in the plan, so its revision is of that plan. The automation never sends them: they do not hold it up.
+    const { workspace, plan, ownTexts } = await linkedReview(productId, scope)
     if (workspace.revision !== input.expectedRevision || plan.revision !== input.planRevision) throw new WorkspaceScopeError('The rules or Shopify values changed. Review automation again.')
     if (plan.changes.some(c => c.nextValue === null)) throw new WorkspaceScopeError('Review and synchronize field removals manually before enabling automation.', 422)
-    if (plan.nativeEdits?.length || plan.mediaEdits?.length || plan.sheetGalleries?.length) throw new WorkspaceScopeError('Review and synchronize saved cell and gallery changes manually before enabling automation.', 422)
+    if ((plan.nativeEdits?.length ?? 0) > ownTexts || plan.mediaEdits?.length || plan.sheetGalleries?.length) throw new WorkspaceScopeError('Review and synchronize saved cell and gallery changes manually before enabling automation.', 422)
     if (!workspace.draft.relationship && !workspace.draft.sharedFields?.length) throw new WorkspaceScopeError('Choose a family relationship or a shared-content rule first.', 422)
   }
   return linkedTransaction(async tx => {
@@ -47,7 +48,7 @@ export async function runLinkedAutomation(productId: string, scope: ContentScope
       if (current.operation.origin !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', message: 'A manual synchronization is pending. Resume its saved progress first.' })
       if (current.workspace.automation?.mode !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', message: 'An automatic synchronization is incomplete. Review its progress before resuming automation.' })
     } else {
-      const { workspace, plan } = await previewLinkedWorkspace(productId, scope)
+      const { workspace, plan } = await previewLinkedWorkspace(productId, scope, { ownText: false })
       if (plan.nativeEdits?.length || plan.mediaEdits?.length || plan.sheetGalleries?.length) return report({ status: 'NEEDS_REVIEW', changes: plan.changes.length + (plan.nativeEdits?.length ?? 0) + (plan.mediaEdits?.length ?? 0) + (plan.sheetGalleries?.length ?? 0), message: 'Saved cell and gallery changes require manual review and synchronization.' })
       if (!plan.changes.length) return report({ status: 'VERIFIED', changes: 0, lastVerifiedAt: new Date().toISOString(), message: 'Family links and shared content match the saved rules.' })
       if (workspace.automation?.mode !== 'AUTOMATIC') return report({ status: 'NEEDS_REVIEW', changes: plan.changes.length, message: `${plan.changes.length} changes are ready for review.` })

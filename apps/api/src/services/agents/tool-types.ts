@@ -247,6 +247,7 @@ export interface ToolContext {
  *   `hourly-plan:<RankScheduleGroup id>`    an hourly bid plan (its week, members, values, on/off)
  *   `automation-rule:<AutomationRule id>`   a rule (any domain: its settings, its level)
  *   `automation:<adapter id>:<row id | engine>`  any automation row a level switch moves
+ *   `shop-collection:<Shopify number>`      a collection of the Shopify store: its words, products, order, sales channels
  */
 export type PlanEntityKey = `${string}:${string}`
 
@@ -572,6 +573,19 @@ export interface AgentTool {
     args: Record<string, unknown>,
     ctx: ToolContext,
   ) => Promise<ToolResult>
+}
+
+/**
+ * Round 37 — the arguments as the tool will read them. Its schema trims, turns letters and numbers and fills in what was left out, so what was
+ * TYPED can be another thing than what RUNS: " change:1" runs as "change:1". Every lock that reads arguments (alwaysPersonFor,
+ * afterOutsideWords, brakeFor, trustCeilingFor, the owner's approval, "one buyer") reads these, at the gate and again from the stored request
+ * before it runs. Null: they do not pass the tool's own schema, so nobody can say what the call does, and a lock is shut.
+ */
+export function argsAsRun(tool: Pick<AgentTool, 'input'>, args: unknown): Record<string, unknown> | null {
+  try {
+    const read = tool.input.safeParse(args ?? {})
+    return read.success ? (read.data as Record<string, unknown>) : null
+  } catch { return null }
 }
 
 /** What ONE request does once it runs: the kind's facts, or the narrower ones the tool's own code reads from its arguments (`consequencesFor`). */

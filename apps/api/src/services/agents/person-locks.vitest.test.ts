@@ -1,6 +1,6 @@
 /** The one list of the actions a person always decides (person-locks.ts): strict when it cannot judge a call. */
 import { describe, expect, it } from 'vitest'
-import { OWNER_LOCKS, ownerOnly, PERSON_LOCKS, personLocked, type PersonLockedTool, writesToManyBuyers, writesToOneBuyer } from './person-locks.js'
+import { lockedByPreview, OWNER_LOCKS, ownerOnly, PERSON_LOCKS, personLocked, type PersonLockedTool, writesToManyBuyers, writesToOneBuyer } from './person-locks.js'
 
 /** A call with this action, as the tool takes it: at the top, or in one entry of its list. */
 const callOf = (tool: string, ...actions: unknown[]) => {
@@ -53,7 +53,19 @@ describe('person-locks — what a person always decides', () => {
       'resume-automation': ['review-mailer', 'buyer-messages'],
       'set-review-requests': ['go-on', 'make-rule', 'change-rule', 'delete-rule', 'set-days', 'set-hours', 'put-back'],
       'set-automatic-message': ['delete'], 'run-automatic-messages': ['by-itself'], 'decide-automatic-drafts': ['send-several'],
+      // Round 37 — what a buyer sees in the store.
+      'send-shopify-changes': ['send', 'resume', 'put-back'],
+      'set-price-sale': ['make', 'change', 'move', 'start-again'],
+      'set-shop-discount': ['create', 'change', 'start-again', 'delete'],
+      'set-shop-collection': ['create', 'change', 'add-products', 'remove-products', 'arrange', 'publish', 'delete', 'put-back'],
     })
+  })
+})
+
+describe('Round 37 — a lock by what Nexus found', () => {
+  it('only words lock; anything else, or no preview, says nothing', () => {
+    expect(lockedByPreview({ personDecides: 'every visitor can read it' })).toBe('every visitor can read it')
+    for (const preview of [null, undefined, 'x', {}, { personDecides: '' }, { personDecides: false }, { personDecides: { a: 1 } }]) expect(lockedByPreview(preview)).toBeNull()
   })
 })
 

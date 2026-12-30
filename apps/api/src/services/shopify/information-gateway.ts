@@ -4,11 +4,12 @@ import { addInformationTranslations, applyInformationTranslation, verifyTranslat
 import { applyMediaMembership, verifyMediaMembership } from './information-media-membership.js'
 import type { ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import type { InformationSnapshot, InformationRow, InformationMedia, NativeEdit, MediaOrderEdit } from '@nexus/shared/shopify-information'
-import { mediaMoves, nativeFieldError, nativeValuesEqual, shopifyTemplateSuffixInput } from '@nexus/shared/shopify-information'
+import { mediaMoves, nativeEditVerified, nativeFieldError, nativeValuesEqual, shopifyTemplateSuffixInput } from '@nexus/shared/shopify-information'
 import type { ShopifyLinkedDraft } from '@nexus/shared/shopify-linked-products'
 import { collectShopifyPages, readLinkedOwner, readLinkedStoreSchema } from './linked-products-gateway.js'
 import { assertShopifyResult, type ShopifyGraphql } from './admin-client.js'
 import { WorkspaceScopeError } from '../pim/workspace-destination.js'
+import { sameHtml, sameWords } from './same-html.js'
 
 const pageInfo = 'pageInfo { hasNextPage endCursor }'
 const mediaSelection = 'id alt mediaContentType status preview { image { url } } ... on MediaImage { image { url } } ... on Video { sources { url mimeType } } ... on ExternalVideo { embeddedUrl } ... on Model3d { sources { url mimeType } }'
@@ -120,6 +121,10 @@ export async function verifyInformationPlan(gql: ShopifyGraphql, draft: ShopifyL
   return { nativeEdits, mediaEdits }
 }
 
+/** Did the value arrive? Shopify keeps a description in its own spelling and may take markup out: the words a buyer reads decide. */
+export const nativeEditArrived = (edit: NativeEdit, live: string | null | undefined): boolean =>
+  nativeEditVerified(edit, live) || edit.field === 'descriptionHtml' && live != null && sameWords(live, edit.nextValue)
+
 /** Each operation patches exactly one field. No broad productSet or variant replacement. */
 export async function applyNativeEdit(gql: ShopifyGraphql, edit: NativeEdit, operationId?: string) {
   const error = nativeFieldError(edit)
@@ -132,7 +137,7 @@ export async function applyNativeEdit(gql: ShopifyGraphql, edit: NativeEdit, ope
   if (edit.field === 'salesChannels') { await applyInformationPublications(gql, edit); return }
   const [current] = await readInformationNativeOwners(gql, [edit.ownerId])
   if (!current || current.productId !== edit.productId || !(edit.field in current.values)) throw new WorkspaceScopeError('This field owner is unavailable.', 409)
-  if (nativeValuesEqual(edit.field, current.values[edit.field], edit.nextValue)) return // reconcile an uncertain acknowledgement
+  if (nativeValuesEqual(edit.field, current.values[edit.field], edit.nextValue) || edit.field === 'descriptionHtml' && sameHtml(current.values.descriptionHtml, edit.nextValue)) return // reconcile an uncertain acknowledgement
   if (!nativeValuesEqual(edit.field, current.values[edit.field], edit.value)) throw new WorkspaceScopeError(`${edit.ownerLabel}: this value changed in Shopify. Review both versions.`)
   const boolean = ['taxable', 'requiresShipping', 'tracked'].includes(edit.field)
   // Wave 2 D3 — the theme template's '' (the store's default template) is sent as null.
@@ -153,7 +158,7 @@ export async function applyNativeEdit(gql: ShopifyGraphql, edit: NativeEdit, ope
     assertShopifyResult((await gql('mutation NexusInformationVariantUpdate($id:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$id,variants:$variants,allowPartialUpdates:false) { productVariants { id } userErrors { field message } } }', { id: edit.productId, variants: [{ id: edit.ownerId, ...patch }] })).productVariantsBulkUpdate, 'Update variant information')
   }
   const [verified] = await readInformationNativeOwners(gql, [edit.ownerId])
-  if (!nativeValuesEqual(edit.field, verified?.values[edit.field], edit.nextValue)) throw new WorkspaceScopeError(`${edit.ownerLabel}: Shopify has not confirmed the requested value. Keep the draft for review.`, 502)
+  if (!nativeEditArrived(edit, verified?.values[edit.field])) throw new WorkspaceScopeError(`${edit.ownerLabel}: Shopify has not confirmed the requested value. Keep the draft for review.`, 502)
 }
 
 /** Checkpoint submitting BEFORE mutation. An unknown submission is reconciled, never blindly repeated. */

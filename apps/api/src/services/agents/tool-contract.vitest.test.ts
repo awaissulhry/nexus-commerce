@@ -207,6 +207,7 @@ const ALWAYS_PERSON: readonly string[] = [
   'confirm-fba-placement', // the placement is final at Amazon, and the carrier is paid
   'ship-fba-shipment', // the own stock goes down for good
   'message-buyers', // Round 36 — one text to many buyers, and no way back
+  'set-order-address', // Round 37 — goods go to another place, and it is somebody's home
   'request-reviews', // many buyers are asked at once; a request cannot be taken back
   // A test of review requests changes when buyers are asked, and that some are not; its winner changes it for all of them.
   'start-review-timing-test', 'apply-review-timing-winner', 'apply-review-ab-winner',
@@ -229,10 +230,14 @@ const GIVES_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
  * tag, a hold; words on a listing; what ALWAYS_PERSON or PERSON_LOCKS holds already; and every ads tool.
  */
 const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
+  'set-order-address': 'goods go to another place: "send it to my new address"',
   'issue-refund': 'money goes to the buyer', 'cancel-order': 'the order ends and the money goes back', 'change-order-size': 'other goods leave than were bought',
   'issue-fiscal-document': 'a credit note', 'dispose-return-items': 'goods are written off, or go up for sale', 'set-stock': 'units can be written off', 'reconcile-stock-count': 'units can be written off',
   'set-price': 'a price', 'bulk-price-change': 'prices', 'set-master-prices': 'prices', 'schedule-price-change': 'a price, later', 'set-price-bounds': 'how low a price may go',
   'set-listing-price': 'a price', 'bulk-listing-price-change': 'prices', 'revert-listing-change': 'an old price or stock number comes back', 'set-promotion': 'a discount', 'set-ebay-price-promotion': 'a discount',
+  'set-price-sale': 'a sale, or a longer one; an end and an old price that goes back do not wait, but a planned price that is taken back does',
+  'set-shop-discount': 'a discount code; not to end one',
+  'set-shop-collection': 'unpublish: "take it off your shop"; every other action waits for a person anyway',
   'set-pricing-rule': 'prices, by a rule', 'save-price-rule': 'prices, by a rule', 'import-catalog': 'a file can hold prices', 'rollback-bulk-operation': 'old prices come back',
   'set-listing-stock': 'pieces a listing shows', 'bulk-listing-stock': 'pieces many listings show',
   'end-listing': 'an article leaves the market', 'delete-listing': 'an article leaves the market for good', 'close-listing': 'an article is not sold any more',
@@ -253,6 +258,8 @@ const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
 /** Round 36 — the tools of the list that wait only for some of their calls: which wait, and which go on. */
 const AFTER_CALLS: Readonly<Record<string, { waits: Record<string, unknown>[]; goes: Record<string, unknown>[] }>> = {
   'stop-automatic-messages': { waits: [{}, { action: 'pause' }, { action: 'off' }, { action: 'one-message', message: 'SIZE_CHECK' }], goes: [{ action: 'drafts-first' }] },
+  'set-shop-discount': { waits: [{}, { action: 'create' }, { action: 'change' }, { action: 'start-again' }, { action: 'delete' }], goes: [{ action: 'end' }] },
+  'set-price-sale': { waits: [{}, { action: 'make' }, { action: 'change', saleId: 's1' }, { action: 'move', saleId: 's1' }, { action: 'start-again', saleId: 's1' }, { action: 'end' }, { action: 'end', saleId: 'change:c1' }, { action: 'end', saleId: ' change:c1' }], goes: [{ action: 'end', saleId: 's1' }, { action: 'put-back', saleId: 's1' }] },
   'stop-automation': { waits: [{}, { area: 'buyer-messages' }], goes: [{ area: 'review-mailer' }, { area: 'rules', domain: 'pricing' }] },
   'set-automatic-message': { waits: [{}, { action: 'off' }, { action: 'delete' }, { action: 'change', settings: { channels: ['EBAY'] } }], goes: [{ action: 'create' }, { action: 'on' }, { action: 'change', settings: { name: 'x' } }] },
   'decide-automatic-drafts': { waits: [{}, { action: 'stop' }], goes: [{ action: 'send' }] },
@@ -817,6 +824,22 @@ describe('C1 — every registered tool keeps the contract', () => {
         before: { reviews: [{ reviewId: 'r1', status: 'NONE', assignee: null, tags: [], note: null }] },
         after: { reviews: [{ reviewId: 'r1', status: 'RESOLVED', assignee: 'Ops', tags: ['x'], note: 'done' }] },
       },
+      // Round 37 — a changed collection goes back from its record (put-back); only undo-change can run that.
+      'set-shop-collection': {
+        before: { accountId: 'store', id: 'gid://shopify/Collection/1', there: true, parts: { title: 'Old' } }, after: { accountId: 'store', id: 'gid://shopify/Collection/1', there: true, parts: { title: 'New' } },
+      },
+      // Round 37 — what was sent to the store goes back from its record (put-back); only undo-change can run that.
+      'send-shopify-changes': {
+        before: { accountId: 'store', aliasKey: null, products: [{ productId: 'p1', sku: 'S1', photos: 0, fields: [{ ownerId: 'gid://shopify/Product/1', productGid: 'gid://shopify/Product/1', fieldId: 'vendor', locale: null, value: 'Old' }] }] },
+        after: { accountId: 'store', aliasKey: null, products: [{ productId: 'p1', sku: 'S1', photos: 0, fields: [{ ownerId: 'gid://shopify/Product/1', productGid: 'gid://shopify/Product/1', fieldId: 'vendor', locale: null, value: 'New' }] }] },
+      },
+      // Round 37 — a code that was changed goes back through change, with only what is otherwise there.
+      'set-shop-discount': {
+        before: { did: 'change', accountId: 'a1', discountId: '1', exists: true, code: 'TEN', kind: 'percent', percent: 10, amountOff: null, onEachPiece: false, freeShipping: false, products: null, collections: null, minimumSum: null, minimumPieces: null, timesInTotal: null, oncePerBuyer: true, firstDay: '2027-01-01', lastDay: '2027-01-15', worksWith: [], countries: null, whole: true },
+        after: { did: 'change', accountId: 'a1', discountId: '1', exists: true, code: 'TEN', kind: 'percent', percent: 20, amountOff: null, onEachPiece: false, freeShipping: false, products: null, collections: null, minimumSum: null, minimumPieces: null, timesInTotal: null, oncePerBuyer: true, firstDay: '2027-01-01', lastDay: null, worksWith: [], countries: null, whole: true },
+      },
+      // Round 37 — back to the shop's address; which one stood there is not in the record.
+      'set-order-address': { before: { orderId: 'o1', address: 'shop' }, after: { orderId: 'o1', address: 'typed', mark: 'h1' } },
       'change-order-size': { before: { orderId: 'o1', lineId: 'l1', size: '42', sku: 'S-43' }, after: { orderId: 'o1', lineId: 'l1', size: '43' } },
       // 07 O8 — shipments and labels.
       'create-shipments': { before: { orderIds: ['o1'] }, after: { shipmentIds: ['s1'] } },
@@ -867,6 +890,8 @@ describe('C1 — every registered tool keeps the contract', () => {
       // 08 S12 — pricing records.
       'set-pricing-rule': { before: { action: 'update', ruleId: 'r1', fields: { priority: 3 } }, after: { ruleId: 'r1', fields: { priority: 5 } } },
       'set-promotion': { before: { action: 'create', name: 'Spring' }, after: { promotionId: 'e1', isActive: true } },
+      // Round 37 — a sale that was made is ended; one that was ended starts again.
+      'set-price-sale': { before: { action: 'make', saleId: 's1' }, after: { saleId: 's1', sale: { name: 'Spring', ended: false } } },
       'schedule-price-change': { before: { action: 'create', productId: 'p1', sku: 'S1' }, after: { scheduledChangeId: 's1', status: 'PENDING' } },
       // 08 S9 — suppliers and purchase orders.
       'upsert-supplier': { before: { action: 'update', supplierId: 'sup1', fields: { leadTimeDays: 14 }, products: [{ productId: 'p1', row: { costCents: 900, moq: 1, isPrimary: false } }, { productId: 'p2', row: null }] }, after: { supplierId: 'sup1', fields: { leadTimeDays: 21 }, products: [] } },

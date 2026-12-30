@@ -11,7 +11,7 @@ import { resolveIntendedQuantity, routedAvailable } from '../sync-control-core.j
 import { loadChannelPolicies, policyFor } from '../sync-control-policy.service.js'
 import { guardedColourGraphql, withColourSyncLock } from './colour-products/sync-work.js'
 import { listingSendPriceNow } from '../pim/follower-price.js'
-import { struckThrough } from './listing-write.service.js'
+import { struckDiffers, struckThrough } from './listing-write.service.js'
 import { priceRefusalFor } from '../price-bounds.service.js'
 import { CHANNEL_SKU_UNRESOLVED, listingSendSku } from '../listings/listing-send-sku.js'
 import { neverCountedSentence, NO_QUANTITY_CODE } from '../outbound-rows.js'
@@ -72,7 +72,7 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
   const variantId = toGid('ProductVariant', mapping.variantId), inventoryItemId = toGid('InventoryItem', mapping.inventoryItemId), productId = toGid('Product', mapping.shopifyProductId)
   const locationId = mapping.inventoryLocationId
   if (!/^gid:\/\/shopify\/Location\/\d+$/.test(locationId ?? '')) throw new Error('The reviewed Shopify inventory location is missing.')
-  const query = `query NexusOffer($id:ID!,$location:ID!) { productVariant(id:$id) { id sku price product { id identity:metafield(namespace:"nexus",key:"family_id") { value } } inventoryItem { id inventoryLevel(locationId:$location) { quantities(names:["available"]) { name quantity } } } } }`
+  const query = `query NexusOffer($id:ID!,$location:ID!) { productVariant(id:$id) { id sku price compareAtPrice product { id identity:metafield(namespace:"nexus",key:"family_id") { value } } inventoryItem { id inventoryLevel(locationId:$location) { quantities(names:["available"]) { name quantity } } } } }`
   const read = async () => (await gql(query, { id: variantId, location: locationId })).productVariant
   const remote = await read()
   if (!remote || remote.sku !== held.sku || remote.product.id !== productId || remote.inventoryItem.id !== inventoryItemId
@@ -93,8 +93,11 @@ async function syncNativeOffer(item: any, observedListing?: Awaited<ReturnType<t
     // Shopify's two decimals ("22.00", not "22"), as the stored prices read.
     if (typeof price === 'number' && Number.isFinite(price)) price = price.toFixed(2)
     if (!/^\d+(\.\d{1,2})?$/.test(String(price))) throw new Error('A valid variant price is required.')
-    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price), ...struckThrough(item.payload) }] })).productVariantsBulkUpdate, 'Update variant price')
-    if (Number((await read())?.price) !== Number(price)) throw new Error('Shopify price readback differs from the requested price.')
+    const struck = struckThrough(item.payload)
+    checked((await gql(`mutation NexusOfferPrice($productId:ID!,$variants:[ProductVariantsBulkInput!]!) { productVariantsBulkUpdate(productId:$productId,variants:$variants) { userErrors { field message } } }`, { productId, variants: [{ id: variantId, price: String(price), ...struck }] })).productVariantsBulkUpdate, 'Update variant price')
+    const after = await read(), wrong = struckDiffers(struck, after?.compareAtPrice)
+    if (Number(after?.price) !== Number(price)) throw new Error('Shopify price readback differs from the requested price.')
+    if (wrong) throw new Error(`Shopify took the price of ${item.product.sku}, but ${wrong}.`)
     return `Verified Shopify price for ${item.product.sku}.`
   }
   if (!['INVENTORY_UPDATE', 'STOCK_UPDATE', 'QUANTITY_UPDATE'].includes(item.syncType)) throw new Error(`Unsupported native Shopify sync type ${item.syncType}; no stock change was attempted.`)

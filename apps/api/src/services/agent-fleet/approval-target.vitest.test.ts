@@ -25,6 +25,7 @@ import {
   stepChangesOf,
   type TargetContext,
 } from './approval-target.js'
+import { previewWithoutAddress } from '../agents/address-records.js'
 
 const products = new Map<string, { id: string; sku: string; name: string }>()
 for (const p of [
@@ -583,6 +584,113 @@ describe('review requests', () => {
   })
 })
 
+describe('a sale', () => {
+  it('what to know stands first, then each price now → in the sale, what stays out and why, and what is kept only when the reader may see money', () => {
+    const preview = {
+      action: 'make', summary: 'Makes the sale “March”: 20 % off, 21 prices of 2 products on Shopify, 3 Mar to 5 Mar.', warnings: ['1 price goes out under a floor or at a loss: T-LOW on Shopify: This price does not cover all costs and 15 %.'],
+      changes: { 'T-JKT-M on Shopify': { from: '€100.00', to: '€80.00 beside €100.00 crossed out (20 % off)' } }, morePrices: 20, staysOut: [{ price: 'T-WALL on Shopify', why: 'It is under the lowest price of this product.' }],
+      lowInDetail: ['T-LOW on Shopify: You lose €3.20 for each piece.'], youKeep: ['T-JKT-M on Shopify: €24.10 (30 %)'],
+    }
+    const read = resolveRequest('set-price-sale', { action: 'make' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, changeCount: 21, target: { kind: 'other', id: null, name: 'Pricing › Sales and offers', href: '/pricing/sales' } })
+    expect(read.changes).toEqual([
+      { label: 'Know this', from: null, to: preview.warnings[0] }, { label: 'Low price', from: null, to: preview.lowInDetail[0] }, { label: 'T-JKT-M on Shopify', from: '€100.00', to: '€80.00 beside €100.00 crossed out (20 % off)' },
+      { label: 'And', from: null, to: '20 more prices' }, { label: 'Stays out: T-WALL on Shopify', from: null, to: 'It is under the lowest price of this product.' }, { label: 'You keep', from: null, to: preview.youKeep[0] },
+    ])
+    const { lowInDetail: _low, youKeep: _keep, ...plain } = preview
+    expect(JSON.stringify(resolveRequest('set-price-sale', {}, plain, ctx))).not.toMatch(/You lose|You keep|24\.10/)
+    // Two channels: no single one is named.
+    expect(resolveRequest('set-price-sale', {}, { ...plain, changes: { ...preview.changes, 'T-JKT-M on Amazon Italy': { from: '€100.00', to: '€80.00' } } }, ctx).channel).toBeNull()
+  })
+})
+
+describe('a discount code of the Shopify store', () => {
+  const preview = {
+    action: 'create', store: 'Test store', currency: 'EUR', code: 'ESTATE10', summary: 'Code ESTATE10: 10 % off everything, 1 Jan to 15 Jan, once per buyer.',
+    changes: { 'New discount code': { to: 'ESTATE10' }, 'A buyer gets': { to: '10 % off everything' } },
+    examples: [{ product: 'Test jacket, Black', sku: 'TEST-JACKET-M', price: '€100.00', inTheSale: '€80.00 until 5 Jan', withTheCode: '€72.00' }],
+    leaves: { underFloor: 1, words: ['With this code 1 product of 2 stands under its floor price.'] }, worksTogetherWith: ['Code POSTA: free shipping to every country, from 1 Dec on, with no last day.'], warnings: ['It has no last day: it works until somebody ends it.'],
+  }
+  it('says the code, what a buyer gets, real prices, and what to know; no id and no code word', () => {
+    const read = resolveRequest('set-shop-discount', { action: 'create' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, target: { kind: 'other', id: null, name: 'Discount code ESTATE10' } })
+    expect(read.changes).toEqual([
+      { label: 'New discount code', from: null, to: 'ESTATE10' },
+      { label: 'A buyer gets', from: null, to: '10 % off everything' },
+      { label: 'With the code: Test jacket, Black', from: '€100.00, in the sale €80.00 until 5 Jan', to: '€72.00' },
+      { label: 'What it leaves', from: null, to: 'With this code 1 product of 2 stands under its floor price.' },
+      { label: 'A buyer can use it together with', from: null, to: 'Code POSTA: free shipping to every country, from 1 Dec on, with no last day.' },
+      { label: 'Know this', from: null, to: 'It has no last day: it works until somebody ends it.' },
+    ])
+  })
+  it('without the right to see margins the line about them is not there', () => {
+    const { leaves: _hidden, ...seen } = preview
+    expect(resolveRequest('set-shop-discount', {}, seen, ctx).changes.map((c) => c.label)).not.toContain('What it leaves')
+  })
+})
+
+describe('changes that wait for the Shopify store', () => {
+  const line = (sku: string, goes = true) => ({ productId: `id-${sku}`, sku, name: `Test ${sku}`, goes, revision: 'r', lines: [] })
+  it('one product: each line from → to under its own name, the texts in English, what to know; no id and no code word', () => {
+    const read = resolveRequest('send-shopify-changes', { products: ['ONE'] }, {
+      action: 'send', store: 'Test store', accountId: 'acc-1', asked: ['id-ONE'], revision: 'abc', summary: 'Sends 2 changes of ONE to the Shopify store Test store: Title, Sales channels. Buyers see them at once.',
+      changes: { 'Title (Italian)': { from: 'Giacca', to: 'Giacca nuova' }, 'Sales channels': { from: 'Online Store', to: 'Online Store, Shop' } }, inEnglish: 'New jacket', totals: { products: 1, changes: 2 }, warnings: ['ONE: description stays in Nexus.'], products: [line('ONE')],
+    }, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: 'Sends 2 changes of ONE to the Shopify store Test store: Title, Sales channels. Buyers see them at once.', target: { kind: 'product', sku: 'ONE', name: 'Test ONE', count: 1 } })
+    expect(read.changes).toEqual([
+      { label: 'Title (Italian)', from: 'Giacca', to: 'Giacca nuova' }, { label: 'Sales channels', from: 'Online Store', to: 'Online Store, Shop' },
+      { label: 'The texts in English', from: null, to: 'New jacket' }, { label: 'Know this', from: null, to: 'ONE: description stays in Nexus.' },
+    ])
+    expect(JSON.stringify([read.summary, read.changes])).not.toMatch(/acc-1|id-ONE|abc/)
+  })
+  it('what must be read stands first, in the order of the tool: the database keeps the names of an object in an order of its own', () => {
+    const changes = { Vendor: { from: 'A', to: 'B' }, 'A-1: Price': { from: '100.00', to: '1.00' }, 'Link in Description (Italian)': { from: null, to: '“here”: https://a.example' }, 'Description (Italian)': { from: 'x', to: 'y' } }
+    const read = resolveRequest('send-shopify-changes', {}, { action: 'send', changes, order: ['A-1: Price', 'Link in Description (Italian)', 'Vendor', 'Description (Italian)'], moreChanges: ['Care (Italian)'], totals: { products: 1, changes: 4 }, products: [line('ONE')] }, ctx)
+    expect(read.changes.map((c) => c.label)).toEqual(['A-1: Price', 'Link in Description (Italian)', 'Vendor', 'Description (Italian)', 'And'])
+    // A line that the order forgot still stands there.
+    expect(resolveRequest('send-shopify-changes', {}, { action: 'send', changes, order: ['Vendor'], products: [line('ONE')] }, ctx).changes).toHaveLength(4)
+  })
+  it('several products: how many go, and why one stays out', () => {
+    const read = resolveRequest('send-shopify-changes', {}, { action: 'send', summary: 'x', changes: { 'ONE · Test ONE': { from: null, to: 'Vendor: A → B' }, 'TWO (stays out)': { from: null, to: 'nothing of it waits' } }, totals: { products: 1, changes: 1, staysOut: 1 }, products: [line('ONE'), line('TWO', false)] }, ctx)
+    expect(read).toMatchObject({ target: { kind: 'other', name: '1 product of the Shopify store' }, changes: [{ label: 'ONE · Test ONE', to: 'Vendor: A → B' }, { label: 'TWO (stays out)', to: 'nothing of it waits' }] })
+  })
+})
+
+describe('a collection of the Shopify store', () => {
+  it('says which one, every part from → to, the English and what to know; no number and no code word', () => {
+    const preview = {
+      action: 'change', summary: 'Change the collection “Estate”: title.', collection: { id: '501', title: 'Estate' }, changes: { Title: { from: 'Estate', to: 'Estate calda' }, 'Sales channels': { from: 'none', to: 'Online Store' } },
+      englishMeaning: 'Hot summer', productsNow: 'These rules fit 2 products now: One, Two.', webAddress: 'https://shop.example/collections/estate', warnings: ['Its web address stays the same.'], basis: 'x1',
+    }
+    const read = resolveRequest('set-shop-collection', { action: 'change' }, preview, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: preview.summary, target: { kind: 'other', id: null, name: 'Collection “Estate”' } })
+    expect(read.changes).toEqual([
+      { label: 'Title', from: 'Estate', to: 'Estate calda' }, { label: 'Sales channels', from: 'none', to: 'Online Store' }, { label: 'In English', from: null, to: 'Hot summer' },
+      { label: 'Products now', from: null, to: 'These rules fit 2 products now: One, Two.' }, { label: 'Its page', from: null, to: 'https://shop.example/collections/estate' }, { label: 'Know this', from: null, to: 'Its web address stays the same.' },
+    ])
+  })
+})
+
+describe('another address for an order, and a public reply (round 37)', () => {
+  const order = { id: 'o1', channel: 'SHOPIFY', marketplace: null, channelOrderId: '#1001' }
+  const asked = { does: 'new-address', summary: 'Order #1001: the parcel goes to another address. New: street and town.', order, changes: [{ field: 'Street', to: 'Neuweg 22' }, { field: 'Town', to: 'Newburg' }, { field: 'Company', to: null }], warnings: ['Only Nexus changes: …'], note: 'x', basis: 'abc123' }
+  it('where the parcel goes, whole, in one line (a step of a plan shows three); then what to know; no mark, no code word', () => {
+    const read = resolveRequest('set-order-address', { orderId: 'o1' }, asked, ctx)
+    expect(read).toMatchObject({ channel: 'SHOPIFY', summary: asked.summary, target: { kind: 'order', id: 'o1', name: 'Order #1001', href: '/orders/o1' } })
+    expect(read.changes).toEqual([{ label: 'Goes to', from: null, to: 'Street: Neuweg 22 · Town: Newburg · Company: none' }, { label: 'Know this', from: null, to: 'Only Nexus changes: …' }])
+    expect(stepChangesOf('set-order-address', asked, ctx).changes[0].to).toContain('Neuweg 22')
+  })
+  it('when the request is over: which parts, no value; back to the shop: which address, no value', () => {
+    expect(resolveRequest('set-order-address', { orderId: 'o1' }, previewWithoutAddress('set-order-address', asked), ctx).changes[0]).toEqual({ label: 'New', from: null, to: 'Street, Town, Company' })
+    expect(resolveRequest('set-order-address', { orderId: 'o1' }, { ...asked, does: 'shop-address' }, ctx).changes[0]).toEqual({ label: 'Address', from: 'Typed in Nexus', to: 'The one of the shop’s own order' })
+  })
+  it('a public reply: our words, the English, what stands there; it leads to the review', () => {
+    const read = resolveRequest('reply-to-review', { reviewId: 'r1' }, { summary: 'A public reply …', review: { id: 'r1', channel: 'SHOPIFY', marketplace: null, rating: 2, buyerWrote: 'Arrived late' }, reply: 'Grazie', english: 'Thank you', warnings: ['Look there first.'] }, ctx)
+    expect(read.target).toMatchObject({ name: 'A 2-star review in the shop', href: '/marketing/reviews/inbox?period=all&review=r1' })
+    expect(read.changes).toEqual([{ label: 'Public reply', from: null, to: 'Grazie' }, { label: 'In English', from: null, to: 'Thank you' }, { label: 'The review', from: null, to: 'Arrived late' }, { label: 'Know this', from: null, to: 'Look there first.' }])
+  })
+})
+
 describe('Where — a change to Nexus’s own record', () => {
   it('master prices, warehouse stock and photos are made in Nexus, even when the listings that follow them are sent on', () => {
     for (const tool of ['set-price', 'set-master-prices', 'bulk-price-change', 'schedule-price-change', 'set-stock']) {
@@ -608,19 +716,73 @@ describe('Where — a change to Nexus’s own record', () => {
   })
 })
 
+describe('the lines stand in the order in which the tool said them', () => {
+  it('🔴 the database keeps the names of an object in an order of its own; `order` brings the right one back', () => {
+    const changes = { Days: { to: 'to 19 Jan' }, 'A buyer gets': { to: '5 % off everything' }, 'New discount code': { to: 'GENNAIO5' } }
+    const labels = (tool: string, preview: Record<string, unknown>) => resolveRequest(tool, {}, preview, ctx).changes.map((c) => c.label)
+    expect(labels('set-shop-discount', { code: 'GENNAIO5', changes, order: ['New discount code', 'A buyer gets', 'Days'] })).toEqual(['New discount code', 'A buyer gets', 'Days'])
+    expect(labels('set-shop-collection', { collection: { title: 'Estate' }, changes, order: ['A buyer gets'] })).toEqual(['A buyer gets', 'Days', 'New discount code'])
+    // An older request has no order; a name that is not there makes no line.
+    expect(labels('set-price-sale', { changes: { 'B on Shopify': { from: '€2.00', to: '€1.00' } }, order: ['A on Shopify'] })).toEqual(['B on Shopify'])
+    expect(labels('send-shopify-changes', { changes, products: [], order: ['Days', 'New discount code', 'A buyer gets'] })).toEqual(['Days', 'New discount code', 'A buyer gets'])
+  })
+})
+
+describe('🔴 no request stands on the card without a word', () => {
+  const lines = (tool: string, preview: Record<string, unknown>) => resolveRequest(tool, {}, preview, ctx).changes.map((c) => `${c.label}: ${c.from ?? ''} → ${c.to ?? ''}`)
+
+  it('a new master price on a later day, and one that is taken back', () => {
+    const change = { sku: 'A-1', name: 'Jacket', masterPriceNow: 100, newPrice: 1, adjustPercent: null, wouldBe: 1, changePercent: -99, at: '2027-01-05T08:00:00.000Z', daysAhead: 6, currency: 'EUR' }
+    expect(lines('schedule-price-change', { action: 'create', change, bounds: { min: null, max: null }, listingsFollowingMaster: 4, applies: 'It runs at that time.' })).toEqual([
+      'Base price from 5 Jan 2027, 09:00: €100.00 → €1.00', 'It moves by:  → -99 %', 'Listings that follow it:  → 4', 'What happens:  → It runs at that time.',
+    ])
+    expect(lines('schedule-price-change', { action: 'cancel', change, applies: 'Cancelled now: it will not run.' })[0]).toBe('Planned price, 5 Jan 2027, 09:00: €1.00 → cancelled')
+  })
+
+  it('a price cut on eBay, and “buy more, pay less”', () => {
+    const cut = resolveRequest('set-ebay-price-promotion', {}, { kind: 'markdown', live: true, dates: { start: '2027-01-05', end: '2027-01-09' }, discount: { type: 'PERCENTAGE', value: 20 }, listings: [{ sku: 'A-1', marketplace: 'IT', price: 100, markdownPrice: 80 }], totals: { listings: 1, products: 0 } }, ctx)
+    expect(cut.changes).toEqual([{ label: 'Days', from: null, to: '5 Jan 2027 to 9 Jan 2027' }, { label: 'A-1 · eBay IT', from: '100.00', to: '80.00' }])
+    expect(cut.channel).toBe('EBAY')
+    expect(lines('set-ebay-price-promotion', { kind: 'volume', live: true, dates: { start: '2027-01-05', end: '2027-01-09' }, products: ['A-1', 'A-2'], tiers: [{ minQty: 2, percentOff: 10 }], marketplace: 'IT', name: 'V' })).toEqual(['Days:  → 5 Jan 2027 to 9 Jan 2027', 'From 2 pieces on:  → 10 % off each', 'For:  → A-1, A-2'])
+  })
+
+  it('a sale event, and its end; the costs of products, whole', () => {
+    expect(lines('set-promotion', { action: 'create', promotion: { name: 'January', from: '2027-01-05', until: '2027-01-09', days: 5, channel: 'AMAZON', marketplace: 'IT', productType: null, discount: { action: 'PERCENT_OFF', value: 20 } }, scope: { listings: 10, onSale: 9, noSale: { SHOPIFY: '1 (not there)' } }, applies: 'Set by the clock.' }))
+      .toEqual(['Discount:  → 20 % off', 'Days:  → 5 Jan 2027 to 9 Jan 2027', 'Where:  → Amazon IT', 'Listings on sale:  → 9 of 10', 'No sale on Shopify:  → 1 (not there)', 'What happens:  → Set by the clock.'])
+    expect(lines('set-promotion', { action: 'end', promotion: { id: 'e1', name: 'January', from: '2027-01-05T00:00:00.000Z', until: '2027-01-09T00:00:00.000Z' }, scope: { salesToEnd: 9 }, applies: 'Ending runs now.' })).toEqual(['The sale event: on → ended now', 'Days:  → 5 Jan 2027 to 9 Jan 2027', 'Sales that end:  → 9', 'What happens:  → Ending runs now.'])
+    const costs = Array.from({ length: 60 }, (_, i) => ({ sku: `A-${i}`, costPriceBefore: 10, costPrice: i === 59 ? 0.1 : 9, changePercent: -10 }))
+    const all = resolveRequest('set-product-costs', {}, { action: 'set-costs', costs, totals: { products: 60 } }, ctx)
+    expect([all.changes.length, all.changes[59], all.changeCount]).toEqual([60, { label: 'A-59 · Cost', from: '€10.00', to: '€0.10' }, 60])
+    expect(lines('set-product-costs', { action: 'copy-landed-cost', landed: [{ sku: 'A-1', landedCostCentsBefore: null, landedCostCents: 1234, currencyCode: 'EUR' }], totals: { products: 1 } })).toEqual(['A-1 · Landed cost:  → €12.34'])
+  })
+
+  it('a tool this file does not know: the facts of its preview, never its inner marks; with a sentence or a line of its own nothing is added', () => {
+    expect(lines('some-new-tool', { action: 'go', basis: 'abc', revision: 'r1', sku: 'A-1', newPrice: 1, where: { market: 'IT', listingId: 'l1' }, warnings: [] })).toEqual(['SKU:  → A-1', 'New price:  → 1', 'Where: Market:  → IT', 'Where: Listing id:  → l1'])
+    expect(lines('some-new-tool', { summary: 'It does one thing.', newPrice: 1 })).toEqual([])
+    expect(resolveRequest('some-new-tool', {}, null, ctx).changes).toEqual([])
+    expect(stepChangesOf('some-new-tool', { summary: 'It does one thing.', newPrice: 1 }, ctx)).toEqual({ changes: [], changeCount: 0, summary: 'It does one thing.' })
+  })
+
+  it('prices of many products: each one, the biggest move first', () => {
+    const changes = { 'A-1 base price': { from: 100, to: 95 }, 'B-1 base price': { from: 100, to: 1 } }
+    expect(lines('set-master-prices', { changes, order: ['B-1 base price', 'A-1 base price'], totals: { products: 2, changing: 2 } })).toEqual(['B-1 · Base price: €100.00 → €1.00', 'A-1 · Base price: €100.00 → €95.00'])
+  })
+})
+
 describe('stepChangesOf — a plan step in the grid’s words', () => {
   it('a master-price step reads in the master currency, as a single request does', () => {
     const preview = { action: 'set-price', sku: 'XR-GLOVE-M', scope: 'master', changes: { 'base price': { from: 154, to: 149 } } }
-    expect(stepChangesOf('set-price', preview, ctx)).toEqual({ changes: [{ label: 'Base price', from: '€154.00', to: '€149.00' }], changeCount: 1 })
+    expect(stepChangesOf('set-price', preview, ctx)).toEqual({ changes: [{ label: 'Base price', from: '€154.00', to: '€149.00' }], changeCount: 1, summary: null })
     expect(stepChangesOf('set-price', preview, ctx).changes[0]).toEqual(resolveRequest('set-price', {}, preview, ctx).changes[0])
   })
 
-  it('a step whose preview is hidden has no lines; a long step keeps three and counts the rest', () => {
-    expect(stepChangesOf('set-price', null, ctx)).toEqual({ changes: [], changeCount: 0 })
+  it('a step whose preview is hidden has no lines; a long step keeps every line, up to the end it is given, and counts the rest', () => {
+    expect(stepChangesOf('set-price', null, ctx)).toEqual({ changes: [], changeCount: 0, summary: null })
     const many = Object.fromEntries(Array.from({ length: 5 }, (_v, i) => [`field${i}`, { from: i, to: i + 1 }]))
     const out = stepChangesOf('apply-content', { changes: many }, ctx)
-    expect(out.changes).toHaveLength(3)
+    expect(out.changes).toHaveLength(5)
     expect(out.changeCount).toBe(5)
+    expect(stepChangesOf('apply-content', { changes: many }, ctx, 3)).toMatchObject({ changes: [{}, {}, {}], changeCount: 5 })
   })
 })
 

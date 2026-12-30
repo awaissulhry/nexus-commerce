@@ -12,7 +12,8 @@ import { askMany, checkPrices, savePrices, sendAgain, undoPrices, QUESTIONS, typ
 import { whyThisPrice } from '../services/pricing/prices/price-why.js'
 import { pageOf, priceTable } from '../services/pricing/prices/prices-read.js'
 import { pricesFile } from '../services/pricing/prices/prices-file.js'
-import { SaleAskError, type SaleAsk, type SalePlan, type SalePlanLine } from '../services/pricing/sales/sale-plan.js'
+import { plainLine, UNDER } from '../services/pricing/plain-money.js'
+import { SaleAskError, type SaleAsk, type SalePlan } from '../services/pricing/sales/sale-plan.js'
 import { endOther, undoOther } from '../services/pricing/sales/sale-other.js'
 import { endLeftovers } from '../services/pricing/sales/leftovers.js'
 import { changePlanned, dropPlanned, planPrices, putBackPlanned, type PlannedLine } from '../services/pricing/sales/planned-prices.js'
@@ -55,12 +56,6 @@ const ids = (body: unknown, name = 'listingIds'): string[] => {
   return value as string[]
 }
 
-
-const UNDER = 'This price does not cover all costs and 15 %.'
-/** Who may not see costs reads that a price is too low, never what it leaves. */
-const plainLine = <T extends Partial<PriceCheck> | SalePlanLine>(l: T): T => ({
-  ...l, ...('keepNow' in l ? { keepNow: null, keepNext: null, marginNow: null, marginNext: null } : { keepCents: null, margin: null }), ...(!l.ask || l.noRate ? {} : l.limitsAsk ? { ask: l.plain ?? l.ask } : { ask: UNDER, useCents: undefined }), ...(l.no === 'FLOOR' ? { words: ('plain' in l && l.plain) || 'It is under the lowest price of this product.', useCents: undefined } : {}),
-})
 const plainQuestion = (low: readonly PriceCheck[]) => (low.length > 1 ? askMany(low, false) : low[0].ask === UNDER ? `${UNDER} Send it?` : low[0].ask!)
 const plainAnswer = <T extends PriceAnswer>(a: T): T => ({ ...a, refused: a.refused.map(plainLine), low: a.low.map(plainLine), ...(a.question?.kind === 'LOW' ? { question: { ...a.question, words: plainQuestion(a.low.map(plainLine)) } } : {}) })
 const plainSale = (a: SaleAnswer): SaleAnswer => ({ ...a, left: a.left.map(plainLine), low: a.low.map(plainLine), ...(a.question ? { question: askSale(a.low.map(plainLine), false) } : {}) })

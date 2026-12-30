@@ -81,6 +81,7 @@ import { BUYER_WORDS_NOTE, OUTSIDE_WORDS_NOTE } from '../agents/tools/buyer-word
 import { argumentsRefusal } from '../agents/tool-arguments.js'
 import { getTool } from '../agents/tool-registry.js'
 import { faultPlace } from '../agents/fault-place.js'
+import { NOT_KEPT } from '../agents/buyer-text.js'
 import { keptArgs } from '../agents/secret-args.js'
 import {
   alwaysPersonWhy,
@@ -197,7 +198,8 @@ export function businessRefusal(principal: McpPrincipal, tool: Pick<AgentTool, '
   }
   const named = args[BUSINESS_ARGUMENT]
   if (typeof named === 'string' && sameBusinessName(named, own)) return null
-  const shown = typeof named === 'string' ? named : JSON.stringify(named)
+  // Round 37 — never the thing itself when it is no name: the refusal is kept, and a model that errs can put anything here.
+  const shown = typeof named === 'string' ? named.slice(0, 100) : 'something that is not a name'
   return `This connection works in ${own}; you named ${shown}. ${nothing}`
 }
 
@@ -490,7 +492,7 @@ export async function runToolForClaude(
           agentKey: MCP_AGENT_KEY,
           trigger: 'manual',
           status: 'running',
-          input: { tool: tool.name, args: recordedArgs, ...(named !== undefined ? { business: named } : {}) } as Prisma.InputJsonValue,
+          input: { tool: tool.name, args: recordedArgs, ...(named !== undefined ? { business: typeof named === 'string' ? named.slice(0, 100) : NOT_KEPT } : {}) } as Prisma.InputJsonValue,
           userId: principal.userId,
           ...runOrigin(principal),
         },

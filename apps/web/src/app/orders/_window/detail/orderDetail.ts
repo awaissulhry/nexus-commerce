@@ -368,15 +368,23 @@ export function ebayMessages(o: DetailOrder) {
   }
 }
 
-/** Shopify: discount codes, automatic discounts, the total discount and a gift card; null when there is none. */
+/**
+ * Shopify: discount codes, automatic discounts, the total discount and a gift card; null when there is none. The amount of a code is always
+ * money: what it took off this order, also when it is a percent. The percent stands in `discount_applications`, where a typed code is too:
+ * it did not come by itself.
+ */
 export function shopifyPromotions(o: DetailOrder) {
   if (o.channel !== 'SHOPIFY' || !o.shopifyMetadata) return null
   const m = o.shopifyMetadata
-  const codes = (Array.isArray(m.discount_codes) ? m.discount_codes : []).map((d: any) => ({
-    code: String(d.code), off: d.amount ? (d.type === 'percentage' ? `−${d.amount}%` : `−${money(o, Number(d.amount))}`) : null,
-  }))
-  const automatic = (Array.isArray(m.discount_applications) ? m.discount_applications : []).map((a: any) =>
-    `${a.title || a.description || 'Automatic discount'}${a.value ? ` (${a.value_type === 'percentage' ? `${a.value}%` : money(o, Number(a.value))})` : ''}`)
+  const applied: any[] = Array.isArray(m.discount_applications) ? m.discount_applications : []
+  const typed = (a: any) => a?.type === 'discount_code'
+  const percentOf = (code: string) => applied.find((a) => typed(a) && a.value_type === 'percentage' && String(a.code).toLowerCase() === code.toLowerCase())?.value
+  const codes = (Array.isArray(m.discount_codes) ? m.discount_codes : []).map((d: any) => {
+    const percent = Number(percentOf(String(d.code)))
+    return { code: String(d.code), off: d.amount ? `−${money(o, Number(d.amount))}${percent ? ` (${percent}%)` : ''}` : null }
+  })
+  const automatic = applied.filter((a) => !typed(a)).map((a) =>
+    `${a.title || a.description || 'Automatic discount'}${a.value ? ` (${a.value_type === 'percentage' ? `${Number(a.value)}%` : money(o, Number(a.value))})` : ''}`)
   const total = Number(m.total_discounts ?? 0)
   const giftCard = (Array.isArray(m.payment_gateway_names) ? m.payment_gateway_names : []).some((g: string) => /gift_card|giftcard/i.test(g))
   if (!codes.length && !automatic.length && !(total > 0) && !giftCard) return null

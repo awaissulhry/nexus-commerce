@@ -95,6 +95,7 @@ import {
   listingMarketCurrency, logAmazonBoundsRefusals, logFollowerBoundsRefusals, logMasterCurrencyRefusals, priceRowsReplacedBy,
   type FollowerBoundsRefusal, type MasterCurrencyRefusal,
 } from './pim/follower-price.js'
+import { carryStruck } from './pim/newest-price.js'
 import { amazonSellerBoundsRefusal } from './amazon/offer-attributes.js'
 import { readAmazonOfferFacts } from './amazon/offer-facts.js'
 import { readSaleWindows } from './pim/sale-window.js'
@@ -446,6 +447,7 @@ export class MasterPriceService {
           where: { ...HELD_PRICE_ROWS, channelListingId: { in: heldListingIds }, payload: { path: ['saleRemoved'], equals: true } },
           select: { channelListingId: true },
         })).map((row) => row.channelListingId))
+        await carryStruck(tx, heldRowsToCreate)
         await tx.outboundSyncQueue.updateMany({ where: { ...HELD_PRICE_ROWS, channelListingId: { in: heldListingIds } }, data: { syncStatus: 'CANCELLED', errorMessage: 'Replaced by a newer price change for this listing' } })
         for (const row of heldRowsToCreate) if (removing.has(row.channelListingId ?? null)) row.payload = { ...(row.payload as Record<string, unknown>), saleRemoved: true } as Prisma.InputJsonValue
         await createOutboundRows(tx, { data: heldRowsToCreate })
@@ -461,12 +463,14 @@ export class MasterPriceService {
         const queuedListingIds = queueRowsToCreate.map((row) => row.channelListingId as string)
         // SAFE-2 — the newest price replaces the listing's older price rows (`priceRowsReplacedBy`), as the price door does:
         // a change and its undo inside the hold send one price, and a retry of an older price can no longer land after
-        // it. An Amazon sale removal one of them carried is carried forward (the push would otherwise leave the sale up).
+        // it. An Amazon sale removal one of them carried is carried forward (the push would otherwise leave the sale up), and so is a
+        // crossed-out price that the Shopify store has not got yet (a sale that ended a moment ago).
         const replaced = priceRowsReplacedBy(queuedListingIds)
         const removing = new Set((await tx.outboundSyncQueue.findMany({
           where: { ...replaced, payload: { path: ['saleRemoved'], equals: true } },
           select: { channelListingId: true },
         })).map((row) => row.channelListingId))
+        await carryStruck(tx, queueRowsToCreate)
         await tx.outboundSyncQueue.updateMany({ where: replaced, data: { syncStatus: 'CANCELLED', errorMessage: REPLACED_PRICE_MESSAGE } })
         for (const row of queueRowsToCreate) if (removing.has(row.channelListingId ?? null)) row.payload = { ...(row.payload as Record<string, unknown>), saleRemoved: true } as Prisma.InputJsonValue
         await createOutboundRows(tx, { data: queueRowsToCreate })
