@@ -67,7 +67,7 @@ describe('owr-s2-27 step 1: Production › Problems & holds — "Put on hold…"
     const section = read('./view/production/ProblemsSection.tsx')
     expect(section).toContain('holdHeadOf(holdOrderMoveOf(order, read ? (read.work ?? null) : undefined, model.workOrderActs?.can ?? null), model.can.holdWork)')
     expect(section).toContain('actions?.workOrderActs?.onHoldOrder?.({ number: order.number, plan: holdMove.hold.plan, units: holdMove.hold.units })')
-    expect(read('./view/OrderRecordView.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
+    expect(read('./view/OrderWindows.tsx')).toContain('{model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}')
     expect(read('./overview/where.ts')).toContain('const hold = input.can.holdWork ? holdOrderMoveOf(order, input.work, input.acts ?? null) : null')
   })
 })

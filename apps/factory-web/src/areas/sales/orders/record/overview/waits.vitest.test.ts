@@ -305,7 +305,7 @@ describe('owr-s2-f3: the words, en + it; the page wiring', () => {
   it('the page: floor asks read on Overview, Changes and Production; the ONE notice; the windows mounted once; the "I paid" group went', () => {
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
     expect(read('../OrderRecord.tsx')).toContain("enabled: tab === 'production' || tab === 'overview' || tab === 'changes'")
-    const view = read('../view/OrderRecordView.tsx')
+    const view = read('../view/OrderRecordView.tsx') + read('../view/OrderWindows.tsx')
     expect(view.match(/<PrintAgainWindow /g)?.length).toBe(1)
     expect(view.match(/<FloorDoneWindow /g)?.length).toBe(1)
     expect(view).toContain('<WaitActsContext.Provider value={waitActs')

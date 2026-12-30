@@ -4,8 +4,16 @@ export default defineConfig({
   // The design system (packages/ui) keeps its JSX for the app to compile (its tsconfig: preserve), as the Commerce web's
   // vitest config says: compile it here too, so a test can render a view in Node.
   oxc: { jsx: { runtime: 'automatic' } },
-  // The table of the lists, at once (lib/table/table.direct.tsx); and the build's own way into the design system (lib/ui-files).
-  resolve: { alias: { '#table-or-cards': new URL('./src/lib/table/table-or-cards.direct.ts', import.meta.url).pathname, '#table': new URL('./src/lib/table/table.direct.tsx', import.meta.url).pathname, '@nexus/ui-file': new URL('../../packages/ui/src', import.meta.url).pathname } },
+  resolve: {
+    alias: [
+      // What comes later in the browser is there at once in a test: the table of the lists (lib/table/table.direct.tsx), the parts of a page (*.later.ts).
+      { find: /^#later\/(.*)$/, replacement: new URL('./src/$1.direct.ts', import.meta.url).pathname },
+      { find: '#table-or-cards', replacement: new URL('./src/lib/table/table-or-cards.direct.ts', import.meta.url).pathname },
+      { find: '#table', replacement: new URL('./src/lib/table/table.direct.tsx', import.meta.url).pathname },
+      // The build's own way into the design system (lib/ui-files).
+      { find: '@nexus/ui-file', replacement: new URL('../../packages/ui/src', import.meta.url).pathname },
+    ],
+  },
   test: {
     include: ['src/**/*.vitest.test.ts'],
     exclude: ['node_modules/**', '.next/**', '.next-*/**'],

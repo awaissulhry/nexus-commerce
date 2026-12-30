@@ -2,7 +2,7 @@
 
 import { printIsNext } from '../before-print/model'
 import { sentByCustomer } from '../overview/linked'
-import { useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react' // F-OP-102: useRef · owb-of5: useState (the band's act window)
 import { useBandSlot } from '../../../../../shell/office/band-slot' // owb-of-lm20
 import { BandDoorsContext } from '../band/view/BandDoors' // owb-of-lm20: the band's former doors, placed on the Overview
 import Link from 'next/link'
@@ -23,24 +23,12 @@ import { amendHeld, closeLinesHeld, copyHeld, reopenHeld } from '../../daily-mod
 import { splitHeld } from '../../model' // F-OP-111
 import { DOCK_DEFAULTS } from '../../model' // F-SA-263
 import { cancelHeld, closeHeld, closeInMenuOf, dayInstant, depositStateOf, groupedMenu, isFinal, isMadeToMeasure, promiseHeld, readyHeld, recordTabs, tabCountOf, type MenuGroup } from '../../model'
-import { ChangesTab } from '../changes/view/ChangesTab'
 import type { OrderRecordActions, OrderRecordModel } from '../record-model'
-import { OrderDialogs } from './Dialogs'
-import { LinesTab } from './LinesTab'
 import { LeaveConfirm } from './lines/LeaveConfirm' // F-OL-07
-import { MoneyTab } from '../money/view/MoneyTab' // F-OM-101: the Money tab's layout (moved; one file per section)
-import { MoneyDialogs } from '../money/view/MoneyDialogs' // F-OM-101: the payment plan's windows, mounted once
 import { TakingOut } from '../money/view/FlowMoney' // owr-s2-4 step 4 (O15); gh-s1-money-tab (C9): on every tab
-import { ProductionTab } from './ProductionTab'
-import { ShipmentsTab } from './ShipmentsTab'
 // ---- B-W2b-323 (orders in depth on screen) ----
 import { depthMenuItems, DepthNotice, DepthPills, WaitingBanner } from '../../depth/view/DepthBand'
-import { RefuseYesDialog } from '../../depth/view/DepthBand' // F-OP-101
 // ---- F-OP-116: the page's work-order dialogs and the ONE decide window of a work-order change ----
-import { WorkOrderActsDialogs } from '../../../../../lib/production/work-order-acts/view/WorkOrderActsDialogs'
-import { NewWorkOrderDialog } from '../../../../production/work-orders/view/NewWorkOrderDialog' // F-OP-102
-import { WorkOrderChangeReview } from '../../../../home/approvals/work-order-changes/view/WorkOrderChangeReview'
-import { DepthDialogs } from '../../depth/view/DepthDialogs'
 import { NAMESPACE as DEPTH } from '../../depth/model'
 import { askHeld, openRequest, withdrawHeld } from '../../depth/model' // F-OP-102: the band's Ask / Take back
 // ---- B-TH-214: the order on RecordFrame (the band in the shell's row, the docked thread, one notice) ----
@@ -58,41 +46,30 @@ import { RecordNotices } from '../../../../../lib/record-frame/RecordNotices'
 import { tabHref } from '../../../../_shared/record-frame/address' // F-OP-210
 import { TabLink } from '../../../../../lib/tab-link/TabLink' // F-OP-210
 import { StepChip } from '../../step/StepChip' // N16 (Session 3): the step set by hand — the header chip and its Undo
-import { StepWindow } from '../../step/StepWindow' // N16: Move to a step…
 import { stepOffered } from '../../step/model' // N16
 // ---- B-TH-256: what points at the order (its complaints and returns, planning's re-promises, the gates' refusals) ----
-import { DeclineDialog, GateNotices, LinksSaid, RePromiseNotices } from '../links/view/OrderLinks'
+import { GateNotices, LinksSaid, RePromiseNotices } from '../links/view/OrderLinks'
 import '../../orders.css'
 // ---- F-SA-230: the band's health (Late / At risk only), the ⋯ People (the production lane's dialogs, reused in place) ----
-import { AssignSupervisorDialog } from '../../../../_shared/production-supervisor/view/AssignSupervisorDialog'
 import { SUPERVISOR_NS } from '../../../../_shared/production-supervisor/model'
-import { NoteDialog } from '../../../../production/_shared/notes/view/NoteDialog'
 import { NOTES_NS, openHeld as noteHeld } from '../../../../production/_shared/notes/model'
 // ---- end F-SA-230
 // ---- F-SA-232: Overview, the first tab; the band's health and the customer's urgency from the production read ----
 import { BandHealth, BandUrgency, OverviewTab } from './OverviewTab'
-import { FilesTab } from './FilesTab' // F-SA-237
+import { ChangesTab, FilesTab, LinesTab, MoneyTab, OrderWindows, ProductionTab, ShipmentsTab } from '#later/areas/sales/orders/record/view/order-parts'
+import type { OrderWindowsProps } from './OrderWindows'
 // F-SA-243: the order page's doors to the ONE review window, its notices and Still to do.
-import { RequestDoorNoticeBanner, RequestDoorWindow } from '../../../../home/approvals/requests/view/RequestReview'
+import { RequestDoorNoticeBanner } from '../../../../home/approvals/requests/view/RequestDoorNotice'
 import { RequestBandNotices } from './RequestsSection'
 import { WaitActsContext, type WaitActs } from './RequestsSection' // owr-s2-f3: the windows a waiting row opens, mounted once here
-import { ConfirmWaitingWindow } from '../../draft/ConfirmWaitingWindow'
 import { bandMenuOf, factsMenuOf, offersTakeBack } from '../band/menu'
-import { TakeBackWindow } from '../take-back/TakeBackWindow'
-import { PrintAgainWindow } from '../print/PrintAgainWindow' // owr-s2-f3 (row 16): "Print again…" from a lost page's row
-import { FloorDoneWindow } from './production/FloorAsks' // owr-s2-f3 (row 5): "Done — tell the worker…" from a floor ask's row
 import { askWaitLinesOf } from '../overview/waits' // owr-s2-f3 (row 34): the lines that still wait count in the Files tab's tone
 import { bandHealthOf, healthInputOf, readOf } from '../overview/model'
 import { changesDotOf, orderNumberOf, orderWaitingOf } from '../overview/model' // F-OP-117: the Changes count, R-22 (F-OP-301: the ONE call)
 import { createShipmentDoor } from '../shipments/model' // F-OP-121
 import { answerHeldOf, OWNER_WORDS_NS } from '../overview/people' // F-OO-111 (BC-2): "Who answers the customer…" held in the card's words
 import { orderPeopleOf } from '../overview/people' // owr-s2-42 (item 2): the people on the order — ONE rule for the band's faces and the People card
-import { ZoomPage } from './overview/ZoomPage' // owr-s1-32: "Zoom…" from the file viewer (S2's BigPage)
 // ---- F-PT-202: Planning's gate dialogs and a step's window, mounted once for the page ----
-import { GateDialogs } from '../../../../planning/milestones/view/GateDialogs'
-import { MilestoneDialog } from '../../../../planning/milestones/view/MilestoneDialog'
-import { NAMESPACE as PLANNING } from '../../../../planning/milestones/model'
-import type { MilestonesActions, MilestonesModel } from '../../../../planning/milestones/view-model'
 // ---- end F-PT-202
 import { askPresetOf, askStarterOf } from '../production/asks' // F-PT-103: the band's "Ask for an update…" is a ready ask
 // ---- end F-SA-232
@@ -112,12 +89,10 @@ import { bandTagsOf, designSendKey, designerSendsOf, lifeOfOrder, openNoticesOf,
 import { NeedTabLabel, type TabNeedTone } from '../../../customers/record/view/CustomerBandParts' // owr-s2-27: the customer tabs' toned count, one way
 import { filesAnswerOfDesign } from '../files-answer' // owr-s2-27: the Files tab's tone
 import { BandPeople, BandPicture, BandTags, useBackWords } from '../band/view/BandParts'
-import { OrderActWindows } from '../band/ActWindows'
 import { useFlowWords } from '../flow-words'
 import { useMessageWords } from '../../../../../lib/order-message/words' // N15 (owner round 2026-12-17, Session 3)
 import { pictureChangeOf } from '../../../../../lib/order-message/model' // N9
 import { WaitsButton } from '../../../../../lib/order-waits/view/WaitsButton' // N14
-import { WaitsWindow } from '../../../../../lib/order-waits/view/WaitsWindow'
 import { waitCountsOf } from '../../../../../lib/order-waits/model'
 import { orderTitleWith } from '../../../../../lib/order-cells/order-title' // owr-s2-36 step 2: the ONE "<number> · <subject>" rule
 import { PeopleCard } from './overview/PeopleCard'
@@ -294,6 +269,7 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
   const [actOpen, setActOpen] = useState<BandActKind | null>(null)
   // owr-s2-f3 (P rec.js:520-523): a waiting row's own windows — the band's Print / Ship, Print again…, Done — tell the worker….
   const [againOpen, setAgainOpen] = useState(false)
+  const closeWindow: OrderWindowsProps['close'] = useCallback((which) => ({ act: () => setActOpen(null), again: () => setAgainOpen(false), step: () => setStepOpen(false), back: () => setBackOpen(false), confirm: () => setConfirmOpen(false) })[which](), [])
   const waitActs: WaitActs = {
     onAct: (act) => (act === 'printAgain' ? setAgainOpen(true) : setActOpen(act)),
     onFloorDone: (callId) => actions?.floorAsks?.onDoneOpen?.(callId),
@@ -833,51 +809,19 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
         </BandDoorsContext.Provider>
       </RecordFrame>
 
-      <OrderDialogs order={order} model={model} actions={actions} />
-      {/* owb-of5 step 1: the band's ONE act opens S3's window (the base's stubs, mounted once for the page). */}
-      <OrderActWindows open={actOpen} onClose={() => setActOpen(null)} companyId={order.companyId} orderId={order.id} onPrintStarted={actions?.onPrintStarted} {...(actions?.onReload ? { onDone: actions.onReload } : {})} deliver={step.kind === 'deliver' && step.shipmentId ? { shipmentId: step.shipmentId, onChanged: actions?.onReload, onMarkDelivered: () => actions?.shipmentsTab?.onAct?.(step.shipmentId as string, 'delivered') } : null} />
+      {/* The page's windows, all closed when it opens: their program comes when the page stands (order-parts.later.ts). */}
+      <OrderWindows
+        order={order}
+        model={model}
+        actions={actions}
+        subject={subject}
+        step={step}
+        asked={{ act: actOpen, again: againOpen, step: stepOpen, back: backOpen, confirm: confirmOpen }}
+        close={closeWindow}
+      />
       {/* owr-buildc-f5 (row 12): over a carrier's labels the server asks why — the Shipments tab's own delivered window opens wherever the
           band's "The carrier says: delivered" was pressed (on Shipments its row draws it). */}
       {model.tab !== 'shipments' ? (model.shipmentDoor ?? null) : null}
-      {/* owr-s2-f3 (rows 5, 16): a waiting row's Print again… (S3's ONE window, the order's: every page and card ticked) and the design
-          desk's "Done — tell the worker", mounted once for the page. */}
-      <PrintAgainWindow open={againOpen} onClose={() => setAgainOpen(false)} companyId={order.companyId} orderId={order.id} />
-      {/* N16 (Session 3): Move to a step… — the ONE window (the ⋯ opens it), mounted once for the page. */}
-      {stepOpen && (
-        <StepWindow
-          open
-          onClose={() => setStepOpen(false)}
-          orders={[{ id: order.id, number: order.number, status: order.status, version: order.version, hand: order.stepByHand?.step ?? null, subject }]}
-          customers={order.party ? [customerNameOf(order.party)] : []}
-          prefix={model.prefix}
-          onDone={(words) => {
-            setStepOpen(false)
-            toast(words, 'success')
-            actions?.onReload?.()
-          }}
-        />
-      )}
-      {backOpen ? <TakeBackWindow orderId={order.id} number={order.number} onClose={() => setBackOpen(false)} onDone={() => actions?.onReload?.()} /> : null}
-      {confirmOpen ? (
-        <ConfirmWaitingWindow
-          orderId={order.id}
-          subtitle={[orderTitleWith(order.number, subject), order.party ? customerNameOf(order.party) : null].filter(Boolean).join(' · ')}
-          requested={order.requestedDate ?? null}
-          onClose={() => setConfirmOpen(false)}
-          onConfirmed={() => actions?.onReload?.()}
-        />
-      ) : null}
-      <FloorDoneWindow model={model.floorAsks} actions={actions?.floorAsks} />
-      {/* N14 (owner round 2026-12-17, Session 3): "Things that wait" — the ONE window, mounted once for the page. */}
-      {model.page ? (
-        <WaitsWindow
-          model={{ open: model.page.waits.open, side: 'office', order: order.number, subject, other: model.page.waits.other, waits: model.page.waits.rows }}
-          actions={{ onClose: model.page.waits.onClose, doors: model.page.waits.doors, ...(model.page.waits.onAllChanges ? { onAllChanges: model.page.waits.onAllChanges } : {}) }}
-        />
-      ) : null}
-      {/* F-OM-101 / 201: the payment plan's windows (Waive…, Open for payment, every hand act, Undo this payment…), mounted ONCE for the
-          page — the GateDialogs pattern. */}
-      <MoneyDialogs order={order} model={model} actions={actions} />
       {/* F-OO-111 (W07's follow-up): Record a shipment made elsewhere… — its container's dialog while open, mounted ONCE for the page, so
           the band's ⋯ item opens it on every tab (Overview's More ▾ and the Shipments card head open the same one). */}
       {model.elsewhere?.dialog}
@@ -885,41 +829,6 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
       {model.linesTab?.options}
       {/* F-OL-07: leaving the order by an in-app link with changes not saved asks first — on every tab, once for the page. */}
       <LeaveConfirm tab={model.linesTab} actions={actions?.linesTab} />
-      {/* F-OP-101: Refuse… of an open yes (the page's one dialog slot). */}
-      {model.dialog?.kind === 'refuseYes' && <RefuseYesDialog order={order} model={model} actions={{ onDialog: () => actions?.onDialog?.(null), yes: actions?.yes }} />}
-      {/* F-SA-243: the ONE review window (Home › Approvals' own) opened on this page from its doors; Esc returns to the same tab. */}
-      {model.requestDoor && <RequestDoorWindow door={model.requestDoor.parts} />}
-      {model.depth && <DepthDialogs order={order} model={model.depth} actions={actions?.depth} prefix={model.prefix} />}
-      {/* owr-s1-32 (the full list's row 2): "Zoom…" from the file viewer — the design's big page window at that design page, any tab. */}
-      {model.zoomAt && model.mockupPages ? <ZoomPage pagesRead={model.mockupPages} fileId={model.zoomAt} onClose={() => actions?.onZoomClose?.()} /> : null}
-      {/* F-OP-116: the work-order rows' dialogs, once for the page (a row's ⋯, the waiting list's "Lift the customer's pause…"), and
-          the ONE decide window of a work-order change (Approvals' own; opened by the page's state, Esc returns here). */}
-      {model.workOrderActs && <WorkOrderActsDialogs model={model.workOrderActs} actions={actions?.workOrderActs} />}
-      {/* F-OP-102 (F-OP-112): Make work orders… — the band's primary, the ⋯ and Production's card open the one dialog here. */}
-      {/* op-fx4: the dialog is production's (useT('production')): the page brings that catalogue with it, as ProductionTab does —
-          without it the dialog showed its keys (new.title, new.create). */}
-      {model.makeWorkOrders?.dialog && (
-        <WithMessages namespaces={['production']}>
-          <NewWorkOrderDialog model={model.makeWorkOrders.dialog} can={model.makeWorkOrders.can} actions={actions?.makeWorkOrders?.dialog} />
-        </WithMessages>
-      )}
-      {model.orderChanges?.review && (
-        <WorkOrderChangeReview
-          review={model.orderChanges.review}
-          prefix={model.prefix}
-          offline={model.liveState === 'offline'}
-          busy={model.orderChanges.busy}
-          nav={{ ids: (model.orderChanges.list?.value ?? []).filter((change) => change.status === 'PROPOSED').map((change) => change.id), onOpen: actions?.orderChanges?.onOpen }}
-          actions={actions?.orderChanges}
-        />
-      )}
-      <DeclineDialog model={model.links} actions={actions?.links} />
-      {/* F-PT-202: Planning's own gate dialogs and a step's window (MilestoneDialog), mounted ONCE for the page — Overview › Next dates
-          and Production › Dates & plan open the same ones (use-gate-acts' one-order model). */}
-      {model.gateActs && (model.gateActs.dialog || model.gateActs.controls.open) ? <GateWindows model={model.gateActs} actions={actions?.gateActs} /> : null}
-      {/* F-SA-230: the production lane's own dialogs, mounted as they are. */}
-      {model.people?.assign && <AssignSupervisorDialog model={model.people.assign} actions={actions?.people?.assign} />}
-      {model.people?.note && <NoteDialog model={model.people.note} actions={actions?.people?.note} />}
       {/* W1 browser repair: no labels here — ds-parts' StepUpModal takes the DS words itself (this page loads no ds-words catalogue). */}
       <StepUpModal
         open={model.stepUp.open}
@@ -936,26 +845,6 @@ function ReadyRecord({ order, model, actions, thread, customFields, mailState }:
 }
 
 const ordersHref = (prefix: string) => `${prefix}/sales/orders`
-
-/** F-PT-202: Planning's dialogs in Planning's own words (its catalogue), for the page's one gate model (exported for its tests). */
-export function GateWindows({ model, actions }: { model: MilestonesModel; actions?: MilestonesActions }) {
-  return (
-    <WithMessages namespaces={[PLANNING]}>
-      <GateWindowsInner model={model} actions={actions} />
-    </WithMessages>
-  )
-}
-
-function GateWindowsInner({ model, actions }: { model: MilestonesModel; actions?: MilestonesActions }) {
-  const p = useT(PLANNING)
-  const locale = useLocale()
-  return (
-    <>
-      <GateDialogs model={model} actions={actions} words={{ t: p, locale }} />
-      <MilestoneDialog model={model} actions={actions} words={{ t: p, locale }} />
-    </>
-  )
-}
 
 /** owb-of-lm2 (prototype rec.js recTabs: "a zero is not shown"): with the flow's reads a tab with nothing to count shows no number. */
 function zeroHidden(flow: 'flow' | null, count: number | null): number | null {

@@ -8,6 +8,7 @@
       "browser": "./src/lib/i18n/word-lists.browser.ts",
       "default": "./src/lib/i18n/word-lists.ts"
     },
+    "#later/*": "./src/*.later.ts",
     "#table": "./src/lib/table/table.tsx",
     "#table-or-cards": "./src/lib/table/table-or-cards.ts"
   },

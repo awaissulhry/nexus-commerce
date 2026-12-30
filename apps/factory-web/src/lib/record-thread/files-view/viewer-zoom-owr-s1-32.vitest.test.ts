@@ -53,7 +53,7 @@ describe('owr-s1-32 — "Zoom…" in the file viewer on a line\'s design page', 
     expect(page).toContain("tab === 'overview' || tab === 'production' || tab === 'files', mayReadPlaces(session.permissions))")
     expect(page).toContain('zoom: { has: (fileId) => mockupPages.pages.some((page) => page.fileId === fileId), open: setZoomAt },')
     expect(page).toContain('onZoomClose: () => setZoomAt(null),')
-    const view = read('../../../areas/sales/orders/record/view/OrderRecordView.tsx')
+    const view = read('../../../areas/sales/orders/record/view/OrderWindows.tsx')
     expect(view).toContain('{model.zoomAt && model.mockupPages ? <ZoomPage pagesRead={model.mockupPages} fileId={model.zoomAt} onClose={() => actions?.onZoomClose?.()} /> : null}')
     const zoom = read('../../../areas/sales/orders/record/view/overview/ZoomPage.tsx')
     expect(zoom).toContain('const start = pagesRead.pages.findIndex((page) => page.fileId === fileId)')

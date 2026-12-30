@@ -141,6 +141,8 @@ import { useOrderOwnColumns } from './use-own-columns' // owr-s2-f2a (finish row
 import type { OrderFile } from '../../../../lib/record-thread/files-view/model' // owr-s4-f9 (row 55)
 import { measurementsHrefOf } from './viewer-measurements' // owr-s4-f9 (row 55): the rider's measurement profile page
 import { ORDER_TAB_LISTS } from './first-lists'
+import { bringOrderParts, bringTab } from '#later/areas/sales/orders/record/view/order-parts'
+import { useLater } from '../../../../lib/ahead/use-later'
 import { bringFirstLook } from './first-look'
 import { WordListsLater } from '../../../../lib/i18n/lists'
 import { useChatPanel } from '../../../../lib/record-frame/chat-panel'
@@ -382,6 +384,9 @@ function RecordContainer({ orderId }: { orderId: string }) {
   const queueRef = useRef<LiveQueue>(EMPTY_QUEUE)
   const [queueTick, setQueueTick] = useState(0)
   const tabRef = useRef(tab)
+  // The programs of the other tabs and of the windows come when the page stands; that of the tab in the address beside the order itself.
+  useEffect(() => void bringTab(tab).catch(() => undefined), [tab]) // the tab says it
+  useLater(bringOrderParts)
   tabRef.current = tab
   const runPartsRef = useRef<(parts: readonly OrderPagePart[]) => void>(() => undefined)
   const toldSoonRef = useRef<() => void>(() => undefined) // F-SA-244
