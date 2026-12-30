@@ -1,4 +1,4 @@
-import { inWords, DomainError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { frozenSurcharges, netOfBasis, picksProblems, surchargeTotal, type LinePick } from '@nexus/factory-domain/sales/configurator/rules'
@@ -20,13 +20,11 @@ import type { Reader } from '../store'
  *
  *   checked      B-W2b-229's check of the style's rules (a refused combination in the rule's words), each colour or material
  *                active and of the line's company, and of the kind its group takes (B-W2b-363's OptionGroup.takes)
- *   priced       each value's surcharge frozen at today's prices (an amount of the order's currency, a percent of the line's
- *                price as typed or listed, net), and ADDED to the line's unit price and to each size's own price, as a quote's
- *                waterfall adds its OPTION steps after the start (a VAT-included order adds them with the line's VAT); owr-s4-1:
- *                a line priced at the customer's agreed price adds nothing for its leather (the agreed price is per leather)
- *   written      SalesOrderLineOption rows of the new line, in the same command (the database takes them while the order is
- *                CONFIRMED, IN_PRODUCTION or READY: a typed order that would wait for a yes is refused in words while it has
- *                options — `assertMayTakeOptions`; it is made without them and they are chosen on its lines after the yes)
+ *   priced       at the list price: each value's surcharge frozen at today's prices (an amount of the order's currency, a percent of the
+ *                line's price, net) and ADDED to the line's unit price and to each size's own price (a VAT-included order adds them with the
+ *                line's VAT). A price that a person typed, that was agreed or offered IS the price: no leather and no option adds to it by itself
+ *   written      SalesOrderLineOption rows of the new line, in the same command (the database takes them on an order that waits for a yes too:
+ *                configurator/rules ORDER_OPTION_STATES)
  *
  * The problems are said with the order's other problems (a 400 with every one, the preview's `problems`); nothing is written
  * before "Confirm order" or Apply.
@@ -63,10 +61,8 @@ export async function planEntryOptions(
   const base = netOfBasis(draft.unitPrice, ctx.basis, ctx.vatRatePct)
   const frozen = frozenSurcharges(check.check.chosen.map((entry) => entry.valueId), await valuePrices(db, check.check.chosen.map((entry) => entry.valueId)), base, ctx.currency)
   if (!frozen.ok) return [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }]
-  // owr-s4-1 (step 1.3; lead 68 answer 7): an agreed (or offered) price is for the product IN its leather — it holds the leather option's own
-  // price effect, so that option adds nothing on top (its row keeps no surcharge); every other option adds as before.
-  const surcharges = new Map(frozen.rows)
-  if ((draft.priceSource === 'AGREED' || draft.yearPrice === 'OFFER') && draft.materialValueId && surcharges.has(draft.materialValueId)) surcharges.set(draft.materialValueId, { amount: null, pct: null })
+  // A price that somebody typed, agreed or offered holds the whole garment: nothing chosen with it, and nothing the product brings by itself, adds to it.
+  const surcharges = draft.wholePrice ? new Map([...frozen.rows].map(([valueId]) => [valueId, { amount: null, pct: null }])) : frozen.rows
   const rows = rowsToWrite(check.check.chosen, picks, surcharges)
   const addsNet = surchargeTotal(rows.map((row) => ({ amount: row.surchargeAmount })))
   // On the order's basis: a VAT-included order adds the options with the line's VAT.
@@ -80,14 +76,6 @@ export async function planEntryOptions(
     draft: draft.priceToFollow ? draft : { ...draft, unitPrice: plus(draft.unitPrice), sizes: draft.sizes.map((size) => (size.unitPrice === null ? size : { ...size, unitPrice: plus(size.unitPrice) })) },
     options: { rows, addsNet },
   }
-}
-
-/** A typed order with options is made only CONFIRMED (the database's states for options): else refused in words (409). */
-export function assertMayTakeOptions(status: string, withOptions: number): void {
-  if (withOptions === 0 || status === 'CONFIRMED') return
-  const words = `This order would wait for a yes (${status === 'PENDING_APPROVAL' ? 'a credit or approval rule holds it' : status}) and an order takes options only once it is confirmed: make it without the options, then choose them on its lines after the yes.`
-  const it = 'Questo ordine aspetta un sì, e le opzioni si scelgono solo dopo la conferma: fallo senza opzioni, poi sceglile sulle righe.'
-  throw new DomainError('conflict', words, [{ path: 'body/lines', ...inWords(words, it) }], { en: words, it })
 }
 
 /** The planned options written on the lines made (lineId → its options), in the command that made them. */

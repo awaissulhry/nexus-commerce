@@ -1,3 +1,4 @@
+import { OPTION_LIMITS } from '@nexus/factory-domain/product/options/rules'
 import { inWords } from '@nexus/factory-domain/core/errors'
 import { z } from 'zod'
 import { bothWords, businessDate, defineContract, id, input, instant, output, overrideField } from '@nexus/factory-domain/core/contracts'
@@ -1131,6 +1132,8 @@ export const acceptContract = defineContract({
     override: overrideField().optional(),
     /** What the office picked for each size in words that names none ("M" on sizes 44 to 56): the Confirm never guesses one (409 `check/SIZE_NOT_NAMED`). */
     sizePicks: z.array(input({ lineId: id(), words: z.string().trim().min(1).max(200), pick: z.union([input({ size: z.string().trim().min(1).max(40) }), z.enum(['LATER', 'MADE_TO_MEASURE'])]) })).max(ORDERING_LIMITS.lines).optional(),
+    /** What the office picked where a product wants a choice first (its lining): asked at the line, never guessed (409 `check/OPTION_NOT_PICKED`). */
+    optionPicks: z.array(input({ lineId: id(), groupId: id(), valueIds: z.array(id()).min(1).max(OPTION_LIMITS.picks) })).max(ORDERING_LIMITS.lines).optional(),
     /** The window said "the price comes later": no reason is asked for it. */
     priceLater: notMoney(z.boolean()).optional(),
     /** The customer's own order number, typed in the window when their terms ask for one and the order has none: the order takes it. */

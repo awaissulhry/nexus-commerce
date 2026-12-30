@@ -465,7 +465,7 @@ async function newLeatherPriceOf(db: Reader, order: Pick<OrderRow, 'id' | 'compa
 
 /** gh-s4 (glitch hunt AP-1b): newLeatherPriceOf, and whether the picks move the line to another leather at all (`moved`). */
 async function newLeatherOf(db: Reader, order: Pick<OrderRow, 'id' | 'companyId' | 'partyId'>, line: OrderLine, picks: readonly LinePick[], now: Date): Promise<{ readonly moved: boolean; readonly price: { unitPrice: string; source: 'AGREED' | 'OFFER' } | null }> {
-  const [picked] = await leathersOfPicks(db, [picks])
+  const [picked] = await leathersOfPicks(db, [{ styleId: line.styleId, picks }])
   if (!picked || picked === ((await orderLineLeathers(db, [line.id])).get(line.id) ?? null)) return { moved: false, price: null }
   const others = await db.salesOrderLine.findMany({ where: { takenOut: false, orderId: order.id, styleId: line.styleId, id: { not: line.id } }, select: { id: true, styleId: true, colourwayId: true, quantity: true } })
   const leathers = others.length === 0 ? new Map<string, string | null>() : await orderLineLeathers(db, others.map((other) => other.id))
