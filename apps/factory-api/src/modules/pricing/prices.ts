@@ -29,6 +29,8 @@ import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { CommandCaller, CommandTx } from '../../core/command'
 import { actorOf, type OfficeContext } from '../../core/context'
 import { serverClock } from '../../core/time'
+import { quotePartyOf } from '../sales/quotes/store'
+import { vatOnTopOf } from './on-basis'
 import { asksOf, choiceOf, dayWhere, filterWhere } from '../../platform/list-filters/where' // N33
 import type { FilterChoice } from '../../platform/list-filters/source'
 import { orderLabelOf } from '../sales/portal-documents/bar' // N33 F1: an order as its customer names it (the library's ONE rule)
@@ -135,6 +137,8 @@ export interface BuiltOrder {
   readonly officeNumber: string
   /** owr-s4-16: the customer's own number ("Your order 7") — the portal door only; null on a DRAFT (D7) and at the office door. */
   readonly yourNumber: CustomerNumber | null
+  /** The office door: a private customer pays this VAT (percent) on top of each of our prices here; null: a business, and always at the portal. */
+  readonly vatOnTop: string | null
   readonly subject: string
   readonly life: string
   readonly version: number
@@ -274,9 +278,11 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
 
   // ---- the requests: the live price of each catalogue line (one catalogue read per customer and company) ----------------------
   const catalogues = new Map<string, Awaited<ReturnType<typeof readCatalogue>>>()
+  const onTop = new Map<string, string | null>()
   for (const request of requests) {
     const at = `${request.companyId}|${request.partyId}`
     if (catalogues.has(at)) continue
+    if (scope.door === 'office') onTop.set(at, vatOnTopOf(await quotePartyOf(db, request.partyId, serverClock.now(), request.companyId)))
     const ids = [...new Set(lines.filter((line) => requests.some((entry) => entry.id === line.requestId && `${entry.companyId}|${entry.partyId}` === at)).flatMap((line) => (line.styleId ? [line.styleId] : [])))]
     catalogues.set(at, await readCatalogue(db, { companyId: request.companyId, partyId: request.partyId, day: today.of(request.companyId), styleIds: ids }))
   }
@@ -300,6 +306,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
       officeNumber: request.number ?? '',
       // owr-s4-16 (P7): a SENT request's own "Your order 7" at the portal (S2's ONE rule; a DRAFT none, D7); never its RQ- number.
       yourNumber: scope.door === 'portal' ? requestYourNumber(request) : null,
+      vatOnTop: onTop.get(`${request.companyId}|${request.partyId}`) ?? null,
       subject: request.subject?.trim() || request.customerRef?.trim() || '',
       life: request.status,
       version: request.version,
@@ -342,6 +349,7 @@ export async function readPriceOrders(db: Reader, scope: PricesScope, /** A pric
       number: scope.door === 'portal' ? (ownNumber?.words[scope.locale] ?? '') : order.number,
       officeNumber: order.number,
       yourNumber: scope.door === 'portal' ? ownNumber : null, // owr-s4-16: the same words the portal's `number` carries
+      vatOnTop: typed.vatOnTop,
       subject: subjects.get(order.id)?.subject?.trim() || order.customerRef?.trim() || '', // owr-s4-f11 (W7)
       life: order.status,
       version: order.version,
@@ -489,6 +497,7 @@ function orderViewOf(order: BuiltOrder): PriceOrderView {
     id: order.id,
     number: order.number,
     yourNumber: order.yourNumber,
+    vatOnTop: order.vatOnTop,
     subject: order.subject,
     life: order.life,
     version: order.version,
