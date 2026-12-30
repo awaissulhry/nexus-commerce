@@ -76,15 +76,12 @@ export const endHeld = (row: AccountantRow, may: boolean): string | null => (!ma
 // ── the invite ───────────────────────────────────────────────────────────────────────────────────────────────────────
 /** The choice "another firm": it is named below. */
 export const OTHER_FIRM = 'other'
-export const CUSTOMER_TOO = 'office.problem.customerToo'
 
 export interface InviteDraft {
   /** A firm that is here, or OTHER_FIRM. */
   partyId: string
   /** Its name, when it is not in the list. */
   firmName: string
-  /** The name is a customer here, and the person was told: the next press says yes. */
-  customerToo?: boolean
   displayName: string
   email: string
   locale: 'it' | 'en'
@@ -113,7 +110,7 @@ export function inviteProblems(draft: InviteDraft, today: string): Record<string
 
 export const inviteBody = (companyId: string, draft: InviteDraft) => ({
   companyId,
-  ...(draft.partyId === OTHER_FIRM ? { firmName: draft.firmName.trim(), ...(draft.customerToo ? { customerToo: true } : {}) } : { partyId: draft.partyId }),
+  ...(draft.partyId === OTHER_FIRM ? { firmName: draft.firmName.trim() } : { partyId: draft.partyId }),
   email: draft.email.trim(),
   displayName: draft.displayName.trim(),
   locale: draft.locale,
@@ -132,7 +129,6 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('roleKey/onlyOwnerGivesPrices')) return OWNER_GIVES
   if (paths.includes('accessUntil/onlyOwnerGivesPrices')) return OWNER_LATER
   if (paths.includes('partyId')) return 'office.problem.firm'
-  if (paths.includes('firmName/CUSTOMER')) return CUSTOMER_TOO
   if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
   // Invited already, and the link still works: that is not somebody else's address.
   if (paths.includes('refusal/STILL_INVITED')) return 'office.problem.stillInvited'

@@ -75,9 +75,6 @@ describe('who has access', () => {
     expect(writeProblemKey({ issues: [{ path: 'email' }] })).toBe('office.problem.email')
     const row = (status: string) => ({ status }) as never
     expect([againHeld(row('INVITED'), true, true), againHeld(row('ACTIVE'), true, true), againHeld(row('INVITED'), true, false)]).toEqual([null, 'office.held.cameIn', OWNER_GIVES])
-    // A customer of that name: told once, the next press says yes.
-    expect(writeProblemKey({ issues: [{ path: 'firmName/CUSTOMER' }] })).toBe('office.problem.customerToo')
-    expect(inviteBody('c1', { ...fresh, firmName: 'Studio Prova', customerToo: true })).toMatchObject({ customerToo: true })
     expect(inviteHeld({ ...ANSWER, may: OWNER_MAY })).toBeNull()
   })
 })

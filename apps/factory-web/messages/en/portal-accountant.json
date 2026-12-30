@@ -253,7 +253,7 @@
       "chooseFirm": "Choose the firm",
       "otherFirm": "Another firm…",
       "firmName": "Name of the firm",
-      "firmHint": "The firm's own name. If it is here already, as a supplier for example, it is used.",
+      "firmHint": "The firm’s own name. If it is our customer or supplier too, the accountant gets a firm of its own: nobody of theirs reads what you write with the accountant.",
       "everyCompany": "{firm} works for every company of the group: the person can open the files of any company whose portal they sign in to.",
       "name": "Name",
       "email": "E-mail",
@@ -308,7 +308,6 @@
       "invalid": "Something in the form is not valid: check the fields.",
       "unavailable": "The factory is not answering. Try again in a moment.",
       "generic": "The change did not go through. Try again.",
-      "customerToo": "This name is a customer here already. Press again, and it becomes your accounting firm too; it stays a customer.",
       "stillInvited": "This person was invited already, and their link still works. Send it again from their row (⋯), or end the access and give it anew."
     },
     "downloads": {

@@ -212,8 +212,10 @@ async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Prom
   const id = newId()
   assertMayWrite(context, PARTIES_MANAGE, { id, companyId: body.companyId })
   const company = await request.withClient((client) => client.company.findUniqueOrThrow({ where: { id: body.companyId }, select: { country: true } }))
+  // Told apart in our lists from the customer or the supplier of the same name.
+  const tradeName = named.length > 0 ? `${name} (${body.locale === 'it' ? 'commercialista' : 'accountant'})` : null
   const choices = codeChoices(name, 'BRAND')
-  const outcome = newParty({ code: choices[0]!, kind: 'ORGANISATION', legalName: name, tradeName: null, roles: [ADVISER], country: company.country, language: body.locale })
+  const outcome = newParty({ code: choices[0]!, kind: 'ORGANISATION', legalName: name, tradeName, roles: [ADVISER], country: company.country, language: body.locale })
   if (!outcome.ok) throw new ValidationError(outcome.issues[0]!.message, outcome.issues.map((issue) => ({ path: 'body/firmName', message: issue.message })))
   return async (tools) => {
     await insertParty(tools, { id, companyId: body.companyId, status: 'ACTIVE', fields: { ...outcome.party, code: await freeCode(tools.tx, choices) }, identity: null, addresses: [], contacts: [] })

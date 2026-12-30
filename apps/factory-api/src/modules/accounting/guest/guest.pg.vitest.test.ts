@@ -565,6 +565,8 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     await admin(`UPDATE "Party" SET roles = '{CUSTOMER}', "legalName" = 'Cliente di Prova' WHERE id = $1`, [supplier])
     await ok(give({ email: 'fabio@cliente-prova.example', displayName: 'Fabio Prova', firmName: 'Cliente di Prova' }), 201)
     expect((await rolesOf('Cliente di Prova')).map((row) => row.roles)).toEqual([['CUSTOMER'], ['CONSULTANT']])
+    // Told apart in our lists.
+    expect(await admin(`SELECT "tradeName" FROM "Party" WHERE "legalName" = 'Cliente di Prova' AND roles::text[] = '{CONSULTANT}'`)).toEqual([{ tradeName: 'Cliente di Prova (commercialista)' }])
     // And nobody makes one of a customer by its record: who has its portal would read what the accountant asks.
     await admin(`UPDATE "Party" SET roles = '{CUSTOMER,CONSULTANT}' WHERE id = $1`, [supplier])
     expect(await problem(give({ email: 'ida@cliente-prova.example', displayName: 'Ida Prova', partyId: supplier }), 409)).toEqual(['roleKey'])

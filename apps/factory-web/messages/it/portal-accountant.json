@@ -253,7 +253,7 @@
       "chooseFirm": "Scegli lo studio",
       "otherFirm": "Un altro studio…",
       "firmName": "Nome dello studio",
-      "firmHint": "Il nome dello studio. Se c’è già, per esempio come fornitore, si usa quello.",
+      "firmHint": "Il nome dello studio. Se è anche un nostro cliente o fornitore, il commercialista ha uno studio a parte: i loro non leggono quello che vi scrivete.",
       "everyCompany": "{firm} lavora per tutte le aziende del gruppo: la persona può aprire i file di ogni azienda nel cui portale entra.",
       "name": "Nome",
       "email": "E-mail",
@@ -308,7 +308,6 @@
       "invalid": "Qualcosa nel modulo non è valido: controlla i campi.",
       "unavailable": "La fabbrica non risponde. Riprova tra poco.",
       "generic": "La modifica non è andata a buon fine. Riprova.",
-      "customerToo": "Questo nome c’è già, come cliente. Premi di nuovo e diventa anche il vostro studio; resta un cliente.",
       "stillInvited": "Questa persona è già stata invitata e il suo link vale ancora. Mandalo di nuovo dalla sua riga (⋯), o termina l’accesso e dallo da capo."
     },
     "downloads": {
