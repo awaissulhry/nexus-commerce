@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, UNIT_PRICE } from '../../core/money'
 import { Dec, HUNDRED, parseDecimal } from '../../tax/decimal'
 import { MAX_QUOTE_LINES, MAX_SIZE_QUANTITY } from '../quotes/quotes'
@@ -51,9 +51,9 @@ const splitRow = (line: string): string[] => (line.includes('\t') ? line.split('
 
 /** The sheet's cells read (no database): the columns, the rows, and what is wrong with its shape. */
 export function parsePastedSheet(text: string, at = 'body/text'): PastedSheet {
-  if (text.length > PASTE_LIMITS.text) return { sizes: [], rows: [], problems: [{ path: at, message: `A paste of at most ${PASTE_LIMITS.text} characters.` }] }
+  if (text.length > PASTE_LIMITS.text) return { sizes: [], rows: [], problems: [{ path: at, ...inWords(`A paste of at most ${PASTE_LIMITS.text} characters.`, `Si incollano al massimo ${PASTE_LIMITS.text} caratteri.`) }] }
   const lines = text.replace(/\r\n?/g, '\n').split('\n').filter((line) => line.trim().length > 0)
-  if (lines.length < 2) return { sizes: [], rows: [], problems: [{ path: at, message: 'Paste the column names (Style, Colourway, the sizes) and at least one row.' }] }
+  if (lines.length < 2) return { sizes: [], rows: [], problems: [{ path: at, ...inWords('Paste the column names (Style, Colourway, the sizes) and at least one row.', 'Incolla i nomi delle colonne (prodotto, colore, le taglie) e almeno una riga.') }] }
   const head = splitRow(lines[0]!)
   const lower = head.map((cell) => cell.toLowerCase())
   const styleAt = lower.findIndex((cell) => STYLE_HEADS.has(cell))
@@ -61,15 +61,15 @@ export function parsePastedSheet(text: string, at = 'body/text'): PastedSheet {
   const priceAt = lower.findIndex((cell) => PRICE_HEADS.has(cell))
   const optionsAt = lower.findIndex((cell) => OPTION_HEADS.has(cell))
   const problems: Issue[] = []
-  if (styleAt < 0) problems.push({ path: `${at}/1`, message: 'The first row names a "Style" column.' })
-  if (colourAt < 0) problems.push({ path: `${at}/1`, message: 'The first row names a "Colourway" column.' })
-  if (head.length > PASTE_LIMITS.columns) problems.push({ path: `${at}/1`, message: `At most ${PASTE_LIMITS.columns} columns.` })
-  if (lines.length - 1 > PASTE_LIMITS.rows) problems.push({ path: at, message: `At most ${PASTE_LIMITS.rows} rows a paste.` })
+  if (styleAt < 0) problems.push({ path: `${at}/1`, ...inWords('The first row names a "Style" column.', 'Nella prima riga manca la colonna del prodotto (“Modello”).') })
+  if (colourAt < 0) problems.push({ path: `${at}/1`, ...inWords('The first row names a "Colourway" column.', 'Nella prima riga manca la colonna del colore (“Variante colore”).') })
+  if (head.length > PASTE_LIMITS.columns) problems.push({ path: `${at}/1`, ...inWords(`At most ${PASTE_LIMITS.columns} columns.`, `Al massimo ${PASTE_LIMITS.columns} colonne.`) })
+  if (lines.length - 1 > PASTE_LIMITS.rows) problems.push({ path: at, ...inWords(`At most ${PASTE_LIMITS.rows} rows a paste.`, `Al massimo ${PASTE_LIMITS.rows} righe alla volta.`) })
   const sizeAt = head.map((cell, index) => ({ cell, index })).filter(({ cell, index }) => index !== styleAt && index !== colourAt && index !== priceAt && index !== optionsAt && cell.length > 0)
-  if (sizeAt.length === 0) problems.push({ path: `${at}/1`, message: 'The other columns of the first row are the size codes.' })
+  if (sizeAt.length === 0) problems.push({ path: `${at}/1`, ...inWords('The other columns of the first row are the size codes.', 'Le altre colonne della prima riga sono le taglie.') })
   const seen = new Set<string>()
   for (const { cell } of sizeAt) {
-    if (seen.has(cell)) problems.push({ path: `${at}/1`, message: `Size ${cell} is a column twice.` })
+    if (seen.has(cell)) problems.push({ path: `${at}/1`, ...inWords(`Size ${cell} is a column twice.`, `La taglia ${cell} è una colonna due volte.`) })
     seen.add(cell)
   }
   if (problems.length > 0) return { sizes: [], rows: [], problems }
@@ -99,7 +99,7 @@ export function piecesOfCell(cell: string): number | null {
 export function pastedPriceProblem(value: string | null): string | null {
   if (value === null) return null
   const price = parseDecimal(value)
-  return price === null || price.lt(0) || !fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale) ? 'A unit price of 0 or more with at most 6 decimals.' : null
+  return price === null || price.lt(0) || !fitsDecimal(value, UNIT_PRICE.precision, UNIT_PRICE.scale) ? said('A unit price of 0 or more with at most 6 decimals.', 'Un prezzo di 0 o più, con al massimo 6 decimali.') : null
 }
 
 // ---- a bulk change of a size run ---------------------------------------------------------------------------------------
@@ -119,14 +119,14 @@ export interface SizeChange {
 export function sizeChangeProblems(change: SizeChange, at = 'body/change'): Issue[] {
   if (change.kind === 'PERCENT') {
     const pct = change.pct === undefined || change.pct === null ? null : parseDecimal(change.pct)
-    if (pct === null || !fitsDecimal(change.pct, 8, 4) || pct.lte(-100) || pct.gt(1000) || pct.eq(0)) return [{ path: `${at}/pct`, message: 'A percent above −100 and at most 1000, not 0, at most 4 decimals.' }]
+    if (pct === null || !fitsDecimal(change.pct, 8, 4) || pct.lte(-100) || pct.gt(1000) || pct.eq(0)) return [{ path: `${at}/pct`, ...inWords('A percent above −100 and at most 1000, not 0, at most 4 decimals.', 'Una percentuale sopra −100 e al massimo 1000, diversa da 0, con al massimo 4 decimali.') }]
     return []
   }
   const pieces = change.pieces
   const whole = typeof pieces === 'number' && Number.isInteger(pieces)
-  if (change.kind === 'DELTA' && (!whole || pieces === 0 || Math.abs(pieces) > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, message: `Whole pieces to add (or take off, below 0), not 0, at most ${MAX_SIZE_QUANTITY}.` }]
-  if (change.kind === 'SET' && (!whole || pieces < 0 || pieces > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, message: `Whole pieces from 0 (the size leaves the line) to ${MAX_SIZE_QUANTITY}.` }]
-  if (change.kind === 'FILL_EMPTY' && (!whole || pieces < 1 || pieces > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, message: `Whole pieces from 1 to ${MAX_SIZE_QUANTITY} for each empty size.` }]
+  if (change.kind === 'DELTA' && (!whole || pieces === 0 || Math.abs(pieces) > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, ...inWords(`Whole pieces to add (or take off, below 0), not 0, at most ${MAX_SIZE_QUANTITY}.`, `Pezzi interi da aggiungere (o da togliere, sotto 0), diversi da 0, al massimo ${MAX_SIZE_QUANTITY}.`) }]
+  if (change.kind === 'SET' && (!whole || pieces < 0 || pieces > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, ...inWords(`Whole pieces from 0 (the size leaves the line) to ${MAX_SIZE_QUANTITY}.`, `Pezzi interi da 0 (la taglia esce dalla riga) a ${MAX_SIZE_QUANTITY}.`) }]
+  if (change.kind === 'FILL_EMPTY' && (!whole || pieces < 1 || pieces > MAX_SIZE_QUANTITY)) return [{ path: `${at}/pieces`, ...inWords(`Whole pieces from 1 to ${MAX_SIZE_QUANTITY} for each empty size.`, `Pezzi interi da 1 a ${MAX_SIZE_QUANTITY} per ogni taglia vuota.`) }]
   return []
 }
 

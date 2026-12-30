@@ -10,7 +10,7 @@ import { INCOMING_FILTERS } from '@nexus/factory-domain/views/filters/lists/sale
 import { listIncoming } from '../incoming/incoming'
 // B-TH-094: the Production column's words.
 import { PRODUCTION_EXPORT_WORDS } from '@nexus/factory-domain/sales/inquiries/production-answer'
-import { ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-021
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors' // B-CQ-021
 import { sizeShown } from '@nexus/factory-domain/product/sizes/shown'
 
 /**
@@ -41,7 +41,7 @@ function kindsOf(address: URLSearchParams): IncomingKind[] | undefined {
   if (!value) return undefined
   const parts = value.split(',').map((part) => part.trim())
   if (parts.length > INCOMING_KINDS.length || parts.some((part) => !(INCOMING_KINDS as readonly string[]).includes(part))) {
-    throw new ValidationError('Not kinds of the list: the file would not hold the screen\'s rows.', [{ path: 'query/kinds', message: `Some of ${INCOMING_KINDS.join(', ')}, comma separated.` }])
+    throw new ValidationError('Not kinds of the list: the file would not hold the screen\'s rows.', [{ path: 'query/kinds', ...inWords(`Some of ${INCOMING_KINDS.join(', ')}, comma separated.`, 'Alcuni dei tipi dell’elenco.') }], 'Questi tipi non sono nell’elenco: il file non avrebbe le righe che vedi.')
   }
   return parts as IncomingKind[]
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
+import { bothWords, businessDate, defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
 import { DOCUMENT_LANGUAGES } from '@nexus/factory-domain/documents/model'
 import { money } from '@nexus/factory-domain/money/marked'
 import { ARRIVAL_STATES, DEPTH_LIMITS, FEE_DROPS, FEE_KINDS, POLICY_CHANNELS } from '@nexus/factory-domain/sales/returns-depth/rules'
@@ -17,7 +17,7 @@ const version = z.number().int().min(1)
 const channel = z.enum(POLICY_CHANNELS)
 const freight = z.enum(FREIGHT_PAYERS)
 const text = (max: number) => z.string().max(max * 2)
-const issue = output({ path: z.string(), message: z.string() })
+const issue = output({ path: z.string(), message: z.string(), words: bothWords().optional() })
 const returnParams = input({ returnId: id() })
 const lineParams = input({ returnId: id(), lineId: id() })
 

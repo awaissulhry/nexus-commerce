@@ -32,7 +32,7 @@ const numberText = (value: string, format: NumberFormat): string => (format === 
 export async function priceListExportFile(caller: CommandCaller, listId: string, versionId: string, format: PriceExportFormat, numberFormat: NumberFormat) {
   const context = officeContextOf(caller)
   const { list, version } = await readVersionFor(caller, listId, versionId)
-  if (!heldGrains(actorOf(context)).has('price')) throw new ForbiddenError("A price list's file holds its prices: your role does not see prices.")
+  if (!heldGrains(actorOf(context)).has('price')) throw new ForbiddenError("A price list's file holds its prices: your role does not see prices.", 'Il file di un listino ha i suoi prezzi, e il tuo ruolo non vede i prezzi.')
   const rows = await caller.withClient(async (client) => {
     const entries = await client.priceListEntry.findMany({ where: { versionId, ...seenPrices(actorOf(context)) }, select: ENTRY_COLUMNS })
     const breaks = await client.priceBreak.findMany({ where: { versionId, entryId: { not: null } }, select: { entryId: true, minQuantity: true, unitPrice: true, discountPct: true } })

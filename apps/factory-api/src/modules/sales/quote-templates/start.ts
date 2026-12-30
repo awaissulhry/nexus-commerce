@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { StartQuoteBody } from '@nexus/factory-domain/sales/quote-templates/contracts'
 import { planStart, templateServes, type LeftOut, type TemplateLineInput } from '@nexus/factory-domain/sales/quote-templates/rules'
@@ -48,15 +48,15 @@ const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tool
 export async function startFromTemplate(caller: CommandCaller, templateId: string, body: StartQuoteBody, idempotencyKey?: string): Promise<{ quote: QuoteDetail; leftOut: LeftOut[]; warnings: string[] }> {
   const { context, template } = await officeTemplate(caller, templateId)
   assertMay(context, QUOTES_MANAGE, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
-  if (!templateServes(template, body.companyId)) throw new ValidationError('This template belongs to another company.', [{ path: 'body/companyId', message: "A template of the quote's company, or of every company." }])
+  if (!templateServes(template, body.companyId)) throw new ValidationError('This template belongs to another company.', [{ path: 'body/companyId', ...inWords("A template of the quote's company, or of every company.", 'Un modello dell’azienda dell’offerta, o di tutte.') }], 'Questo modello di offerta è di un’altra azienda.')
   const { result } = await command(caller, { name: 'quotes.fromTemplate', idempotencyKey, input: { templateId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const today = await companyDay(tx, body.companyId, now)
     const current = (await readTemplate(tx, template.id))!
-    if (current.status !== 'ACTIVE') throw new InvalidStateError('The template is archived: restore it, or start from another one.')
+    if (current.status !== 'ACTIVE') throw new InvalidStateError('The template is archived: restore it, or start from another one.', 'Il modello di offerta è archiviato: ripristinalo, o parti da un altro.')
     const company = await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true, currency: true } })
     if (!company) throw new NotFoundError('Company not found.')
-    if (current.currency !== company.currency) throw new DomainError('conflict', `The template is in ${current.currency}; the company sells in ${company.currency}: start from a template in ${company.currency}.`, [{ path: 'template/currency', message: 'Another currency.' }])
+    if (current.currency !== company.currency) throw new DomainError('conflict', `The template is in ${current.currency}; the company sells in ${company.currency}: start from a template in ${company.currency}.`, [{ path: 'template/currency', ...inWords('Another currency.', 'Un’altra valuta.') }], { en: `The template is in ${current.currency}; the company sells in ${company.currency}: start from a template in ${company.currency}.`, it: `Il modello è in ${current.currency} e l’azienda vende in ${company.currency}: parti da un modello in ${company.currency}.` })
     // B-W2b-290 (SAL-028): the customer's terms with this company over its own (payment terms, price list, deposit).
     const party = await withCompanyTerms(tx, await quotePartyOf(tx, body.partyId, now, company.id), company.id)
     if (!party || (party.row.companyId !== null && party.row.companyId !== company.id)) throw new NotFoundError('Customer not found.')
@@ -70,7 +70,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
     if (body.contactId !== undefined) {
       contactId = body.contactId
       const contact = contactId ? await tx.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true } }) : null
-      if (contactId && (!contact || contact.partyId !== party.row.id || contact.status !== 'ACTIVE')) throw new ValidationError('Not an active contact of this customer.', [{ path: 'body/contactId', message: 'Not an active contact of this customer.' }])
+      if (contactId && (!contact || contact.partyId !== party.row.id || contact.status !== 'ACTIVE')) throw new ValidationError('Not an active contact of this customer.', [{ path: 'body/contactId', ...inWords('Not an active contact of this customer.', 'Non è un contatto attivo di questo cliente.') }])
     } else contactId = (await tx.partyContact.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', roles: { has: 'ORDERS' }, email: { not: null } }, select: { id: true }, orderBy: { createdAt: 'asc' } }))?.id ?? null
     const address = async (flag: 'isDefaultBillTo' | 'isDefaultShipTo') => (await tx.partyAddress.findFirst({ where: { partyId: party.row.id, status: 'ACTIVE', [flag]: true }, select: { id: true } }))?.id ?? null
     const billToAddressId = await address('isDefaultBillTo')
@@ -141,7 +141,7 @@ export async function startFromTemplate(caller: CommandCaller, templateId: strin
     const leftOut: LeftOut[] = [...plan.leftOut]
     const warnings: string[] = []
     const net = priceBasisOf(taxMode) === 'NET'
-    if (!net && plan.lines.some((line) => line.unitPrice !== null)) warnings.push("The template's prices are net; this customer buys with VAT included: its lines take the price list's prices (or none until priced).")
+    if (!net && plan.lines.some((line) => line.unitPrice !== null)) warnings.push(said("The template's prices are net; this customer buys with VAT included: its lines take the price list's prices (or none until priced).", 'I prezzi del modello sono senza IVA e questo cliente compra con l’IVA compresa: le righe prendono i prezzi del listino (o nessuno, finché non ci sono).'))
     const chain = await chainForQuote(tx, quote, { currency: company.currency, priceListVersionId: null, createdAt: now }, party, now, [...new Set(plan.lines.map((line) => line.styleId))])
     if (chain.keptVersionId !== null) await tx.quoteVersion.update({ where: { id: versionId }, data: { priceListVersionId: chain.keptVersionId }, select: { id: true } })
 

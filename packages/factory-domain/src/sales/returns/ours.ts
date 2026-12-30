@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 /**
  * "It is ours": a garment that came back and was never sold to this customer. One question comes first: where does the app say that it is NOW? It is
  * asked in the preview and again in the press.
@@ -94,30 +95,30 @@ export interface OursNames {
 export function oursWords(refusal: OursRefusal, names: OursNames): string {
   switch (refusal) {
     case 'UNKNOWN':
-      return 'No garment of ours has this number or code. Look at its label once more.'
+      return said('No garment of ours has this number or code. Look at its label once more.', 'Nessun nostro capo ha questo numero o codice. Guarda ancora una volta l’etichetta.')
     case 'WHICH':
-      return 'Say which garment it is: its number, or the code on its label.'
+      return said('Say which garment it is: its number, or the code on its label.', 'Di’ che capo è: il suo numero, o il codice sull’etichetta.')
     case 'SOLD_ROW':
-      return 'This was sold to them: credit, repair, replace it or send it back.'
+      return said('This was sold to them: credit, repair, replace it or send it back.', 'Questo è stato venduto a loro: accredita, ripara, sostituisci o rimanda.')
     case 'SAMPLE':
-      return `${names.label} is a sample made for no order: the stock does not count it. Put it back with the samples, and decide "Scrap" here: no money moves.`
+      return said(`${names.label} is a sample made for no order: the stock does not count it. Put it back with the samples, and decide "Scrap" here: no money moves.`, `${names.label} è un campione fatto senza un ordine: il magazzino non lo conta. Rimettilo con i campioni e qui scegli “Scarta”: non si muove denaro.`)
     case 'ONE_NUMBER':
-      return `One number is one garment, and ${names.pieces} came on this row: name the item code instead.`
+      return said(`One number is one garment, and ${names.pieces} came on this row: name the item code instead.`, `Un numero è un capo solo, e su questa riga ne sono arrivati ${names.pieces}: indica il codice articolo.`)
     case 'SOLD_TO_THEM':
-      return `${names.label} was sold to them${names.order ? ` on order ${names.order}` : ''}: link this row to that order.`
+      return said(`${names.label} was sold to them${names.order ? ` on order ${names.order}` : ''}: link this row to that order.`, `${names.label} è stato venduto a loro${names.order ? ` con l’ordine ${names.order}` : ''}: collega questa riga a quell’ordine.`)
     case 'SOLD_TO_OTHER':
-      return `${names.label} went to another customer${names.order ? ` on order ${names.order}` : ''}: it is theirs, not ours. It goes to its owner by hand; decide "Scrap" here: no money moves.`
+      return said(`${names.label} went to another customer${names.order ? ` on order ${names.order}` : ''}: it is theirs, not ours. It goes to its owner by hand; decide "Scrap" here: no money moves.`, `${names.label} è andato a un altro cliente${names.order ? ` con l’ordine ${names.order}` : ''}: è suo, non nostro. Torna al suo proprietario a mano; qui scegli “Scarta”: non si muove denaro.`)
     case 'PACKED':
-      return `${names.label} is packed${names.shipment ? ` on shipment ${names.shipment}` : ' for a customer'}: take it out of that box first, or read its number once more.`
+      return said(`${names.label} is packed${names.shipment ? ` on shipment ${names.shipment}` : ' for a customer'}: take it out of that box first, or read its number once more.`, `${names.label} è già imballato${names.shipment ? ` nella spedizione ${names.shipment}` : ' per un cliente'}: prima toglilo da quella scatola, o rileggi il numero.`)
     case 'TAKEN':
-      return `${names.label} was taken back${names.returnNumber ? ` on return ${names.returnNumber}` : ''} already, and it waits for Quality.`
+      return said(`${names.label} was taken back${names.returnNumber ? ` on return ${names.returnNumber}` : ''} already, and it waits for Quality.`, `${names.label} è già stato ripreso${names.returnNumber ? ` con il reso ${names.returnNumber}` : ''} e aspetta la qualità.`)
     case 'NO_ITEM':
-      return 'This colour and size has no item code yet, so the stock cannot take it: who looks after the products makes its sizes first.'
+      return said('This colour and size has no item code yet, so the stock cannot take it: who looks after the products makes its sizes first.', 'Questo colore e questa taglia non hanno ancora un codice articolo, quindi il magazzino non li prende: prima chi segue i prodotti fa le taglie.')
     case 'COUNTED':
-      return 'Does the stock count it already? Say yes or no.'
+      return said('Does the stock count it already? Say yes or no.', 'Il magazzino lo conta già? Di’ sì o no.')
     case 'NOT_ON_SHELF':
-      return `The shelves of the finished goods hold ${names.onShelves} of it, and ${names.pieces} came back: the stock does not count them.`
+      return said(`The shelves of the finished goods hold ${names.onShelves} of it, and ${names.pieces} came back: the stock does not count them.`, `Sugli scaffali dei capi finiti ce ne sono ${names.onShelves}, e ne sono tornati ${names.pieces}: il magazzino non li conta.`)
     case 'OTHER_SITE':
-      return `The stock counts ${names.label} at another site: the warehouse there sends it here in the books first (a transfer), then decide.`
+      return said(`The stock counts ${names.label} at another site: the warehouse there sends it here in the books first (a transfer), then decide.`, `Il magazzino conta ${names.label} in un’altra sede: prima quella sede lo manda qui nei conti (un trasferimento), poi decidi.`)
   }
 }

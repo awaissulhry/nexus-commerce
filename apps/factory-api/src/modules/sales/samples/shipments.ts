@@ -40,22 +40,22 @@ const authorOf = (tools: CommandTools): string | null => (tools.context.audience
 function instantOf(value: string | undefined, path: string, now: Date): Date | undefined {
   if (value === undefined) return undefined
   const instant = parseInstant(value)!
-  if (instant.getTime() > now.getTime() + FUTURE_SLACK_MS) badBody(path, path === 'sentAt' ? 'When it was sent is in the future.' : 'When it arrived is in the future.')
+  if (instant.getTime() > now.getTime() + FUTURE_SLACK_MS) badBody(path, path === 'sentAt' ? 'When it was sent is in the future.' : 'When it arrived is in the future.', path === 'sentAt' ? 'La partenza non può essere nel futuro.' : 'L’arrivo non può essere nel futuro.')
   return instant
 }
 
 /** The party it goes to or comes from: of the round's company (or tenant-wide), reached by the caller's role. */
 async function assertParty(db: Reader, round: RoundData, partyId: string): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, status: true } })
-  if (!party || (party.companyId !== null && party.companyId !== round.companyId)) badBody('partyId', 'No such party for this company.')
-  if (party.status === 'ARCHIVED') badBody('partyId', 'This party is archived.')
+  if (!party || (party.companyId !== null && party.companyId !== round.companyId)) badBody('partyId', 'No such party for this company.', 'Per questa azienda non c’è.')
+  if (party.status === 'ARCHIVED') badBody('partyId', 'This party is archived.', 'È archiviato.')
 }
 
 /** An active address of the party (OUTBOUND only). */
 async function assertAddress(db: Reader, partyId: string, addressId: string): Promise<void> {
   const address = await db.partyAddress.findUnique({ where: { id: addressId }, select: { partyId: true, status: true } })
-  if (!address || address.partyId !== partyId) badBody('shipToAddressId', 'Not an address of the party it goes to.')
-  if (address.status !== 'ACTIVE') badBody('shipToAddressId', 'This address is archived.')
+  if (!address || address.partyId !== partyId) badBody('shipToAddressId', 'Not an address of the party it goes to.', 'Non è un indirizzo di chi riceve i campioni.')
+  if (address.status !== 'ACTIVE') badBody('shipToAddressId', 'This address is archived.', 'Questo indirizzo è archiviato.')
 }
 
 /**
@@ -93,8 +93,8 @@ export async function addShipment(caller: CommandCaller, roundId: string, body: 
   refuse(shipmentAddRefusal({ number: round.number, stage: round.stage as SampleStage }))
   const direction = body.direction ?? 'OUTBOUND'
   const partyId = body.partyId ?? round.partyId
-  if (!partyId) badBody('partyId', 'An internal round names who the samples go to or come from (a notified body, an agent …).')
-  if (!may(context, SALES_SAMPLES_MANAGE, { companyId: round.companyId, partyId })) badBody('partyId', 'No such party for this company.')
+  if (!partyId) badBody('partyId', 'An internal round names who the samples go to or come from (a notified body, an agent …).', 'In un giro interno di’ a chi vanno, o da chi arrivano, i campioni (un organismo notificato, un agente …).')
+  if (!may(context, SALES_SAMPLES_MANAGE, { companyId: round.companyId, partyId })) badBody('partyId', 'No such party for this company.', 'Per questa azienda non c’è.')
   refuse(returnAddressRefusal(direction, body.shipToAddressId))
   const now = serverClock.now()
   const sentAt = instantOf(body.sentAt, 'sentAt', now)
@@ -157,7 +157,7 @@ export async function updateShipment(caller: CommandCaller, shipmentId: string, 
   const { shipment: seen, round } = await officeShipment(caller, shipmentId)
   const { version, ...changes } = body
   const fields = Object.keys(changes).filter((key) => changes[key as keyof typeof changes] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes.')
+  if (fields.length === 0) badBody('version', 'Say what changes.', 'Di’ che cosa cambia.')
   refuse(returnAddressRefusal(seen.direction, changes.shipToAddressId))
   const now = serverClock.now()
   const sentAt = instantOf(changes.sentAt, 'sentAt', now)

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { inWords, DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, asMoneyKeys, markMoney } from '@nexus/factory-domain/money/marked'
@@ -363,7 +363,7 @@ async function insertRow(tools: CommandTools, rma: AmountCase, line: AmountLine,
   })
 }
 
-const NO_CURRENCY_WORDS = 'This row has no currency yet (no sold line and no currency on the customer): it takes no amount.'
+const NO_CURRENCY_WORDS = saidAlways('This row has no currency yet (no sold line and no currency on the customer): it takes no amount.', 'Questa riga non ha ancora una valuta (nessuna riga venduta e nessuna valuta sul cliente): non prende un importo.')
 
 /**
  * A side gives its amount for the row (`amount` null: takes its amount away). Its amount in force is withdrawn first (REPLACED or

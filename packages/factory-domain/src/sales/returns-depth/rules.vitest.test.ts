@@ -107,7 +107,7 @@ describe('credit without a return (SAL-342)', () => {
   it('credits a line none of whose pieces came, at most what they are worth', () => {
     expect(creditWithoutReturnProblems(facts, undefined)).toEqual([])
     expect(creditWithoutReturnProblems(facts, 15_000)).toEqual([])
-    expect(creditWithoutReturnProblems(facts, 60_000)).toEqual([{ path: 'creditAmount', message: 'Never more than what its pieces are worth.' }])
+    expect(creditWithoutReturnProblems(facts, 60_000)).toMatchObject([{ path: 'creditAmount', message: 'Never more than what its pieces are worth.' }])
     expect(creditWithoutReturnProblems({ ...facts, received: 1 }, undefined)[0]!.message).toMatch(/^Pieces of line 10 arrived/)
     expect(creditWithoutReturnProblems({ ...facts, decided: true }, undefined)[0]!.message).toBe('Line 10 is decided already.')
     expect(creditWithoutReturnProblems({ ...facts, waiting: true }, undefined)[0]!.message).toBe('A credit of line 10 without the goods waits for a yes already.')

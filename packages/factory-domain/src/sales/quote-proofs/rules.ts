@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { QuoteVersionStatus } from '../quotes/quotes'
 
 /**
@@ -49,18 +50,18 @@ export const proofFileKindOf = (contentType: string): 'DOCUMENT' | 'PHOTO' => (p
 /** Why the proofs of a version in this state cannot change, in words; null while they can. */
 export function proofsFrozenRefusal(status: QuoteVersionStatus, revision: number): string | null {
   if (PROOFS_OPEN_STATUSES.includes(status)) return null
-  if (status === 'SENT') return `Version ${revision} was sent: its proofs went with it and are frozen. Make a new version to change them.`
-  return `Version ${revision} is ${status.toLowerCase().replace('_', ' ')}: its proofs are frozen with it.`
+  if (status === 'SENT') return said(`Version ${revision} was sent: its proofs went with it and are frozen. Make a new version to change them.`, `La versione ${revision} è già inviata: le sue bozze sono partite con lei e non cambiano. Per cambiarle fai una versione nuova.`)
+  return said(`Version ${revision} is ${status.toLowerCase().replace('_', ' ')}: its proofs are frozen with it.`, `Le bozze della versione ${revision} non cambiano più, come la versione.`)
 }
 
 /** Why this file cannot be added as a proof, in words; null when it can. */
 export function proofTypeRefusal(contentType: string): string | null {
-  return isProofType(contentType) ? null : 'A proof is a PDF or a picture (JPEG, PNG or WebP): the customer sees it in the browser before accepting.'
+  return isProofType(contentType) ? null : said('A proof is a PDF or a picture (JPEG, PNG or WebP): the customer sees it in the browser before accepting.', 'Una bozza da approvare è un PDF o un’immagine (JPEG, PNG o WebP): il cliente la vede nel browser prima di accettare.')
 }
 
 /** Why one more proof does not fit, in words; null when it does. `held` = the version's proofs now (not deleted). */
 export function tooManyRefusal(held: number): string | null {
-  return held >= MAX_PROOFS ? `A version takes at most ${MAX_PROOFS} proofs: remove one first.` : null
+  return held >= MAX_PROOFS ? said(`A version takes at most ${MAX_PROOFS} proofs: remove one first.`, `Una versione tiene al massimo ${MAX_PROOFS} bozze: prima togline una.`) : null
 }
 
 /** A proof file as the rules see it: one version of a series (B-W2b-160). */
@@ -148,7 +149,7 @@ export function shownProofsRefusal(shown: readonly string[] | undefined, current
   const a = [...new Set(shown)].sort()
   const b = [...new Set(current)].sort()
   if (a.length === b.length && a.every((id, index) => id === b[index])) return null
-  return 'The proofs of this quote changed while you were reading it: read them again before you accept.'
+  return said('The proofs of this quote changed while you were reading it: read them again before you accept.', 'Le bozze di questa offerta sono cambiate mentre la leggevate: rileggetele prima di accettare.')
 }
 
 /** One proof as the acceptance's evidence names it. */

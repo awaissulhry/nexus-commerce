@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -230,7 +230,7 @@ function factoryReading(facts: WarrantyFacts): GuaranteeReading {
       ? `The factory guarantee runs until ${r.endsOn} (${left(r.daysLeft!)}), on the factory's own terms, on top of any legal guarantee (Directive (EU) 2019/771 art. 17).`
       : r.state === 'ENDED'
         ? `The factory guarantee ended on ${r.endsOn}.`
-        : 'No factory guarantee is recorded for this garment (warranty terms per product family come later): type its last day from the terms the customer was given, or leave it out.'
+        : said('No factory guarantee is recorded for this garment (warranty terms per product family come later): type its last day from the terms the customer was given, or leave it out.', 'Per questo capo non è scritta una garanzia della fabbrica: scrivi il suo ultimo giorno, come l’hai promesso al cliente, o lascialo vuoto.')
   return { ...r, words }
 }
 
@@ -248,7 +248,7 @@ export function warrantyCheckOf(facts: WarrantyFacts): WarrantyCheck {
   const factory = factoryReading(facts)
   const words: string[] = []
   if (facts.deliveredOn) words.push(`Delivered on ${facts.deliveredOn}: the guarantees run from that day.`)
-  else words.push('The delivery day is not known: type it (the guarantees run from it).')
+  else words.push(said('The delivery day is not known: type it (the guarantees run from it).', 'Il giorno di consegna non si sa: scrivilo (le garanzie partono da lì).'))
   words.push(legal.words, factory.words)
   let presumption: WarrantyCheck['presumption'] = null
   if (facts.buyer === 'CONSUMER') {
@@ -289,22 +289,22 @@ const wordsOk = (value: string | null | undefined, max: number): boolean => valu
 /** The decision of a claim's cover in words (ServiceCase_guard: all or none; COVERED or PARTLY under a guarantee with its end; NOT_COVERED with NONE). */
 export function coverProblems(input: { readonly cover: Cover; readonly decision: CoverDecision; readonly note: string; readonly legalGuaranteeEndsOn: BusinessDate | null; readonly factoryGuaranteeEndsOn: BusinessDate | null }): Issue[] {
   const problems: Issue[] = []
-  if ((input.decision === 'COVERED' || input.decision === 'PARTLY') && input.cover === 'NONE') problems.push({ path: 'body/cover', message: 'Covered or partly covered: under the legal guarantee or the factory guarantee.' })
-  if (input.decision === 'NOT_COVERED' && input.cover !== 'NONE') problems.push({ path: 'body/cover', message: 'Not covered: the cover is none (out of cover).' })
-  if (input.cover === 'LEGAL_GUARANTEE' && !input.legalGuaranteeEndsOn) problems.push({ path: 'body/cover', message: "The legal guarantee's last day is not known: type the delivery day (or the guarantee's last day) first." })
-  if (input.cover === 'FACTORY_GUARANTEE' && !input.factoryGuaranteeEndsOn) problems.push({ path: 'body/cover', message: "The factory guarantee's last day is not known: type it from the customer's terms first." })
-  if (input.note.trim().length === 0) problems.push({ path: 'body/note', message: 'Say why, in words.' })
-  else if (input.note.trim().length > CASE_LIMITS.coverNote) problems.push({ path: 'body/note', message: `At most ${CASE_LIMITS.coverNote} characters.` })
+  if ((input.decision === 'COVERED' || input.decision === 'PARTLY') && input.cover === 'NONE') problems.push({ path: 'body/cover', ...inWords('Covered or partly covered: under the legal guarantee or the factory guarantee.', 'Coperto, anche in parte: con la garanzia legale o con quella della fabbrica.') })
+  if (input.decision === 'NOT_COVERED' && input.cover !== 'NONE') problems.push({ path: 'body/cover', ...inWords('Not covered: the cover is none (out of cover).', 'Non coperto: la copertura è “fuori copertura”.') })
+  if (input.cover === 'LEGAL_GUARANTEE' && !input.legalGuaranteeEndsOn) problems.push({ path: 'body/cover', ...inWords("The legal guarantee's last day is not known: type the delivery day (or the guarantee's last day) first.", 'L’ultimo giorno della garanzia legale non è noto: prima scrivi il giorno della consegna (o l’ultimo giorno della garanzia).') })
+  if (input.cover === 'FACTORY_GUARANTEE' && !input.factoryGuaranteeEndsOn) problems.push({ path: 'body/cover', ...inWords("The factory guarantee's last day is not known: type it from the customer's terms first.", 'L’ultimo giorno della garanzia della fabbrica non è noto: prima scrivilo dalle condizioni del cliente.') })
+  if (input.note.trim().length === 0) problems.push({ path: 'body/note', ...inWords('Say why, in words.', 'Scrivi perché, a parole.') })
+  else if (input.note.trim().length > CASE_LIMITS.coverNote) problems.push({ path: 'body/note', ...inWords(`At most ${CASE_LIMITS.coverNote} characters.`, `Al massimo ${CASE_LIMITS.coverNote} caratteri.`) })
   return problems
 }
 
 /** What a decision may want to know before it is made (never a refusal: the person decides). */
 export function coverWarnings(input: { readonly cover: Cover; readonly decision: CoverDecision; readonly check: WarrantyCheck }): Issue[] {
   const warnings: Issue[] = []
-  if (input.cover === 'LEGAL_GUARANTEE' && input.check.legal.state === 'ENDED') warnings.push({ path: 'body/cover', message: `The legal guarantee ended on ${input.check.legal.endsOn}.` })
-  if (input.cover === 'LEGAL_GUARANTEE' && input.check.buyer !== 'CONSUMER') warnings.push({ path: 'body/cover', message: 'The customer of this case is not a consumer we sold to: the legal guarantee is the seller’s toward the consumer (a dealer’s redress claim).' })
-  if (input.cover === 'FACTORY_GUARANTEE' && input.check.factory.state === 'ENDED') warnings.push({ path: 'body/cover', message: `The factory guarantee ended on ${input.check.factory.endsOn}.` })
-  if (input.decision === 'NOT_COVERED' && input.check.legal.state === 'RUNS') warnings.push({ path: 'body/decision', message: `The legal guarantee runs until ${input.check.legal.endsOn}: a refusal under it needs a reason the customer can check (misuse, wear, a cause after delivery).` })
+  if (input.cover === 'LEGAL_GUARANTEE' && input.check.legal.state === 'ENDED') warnings.push({ path: 'body/cover', ...inWords(`The legal guarantee ended on ${input.check.legal.endsOn}.`, `La garanzia legale è finita il ${input.check.legal.endsOn}.`) })
+  if (input.cover === 'LEGAL_GUARANTEE' && input.check.buyer !== 'CONSUMER') warnings.push({ path: 'body/cover', ...inWords('The customer of this case is not a consumer we sold to: the legal guarantee is the seller’s toward the consumer (a dealer’s redress claim).', 'Il cliente di questo caso non è un consumatore a cui abbiamo venduto noi: la garanzia legale è di chi vende verso il consumatore.') })
+  if (input.cover === 'FACTORY_GUARANTEE' && input.check.factory.state === 'ENDED') warnings.push({ path: 'body/cover', ...inWords(`The factory guarantee ended on ${input.check.factory.endsOn}.`, `La garanzia della fabbrica è finita il ${input.check.factory.endsOn}.`) })
+  if (input.decision === 'NOT_COVERED' && input.check.legal.state === 'RUNS') warnings.push({ path: 'body/decision', ...inWords(`The legal guarantee runs until ${input.check.legal.endsOn}: a refusal under it needs a reason the customer can check (misuse, wear, a cause after delivery).`, `La garanzia legale vale fino al ${input.check.legal.endsOn}: un no vuole un motivo che il cliente può verificare (uso sbagliato, usura, una causa dopo la consegna).`) })
   return warnings
 }
 
@@ -326,20 +326,20 @@ export function factProblems(facts: CaseFacts, today: BusinessDate, creating: bo
   const problems: Issue[] = []
   if (creating || facts.problem !== undefined) {
     const problem = (facts.problem ?? '').trim()
-    if (problem.length === 0) problems.push({ path: 'body/problem', message: "Say what is wrong, in the customer's words." })
-    else if (problem.length > CASE_LIMITS.problem) problems.push({ path: 'body/problem', message: `At most ${CASE_LIMITS.problem} characters.` })
+    if (problem.length === 0) problems.push({ path: 'body/problem', ...inWords("Say what is wrong, in the customer's words.", 'Scrivi che cosa non va, con le parole del cliente.') })
+    else if (problem.length > CASE_LIMITS.problem) problems.push({ path: 'body/problem', ...inWords(`At most ${CASE_LIMITS.problem} characters.`, `Al massimo ${CASE_LIMITS.problem} caratteri.`) })
   }
   for (const field of ['serial', 'batchNumber'] as const) {
     const value = facts[field]
     if (value === null || value === undefined || value.trim() === '') continue
-    if (!oneLine(value) || value.trim().length > CASE_LIMITS.label) problems.push({ path: `body/${field}`, message: `One line of at most ${CASE_LIMITS.label} characters.` })
+    if (!oneLine(value) || value.trim().length > CASE_LIMITS.label) problems.push({ path: `body/${field}`, ...inWords(`One line of at most ${CASE_LIMITS.label} characters.`, `Una riga di al massimo ${CASE_LIMITS.label} caratteri.`) })
   }
-  if (facts.size && (!oneLine(facts.size) || facts.size.trim().length > CASE_LIMITS.size)) problems.push({ path: 'body/size', message: `One line of at most ${CASE_LIMITS.size} characters.` })
-  if (!wordsOk(facts.internalNote === '' ? null : facts.internalNote, CASE_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', message: `At most ${CASE_LIMITS.internalNote} characters.` })
-  if (facts.deliveredOn && facts.deliveredOn > today) problems.push({ path: 'body/deliveredOn', message: 'The garment was delivered today or earlier.' })
+  if (facts.size && (!oneLine(facts.size) || facts.size.trim().length > CASE_LIMITS.size)) problems.push({ path: 'body/size', ...inWords(`One line of at most ${CASE_LIMITS.size} characters.`, `Una riga di al massimo ${CASE_LIMITS.size} caratteri.`) })
+  if (!wordsOk(facts.internalNote === '' ? null : facts.internalNote, CASE_LIMITS.internalNote)) problems.push({ path: 'body/internalNote', ...inWords(`At most ${CASE_LIMITS.internalNote} characters.`, `Al massimo ${CASE_LIMITS.internalNote} caratteri.`) })
+  if (facts.deliveredOn && facts.deliveredOn > today) problems.push({ path: 'body/deliveredOn', ...inWords('The garment was delivered today or earlier.', 'Il capo è stato consegnato oggi o prima.') })
   for (const field of ['legalGuaranteeEndsOn', 'factoryGuaranteeEndsOn'] as const) {
     const end = facts[field]
-    if (end && facts.deliveredOn && end < facts.deliveredOn) problems.push({ path: `body/${field}`, message: 'A guarantee ends on or after the day the garment was delivered.' })
+    if (end && facts.deliveredOn && end < facts.deliveredOn) problems.push({ path: `body/${field}`, ...inWords('A guarantee ends on or after the day the garment was delivered.', 'Una garanzia finisce il giorno della consegna o dopo.') })
   }
   return problems
 }
@@ -383,7 +383,20 @@ const HELD_WORDS: Readonly<Record<HeldCode, string>> = Object.freeze({
   NO_CONTACT_EMAIL: "names no contact with an e-mail: the status mails go to the customer's contact",
   SHARED_WITH_CUSTOMER: 'has a conversation, a request or a shared file of its customer, so it stays with them: open a new case for the other customer',
 })
+const HELD_WORDS_IT: Readonly<Record<HeldCode, string>> = Object.freeze({
+  NO_PERMISSION: 'non si può cambiare con il tuo ruolo',
+  CLOSED: 'è chiuso e non cambia più (apri un caso nuovo)',
+  NOT_NEW: 'è nuovo: prima aprilo',
+  ALREADY: 'è già a questo punto',
+  NOT_FROM_HERE: 'non può passare lì da dove è adesso',
+  NOT_RESOLVED: 'non è risolto',
+  COVER_UNDECIDED: 'è una richiesta in garanzia: prima decidi se la garanzia vale (il rimedio dipende da questo)',
+  NO_CUSTOMER: 'non indica un nostro cliente: prima indica il cliente',
+  NO_CONTACT_EMAIL: 'non ha un contatto con l’e-mail: gli avvisi vanno al contatto del cliente',
+  SHARED_WITH_CUSTOMER: 'ha una conversazione, una richiesta o un file del suo cliente, quindi resta suo: per l’altro cliente apri un caso nuovo',
+})
 export const heldWords = (code: HeldCode): string => HELD_WORDS[code]
+export const heldWordsIt = (code: HeldCode): string => HELD_WORDS_IT[code]
 
 /** The words a move needs: what was done to resolve it; the reason to close one that was not resolved. */
 export function moveProblems(input: { readonly from: CaseStatus; readonly to: MoveTarget; readonly resolution?: string | null | undefined; readonly reason?: string | null | undefined; readonly message?: string | null | undefined }): Issue[] {
@@ -391,13 +404,13 @@ export function moveProblems(input: { readonly from: CaseStatus; readonly to: Mo
   const resolution = (input.resolution ?? '').trim()
   const reason = (input.reason ?? '').trim()
   if (input.to === 'RESOLVED') {
-    if (resolution.length === 0) problems.push({ path: 'body/resolution', message: 'Say what was done, in words.' })
-    else if (resolution.length > CASE_LIMITS.resolution) problems.push({ path: 'body/resolution', message: `At most ${CASE_LIMITS.resolution} characters.` })
-  } else if (resolution.length > 0) problems.push({ path: 'body/resolution', message: 'A resolution goes with the move to resolved only.' })
-  if (input.to === 'CLOSED' && input.from !== 'RESOLVED' && reason.length === 0) problems.push({ path: 'body/reason', message: 'Closed without a resolution: say why, in words.' })
-  if (reason.length > CASE_LIMITS.closeReason) problems.push({ path: 'body/reason', message: `At most ${CASE_LIMITS.closeReason} characters.` })
-  if (reason.length > 0 && input.to !== 'CLOSED') problems.push({ path: 'body/reason', message: 'A reason goes with the close only.' })
-  if ((input.message ?? '').trim().length > CASE_LIMITS.message) problems.push({ path: 'body/message', message: `At most ${CASE_LIMITS.message} characters.` })
+    if (resolution.length === 0) problems.push({ path: 'body/resolution', ...inWords('Say what was done, in words.', 'Scrivi che cosa si è fatto, a parole.') })
+    else if (resolution.length > CASE_LIMITS.resolution) problems.push({ path: 'body/resolution', ...inWords(`At most ${CASE_LIMITS.resolution} characters.`, `Al massimo ${CASE_LIMITS.resolution} caratteri.`) })
+  } else if (resolution.length > 0) problems.push({ path: 'body/resolution', ...inWords('A resolution goes with the move to resolved only.', 'Una soluzione va solo quando il caso diventa risolto.') })
+  if (input.to === 'CLOSED' && input.from !== 'RESOLVED' && reason.length === 0) problems.push({ path: 'body/reason', ...inWords('Closed without a resolution: say why, in words.', 'Chiuso senza una soluzione: scrivi perché, a parole.') })
+  if (reason.length > CASE_LIMITS.closeReason) problems.push({ path: 'body/reason', ...inWords(`At most ${CASE_LIMITS.closeReason} characters.`, `Al massimo ${CASE_LIMITS.closeReason} caratteri.`) })
+  if (reason.length > 0 && input.to !== 'CLOSED') problems.push({ path: 'body/reason', ...inWords('A reason goes with the close only.', 'Un motivo va solo con la chiusura.') })
+  if ((input.message ?? '').trim().length > CASE_LIMITS.message) problems.push({ path: 'body/message', ...inWords(`At most ${CASE_LIMITS.message} characters.`, `Al massimo ${CASE_LIMITS.message} caratteri.`) })
   return problems
 }
 
@@ -456,7 +469,7 @@ export const RETURN_PURPOSES = ['RETURN', 'REMAKE', 'CREDIT'] as const
 export type ReturnPurpose = (typeof RETURN_PURPOSES)[number]
 
 export const linkNoteProblems = (note: string | null | undefined): Issue[] =>
-  note === null || note === undefined || note.trim() === '' ? [] : !oneLine(note) || note.trim().length > CASE_LIMITS.linkNote ? [{ path: 'body/note', message: `One line of at most ${CASE_LIMITS.linkNote} characters.` }] : []
+  note === null || note === undefined || note.trim() === '' ? [] : !oneLine(note) || note.trim().length > CASE_LIMITS.linkNote ? [{ path: 'body/note', ...inWords(`One line of at most ${CASE_LIMITS.linkNote} characters.`, `Una riga di al massimo ${CASE_LIMITS.linkNote} caratteri.`) }] : []
 
 /** The link's note a case's action writes (one line). */
 export function actionLinkNote(via: Exclude<LinkVia, 'LINK'>, number: string): string {

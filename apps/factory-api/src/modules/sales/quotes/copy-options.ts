@@ -1,4 +1,4 @@
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { LinePick } from '@nexus/factory-domain/sales/configurator/rules'
 import { decimalText } from '@nexus/factory-domain/product/units/units'
 import type { CommandTools } from '../../../core/command'
@@ -116,7 +116,7 @@ export async function writeLeather(tools: CommandTools, quoteId: string, lineId:
 export async function writePastedPicks(tools: CommandTools, quoteId: string, lineId: string, row: number, picks: readonly LinePick[]): Promise<string | null> {
   if (picks.length === 0) return null
   const outcome = await applyOrSay(tools, quoteId, lineId, picks, `rows/${row}/options`)
-  return 'written' in outcome ? null : `Row ${row}: the options were left out (${outcome.problem}): choose them in the line's Options.`
+  return 'written' in outcome ? null : said(`Row ${row}: the options were left out (${outcome.problem}): choose them in the line's Options.`, `Riga ${row}: le opzioni sono state lasciate fuori (${outcome.problem}): sceglile nelle Opzioni della riga.`)
 }
 
 // ---- the paste's Options column ------------------------------------------------------------------------------------------
@@ -160,9 +160,9 @@ export async function pastedPicks(db: Reader, styleId: string, row: number, cell
   for (const option of wanted) {
     const named = `${option.group ? `${option.group}:` : ''}${option.value}`
     const found = values.filter((value) => value.code.toLowerCase() === option.value.toLowerCase() && (option.group === null || codeOf.get(value.groupId) === option.group.toLowerCase()))
-    if (found.length === 0) problems.push(`Row ${row}: option ${named} is not one the style offers.`)
-    else if (found.length > 1) problems.push(`Row ${row}: option ${named} is in more than one group: write it as GROUP:VALUE.`)
-    else if (picks.some((pick) => pick.valueId === found[0]!.id)) problems.push(`Row ${row}: option ${named} is written twice.`)
+    if (found.length === 0) problems.push(said(`Row ${row}: option ${named} is not one the style offers.`, `Riga ${row}: il prodotto non offre l’opzione ${named}.`))
+    else if (found.length > 1) problems.push(said(`Row ${row}: option ${named} is in more than one group: write it as GROUP:VALUE.`, `Riga ${row}: l’opzione ${named} è in più di un gruppo: scrivila come GRUPPO:VALORE.`))
+    else if (picks.some((pick) => pick.valueId === found[0]!.id)) problems.push(said(`Row ${row}: option ${named} is written twice.`, `Riga ${row}: l’opzione ${named} è scritta due volte.`))
     else picks.push({ valueId: found[0]!.id, text: option.text })
   }
   return { picks, problems }

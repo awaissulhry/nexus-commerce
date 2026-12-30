@@ -1,7 +1,7 @@
 import { depositDueDaysFor } from '../terms/store'
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { composeDocument } from '@nexus/factory-domain/documents/compose'
@@ -254,7 +254,7 @@ export const sendAnywayOf = (context: OfficeContext, companyId: string, override
 
 const refusal = (checks: readonly SendCheck[]): DomainError => {
   const blocking = checks.filter((check) => check.severity === 'BLOCKS')
-  return new DomainError('conflict', `The quote cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, blocking.map((check) => ({ path: check.path, message: check.message })))
+  return new DomainError('conflict', `The quote cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, blocking.map((check) => ({ path: check.path, message: check.message })), { en: `The quote cannot be sent yet. ${blocking.map((check) => check.message).join(' ')}`, it: 'L’offerta non si può ancora inviare: la finestra dell’invio dice che cosa manca.' })
 }
 
 const languageOf = (value: string): 'it' | 'en' => (value === 'en' ? 'en' : 'it')
@@ -376,19 +376,19 @@ export async function sendQuote(request: FastifyRequest, quoteId: string, body: 
     caller,
     { name: 'quotes.send', idempotencyKey, input: { quoteId, ...body }, record: { type: 'Quote', id: quote.id, expectedVersion: body.version } },
     async (tools) => {
-      if (!plan) throw refused ?? new InvalidStateError('The quote cannot be sent as it is: reload it.')
+      if (!plan) throw refused ?? new InvalidStateError('The quote cannot be sent as it is: reload it.', 'L’offerta così non si può inviare: rileggila.')
       // owr-s4-ov4a (BLOCKS A21, A41): the line rules' stops the override passed — the audit rows carry `overridden`.
       if (plan.facts.passed.length > 0) await passChecks(tools, plan.facts.passed.map((check) => ({ code: check.code, words: check.message, overridable: true })), body.override)
       const { tx } = tools
       const current = (await readQuote(tx, quote.id))!
       const version = await readCurrentVersion(tx, current)
-      if (version.id !== plan.facts.versionId || !SENDABLE.includes(version.status)) throw new InvalidStateError('The quote changed while it was being sent: reload it and send again.')
+      if (version.id !== plan.facts.versionId || !SENDABLE.includes(version.status)) throw new InvalidStateError('The quote changed while it was being sent: reload it and send again.', 'L’offerta è cambiata durante l’invio: rileggila e inviala di nuovo.')
       // The customer's data as the document printed it (the parties module writes it outside the quote's commands).
       const again = await readSendFacts(tx, current, tools.now, [], undefined, sendAnywayOf(context, current.companyId, body.override))
       // Asked again under the version's guard: who sends a cost of their own while another person may approve now.
       if (again.checks.checks.some((check) => check.code === 'APPROVAL_NEEDED' && check.severity === 'BLOCKS')) throw refusal(again.checks.checks.filter((check) => check.code === 'APPROVAL_NEEDED'))
       if (!sameJson(again.billTo, plan.facts.billTo) || !sameJson(again.shipTo, plan.facts.shipTo) || again.contact?.email !== plan.to) {
-        throw new DomainError('conflict', "The customer's details changed while the quote was being sent: send it again.", [{ path: 'party', message: 'Changed since the document was made.' }])
+        throw new DomainError('conflict', "The customer's details changed while the quote was being sent: send it again.", [{ path: 'party', ...inWords('Changed since the document was made.', 'Cambiato dopo che il documento è stato fatto.') }], { en: "The customer's details changed while the quote was being sent: send it again.", it: 'I dati del cliente sono cambiati durante l’invio: invia di nuovo l’offerta.' })
       }
       // The office's record of the file keeps the office's number (Q2 = A: only what the customer reads changes).
       const file = await recordGeneratedFile(tools, plan.file, { details: { documentType: 'QUOTE', number: quoteDocumentNumber(current.number, version.revision), layout: plan.layout, language: plan.customer.language } })
@@ -529,25 +529,25 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
   if (plannable) {
     const validUntil = dayOf(version.validUntil)!
     if (validUntil < today) refused = new InvalidStateError(`The offer ended on ${validUntil}: make a new version and send it.`, `L’offerta valeva fino al ${validUntil.split('-').reverse().join('/')}: fai una nuova versione e inviala.`)
-    else if (!contact?.email) refused = new DomainError('conflict', 'Choose a contact with an email: the link goes to them.', [{ path: 'contactId', message: 'No email.' }])
-    else if (!file) refused = new InvalidStateError("The sent version's PDF is not available: it cannot be sent again.")
+    else if (!contact?.email) refused = new DomainError('conflict', 'Choose a contact with an email: the link goes to them.', [{ path: 'contactId', ...inWords('No email.', 'Senza e-mail.') }], { en: 'Choose a contact with an email: the link goes to them.', it: 'Scegli un contatto con un’e-mail: il link va a quella persona.' })
+    else if (!file) refused = new InvalidStateError("The sent version's PDF is not available: it cannot be sent again.", 'Il PDF della versione inviata non è disponibile: non si può inviare di nuovo.')
     else {
       const pdf = await processEmail().files().read(caller, file.storeAccountId, file.storageKey, file.sizeBytes)
-      if (!pdf) throw new InvalidStateError("The sent version's PDF is missing from the file store.")
+      if (!pdf) throw new InvalidStateError("The sent version's PDF is missing from the file store.", 'Il PDF della versione inviata manca dall’archivio dei file.')
       const terms = acceptLinkTerms(today, validUntil, now)
       // Q2 = A: the customer's own number. A version sent before the change keeps its frozen PDF (the office's number in it).
       const mail = quoteMail({ language: languageOf(version.language), number: customerPaperNumber('QUOTE', quote.customerSeq, version.revision), validUntil, linkUntil: businessDate(terms.expiresAt, zone), recipientName: contact.name, message: body.message ?? null, resend: true, vatLater: version.taxMode === null })
       plan = { link: mintAcceptLink(context.tenantId, quote.partyId), terms, mail, pdf, to: contact.email, fileId: file.id, fileName: file.originalName }
     }
   } else if (quote.version === body.version) {
-    refused = new InvalidStateError('Only a sent quote waiting for its customer gets a new link.')
+    refused = new InvalidStateError('Only a sent quote waiting for its customer gets a new link.', 'Un nuovo link si fa solo per un’offerta inviata che aspetta il cliente.')
   }
 
   const { result, replayed } = await command(
     caller,
     { name: 'quotes.sendLink', idempotencyKey, input: { quoteId, ...body }, record: { type: 'Quote', id: quote.id, expectedVersion: body.version } },
     async (tools) => {
-      if (!plan) throw refused ?? new InvalidStateError('The quote changed: reload it.')
+      if (!plan) throw refused ?? new InvalidStateError('The quote changed: reload it.', 'L’offerta è cambiata: rileggila.')
       const current = (await readQuote(tools.tx, quote.id))!
       const revoked = await revokeAcceptLinks(tools, current, context.actorId)
       const link = await insertAcceptLink(tools, plan.link, current, { email: plan.to, terms: plan.terms, actorId: context.actorId })

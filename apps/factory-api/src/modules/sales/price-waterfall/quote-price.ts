@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { buildWaterfall, explainWaterfall, FEE_CREDIT_AGAINST_BULK, stepPrice, stepsProblem, suggestedPriceOf, type OptionCharge, type SizeCharge, type StartKind, type WaterfallStep } from '@nexus/factory-domain/sales/price-waterfall/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -215,8 +215,8 @@ export interface PriceLineInput {
 async function assertReason(db: Reader, code: string | null | undefined, note: string | null, at: string): Promise<void> {
   if (code === undefined || code === null) return
   const reason = await reasonFor(db as Prisma.TransactionClient, 'PRICE_ADJUSTMENT', code)
-  if (!reason || !reason.active) throw new ValidationError(`"${code}" is not an active reason for a price change: choose one of the price adjustment reasons (Sales settings › Reasons).`, [{ path: `${at}/reasonCode`, message: 'Not an active PRICE_ADJUSTMENT reason.' }])
-  if (reason.needsDetail && note === null) throw new ValidationError(`The reason "${reason.labelEn}" needs a few words: add a note.`, [{ path: `${at}/note`, message: 'This reason needs a note.' }])
+  if (!reason || !reason.active) throw new ValidationError(`"${code}" is not an active reason for a price change: choose one of the price adjustment reasons (Sales settings › Reasons).`, [{ path: `${at}/reasonCode`, ...inWords('Not an active PRICE_ADJUSTMENT reason.', 'Non è un motivo attivo per cambiare un prezzo.') }], `“${code}” non è un motivo attivo per cambiare un prezzo: scegline uno dall’elenco (Impostazioni vendite › Motivi).`)
+  if (reason.needsDetail && note === null) throw new ValidationError(`The reason "${reason.labelEn}" needs a few words: add a note.`, [{ path: `${at}/note`, ...inWords('This reason needs a note.', 'Questo motivo vuole una nota.') }], `Il motivo “${reason.labelIt}” vuole qualche parola: aggiungi una nota.`)
 }
 
 const sizeAudit = (sizes: readonly { size: string; unitPrice: string | null }[]) => sizes.map((row) => ({ size: row.size, unitPrice: row.unitPrice }))
@@ -259,16 +259,16 @@ export interface LinePricePlan {
  * a fee, a missing price or reason, an inactive reason, no list for a LIST start, no cost for SUGGESTED.
  */
 export async function planLinePrice(db: Reader, ctx: PriceContext, version: VersionRow, line: LineRecord, body: PriceLineInput): Promise<LinePricePlan> {
-  if (!isGoodsLine(line)) throw new DomainError('conflict', 'A fee is priced on its own: change it with PATCH …/fees/:lineId.', [{ path: 'lineId', message: 'A FEE line has no waterfall.' }])
+  if (!isGoodsLine(line)) throw new DomainError('conflict', 'A fee is priced on its own: change it with PATCH …/fees/:lineId.', [{ path: 'lineId', ...inWords('A FEE line has no waterfall.', 'Un costo aggiuntivo non ha passaggi di prezzo.') }], { en: 'A fee is priced on its own: change it with PATCH …/fees/:lineId.', it: 'Un costo aggiuntivo ha un prezzo suo: cambialo sulla sua riga.' })
 
   const startNote = blankToNull(body.startNote)
   const discountNote = blankToNull(body.discount?.note)
   const netNote = blankToNull(body.net?.note)
-  if (body.discount && !body.discount.pct) throw new ValidationError('A discount says its percent.', [{ path: 'body/discount/pct', message: 'Send the percent.' }])
-  if (body.net && !body.net.unitPrice) throw new ValidationError('A manual net says the net unit price.', [{ path: 'body/net/unitPrice', message: 'Send the net unit price.' }])
+  if (body.discount && !body.discount.pct) throw new ValidationError('A discount says its percent.', [{ path: 'body/discount/pct', ...inWords('Send the percent.', 'Scrivi la percentuale.') }], 'Uno sconto vuole la sua percentuale.')
+  if (body.net && !body.net.unitPrice) throw new ValidationError('A manual net says the net unit price.', [{ path: 'body/net/unitPrice', ...inWords('Send the net unit price.', 'Scrivi il prezzo netto di un pezzo.') }], 'Un netto scritto a mano vuole il prezzo netto di un pezzo.')
   if (body.start === 'MANUAL') {
-    if (!body.startPrice) throw new ValidationError('A typed starting price is sent with it.', [{ path: 'body/startPrice', message: 'Send the starting price.' }])
-    if (!body.startReasonCode) throw new ValidationError('A typed starting price names its reason (SAL-175).', [{ path: 'body/startReasonCode', message: 'Send the reason code.' }])
+    if (!body.startPrice) throw new ValidationError('A typed starting price is sent with it.', [{ path: 'body/startPrice', ...inWords('Send the starting price.', 'Scrivi il prezzo di partenza.') }], 'Un prezzo di partenza scritto a mano va insieme alla scelta.')
+    if (!body.startReasonCode) throw new ValidationError('A typed starting price names its reason (SAL-175).', [{ path: 'body/startReasonCode', ...inWords('Send the reason code.', 'Scegli il motivo.') }], 'Un prezzo di partenza scritto a mano vuole il suo motivo.')
   }
   await assertReason(db, body.start === 'MANUAL' ? body.startReasonCode : null, startNote, 'body/start')
   await assertReason(db, body.discount?.reasonCode, discountNote, 'body/discount')
@@ -280,10 +280,10 @@ export async function planLinePrice(db: Reader, ctx: PriceContext, version: Vers
 
   let start: Parameters<typeof buildWaterfall>[0]['start']
   if (body.start === 'LIST') {
-    if (listPrice === null || !fromList?.entry) throw new DomainError('conflict', "No price list prices this style and colourway on the quote's day: start from the price its cost suggests, or type one with its reason.", [{ path: 'body/start', message: 'No list price.' }])
+    if (listPrice === null || !fromList?.entry) throw new DomainError('conflict', "No price list prices this style and colourway on the quote's day: start from the price its cost suggests, or type one with its reason.", [{ path: 'body/start', ...inWords('No list price.', 'Nessun prezzo di listino.') }], { en: "No price list prices this style and colourway on the quote's day: start from the price its cost suggests, or type one with its reason.", it: 'Il giorno dell’offerta nessun listino ha un prezzo per questo prodotto in questo colore: parti dal prezzo che il suo costo suggerisce, o scrivine uno con il motivo.' })
     start = { kind: 'LIST', unitPrice: listPrice, source: { type: 'PriceListEntry', id: fromList.entry.id }, label: fromList.priced.steps[0]?.label || 'List price' }
   } else if (body.start === 'SUGGESTED') {
-    if (line.styleRevisionId === null) throw new DomainError('conflict', 'The style has no version to cost the line from: no price can be suggested.', [{ path: 'body/start', message: 'No version.' }])
+    if (line.styleRevisionId === null) throw new DomainError('conflict', 'The style has no version to cost the line from: no price can be suggested.', [{ path: 'body/start', ...inWords('No version.', 'Nessuna versione.') }], { en: 'The style has no version to cost the line from: no price can be suggested.', it: 'Il prodotto non ha una versione su cui calcolare il costo: non si può suggerire un prezzo.' })
     // B-W2b-420 (KS3:01): no margin asked → the approved cost sheet's target price where one exists.
     const target = body.marginPct === undefined ? ctx.targets.get(line.id) : undefined
     const fromSheet = target ? suggestedFromTarget(target, { currency: version.currency, unitCost: line.costAmount === null ? null : decimal(line.unitCost), onBasis: listed.onBasis }) : null
@@ -310,7 +310,7 @@ export async function planLinePrice(db: Reader, ctx: PriceContext, version: Vers
     toNet: toNetOf(listed.rate, listed.basis),
     currency: version.currency,
   })
-  if (Array.isArray(built)) throw new ValidationError(built.length === 1 ? built[0]!.message : 'The price cannot be built.', built as Issue[])
+  if (Array.isArray(built)) throw new ValidationError(built.length === 1 ? built[0]!.message : 'The price cannot be built.', built as Issue[], built.length === 1 ? undefined : 'Il prezzo non si può calcolare.')
   // A note on the discount goes on its step.
   const steps = discountNote ? built.steps.map((step) => (step.kind === 'DISCOUNT' ? { ...step, note: discountNote.slice(0, 500) } : step)) : built.steps
   return {

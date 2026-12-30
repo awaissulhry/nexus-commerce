@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -144,8 +144,8 @@ const heldCount = (row: LimitRow): number => row.held.orders + row.held.releases
 /** GET /sales/credit/limits (sales.credit.view). */
 export async function listLimits(caller: CommandCaller, query: LimitsQuery) {
   const context = officeOf(caller)
-  if (query.companyId !== undefined && !isUuid(query.companyId)) throw new ValidationError('Not a company.', [{ path: 'query/companyId', message: 'A company id.' }])
-  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('Not a customer.', [{ path: 'query/partyId', message: 'A customer id.' }]) // F-CM-S2
+  if (query.companyId !== undefined && !isUuid(query.companyId)) throw new ValidationError('Not a company.', [{ path: 'query/companyId', ...inWords('A company id.', 'Un’azienda dell’elenco.') }], 'Azienda non trovata.')
+  if (query.partyId !== undefined && !isUuid(query.partyId)) throw new ValidationError('Not a customer.', [{ path: 'query/partyId', ...inWords('A customer id.', 'Un cliente dell’elenco.') }], 'Cliente non trovato.') // F-CM-S2
   const view = query.view ?? 'ALL'
   const size = Math.min(Math.max(query.limit ?? 100, 1), 200)
   const start = Math.max(query.cursor ?? 0, 0)
@@ -185,26 +185,26 @@ export async function setLimit(caller: CommandCaller, partyId: string, companyId
   const context = officeOf(caller)
   if (!isUuid(partyId) || !isUuid(companyId)) throw new NotFoundError('Customer or company not found.')
   const reason = body.reason?.trim() ?? ''
-  if (body.amount === undefined) throw new ValidationError('Send the new limit, or null to clear it.', [{ path: 'body/amount', message: 'The limit (minor units) or null.' }])
+  if (body.amount === undefined) throw new ValidationError('Send the new limit, or null to clear it.', [{ path: 'body/amount', ...inWords('The limit (minor units) or null.', 'Il limite, o vuoto.') }], 'Scrivi il nuovo limite, o lascialo vuoto per toglierlo.')
   const amount: number | null = body.amount
   const problems = limitProblems({ amount, currency: amount === null ? null : body.currency }).map((issue) => ({ path: `body/${issue.path}`, message: issue.message }))
-  if (reason === '' || reason.length > CREDIT_LIMITS.words || /[\r\n]/.test(reason)) problems.push({ path: 'body/reason', message: 'Say why the limit changes, in one line of at most 500 characters.' })
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The credit limit is not valid.', problems)
+  if (reason === '' || reason.length > CREDIT_LIMITS.words || /[\r\n]/.test(reason)) problems.push({ path: 'body/reason', ...inWords('Say why the limit changes, in one line of at most 500 characters.', 'Scrivi perché cambia il limite, in una riga di al massimo 500 caratteri.') })
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The credit limit is not valid.', problems, problems.length === 1 ? undefined : 'Il limite di credito non è valido.')
   const target = await caller.withClient(async (db) => {
     const party = await db.party.findUnique({ where: { id: partyId }, select: { id: true, code: true, legalName: true, roles: true, status: true, companyId: true } })
     const company = await db.company.findUnique({ where: { id: companyId }, select: { id: true, code: true } })
     return party && company ? { party, company } : null
   })
   if (!target || !mayOn(context, SALES_CREDIT_VIEW, { companyId, partyId })) throw new NotFoundError('Customer or company not found.')
-  if (!mayOn(context, SALES_CREDIT_LIMITS, { companyId, partyId })) throw new ForbiddenError(`You may not change ${target.party.code}'s credit limit with ${target.company.code}.`)
-  if (!isCustomer(target.party.roles as PartyRole[])) throw new InvalidStateError(`${target.party.code} is not a customer: a credit limit is a customer's.`)
-  if (target.party.companyId !== null && target.party.companyId !== companyId) throw new ValidationError(`${target.party.code} is a customer of another company only.`, [{ path: 'params/companyId', message: "The customer's own company." }])
+  if (!mayOn(context, SALES_CREDIT_LIMITS, { companyId, partyId })) throw new ForbiddenError(`You may not change ${target.party.code}'s credit limit with ${target.company.code}.`, `Non puoi cambiare il limite di credito di ${target.party.code} con ${target.company.code}.`)
+  if (!isCustomer(target.party.roles as PartyRole[])) throw new InvalidStateError(`${target.party.code} is not a customer: a credit limit is a customer's.`, `${target.party.code} non è un cliente: solo un cliente ha un limite di credito.`)
+  if (target.party.companyId !== null && target.party.companyId !== companyId) throw new ValidationError(`${target.party.code} is a customer of another company only.`, [{ path: 'params/companyId', ...inWords("The customer's own company.", 'L’azienda di quel cliente.') }], `${target.party.code} è cliente solo di un’altra azienda.`)
   assertWritable(target.party.status as 'ACTIVE')
   const live = await caller.withClient((db) => companyTermsRow(db, partyId, companyId))
   // A limit already set changes only at the version read (two people changing it at once); a first limit may be set on
   // terms the company has with the customer for its other fields (B-W2b-290's) without their version: only the limit moves.
-  if (live?.creditLimitAmount !== null && live !== null && body.version === undefined) throw new DomainError('conflict', `${target.party.code} has a credit limit with ${target.company.code}: send the version you read to change it.`, [{ path: 'body/version', message: `The terms are at version ${live.version}.` }])
-  if ((!live || live.creditLimitAmount === null) && amount === null) throw new InvalidStateError(`${target.party.code} has no credit limit with ${target.company.code}: nothing to clear.`)
+  if (live?.creditLimitAmount !== null && live !== null && body.version === undefined) throw new DomainError('conflict', `${target.party.code} has a credit limit with ${target.company.code}: send the version you read to change it.`, [{ path: 'body/version', ...inWords(`The terms are at version ${live.version}.`, 'Le condizioni sono cambiate: rileggile.') }], { en: `${target.party.code} has a credit limit with ${target.company.code}: send the version you read to change it.`, it: `${target.party.code} ha già un limite di credito con ${target.company.code}: rileggilo, poi cambialo.` })
+  if ((!live || live.creditLimitAmount === null) && amount === null) throw new InvalidStateError(`${target.party.code} has no credit limit with ${target.company.code}: nothing to clear.`, `${target.party.code} non ha un limite di credito con ${target.company.code}: non c’è niente da togliere.`)
   const spec = live && body.version !== undefined
     ? { name: 'credit.setLimit' as const, idempotencyKey, input: { partyId, companyId, ...body }, record: { type: 'PartyCompanyTerms' as const, id: live.id, expectedVersion: body.version! } }
     : { name: 'credit.setLimit' as const, idempotencyKey, input: { partyId, companyId, ...body } }
@@ -212,7 +212,7 @@ export async function setLimit(caller: CommandCaller, partyId: string, companyId
     const { tx, now } = tools
     assertWritable((await lockParty(tx, partyId)).status)
     const current = await companyTermsRow(tx, partyId, companyId)
-    if ((current?.id ?? null) !== (live?.id ?? null)) throw new DomainError('conflict', `${target.party.code}'s terms with ${target.company.code} changed meanwhile: reload them.`, [{ path: 'body/version', message: 'Changed meanwhile.' }])
+    if ((current?.id ?? null) !== (live?.id ?? null)) throw new DomainError('conflict', `${target.party.code}'s terms with ${target.company.code} changed meanwhile: reload them.`, [{ path: 'body/version', ...inWords('Changed meanwhile.', 'Cambiato nel frattempo.') }], { en: `${target.party.code}'s terms with ${target.company.code} changed meanwhile: reload them.`, it: `Le condizioni di ${target.party.code} con ${target.company.code} sono cambiate nel frattempo: rileggile.` })
     const before = current ? { amount: current.creditLimitAmount, currency: current.creditLimitCurrency } : { amount: null, currency: null }
     const next = { amount, currency: amount === null ? null : body.currency }
     const id = current?.id ?? newId()

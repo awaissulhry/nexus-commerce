@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import type { OrderLinePrice } from '@nexus/factory-domain/invoicing/from-shipment/shipped'
 import type { CoreLine } from '@nexus/factory-domain/invoicing/invoices'
 import type { VatTreatment } from '@nexus/factory-domain/tax/vat-treatment'
@@ -103,6 +103,6 @@ export async function feesBilledTwice(tx: CommandTx, context: RequestContext, in
   const issued = (await feesBilledOf(tx, fees.map((fee) => fee.id), invoiceId)).filter((row) => !row.draft)
   return issued.map((row) => {
     const fee = fees.find((entry) => entry.id === row.salesOrderLineId)!
-    return { code: 'FEE_INVOICED', path: 'lines', message: `The fee of order ${fee.order.number} (line ${fee.seq}) is on invoice ${row.number} already: a fee is invoiced once (remove it from this draft).` }
+    return { code: 'FEE_INVOICED', path: 'lines', ...inWords(`The fee of order ${fee.order.number} (line ${fee.seq}) is on invoice ${row.number} already: a fee is invoiced once (remove it from this draft).`, `Il costo aggiuntivo dell’ordine ${fee.order.number} (riga ${fee.seq}) è già nella fattura ${row.number}, e si fattura una volta sola: toglilo da questa bozza.`) }
   })
 }

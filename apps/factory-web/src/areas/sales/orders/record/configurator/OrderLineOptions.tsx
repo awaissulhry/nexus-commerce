@@ -14,7 +14,7 @@ import { typedOn } from '../lines/office-model'
 
 export interface OrderLineOptionsProps {
   api: ApiClient
-  order: Pick<Order, 'id' | 'version'>
+  order: Pick<Order, 'id' | 'version' | 'lines' | 'priceBasis'>
   line: Pick<OrderLine, 'id' | 'seq' | 'kind'>
   permissions: readonly string[]
   /** The record reads the order again after a write (its version moved). */

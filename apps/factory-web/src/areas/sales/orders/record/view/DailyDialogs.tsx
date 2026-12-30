@@ -407,7 +407,7 @@ export function CompareDialog({ order, amendmentId, model, actions }: { order: O
   const closedShort = new Set(amendment.diff.lines.filter((line) => line.closedShort).map((line) => line.lineId))
   const withMoney = model.can.price && !!amendment.before
   // Without VAT, as the lines say it.
-  const each = (price: string) => unitPrice(typedOn(order).shown(price), order.currency, locale)
+  const each = (price: string | null) => (price === null ? t('changesTab.compare.none') : unitPrice(typedOn(order).shown(price), order.currency, locale))
   const columns = [t('changes.col.line'), t('changes.col.change'), t('changes.col.before'), t('changes.col.after'), ...(withMoney ? [t('changes.col.price'), t('changes.col.net')] : [])]
   const table = rows.map((row) => {
     const name = changeLabel(row, order, model.changeStyles)

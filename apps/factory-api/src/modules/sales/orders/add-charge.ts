@@ -1,4 +1,4 @@
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { seesPrices } from '@nexus/factory-domain/files/priced'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { ORDERS_MANAGE } from '@nexus/factory-domain/sales/orders/permissions'
@@ -29,8 +29,8 @@ import { typedPricesOf } from '../order-price/with-vat'
  * `orders.addCharge` (the amount marked as a price) beside the amendment's.
  */
 
-export const CHARGE_NEEDS_PRICES = 'Only a person who sees prices adds a charge.'
-export const CHARGE_AMOUNT_WORDS = 'Type the amount of the charge: a number above 0. A discount is a lower price on the line.'
+export const CHARGE_NEEDS_PRICES = saidAlways('Only a person who sees prices adds a charge.', 'Un costo aggiuntivo lo mette solo chi vede i prezzi.')
+export const CHARGE_AMOUNT_WORDS = saidAlways('Type the amount of the charge: a number above 0. A discount is a lower price on the line.', 'Scrivi l’importo del costo: un numero sopra 0. Uno sconto è un prezzo più basso sulla riga.')
 const CHARGE_AMOUNT_MAX = '999999'
 
 export interface AddChargeBody {

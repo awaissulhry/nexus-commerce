@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { FastifyRequest } from 'fastify'
 import { defineContract, id, input, instant, output } from '@nexus/factory-domain/core/contracts'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { isPicture, isStrippable } from '@nexus/factory-domain/files/thumbs/strip'
@@ -98,7 +98,7 @@ export async function orderFilePreviews(request: FastifyRequest, orderId: string
 
 /** 400 in words: the same file asked twice in one call. */
 export function eachFileOnce(fileIds: readonly string[]): void {
-  if (new Set(fileIds).size !== fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', message: 'Each file once.' }])
+  if (new Set(fileIds).size !== fileIds.length) throw new ValidationError('Each file once: the same file was asked twice.', [{ path: 'body/fileIds', ...inWords('Each file once.', 'Ogni file una volta sola.') }], 'Ogni file una volta sola: lo stesso file è chiesto due volte.')
 }
 
 /**

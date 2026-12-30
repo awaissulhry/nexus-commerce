@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type BothWords, type Issue } from '../../core/errors'
 import { sizeShown } from '../../product/sizes/shown'
 
 /**
@@ -121,8 +121,10 @@ export type SampleRefusalCode = (typeof SAMPLE_REFUSALS)[number]
 export interface SampleRefusal {
   readonly code: SampleRefusalCode
   readonly message: string
+  /** The sentence in both languages. */
+  readonly words: BothWords
 }
-const refusal = (code: SampleRefusalCode, message: string): SampleRefusal => ({ code, message })
+const refusal = (code: SampleRefusalCode, en: string, it: string): SampleRefusal => ({ code, ...inWords(en, it) })
 
 export interface RoundFacts {
   readonly number: string
@@ -133,39 +135,39 @@ const closedWords = (round: RoundFacts): string => `Sample round ${round.number}
 
 /** Why the round's stage cannot move to `to` by hand (null: it can). */
 export function stageMoveRefusal(round: RoundFacts, to: SampleStage): SampleRefusal | null {
-  if (!isOpenStage(round.stage)) return refusal('ROUND_CLOSED', `${closedWords(round)}: its stage no longer moves.`)
-  if (to === 'DECIDED') return refusal('DECIDED_BY_DECISION', `A round is decided by recording its decision (Decide on the sample), not by moving it.`)
-  if (to === 'CANCELLED') return refusal('CANCEL_WITH_REASON', `Cancel sample round ${round.number} with why (Cancel round), not by moving it.`)
-  if (to === round.stage) return refusal('SAME_STAGE', `Sample round ${round.number} is already ${STAGE_WORDS[to].en.toLowerCase()}.`)
+  if (!isOpenStage(round.stage)) return refusal('ROUND_CLOSED', `${closedWords(round)}: its stage no longer moves.`, `Il campione ${round.number} è chiuso: la sua fase non cambia più.`)
+  if (to === 'DECIDED') return refusal('DECIDED_BY_DECISION', `A round is decided by recording its decision (Decide on the sample), not by moving it.`, 'Un campione si decide registrando la decisione (Decidi sul campione), non spostandolo.')
+  if (to === 'CANCELLED') return refusal('CANCEL_WITH_REASON', `Cancel sample round ${round.number} with why (Cancel round), not by moving it.`, `Annulla il campione ${round.number} con un motivo (Annulla il campione), non spostandolo.`)
+  if (to === round.stage) return refusal('SAME_STAGE', `Sample round ${round.number} is already ${STAGE_WORDS[to].en.toLowerCase()}.`, `Il campione ${round.number} è già “${STAGE_WORDS[to].it.toLowerCase()}”.`)
   return null
 }
 
 /** Why the round's request cannot change these fields (null: it can). The revision only while REQUESTED. */
 export function roundEditRefusal(round: RoundFacts & { readonly revision: number }, fields: readonly string[]): SampleRefusal | null {
-  if (!isOpenStage(round.stage)) return refusal('ROUND_CLOSED', `${closedWords(round)}: its request no longer changes.`)
+  if (!isOpenStage(round.stage)) return refusal('ROUND_CLOSED', `${closedWords(round)}: its request no longer changes.`, `Il campione ${round.number} è chiuso: la sua richiesta non cambia più.`)
   if (fields.includes('revisionId') && round.stage !== 'REQUESTED') {
-    return refusal('REVISION_FROZEN', `Sample round ${round.number} is ${STAGE_WORDS[round.stage].en.toLowerCase()}: it is made from version ${round.revision} (pinned). The version changes only while it is requested.`)
+    return refusal('REVISION_FROZEN', `Sample round ${round.number} is ${STAGE_WORDS[round.stage].en.toLowerCase()}: it is made from version ${round.revision} (pinned). The version changes only while it is requested.`, `Il campione ${round.number} si fa con la versione ${round.revision}, che è fissa: la versione cambia solo finché è chiesto.`)
   }
   return null
 }
 
 export function cancelRefusal(round: RoundFacts): SampleRefusal | null {
-  return isOpenStage(round.stage) ? null : refusal('ROUND_CLOSED', `${closedWords(round)}: it is not cancelled again.`)
+  return isOpenStage(round.stage) ? null : refusal('ROUND_CLOSED', `${closedWords(round)}: it is not cancelled again.`, `Il campione ${round.number} è chiuso: non si annulla di nuovo.`)
 }
 
 /** A revision a round is made from: a DRAFT or the RELEASED one, never an OBSOLETE one. */
 export function revisionRefusal(revision: { readonly revision: number; readonly status: string }): SampleRefusal | null {
-  return revision.status === 'OBSOLETE' ? refusal('REVISION_OBSOLETE', `Version ${revision.revision} is obsolete: a sample is made from the released version or a draft.`) : null
+  return revision.status === 'OBSOLETE' ? refusal('REVISION_OBSOLETE', `Version ${revision.revision} is obsolete: a sample is made from the released version or a draft.`, `La versione ${revision.revision} è superata: un campione si fa dalla versione in uso o da una bozza.`) : null
 }
 
 /** A style without any revision yet: samples are made from one (pinned). */
 export const noRevisionRefusal = (styleCode: string): SampleRefusal =>
-  refusal('NO_REVISION', `Style ${styleCode} has no version yet: start version 1 (Products › Styles) before asking for samples.`)
+  refusal('NO_REVISION', `Style ${styleCode} has no version yet: start version 1 (Products › Styles) before asking for samples.`, `${styleCode} non ha ancora una versione: prima di chiedere campioni inizia la versione 1 (Prodotti).`)
 
 /** A style a new round is asked for: not archived, not discontinued. */
 export function styleRefusal(style: { readonly code: string; readonly status: string; readonly lifecycle: string }): SampleRefusal | null {
-  if (style.status === 'ARCHIVED') return refusal('STYLE_CLOSED', `Style ${style.code} is archived: reactivate it before asking for samples.`)
-  if (style.lifecycle === 'DISCONTINUED') return refusal('STYLE_CLOSED', `Style ${style.code} is discontinued: no new samples are made of it.`)
+  if (style.status === 'ARCHIVED') return refusal('STYLE_CLOSED', `Style ${style.code} is archived: reactivate it before asking for samples.`, `${style.code} è archiviato: prima di chiedere campioni riattivalo.`)
+  if (style.lifecycle === 'DISCONTINUED') return refusal('STYLE_CLOSED', `Style ${style.code} is discontinued: no new samples are made of it.`, `${style.code} è fuori produzione: non se ne fanno più campioni.`)
   return null
 }
 
@@ -177,17 +179,17 @@ export function styleRefusal(style: { readonly code: string; readonly status: st
  */
 export function privateStyleRefusal(style: { readonly code: string; readonly brandPartyId: string | null }, party: { readonly id: string; readonly teamPartyId: string | null } | null, brandName: string | null = null): SampleRefusal | null {
   if (party === null || style.brandPartyId === null || style.brandPartyId === party.id || style.brandPartyId === party.teamPartyId) return null
-  return refusal('PRIVATE_STYLE', `${style.code} is ${brandName ? `${brandName}'s` : "another customer's"} private-label style: its samples are made for that customer only.`)
+  return refusal('PRIVATE_STYLE', `${style.code} is ${brandName ? `${brandName}'s` : "another customer's"} private-label style: its samples are made for that customer only.`, `${style.code} è fatto solo per ${brandName ? brandName : 'un altro cliente'}: i suoi campioni si fanno solo per lui.`)
 }
 
 /** A charge goes to the round's customer: an internal round charges nobody. */
 export function chargeRefusal(partyId: string | null, charged: boolean): SampleRefusal | null {
-  return charged && partyId === null ? refusal('CHARGE_INTERNAL', 'An internal round charges nobody: name the customer, or leave the charge out.') : null
+  return charged && partyId === null ? refusal('CHARGE_INTERNAL', 'An internal round charges nobody: name the customer, or leave the charge out.', 'Un campione interno non si addebita a nessuno: indica il cliente, o togli l’addebito.') : null
 }
 
 /** The sizes and zones sent to the notified body belong to a CE test sample (CERTIFICATION) only. */
 export function testZonesRefusal(kind: SampleKind, testZones: string | null): SampleRefusal | null {
-  return testZones !== null && kind !== 'CERTIFICATION' ? refusal('CERTIFICATION_ONLY', 'Test zones are written on a CE test sample (certification round) only.') : null
+  return testZones !== null && kind !== 'CERTIFICATION' ? refusal('CERTIFICATION_ONLY', 'Test zones are written on a CE test sample (certification round) only.', 'Le zone di prova si scrivono solo su un campione per la prova CE.') : null
 }
 
 // ---- cells ---------------------------------------------------------------------------------------------------------------
@@ -218,16 +220,16 @@ export function cellsOf(value: unknown): { colourwayId: string | null; size: str
  * range, a whole quantity from 1 to 1000, a colourway of the style when one is named, each colourway and size once.
  */
 export function cellsProblems(cells: readonly SampleCell[], style: { readonly code: string; readonly sizes: readonly string[]; readonly colourwayIds: readonly string[] }, path: string): Issue[] {
-  if (cells.length < 1 || cells.length > SAMPLE_LIMITS.cells) return [{ path, message: `Name 1 to ${SAMPLE_LIMITS.cells} cells (a colourway, a size and a quantity).` }]
+  if (cells.length < 1 || cells.length > SAMPLE_LIMITS.cells) return [{ path, ...inWords(`Name 1 to ${SAMPLE_LIMITS.cells} cells (a colourway, a size and a quantity).`, `Indica da 1 a ${SAMPLE_LIMITS.cells} celle (un colore, una taglia e i pezzi).`) }]
   const problems: Issue[] = []
   const seen = new Set<string>()
   cells.forEach((cell, index) => {
     const at = `${path}/${index}`
-    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, message: `Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.` })
-    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > SAMPLE_LIMITS.cellQuantity) problems.push({ path: `${at}/quantity`, message: `Expected whole pieces from 1 to ${SAMPLE_LIMITS.cellQuantity}.` })
-    if (cell.colourwayId && !style.colourwayIds.includes(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, message: `Not a colourway of style ${style.code}.` })
+    if (!style.sizes.includes(cell.size)) problems.push({ path: `${at}/size`, ...inWords(`Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.`, `La taglia ${sizeShown(cell.size)} non è tra quelle di ${style.code}.`) })
+    if (!Number.isSafeInteger(cell.quantity) || cell.quantity < 1 || cell.quantity > SAMPLE_LIMITS.cellQuantity) problems.push({ path: `${at}/quantity`, ...inWords(`Expected whole pieces from 1 to ${SAMPLE_LIMITS.cellQuantity}.`, `Pezzi interi da 1 a ${SAMPLE_LIMITS.cellQuantity}.`) })
+    if (cell.colourwayId && !style.colourwayIds.includes(cell.colourwayId)) problems.push({ path: `${at}/colourwayId`, ...inWords(`Not a colourway of style ${style.code}.`, `Non è un colore di ${style.code}.`) })
     const key = `${cell.colourwayId ?? '-'}/${cell.size}`
-    if (seen.has(key)) problems.push({ path: at, message: `Size ${sizeShown(cell.size)} of this colourway is named twice.` })
+    if (seen.has(key)) problems.push({ path: at, ...inWords(`Size ${sizeShown(cell.size)} of this colourway is named twice.`, `La taglia ${sizeShown(cell.size)} di questo colore è indicata due volte.`) })
     seen.add(key)
   })
   return problems
@@ -238,13 +240,13 @@ export const piecesOf = (cells: readonly { readonly quantity: number }[]): numbe
 // ---- the sample work order (MES-018) --------------------------------------------------------------------------------------
 
 export function workOrderRefusal(round: RoundFacts): SampleRefusal | null {
-  return isOpenStage(round.stage) ? null : refusal('NO_WORK_ORDER', `${closedWords(round)}: no work order is made for it.`)
+  return isOpenStage(round.stage) ? null : refusal('NO_WORK_ORDER', `${closedWords(round)}: no work order is made for it.`, `Il campione ${round.number} è chiuso: non se ne fa più un lavoro.`)
 }
 
 /** A round for a customer is made on that customer's order lines (the order that charges the samples). */
 export function lineRefusal(round: { readonly partyId: string | null }, line: { readonly partyId: string; readonly orderNumber: string; readonly seq: number }): SampleRefusal | null {
   return round.partyId !== null && line.partyId !== round.partyId
-    ? refusal('LINE_OF_ANOTHER_PARTY', `${line.orderNumber} line ${line.seq} is another customer's order: the round's samples are made on its own customer's order.`)
+    ? refusal('LINE_OF_ANOTHER_PARTY', `${line.orderNumber} line ${line.seq} is another customer's order: the round's samples are made on its own customer's order.`, `${line.orderNumber} riga ${line.seq} è di un altro cliente: i campioni si fanno sull’ordine del loro cliente.`)
     : null
 }
 
@@ -269,7 +271,7 @@ export function cellsForLines(
   const problems: Issue[] = []
   const anyColour = cells.filter((cell) => cell.colourwayId === null)
   if (anyColour.length > 0 && lines.length > 1) {
-    problems.push({ path, message: 'The round names sizes without a colourway: name the sizes of each order line.' })
+    problems.push({ path, ...inWords('The round names sizes without a colourway: name the sizes of each order line.', 'Il campione dice le taglie senza un colore: indica le taglie di ogni riga d’ordine.') })
   }
   const taken = new Set<number>()
   const planned = lines.map((line, index) => {
@@ -283,7 +285,7 @@ export function cellsForLines(
       else sizes.push({ size: cell.size, quantity: cell.quantity })
       taken.add(cellIndex)
     })
-    if (sizes.length === 0) problems.push({ path: `${path}/${index}`, message: `${line.orderNumber} line ${line.seq}: the round asks nothing in its colourway.` })
+    if (sizes.length === 0) problems.push({ path: `${path}/${index}`, ...inWords(`${line.orderNumber} line ${line.seq}: the round asks nothing in its colourway.`, `${line.orderNumber} riga ${line.seq}: il campione non chiede niente in questo colore.`) })
     return { salesOrderLineId: line.id, sizes }
   })
   return { lines: planned, left: cells.filter((_, index) => !taken.has(index)), problems }
@@ -304,9 +306,9 @@ export function withoutLineRefusal(round: RoundFacts & { readonly kind: SampleKi
     // B-PR-29: a size set and a top-of-production sample belong to their order line too.
     const what =
       round.kind === 'PRE_PRODUCTION' ? 'A pre-production sample' : round.kind === 'SIZE_SET' ? 'A size set' : round.kind === 'TOP_OF_PRODUCTION' ? 'A top-of-production sample' : round.kind === 'CERTIFICATION' ? 'A CE test sample' : 'A brand sample'
-    return refusal('ORDER_LINE_NEEDED', `${what} is made on the order line it belongs to: pick an order line (only a proto, fit or salesman round that charges nobody is made without one).`)
+    return refusal('ORDER_LINE_NEEDED', `${what} is made on the order line it belongs to: pick an order line (only a proto, fit or salesman round that charges nobody is made without one).`, 'Questo campione si fa sulla sua riga d’ordine: scegline una. Senza ordine si fanno solo prototipi, prove e campionari che non si addebitano.')
   }
-  if (round.charged) return refusal('ORDER_LINE_NEEDED', `Sample round ${round.number} is charged to its customer: its samples are made on the order that charges them (pick an order line).`)
+  if (round.charged) return refusal('ORDER_LINE_NEEDED', `Sample round ${round.number} is charged to its customer: its samples are made on the order that charges them (pick an order line).`, `Il campione ${round.number} si addebita al cliente: si fa sull’ordine che lo addebita. Scegli una riga d’ordine.`)
   return null
 }
 
@@ -329,17 +331,17 @@ export function cellsWithoutLine(
   path: string,
 ): { readonly cells: CellWithoutLine[]; readonly problems: Issue[] } {
   const problems: Issue[] = []
-  if (colourwayId !== null && !style.colourwayIds.includes(colourwayId)) problems.push({ path: `${path}/colourwayId`, message: `Not a colourway of style ${style.code}.` })
+  if (colourwayId !== null && !style.colourwayIds.includes(colourwayId)) problems.push({ path: `${path}/colourwayId`, ...inWords(`Not a colourway of style ${style.code}.`, `Non è un colore di ${style.code}.`) })
   const anyColour = colourwayId ?? (style.colourwayIds.length === 1 ? style.colourwayIds[0]! : null)
-  if (cells.length === 0) problems.push({ path, message: 'The round names no cells: write its colourways, sizes and pieces on its Request first.' })
+  if (cells.length === 0) problems.push({ path, ...inWords('The round names no cells: write its colourways, sizes and pieces on its Request first.', 'Il campione non dice nessuna cella: prima scrivi colori, taglie e pezzi nella sua richiesta.') })
   if (anyColour === null && cells.some((cell) => cell.colourwayId === null)) {
-    problems.push({ path: `${path}/colourwayId`, message: `The round names sizes without a colourway: pick the colourway of style ${style.code} they are made in.` })
+    problems.push({ path: `${path}/colourwayId`, ...inWords(`The round names sizes without a colourway: pick the colourway of style ${style.code} they are made in.`, `Il campione dice le taglie senza un colore: scegli il colore di ${style.code} in cui si fanno.`) })
   }
   const made: CellWithoutLine[] = []
   for (const cell of cells) {
     const colour = cell.colourwayId ?? anyColour
     if (colour === null) continue
-    if (!style.sizes.includes(cell.size)) problems.push({ path, message: `Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.` })
+    if (!style.sizes.includes(cell.size)) problems.push({ path, ...inWords(`Size ${sizeShown(cell.size)} is not in style ${style.code}'s size range.`, `La taglia ${sizeShown(cell.size)} non è tra quelle di ${style.code}.`) })
     const same = made.find((entry) => entry.colourwayId === colour && entry.size === cell.size)
     if (same) made[made.indexOf(same)] = { ...same, quantity: same.quantity + cell.quantity }
     else made.push({ colourwayId: colour, size: cell.size, quantity: cell.quantity })
@@ -356,31 +358,31 @@ export interface ShipmentFacts {
 }
 
 export function shipmentAddRefusal(round: RoundFacts): SampleRefusal | null {
-  return round.stage === 'CANCELLED' ? refusal('SHIPMENT_ROUND_CANCELLED', `Sample round ${round.number} is cancelled: nothing more is sent for it.`) : null
+  return round.stage === 'CANCELLED' ? refusal('SHIPMENT_ROUND_CANCELLED', `Sample round ${round.number} is cancelled: nothing more is sent for it.`, `Il campione ${round.number} è annullato: non si invia più niente.`) : null
 }
 
 /** A shipment's sent and received, each set once, received only after sent (the instants as they would be after the change). */
 export function shipmentDatesRefusal(shipment: ShipmentFacts, change: { readonly sentAt?: Date | null | undefined; readonly receivedAt?: Date | null | undefined }): SampleRefusal | null {
   if (change.sentAt !== undefined && shipment.sentAt !== null && (change.sentAt === null || change.sentAt.getTime() !== shipment.sentAt.getTime())) {
-    return refusal('SENT_ONCE', 'The shipment was already sent: when it was sent stays as it was.')
+    return refusal('SENT_ONCE', 'The shipment was already sent: when it was sent stays as it was.', 'La spedizione è già partita: il giorno della partenza resta com’era.')
   }
   if (change.receivedAt !== undefined && shipment.receivedAt !== null && (change.receivedAt === null || change.receivedAt.getTime() !== shipment.receivedAt.getTime())) {
-    return refusal('RECEIVED_ONCE', 'The shipment was already received: when it arrived stays as it was.')
+    return refusal('RECEIVED_ONCE', 'The shipment was already received: when it arrived stays as it was.', 'La spedizione è già arrivata: il giorno dell’arrivo resta com’era.')
   }
   const sentAt = change.sentAt !== undefined ? change.sentAt : shipment.sentAt
   const receivedAt = change.receivedAt !== undefined ? change.receivedAt : shipment.receivedAt
   if (receivedAt && (!sentAt || receivedAt.getTime() < sentAt.getTime())) {
-    return refusal('RECEIVED_BEFORE_SENT', sentAt ? 'A shipment arrives after it was sent: check both times.' : 'Say when the shipment was sent before when it arrived.')
+    return refusal('RECEIVED_BEFORE_SENT', sentAt ? 'A shipment arrives after it was sent: check both times.' : 'Say when the shipment was sent before when it arrived.', sentAt ? 'Una spedizione arriva dopo la partenza: controlla le due ore.' : 'Prima di dire quando è arrivata, di’ quando è partita.')
   }
   return null
 }
 
 export function shipmentRemoveRefusal(shipment: ShipmentFacts): SampleRefusal | null {
-  return shipment.sentAt ? refusal('SHIPMENT_SENT', 'The shipment was sent: it stays on the round (only a shipment not sent yet is removed).') : null
+  return shipment.sentAt ? refusal('SHIPMENT_SENT', 'The shipment was sent: it stays on the round (only a shipment not sent yet is removed).', 'La spedizione è partita e resta sul campione: si toglie solo una spedizione non ancora partita.') : null
 }
 
 export function returnAddressRefusal(direction: ShipmentDirection, shipToAddressId: string | null | undefined): SampleRefusal | null {
-  return direction === 'RETURN' && shipToAddressId ? refusal('RETURN_NO_ADDRESS', 'A return comes back to us: it names no address of the party.') : null
+  return direction === 'RETURN' && shipToAddressId ? refusal('RETURN_NO_ADDRESS', 'A return comes back to us: it names no address of the party.', 'Un ritorno arriva da noi: non vuole un indirizzo del cliente.') : null
 }
 
 /** The stage an outbound shipment moves its round to when it is sent or received (null: it stays). Never backwards. */

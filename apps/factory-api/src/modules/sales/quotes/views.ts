@@ -1,4 +1,5 @@
 import { vatOnTopOf } from '../../pricing/on-basis'
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { belowMinimum } from '@nexus/factory-domain/sales/terms/terms'
 import type { Grain } from '@nexus/factory-domain/auth/grains/grains'
 import { certificateGate } from '@nexus/factory-domain/compliance/cert-gate/gate'
@@ -382,7 +383,7 @@ export async function quoteDetail(db: Reader, quote: QuoteRow, now: Date, actor?
         costAmount: asMoney('cost', line.costAmount),
         costComplete: line.costAmount !== null,
         // B-W2b-330: a fee has no cost sheet, so nothing is missing.
-        costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', message: 'The style has no version to cost it from.' }] : snapshotMissing(line.costSnapshot),
+        costMissing: line.kind === 'FEE' ? [] : line.styleRevisionId === null ? [{ code: 'NO_REVISION', ...inWords('The style has no version to cost it from.', 'Il prodotto non ha una versione su cui calcolare il costo.') }] : snapshotMissing(line.costSnapshot),
         costByHand: handCostOf(line.costSnapshot) !== null,
         costRough: snapshotStandard(line.costSnapshot) && !keptStandard(line.costSnapshot) && handCostOf(line.costSnapshot) === null,
         costSnapshot: asMoney('cost', (line.costSnapshot ?? null) as Record<string, unknown> | null),

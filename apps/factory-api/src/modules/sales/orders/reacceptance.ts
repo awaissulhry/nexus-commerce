@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { namedFor } from '../../../platform/portal/product-name'
 import { Dec } from '@nexus/factory-domain/tax/decimal'
 import type { ApprovalLocale } from '@nexus/factory-domain/approvals-out/kinds'
@@ -123,11 +124,11 @@ export const REACCEPTANCE_ADAPTER: RecordAdapter = Object.freeze<RecordAdapter>(
     // owr-s2-9 G2: a change saved without the tick is asked too once the office pressed "Ask <customer> to accept" (./ask-acceptance.ts
     // set the order's reapprovalNeededAt: the order waits) — the amendment row is append-only, the order's mark says it.
     const held = !row.reacceptanceNeeded && order.reapprovalNeededAt === null
-      ? `Version ${row.revision} was saved without asking the customer to accept it again.`
+      ? said(`Version ${row.revision} was saved without asking the customer to accept it again.`, `La versione ${row.revision} è stata salvata senza chiedere al cliente di accettarla di nuovo.`)
       : row.revision !== latest
-        ? `Version ${row.revision} is not the order's latest (${latest}): ask on the latest.`
+        ? said(`Version ${row.revision} is not the order's latest (${latest}): ask on the latest.`, `La versione ${row.revision} non è l’ultima dell’ordine (${latest}): chiedi sull’ultima.`)
         : order.reapprovalNeededAt === null
-          ? `${order.number} waits for no re-acceptance any more.`
+          ? said(`${order.number} waits for no re-acceptance any more.`, `${order.number} non aspetta più un sì del cliente.`)
           : order.status === 'CLOSED' || order.status === 'CANCELLED'
             ? `${order.number} is ${order.status.toLowerCase()}.`
             : await secondFirst(client, order.id)

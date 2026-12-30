@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -29,7 +29,7 @@ import { ownDay } from '../../../core/today'
  *   compare        two versions' prices row by row
  */
 
-const invalid = (issues: readonly Issue[], what = 'The price list version is not valid.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues.map((issue) => ({ path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}`, message: issue.message })))
+const invalid = (issues: readonly Issue[], what = 'The price list version is not valid.', it = 'La versione del listino non è valida.'): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : what, issues.map((issue) => ({ ...issue, path: issue.path.startsWith('body') ? issue.path : `body/${issue.path}` })), issues.length === 1 ? undefined : it)
 
 /** The version and the list after a write, in the command. */
 async function versionAnswer(tools: CommandTools, list: ListRow, versionId: string) {
@@ -45,7 +45,7 @@ async function assertListWritable(caller: CommandCaller, listId: string): Promis
 }
 
 const activeList = (list: ListRow): void => {
-  if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing its versions.`)
+  if (list.status === 'ARCHIVED') throw new InvalidStateError(`${list.code} is archived: reactivate it before changing its versions.`, `${list.code} è archiviato: per cambiare le sue versioni prima riattivalo.`)
 }
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
@@ -107,9 +107,9 @@ export async function nextVersion(caller: CommandCaller, listId: string, body: N
     activeList(list)
     const versions = await versionsOf(tx, [listId])
     const draft = versions.find((row) => row.status === 'DRAFT')
-    if (draft) throw new ConflictError(`Version ${draft.revision} is a draft already: edit its prices, or delete it first.`)
+    if (draft) throw new ConflictError(`Version ${draft.revision} is a draft already: edit its prices, or delete it first.`, `La versione ${draft.revision} è già una bozza: cambia i suoi prezzi, o prima eliminala.`)
     const from = body.fromVersionId ? versions.find((row) => row.id === body.fromVersionId) : versions.at(-1)
-    if (body.fromVersionId && !from) throw new ValidationError('Not a version of this list.', [{ path: 'body/fromVersionId', message: 'Not a version of this list.' }])
+    if (body.fromVersionId && !from) throw new ValidationError('Not a version of this list.', [{ path: 'body/fromVersionId', ...inWords('Not a version of this list.', 'Non è una versione di questo listino.') }])
     const id = newId()
     const revision = Math.max(0, ...versions.map((row) => row.revision)) + 1
     const stamp = { createdAt: now, updatedAt: now, createdById: tools.context.audience === 'office' ? tools.context.actorId : null }
@@ -137,7 +137,7 @@ export interface EditVersionBody {
  */
 export async function editVersion(caller: CommandCaller, listId: string, versionId: string, body: EditVersionBody, idempotencyKey?: string) {
   await assertListWritable(caller, listId)
-  if (body.validFrom === undefined && body.validTo === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', message: 'Send at least one field.' }])
+  if (body.validFrom === undefined && body.validTo === undefined && body.note === undefined) throw new ValidationError('Nothing to change.', [{ path: 'body', ...inWords('Send at least one field.', 'Cambia almeno un campo.') }], 'Non c’è niente da cambiare.')
   const { result } = await command(caller, { name: 'priceLists.editVersion', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const list = await lockList(tx, listId)
@@ -148,7 +148,7 @@ export async function editVersion(caller: CommandCaller, listId: string, version
     let validFrom = dayText(row.validFrom)
     let validTo = dayText(row.validTo)
     if (row.status === 'ACTIVE') {
-      if (body.validFrom !== undefined && body.validFrom !== validFrom) throw new InvalidStateError(`Version ${row.revision} is active from ${validFrom}: its start is fixed; end it, or make the next version.`)
+      if (body.validFrom !== undefined && body.validFrom !== validFrom) throw new InvalidStateError(`Version ${row.revision} is active from ${validFrom}: its start is fixed; end it, or make the next version.`, `La versione ${row.revision} è attiva dal ${validFrom} e il suo inizio è fisso: chiudila, o fai la versione dopo.`)
       if (body.validTo !== undefined) {
         const versions = (await versionsOf(tx, [listId])).map(versionFactsOf)
         const issues = endProblems(versionFactsOf(row), body.validTo, today, versions)
@@ -178,11 +178,11 @@ export async function deleteVersion(caller: CommandCaller, listId: string, versi
     const list = await lockList(tx, listId)
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, query.version, now)
-    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active: it is kept for good (end it instead).`)
+    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active: it is kept for good (end it instead).`, `La versione ${row.revision} è attiva e resta per sempre: puoi solo chiuderla.`)
     const versions = await versionsOf(tx, [listId])
-    if (versions.length === 1) throw new ConflictError(`Version ${row.revision} is the list's only version: archive the list instead.`)
+    if (versions.length === 1) throw new ConflictError(`Version ${row.revision} is the list's only version: archive the list instead.`, `La versione ${row.revision} è l’unica del listino: archivia il listino.`)
     const quotes = await tx.quoteVersion.count({ where: { priceListVersionId: versionId } })
-    if (quotes > 0) throw new ConflictError(`${quotes} quote ${quotes === 1 ? 'version keeps' : 'versions keep'} version ${row.revision}: it cannot be deleted.`)
+    if (quotes > 0) throw new ConflictError(`${quotes} quote ${quotes === 1 ? 'version keeps' : 'versions keep'} version ${row.revision}: it cannot be deleted.`, quotes === 1 ? `Un’offerta usa la versione ${row.revision}: non si può eliminare.` : `${quotes} offerte usano la versione ${row.revision}: non si può eliminare.`)
     const { count } = await tx.priceListEntry.deleteMany({ where: { versionId } })
     await tx.priceListVersion.delete({ where: { id: versionId }, select: { id: true } })
     tools.audit({ action: 'priceLists.deleteVersion', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { versionId, revision: row.revision, rows: count, validFrom: dayText(row.validFrom), validTo: dayText(row.validTo) } })
@@ -206,19 +206,19 @@ export interface SetPricesBody {
  */
 export async function setPrices(caller: CommandCaller, listId: string, versionId: string, body: SetPricesBody, idempotencyKey?: string) {
   await assertListWritable(caller, listId)
-  const missing = body.entries.flatMap((entry, index) => (entry.unitPrice === undefined ? [{ path: `entries/${index}/unitPrice`, message: 'Send the price (null removes the row).' }] : []))
-  if (missing.length > 0) throw invalid(missing, 'The prices are not valid.')
+  const missing = body.entries.flatMap((entry, index) => (entry.unitPrice === undefined ? [{ path: `entries/${index}/unitPrice`, ...inWords('Send the price (null removes the row).', 'Scrivi il prezzo (vuoto toglie la riga).') }] : []))
+  if (missing.length > 0) throw invalid(missing, 'The prices are not valid.', 'I prezzi non sono validi.')
   const entries: EntryInput[] = body.entries.map((entry) => ({ styleId: entry.styleId, colourwayId: entry.colourwayId, unitPrice: entry.unitPrice ?? null }))
   const problems = entryProblems(entries)
-  if (problems.length > 0) throw invalid(problems, 'The prices are not valid.')
+  if (problems.length > 0) throw invalid(problems, 'The prices are not valid.', 'I prezzi non sono validi.')
   const { result } = await command(caller, { name: 'priceLists.setPrices', idempotencyKey, input: { listId, versionId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const list = await lockList(tx, listId)
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, body.version, now)
-    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active: its prices are fixed. Make the next version to change them.`)
+    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active: its prices are fixed. Make the next version to change them.`, `La versione ${row.revision} è attiva e i suoi prezzi sono fissi: per cambiarli fai la versione dopo.`)
     const refused = await targetIssues(tx, actorOf(officeContextOf(caller)), list, entries, (index) => `body/entries/${index}`)
-    if (refused.length > 0) throw invalid(refused, 'Some prices cannot be saved.')
+    if (refused.length > 0) throw invalid(refused, 'Some prices cannot be saved.', 'Alcuni prezzi non si possono salvare.')
     const existing = await tx.priceListEntry.findMany({ where: { versionId }, select: ENTRY_COLUMNS })
     // B-W2b-325 (SAL-167): a style with dated prices is changed under …/dated-prices.
     refuseDatedKeys(existing, entries)
@@ -238,7 +238,7 @@ export async function setPrices(caller: CommandCaller, listId: string, versionId
       else await tx.priceListEntry.create({ data: { id: newId(), versionId, styleId: entry.styleId, colourwayId: entry.colourwayId, unitPrice: price, createdAt: now, updatedAt: now, createdById: actorId }, select: { id: true } })
     }
     const count = await tx.priceListEntry.count({ where: { versionId } })
-    if (count > PRICE_LIST_LIMITS.entries) throw new ConflictError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`)
+    if (count > PRICE_LIST_LIMITS.entries) throw new ConflictError(`A version holds at most ${PRICE_LIST_LIMITS.entries} prices.`, `Una versione ha al massimo ${PRICE_LIST_LIMITS.entries} prezzi.`)
     tools.audit({ action: 'priceLists.setPrices', recordType: 'PriceList', recordId: listId, companyId: list.companyId, before: { versionId, revision: row.revision, entries: markMoney('price', before) }, after: { versionId, revision: row.revision, entries: markMoney('price', after) } })
     if (after.length > 0) tools.emit({ type: 'price_list.version_changed', subject: listId, companyId: list.companyId, payload: { listId, versionId, revision: row.revision, change: 'PRICES' } })
     return versionAnswer(tools, list, versionId)
@@ -267,14 +267,14 @@ export async function activateVersion(caller: CommandCaller, listId: string, ver
     const today = await ownDay(tx, list.companyId, now)
     activeList(list)
     const row = await claimVersion(tx, listId, versionId, body.version, now)
-    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active already.`)
+    if (row.status !== 'DRAFT') throw new InvalidStateError(`Version ${row.revision} is active already.`, `La versione ${row.revision} è già attiva.`)
     const prices = await tx.priceListEntry.count({ where: { versionId } })
-    if (prices === 0) throw new ConflictError(`Version ${row.revision} has no prices yet: add styles before activating it.`)
+    if (prices === 0) throw new ConflictError(`Version ${row.revision} has no prices yet: add styles before activating it.`, `La versione ${row.revision} non ha ancora prezzi: prima di attivarla aggiungi dei prodotti.`)
     const validFrom = body.validFrom ?? dayText(row.validFrom) ?? today
     const validTo = body.validTo === undefined ? dayText(row.validTo) : body.validTo
     const versions = (await versionsOf(tx, [listId])).map(versionFactsOf)
     const planned = activationPlan(versions, versionId, validFrom, validTo, today)
-    if (!planned.ok) throw invalid(planned.issues, 'The version cannot be activated.')
+    if (!planned.ok) throw invalid(planned.issues, 'The version cannot be activated.', 'La versione non si può attivare.')
     const ended = planned.plan.end
     if (ended) await tx.priceListVersion.update({ where: { id: ended.id }, data: { validTo: dayValue(ended.validTo), version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     await tx.priceListVersion.update({ where: { id: versionId }, data: { status: 'ACTIVE', validFrom: dayValue(validFrom), validTo: validTo === null ? null : dayValue(validTo), activatedAt: now, activatedById: context.actorId }, select: { id: true } })

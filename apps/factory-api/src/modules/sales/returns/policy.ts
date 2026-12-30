@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -93,7 +93,7 @@ const FIELDS = [
 export async function savePolicy(caller: CommandCaller, body: SavePolicyBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const companyId = body.companyId ?? null
-  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide return policy is changed only by a role over every company.' : undefined)
+  if (!mayWrite(actorOf(context), SALES_SETTINGS_MANAGE, companyId)) throw new ForbiddenError(companyId === null ? 'The tenant-wide return policy is changed only by a role over every company.' : undefined, companyId === null ? 'La politica dei resi di tutte le aziende la cambia solo chi ha il ruolo su tutte.' : undefined)
   const policy: ReturnPolicy = {
     windowDays: body.windowDays,
     goodsDueDays: body.goodsDueDays,
@@ -102,7 +102,7 @@ export async function savePolicy(caller: CommandCaller, body: SavePolicyBody, id
     conditions: body.conditions === null || body.conditions.trim() === '' ? null : body.conditions.trim(),
   }
   const problems = policyProblems(policy)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return policy is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The return policy is not valid.', problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : 'La politica dei resi non è valida.')
   if (companyId !== null) {
     const company = isUuid(companyId) ? await caller.withClient((client) => client.company.findUnique({ where: { id: companyId }, select: { id: true } })) : null
     if (!company) throw new NotFoundError('Company not found.')
@@ -112,7 +112,7 @@ export async function savePolicy(caller: CommandCaller, body: SavePolicyBody, id
     const rows = await rowsOf(tx, companyId)
     let row = companyId === null ? rows.tenant : rows.company
     if (companyId !== null && row === null) {
-      throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s return policy, or give the company its own quote rules first (Sales settings).', [{ path: 'body/companyId', message: 'No sales settings of its own.' }])
+      throw new ValidationError('This company follows the tenant-wide sales settings: change the tenant’s return policy, or give the company its own quote rules first (Sales settings).', [{ path: 'body/companyId', ...inWords('No sales settings of its own.', 'Non ha impostazioni di vendita sue.') }], 'Questa azienda segue le impostazioni di vendita di tutte: cambia lì la politica dei resi, o prima dai all’azienda regole sue (Impostazioni vendite).')
     }
     const before = policyOfRow(row)
     if (row === null) {

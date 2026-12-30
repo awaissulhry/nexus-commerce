@@ -77,7 +77,7 @@ const roomOf = (recordType: 'QuoteLine' | 'SalesOrderLine', lineId: string): Roo
   at: lineId,
   where: { recordType, recordId: lineId, category: 'ARTWORK' },
   most: CONFIGURATOR_LIMITS.artwork,
-  full: () => new ConflictError(`A line holds at most ${CONFIGURATOR_LIMITS.artwork} artwork files: remove one first.`),
+  full: () => new ConflictError(`A line holds at most ${CONFIGURATOR_LIMITS.artwork} artwork files: remove one first.`, `Una riga ha al massimo ${CONFIGURATOR_LIMITS.artwork} file di grafica: prima togline uno.`),
 })
 
 /** POST /sales/quotes/:quoteId/lines/:lineId/artwork (quotes.manage): a file announced; its presigned PUT. */
@@ -88,8 +88,8 @@ export async function announceQuoteArtwork(files: FilesRuntime, caller: CommandC
     const version = await readCurrentVersion(db, quote)
     const line = isUuid(lineId) ? await db.quoteLine.findFirst({ where: { id: lineId, versionId: version.id }, select: { id: true, kind: true } }) : null
     if (!line) throw new NotFoundError('Quote line not found.')
-    if (version.status !== 'DRAFT') throw new InvalidStateError('The quote is not a draft: its lines take artwork only while it is a draft (make a new version).')
-    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.')
+    if (version.status !== 'DRAFT') throw new InvalidStateError('The quote is not a draft: its lines take artwork only while it is a draft (make a new version).', 'L’offerta non è più una bozza, e solo una bozza prende grafiche: fai una nuova versione.')
+    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.', 'Un costo aggiuntivo non prende grafiche.')
   })
   return requestUpload(files, caller, { companyId: quote.companyId, recordType: 'QuoteLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { room: roomOf('QuoteLine', lineId) })
 }
@@ -98,11 +98,11 @@ export async function announceQuoteArtwork(files: FilesRuntime, caller: CommandC
 export async function announceOrderArtwork(files: FilesRuntime, caller: CommandCaller, orderId: string, lineId: string, body: ArtworkBody, idempotencyKey?: string) {
   bodyProblems(body)
   const order = await officeOrder(caller, orderId, ORDERS_MANAGE)
-  if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The order is ${order.status}: its lines take no more artwork.`)
+  if (order.status === 'CANCELLED' || order.status === 'CLOSED') throw new InvalidStateError(`The order is ${order.status}: its lines take no more artwork.`, 'In questo stato dell’ordine le righe non prendono più grafiche.')
   await caller.withClient(async (db) => {
     const line = isUuid(lineId) ? await db.salesOrderLine.findFirst({ where: { id: lineId, orderId: order.id }, select: { id: true, kind: true } }) : null
     if (!line) throw new NotFoundError('Order line not found.')
-    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.')
+    if (line.kind === 'FEE') throw new InvalidStateError('A fee takes no artwork.', 'Un costo aggiuntivo non prende grafiche.')
   })
   return requestUpload(files, caller, { companyId: order.companyId, recordType: 'SalesOrderLine', recordId: lineId, kind: artworkKindOf(body.contentType), category: 'ARTWORK', originalName: body.originalName, contentType: body.contentType, sizeBytes: body.sizeBytes, sha256: body.sha256 }, idempotencyKey, { room: roomOf('SalesOrderLine', lineId) })
 }

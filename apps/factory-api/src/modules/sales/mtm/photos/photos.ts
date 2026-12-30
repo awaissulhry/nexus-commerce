@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Grant, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -103,7 +103,7 @@ const UPLOAD_PATHS: Record<PhotoProblem, string> = { TYPE: 'body/contentType', S
 function databaseRefusal(error: unknown): never {
   const cause = (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
   if (cause?.originalCode === '23514' && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('files:')) {
-    throw held('PHOTO_RULE', 'The photo changed meanwhile: its delete date moves but is never cleared, is not before the day it is kept until, and stays as it is once the photo is deleted. Read it again.')
+    throw held('PHOTO_RULE', said('The photo changed meanwhile: its delete date moves but is never cleared, is not before the day it is kept until, and stays as it is once the photo is deleted. Read it again.', 'La foto è cambiata nel frattempo: il giorno in cui si cancella si sposta ma non si toglie, e non è prima del giorno fino a cui si tiene. Rileggila.'))
   }
   throw error
 }
@@ -208,7 +208,7 @@ async function announce(request: FastifyRequest, context: OfficeContext, target:
   const uploader = photoCaller(request, context.tenantId, target.companyId, [FILES_UPLOAD])
   const today = await request.withClient((db) => companyDay(db, target.companyId, serverClock.now()))
   const problems: PhotoProblem[] = [...photoUploadProblems({ contentType, sizeBytes: body.sizeBytes, held: 0 }), ...(body.deleteOn ? deleteDayProblems({ day: body.deleteOn, today, reason: null, current: null, deleted: false }) : [])]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? PHOTO_PROBLEM_WORDS[problems[0]!] : 'The photo cannot be added as it stands.', problemIssues(problems, UPLOAD_PATHS))
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? PHOTO_PROBLEM_WORDS[problems[0]!] : 'The photo cannot be added as it stands.', problemIssues(problems, UPLOAD_PATHS), problems.length === 1 ? undefined : 'La foto così non si può aggiungere.')
   const answer = await requestUpload(
     processFiles(),
     uploader,
@@ -318,7 +318,7 @@ export async function openMtmPhoto(request: FastifyRequest, fileId: string, idem
   const made = await makeStrippedCopy(files, system, fileId)
   // B-W2b-F56: the photo's bytes are missing from the store: 404 in words, never "being prepared".
   if (made.outcome === 'missing') throw new MissingFileError()
-  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.')
+  if (!made.key) throw new ConflictError('This photo is being prepared to be shown; try again in a minute.', 'Questa foto si sta preparando: riprova tra un minuto.')
   const download = await storeCall(() =>
     files.storage.presignDownload(system, row.storeAccountId, { key: made.key!, contentType: row.contentType, disposition: attachmentDisposition(row.originalName), expiresInSeconds: DOWNLOAD_URL_SECONDS, now: files.clock.now() }),
   )
@@ -335,13 +335,13 @@ async function dateOn(request: FastifyRequest, target: PhotoTarget, fileId: stri
   const current = row.deleteAfter ? businessDate(row.deleteAfter, zone) : null
   const problems = deleteDayProblems({ day: body.deleteOn, today, reason: body.reason, current, deleted: row.status === 'DELETED' })
   if (problems.includes('DELETED')) throw held('DELETED', PHOTO_PROBLEM_WORDS.DELETED)
-  if (row.version !== body.version) throw held('STALE', 'This photo changed meanwhile: read it again.')
+  if (row.version !== body.version) throw held('STALE', said('This photo changed meanwhile: read it again.', 'Questa foto è cambiata nel frattempo: rileggila.'))
   const day = businessDayStart(body.deleteOn, zone)
   // The same day: nothing to write (a repeated click is not a second change).
   if (problems.length === 1 && problems[0] === 'SAME') return { photo: await photoNow(request, target.recordId, fileId) }
   if (problems.length > 0) throw new ValidationError(PHOTO_PROBLEM_WORDS[problems[0]!], problemIssues(problems, UPLOAD_PATHS))
   if (row.retainUntil && row.retainUntil.getTime() > day.getTime()) {
-    throw held('RETAINED', `This photo is kept at least until ${businessDate(row.retainUntil, zone)}: it is not deleted before.`)
+    throw held('RETAINED', said(`This photo is kept at least until ${businessDate(row.retainUntil, zone)}: it is not deleted before.`, `Questa foto si tiene almeno fino al ${businessDate(row.retainUntil, zone)}: prima non si cancella.`))
   }
   await command(
     request,

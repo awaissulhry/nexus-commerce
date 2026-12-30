@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, INT_MAX, isCurrencyCode, minorPlaces, type CurrencyCode, type MinorUnits } from '../../core/money'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { formatPercent } from '../../documents/format'
@@ -113,44 +113,44 @@ const isDays = (value: unknown): value is number => typeof value === 'number' &&
 export function checkPaymentTerms(input: PaymentTermsInput): { ok: true; terms: PaymentTermsFields } | { ok: false; issues: Issue[] } {
   const issues: Issue[] = []
   const code = input.code.trim().toUpperCase()
-  if (code === '' || code.length > TERMS_LIMITS.code || !CODE.test(code)) issues.push({ path: 'code', message: `A code of 1 to ${TERMS_LIMITS.code} letters, digits, dots, dashes or underscores (BB30FM).` })
+  if (code === '' || code.length > TERMS_LIMITS.code || !CODE.test(code)) issues.push({ path: 'code', ...inWords(`A code of 1 to ${TERMS_LIMITS.code} letters, digits, dots, dashes or underscores (BB30FM).`, `Un codice da 1 a ${TERMS_LIMITS.code} lettere, cifre, punti o trattini (BB30FM).`) })
   const name = input.name.trim()
-  if (name === '' || name.length > TERMS_LIMITS.name) issues.push({ path: 'name', message: `The printed name, 1 to ${TERMS_LIMITS.name} characters.` })
+  if (name === '' || name.length > TERMS_LIMITS.name) issues.push({ path: 'name', ...inWords(`The printed name, 1 to ${TERMS_LIMITS.name} characters.`, `Il nome stampato, da 1 a ${TERMS_LIMITS.name} caratteri.`) })
   let nameI18n: Record<string, string> | null = null
   if (input.nameI18n) {
     const entries = Object.entries(input.nameI18n).map(([language, text]) => [language.trim().toLowerCase(), text.trim()] as const).filter(([, text]) => text !== '')
-    if (entries.length > TERMS_LIMITS.languages) issues.push({ path: 'nameI18n', message: `At most ${TERMS_LIMITS.languages} other languages.` })
+    if (entries.length > TERMS_LIMITS.languages) issues.push({ path: 'nameI18n', ...inWords(`At most ${TERMS_LIMITS.languages} other languages.`, `Al massimo ${TERMS_LIMITS.languages} altre lingue.`) })
     for (const [language, text] of entries) {
-      if (!LANGUAGE.test(language)) issues.push({ path: `nameI18n/${language}`, message: 'A language is its ISO 639-1 code (en, de, fr…).' })
-      if (text.length > TERMS_LIMITS.name) issues.push({ path: `nameI18n/${language}`, message: `The printed name, at most ${TERMS_LIMITS.name} characters.` })
+      if (!LANGUAGE.test(language)) issues.push({ path: `nameI18n/${language}`, ...inWords('A language is its ISO 639-1 code (en, de, fr…).', 'Una lingua è il suo codice (en, de, fr…).') })
+      if (text.length > TERMS_LIMITS.name) issues.push({ path: `nameI18n/${language}`, ...inWords(`The printed name, at most ${TERMS_LIMITS.name} characters.`, `Il nome stampato, al massimo ${TERMS_LIMITS.name} caratteri.`) })
     }
     nameI18n = entries.length > 0 ? Object.fromEntries(entries) : null
   }
-  if (!isPaymentMethod(input.method)) issues.push({ path: 'method', message: 'A FatturaPA payment method, MP01 to MP23 (MP05 bank transfer, MP12 Ri.Ba.).' })
+  if (!isPaymentMethod(input.method)) issues.push({ path: 'method', ...inWords('A FatturaPA payment method, MP01 to MP23 (MP05 bank transfer, MP12 Ri.Ba.).', 'Un metodo di pagamento della fattura elettronica, da MP01 a MP23 (MP05 bonifico, MP12 Ri.Ba.).') })
 
   const instalments: Instalment[] = []
-  if (input.instalments.length === 0 || input.instalments.length > TERMS_LIMITS.instalments) issues.push({ path: 'instalments', message: `1 to ${TERMS_LIMITS.instalments} instalments.` })
+  if (input.instalments.length === 0 || input.instalments.length > TERMS_LIMITS.instalments) issues.push({ path: 'instalments', ...inWords(`1 to ${TERMS_LIMITS.instalments} instalments.`, `Da 1 a ${TERMS_LIMITS.instalments} rate.`) })
   let total = ZERO
   for (const [index, item] of input.instalments.entries()) {
     const at = `instalments/${index}`
     const value = parseDecimal(item.sharePct)
-    if (value === null || !fitsDecimal(item.sharePct, 7, 4) || value.lte(0) || value.gt(100)) issues.push({ path: `${at}/sharePct`, message: 'A share above 0 and at most 100 percent, with at most 4 decimals.' })
-    if (!(INSTALMENT_EVENTS as readonly string[]).includes(item.from)) issues.push({ path: `${at}/from`, message: 'The event it counts from: ORDER, BEFORE_SHIPPING, DELIVERY or INVOICE.' })
-    if (!isDays(item.days)) issues.push({ path: `${at}/days`, message: `Whole days after it, 0 to ${TERMS_LIMITS.days}.` })
+    if (value === null || !fitsDecimal(item.sharePct, 7, 4) || value.lte(0) || value.gt(100)) issues.push({ path: `${at}/sharePct`, ...inWords('A share above 0 and at most 100 percent, with at most 4 decimals.', 'Una quota sopra 0 e al massimo 100 %, con al massimo 4 decimali.') })
+    if (!(INSTALMENT_EVENTS as readonly string[]).includes(item.from)) issues.push({ path: `${at}/from`, ...inWords('The event it counts from: ORDER, BEFORE_SHIPPING, DELIVERY or INVOICE.', 'Da quando si conta: ordine, prima della spedizione, consegna o fattura.') })
+    if (!isDays(item.days)) issues.push({ path: `${at}/days`, ...inWords(`Whole days after it, 0 to ${TERMS_LIMITS.days}.`, `Giorni interi dopo, da 0 a ${TERMS_LIMITS.days}.`) })
     if (value !== null && value.gt(0)) total = total.plus(value)
     instalments.push({ sharePct: value === null ? '0.0000' : share(value), from: item.from, days: item.days, endOfMonth: item.endOfMonth === true })
   }
-  if (input.instalments.length > 0 && !total.eq(HUNDRED)) issues.push({ path: 'instalments', message: `The shares total ${decimalText(total.toFixed(4))}%: they must total 100%.` })
-  if (instalments.filter((item) => item.from === 'ORDER').length > 1) issues.push({ path: 'instalments', message: 'At most one instalment on the order: it is the deposit asked at acceptance.' })
+  if (input.instalments.length > 0 && !total.eq(HUNDRED)) issues.push({ path: 'instalments', ...inWords(`The shares total ${decimalText(total.toFixed(4))}%: they must total 100%.`, `Le quote fanno ${decimalText(total.toFixed(4))} %: devono fare 100 %.`) })
+  if (instalments.filter((item) => item.from === 'ORDER').length > 1) issues.push({ path: 'instalments', ...inWords('At most one instalment on the order: it is the deposit asked at acceptance.', 'Al massimo una rata con l’ordine: è l’acconto chiesto con l’accettazione.') })
 
   const discount = input.earlyPaymentDiscountPct === undefined || input.earlyPaymentDiscountPct === null || input.earlyPaymentDiscountPct.trim() === '' ? null : input.earlyPaymentDiscountPct.trim()
   const days = input.earlyPaymentDays ?? null
-  if ((discount === null) !== (days === null)) issues.push({ path: 'earlyPaymentDiscountPct', message: 'An early-payment discount has its percent and its days, both or neither.' })
+  if ((discount === null) !== (days === null)) issues.push({ path: 'earlyPaymentDiscountPct', ...inWords('An early-payment discount has its percent and its days, both or neither.', 'Uno sconto per chi paga prima ha la sua percentuale e i suoi giorni, tutti e due o nessuno.') })
   if (discount !== null) {
     const value = parseDecimal(discount)
-    if (value === null || !fitsDecimal(discount, 7, 4) || value.lte(0) || value.gte(100)) issues.push({ path: 'earlyPaymentDiscountPct', message: 'An early-payment discount above 0 and below 100 percent.' })
+    if (value === null || !fitsDecimal(discount, 7, 4) || value.lte(0) || value.gte(100)) issues.push({ path: 'earlyPaymentDiscountPct', ...inWords('An early-payment discount above 0 and below 100 percent.', 'Uno sconto per chi paga prima sopra 0 e sotto 100 %.') })
   }
-  if (days !== null && !isDays(days)) issues.push({ path: 'earlyPaymentDays', message: `Pay within 0 to ${TERMS_LIMITS.days} days of the invoice.` })
+  if (days !== null && !isDays(days)) issues.push({ path: 'earlyPaymentDays', ...inWords(`Pay within 0 to ${TERMS_LIMITS.days} days of the invoice.`, `Pagare entro 0 fino a ${TERMS_LIMITS.days} giorni dalla fattura.`) })
   if (issues.length > 0) return { ok: false, issues }
   return {
     ok: true,
@@ -338,19 +338,19 @@ export function commercialTermsProblems(patch: CommercialTermsPatch): Issue[] {
   const issues: Issue[] = []
   if (patch.defaultDepositPct !== undefined && patch.defaultDepositPct !== null) {
     const value = parseDecimal(patch.defaultDepositPct)
-    if (value === null || !fitsDecimal(patch.defaultDepositPct, 7, 4) || value.lte(0) || value.gt(100)) issues.push({ path: 'defaultDepositPct', message: 'A default deposit above 0 and at most 100 percent of the gross total, or none.' })
+    if (value === null || !fitsDecimal(patch.defaultDepositPct, 7, 4) || value.lte(0) || value.gt(100)) issues.push({ path: 'defaultDepositPct', ...inWords('A default deposit above 0 and at most 100 percent of the gross total, or none.', 'Un acconto di base sopra 0 e al massimo il 100 % del totale con IVA; oppure nessuno.') })
   }
   if (patch.incoterm !== undefined && patch.incoterm !== null && !(INCOTERMS_2020 as readonly string[]).includes(patch.incoterm)) {
-    issues.push({ path: 'incoterm', message: `An Incoterms 2020 rule: ${INCOTERMS_2020.join(', ')}.` })
+    issues.push({ path: 'incoterm', ...inWords(`An Incoterms 2020 rule: ${INCOTERMS_2020.join(', ')}.`, 'Una regola Incoterms 2020: sceglila dall’elenco.') })
   }
   if (patch.preferredCarrierCode !== undefined && patch.preferredCarrierCode !== null && (patch.preferredCarrierCode.trim() === '' || patch.preferredCarrierCode.trim().length > CARRIER_CODE_MAX)) {
-    issues.push({ path: 'preferredCarrierCode', message: `The carrier's code as on a shipment, 1 to ${CARRIER_CODE_MAX} characters, or none.` })
+    issues.push({ path: 'preferredCarrierCode', ...inWords(`The carrier's code as on a shipment, 1 to ${CARRIER_CODE_MAX} characters, or none.`, `Il codice del corriere come sulla spedizione, da 1 a ${CARRIER_CODE_MAX} caratteri, o nessuno.`) })
   }
   if (patch.minimumOrderAmount !== undefined && patch.minimumOrderAmount !== null && (!Number.isInteger(patch.minimumOrderAmount) || patch.minimumOrderAmount < 0 || patch.minimumOrderAmount > INT_MAX)) {
-    issues.push({ path: 'minimumOrderAmount', message: 'A minimum order of 0 or more, in minor units, or none.' })
+    issues.push({ path: 'minimumOrderAmount', ...inWords('A minimum order of 0 or more, in minor units, or none.', 'Un ordine minimo di 0 o più, o nessuno.') })
   }
-  if (patch.currency !== undefined && !isCurrencyCode(patch.currency)) issues.push({ path: 'currency', message: 'An ISO 4217 currency (EUR, CHF…).' })
-  if (patch.language !== undefined && !LANGUAGE.test(patch.language)) issues.push({ path: 'language', message: 'The language of its documents, ISO 639-1 (it, en…).' })
+  if (patch.currency !== undefined && !isCurrencyCode(patch.currency)) issues.push({ path: 'currency', ...inWords('An ISO 4217 currency (EUR, CHF…).', 'Una valuta (EUR, CHF…).') })
+  if (patch.language !== undefined && !LANGUAGE.test(patch.language)) issues.push({ path: 'language', ...inWords('The language of its documents, ISO 639-1 (it, en…).', 'La lingua dei suoi documenti (it, en…).') })
   return issues
 }
 

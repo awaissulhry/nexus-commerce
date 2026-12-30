@@ -1,5 +1,5 @@
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -86,10 +86,10 @@ const clean = (value: string | null | undefined): string | null => blank(value)
 export async function safetyOwnerProblems(db: Reader, context: OfficeContext, ownerId: string | null | undefined, scope: { readonly companyId: string; readonly partyId: string | null }, now: Date): Promise<Issue[]> {
   if (!ownerId) return []
   const user = isUuid(ownerId) ? await db.user.findUnique({ where: { id: ownerId }, select: { id: true, status: true, audience: true } }) : null
-  if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return [{ path: 'body/ownerId', message: 'An active person of the office.' }]
+  if (!user || user.status !== 'ACTIVE' || user.audience !== 'OFFICE') return [{ path: 'body/ownerId', ...inWords('An active person of the office.', 'Una persona attiva dell’ufficio.') }]
   const grants = sessionGrants({ requireMfa: false }, await heldRoles(db, user.id, now), true)
   if (!can({ audience: 'office', tenantId: context.tenantId, grants }, SALES_SAFETY_MANAGE, { companyId: scope.companyId, ...(scope.partyId ? { partyId: scope.partyId } : {}) })) {
-    return [{ path: 'body/ownerId', message: "This person's roles do not follow up product-safety reports of this company and customer." }]
+    return [{ path: 'body/ownerId', ...inWords("This person's roles do not follow up product-safety reports of this company and customer.", 'Il ruolo di questa persona non segue le segnalazioni di sicurezza di questa azienda e di questo cliente.') }]
   }
   return []
 }
@@ -142,7 +142,7 @@ const actorIdOf = (actor: IntakeActor): string | null => (actor.kind === 'office
 export async function intakeInCommand(tools: CommandTools, door: IntakeDoor, body: IntakeBody): Promise<Received> {
   const { tx, now } = tools
   const { plan, problems, warnings } = await planIntake(tx, door, body, now)
-  if (problems.length > 0 || !plan) refuse(problems, 'The safety report cannot be sent like this.')
+  if (problems.length > 0 || !plan) refuse(problems, 'The safety report cannot be sent like this.', 'La segnalazione di sicurezza non si può inviare così.')
   const p = plan!
   const g = p.garment
   const createdById = actorIdOf(door.actor)
@@ -155,7 +155,7 @@ export async function intakeInCommand(tools: CommandTools, door: IntakeDoor, bod
   if (door.actor.kind === 'office') {
     const context = door.actor.context
     if (!mayOn(context, SALES_SERVICE_MANAGE, { companyId: door.companyId, partyId: p.partyId })) {
-      throw new ForbiddenError('A safety report opens its SAFETY service case: your roles must also follow up service cases.')
+      throw new ForbiddenError('A safety report opens its SAFETY service case: your roles must also follow up service cases.', 'Una segnalazione di sicurezza apre il suo caso di assistenza: il tuo ruolo deve seguire anche i casi di assistenza.')
     }
     const opened = await openInCommand(tools, context, {
       companyId: door.companyId,

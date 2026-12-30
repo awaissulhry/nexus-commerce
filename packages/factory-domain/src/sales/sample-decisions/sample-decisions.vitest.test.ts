@@ -52,7 +52,7 @@ describe('the decision of a round (SAL-312)', () => {
     expect(decisionRefusal(round('CANCELLED'), null)?.code).toBe('ROUND_CLOSED')
     expect(decisionRefusal(round('UNDER_REVIEW'), { dueAt: DUE })).toMatchObject({ code: 'BRAND_ASKED', message: expect.stringContaining('by 2026-11-20): withdraw the request first') })
     expect(decisionProblems('APPROVED', undefined)).toEqual([])
-    expect(decisionProblems('REJECTED', '  ')).toEqual([{ path: 'body/comments', message: 'Say why it is rejected.' }])
+    expect(decisionProblems('REJECTED', '  ')).toMatchObject([{ path: 'body/comments', message: 'Say why it is rejected.' }])
     expect(decisionProblems('APPROVED_WITH_COMMENTS', null)[0]?.message).toBe('Say what the comments are.')
     expect(decisionBody.safeParse({ version: 1, decision: 'APPROVED', comments: '' }).success).toBe(false)
   })
@@ -106,7 +106,7 @@ describe('the fit (PRD-070)', () => {
     expect(differenceOf('64', '64.5')).toBe('-0.5')
     expect(differenceOf('64.50', '64.5')).toBe('0')
     expect(measuredProblems('65.8', 'p')).toEqual([])
-    expect(measuredProblems('0', 'p')).toEqual([{ path: 'p', message: 'A measure above 0.' }])
+    expect(measuredProblems('0', 'p')).toMatchObject([{ path: 'p', message: 'A measure above 0.' }])
     expect(measuredProblems('65.123', 'p')).toHaveLength(1)
     expect(measuredProblems('1234567', 'p')).toHaveLength(1)
     expect(outsideWords({ pomCode: 'SLEEVE_LEN', size: '52', measured: '65.80', nominal: '64.50', toleranceMinus: '0.50', tolerancePlus: '1.00', uom: 'CM' })).toBe('SLEEVE_LEN 52: 65.8 cm, 1.3 over 64.5 −0.5/+1')
@@ -151,7 +151,7 @@ describe('fabric and trim swatches (B-PR-29)', () => {
     expect(materialKindRefusal('TRIM', 'T-LBL', 'LABEL')).toBeNull()
     expect(materialKindRefusal('COLOUR', 'SEED-PRO-300', 'PROTECTOR')).toBeNull()
     expect(materialKindRefusal('LEATHER', 'SEED-LEA-100', 'LEATHER')).toBeNull()
-    expect(materialKindRefusal('TRIM', 'SEED-PRO-300', 'PROTECTOR')).toEqual({
+    expect(materialKindRefusal('TRIM', 'SEED-PRO-300', 'PROTECTOR')).toMatchObject({
       code: 'MATERIAL_KIND',
       message: 'SEED-PRO-300 is protector: a trim swatch is of a trim, hardware, thread or label (or make it a colour swatch).',
     })
@@ -183,7 +183,7 @@ describe('no silent office decision on a customer\'s own round or swatch (B-PR-3
   const made = { number: 'SR-2026-0007', stage: 'UNDER_REVIEW' as const, partyId: 'p1' }
   it('a round of a customer whose portal is on is refused in words that point to Decide for the customer, asked or not', () => {
     const words = "Sample round SR-2026-0007 is the customer's to decide: ask them to approve it in their portal, or use Decide for the customer (a reason they read; a second person when their switch is on)."
-    expect(decisionRefusal(made, null, true)).toEqual({ code: 'CUSTOMER_DECIDES', message: words })
+    expect(decisionRefusal(made, null, true)).toMatchObject({ code: 'CUSTOMER_DECIDES', message: words })
     expect(decisionRefusal(made, { dueAt: DUE }, true)?.code).toBe('CUSTOMER_DECIDES')
     // Closed and not made yet keep their own words; an internal round and a customer without a portal stay the office's.
     expect(decisionRefusal({ ...made, stage: 'DECIDED' }, null, true)?.code).toBe('ROUND_CLOSED')
@@ -208,7 +208,7 @@ describe('no silent office decision on a customer\'s own round or swatch (B-PR-3
 describe('a swatch of no round, of a style shared by every company, for a customer whose portal is on (fix-pr-11)', () => {
   it('is refused in words that say why and where to go; a company, or a portal off, keeps it', () => {
     const refused = swatchNeedsRoundRefusal({ companyId: null, customerDecides: true }, 'JKT-01')
-    expect(refused).toEqual({
+    expect(refused).toMatchObject({
       code: 'SWATCH_NEEDS_ROUND',
       message: "Style JKT-01 is shared by every company and this customer approves in their portal: a swatch of it with no round could be neither asked of them nor decided here. Add it to one of the customer's sample rounds.",
     })

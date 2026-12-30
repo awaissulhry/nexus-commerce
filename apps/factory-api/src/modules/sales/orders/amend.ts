@@ -6,12 +6,12 @@ import { asksToChangeStyles, customSizesFor, type OrderLineSizes } from '../line
 import { piecesKept } from '@nexus/factory-domain/sales/orders/orders'
 import { piecesToFollow } from '@nexus/factory-domain/sales/orders/sizes-to-follow'
 import { noteWithoutSizeAsked, noteWithSizeAsked, sizeAskedIn, sizeWordsStay, type CustomSizeRow } from '@nexus/factory-domain/sales/other-products/custom-size' // s2-lines-tabs
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
+import { said, saidAlways, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors' // B-CP-024: + ConflictError; B-OL-033: NotFoundError moved to ./pricing.ts
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
 import { isToMeasureOnly, TO_MEASURE_SIZE } from '@nexus/factory-domain/product/styles/to-measure'
-import { amendmentDiff, amendmentProblems, amendStateProblem, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
+import { amendmentDiff, amendmentProblems, amendStateProblem, amendStateSaid, amountMoves, changeOfMoney, customerAsked, leftOutOf, nextRevision, snapshotOf, stillToAccept, totalGoesUp, type AmendableLine, type AmendLineInput, type AmendmentDiff, type LineChange, type LineChangeKind, type OrderSnapshot, type SnapshotHeader, type SnapshotLine } from '@nexus/factory-domain/sales/amendments/amendments' // B-OL-005: + amountMoves, customerAsked, totalGoesUp
 import type { QuietLineKey } from '@nexus/factory-domain/threads/quiet-lines'
 import { writeQuietLine } from '../../../platform/threads/quiet-lines' // owb-of-f1a (S1's ask, po2.3): the office Lines save's quiet lines
 import { reasonHandedOn, reasonOr } from '@nexus/factory-domain/sales/amendments/reasons' // B-OL-004
@@ -136,12 +136,12 @@ export interface AmendBody {
 }
 
 /** owr-s2-9b G3: the words of an order with no goods line (a charge names the order's first product). */
-export const CHARGE_NEEDS_A_LINE = 'An order with no lines takes no charge: add a line first.'
+export const CHARGE_NEEDS_A_LINE = saidAlways('An order with no lines takes no charge: add a line first.', 'Un ordine senza righe non prende un costo aggiuntivo: prima aggiungi una riga.')
 /** owr-s2-9b G3: the new charge's id in a plan (before it is written). */
 const CHARGE_PLACEHOLDER = '00000000-0000-4000-8000-0000c4a26e00'
 
 /** The plan's words when nothing changes. */
-const NOTHING_CHANGES = 'Nothing changes: the order already looks like this.'
+const NOTHING_CHANGES = saidAlways('Nothing changes: the order already looks like this.', 'Non cambia niente: l’ordine è già così.')
 /** B-OP-015: the plan says only that nothing changes — with a new delivery address, the address is the whole change (no amendment). */
 const onlyTheAddress = (plan: AmendmentPlan | Issue[]): boolean => isIssueList(plan) && plan.length === 1 && plan[0]!.message === NOTHING_CHANGES
 
@@ -233,10 +233,10 @@ const lineSnapshot = (line: LineRecord): SnapshotLine => ({
 
 // ── B-CP-024 (customer page plan C3; review G5) ──
 /** The words of a line the customer's price still holds (a price given between the plan and the delete). */
-export const LINE_HAS_BRAND_PRICE = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has the customer's price: it was given while the line was being moved. Read the order again, then split it.`
+export const LINE_HAS_BRAND_PRICE = (seq: number | null): string => said(`${seq === null ? 'This line' : `Line ${seq}`} has the customer's price: it was given while the line was being moved. Read the order again, then split it.`, `${seq === null ? 'Questa riga' : `La riga ${seq}`} ha il prezzo del cliente: è arrivato mentre la spostavi. Rileggi l’ordine, poi dividilo.`)
 
 // B-OF-031 (order files tab): the words of a line a file ask lands on (an ask is never deleted, so the line stays).
-export const LINE_HAS_FILE_ASK = (seq: number | null): string => `${seq === null ? 'This line' : `Line ${seq}`} has a file ask: it stays on this order.`
+export const LINE_HAS_FILE_ASK = (seq: number | null): string => said(`${seq === null ? 'This line' : `Line ${seq}`} has a file ask: it stays on this order.`, `${seq === null ? 'Questa riga' : `La riga ${seq}`} ha una richiesta di file: resta su questo ordine.`)
 
 /** A line deleted; the customer's price that still holds it (the foreign key is Restrict) is a 409 in words, never a 500. */
 async function deleteLine(tx: CommandTools['tx'], lineId: string, seq: number | null): Promise<void> {
@@ -334,8 +334,8 @@ const once = (issues: readonly Issue[]): Issue[] => [...new Map(issues.map((issu
  */
 export async function planAmendment(db: Reader, order: OrderRow, status: OrderRow['status'], facts: OrderFacts, asked: AmendBody, now: Date, /* B-OP-014 */ planOptions: PlanOptions = {}): Promise<AmendmentPlan | Issue[]> {
   const body = planOptions.putBack === true ? asked : eachToMeasureApart(asked)
-  const stateProblem = amendStateProblem(status)
-  if (stateProblem) return [{ path: 'body', message: stateProblem }]
+  const stateProblem = amendStateSaid(status)
+  if (stateProblem) return [{ path: 'body', ...stateProblem }]
   const lines = facts.lines.filter(isGoodsLine)
   // B-OL-012 (order lines plan O12): a charge (fee) line no longer blocks the order. It is never named nor left out (it is no goods
   // line), never written: it stays as stored, in both snapshots unchanged, and still counts in the totals (a fixed row of the pricing).
@@ -362,9 +362,9 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     const colourwayId = input.colourwayId ?? line.colourwayId
     if (styleId !== line.styleId || colourwayId !== line.colourwayId) restyles.set(line.id, { styleId, colourwayId, product: styleId !== line.styleId })
   }
-  if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', message: `At most ${MAX_TEXT.customerRef} characters.` })
+  if (body.customerRef !== undefined && body.customerRef !== null && body.customerRef.trim().length > MAX_TEXT.customerRef) issues.push({ path: 'body/customerRef', ...inWords(`At most ${MAX_TEXT.customerRef} characters.`, `Al massimo ${MAX_TEXT.customerRef} caratteri.`) })
   // B-OL-015 (order lines plan §2): checked only when it changes — the order's own requested date, passed since, never blocks a change.
-  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < await companyDay(db, order.companyId, now)) issues.push({ path: 'body/requestedDate', message: 'A requested date is today or later.' })
+  if (body.requestedDate !== undefined && body.requestedDate !== null && body.requestedDate !== dayOrNull(order.requestedDate) && body.requestedDate < await companyDay(db, order.companyId, now)) issues.push({ path: 'body/requestedDate', ...inWords('A requested date is today or later.', 'La data richiesta è oggi o più avanti.') })
   if (issues.length > 0) return once(issues)
 
   // B-OP-014, R6: every line left out is closed, work orders make it or not; only a split's moved lines leave this order.
@@ -374,7 +374,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
   const references = await referencesOf(db, removed)
   for (const lineId of removed) {
     const what = references.get(lineId)
-    if (what) issues.push({ path: 'body/lines', message: `Line ${lines.find((line) => line.id === lineId)!.seq} is referred to by ${what.join(', ')}: it cannot move to another order whole.` })
+    if (what) issues.push({ path: 'body/lines', ...inWords(`Line ${lines.find((line) => line.id === lineId)!.seq} is referred to by ${what.join(', ')}: it cannot move to another order whole.`, `La riga ${lines.find((line) => line.id === lineId)!.seq} è legata ad altre cose (${what.join(', ')}): non può passare tutta a un altro ordine.`) })
   }
   // What is left of each line closed short (nothing has shipped in the states an amendment takes): the close's own plan.
   let closing: AmendmentPlan['closing'] = []
@@ -452,7 +452,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       continue
     }
     if (input.options !== undefined && input.options.length > 0) {
-      issues.push({ path: `${at}/options`, message: `Line ${byId.get(input.id)!.seq} keeps its options here: change them in its Options.` })
+      issues.push({ path: `${at}/options`, ...inWords(`Line ${byId.get(input.id)!.seq} keeps its options here: change them in its Options.`, `La riga ${byId.get(input.id)!.seq} tiene qui le sue opzioni: cambiale in Opzioni.`) })
       continue
     }
     const line = byId.get(input.id)!
@@ -465,17 +465,17 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     if (restyle) {
       const another = restyle.product ? 'product' : 'colour'
       if (inWorkOrders.has(line.id)) {
-        issues.push({ path: `${at}/colourwayId`, message: `Work orders already make line ${line.seq}: remove it and add a new line for another ${another}.` })
+        issues.push({ path: `${at}/colourwayId`, ...inWords(`Work orders already make line ${line.seq}: remove it and add a new line for another ${another}.`, `La riga ${line.seq} è già in lavorazione: toglila e aggiungi una riga nuova con ${restyle.product ? 'un altro prodotto' : 'un altro colore'}.`) })
         continue
       }
       if (restyle.product && (await db.salesOrderLineOption.count({ where: { lineId: line.id } })) > 0) {
-        issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has options of its product: change its options first, or remove it and add a new line.` })
+        issues.push({ path: `${at}/styleId`, ...inWords(`Line ${line.seq} has options of its product: change its options first, or remove it and add a new line.`, `La riga ${line.seq} ha opzioni del suo prodotto: cambia prima le opzioni, o toglila e aggiungi una riga nuova.`) })
         continue
       }
       // owr-ov-a5 (BLOCKS A40; the lead's decision 12-04): material still held for the line (an ACTIVE reservation, before its work
       // order) is released first — one clear step, no hidden stock move. Released or issued reservations do not stop it.
       if ((await db.reservation.count({ where: { salesOrderLineId: line.id, status: 'ACTIVE' } })) > 0) {
-        issues.push({ path: `${at}/colourwayId`, message: `Line ${line.seq} has material reserved for it: release it first, or remove it and add a new line.` })
+        issues.push({ path: `${at}/colourwayId`, ...inWords(`Line ${line.seq} has material reserved for it: release it first, or remove it and add a new line.`, `La riga ${line.seq} ha materiale riservato: prima liberalo, o togli la riga e aggiungine una nuova.`) })
         continue
       }
       const sizesIn = input.sizes ?? line.sizes.map((size) => ({ size: size.size, quantity: size.quantity }))
@@ -499,7 +499,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
       // revision, and its guard checks only the route's own row — so when the product or the revision changes, none is picked first.
       // "Only this order" steps alone (no route picked) do not stop it.
       if ((draft.styleId !== line.styleId || draft.styleRevisionId !== line.styleRevisionId) && (await db.salesOrderLineRoute.count({ where: { salesOrderLineId: line.id, styleRouteId: { not: null } } })) > 0) {
-        issues.push({ path: `${at}/styleId`, message: `Line ${line.seq} has a route picked for its product: pick none first, or remove it and add a new line.` })
+        issues.push({ path: `${at}/styleId`, ...inWords(`Line ${line.seq} has a route picked for its product: pick none first, or remove it and add a new line.`, `La riga ${line.seq} ha un ciclo di lavoro scelto per il suo prodotto: prima toglilo, o togli la riga e aggiungine una nuova.`) })
         continue
       }
       drafts.push({ ...(later ? stillToFollow(draft) : draft), id: line.id, seq: line.seq, changed: true })
@@ -534,7 +534,7 @@ export async function planAmendment(db: Reader, order: OrderRow, status: OrderRo
     }
     const unitPrice = input.unitPrice === undefined || input.unitPrice === null ? priceText(line.unitPrice.toString()) : input.unitPrice
     if (!/^\d+(\.\d{1,6})?$/.test(unitPrice)) {
-      issues.push({ path: `${at}/unitPrice`, message: 'A unit price of 0 or more with at most 6 decimals.' })
+      issues.push({ path: `${at}/unitPrice`, ...inWords('A unit price of 0 or more with at most 6 decimals.', 'Un prezzo di 0 o più, con al massimo 6 decimali.') })
       continue
     }
     const description = input.description === undefined ? line.description : blankToNull(input.description)
@@ -623,11 +623,11 @@ function restyleChecks(restyled: readonly Restyled[]): CheckResult[] {
     const seqs = lines.map((line) => line.seq).join(', ')
     // Typed words are the person's: they stay, and may name the colour or the product of before.
     const typed = lines.filter((line) => line.stays !== null)
-    const said = {
+    const both = {
       en: `Line ${seqs} ${en}${typed.map((line) => ` The words typed on line ${line.seq} stay: "${line.stays}". Look if they are still right.`).join('')}`,
       it: `La riga ${seqs} ${it}${typed.map((line) => ` Le parole scritte sulla riga ${line.seq} restano: "${line.stays}". Guarda se sono ancora giuste.`).join('')}`,
     }
-    return [{ code, words: said.en, said, overridable: true }]
+    return [{ code, words: both.en, said: both, overridable: true }]
   }
   return [
     ...check(LINE_OTHER_COLOURWAY, false, 'changes colour in place: nothing is printed for it yet, so no work order changes.', 'cambia colore sul posto: non è ancora stampato niente, quindi nessun ordine di lavoro cambia.'),
@@ -668,7 +668,7 @@ export function diffView(diff: AmendmentDiff) {
 /** owr-s4-ov4c (A19): the stops the amendment's plan lets pass (the plan's new lines; passed in the command, see apply). */
 const PASSED_IN_PLAN: ReadonlySet<string> = new Set([PRICE_TO_FOLLOW])
 // owr-s4-ov4c (A19): every problem `override/<CODE>` (a new line's price to follow; S4's A20 stops) → the kit's 409; else as before.
-const invalid = (issues: Issue[]): Error => planRefusal(issues, (all) => new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be amended like this.', all))
+const invalid = (issues: Issue[]): Error => planRefusal(issues, (all) => new ValidationError(all.length === 1 ? all[0]!.message : 'The order cannot be amended like this.', all, all.length === 1 ? undefined : 'L’ordine non si può cambiare così.'))
 
 /**
  * orders.manage: the review of an amendment before it is applied (nothing written). Problems come back as `problems`

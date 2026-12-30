@@ -1,4 +1,4 @@
-import { DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { CREDIT_LIMITS, findingsOf, ORDER_STEPS, overrideResult, type CreditReading, type CreditResult, type CreditStep } from '@nexus/factory-domain/sales/credit/credit'
@@ -91,7 +91,7 @@ export async function confirmWaitingOrder(tools: CommandTools, orderId: string, 
 /** CREDIT_OVERRIDE's yes (platform/approvals/kinds/credit-override.ts onApproved), in the approver's command. */
 export async function overrideInCommand(tools: CommandTools, task: TaskRef): Promise<void> {
   const hold = (await tools.tx.creditCheck.findUnique({ where: { id: task.recordId }, select: HOLD_COLUMNS })) as HoldRow | null
-  if (!hold || hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('The credit hold this yes is about is gone: nothing to let through.')
+  if (!hold || hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('The credit hold this yes is about is gone: nothing to let through.', 'Il blocco per credito di questa richiesta non c’è più: non c’è niente da sbloccare.')
   const plan = await planNow(tools.tx, hold, tools.now, [])
   const result = overrideResult(plan.reading)
   // Nobody puts anything on it between this look and the yes.
@@ -99,7 +99,7 @@ export async function overrideInCommand(tools: CommandTools, task: TaskRef): Pro
   if (hold.recordType === 'Shipment' && task.decidedById) {
     // Asked by a colleague, but about goods they put there themself: somebody else says it, here as where the goods stand.
     const { since } = await coversWithAskers(tools.tx, hold.recordId)
-    const message = 'You put goods on this shipment or asked for them: somebody else says yes to it.'
+    const message = said('You put goods on this shipment or asked for them: somebody else says yes to it.', 'Hai messo o chiesto tu la merce di questa spedizione: il sì lo dice un’altra persona.')
     if (since.includes(task.decidedById)) throw new DomainError('forbidden', message, [{ path: holdRefusalPath('NOT_YOUR_YES'), message }])
   }
   const checkId = await writeCheck(tools, { ...plan, result }, { recordType: hold.recordType, recordId: hold.recordId }, { checkId: hold.id, taskId: task.id })
@@ -158,13 +158,13 @@ async function heldOf(caller: CommandCaller, context: OfficeContext, recordType:
   })
   if (!hold) throw new NotFoundError('This record has no credit check.')
   if (!can(grantsOf(context), SALES_CREDIT_CHECKS, { companyId: hold.companyId, partyId: hold.partyId })) throw new NotFoundError('This record has no credit check.')
-  if (hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('This record is not held for credit: nothing to check again.')
+  if (hold.result !== 'HOLD' || hold.overridesCheckId !== null) throw new InvalidStateError('This record is not held for credit: nothing to check again.', 'Non è fermo per credito: non c’è niente da ricontrollare.')
   return hold
 }
 
 const noteOf = (note: string | null | undefined): string | null => {
   const words = note?.trim() ? note.trim() : null
-  if (words && words.length > CREDIT_LIMITS.note) throw new ValidationError(`At most ${CREDIT_LIMITS.note} characters.`, [{ path: 'body/note', message: `At most ${CREDIT_LIMITS.note} characters.` }])
+  if (words && words.length > CREDIT_LIMITS.note) throw new ValidationError(`At most ${CREDIT_LIMITS.note} characters.`, [{ path: 'body/note', ...inWords(`At most ${CREDIT_LIMITS.note} characters.`, `Al massimo ${CREDIT_LIMITS.note} caratteri.`) }])
   return words
 }
 
@@ -176,7 +176,7 @@ export async function checkAgain(caller: CommandCaller, recordType: string, reco
   const { result } = await command(caller, { name: 'credit.checkAgain', idempotencyKey, input: { recordType, recordId, ...body } }, async (tools) => {
     await lockSubject(tools, hold)
     const last = await newestCheck(tools.tx, { step: hold.step as CreditStep, recordType, recordId, partyId: hold.partyId })
-    if (last?.id !== hold.id) throw new DomainError('conflict', 'It was checked meanwhile: reload it.', [{ path: 'credit', message: 'Checked meanwhile.' }])
+    if (last?.id !== hold.id) throw new DomainError('conflict', 'It was checked meanwhile: reload it.', [{ path: 'credit', ...inWords('Checked meanwhile.', 'Ricontrollato nel frattempo.') }], { en: 'It was checked meanwhile: reload it.', it: 'È stato ricontrollato nel frattempo: rileggilo.' })
     return checkAgainInCommand(tools, hold, note)
   })
   return result
@@ -189,18 +189,18 @@ export async function askAgain(caller: CommandCaller, checkId: string, body: { r
   const row = isUuid(checkId) ? await caller.withClient((db) => db.creditCheck.findUnique({ where: { id: checkId }, select: HOLD_COLUMNS })) : null
   if (!row || !can(grantsOf(context), SALES_CREDIT_CHECKS, { companyId: row.companyId, partyId: row.partyId })) throw new NotFoundError('Credit check not found.')
   const hold = await heldOf(caller, context, row.recordType, row.recordId)
-  if (hold.id !== row.id) throw new InvalidStateError('A newer check of this record was made: ask on that one.')
+  if (hold.id !== row.id) throw new InvalidStateError('A newer check of this record was made: ask on that one.', 'C’è un controllo più nuovo: chiedi su quello.')
   const { result } = await command(caller, { name: 'credit.askOverride', idempotencyKey, input: { checkId, ...body } }, async (tools) => {
     await lockSubject(tools, hold)
     const last = await newestCheck(tools.tx, { step: hold.step as CreditStep, recordType: hold.recordType, recordId: hold.recordId, partyId: hold.partyId })
-    if (last?.id !== hold.id) throw new DomainError('conflict', 'It was checked meanwhile: reload it.', [{ path: 'credit', message: 'Checked meanwhile.' }])
-    if (last.pendingTaskId) throw new DomainError('conflict', 'A yes is asked on this hold already.', [{ path: 'credit', message: 'Asked already.' }])
+    if (last?.id !== hold.id) throw new DomainError('conflict', 'It was checked meanwhile: reload it.', [{ path: 'credit', ...inWords('Checked meanwhile.', 'Ricontrollato nel frattempo.') }], { en: 'It was checked meanwhile: reload it.', it: 'È stato ricontrollato nel frattempo: rileggilo.' })
+    if (last.pendingTaskId) throw new DomainError('conflict', 'A yes is asked on this hold already.', [{ path: 'credit', ...inWords('Asked already.', 'Già chiesto.') }], { en: 'A yes is asked on this hold already.', it: 'Per questo blocco un sì è già stato chiesto.' })
     const requester = hold.createdById ?? context.actorId
     const askers = [...new Set([requester, context.actorId])]
     const plan = await planNow(tools.tx, hold, tools.now, askers)
-    if (plan.approver === null) throw new DomainError('conflict', 'No credit rule names someone else who may say yes: an administrator names an approver in the approval rules (Admin › Approvals, automation & AI), or the customer pays, or the limit is raised.', [{ path: 'credit', message: 'Nobody to ask.' }])
+    if (plan.approver === null) throw new DomainError('conflict', 'No credit rule names someone else who may say yes: an administrator names an approver in the approval rules (Admin › Approvals, automation & AI), or the customer pays, or the limit is raised.', [{ path: 'credit', ...inWords('Nobody to ask.', 'Non c’è nessuno a cui chiedere.') }], { en: 'No credit rule names someone else who may say yes: an administrator names an approver in the approval rules (Admin › Approvals, automation & AI), or the customer pays, or the limit is raised.', it: 'Nessuna regola del credito dice chi altro può dare il sì. Un amministratore indica chi approva (Amministrazione › Approvazioni), oppure il cliente paga, oppure si alza il limite.' })
     const asked = await askOverride(tools, hold.id, requester, plan, note)
-    if (!asked.asked) throw new DomainError('conflict', 'No credit rule is switched on any more: check it again instead.', [{ path: 'credit', message: 'No rule.' }])
+    if (!asked.asked) throw new DomainError('conflict', 'No credit rule is switched on any more: check it again instead.', [{ path: 'credit', ...inWords('No rule.', 'Nessuna regola.') }], { en: 'No credit rule is switched on any more: check it again instead.', it: 'Nessuna regola del credito è più accesa: ricontrollalo.' })
     tools.audit({ action: 'credit.askOverride', recordType: hold.recordType, recordId: hold.recordId, companyId: hold.companyId, after: { creditCheckId: hold.id, taskId: asked.taskId, requestedById: requester } })
     return { taskId: asked.taskId }
   })

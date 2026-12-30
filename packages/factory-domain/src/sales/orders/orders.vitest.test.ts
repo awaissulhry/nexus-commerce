@@ -286,7 +286,7 @@ describe('dates and the promise (SAL-206): the first promise is never overwritte
     expect(promiseProblems({ ...base, promiseDate: '2026-10-31' })).toEqual([])
     expect(promiseDayChecks({ promiseDate: '2026-10-31', today: base.today })).toEqual([{ code: PROMISE_DAY_PAST, words: '2026-10-31 is in the past: the order says "Late" at once, and the customer sees this date.', said: { en: '31/10/2026 is in the past: the order says "Late" at once, and the customer sees this day.', it: 'Il 31/10/2026 è già passato: l’ordine dice subito «In ritardo» e il cliente vede questo giorno.' }, overridable: true }])
     expect(promiseDayChecks({ promiseDate: base.today, today: base.today })).toEqual([])
-    expect(promiseProblems({ ...base, promiseDate: '2026-12-10' })).toEqual([{ path: 'body/promiseDate', message: 'The order is already promised for 2026-12-10.' }])
+    expect(promiseProblems({ ...base, promiseDate: '2026-12-10' })).toMatchObject([{ path: 'body/promiseDate', message: 'The order is already promised for 2026-12-10.' }])
     // A line may get the order's day.
     expect(promiseProblems({ ...base, promiseDate: '2026-12-10', lineIds: ['L1'] })).toEqual([])
     expect(promiseProblems({ ...base, lineIds: ['L1', 'L9', 'L1'] }).map((issue) => issue.path)).toEqual(['body/lineIds/1', 'body/lineIds/2'])

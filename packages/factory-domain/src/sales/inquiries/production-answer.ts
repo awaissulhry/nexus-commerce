@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import { z } from 'zod'
 import { daysFrom, plusDays } from '../../calendars/dates'
 import { businessDate as businessDateField, id, input, instant, output } from '../../core/contracts'
@@ -132,7 +133,7 @@ export function suggestedAnswer(lines: readonly DatedLine[], leftOut: number, wa
     }
   }
   const inTime = wantedDate !== null ? readyDate <= wantedDate : weekStart(readyDate) <= weekStart(today)
-  const said = partial ? { it: ' Solo alcune righe sono datate.', en: ' Only some lines are dated.' } : { it: '', en: '' }
+  const only = partial ? { it: ' Solo alcune righe sono datate.', en: ' Only some lines are dated.' } : { it: '', en: '' }
   if (inTime && !partial) {
     return { answer: 'OK', notBefore: null, readyDate, partial, words: { it: `Pronto entro il ${readyDate}: la pianificazione suggerisce OK.`, en: `Ready by ${readyDate}: planning suggests OK.` } }
   }
@@ -143,7 +144,7 @@ export function suggestedAnswer(lines: readonly DatedLine[], leftOut: number, wa
     notBefore: monday,
     readyDate,
     partial,
-    words: { it: `Pronto il ${readyDate}: la pianificazione suggerisce "non prima della ${week.it}".${said.it}`, en: `Ready on ${readyDate}: planning suggests "not before ${week.en}".${said.en}` },
+    words: { it: `Pronto il ${readyDate}: la pianificazione suggerisce "non prima della ${week.it}".${only.it}`, en: `Ready on ${readyDate}: planning suggests "not before ${week.en}".${only.en}` },
   }
 }
 
@@ -181,7 +182,7 @@ const words = output({ it: z.string(), en: z.string() })
 export const productionAnswerBody = input({
   version: z.number().int().min(1),
   answer: z.enum(PRODUCTION_ANSWERS).nullable(),
-  week: z.string().trim().regex(WEEK_KEY, 'Write the week as 2026-W14.').optional(),
+  week: z.string().trim().regex(WEEK_KEY, saidAlways('Write the week as 2026-W14.', 'Scrivi la settimana così: 2026-W14.')).optional(),
 })
 export type ProductionAnswerBody = z.output<typeof productionAnswerBody>
 

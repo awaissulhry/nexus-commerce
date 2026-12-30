@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { overrideIssues, overrideOutcome, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { MatrixPlan } from '@nexus/factory-domain/product/styles/matrix'
@@ -170,7 +170,7 @@ export async function offerStopIssues(db: Reader, companyId: string, wanted: Tar
 export async function addToStyleAnyway(tools: CommandTools, companyId: string, lines: readonly TargetWanted[], override: OverrideInput | null | undefined): Promise<void> {
   if (!override?.codes.some((code) => TARGET_PASSABLE.has(code))) return
   const { tx, now, context } = tools
-  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Adding a size or colour to a style, or restoring it, needs the right to manage the styles.')
+  if (context.audience !== 'office' || !can(actorOf(context), PRODUCT_STYLES_MANAGE, { companyId })) throw new ForbiddenError('Adding a size or colour to a style, or restoring it, needs the right to manage the styles.', 'Per aggiungere una taglia o un colore a un prodotto, o rimetterli, ti serve il permesso di gestire i prodotti.')
   for (const wanted of lines) {
     let facts = await factsOf(tx, companyId, wanted)
     if (!facts) continue
@@ -252,7 +252,7 @@ export async function customSizesFor<Row extends CustomSizeRow>(
     if (!line || !facts || stops.length === 0) continue
     await passChecks(tools, stops, override)
     const custom = withCustomSizes(line.sizes, customSizesOf(facts).made, (line.pieces ?? 0) > line.sizes.reduce((sum, row) => sum + row.quantity, 0))
-    if (!custom) throw new ValidationError('A custom size is sold at another price than the size it is made in.', [{ path: `body/lines/${place}/sizes`, message: 'A custom size is sold at another price than the size it is made in: give it a line of its own.' }])
+    if (!custom) throw new ValidationError('A custom size is sold at another price than the size it is made in.', [{ path: `body/lines/${place}/sizes`, ...inWords('A custom size is sold at another price than the size it is made in: give it a line of its own.', 'Una taglia su richiesta ha un prezzo diverso da quello della taglia in cui si fa: dalle una riga sua.') }], 'Una taglia su richiesta ha un prezzo diverso da quello della taglia in cui si fa.')
     out.set(place, custom)
   }
   return out

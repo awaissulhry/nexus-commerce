@@ -1,5 +1,5 @@
 import { productNamesIn } from '../../../platform/portal/product-name'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { parsePastedSheet, pastedPriceProblem, piecesOfCell, type PastedRow } from '@nexus/factory-domain/sales/quote-bulk/rules'
 import { QUOTES_MANAGE } from '@nexus/factory-domain/sales/quotes/permissions'
@@ -77,7 +77,7 @@ interface PlannedRow {
 
 /** The rows of the paste: parsed from the text (its shape refused in words), or as sent. */
 function rowsOf(body: PasteInput): PastedRow[] {
-  if ((body.text === undefined) === (body.rows === undefined)) throw new ValidationError('Paste the cells (text) or send the rows, one of the two.', [{ path: 'body/text', message: 'Send text or rows.' }])
+  if ((body.text === undefined) === (body.rows === undefined)) throw new ValidationError('Paste the cells (text) or send the rows, one of the two.', [{ path: 'body/text', ...inWords('Send text or rows.', 'Le celle o le righe.') }], 'Incolla le celle, o invia le righe: una delle due.')
   if (body.rows) return body.rows.map((row, index) => ({ row: index + 1, style: row.style.trim(), colourway: row.colourway.trim(), cells: Object.fromEntries(Object.entries(row.sizes).map(([size, pieces]) => [size.trim(), String(pieces)])), unitPrice: row.unitPrice ?? null, options: row.options ?? null }))
   const sheet = parsePastedSheet(body.text!)
   if (sheet.problems.length > 0) throw new ValidationError(sheet.problems[0]!.message, sheet.problems)
@@ -108,22 +108,22 @@ async function planPaste(db: Reader, current: QuoteRow, version: VersionRow, row
     }
     const style = styles.find((entry) => entry.code === row.style)
     if (!row.style || !style || (style.companyId !== null && style.companyId !== current.companyId)) {
-      skip(row.style ? `${row.style} is not a style this company sells.` : 'no style code.')
+      skip(row.style ? said(`${row.style} is not a style this company sells.`, `${row.style} non è un prodotto che questa azienda vende.`) : 'no style code.')
       continue
     }
     if (style.status === 'ARCHIVED') {
-      skip(`${style.code} is archived: it is not quoted.`)
+      skip(said(`${style.code} is archived: it is not quoted.`, `${style.code} è archiviato: non si offre.`))
       continue
     }
     const wanted = row.colourway.toLowerCase()
     const colourway = colourways.find((entry) => entry.styleId === style.id && (entry.code.toLowerCase() === wanted || entry.name.toLowerCase() === wanted))
     if (!colourway || colourway.status !== 'ACTIVE') {
-      skip(row.colourway ? `${row.colourway} is not an active colourway of ${style.code}.` : `no colourway for ${style.code}.`)
+      skip(row.colourway ? said(`${row.colourway} is not an active colourway of ${style.code}.`, `${row.colourway} non è un colore attivo di ${style.code}.`) : `no colourway for ${style.code}.`)
       continue
     }
     const key = `${style.id}:${colourway.id}`
     if (taken.has(key)) {
-      skip(`${style.code} ${colourway.code} is pasted already in row ${taken.get(key)}.`)
+      skip(said(`${style.code} ${colourway.code} is pasted already in row ${taken.get(key)}.`, `${style.code} ${colourway.code} è già incollato alla riga ${taken.get(key)}.`))
       continue
     }
     taken.set(key, row.row)
@@ -235,7 +235,7 @@ function answerOf(planned: readonly PlannedRow[], preview: boolean) {
 
 // B-CP-012 (the money wall, review A8): the pasted cells' Price column is a price as much as `rows[].unitPrice` (which the grain
 // filter refuses): a caller without the price grain never writes one blind, it is refused in words before anything is read.
-export const PASTED_PRICE_REFUSAL = 'A price is typed by someone who sees prices: paste the cells without the Price column, the lines take the customer’s price list.'
+export const PASTED_PRICE_REFUSAL = saidAlways('A price is typed by someone who sees prices: paste the cells without the Price column, the lines take the customer’s price list.', 'Un prezzo lo scrive chi vede i prezzi: incolla le celle senza la colonna Prezzo, le righe prendono il listino del cliente.')
 
 /** POST /sales/quotes/:quoteId/lines/paste (quotes.manage): see the module comment. */
 export async function pasteLines(caller: CommandCaller, quoteId: string, body: PasteInput, idempotencyKey?: string) {
@@ -255,7 +255,7 @@ export async function pasteLines(caller: CommandCaller, quoteId: string, body: P
   return onQuote(caller, quote, { name: 'quotes.pasteLines', idempotencyKey, input: { quoteId, ...body }, version: body.version }, async (tools, current, version) => {
     const { planned, chain, party, lines } = await planPaste(tools.tx, current, version, rows, tools.now)
     const landing = planned.filter((row) => row.action !== 'SKIP')
-    if (landing.length === 0) throw new DomainError('conflict', `Nothing in the paste can land: ${planned.flatMap((row) => row.leftOut.map((entry) => entry.message)).slice(0, 5).join(' ')}`, planned.flatMap((row) => row.leftOut.map((entry) => ({ path: `rows/${row.row}`, message: entry.message }))))
+    if (landing.length === 0) throw new DomainError('conflict', `Nothing in the paste can land: ${planned.flatMap((row) => row.leftOut.map((entry) => entry.message)).slice(0, 5).join(' ')}`, planned.flatMap((row) => row.leftOut.map((entry) => ({ path: `rows/${row.row}`, message: entry.message }))), { en: `Nothing in the paste can land: ${planned.flatMap((row) => row.leftOut.map((entry) => entry.message)).slice(0, 5).join(' ')}`, it: 'Niente di ciò che hai incollato si può usare: le righe dicono perché.' })
     const recost = new Set<string>()
     let seq = Math.max(0, ...lines.map((line) => line.seq))
     let fromList = false

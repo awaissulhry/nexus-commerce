@@ -1,4 +1,4 @@
-import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue, saidOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { frozenSurcharges, netOfBasis, picksProblems, surchargeTotal, type LinePick } from '@nexus/factory-domain/sales/configurator/rules'
@@ -53,8 +53,8 @@ export async function planEntryOptions(
   at: string,
 ): Promise<{ readonly draft: LineDraft; readonly options: EntryOptions | null } | Issue[]> {
   if (!picks || picks.length === 0) return { draft, options: null }
-  const issues: Issue[] = picksProblems(picks).map((issue) => ({ path: issue.path.replace(/^body\/picks/, at), message: issue.message }))
-  if (draft.kind !== 'SIZE_GRID') issues.push({ path: at, message: 'A made-to-measure unit takes its options on its line afterwards.' })
+  const issues: Issue[] = picksProblems(picks).map((issue) => ({ path: issue.path.replace(/^body\/picks/, at), ...saidOf(issue) }))
+  if (draft.kind !== 'SIZE_GRID') issues.push({ path: at, ...inWords('A made-to-measure unit takes its options on its line afterwards.', 'Le opzioni di un capo su misura si scelgono dopo, sulla sua riga.') })
   if (issues.length > 0) return issues
   const check = await checkStyleOptions(db, draft.styleId, picks, { useDefaults: true })
   if (!check.check.ok) return check.check.blocks.map((finding) => ({ path: `${at}/${finding.path}`, ...inWords(finding.message.en, finding.message.it) }))
@@ -86,7 +86,8 @@ export async function planEntryOptions(
 export function assertMayTakeOptions(status: string, withOptions: number): void {
   if (withOptions === 0 || status === 'CONFIRMED') return
   const words = `This order would wait for a yes (${status === 'PENDING_APPROVAL' ? 'a credit or approval rule holds it' : status}) and an order takes options only once it is confirmed: make it without the options, then choose them on its lines after the yes.`
-  throw new DomainError('conflict', words, [{ path: 'body/lines', message: words }])
+  const it = 'Questo ordine aspetta un sì, e le opzioni si scelgono solo dopo la conferma: fallo senza opzioni, poi sceglile sulle righe.'
+  throw new DomainError('conflict', words, [{ path: 'body/lines', ...inWords(words, it) }], { en: words, it })
 }
 
 /** The planned options written on the lines made (lineId → its options), in the command that made them. */

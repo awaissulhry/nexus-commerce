@@ -3,7 +3,7 @@ import { handStepOf, shownCountsOf, shownStepWhere, standingStepsOf } from './st
 import { SALES_ORDER_FILTERS } from '@nexus/factory-domain/views/filters/lists/sales'
 import { asksOf, choiceOf, dayWhere, filterWhere, numberRange } from '../../../platform/list-filters/where'
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -65,7 +65,7 @@ import { waitingForMeasuresOnly } from '../orders-depth/approval'
 import { groupToday, onItsDay, type GroupToday } from '../../../core/today'
 
 /** gh-s1-quote (D7): no SALES_ORDER number series — said with its path `numbering/SALES_ORDER`. */
-const NO_ORDER_SERIES = 'The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.'
+const NO_ORDER_SERIES = saidAlways('The company has no active SALES_ORDER number series: an administrator adds one under Numbering, then the order can be made.', 'L’azienda non ha una numerazione attiva per gli ordini: un amministratore la aggiunge in Numerazione, poi l’ordine si può fare.')
 
 /**
  * The office's sales orders (B-W1-25; SAL-200, SAL-204, SAL-206, SAL-214; A2 SCR-038 "Orders", SCR-039 "Order record"):
@@ -209,7 +209,7 @@ const MTM_WHERE: Prisma.SalesOrderWhereInput = { lines: { some: { kind: 'MADE_TO
 
 // ── B-SA-021 (sales page plan N7, pick P12; 12-lists-board §4.2): the rider term ──
 /** The refusal of the rider term to a person who does not read measurements (the riders are body data). */
-export const RIDER_TERM_REFUSAL = 'You may not narrow orders by rider.'
+export const RIDER_TERM_REFUSAL = saidAlways('You may not narrow orders by rider.', 'Non puoi cercare gli ordini per persona.')
 
 /**
  * `profile=<id>`: the orders with a made-to-measure unit of ANY revision of that rider's garment profile — the chain the rider list
@@ -252,7 +252,7 @@ const labelWhere = (context: OfficeContext, brand: string): Prisma.SalesOrderWhe
 /** The filter bar (`f`): "late" is the list's own late (not shipped yet); a site is one of its lines' or of its work orders', as the Site cell says. */
 export function barWhere(context: OfficeContext, f: string | undefined, today: GroupToday, floor: FloorSays = new Map()): Prisma.SalesOrderWhereInput {
   const asks = asksOf(actorOf(context), SALES_ORDER_FILTERS, f)
-  if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }])
+  if (choiceOf(asks, 'brand')?.some((brand) => brand !== 'own' && !isUuid(brand))) throw new ValidationError('A filter of this list is not valid.', [{ path: 'query/f', message: 'brand: expected ids, or own.' }], 'Un filtro di questo elenco non è valido.')
   return filterWhere<typeof SALES_ORDER_FILTERS, Prisma.SalesOrderWhereInput>(SALES_ORDER_FILTERS, asks, {
     customer: ({ values }) => ({ partyId: { in: [...values] } }),
     status: ({ values }) => shownStepWhere(values as readonly SalesOrderStatus[]), // N16: the step SHOWN, as the list's own status
@@ -334,7 +334,7 @@ function readCursor(text: string, sort: OrderSortTerm): SortCursor {
   } catch {
     // said below
   }
-  throw new ValidationError('This page belongs to another sort: read the list from its start again.', [{ path: 'query/cursor', message: 'The cursor of a page of this sort.' }])
+  throw new ValidationError('This page belongs to another sort: read the list from its start again.', [{ path: 'query/cursor', ...inWords('The cursor of a page of this sort.', 'La pagina di questo ordinamento.') }], 'Questa pagina è di un altro ordinamento: rileggi l’elenco dall’inizio.')
 }
 
 /**
@@ -416,7 +416,7 @@ async function sortedPage(client: Reader, context: OfficeContext, where: Prisma.
 // B-TH-057: + the `cf` term, and a server sort (`sort`) with its own cursor.
 export async function listOrders(caller: CommandCaller, query: ListQuery) {
   const context = officeContextOf(caller)
-  if (!query.sort && query.cursor !== undefined && !isUuid(query.cursor)) throw new ValidationError('This page belongs to a sorted list: read the list from its start again.', [{ path: 'query/cursor', message: 'The last id read.' }])
+  if (!query.sort && query.cursor !== undefined && !isUuid(query.cursor)) throw new ValidationError('This page belongs to a sorted list: read the list from its start again.', [{ path: 'query/cursor', ...inWords('The last id read.', 'L’ultima riga letta.') }], 'Questa pagina è di un elenco ordinato: rileggi l’elenco dall’inizio.')
   const only = query.ids !== undefined ? idsTermOf(query.ids) : null // B-SA-070
   return caller.withClient(async (client) => {
     const today = await todayNow(client)

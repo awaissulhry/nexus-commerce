@@ -1,5 +1,5 @@
 import type { Words } from '../../approvals/rules'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -40,11 +40,11 @@ export interface SeasonFacts {
 /** What is wrong with a season as it would be written (paths under `at`), empty when nothing is. */
 export function seasonProblems(season: SeasonFacts, at = 'body'): Issue[] {
   const issues: Issue[] = []
-  if (!SEASON_CODE.test(season.code) || season.code !== season.code.trim()) issues.push({ path: `${at}/code`, message: 'A code of one line, 1 to 20 characters: letters, digits, space . _ / - (FW27).' })
-  if (season.name.trim() === '' || !ONE_LINE.test(season.name) || season.name.trim().length > SEASON_LIMITS.name) issues.push({ path: `${at}/name`, message: `A name of one line, 1 to ${SEASON_LIMITS.name} characters.` })
-  if (season.note !== null && season.note.length > SEASON_LIMITS.note) issues.push({ path: `${at}/note`, message: `At most ${SEASON_LIMITS.note} characters.` })
-  if (season.endsOn < season.startsOn) issues.push({ path: `${at}/endsOn`, message: 'The season ends on or after the day it starts.' })
-  if (season.orderBookClosesOn !== null && season.orderBookClosesOn > season.endsOn) issues.push({ path: `${at}/orderBookClosesOn`, message: 'The order book closes on or before the last day of the season.' })
+  if (!SEASON_CODE.test(season.code) || season.code !== season.code.trim()) issues.push({ path: `${at}/code`, ...inWords('A code of one line, 1 to 20 characters: letters, digits, space . _ / - (FW27).', 'Un codice su una riga, da 1 a 20 caratteri: lettere, cifre, spazio . _ / - (AI27).') })
+  if (season.name.trim() === '' || !ONE_LINE.test(season.name) || season.name.trim().length > SEASON_LIMITS.name) issues.push({ path: `${at}/name`, ...inWords(`A name of one line, 1 to ${SEASON_LIMITS.name} characters.`, `Un nome su una riga, da 1 a ${SEASON_LIMITS.name} caratteri.`) })
+  if (season.note !== null && season.note.length > SEASON_LIMITS.note) issues.push({ path: `${at}/note`, ...inWords(`At most ${SEASON_LIMITS.note} characters.`, `Al massimo ${SEASON_LIMITS.note} caratteri.`) })
+  if (season.endsOn < season.startsOn) issues.push({ path: `${at}/endsOn`, ...inWords('The season ends on or after the day it starts.', 'La stagione finisce il giorno in cui comincia, o dopo.') })
+  if (season.orderBookClosesOn !== null && season.orderBookClosesOn > season.endsOn) issues.push({ path: `${at}/orderBookClosesOn`, ...inWords('The order book closes on or before the last day of the season.', 'Gli ordini della stagione si chiudono il suo ultimo giorno, o prima.') })
   return issues
 }
 
@@ -72,4 +72,5 @@ export function seasonNotice(season: { readonly code: string; readonly status: S
 }
 
 /** The refusal of a CLOSED season named on a quote or an order (the database's 23514 said in words first). */
-export const closedSeasonWords = (code: string): string => `Season ${code} is closed: name an open season, or reopen it first.`
+export const closedSeasonSaid = (code: string): ReturnType<typeof inWords> => inWords(`Season ${code} is closed: name an open season, or reopen it first.`, `La stagione ${code} è chiusa: scegline una aperta, o prima riaprila.`)
+export const closedSeasonWords = (code: string): string => closedSeasonSaid(code).message

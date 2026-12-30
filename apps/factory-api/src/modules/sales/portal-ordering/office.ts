@@ -1194,7 +1194,7 @@ export async function acceptRequest(caller: CommandCaller, requestId: string, se
   const { context, row } = await officeRequest(caller, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   assertMay(context, ORDERS_MANAGE, scope, 'Order request')
-  if (sent.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il diritto di fare offerte.')
+  if (sent.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il permesso di fare offerte.')
   const problem = decisionProblem(row.status as RequestStatus)
   if (problem) throw new InvalidStateError(problem)
   // B-CP-077: the lines and their map judged first (400 / 409 in words, nothing written); again inside the command.
@@ -1428,7 +1428,7 @@ export async function confirmRequest(caller: CommandCaller, requestId: string, t
   const { context, row } = await officeRequest(caller, requestId)
   const scope = { companyId: row.companyId, partyId: row.partyId }
   assertMay(context, ORDERS_MANAGE, scope, 'Order request')
-  if (typed.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il diritto di fare offerte.')
+  if (typed.as === 'QUOTE' && !can(actorOf(context), QUOTES_MANAGE, scope)) throw new ForbiddenError('Making a quote needs the right to make quotes for this customer.', 'Per fare un’offerta a questo cliente ti serve il permesso di fare offerte.')
   // This very press again, after its answer was lost: the command gives the first answer again. The checks before it would see their own act ("no longer open").
   const again = await answeredBefore(caller, 'portalOrdering.confirm', idempotencyKey)
   if (!again && row.status !== 'DRAFT' && row.status !== 'SENT') throw new InvalidStateError(decisionProblem(row.status as RequestStatus) ?? 'This request is no longer open.')

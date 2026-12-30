@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal, minorPlaces, UNIT_PRICE, type CurrencyCode } from '../../core/money'
 import { decimalText } from '../../product/units/units'
 import { Dec, HUNDRED, ZERO, parseDecimal, type Decimal } from '../../tax/decimal'
@@ -235,10 +235,10 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
   const issues: Issue[] = []
   const onBasis = input.onBasis ?? identity
   const start = decimal6(input.start.unitPrice)
-  if (start === null || start.lt(0)) return [{ path: 'body/start', message: 'The starting price is 0 or more, at most 6 decimals.' }]
-  if (input.start.kind === 'MANUAL' && !(input.start.reasonCode && REASON_CODE.test(input.start.reasonCode))) issues.push({ path: 'body/startReasonCode', message: 'A typed starting price names its reason code (SAL-175).' })
-  if (input.start.kind !== 'MANUAL' && !input.start.source) issues.push({ path: 'body/start', message: 'A list or suggested price names where it comes from.' })
-  if ((input.options?.length ?? 0) > WATERFALL_LIMITS.options) issues.push({ path: 'body/options', message: `A line takes at most ${WATERFALL_LIMITS.options} priced options.` })
+  if (start === null || start.lt(0)) return [{ path: 'body/start', ...inWords('The starting price is 0 or more, at most 6 decimals.', 'Il prezzo di partenza è 0 o più, con al massimo 6 decimali.') }]
+  if (input.start.kind === 'MANUAL' && !(input.start.reasonCode && REASON_CODE.test(input.start.reasonCode))) issues.push({ path: 'body/startReasonCode', ...inWords('A typed starting price names its reason code (SAL-175).', 'Un prezzo di partenza scritto a mano vuole il suo motivo.') })
+  if (input.start.kind !== 'MANUAL' && !input.start.source) issues.push({ path: 'body/start', ...inWords('A list or suggested price names where it comes from.', 'Un prezzo di listino o suggerito dice da dove viene.') })
+  if ((input.options?.length ?? 0) > WATERFALL_LIMITS.options) issues.push({ path: 'body/options', ...inWords(`A line takes at most ${WATERFALL_LIMITS.options} priced options.`, `Una riga prende al massimo ${WATERFALL_LIMITS.options} opzioni con un prezzo.`) })
   if (issues.length > 0) return issues
 
   const steps: WaterfallStep[] = [
@@ -264,7 +264,7 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
   }
   if (input.breakStep) {
     const delta = decimal6(input.breakStep.delta)
-    if (delta === null) return [{ path: 'body/start', message: 'The quantity break is a decimal of at most 6 places.' }]
+    if (delta === null) return [{ path: 'body/start', ...inWords('The quantity break is a decimal of at most 6 places.', 'Il prezzo per quantità ha al massimo 6 decimali.') }]
     change('BREAK', delta, { ...(input.breakStep.pct ? { pct: input.breakStep.pct } : {}), source: input.breakStep.source, ...(input.breakStep.label ? { label: input.breakStep.label } : {}) })
   }
   // A surcharge on the basis: the basis of (net + surcharge) less the basis of net, so it adds up to 6 places.
@@ -279,8 +279,8 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
   }
   if (input.discount) {
     const pct = decimal4(input.discount.pct)
-    if (pct === null || pct.lte(0) || pct.gt(100)) return [{ path: 'body/discount/pct', message: 'A discount above 0 and at most 100 percent, at most 4 decimals.' }]
-    if (input.discount.reasonCode !== undefined && input.discount.reasonCode !== null && !REASON_CODE.test(input.discount.reasonCode)) return [{ path: 'body/discount/reasonCode', message: 'A reason code of the price adjustment list.' }]
+    if (pct === null || pct.lte(0) || pct.gt(100)) return [{ path: 'body/discount/pct', ...inWords('A discount above 0 and at most 100 percent, at most 4 decimals.', 'Uno sconto sopra 0 e al massimo 100 %, con al massimo 4 decimali.') }]
+    if (input.discount.reasonCode !== undefined && input.discount.reasonCode !== null && !REASON_CODE.test(input.discount.reasonCode)) return [{ path: 'body/discount/reasonCode', ...inWords('A reason code of the price adjustment list.', 'Un motivo dell’elenco per cambiare un prezzo.') }]
     const delta = running.times(pct).dividedBy(HUNDRED).negated()
     change('DISCOUNT', delta, { pct: decimalText(pct), ...(input.discount.reasonCode ? { reasonCode: input.discount.reasonCode } : {}), ...(input.discount.label ? { label: input.discount.label } : {}) })
   }
@@ -292,15 +292,15 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
   }
   if (input.net) {
     const target = decimal6(input.net.unitPrice)
-    if (target === null || target.lt(0)) return [{ path: 'body/net/unitPrice', message: 'A net unit price of 0 or more, at most 6 decimals.' }]
-    if (!REASON_CODE.test(input.net.reasonCode)) return [{ path: 'body/net/reasonCode', message: 'A manual net names its reason code (SAL-175).' }]
+    if (target === null || target.lt(0)) return [{ path: 'body/net/unitPrice', ...inWords('A net unit price of 0 or more, at most 6 decimals.', 'Un prezzo netto di 0 o più, con al massimo 6 decimali.') }]
+    if (!REASON_CODE.test(input.net.reasonCode)) return [{ path: 'body/net/reasonCode', ...inWords('A manual net names its reason code (SAL-175).', 'Un netto scritto a mano vuole il suo motivo.') }]
     const note = input.net.note?.trim() ? input.net.note.trim().slice(0, WATERFALL_LIMITS.note) : null
     const why = { reasonCode: input.net.reasonCode, ...(note ? { note } : {}) }
     const before = steps.length
     change('MANUAL', target.minus(running), why)
     if (input.net.stays && steps.length === before) typedNet = why
   }
-  if (running.lt(0)) return [{ path: 'body', message: 'The steps bring the price under 0.' }]
+  if (running.lt(0)) return [{ path: 'body', ...inWords('The steps bring the price under 0.', 'I passaggi portano il prezzo sotto 0.') }]
 
   // Per size: what it adds beside the running price (the list's figure; a size's own price is NET + it).
   const bySource = new Map<string, Record<string, string>>()
@@ -314,7 +314,7 @@ export function buildWaterfall(input: WaterfallInput): BuiltWaterfall | Issue[] 
   for (const [id, sizes] of bySource) steps.push({ kind: 'SIZE_SURCHARGE', sizes, source: { type: 'SizeSurcharge', id }, label: `Size ${sizeShown(Object.keys(sizes).join(', '))}`.slice(0, WATERFALL_LIMITS.label) })
   steps.push({ kind: 'NET', unitPrice: stepPrice(running), ...typedNet })
   const problem = stepsProblem(steps, stepPrice(running), input.start.kind === 'LIST' ? stepPrice(start) : null)
-  if (problem) return [{ path: 'body', message: `The price steps do not add up: ${problem}.` }]
+  if (problem) return [{ path: 'body', ...inWords(`The price steps do not add up: ${problem}.`, 'I passaggi del prezzo non tornano: ricontrollali.') }]
   // The reason the price is not its start: the net's typed, else the last manual step's (a typed start counts), else the discount's.
   const reasoned = [...steps].reverse().find((step) => step.kind === 'MANUAL' || (step.kind === 'NET' && step.reasonCode !== undefined) || (step.kind === 'DISCOUNT' && step.reasonCode !== undefined))
   const adjustmentReason = reasoned?.reasonCode ?? null
@@ -472,11 +472,11 @@ export function floorsProblems(floors: Readonly<Record<string, string>> | null, 
   if (floors === null) return []
   const issues: Issue[] = []
   const entries = Object.entries(floors)
-  if (entries.length > FLOOR_LIMITS.roles) issues.push({ path: at, message: `At most ${FLOOR_LIMITS.roles} roles have a floor of their own.` })
+  if (entries.length > FLOOR_LIMITS.roles) issues.push({ path: at, ...inWords(`At most ${FLOOR_LIMITS.roles} roles have a floor of their own.`, `Al massimo ${FLOOR_LIMITS.roles} ruoli hanno un margine minimo loro.`) })
   for (const [key, value] of entries) {
-    if (!ROLE_KEY.test(key) || key.length > 80) issues.push({ path: `${at}/${key}`, message: 'Not a role key.' })
+    if (!ROLE_KEY.test(key) || key.length > 80) issues.push({ path: `${at}/${key}`, ...inWords('Not a role key.', 'Non è un ruolo.') })
     const pct = parseDecimal(value)
-    if (pct === null || !fitsDecimal(value, 7, 4) || pct.lt(0) || pct.gt(100)) issues.push({ path: `${at}/${key}`, message: 'A margin floor from 0 to 100 percent, at most 4 decimals.' })
+    if (pct === null || !fitsDecimal(value, 7, 4) || pct.lt(0) || pct.gt(100)) issues.push({ path: `${at}/${key}`, ...inWords('A margin floor from 0 to 100 percent, at most 4 decimals.', 'Un margine minimo da 0 a 100 %, con al massimo 4 decimali.') })
   }
   return issues
 }
@@ -547,12 +547,12 @@ export interface FeeInput {
 /** What is wrong with a fee as typed: a kind of fee, a price above 0 (6 places), whole pieces from 1. */
 export function feeProblems(input: FeeInput, at = 'body'): Issue[] {
   const issues: Issue[] = []
-  if (input.feeKind !== undefined && !(SALES_FEE_KINDS as readonly string[]).includes(input.feeKind)) issues.push({ path: `${at}/feeKind`, message: `A fee is ${SALES_FEE_KINDS.join(', ')}.` })
+  if (input.feeKind !== undefined && !(SALES_FEE_KINDS as readonly string[]).includes(input.feeKind)) issues.push({ path: `${at}/feeKind`, ...inWords(`A fee is ${SALES_FEE_KINDS.join(', ')}.`, 'Scegli il tipo di costo aggiuntivo dall’elenco.') })
   if (input.unitPrice !== undefined) {
     const price = parseDecimal(input.unitPrice)
-    if (price === null || !fitsDecimal(input.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || price.lte(0)) issues.push({ path: `${at}/unitPrice`, message: 'A fee above 0, at most 6 decimals.' })
+    if (price === null || !fitsDecimal(input.unitPrice, UNIT_PRICE.precision, UNIT_PRICE.scale) || price.lte(0)) issues.push({ path: `${at}/unitPrice`, ...inWords('A fee above 0, at most 6 decimals.', 'Un costo aggiuntivo sopra 0, con al massimo 6 decimali.') })
   }
-  if (input.quantity !== undefined && (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > FEE_LIMITS.quantity)) issues.push({ path: `${at}/quantity`, message: `Whole times from 1 to ${FEE_LIMITS.quantity}.` })
+  if (input.quantity !== undefined && (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > FEE_LIMITS.quantity)) issues.push({ path: `${at}/quantity`, ...inWords(`Whole times from 1 to ${FEE_LIMITS.quantity}.`, `Un numero intero di volte, da 1 a ${FEE_LIMITS.quantity}.`) })
   return issues
 }
 

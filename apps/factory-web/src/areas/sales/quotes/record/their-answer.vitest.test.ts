@@ -22,7 +22,7 @@ describe('the customer’s answer to a sent offer, written down', () => {
   })
 
   it('a private person’s yes is written or signed: the ways of a call are not offered, and one picked before counts no more', () => {
-    const person = { ...ask, yesWays: ['MAIL', 'SIGNED'] as const }
+    const person = { ...ask, yesWays: ['MAIL', 'SIGNED'] as ('MAIL' | 'SIGNED')[] }
     expect(waysOffered('ACCEPTED', person)).toEqual(['MAIL', 'SIGNED'])
     expect(waysOffered('DECLINED', person)).toEqual(ANSWER_WAYS)
     expect(answerHeld(form(), person as never)).toBe('theirAnswer.held.way')

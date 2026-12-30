@@ -566,11 +566,11 @@ describe('FR-1: our own collection — the facts are hidden with words that name
     const preview = await done(await post(browsers.limited, '/sales/service/cases/preview', { ...serialBody, kind: 'WARRANTY', serial: SN2 }))
     expect(preview.garment).toMatchObject({ hidden: { serial: 'OTHER_CUSTOMER', batch: null }, serial: null, batch: null })
     expect(preview.draft).toMatchObject({ garmentSerial: null, garmentBatch: null, batchNumber: null, styleId: null, deliveredOn: null })
-    expect(preview.warnings).toContainEqual({ path: 'body/serial', message: `Serial ${SN2} is ours, but its facts are not shown to you. Check the label.` })
+    expect(preview.warnings).toContainEqual(expect.objectContaining({ path: 'body/serial', message: `Serial ${SN2} is ours, but its facts are not shown to you. Check the label.` }))
     expect(preview.others).toEqual([])
     const batch = await done(await post(browsers.limited, '/sales/service/cases/preview', { ...serialBody, kind: 'WARRANTY', batchNumber: BT1 }))
     expect(batch.garment).toMatchObject({ hidden: { serial: null, batch: 'OTHER_CUSTOMER' }, batch: null })
-    expect(batch.warnings).toContainEqual({ path: 'body/batchNumber', message: 'This batch is ours, but its facts are not shown to you. Check the label.' })
+    expect(batch.warnings).toContainEqual(expect.objectContaining({ path: 'body/batchNumber', message: 'This batch is ours, but its facts are not shown to you. Check the label.' }))
   })
 
   it('a write by the limited desk stores no link to the garment; its unrelated edits keep the links the every-customer desk made', async () => {
@@ -936,7 +936,7 @@ describe('FR-1h: a garment of a work order of no customer that left for P1, as t
     const other = await preview(BT1)
     const otherBody = await done(other)
     expect(otherBody.ok).toBe(false)
-    expect(otherBody.problems).toContainEqual({ path: 'body/batchNumber', message: 'This serial is not of the batch named: check the serial or the batch.' })
+    expect(otherBody.problems).toContainEqual(expect.objectContaining({ path: 'body/batchNumber', message: 'This serial is not of the batch named: check the serial or the batch.' }))
     expect(JSON.stringify(otherBody.problems)).not.toContain(BT1)
     expect(factsIn(other)).toEqual([])
     // Opened with the batch on its label: it goes; the batch is kept as typed, and nothing of the work order is linked.

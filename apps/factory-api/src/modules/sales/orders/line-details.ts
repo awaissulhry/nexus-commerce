@@ -1,7 +1,7 @@
 import type { Prisma } from '@nexus/factory-db'
 import type { CheckResult } from '@nexus/factory-domain/core/overrides'
-import type { Issue } from '@nexus/factory-domain/core/errors'
-import { addressUseProblem } from '@nexus/factory-domain/parties/address-approval'
+import { inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { addressUseSaid } from '@nexus/factory-domain/parties/address-approval'
 import { LINE_HAS_OPEN_ASK, lineHasOpenAskWords, sameAddress, type LineFieldAsk } from '@nexus/factory-domain/sales/change-requests/line-fields'
 import { CHANGE_OR_CANCEL, WAITING_REQUEST_STATUSES } from '@nexus/factory-domain/sales/change-requests/rules'
 import { LINE_DETAILS_CHANGED_ACTION, LINE_SHIP_TO_CHANGED_ACTION } from '@nexus/factory-domain/sales/order-log/faces'
@@ -77,19 +77,19 @@ export async function planLineDetails(db: Reader, order: Pick<OrderRow, 'id' | '
   const details = body.map((row, index): PlannedDetails => {
     const at = `body/lineDetails/${index}`
     const key = row.lineId ?? `new:${row.newLine ?? ''}`
-    if ((row.lineId === undefined) === (row.newLine === undefined)) issues.push({ path: at, message: 'Name the line, or the new line by its place.' })
-    else if (seen.has(key)) issues.push({ path: at, message: 'This line is named twice.' })
+    if ((row.lineId === undefined) === (row.newLine === undefined)) issues.push({ path: at, ...inWords('Name the line, or the new line by its place.', 'Indica la riga, o la riga nuova con il suo posto.') })
+    else if (seen.has(key)) issues.push({ path: at, ...inWords('This line is named twice.', 'Questa riga è indicata due volte.') })
     seen.add(key)
     const line = row.lineId === undefined ? null : rows.get(row.lineId)
-    if (row.lineId !== undefined && (!line || line.kind === 'FEE')) issues.push({ path: `${at}/lineId`, message: 'Not a line of this order.' })
-    else if (line && line.closedShortQuantity !== null) issues.push({ path: `${at}/lineId`, message: `Line ${line.seq} is taken out: put it back first.` })
-    if (row.newLine !== undefined && (lines?.[row.newLine] === undefined || lines[row.newLine]!.id !== undefined)) issues.push({ path: `${at}/newLine`, message: 'Not a new line of this change.' })
+    if (row.lineId !== undefined && (!line || line.kind === 'FEE')) issues.push({ path: `${at}/lineId`, ...inWords('Not a line of this order.', 'Non è una riga di questo ordine.') })
+    else if (line && line.closedShortQuantity !== null) issues.push({ path: `${at}/lineId`, ...inWords(`Line ${line.seq} is taken out: put it back first.`, `La riga ${line.seq} è tolta: prima rimettila.`) })
+    if (row.newLine !== undefined && (lines?.[row.newLine] === undefined || lines[row.newLine]!.id !== undefined)) issues.push({ path: `${at}/newLine`, ...inWords('Not a new line of this change.', 'Non è una riga nuova di questa modifica.') })
     let shipTo: LineDetails['shipTo']
-    if (row.shipTo && row.shipToAddressId) issues.push({ path: `${at}/shipTo`, message: 'Pick an address or type one, not both.' })
+    if (row.shipTo && row.shipToAddressId) issues.push({ path: `${at}/shipTo`, ...inWords('Pick an address or type one, not both.', 'Scegli un indirizzo o scrivine uno, non tutti e due.') })
     if (row.shipToAddressId) {
       const address = addresses.get(row.shipToAddressId)
-      const waits = address ? addressUseProblem(address.approvalStatus) : 'Not an active delivery address of this customer.'
-      if (waits) issues.push({ path: `${at}/shipToAddressId`, message: waits })
+      const waits = address ? addressUseSaid(address.approvalStatus) : inWords('Not an active delivery address of this customer.', 'Non è un indirizzo di consegna attivo di questo cliente.')
+      if (waits) issues.push({ path: `${at}/shipToAddressId`, ...waits })
       else shipTo = { copy: lineShipToOf(address!), addressId: address!.id }
     } else if (row.shipTo) shipTo = { copy: lineShipToOf(row.shipTo), addressId: null }
     else if (row.shipTo === null || row.shipToAddressId === null) shipTo = null

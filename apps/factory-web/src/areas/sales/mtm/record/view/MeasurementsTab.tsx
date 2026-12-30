@@ -166,7 +166,7 @@ function HistorySection({ record }: { record: ProfileRecord }) {
 }
 
 function ReviewPanel({ model, record, actions }: { model: ProfileRecordModel; record: ProfileRecord; actions?: ProfileRecordActions }) {
-  const { t, say, when } = useWords()
+  const { t, say, when, locale } = useWords()
   const latest = record.revisions[0]!
   const offline = model.live === 'offline'
   const confirmHeld = reviewHeld(record, 'CONFIRM', model.me, model.can, offline)
@@ -197,7 +197,7 @@ function ReviewPanel({ model, record, actions }: { model: ProfileRecordModel; re
         <Banner tone="danger" title={t('reviewPanel.broken', { count: record.review.checks.blocks.length })}>
           <ul className="fw-mtm-broken">
             {record.review.checks.blocks.map((issue) => (
-              <li key={issue.path}>{issue.message}</li>
+              <li key={issue.path}>{(locale === 'it' ? issue.words?.it : undefined) ?? issue.message}</li>
             ))}
           </ul>
         </Banner>

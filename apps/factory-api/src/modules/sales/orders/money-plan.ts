@@ -1,5 +1,5 @@
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -83,7 +83,7 @@ export type MoneyPlanBody = Common &
 
 /** The acts that move an amount: the price grain only. */
 const PRICED_ACTS: readonly MoneyPlanBody['act'][] = ['REPLACE_DEPOSIT', 'ASK_AGAIN', 'ADD_STEP', 'CHANGE_STEP', 'REMOVE_STEP', 'CHANGE_TERMS', 'ACCEPT_SHORT']
-export const NO_PRICE_WORDS = 'Shown to people who see prices: someone who sees prices changes the money plan.'
+export const NO_PRICE_WORDS = saidAlways('Shown to people who see prices: someone who sees prices changes the money plan.', 'Lo vede solo chi vede i prezzi: il piano dei pagamenti lo cambia chi li vede.')
 
 export const refused = (code: MoneyPlanRefusal): DomainError => new DomainError('conflict', MONEY_PLAN_REFUSAL_WORDS[code].en, [{ path: `moneyPlan/${code}`, ...inWords(MONEY_PLAN_REFUSAL_WORDS[code].en, MONEY_PLAN_REFUSAL_WORDS[code].it) }], { en: MONEY_PLAN_REFUSAL_WORDS[code].en, it: MONEY_PLAN_REFUSAL_WORDS[code].it })
 const actorIdOf = (tools: Pick<CommandTools, 'context'>): string | null => (tools.context.audience === 'office' ? tools.context.actorId : null)
@@ -127,7 +127,7 @@ function checkTarget(body: MoneyPlanBody, read: PlanRead, order: OrderRow): void
       break
     case 'MOVE_DUE':
     case 'ASK_AGAIN':
-      if ((body.milestoneId === undefined) === (body.requestId === undefined)) throw new ValidationError('Name the step or the deposit request (one of them).', [{ path: 'body/milestoneId', message: 'One of milestoneId and requestId.' }])
+      if ((body.milestoneId === undefined) === (body.requestId === undefined)) throw new ValidationError('Name the step or the deposit request (one of them).', [{ path: 'body/milestoneId', ...inWords('One of milestoneId and requestId.', 'La rata o la richiesta di acconto, una delle due.') }], 'Indica la rata o la richiesta di acconto, una delle due.')
       target = body.milestoneId !== undefined ? step(body.milestoneId) : request(body.requestId)
       break
     case 'ADD_STEP':
@@ -144,9 +144,9 @@ function checkTarget(body: MoneyPlanBody, read: PlanRead, order: OrderRow): void
 
 /** An amount act's amount: the minor units sent, or the share of the gross sent. */
 function amountOf(body: Amounted, gross: number): number {
-  if ((body.amount === undefined) === (body.pct === undefined)) throw new ValidationError('Say the amount or the share of the total (one of them).', [{ path: 'body/amount', message: 'One of amount and pct.' }])
+  if ((body.amount === undefined) === (body.pct === undefined)) throw new ValidationError('Say the amount or the share of the total (one of them).', [{ path: 'body/amount', ...inWords('One of amount and pct.', 'L’importo o la quota, uno dei due.') }], 'Scrivi l’importo o la quota del totale, uno dei due.')
   const amount = body.amount ?? amountOfPct(body.pct!, gross)
-  if (amount === null) throw new ValidationError('The share of the total is a number above 0 and at most 100.', [{ path: 'body/pct', message: 'Above 0, at most 100.' }])
+  if (amount === null) throw new ValidationError('The share of the total is a number above 0 and at most 100.', [{ path: 'body/pct', ...inWords('Above 0, at most 100.', 'Sopra 0, al massimo 100.') }], 'La quota del totale è un numero sopra 0 e al massimo 100.')
   return amount
 }
 
@@ -197,7 +197,7 @@ async function admitted(caller: CommandCaller, orderId: string, body: MoneyPlanB
   const actor = actorOf(officeContextOf(caller))
   if (PRICED_ACTS.includes(body.act) && !heldGrains(actor).has('price')) throw new ForbiddenError(NO_PRICE_WORDS)
   const reason = body.reason.trim()
-  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why the money plan changes.', [{ path: 'body/reason', message: 'Say why (3 to 500 characters): it is kept in the history.' }])
+  if (reason.length < 3 || reason.length > 500) throw new ValidationError('Say why the money plan changes.', [{ path: 'body/reason', ...inWords('Say why (3 to 500 characters): it is kept in the history.', 'Scrivi perché (da 3 a 500 caratteri): resta nella cronologia.') }], 'Scrivi perché cambia il piano dei pagamenti.')
   // Beyond the tolerance only the Owner (orders.waive) accepts a short deposit.
   const mayOverride = can(actor, ORDERS_WAIVE, { companyId: order.companyId, partyId: order.partyId })
   return { order, reason, mayOverride }
@@ -299,7 +299,7 @@ export async function applyInCommand(tools: CommandTools, order: OrderRow, read:
   // 2. The requests cancelled (their live pages revoked), moved, or PAID by hand.
   for (const cancel of plan.cancelRequests) {
     const { count } = await tx.depositRequest.updateMany({ where: { id: cancel.id, status: 'OPEN' }, data: { status: 'CANCELLED', statusNote: cancel.note, updatedAt: now, version: { increment: 1 } } })
-    if (count !== 1) throw new ConflictError('A deposit request of the order changed meanwhile: read the plan again.')
+    if (count !== 1) throw new ConflictError('A deposit request of the order changed meanwhile: read the plan again.', 'Una richiesta di acconto di questo ordine è cambiata nel frattempo: rileggi il piano.')
     tools.audit({ action: 'orders.cancelDeposit', recordType: 'DepositRequest', recordId: cancel.id, companyId: order.companyId, before: { status: 'OPEN' }, after: { status: 'CANCELLED', orderId: order.id, byHand: plan.act }, reason })
     await revokeLinksOf(tools, cancel.id, order.companyId)
   }

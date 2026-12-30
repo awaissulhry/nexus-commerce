@@ -231,7 +231,7 @@ async function saveInPortal(tools: CommandTools, order: PortalOrderRow, body: Po
     else if (existing.source !== 'PORTAL') place.push({ path: `body/remove/${index}/id`, ...inWords(PORTAL_PRICE_WORDS.factoryRow.en, PORTAL_PRICE_WORDS.factoryRow.it) })
     else if (existing.version !== entry.version) stale.push({ path: `body/remove/${index}/version`, message: BRAND_PRICE_WORDS.atVersion(existing.version) })
   }
-  if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'Your prices cannot be saved like this.', place)
+  if (place.length > 0) throw new ValidationError(place.length === 1 ? place[0]!.message : 'Your prices cannot be saved like this.', place, place.length === 1 ? undefined : 'I vostri prezzi non si possono salvare così.')
   if (stale.length > 0) throw new StaleBrandPricesError(stale)
 
   const priced: PricedOrder = { id: order.id, companyId: order.companyId, partyId: order.partyId }
@@ -288,7 +288,7 @@ export async function savePortalBrandPrices(app: FastifyInstance, request: Fasti
   // The manifest asked portal.salesOrders.ask over the party; asked again over this order (its company and customer).
   if (!can(reader.actor, PORTAL_SALES_ORDERS_ASK, scopeOf(order))) throw new ForbiddenError(PORTAL_PRICE_WORDS.readsOnly.en, PORTAL_PRICE_WORDS.readsOnly.it)
   const problems = bodyProblems(order, body)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Your prices cannot be saved like this.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Your prices cannot be saved like this.', problems, problems.length === 1 ? undefined : 'I vostri prezzi non si possono salvare così.')
   try {
     await commandOn(app, request, { name: 'portalBrandPrices.save', idempotencyKey, input: { orderId, ...body } }, async (tools) => {
       await saveInPortal(tools, order, body)

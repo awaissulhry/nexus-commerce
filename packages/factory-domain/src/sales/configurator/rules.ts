@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { Dec, HUNDRED, type Decimal } from '../../tax/decimal'
 import { decimalText } from '../../product/units/units'
 import type { Words } from '../../product/options/rules'
@@ -47,7 +47,7 @@ export const ORDER_OPTION_STATES = ['PENDING_APPROVAL', 'CONFIRMED', 'IN_PRODUCT
 export const ARTWORK_CONTENT_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const
 export const artworkKindOf = (contentType: string): 'PHOTO' | 'DOCUMENT' => (contentType.toLowerCase().startsWith('image/') ? 'PHOTO' : 'DOCUMENT')
 export const artworkTypeProblem = (contentType: string): string | null =>
-  (ARTWORK_CONTENT_TYPES as readonly string[]).includes(contentType.trim().toLowerCase()) ? null : 'Artwork is a PDF or a picture (JPEG, PNG, WebP).'
+  (ARTWORK_CONTENT_TYPES as readonly string[]).includes(contentType.trim().toLowerCase()) ? null : said('Artwork is a PDF or a picture (JPEG, PNG, WebP).', 'Una grafica è un PDF o un’immagine (JPEG, PNG, WebP).')
 
 const w = (it: string, en: string): Words => ({ it, en })
 
@@ -67,10 +67,10 @@ export interface LinePick {
 /** What is wrong with the picks' shape, before the check reads them (the check says the rest: offered, twice, text). */
 export function picksProblems(picks: readonly LinePick[]): Issue[] {
   const issues: Issue[] = []
-  if (picks.length > CONFIGURATOR_LIMITS.picks) issues.push({ path: 'body/picks', message: `A line takes at most ${CONFIGURATOR_LIMITS.picks} options.` })
+  if (picks.length > CONFIGURATOR_LIMITS.picks) issues.push({ path: 'body/picks', ...inWords(`A line takes at most ${CONFIGURATOR_LIMITS.picks} options.`, `Una riga prende al massimo ${CONFIGURATOR_LIMITS.picks} opzioni.`) })
   picks.forEach((pick, index) => {
-    if (pick.colourId && pick.itemId) issues.push({ path: `body/picks/${index}`, message: 'A choice takes a library colour or a material, not both.' })
-    if (pick.itemColourId && !pick.itemId) issues.push({ path: `body/picks/${index}/itemColourId`, message: "A material's colour is picked with its material." })
+    if (pick.colourId && pick.itemId) issues.push({ path: `body/picks/${index}`, ...inWords('A choice takes a library colour or a material, not both.', 'Una scelta prende un colore dell’elenco o un materiale, non tutti e due.') })
+    if (pick.itemColourId && !pick.itemId) issues.push({ path: `body/picks/${index}/itemColourId`, ...inWords("A material's colour is picked with its material.", 'Il colore di un materiale si sceglie con il suo materiale.') })
   })
   return issues
 }
@@ -237,12 +237,12 @@ export function findingSeverity(code: ConfiguratorLineCode, document: 'QUOTE' | 
 export function findingMessage(code: ConfiguratorLineCode, seq: number, detail: string | null): string {
   switch (code) {
     case 'OPTIONS_REFUSED':
-      return `Line ${seq}: its options no longer pass their rules${detail ? `: ${detail}` : ''}.`
+      return said(`Line ${seq}: its options no longer pass their rules${detail ? `: ${detail}` : ''}.`, `Riga ${seq}: le sue opzioni non rispettano più le regole${detail ? `: ${detail}` : ''}.`)
     case 'OPTIONS_MISSING':
-      return `Line ${seq}: the style asks options nobody chose${detail ? `: ${detail}` : ''}.`
+      return said(`Line ${seq}: the style asks options nobody chose${detail ? `: ${detail}` : ''}.`, `Riga ${seq}: il prodotto chiede opzioni che nessuno ha scelto${detail ? `: ${detail}` : ''}.`)
     case 'OPTIONS_OUTSIDE_CERTIFICATE':
-      return `Line ${seq}: an option takes the garment outside its certificate${detail ? `: ${detail}` : ''}.`
+      return said(`Line ${seq}: an option takes the garment outside its certificate${detail ? `: ${detail}` : ''}.`, `Riga ${seq}: un’opzione porta il capo fuori dal suo certificato${detail ? `: ${detail}` : ''}.`)
     case 'OPTIONS_NOT_PRICED':
-      return `Line ${seq}: its options add to the price, but its price does not hold them: price the line again.`
+      return said(`Line ${seq}: its options add to the price, but its price does not hold them: price the line again.`, `Riga ${seq}: le sue opzioni aumentano il prezzo, ma il prezzo non le contiene: rifai il prezzo della riga.`)
   }
 }

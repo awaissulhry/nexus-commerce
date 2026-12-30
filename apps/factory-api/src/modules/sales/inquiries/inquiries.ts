@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidAlways, said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDayStart, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -259,7 +259,7 @@ export async function mayKeep(db: Reader, tenantId: string, userId: string, scop
   if (!user) return false
   return can(await personActor(db, tenantId, userId, now), SALES_INQUIRIES_MANAGE, scopeOf(scope))
 }
-const ASSIGNEE_REFUSED = 'This person may not be given the inquiry: they are not an active office person who keeps inquiries for this company or customer.'
+const ASSIGNEE_REFUSED = ['This person may not be given the inquiry: they are not an active office person who keeps inquiries for this company or customer.', 'Questa persona non può ricevere la richiesta: non è una persona attiva dell’ufficio che tiene le richieste di questa azienda o di questo cliente.'] as const
 
 /** The most people GET /sales/inquiries/assignees reads (by name). */
 export const ASSIGNABLE_MAX = 500
@@ -268,7 +268,7 @@ export const ASSIGNABLE_MAX = 500
 export async function inquiryAssignees(caller: CommandCaller, query: { readonly companyId: string; readonly partyId?: string | undefined }) {
   const context = officeOf(caller)
   const scope = { companyId: query.companyId, partyId: query.partyId ?? null }
-  if (!may(context, SALES_INQUIRIES_MANAGE, scope)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.')
+  if (!may(context, SALES_INQUIRIES_MANAGE, scope)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.', 'Il tuo ruolo non segue le richieste di questa azienda o di questo cliente.')
   const now = serverClock.now()
   return caller.withClient(async (db) => {
     const users = await db.user.findMany({ where: { status: 'ACTIVE', audience: 'OFFICE' }, orderBy: [{ displayName: 'asc' }, { id: 'asc' }], take: ASSIGNABLE_MAX, select: { id: true, displayName: true } })
@@ -284,16 +284,16 @@ export async function inquiryAssignees(caller: CommandCaller, query: { readonly 
 // B-TH-042: exported for the match of ./make-customer.ts.
 export async function assertCustomer(db: Reader, context: OfficeContext, partyId: string, companyId: string, path = 'partyId'): Promise<void> {
   const party = await db.party.findUnique({ where: { id: partyId }, select: { companyId: true, roles: true, status: true } })
-  if (!party || (party.companyId !== null && party.companyId !== companyId) || !may(context, SALES_INQUIRIES_VIEW, { companyId, partyId })) badBody(path, 'No such customer or brand for this company.')
-  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) badBody(path, 'This party is not a customer or a brand.')
-  if (party.status === 'ARCHIVED') badBody(path, 'This customer is archived.')
+  if (!party || (party.companyId !== null && party.companyId !== companyId) || !may(context, SALES_INQUIRIES_VIEW, { companyId, partyId })) badBody(path, 'No such customer or brand for this company.', 'Questo cliente o marchio non c’è per questa azienda.')
+  if (!party.roles.some((role) => role === 'CUSTOMER' || role === 'BRAND')) badBody(path, 'This party is not a customer or a brand.', 'Non è un cliente né un marchio.')
+  if (party.status === 'ARCHIVED') badBody(path, 'This customer is archived.', 'Questo cliente è archiviato.')
 }
 
 // ---- B-TH-221 (wall W23): a request's delivery address is its own customer's (the portal's own rule, B-TH-010) ----
 async function assertShipTo(db: Reader, partyId: string | null, addressId: string, path = 'shipToAddressId'): Promise<void> {
-  if (partyId === null) badBody(path, 'A delivery address is named with its customer, never with a prospect.')
+  if (partyId === null) badBody(path, 'A delivery address is named with its customer, never with a prospect.', 'L’indirizzo di consegna va con il suo cliente: prima fai il cliente.')
   const address = await db.partyAddress.findFirst({ where: { id: addressId, partyId, status: 'ACTIVE', kinds: { has: 'SHIP_TO' } }, select: { id: true } })
-  if (!address) badBody(path, 'Not one of this customer’s delivery addresses.')
+  if (!address) badBody(path, 'Not one of this customer’s delivery addresses.', 'Non è un indirizzo di consegna di questo cliente.')
 }
 // ---- end B-TH-221
 
@@ -301,7 +301,7 @@ async function assertShipTo(db: Reader, partyId: string | null, addressId: strin
 // B-TH-042: exported for ./make-customer.ts.
 export async function assertContact(db: Reader, partyId: string, contactId: string, path = 'contactId'): Promise<void> {
   const contact = await db.partyContact.findUnique({ where: { id: contactId }, select: { partyId: true, status: true, erasedAt: true } })
-  if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE' || contact.erasedAt !== null) badBody(path, 'Not an active contact of this customer.')
+  if (!contact || contact.partyId !== partyId || contact.status !== 'ACTIVE' || contact.erasedAt !== null) badBody(path, 'Not an active contact of this customer.', 'Non è un contatto attivo di questo cliente.')
 }
 
 /**
@@ -311,7 +311,7 @@ export async function assertContact(db: Reader, partyId: string, contactId: stri
  * inquiry names none. s2-lines-tabs (D7): the same for a colour made for one customer on a product of our range.
  */
 export async function checkedLines(db: Reader, companyId: string, lines: readonly LineBody[], path = 'body/lines', partyId: string | null = null): Promise<LineBody[]> {
-  assertNoProblems(lines.flatMap((line, index) => lineProblems(line, `${path}/${index}`)), 'These lines cannot be the inquiry.')
+  assertNoProblems(lines.flatMap((line, index) => lineProblems(line, `${path}/${index}`)), said('These lines cannot be the inquiry.', 'Queste righe non possono essere la richiesta.'))
   const styleIds = [...new Set(lines.flatMap((line) => (line.styleId ? [line.styleId] : [])))]
   const styles = styleIds.length === 0 ? [] : await db.style.findMany({ where: { id: { in: styleIds } }, select: { id: true, code: true, companyId: true, status: true, brandPartyId: true } })
   const colourwayIds = [...new Set(lines.flatMap((line) => (line.colourwayId ? [line.colourwayId] : [])))]
@@ -322,16 +322,16 @@ export async function checkedLines(db: Reader, companyId: string, lines: readonl
   for (const [index, line] of lines.entries()) {
     if (!line.styleId) continue
     const style = styles.find((row) => row.id === line.styleId)
-    if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: `${path}/${index}/styleId`, message: 'Not a style of this company.' })
-    else if (style.status === 'ARCHIVED') problems.push({ path: `${path}/${index}/styleId`, message: `${style.code} is archived.` })
+    if (!style || (style.companyId !== null && style.companyId !== companyId)) problems.push({ path: `${path}/${index}/styleId`, ...inWords('Not a style of this company.', 'Non è un prodotto di questa azienda.') })
+    else if (style.status === 'ARCHIVED') problems.push({ path: `${path}/${index}/styleId`, ...inWords(`${style.code} is archived.`, `${style.code} è archiviato.`) })
     else if (style.brandPartyId !== null && style.brandPartyId !== partyId && (team === null || team !== style.brandPartyId))
-      problems.push({ path: `${path}/${index}/styleId`, message: partyId ? `${style.code} is another customer's private-label style: only its own customer asks for it.` : `${style.code} is a customer's private-label style: match the inquiry to that customer first, or ask in words.` })
+      problems.push({ path: `${path}/${index}/styleId`, ...inWords(partyId ? `${style.code} is another customer's private-label style: only its own customer asks for it.` : `${style.code} is a customer's private-label style: match the inquiry to that customer first, or ask in words.`, partyId ? `${style.code} è fatto per un altro cliente: lo chiede solo lui.` : `${style.code} è fatto per un cliente solo: prima collega la richiesta a quel cliente, o scrivila a parole.`) })
     if (!line.colourwayId) continue
     const colour = colourways.find((row) => row.id === line.colourwayId)
-    if (colour?.styleId !== line.styleId) problems.push({ path: `${path}/${index}/colourwayId`, message: 'Not a colourway of this style.' })
-    else if (colour.brandPartyId !== null && colour.brandPartyId !== partyId && (team === null || team !== colour.brandPartyId)) problems.push({ path: `${path}/${index}/colourwayId`, message: `${style?.code ?? 'The product'}: this colour was made for another customer. Pick another colour.` })
+    if (colour?.styleId !== line.styleId) problems.push({ path: `${path}/${index}/colourwayId`, ...inWords('Not a colourway of this style.', 'Non è un colore di questo prodotto.') })
+    else if (colour.brandPartyId !== null && colour.brandPartyId !== partyId && (team === null || team !== colour.brandPartyId)) problems.push({ path: `${path}/${index}/colourwayId`, ...inWords(`${style?.code ?? 'The product'}: this colour was made for another customer. Pick another colour.`, `${style?.code ?? 'Il prodotto'}: questo colore è di un altro cliente. Scegli un altro colore.`) })
   }
-  assertNoProblems(problems, 'These lines cannot be the inquiry.')
+  assertNoProblems(problems, said('These lines cannot be the inquiry.', 'Queste righe non possono essere la richiesta.'))
   return [...lines]
 }
 
@@ -341,7 +341,7 @@ export async function assertTechPack(db: Reader, fileIds: readonly string[], inq
   if (fileIds.length === 0) return
   const files = await db.storedFile.findMany({ where: { id: { in: [...fileIds] } }, select: { id: true, recordType: true, recordId: true, status: true } })
   const usable = files.filter((file) => file.status !== 'DELETED' && ((file.recordType === 'Inquiry' && file.recordId === inquiryId) || (mailId !== null && file.recordType === 'InboundEmail' && file.recordId === mailId)))
-  if (usable.length !== fileIds.length) badBody(path.replace(/^body\//, ''), 'The tech pack is files of this inquiry or of the mail it came from (not deleted).')
+  if (usable.length !== fileIds.length) badBody(path.replace(/^body\//, ''), 'The tech pack is files of this inquiry or of the mail it came from (not deleted).', 'La scheda tecnica è fatta di file di questa richiesta o della sua mail (non cancellati).')
 }
 
 /** The prospect as given, checked (a party named instead needs none). */
@@ -417,18 +417,18 @@ export interface NewInquiry {
 
 /** The checks of a new inquiry that read the database (who asks, the lines, the assignee). */
 export async function checkNew(caller: CommandCaller, context: OfficeContext, made: NewInquiry): Promise<void> {
-  if (made.partyId === null && made.prospect === null) badBody('partyId', 'Say who asks: the customer, or a prospect (a name, company or e-mail).')
-  if (made.contactId !== null && made.partyId === null) badBody('contactId', 'A contact is named with its customer.')
+  if (made.partyId === null && made.prospect === null) badBody('partyId', 'Say who asks: the customer, or a prospect (a name, company or e-mail).', 'Di’ chi chiede: il cliente, o qualcuno di nuovo (un nome, un’azienda o un’e-mail).')
+  if (made.contactId !== null && made.partyId === null) badBody('contactId', 'A contact is named with its customer.', 'Un contatto va insieme al suo cliente.')
   await caller.withClient(async (db) => {
-    if (!(await db.company.findUnique({ where: { id: made.companyId }, select: { id: true } }))) badBody('companyId', 'No such company.')
+    if (!(await db.company.findUnique({ where: { id: made.companyId }, select: { id: true } }))) badBody('companyId', 'No such company.', 'Azienda non trovata.')
     if (made.partyId) await assertCustomer(db, context, made.partyId, made.companyId)
     if (made.partyId && made.contactId) await assertContact(db, made.partyId, made.contactId)
     // B-TH-221 (W23): the delivery address an office request names is one of ITS customer's own active delivery addresses.
     if (made.shipToAddressId) await assertShipTo(db, made.partyId, made.shipToAddressId)
     await checkedLines(db, made.companyId, made.lines, 'body/lines', made.partyId)
-    if (made.assigneeId && !(await mayKeep(db, context.tenantId, made.assigneeId, { companyId: made.companyId, partyId: made.partyId }, serverClock.now()))) badBody('assigneeId', ASSIGNEE_REFUSED)
+    if (made.assigneeId && !(await mayKeep(db, context.tenantId, made.assigneeId, { companyId: made.companyId, partyId: made.partyId }, serverClock.now()))) badBody('assigneeId', ...ASSIGNEE_REFUSED)
   })
-  if (!may(context, SALES_INQUIRIES_MANAGE, { companyId: made.companyId, partyId: made.partyId })) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.')
+  if (!may(context, SALES_INQUIRIES_MANAGE, { companyId: made.companyId, partyId: made.partyId })) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.', 'Il tuo ruolo non segue le richieste di questa azienda o di questo cliente.')
 }
 
 /** Inside a command: the inquiry numbered INQ-…, its lines, its followers, its event. Returns its id. */
@@ -485,7 +485,7 @@ export async function createInquiry(caller: CommandCaller, body: CreateInquiryBo
   const context = officeOf(caller)
   const now = serverClock.now()
   const receivedAt = body.receivedAt ? new Date(body.receivedAt) : now
-  if (receivedAt.getTime() > now.getTime()) badBody('receivedAt', 'When it came: not in the future.')
+  if (receivedAt.getTime() > now.getTime()) badBody('receivedAt', 'When it came: not in the future.', 'Il giorno in cui è arrivata non può essere nel futuro.')
   const made: NewInquiry = {
     companyId: body.companyId,
     source: body.source,
@@ -523,7 +523,7 @@ export async function lockForChange(tools: CommandTools, context: OfficeContext,
   await tools.tx.$queryRaw`SELECT id FROM "Inquiry" WHERE id = ${inquiryId}::uuid FOR UPDATE`
   const row = await readInquiryRow(tools.tx, inquiryId)
   if (!row || !may(context, SALES_INQUIRIES_VIEW, row)) throw new NotFoundError('Inquiry not found.')
-  if (!may(context, SALES_INQUIRIES_MANAGE, row)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.')
+  if (!may(context, SALES_INQUIRIES_MANAGE, row)) throw new ForbiddenError('Your role does not keep inquiries for this company or customer.', 'Il tuo ruolo non segue le richieste di questa azienda o di questo cliente.')
   if (row.version !== version) throw new StaleVersionError('Inquiry', inquiryId, row.version, version)
   return row
 }
@@ -550,16 +550,16 @@ export async function updateInquiry(caller: CommandCaller, inquiryId: string, bo
   const { context, inquiry: seen } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
   const { version, ...changes } = body
   const fields = (Object.keys(changes) as (keyof typeof changes)[]).filter((key) => changes[key] !== undefined)
-  if (fields.length === 0) badBody('version', 'Say what changes.')
+  if (fields.length === 0) badBody('version', 'Say what changes.', 'Di’ che cosa cambia.')
   const changing = fields.filter((field) => (OPEN_FIELDS as readonly string[]).includes(field))
   if (changing.length > 0) refuse(editRefusal(factsOf(seen)))
-  if (changes.partyId !== undefined && seen.partyId !== null && changes.partyId !== seen.partyId) badBody('partyId', `${seen.number} is from its customer for good; a request of another customer is a new inquiry.`)
+  if (changes.partyId !== undefined && seen.partyId !== null && changes.partyId !== seen.partyId) badBody('partyId', `${seen.number} is from its customer for good; a request of another customer is a new inquiry.`, `${seen.number} resta del suo cliente: per un altro cliente fai una richiesta nuova.`)
   // B-TH-010 (L2-G02): a request the customer sent from the portal keeps its words as sent (its thread's first message too);
   // the office adds a note or a message instead.
-  if (changes.request !== undefined && seen.source === 'PORTAL' && changes.request !== seen.request) badBody('request', `${seen.number} keeps the customer's words as they sent them; add a note or a message instead.`)
+  if (changes.request !== undefined && seen.source === 'PORTAL' && changes.request !== seen.request) badBody('request', `${seen.number} keeps the customer's words as they sent them; add a note or a message instead.`, `${seen.number} tiene le parole del cliente come le ha scritte: aggiungi una nota o un messaggio.`)
   const partyId = changes.partyId ?? seen.partyId
   const prospect = changes.prospect === undefined ? undefined : checkedProspect(changes.prospect)
-  if (changes.prospect === null && partyId === null) badBody('prospect', 'A prospect is cleared only once the inquiry names its customer.')
+  if (changes.prospect === null && partyId === null) badBody('prospect', 'A prospect is cleared only once the inquiry names its customer.', 'Prima collega la richiesta al suo cliente.')
   const contactId = changes.contactId === undefined ? (changes.partyId !== undefined && changes.partyId !== seen.partyId ? null : seen.contactId) : changes.contactId
   const price = changes.targetUnitPrice as string | null | undefined
   await caller.withClient(async (db) => {
@@ -569,7 +569,7 @@ export async function updateInquiry(caller: CommandCaller, inquiryId: string, bo
     if (changes.techPackFileIds) await assertTechPack(db, changes.techPackFileIds, seen.id, seen.sourceEmailId)
   })
   const matched = changes.partyId !== undefined && seen.partyId === null
-  if (matched && !may(context, SALES_INQUIRIES_MANAGE, { companyId: seen.companyId, partyId: changes.partyId! })) badBody('partyId', 'Your role does not keep inquiries for this customer.')
+  if (matched && !may(context, SALES_INQUIRIES_MANAGE, { companyId: seen.companyId, partyId: changes.partyId! })) badBody('partyId', 'Your role does not keep inquiries for this customer.', 'Il tuo ruolo non segue le richieste di questo cliente.')
   const { result } = await command(caller, { name: 'sales.inquiries.update', idempotencyKey, input: { inquiryId, ...body, ...(price !== undefined ? { targetUnitPrice: markMoney('price', price) } : {}) } }, async (tools) => {
     const row = await lockForChange(tools, context, inquiryId, version)
     if (changing.length > 0) refuse(editRefusal(factsOf(row)))
@@ -623,7 +623,7 @@ async function assignInCommand(tools: CommandTools, context: OfficeContext, row:
     return status
   }
   refuse(assignRefusal(factsOf(row), assigneeId))
-  if (!(await mayKeep(tools.tx, context.tenantId, assigneeId, row, tools.now))) throw new ValidationError(ASSIGNEE_REFUSED, [{ path: 'body/assigneeId', message: ASSIGNEE_REFUSED }])
+  if (!(await mayKeep(tools.tx, context.tenantId, assigneeId, row, tools.now))) badBody('assigneeId', ...ASSIGNEE_REFUSED)
   const status = statusAfterAssign(row.status as InquiryStatus)
   await writeInquiry(tools, row, { assigneeId, assignedAt: tools.now, status })
   tools.audit({ action: 'sales.inquiries.assign', recordType: 'Inquiry', recordId: row.id, companyId: row.companyId, before: { status: row.status, assigneeId: row.assigneeId }, after: { status, assigneeId, assignedAt: toUtcIso(tools.now) } })
@@ -649,7 +649,7 @@ export async function assignInquiry(caller: CommandCaller, inquiryId: string, bo
  */
 async function eachOf(caller: CommandCaller, name: 'sales.inquiries.assignMany' | 'sales.inquiries.declineMany', items: readonly { inquiryId: string; version: number }[], input: unknown, idempotencyKey: string | undefined, work: (tools: CommandTools, context: OfficeContext, row: InquiryData, batchId: string | null) => Promise<InquiryStatus>) {
   const context = officeOf(caller)
-  if (new Set(items.map((item) => item.inquiryId)).size !== items.length) throw new ValidationError('An inquiry is listed twice.', [{ path: 'body/items', message: 'An inquiry is listed twice.' }])
+  if (new Set(items.map((item) => item.inquiryId)).size !== items.length) throw new ValidationError('An inquiry is listed twice.', [{ path: 'body/items', ...inWords('An inquiry is listed twice.', 'Una richiesta è indicata due volte.') }])
   const { result } = await command(caller, { name, idempotencyKey, input }, async (tools) => {
     const issues: Issue[] = []
     const done: { id: string; number: string; status: InquiryStatus; version: number }[] = []
@@ -664,7 +664,7 @@ async function eachOf(caller: CommandCaller, name: 'sales.inquiries.assignMany' 
         else throw error
       }
     }
-    if (issues.length > 0) throw new DomainError('conflict', `${issues.length} of ${items.length} inquiries cannot take this change; nothing was changed.`, issues)
+    if (issues.length > 0) throw new DomainError('conflict', `${issues.length} of ${items.length} inquiries cannot take this change; nothing was changed.`, issues, { en: `${issues.length} of ${items.length} inquiries cannot take this change; nothing was changed.`, it: `${issues.length} richieste su ${items.length} non prendono questa modifica: non è cambiato niente.` })
     return { inquiries: done }
   }).catch(databaseRefusal)
   return result
@@ -678,7 +678,7 @@ export async function assignInquiries(caller: CommandCaller, body: BulkAssignBod
 // ---- waiting for the customer ------------------------------------------------------------------------------------------
 
 // ---- B-TH-013: the question goes with "Ask for more information" ---------------------------------------------------------
-const ASK_NEEDS_CUSTOMER = 'Make the customer first: a question goes to a customer of this request (a prospect has no portal and no contact yet).'
+const ASK_NEEDS_CUSTOMER = saidAlways('Make the customer first: a question goes to a customer of this request (a prospect has no portal and no contact yet).', 'Prima fai il cliente: una domanda va a un cliente di questa richiesta (chi non è ancora cliente non ha portale né contatto).')
 const ASK_NO_ADDRESS = 'Say whom to write to: this request names no contact with an e-mail address.'
 
 /**
@@ -723,7 +723,7 @@ interface CustomerMessage {
 /** Before the command: a mail goes only from who may send mail there (email.send, as the thread's own send), to an address. */
 async function checkMessage(caller: CommandCaller, context: OfficeContext, inquiry: InquiryData, message: CustomerMessage): Promise<void> {
   if (inquiry.source === 'PORTAL') return
-  if (!can(actorOf(context), EMAIL_SEND, scopeOf(inquiry))) throw new ForbiddenError('Your role does not send mail for this company or customer.')
+  if (!can(actorOf(context), EMAIL_SEND, scopeOf(inquiry))) throw new ForbiddenError('Your role does not send mail for this company or customer.', 'Il tuo ruolo non invia e-mail per questa azienda o per questo cliente.')
   if (message.to) return
   const contact = inquiry.contactId ? await caller.withClient((db) => db.partyContact.findUnique({ where: { id: inquiry.contactId! }, select: { email: true } })) : null
   if (!contact?.email) throw new ValidationError(ASK_NO_ADDRESS, [{ path: 'body/message/to', message: ASK_NO_ADDRESS }])
@@ -740,7 +740,7 @@ async function messageInCommand(tools: CommandTools, context: OfficeContext, row
   const record = { type: 'Inquiry', id: row.id }
   if (row.source === 'PORTAL') {
     const { thread } = await ensureThread(tools, record, context.actorId)
-    if (thread.status !== 'OPEN') throw new InquiryRefusedError({ code: 'CLOSED', message: `The request's conversation is closed; reopen it to ${purpose === 'ask' ? 'ask' : 'write to the customer'}.` })
+    if (thread.status !== 'OPEN') throw new InquiryRefusedError({ code: 'CLOSED', ...inWords(`The request's conversation is closed; reopen it to ${purpose === 'ask' ? 'ask' : 'write to the customer'}.`, `La conversazione della richiesta è chiusa: riaprila per ${purpose === 'ask' ? 'chiedere' : 'scrivere al cliente'}.`) })
     const written = await writeMessage(tools, thread, { direction: 'OUTBOUND', channel: 'PORTAL', author: { kind: 'USER', id: context.actorId, name: user.displayName }, bodyText: cleanBody(message.body), ...(batchId ? { batchId } : {}) /* B-CQ-040 */ })
     return { via: 'PORTAL', messageId: written.id }
   }
@@ -811,7 +811,7 @@ export async function declineInquiry(caller: CommandCaller, inquiryId: string, b
 
 /** POST /sales/inquiries/decline: "Decline N" on a selection (B-TH-043: never sends anything; its body has no message). */
 export async function declineInquiries(caller: CommandCaller, body: BulkDeclineBody, idempotencyKey?: string) {
-  if (body.reason === 'OTHER' && !body.note) throw new InquiryRefusedError({ code: 'OTHER_NEEDS_WORDS', message: 'Say in words why they are declined (the reason is Other).' })
+  if (body.reason === 'OTHER' && !body.note) throw new InquiryRefusedError({ code: 'OTHER_NEEDS_WORDS', ...inWords('Say in words why they are declined (the reason is Other).', 'Scrivi perché si rifiutano (il motivo è Altro).') })
   return eachOf(caller, 'sales.inquiries.declineMany', body.items, body, idempotencyKey, (tools, context, row, batchId) => declineInCommand(tools, context, row, body.reason, body.note ?? null, null, batchId))
 }
 

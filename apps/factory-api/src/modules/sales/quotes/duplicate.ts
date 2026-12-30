@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { usableForOrders } from '@nexus/factory-domain/parties/address-approval'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -148,7 +148,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
   let contactId: string | null
   if (body.contactId !== undefined) {
     contactId = body.contactId
-    if (contactId !== null && (await activeContact(tx, party.row.id, contactId)) === null) throw new ValidationError('Not an active contact of this customer.', [{ path: 'body/contactId', message: 'Not an active contact of this customer.' }])
+    if (contactId !== null && (await activeContact(tx, party.row.id, contactId)) === null) throw new ValidationError('Not an active contact of this customer.', [{ path: 'body/contactId', ...inWords('Not an active contact of this customer.', 'Non è un contatto attivo di questo cliente.') }])
   } else contactId = (same ? await activeContact(tx, party.row.id, source.contactId) : null) ?? (await defaultContact())
   const billToAddressId = (same ? await activeAddress(tx, party.row.id, source.billToAddressId) : null) ?? (await defaultAddress('isDefaultBillTo'))
   const shipToAddressId = (same ? await activeAddress(tx, party.row.id, source.shipToAddressId) : null) ?? (await defaultAddress('isDefaultShipTo'))
@@ -271,7 +271,7 @@ export async function duplicateInto(tools: CommandTools, source: Source, body: D
     else await tx.quoteLine.update({ where: { id: entry.lineId }, data: { note: entry.leather.note }, select: { id: true } })
   }
   dropped.push(...carried.leftOut.map((entry) => ({ seq: entry.seq, size: null, reason: entry.reason })))
-  if (seq === 0 && !source.emptyAllowed) throw new ValidationError('Nothing could be copied: every line was left out.', dropped.map((entry) => ({ path: 'body', message: `Line ${entry.seq}${entry.size ? ` size ${sizeShown(entry.size)}` : ''}: ${entry.reason}` })))
+  if (seq === 0 && !source.emptyAllowed) throw new ValidationError('Nothing could be copied: every line was left out.', dropped.map((entry) => ({ path: 'body', ...inWords(`Line ${entry.seq}${entry.size ? ` size ${sizeShown(entry.size)}` : ''}: ${entry.reason}`, `Riga ${entry.seq}${entry.size ? ` taglia ${sizeShown(entry.size)}` : ''}: ${entry.reason}`) })), 'Non si è potuto copiare niente: ogni riga è rimasta fuori.')
   await refreshVersion(tools, quote, await readCurrentVersion(tx, quote), 'all')
   tools.audit({
     action: source.action ?? 'quotes.duplicate',
@@ -293,7 +293,7 @@ export async function duplicateQuote(caller: CommandCaller, quoteId: string, bod
     const { tx } = tools
     const current = (await readQuote(tx, quote.id))!
     const version = body.versionId ? await tx.quoteVersion.findUnique({ where: { id: body.versionId }, select: { id: true, quoteId: true } }) : await readCurrentVersion(tx, current)
-    if (!version || version.quoteId !== quote.id) throw new ValidationError('Not a version of this quote.', [{ path: 'body/versionId', message: 'Not a version of this quote.' }])
+    if (!version || version.quoteId !== quote.id) throw new ValidationError('Not a version of this quote.', [{ path: 'body/versionId', ...inWords('Not a version of this quote.', 'Non è una versione di questa offerta.') }])
     const row = await tx.quoteVersion.findUniqueOrThrow({
       where: { id: version.id },
       select: { id: true, taxMode: true, language: true, billToAddressId: true, shipToAddressId: true, promiseDate: true, paymentTermsId: true, paymentTerms: true, termsText: true, termsVersion: true, depositPct: true, depositKind: true },

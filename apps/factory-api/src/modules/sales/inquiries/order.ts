@@ -78,7 +78,7 @@ export async function orderInquiry(caller: CommandCaller, inquiryId: string, bod
   const { context, inquiry } = await officeInquiry(caller, inquiryId, SALES_INQUIRIES_MANAGE)
   // The request's own refusals are said inside the command (after its lock): a repeat of a call that made the draft (the same
   // Idempotency-Key) answers the stored draft instead.
-  if (inquiry.partyId !== null && !can(actorOf(context), ORDERS_MANAGE, { companyId: inquiry.companyId, partyId: inquiry.partyId })) throw new ForbiddenError('Making the order needs the right to make orders for this company and customer.')
+  if (inquiry.partyId !== null && !can(actorOf(context), ORDERS_MANAGE, { companyId: inquiry.companyId, partyId: inquiry.partyId })) throw new ForbiddenError('Making the order needs the right to make orders for this company and customer.', 'Per fare l’ordine ti serve il permesso di fare ordini per questa azienda e questo cliente.')
 
   const { result } = await command(caller, { name: 'sales.inquiries.order', idempotencyKey, input: { inquiryId, ...body } }, async (tools) => {
     // Locked first, then the request's own refusal (a closed request says so whatever version was read), then its draft, then the version.

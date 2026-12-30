@@ -72,7 +72,7 @@ export const NOTICE_PRICE_WORDS = Object.freeze({
 })
 export const NOTICE_RIGHT_WORDS = Object.freeze({
   en: 'Answering a payment notice needs the right to record payments for this customer.',
-  it: 'Per rispondere a un avviso di pagamento serve il diritto di registrare i pagamenti di questo cliente.',
+  it: 'Per rispondere a un avviso di pagamento serve il permesso di registrare i pagamenti di questo cliente.',
 })
 
 const NOTICE_COLUMNS = {

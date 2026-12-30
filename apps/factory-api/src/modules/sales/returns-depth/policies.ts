@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -32,8 +32,8 @@ import { companyDay } from '../../../core/zones'
 
 const blank = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim())
 
-function refuse(problems: readonly Issue[], words: string): never {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body') ? problem.path : `body/${problem.path}` })))
+function refuse(problems: readonly Issue[], words: string, it: string): never {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: problem.path.startsWith('body') ? problem.path : `body/${problem.path}` })), problems.length === 1 ? undefined : it)
 }
 
 async function companyOf(caller: CommandCaller, companyId: string): Promise<{ id: string; code: string }> {
@@ -109,8 +109,8 @@ export async function createPolicy(caller: CommandCaller, body: NewPolicyBody, i
     const today = await companyDay(tx, company.id, now)
     const draft = draftOf(body, today)
     const problems = policyDraftProblems(draft)
-    if (draft.effectiveFrom > today) problems.push({ path: 'effectiveFrom', message: 'A new policy applies at once: today or an earlier day (it replaces the live one now).' })
-    if (problems.length > 0) refuse(problems, 'The return policy is not valid.')
+    if (draft.effectiveFrom > today) problems.push({ path: 'effectiveFrom', ...inWords('A new policy applies at once: today or an earlier day (it replaces the live one now).', 'Una politica nuova vale subito: scegli oggi o un giorno passato (prende il posto di quella attiva).') })
+    if (problems.length > 0) refuse(problems, 'The return policy is not valid.', 'La politica dei resi non è valida.')
     // The live policy of the company and channel, locked, then retired before the new one is written (one live policy).
     const [live] = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "ReturnPolicy" WHERE "companyId" = ${company.id}::uuid AND "channel"::text = ${draft.channel} AND "retiredAt" IS NULL FOR UPDATE`
     const replaced = live ? (await tx.returnPolicy.findUnique({ where: { id: live.id }, select: POLICY_COLUMNS }))! : null
@@ -147,7 +147,7 @@ export async function changePolicy(caller: CommandCaller, policyId: string, body
     const { tx, now } = tools
     const row = await policyFor(tools, seen.id)
     if (row.version !== body.version) throw new StaleVersionError('ReturnPolicy', row.id, row.version, body.version)
-    if (row.retiredAt !== null) throw new InvalidStateError(`Return policy "${row.name}" was retired: make a new one.`)
+    if (row.retiredAt !== null) throw new InvalidStateError(`Return policy "${row.name}" was retired: make a new one.`, `La politica dei resi “${row.name}” è ritirata: fanne una nuova.`)
     const today = await companyDay(tx, row.companyId, now)
     const before = draftOf({ channel: row.channel as PolicyChannel, name: row.name, windowDays: row.windowDays, goodsDueDays: row.goodsDueDays, freightPaidBy: row.freightPaidBy as FreightPayer, conditions: row.conditions, withdrawalWords: row.withdrawalWords, effectiveFrom: row.effectiveFrom.toISOString().slice(0, 10) }, today)
     const after: PolicyDraft = {
@@ -161,12 +161,12 @@ export async function changePolicy(caller: CommandCaller, policyId: string, body
       ...(body.effectiveFrom !== undefined ? { effectiveFrom: body.effectiveFrom } : {}),
     }
     const problems = policyDraftProblems(after)
-    if (after.effectiveFrom > today) problems.push({ path: 'effectiveFrom', message: 'Today or an earlier day.' })
-    if (problems.length > 0) refuse(problems, 'The return policy is not valid.')
+    if (after.effectiveFrom > today) problems.push({ path: 'effectiveFrom', ...inWords('Today or an earlier day.', 'Oggi o un giorno passato.') })
+    if (problems.length > 0) refuse(problems, 'The return policy is not valid.', 'La politica dei resi non è valida.')
     const fields = (['name', ...TERMS] as const).filter((field) => before[field] !== after[field])
     const terms = fields.filter((field) => (TERMS as readonly string[]).includes(field))
     if (terms.length > 0 && ((await policyUse(tx, [row.id])).get(row.id) ?? 0) > 0) {
-      throw new DomainError('conflict', `Return policy "${row.name}" is named by returns already: its terms stay as they were agreed. Make a new policy for this channel (it replaces this one).`, terms.map((field) => ({ path: `body/${field}`, message: 'Named by returns: make a new policy.' })))
+      throw new DomainError('conflict', `Return policy "${row.name}" is named by returns already: its terms stay as they were agreed. Make a new policy for this channel (it replaces this one).`, terms.map((field) => ({ path: `body/${field}`, ...inWords('Named by returns: make a new policy.', 'Dei resi la seguono già: fai una politica nuova.') })), { en: `Return policy "${row.name}" is named by returns already: its terms stay as they were agreed. Make a new policy for this channel (it replaces this one).`, it: `Dei resi seguono già la politica “${row.name}”: resta com’era stata concordata. Fanne una nuova per questo canale (prende il suo posto).` })
     }
     if (fields.length > 0) {
       await tx.returnPolicy.update({
@@ -193,7 +193,7 @@ export async function retirePolicy(caller: CommandCaller, policyId: string, body
     const { tx, now } = tools
     const row = await policyFor(tools, seen.id)
     if (row.version !== body.version) throw new StaleVersionError('ReturnPolicy', row.id, row.version, body.version)
-    if (row.retiredAt !== null) throw new InvalidStateError(`Return policy "${row.name}" is retired already.`)
+    if (row.retiredAt !== null) throw new InvalidStateError(`Return policy "${row.name}" is retired already.`, `La politica dei resi “${row.name}” è già ritirata.`)
     await tx.returnPolicy.update({ where: { id: row.id }, data: { retiredAt: now, retiredById: context.actorId, updatedById: context.actorId, updatedAt: now, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: POLICY_RECORD, recordId: row.id, companyId: row.companyId, before: { retiredAt: null }, after: { retiredAt: now.toISOString() } })
     tools.emit({ type: 'return_policy.saved', subject: row.id, companyId: row.companyId, payload: { policyId: row.id, companyId: row.companyId, channel: row.channel as PolicyChannel, change: 'RETIRED', replacedId: null, fields: ['retiredAt'] } })
