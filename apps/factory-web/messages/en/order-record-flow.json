@@ -1,7 +1,7 @@
 {
   "missing": {
-    "title_one": "{customer} does not find {count} product of this order yet.",
-    "title_other": "{customer} does not find {count} products of this order yet.",
+    "title_one": "{count} product of this order is not ready for {customer} yet.",
+    "title_other": "{count} products of this order are not ready for {customer} yet.",
     "NOT_IN_USE": "{product} is not in use yet.",
     "NO_SIZES": "No colour of {product} has a size in use.",
     "NO_PRICE": "{product} has no price for {customer}.",

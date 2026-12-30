@@ -18,7 +18,7 @@ const text = (html: string): string => html.replace(/<!-- -->/g, '').replace(/<[
 describe('a product on a draft that its customer does not find yet', () => {
   it('says what is missing, a line each, with the press that puts it right', () => {
     const html = draw([one('NOT_IN_USE'), one('NO_PRICE'), one('NO_SIZES', { style: VEST, lineIds: ['l2'] })], 'en', () => undefined)
-    for (const words of ['Demo Racing does not find 2 products of this order yet.', 'Team hoodie is not in use yet. Put it in use…', 'Team hoodie has no price for Demo Racing. Type the price…', 'No colour of Demo vest has a size in use. Add the sizes…']) expect(text(html)).toContain(words)
+    for (const words of ['2 products of this order are not ready for Demo Racing yet.', 'Team hoodie is not in use yet. Put it in use…', 'Team hoodie has no price for Demo Racing. Type the price…', 'No colour of Demo vest has a size in use. Add the sizes…']) expect(text(html)).toContain(words)
     expect(html).toContain('href="/w/DEMO/products/styles/s1"')
     expect(html).toContain('href="/w/DEMO/products/styles/s2?tab=sizes"')
     expect(text(draw([one('NO_PRICE')], 'it', () => undefined))).toContain('Team hoodie non ha un prezzo per Demo Racing. Scrivi il prezzo…')
