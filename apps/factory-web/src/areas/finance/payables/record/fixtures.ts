@@ -65,7 +65,7 @@ function RecordDesign({ model }: { model: RecordCase }) {
 const state = (status: SupplierInvoiceModel['invoice']): Partial<SupplierInvoiceModel> => ({ invoice: status })
 const DE77_LINE = DETAIL_DE77.lines[0]!
 /** The German supplier's bill (made up): nothing of ours is made for it yet; the 15th of the month after it came is the last day. */
-const ABROAD: BillNeed = { need: { kind: 'TD17', eu: true, stands: 'NONE', invoiceId: null, deadline: '2026-11-15', state: 'OPEN', daysLeft: 16 }, madeBy: null, customs: false, may: { make: true, say: true } }
+const ABROAD: BillNeed = { need: { kind: 'TD17', eu: true, viaCustoms: false, stands: 'NONE', invoiceId: null, deadline: '2026-11-15', state: 'OPEN', daysLeft: 16 }, madeBy: null, customs: false, may: { make: true, say: true } }
 
 /** The workshop's credit note, with its yes (made up). */
 const CREDIT_NOTE: SupplierInvoice = { ...DETAIL_LAB14, id: '0190f0e2-9d9d-7000-8000-000000000033', number: 'NC-DEMO-33', kind: 'CREDIT_NOTE', creditOf: null, credits: [], transfer: null, settled: null, grossTotal: 28_280, netTotal: 23_180, vatTotal: 5_100, matches: [], matchStatus: 'NO_PO', payment: { ...DETAIL_LAB14.payment, dueDate: null } }
