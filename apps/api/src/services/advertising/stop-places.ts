@@ -87,7 +87,8 @@ export const rememberBeforeZero = (campaignId: string, atAmazon: readonly Placem
   const old = keptOf(raw), since = old.find((l) => l.since)?.since ?? now.toISOString(), saved = savedLanes(raw, atAmazon) ?? []
   if (!Array.isArray(raw)) return atAmazon.map((l) => ({ ...l, since }))
   if (lanesWaited(raw)) return saved.map((l) => ({ ...l, since }))
-  const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => l.percentage > 0) : []
+  // An old list, or a way back that arrived without an answer, shows the percent from before once more: that is nobody's wish.
+  const theirs = old.some((l) => l.gone) ? atAmazon.filter((l) => { const s = saved.find((x) => x.placement === l.placement); return l.percentage > 0 && l.percentage !== (s?.before ?? s?.percentage) }) : []
   if (theirs.length) return merge(saved, theirs).map((l) => ({ ...l, since }))
   return heldPlaces(raw) ? null : old.map((l) => ({ ...l, since }))
 })
@@ -123,7 +124,7 @@ export const setPlaces = (dynamicBidding: unknown, raw: unknown): Placement[] =>
  * What comes back: the saved places, and over them, hour after hour, the percents that the hourly plan would have set since the stop began, as the engine sets
  * them: under the plan's highest click price, and an hour without a percent of its own changes none. An hour with a bid of its own (a Min-bid hour, a base bid)
  * chose its percent for that bid, and the normal bids come back first: it may lower a percent here, and the engine raises it at its next run, after its own low
- * bid. The same when the stop began in such an hour and ends in one. A place that a person set during the stop stays theirs.
+ * bid. The same when the stop began in such an hour and ends in one that sets the place. A place that a person set during the stop stays theirs.
  */
 export async function placesRightNow(campaignId: string, raw: unknown, live: readonly Placement[], now: Date = new Date()): Promise<Placement[]> {
   const saved = savedLanes(raw, live) ?? [], since = keptOf(raw).find((l) => l.since)?.since
@@ -147,8 +148,10 @@ export async function placesRightNow(campaignId: string, raw: unknown, live: rea
     if (!own) for (const l of hour) forLow.delete(l.placement)
     lanes = spec.lanes?.length ? buildBlendedAdjustments(was, hour) : buildSearchPlacementAdjustments(was, hour[0]!.placement, hour[0]!.percentage)
   }
-  if (ownBid(passed.at(-1)!)) lanes = lanes.map((l) => (forLow.has(l.placement) ? { ...l, percentage: 0 } : l))
-  return lanes.map((l) => { const theirs = saved.find((x) => x.placement === l.placement && x.before != null); return theirs ? { placement: theirs.placement, percentage: theirs.percentage } : l })
+  // Only where the hour of now sets the place itself, so that the engine raises it again.
+  const now0 = ownBid(passed.at(-1)!) ? sets(passed.at(-1)!).map((l) => l.placement).filter((p) => forLow.has(p)) : []
+  lanes = lanes.map((l) => (now0.includes(l.placement) ? { ...l, percentage: 0 } : l))
+  return lanes.map((l) => { const theirs = saved.find((x) => x.placement === l.placement && x.before != null && x.before !== x.percentage); return theirs ? { placement: theirs.placement, percentage: theirs.percentage } : l })
 }
 const HOUR_MS = 60 * 60_000
 const pctOf = (lanes: readonly Placement[], placement: string): number => lanes.find((l) => l.placement === placement)?.percentage ?? 0

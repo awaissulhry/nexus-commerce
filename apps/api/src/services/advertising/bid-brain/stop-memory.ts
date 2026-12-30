@@ -117,7 +117,7 @@ export async function lanesRefused(campaignId: string, live: readonly Placement[
   }
   const refused = { times: (refusals(c!.suppressedFromPlacements)?.times ?? 0) + 1, at: now.toISOString() }
   if (refused.times < MOST_REFUSALS) { await save(waiting(saved, live, { refused })); return true }
-  await save(plain(saved).map((l) => ({ ...(l as object), refused })) as unknown as Prisma.InputJsonArray)
+  await save(plain(saved).map((l) => ({ ...(l as object), ...sinceOf(c!.suppressedFromPlacements), refused })) as unknown as Prisma.InputJsonArray)
   if (refused.times === MOST_REFUSALS) {
     await tell('ads_places_refused', 'Amazon refuses the placements from before a stop: they stay as they are', `${c!.name}: ${saved.filter((l) => l.percentage > 0).map((l) => `${wordOf(l)} ${l.percentage} %`).join(', ')} did not come back; now ${saved.map((l) => `${wordOf(l)} ${live.find((x) => x.placement === l.placement)?.percentage ?? 0} %`).join(', ')}. Set them by hand on the page of the campaign.\nAmazon says: ${why}`, campaignId)
   }
@@ -220,13 +220,15 @@ export async function giveBackStopMemory(campaignId: string, write: { actor: Ads
       const r = await updatePlacementBidding({ campaignId, adjustments: target, placesOf: 'back', resend: unsure, actor: write.actor, reason, changeSetId: write.changeSetId ?? null, manual: write.manual }) as { ok?: boolean; mode?: string; reason?: string; deniedAt?: string; error?: string }
       // Nothing went back: the memory stays until Amazon has said yes. Busy, or without an answer, it waits, and the quarter-hourly finish asks again.
       const no = r.mode !== 'blocked' && r.ok === false
+      // The write read what Amazon has, and Nexus's copy says that since: the wait is counted from there, not from the copy before it.
+      const now = lanesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { dynamicBidding: true } }))?.dynamicBidding)
       if (no && !finalNo(r.error)) out.busy = true
-      if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, live)
-      else if (await lanesRefused(campaignId, live, r)) { /* asked for again by the quarter-hourly finish, or over */ }
-      else if (r.mode === 'blocked' && r.deniedAt && !gateSaysNo(r.deniedAt)) await lanesClosed(campaignId, c.suppressedFromPlacements, live, new Date())
+      if (r.deniedAt === PERSONS_CHANGE) await lanesWait(campaignId, now)
+      else if (await lanesRefused(campaignId, now, r)) { /* asked for again by the quarter-hourly finish, or over */ }
+      else if (r.mode === 'blocked' && r.deniedAt && !gateSaysNo(r.deniedAt)) await lanesClosed(campaignId, c.suppressedFromPlacements, now, new Date())
       // Refused by a limit now: no longer one that only waits, so the next restore asks, not every quarter of an hour.
-      else if (no) await lanesWait(campaignId, live)
-      else if (r.mode === 'blocked' && lanesWaited(c.suppressedFromPlacements)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(c.suppressedFromPlacements, live)!) } })
+      else if (no) await lanesWait(campaignId, now)
+      else if (r.mode === 'blocked' && lanesWaited(c.suppressedFromPlacements)) await prisma.campaign.updateMany({ where: { id: campaignId }, data: { suppressedFromPlacements: plain(savedLanes(c.suppressedFromPlacements, now)!).map((l) => ({ ...(l as object), ...outside })) as unknown as Prisma.InputJsonArray } })
       if (r.mode !== 'blocked' && !no) { out.sent++; out.given.push('the placements it set to 0 %'); await forgetLanes(campaignId, c.suppressedFromPlacements) } else { out.refused.push(r.reason ?? r.error ?? 'placements refused'); out.owed = true }
     }
   }

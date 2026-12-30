@@ -48,7 +48,7 @@ import { finalNo } from './low-bid-memory.js'
 import { normalBidCents } from './normal-bid.js'
 import { STOP_ABOVE, keptOf, settleStart, startColumns, startUnderStop, type Start } from './start-under-stop.js'
 import { stopWords } from './press-record.js'
-import { PLACES_WAIT, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
+import { PLACES_WAIT, heldPlaces, keepWish, noteZero, placeStopOf, placesFollow, rememberBeforeZero } from './stop-places.js'
 import type { StopWindow } from './stop-window.js'
 import { AD_PRODUCT_UNSUPPORTED, SPONSORED_PRODUCTS, adProductOf, adProductRefusal } from '@nexus/shared/ads-ad-product'
 import { amazonSafeName, campaignNameKey } from '@nexus/shared/ads-campaign-name'
@@ -2078,7 +2078,12 @@ export async function updatePlacementBidding(input: PlacementBiddingInput): Prom
   if (input.placesOf === 'stop') await noteZero(input.campaignId)
   // While a stop holds the places at 0 %, what a person sets is what comes back after it, as with a bid (stop-memory.ts).
   // A full list also names the places as the screen showed them (at 0 % now): only what moved is the wish.
-  if (person && !input.placesOf) await (await import('./bid-brain/stop-memory.js')).rememberWish(input.campaignId, input.partial ? requested : movedFrom(shown, requested))
+  if (person && !input.placesOf) {
+    const wish = input.partial ? requested : movedFrom(shown, requested), { lanesWait, rememberWish } = await import('./bid-brain/stop-memory.js')
+    if (!heldPlaces(c.suppressedFromPlacements)) await rememberWish(input.campaignId, wish)
+    // The stop has ended and its way back still waits: the person's number is there already, and it is what comes back.
+    else if (wish.length) { await keepWish(input.campaignId, wish, adjustments); await lanesWait(input.campaignId, adjustments) }
+  }
   // It is the person's newest wish: an older one of the same places (or bidding type) that still waits is not sent after it.
   if (person && !input.waited && !input.placesOf) await replaceWaitingWishes(input.campaignId, [...(input.partial ? requested.map((a) => a.placement) : LANES), ...(input.biddingStrategy ? ['biddingStrategy'] : [])])
 

@@ -45,10 +45,12 @@ async function day(seed: number, calm = false): Promise<string[]> {
   if (blocks.length) for (const id of both) await inside(() => saveRankScheduleGroup({ name: id, campaignIds: [id], windows: blocks.map((b) => ({ ...b, days: [0, 1, 2, 3, 4, 5, 6] })), defaultTargetKey: 'normal', timezone: 'UTC', enabled: true } as never))
   const on = new Set<string>(); let quiet = 0
   const stopped = () => on.size > 0
+  // Amazon is busy only around a stop. Without one a change that did not arrive has rules of its own, which are not told here.
+  const answersAgain = async () => { if (!stopped() && (await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } }))).suppressedFromPlacements == null) world.lanesAnswer = null }
   const place = (id: string, adjustments: Array<{ placement: string; percentage: number }>, actor: string) => inside(() => updatePlacementBidding({ campaignId: id, adjustments, partial: true, actor, reason: 'test', ...his(actor) }))
   for (let q = 0; q < QUARTERS; q++) {
     const at = T0 + q * 15 * MINUTE, last = q >= QUARTERS - 8, before = pct('c'), was = stopped(), from = world.sentLanes.length, events: string[] = []
-    clockAt(at); await inside(() => runRankDefendCron()); await drain()
+    await answersAgain(); clockAt(at); await inside(() => runRankDefendCron()); await drain()
     clockAt(at + 3 * MINUTE); let moved = false
     const x = r(), who = one(OWNERS), lane = one(LANES), n = Math.round(r() * 30) * 10, answer = r()
     if (!calm) {
@@ -59,8 +61,9 @@ async function day(seed: number, calm = false): Promise<string[]> {
         else if (x < 0.36 && on.size) { const a = one([...on]); await inside(() => restoreCampaignBids('c', { actor: a as never, reason: 'test', ...his(a) })); if (a === KIM) on.clear(); else on.delete(a) /* a person ends every stop */; moved = true; events.push(`end ${a}`) }
       }
     }
+    await answersAgain()
     if (!last && x > 0.8) { for (const id of both) await place(id, [{ placement: lane, percentage: n }], KIM); events.push(`kim ${lane} ${n}`) }
-    else if (!last && x > 0.72) { const asked = await place('c', [{ placement: lane, percentage: n }], 'automation:rule-7'); if (!stopped()) await place('d', [{ placement: lane, percentage: n }], 'automation:rule-7'); else if (n > (before[lane] ?? 0)) expect({ seed, q, ok: asked.ok }).toEqual({ seed, q, ok: false }); events.push(`rule ${lane} ${n}`) }
+    else if (!last && x > 0.72 && (stopped() || !world.lanesAnswer)) { const asked = await place('c', [{ placement: lane, percentage: n }], 'automation:rule-7'); if (!stopped()) await place('d', [{ placement: lane, percentage: n }], 'automation:rule-7'); else if (n > (before[lane] ?? 0)) expect({ seed, q, ok: asked.ok }).toEqual({ seed, q, ok: false }); events.push(`rule ${lane} ${n}`) }
     await drain(); clockAt(at + 7 * MINUTE); await inside(() => runLowBidWatchOnce()); await drain()
     told.push(`${q} ${events.join(', ')} → ${JSON.stringify(pct('c'))} | ${JSON.stringify(pct('d'))}`)
     if (process.env.SEED) writeFileSync(`${process.env.TMPDIR ?? '/tmp'}/day-${seed}.txt`, `${JSON.stringify(blocks)}\n${told.join('\n')}\n`)
@@ -70,7 +73,9 @@ async function day(seed: number, calm = false): Promise<string[]> {
     if (stopped() && quiet > 0) expect({ seed, q, on: [...on], at: pct('c') }).toEqual({ seed, q, on: [...on], at: {} })
   }
   const c = await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'c' } }))
-  expect({ seed, stop: c.bidsSuppressedAt, memory: c.suppressedFromPlacements }).toEqual({ seed, stop: null, memory: null })
+  // Only the plan's own Min-bid hour may hold it still, as it holds the twin.
+  const d = await inside(() => db().campaign.findUniqueOrThrow({ where: { id: 'd' } }))
+  expect({ seed, held: c.bidsSuppressedAt != null, plan: c.bidsSuppressedBy?.startsWith('automation:rank-defend-') ?? true, memory: c.suppressedFromPlacements }).toEqual({ seed, held: d.bidsSuppressedAt != null, plan: true, memory: null })
   // The last hour with a percent of its own was a low one, and the stop went over it: its percent was meant for the low bid, so it does not come with the normal one.
   const own = blocks.filter((b) => !['normal', 'min'].includes(b.targetKey)).at(-1)
   if (own?.targetKey === 'min900') { for (const l of LANES) expect({ seed, l, more: (pct('c')[l] ?? 0) > Math.max(900, pct('d')[l] ?? 0) }).toEqual({ seed, l, more: false }) } else expect({ seed, at: pct('c') }).toEqual({ seed, at: pct('d') })
