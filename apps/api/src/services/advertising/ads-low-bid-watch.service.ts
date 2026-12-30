@@ -48,6 +48,7 @@ import { lanesWaited } from './bid-brain/stop-recipe.js'
 import { STILL_THERE, closeGiveBack, refusedBids, type RefusedBid } from './low-bid-memory.js'
 import { AIM, LOW_LIST, aimWords, amazonSays, cash, refusedNotice, type RefusedLine } from './refused-bid-words.js'
 import { lastBidsAtAmazon } from './refused-wish.js'
+import { refusalWithoutAmounts, withoutAmounts } from './one/history.js'
 import { isHeldLow } from './normal-bid.js'
 import { planWantsLow } from './plan-wants-low.js'
 import { floorOwnerWords, isRankOwnedFloor, rankHeldNow, releaseWaitWhy } from './rank-release.service.js'
@@ -337,8 +338,8 @@ export async function finishGiveBacks(opts: { now?: Date } = {}): Promise<Finish
   const told = await tellOpenLifts(out.findings, now).catch((e) => { logger.warn('[low-bid-watch] open lifts could not be told', { error: (e as Error).message }); return new Set<string>() })
   await tellPeople(out.findings.filter((f) => !told.has(f.campaignId)), now)
   if (out.refused.length) {
-    const { title, body, href } = refusedNotice(out.refused)
-    await notice('ads_low_bids_refused', 'warn', title, body, out.refused.map((r) => r.campaignId), {}, href)
+    const { title, body, href } = refusedNotice(out.refused), hidden = refusedNotice(out.refused, (reason) => refusalWithoutAmounts(withoutAmounts(reason))).body
+    await notice('ads_low_bids_refused', 'warn', title, body, out.refused.map((r) => r.campaignId), {}, href, hidden)
   }
   return out
 }
@@ -705,9 +706,9 @@ async function writerLetGo(l: Lowering, campaignId: string, now: Date): Promise<
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const euros = (cents: number) => cash(cents, 'EUR')
 const listed = (f: readonly WatchFinding[]) => f.slice(0, 10).map((x) => `${x.name}: ${x.bids ? `${plural(x.bids, 'bid')} — ` : ''}${x.why}${x.waits ? ` (waits: ${x.waits})` : ''}`).join('\n') + (f.length > 10 ? `\nand ${f.length - 10} more` : '')
-const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}, href = '/marketing/ads/rules-automation/control-room') => {
+const notice = async (type: string, severity: 'info' | 'warn', title: string, body: string, campaignIds: readonly string[], more: Record<string, unknown> = {}, href = '/marketing/ads/rules-automation/control-room', bodyWithoutMoney?: string) => {
   const { notifyAutomation } = await import('./ads-automation-notify.service.js')
-  await notifyAutomation({ type, severity, title, body, href, meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)
+  await notifyAutomation({ type, severity, title, body, ...(bodyWithoutMoney ? { bodyWithoutMoney } : {}), href, meta: { campaignIds: [...new Set(campaignIds)].slice(0, 50), ...more } }).catch(() => 0)
 }
 
 /**

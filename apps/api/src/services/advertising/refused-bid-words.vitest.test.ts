@@ -1,6 +1,6 @@
 /** What a person reads when Amazon refuses the old bids of a stop for good: which ad, how much, why, and what to do. Made-up names. */
 import { describe, expect, it } from 'vitest'
-import { LOW_LIST, aimWords, refusedNotice, type RefusedLine } from './refused-bid-words.js'
+import { LOW_LIST, aimWords, cash, refusedNotice, type RefusedLine } from './refused-bid-words.js'
 
 const line = (o: Partial<RefusedLine> = {}): RefusedLine => ({ entity: 'AD_TARGET', id: 't', name: 'warm socks', bidCents: 2, wantCents: 60, why: 'amazon_rejected: [{"message":"Bid is over the budget"}]', campaignId: 'c1', campaign: 'Winter', group: 'Socks', ...o })
 const display = (o: Partial<RefusedLine> = {}) => line({ display: true, name: 'people who viewed the advertised products in the last 30 days', ...o })
@@ -17,6 +17,12 @@ describe('a Display ad', () => {
   it('beside a keyword both are ads, and each has its own way', () => { const { title, body } = words(display(), line({ id: 'k' })); expect(title).toBe('Amazon refuses the old bid of 2 ads: they stay low'); expect(body).toMatch(/\nThey stay low until a person sets a bid that Amazon takes\. Open the campaign, “Keywords”, and set the bid there\. Nexus cannot change the bid of a Display ad by hand: set it at Amazon\.$/) })
 })
 describe('every ad', () => {
+  it('🔴 for a person who may not see what the ads cost: no bid, and the reason as it comes back without its amounts', () => {
+    const why = '{"message":"Bid 0.60 is over the budget 20.00"}', hide = (s: string) => s.replace(/\d[\d.]*/g, '…'), said = (o: Partial<RefusedLine>) => refusedNotice([line({ why, ...o })], hide).body.split('\n')[0]
+    expect(said({})).toBe('Winter · warm socks: very low now. Amazon says: Bid … is over the budget …'); expect(said({ unknown: true })).toBe('Winter · warm socks: very low now, and nobody knows an older bid: set the bid by hand. Amazon says: Bid … is over the budget …')
+    expect(refusedNotice([line({ why })], hide)).toMatchObject({ title: words(line({ why })).title, href: words(line({ why })).href })
+  })
+  it('🔴 a currency that is no real code reads as euro and stops nothing', () => { for (const code of ['EURO', 'ABC', '', ' ', '€', null, undefined]) expect(cash(60, code)).toBe('€0.60'); expect([cash(60, 'gbp'), cash(60, 'SEK')]).toEqual(['£0.60', expect.stringContaining('SEK')]); expect(words(line({ currency: 'EURO' })).body).toContain('€0.02 now, €0.60 before') })
   it('the start bid of an ad group of Sponsored Products', () => expect(words(line({ entity: 'AD_GROUP', name: 'the default bid of Socks', group: undefined })).body).toMatch(/“Ad groups”, and set the start bid there\.$/))
   it('a keyword keeps its words; the money is the money of its market', () => expect(words(line({ currency: 'GBP' })).body).toMatch(/^Winter · warm socks: £0\.02 now, £0\.60 before\. Amazon says: Bid is over the budget\n/))
   it('several campaigns: the list of the low bids; more than ten are counted', () => {
