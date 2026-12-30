@@ -129,6 +129,8 @@ export function writeProblemKey(error: unknown): string {
   if (paths.includes('roleKey/onlyOwnerGivesPrices')) return OWNER_GIVES
   if (paths.includes('accessUntil/onlyOwnerGivesPrices')) return OWNER_LATER
   if (paths.includes('partyId')) return 'office.problem.firm'
+  // The firm chosen is our customer or our supplier too.
+  if (paths.includes('kind') || paths.includes('roleKey')) return 'office.problem.notAlone'
   if (paths.includes('body/firmName')) return 'office.invite.problem.firmName'
   // Invited already, and the link still works: that is not somebody else's address.
   if (paths.includes('refusal/STILL_INVITED')) return 'office.problem.stillInvited'

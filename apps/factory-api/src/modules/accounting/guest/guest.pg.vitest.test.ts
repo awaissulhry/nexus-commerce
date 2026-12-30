@@ -19,7 +19,7 @@ import { partnerFanOut } from '../../../platform/portal/notifications/fan-out'
 import { unsubscribeKeyOf } from '../../../platform/portal/notifications/mail'
 import { useAbuseGuard } from '../../../platform/abuse/guard'
 import { usePortalOptions } from '../../../platform/auth/portal/service'
-import { freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
+import { addPartner, freshGuard, mailedCode, portalBrowser, portalWorld, startByLink, type PortalWorld } from '../../../platform/auth/portal/testing/portal'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, stepUp, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
@@ -662,6 +662,22 @@ describe('a customer or a supplier that was written down as an adviser too', { t
     const own = await ok((await givenOnly('only.books@example.com', 'finance', supplier!.id)).get(`/accounting/accountants?companyId=${companyA}`))
     expect(own.firms.map((firm: Json) => firm.party.id)).toEqual([supplier!.id])
     expect(own.downloads).toEqual([])
+  })
+
+  it('where an accountant came in, nobody is invited as a customer or a supplier, also after their access ended', async () => {
+    const invite = (kind: string, roleKey: string, email: string) => asOwner('POST', `/partners/${firmId}/people`, { companyId: companyA, kind, roleKey, email, displayName: 'Made-up Person', locale: 'it' })
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT,SUPPLIER,CUSTOMER}' WHERE id = $1`, [firmId])
+    for (const [kind, roleKey] of [['SUPPLIER', 'supplier-orders'], ['CUSTOMER', 'customer-viewer']] as const) expect(await problem(invite(kind, roleKey, `${roleKey}@studio-prova.example`), 409), kind).toEqual(['kind'])
+    const people = await admin<{ id: string }>(`UPDATE "User" SET status = 'DEACTIVATED' WHERE "partyId" = $1 RETURNING id`, [firmId])
+    expect(people.length).toBeGreaterThan(0)
+    expect(await problem(invite('SUPPLIER', 'supplier-orders', 'orders@studio-prova.example'), 409)).toEqual(['kind'])
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT}' WHERE id = $1`, [firmId])
+    // And no accountant where a customer's person can still sign in, though the record says adviser now.
+    const [customer] = await admin<{ roles: string[] }>(`SELECT roles::text[] AS roles FROM "Party" WHERE id = $1`, [world.partyId])
+    await addPartner(h, world, 'berta.buyer@brand-alpha.example')
+    await admin(`UPDATE "Party" SET roles = '{CONSULTANT}' WHERE id = $1`, [world.partyId])
+    expect(await problem(asOwner('POST', '/accounting/accountants', { companyId: companyA, partyId: world.partyId, email: 'late@brand-alpha.example', displayName: 'Made-up Person', locale: 'it', accessUntil: inAYear() }), 409)).toEqual(['kind'])
+    await admin(`UPDATE "Party" SET roles = $2::"PartyRole"[] WHERE id = $1`, [world.partyId, customer!.roles])
   })
 
   it('the accountant of a brand’s name gets a firm of its own; the brand stays as it is', async () => {
