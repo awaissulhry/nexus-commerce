@@ -145,10 +145,15 @@ async function previewReply(a: ReplyArgs): Promise<ToolResult> {
   if (rules.heldCode === 'no_reply') return { ok: false, error: `${which}: ${rules.held!.replace(/[.\s]+$/, '')}. Nothing was queued.` }
   if (rules.mode !== 'send') return { ok: false, error: `${which}: ${rules.held ? `${rules.held.replace(/[.\s]+$/, '')}. ` : ''}${byHand(rules)}` }
   if (!shop && ebayReplyMode() !== 'live') return { ok: false, error: `${which}: replies to eBay are switched off on this server, so eBay would not be called. Nothing was queued.` }
-  const last = await prisma.reviewResponse.findFirst({ where: { reviewId: review.id, status: { in: ['SENT', 'FAILED'] } }, orderBy: { updatedAt: 'desc' }, select: { status: true, sentAt: true, providerResponseCode: true } })
+  const last = await prisma.reviewResponse.findFirst({ where: { reviewId: review.id, status: { in: ['SENT', 'FAILED'] } }, orderBy: { updatedAt: 'desc' }, select: { id: true, status: true, sentAt: true, providerResponseCode: true } })
   if (rules.heldCode === 'already_replied') return { ok: false, error: `${which}: it was answered already${last?.sentAt ? ` on ${last.sentAt.toISOString().slice(0, 10)}` : ''}; ${shop ? `to change the reply, use ${rules.via}` : 'eBay allows one reply per feedback'}. Nothing was queued.` }
   const refusal = replyRefusal(rules, a.body)
   if (refusal) return { ok: false, error: `${which}: ${refusal.words.replace(/[.\s]+$/, '')}. Nothing was queued.` }
+  const warnings = [
+    ...(app && appReplyUnclear(last?.providerResponseCode) ? [`The last try got no clear answer from ${rules.via}: that reply may be in the store already. Look there before you say yes, or the buyer gets two.`] : []),
+    // Okendo sends the store's reply with the review (repliedOnChannel); Judge.me does not.
+    ...(app === 'JUDGEME' ? ['Look in Judge.me first: Nexus does not hear of a reply that was written in Judge.me itself.'] : []),
+  ]
   const where = shop ? `the shop's own store (${rules.via})` : `eBay${review.marketplace ? ` ${review.marketplace}` : ''}`
   return {
     ok: true,
@@ -161,7 +166,9 @@ async function previewReply(a: ReplyArgs): Promise<ToolResult> {
       lint: lintBuyerCopy(a.body),
       // What a buyer sees in the store waits for a person, whatever the switch says (person-locks.ts `lockedByPreview`). eBay as before.
       ...(shop ? { personDecides: 'every visitor of the store can read this reply' } : {}),
-      ...(app && appReplyUnclear(last?.providerResponseCode) ? { warnings: [`The last try got no clear answer from ${rules.via}: that reply may be in the store already. Look there before you say yes, or the buyer gets two.`] } : {}),
+      // A fact of the request, compared before it runs (MATERIAL_PREVIEW_FIELDS) and by the tool: a try after the yes makes it another decision.
+      ...(app ? { lastTry: last ? { id: last.id, code: last.providerResponseCode } : null } : {}),
+      ...(warnings.length ? { warnings } : {}),
       mode: shop ? `live: ${rules.via} shows it under the review in the store, for everyone to read, and also mails it to the buyer` : 'live: eBay publishes it under the feedback, for everyone to read',
       note: shop ? `One reply from Nexus. It cannot be taken back here; to change it or to take it away later, a person uses ${rules.via}.` : 'One reply per feedback; eBay does not let it be edited or removed.',
     },
@@ -190,11 +197,11 @@ const replyToReviewTool: AgentTool = {
   handler: (args) => previewReply(args as ReplyArgs),
   async execute(args, ctx) {
     const a = args as ReplyArgs
-    const checked = await freshOrStale(() => previewReply(a), ctx, ['review', 'reply', 'mode'], 'the review')
+    const checked = await freshOrStale(() => previewReply(a), ctx, ['review', 'reply', 'mode', 'lastTry'], 'the review')
     if ('refusal' in checked) return checked.refusal
-    const { channel, triageStatus: before } = (checked.fresh.preview as { review: { channel: string; triageStatus: string | null } }).review
+    const { review: { channel, triageStatus: before }, lastTry } = checked.fresh.preview as { review: { channel: string; triageStatus: string | null }; lastTry?: { id: string } | null }
     const name = channel === 'EBAY' ? 'eBay' : 'the review app'
-    const answer = await sendReviewReply(a.reviewId, { body: a.body, actor: `${ctx.via}:${ctx.userId ?? 'unknown'}` })
+    const answer = await sendReviewReply(a.reviewId, { body: a.body, actor: `${ctx.via}:${ctx.userId ?? 'unknown'}`, ...(lastTry === undefined ? {} : { lastTryId: lastTry?.id ?? null }) })
     const body = answer.body as { ok?: boolean; response?: { id: string }; code?: string; error?: string | null; message?: string }
     const change = (triageStatus: string | null) => ({ before: { reviewId: a.reviewId, triageStatus: before }, after: { reviewId: a.reviewId, responseId: body.response?.id ?? null, triageStatus } })
     // Nobody knows whether it is in the store: the request is over (a second yes would post it twice), and it says so.

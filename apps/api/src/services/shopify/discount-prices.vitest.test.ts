@@ -16,8 +16,8 @@ const inside = <T>(work: () => Promise<T>) => withWorkspace({ workspaceId: LEGAC
 const db = () => database.client as any
 const NOW = new Date('2026-12-28T10:00:00Z')
 const gid = (n: number) => `gid://shopify/Product/${n}`
-const TEN: PriceAsk = { percent: 10, amountOff: null, onEachPiece: false, freeShipping: false, minimumSum: null, minimumPieces: null, lastDay: '2027-01-15' }
-const on = (gids: string[] | null, over: Partial<PriceAsk> = {}) => inside(() => codeOnPrices('store', gids, { ...TEN, ...over }, 'EUR', NOW))
+const TEN: PriceAsk = { percent: 10, amountOff: null, onEachPiece: false, freeShipping: false, minimumSum: null, minimumPieces: null, firstDay: null, lastDay: '2027-01-15' }
+const on = (gids: string[] | null, over: Partial<PriceAsk> = {}) => inside(() => codeOnPrices({ accountId: 'store', currency: 'EUR', timezone: 'Europe/Rome' }, gids, { ...TEN, ...over }, NOW))
 
 beforeAll(async () => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
@@ -37,6 +37,10 @@ beforeAll(async () => {
     await product('helmet', { minPrice: '65.00' })
     const helmet = await listed('helmet', 51)
     await db().priceSale.create({ data: { name: 'January', how: 'PERCENT', value: '30', firstDay: new Date('2027-01-05'), lastDay: new Date('2027-01-10'), lines: { create: [{ channelListingId: helmet.id, productId: 'helmet', sku: 'HELMET', channel: 'SHOPIFY', marketplace: 'GLOBAL', currency: 'EUR', way: 'SHOPIFY', wasPrice: '100.00', salePrice: '70.00', state: 'PLANNED' }] } } })
+    // A coat in a sale that runs until 3 January: 100 → 60.
+    await product('coat')
+    const coat = await listed('coat', 101, '60.00')
+    await db().priceSale.create({ data: { name: 'Winter', how: 'PERCENT', value: '40', firstDay: new Date('2026-12-20'), lastDay: new Date('2027-01-03'), lines: { create: [{ channelListingId: coat.id, productId: 'coat', sku: 'COAT', channel: 'SHOPIFY', marketplace: 'GLOBAL', currency: 'EUR', way: 'SHOPIFY', wasPrice: '100.00', salePrice: '60.00', state: 'ON' }] } } })
     // Costs nearly what it brings; under its floor today already; not for sale; in another store.
     await product('radio', { costPrice: '72.00' }); await listed('radio', 61)
     await product('visor', { minPrice: '110.00' }); await listed('visor', 71)
@@ -49,7 +53,7 @@ afterAll(async () => { vi.useRealTimers(); await database?.close() })
 describe('which products a code is on', () => {
   it('everything that this store sells: not an ended listing, not the other store', async () => {
     const all = await on(null)
-    expect(all.products).toBe(5)
+    expect(all.products).toBe(6)
     expect(all.examples.map((e) => e.product).join()).not.toMatch(/old|theirs/)
   })
   it('one colour that is a product of its own is only that colour; what Nexus does not know gives nothing', async () => {
@@ -63,6 +67,12 @@ describe('🔴 the lowest price that the code can meet', () => {
   it('a sale that starts while the code works counts, one that starts after it does not', async () => {
     expect(await on([gid(51)])).toMatchObject({ examples: [{ priceCents: 10000, sale: { priceCents: 7000, from: '2027-01-05', until: '2027-01-10', runs: false }, withCodeCents: 6300 }], underFloor: [{ withCodeCents: 6300, floorCents: 6500, already: false }] })
     expect(await on([gid(51)], { lastDay: '2027-01-04' })).toMatchObject({ examples: [{ sale: null, withCodeCents: 9000 }], underFloor: [] })
+  })
+  it('🔴 a sale that is over before the first day of the code does not count; between two sales the price is the full one', async () => {
+    expect(await on([gid(51)], { firstDay: '2027-01-11', lastDay: '2027-01-31' })).toMatchObject({ examples: [{ priceCents: 10000, sale: null, withCodeCents: 9000 }], underFloor: [] })
+    // Runs now until 3 January; the code starts on the 4th.
+    expect(await on([gid(101)], { firstDay: '2027-01-04', lastDay: '2027-01-31' })).toMatchObject({ examples: [{ priceCents: 10000, sale: null, withCodeCents: 9000 }] })
+    expect(await on([gid(101)])).toMatchObject({ examples: [{ priceCents: 10000, sale: { priceCents: 6000, runs: true }, withCodeCents: 5400 }] })
   })
   it('counts what loses money with it, and says what stands under its floor without the code too', async () => {
     expect(await on([gid(61)])).toMatchObject({ atALoss: 1 })

@@ -112,6 +112,11 @@ describe('🔴 a code for one product: its sales are less, not those of the othe
     const lines = await inside(async () => (await readBook(rangeOfDays('2026-10-09', '2026-10-09', 'Europe/Rome'), SHOP)).lines.filter((l) => l.orderId === order.id))
     expect(lines.map((l) => [l.pieces, l.paidCents, l.netEur, l.apart])).toEqual([[1, 0, 0, null]])
   })
+  it('🔴 a code of 100 % and a free gift of 0.00 beside it: sold for nothing, not "no price yet"', async () => {
+    const { order } = await comesIn({ ...message('0.00', [{ id: 1, sku: 'TEST-GLOVES', quantity: 1, price: '30.00', off: ['30.00'] }, { id: 2, sku: 'TEST-GIFT', quantity: 1, price: '0.00' }], CODE('GIFT', '30.00', 'percentage')), created_at: '2026-10-11T10:00:00Z' })
+    const lines = await inside(async () => (await readBook(rangeOfDays('2026-10-11', '2026-10-11', 'Europe/Rome'), SHOP)).lines.filter((l) => l.orderId === order.id))
+    expect(lines.map((l) => [l.sku, l.paidCents, l.apart]).sort()).toEqual([['TEST-GIFT', 0, null], ['TEST-GLOVES', 0, null]])
+  })
   it('a message that names the code and no line: shared by value, as before; a strange message breaks nothing', async () => {
     const odd = { ...message('81.00', [{ id: 1, sku: 'TEST-JACKET', quantity: 1, price: '60.00' }, { id: 2, sku: 'TEST-GLOVES', quantity: 1, price: '30.00' }], CODE('NINE', '9.00', 'fixed_amount')), created_at: '2026-10-07T10:00:00Z' }
     ;(odd.line_items[0] as any).discount_allocations = null; (odd.line_items[1] as any).discount_allocations = { amount: 'x' }

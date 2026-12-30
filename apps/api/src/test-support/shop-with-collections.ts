@@ -6,7 +6,7 @@
  * It can fail in the middle: no answer before or after it did it, a refusal of its own, a right that was not given, a job without an end.
  * `calls` holds every { query, variables } it got, so that a test run can be held against Shopify's own description.
  */
-export type CollectionFault = 'lost-before' | 'lost-after' | 'refused' | 'denied'
+export type CollectionFault = 'lost-before' | 'lost-after' | 'refused' | 'denied' | 'throttled' | /** It does it, and answers with nothing in it. */ 'empty'
 type Any = any // eslint-disable-line @typescript-eslint/no-explicit-any
 interface Product { id: string; title: string; status: string; vendor: string; productType: string; tags: string[]; prices: number[] }
 interface Condition { id: string; kind: string; relation: string; matchType?: string; values?: string[]; amount?: string; currencyCode?: string }
@@ -31,6 +31,8 @@ export function shopWithCollections(facts: { name: string; currency?: string; ti
     menus: [] as Array<{ title: string; items: Any[] }>, discounts: [] as Array<{ title: string; collections: string[]; type?: string }>,
     /** The next call of this operation fails like that. */
     fault: null as { op: string; how: CollectionFault } | null,
+    /** The n-th call from now on fails like that, whichever it is; `stays`: and every call after it (Shopify is gone). */
+    failAt: null as { call: number; how: CollectionFault; stays?: boolean; hit?: boolean } | null,
     /** Every read fails with these words until it is taken away. */
     readsFail: null as string | null,
     /** How often a job is looked at before it is done; Infinity = it has no end. */
@@ -54,8 +56,13 @@ export function shopWithCollections(facts: { name: string; currency?: string; ti
       collections.set(id, c); return c
     },
     named: (title: string) => [...collections.values()].find((c) => c.title === title) ?? null,
+    /** What the store holds, without the numbers that Shopify gives: two of them can be compared. */
+    snapshot: () => [...collections.values()].map((c) => ({
+      title: c.title, handle: c.handle, html: c.descriptionHtml, seo: c.seo, sort: c.sortOrder, products: members(c), hand: c.sources.flatMap((s) => s.selections).sort(), rules: c.sources.flatMap((s) => s.conditions.map(({ id: _id, ...rule }) => rule)),
+      on: [...c.on], words: [...c.words].map(([language, words]) => [language, [...words].map(([key, w]) => [key, w.value])]).filter(([, words]) => words.length),
+    })),
     members, changes: () => calls.map((c) => opOf(c.query)).filter((op) => WRITES[op]), of: (op: string) => calls.filter((c) => opOf(c.query) === op).map((c) => c.variables),
-    reset() { products.clear(); collections.clear(); jobs.clear(); calls.length = 0; Object.assign(store, { channels: [], menus: [], discounts: [], fault: null, readsFail: null, jobSteps: 1, searchKnows: true, twist: null }) },
+    reset() { products.clear(); collections.clear(); jobs.clear(); calls.length = 0; Object.assign(store, { channels: [], menus: [], discounts: [], fault: null, failAt: null, readsFail: null, jobSteps: 1, searchKnows: true, twist: null }) },
   }
   function source(over: Partial<Source>): Source { return { id: `gid://shopify/CollectionSource/${next++}`, type: 'conditions', title: 'Source', shareable: false, app: null, matchType: 'ALL', conditions: [], selections: [], out: [], from: [], ...over } }
   function freeHandle(title: string): string {
@@ -122,6 +129,8 @@ export function shopWithCollections(facts: { name: string; currency?: string; ti
       if (gone) return { collectionUpdate: { collection: null, job: null, ...wrong('Product does not exist') } }
       if (i.title !== undefined) c.title = i.title
       if (i.descriptionHtml !== undefined) c.descriptionHtml = i.descriptionHtml
+      // A collection that sorts itself forgets the order that somebody gave it.
+      if (i.sortOrder && i.sortOrder !== 'MANUAL') c.order = []
       if (i.sortOrder) c.sortOrder = i.sortOrder
       if (i.seo) c.seo = { title: i.seo.title || null, description: i.seo.description || null }
       const work = () => {
@@ -193,8 +202,12 @@ export function shopWithCollections(facts: { name: string; currency?: string; ti
   const graphql = async (query: string, variables: Record<string, Any> = {}): Promise<Any> => {
     const op = opOf(query), given = JSON.parse(JSON.stringify(variables))
     calls.push({ query, variables: given })
-    const how = store.fault?.op === op ? store.fault.how : null
+    let how = store.fault?.op === op ? store.fault.how : null
     if (how) store.fault = null
+    const at = store.failAt
+    if (at?.hit && at.stays) how = 'lost-before'
+    else if (at && !at.hit && (at.call -= 1) === 0) { at.hit = true; how = at.how }
+    if (how === 'throttled') throw new Error('Throttled')
     if (how === 'denied') throw new Error('Access denied for this field. Required access: `write_products` access scope.')
     if (how === 'lost-before') throw new Error('Shopify request failed (HTTP 502). Retry after checking the account and request status.')
     const write = WRITES[op]
@@ -203,6 +216,7 @@ export function shopWithCollections(facts: { name: string; currency?: string; ti
     if (!write && !READS[op]) throw new Error(`The made-up store does not know ${op}`)
     const answer = structuredClone((write ?? READS[op])(given))
     // Whoever lost the answer cannot look at a job: it ends by itself.
+    if (how === 'empty') { for (const [id, it] of jobs) { it.work(); jobs.delete(id) } return {} }
     if (how === 'lost-after') { for (const [id, it] of jobs) { it.work(); jobs.delete(id) } throw new Error('Shopify request failed (HTTP 502). Retry after checking the account and request status.') }
     return answer
   }

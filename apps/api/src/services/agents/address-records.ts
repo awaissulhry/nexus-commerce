@@ -6,7 +6,7 @@
  *
  *   the run of a call         never has it, nor in the title of a plan (secret-args.ts `keptArgs`).
  *   the request, a plan step  the argument, the lines of the preview, and the mark that says which address it was asked on.
- *   the title of a plan       Claude wrote it: the parts of the address in it become [address] and [name].
+ *   the title of a plan       Claude wrote it, often with who lived where BEFORE, which nobody here can know: it becomes a title of ours.
  *   the taught example        is made without it (exemplar.service.ts), and so is the list of the old Approvals door.
  *   the change, the history   never had it: the tool puts none there, and none into an error.
  *
@@ -20,33 +20,39 @@
  */
 import type { Prisma } from '@nexus/database'
 import { workspaceIdForQuery } from '@nexus/database/workspace-context'
-import { personOfAddress, withoutPerson, type PersonInText } from '@nexus/shared/message-privacy'
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { faultPlace } from './fault-place.js'
 import { PLAN_TOOL } from './tool-types.js'
 
+/** An id as Nexus makes them (a cuid or a uuid): nothing that a person could live at. */
+const ID = /^(?:c[a-z0-9]{20,32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/
 /**
- * The tools whose requests carry where somebody lives, and the arguments of each that may STAY in a record. Every other one goes, also one
- * under a wrong name (a street given outside `address` is refused, and its run would keep it).
+ * The tools whose requests carry where somebody lives, and the arguments of each that may STAY in a record, with what they look like. Every
+ * other one goes, also one under a wrong name (a street given outside `address` is refused, and its run would keep it), and so does a name
+ * in the place of the id.
  */
-export const ADDRESS_TOOLS: Readonly<Record<string, readonly string[]>> = { 'set-order-address': ['orderId', 'action'] }
+export const ADDRESS_TOOLS: Readonly<Record<string, Readonly<Record<string, RegExp>>>> = { 'set-order-address': { orderId: ID, action: /^(?:new-address|shop-address)$/ } }
 const TOOLS = Object.keys(ADDRESS_TOOLS)
 const holds = (toolName: string): boolean => Object.prototype.hasOwnProperty.call(ADDRESS_TOOLS, toolName)
 /** What the record then says in its place. */
 export const ADDRESS_OUT = '(taken out)'
+/** The title of a plan that held an address, when it is over, and in its run from the start. */
+export const PLAN_TITLE = 'A plan with another address for an order'
 /** The key of a cleaned preview: its words are for whoever reads the record, and it says that nothing is left to do. */
 const DONE = 'addressTakenOut'
 const DONE_WORDS = 'Where somebody lives is kept in the order only, never in the record of a request.'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+/** Does this tool take an address? */
+export const takesAddress = (toolName: string): boolean => holds(toolName)
 /** Can a request of this tool hold an address, itself or in a step? */
 export const mayHoldAddress = (toolName: string): boolean => toolName === PLAN_TOOL || holds(toolName)
 
 /** The arguments of a request without the address. Any other tool: the same object back. */
 export function argsWithoutAddress(toolName: string, args: unknown, inItsPlace = ADDRESS_OUT): unknown {
   if (!holds(toolName) || !isRecord(args)) return args
-  return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, ADDRESS_TOOLS[toolName].includes(key) || value == null ? value : inItsPlace]))
+  return Object.fromEntries(Object.entries(args).map(([key, value]) => [key, value == null || (typeof value === 'string' && ADDRESS_TOOLS[toolName][key]?.test(value)) ? value : inItsPlace]))
 }
 /** Its preview without the address: which parts change stays, what stands there now and then goes. Any other tool: the same object back. */
 export function previewWithoutAddress(toolName: string, preview: unknown): unknown {
@@ -63,21 +69,11 @@ const DIED_AFTER_MS = 60 * 60_000
 const LOOK_BACK_MS = 30 * 86_400_000
 
 const cleaned = (row: Row) => ({ args: argsWithoutAddress(row.toolName, row.args) as Prisma.InputJsonValue, preview: previewWithoutAddress(row.toolName, row.preview) as Prisma.InputJsonValue })
-/** The address of a request as a person in a text. Several of one plan together. */
-function personsIn(rows: ReadonlyArray<{ toolName: string; args: unknown }>): PersonInText {
-  const all = rows.flatMap((row) => (isRecord(row.args) ? [row.args, ...Object.values(row.args)].map(personOfAddress) : []))
-  return { names: all.flatMap((one) => one.names), address: all.flatMap((one) => one.address) }
-}
-
-/** The title of a plan, which Claude wrote, without the address that these steps of it carry. */
-export function titleWithoutAddress(title: string, steps: ReadonlyArray<{ toolName: string; args: unknown }>): string {
-  const person = personsIn(steps.filter((step) => holds(step.toolName)))
-  return person.names?.length || person.address?.length ? withoutPerson(title, person) : title
-}
-async function cleanTitle(approvalId: string, steps: readonly Step[]): Promise<void> {
+/** A plan that holds such a step loses the title that Claude gave it. */
+async function cleanTitle(approvalId: string): Promise<void> {
   const plan = await prisma.agentApproval.findUnique({ where: { id: approvalId }, select: { args: true, preview: true } })
-  const plain = (value: unknown) => (isRecord(value) && typeof value.title === 'string' ? { ...value, title: titleWithoutAddress(value.title, steps) } : value) as Prisma.InputJsonValue
-  if (plan) await prisma.agentApproval.update({ where: { id: approvalId }, data: { args: plain(plan.args), ...(plan.preview ? { preview: plain(plan.preview) } : {}) } })
+  const ours = (value: unknown) => (isRecord(value) && 'title' in value ? { ...value, title: PLAN_TITLE } : value) as Prisma.InputJsonValue
+  if (plan) await prisma.agentApproval.update({ where: { id: approvalId }, data: { args: ours(plan.args), ...(plan.preview ? { preview: ours(plan.preview) } : {}) } })
 }
 
 /**
@@ -107,8 +103,8 @@ export async function takeAddressesOut(approvalId?: string): Promise<number> {
 }
 
 async function clean(approvals: readonly Row[], steps: readonly Step[]): Promise<void> {
-  // The titles first: they need the address that the step still has.
-  for (const plan of new Set(steps.map((step) => step.approvalId))) await cleanTitle(plan, steps.filter((step) => step.approvalId === plan))
+  // The titles first: a step says that nothing is left to do.
+  for (const plan of new Set(steps.map((step) => step.approvalId))) await cleanTitle(plan)
   for (const row of approvals) await prisma.agentApproval.update({ where: { id: row.id }, data: cleaned(row) })
   for (const step of steps) await prisma.agentPlanStep.update({ where: { id: step.id }, data: cleaned(step) })
 }
@@ -122,11 +118,11 @@ export async function forgetAddressesOf(orderIds: readonly string[], reason: str
   const workspaceId = workspaceIdForQuery(), ids = [...orderIds]
   const steps = await prisma.$queryRaw<Step[]>`
     SELECT id, "approvalId", "toolName", args, preview FROM "AgentPlanStep"
-     WHERE "workspaceId" = ${workspaceId} AND "toolName" = ANY(${TOOLS}) AND args->>'orderId' = ANY(${ids}) AND preview->>${DONE} IS NULL`
+     WHERE "workspaceId" = ${workspaceId} AND "toolName" = ANY(${TOOLS}) AND (args->>'orderId' = ANY(${ids}) OR preview->'order'->>'id' = ANY(${ids})) AND preview->>${DONE} IS NULL`
   await prisma.agentPlanStep.updateMany({ where: { id: { in: steps.map((step) => step.id) }, status: 'pending' }, data: { status: 'skipped', reason: `not run — ${reason}`, endedAt: new Date() } })
   const approvals = await prisma.$queryRaw<Row[]>`
     SELECT id, "toolName", args, preview FROM "AgentApproval"
-     WHERE "workspaceId" = ${workspaceId} AND "toolName" = ANY(${TOOLS}) AND args->>'orderId' = ANY(${ids}) AND preview->>${DONE} IS NULL`
+     WHERE "workspaceId" = ${workspaceId} AND "toolName" = ANY(${TOOLS}) AND (args->>'orderId' = ANY(${ids}) OR preview->'order'->>'id' = ANY(${ids})) AND preview->>${DONE} IS NULL`
   await prisma.agentApproval.updateMany({ where: { id: { in: approvals.map((row) => row.id) }, status: { in: ['pending', 'scheduled'] } }, data: { status: 'expired', executeAfter: null, decisionVia: null, reason: `expired: ${reason}` } })
   await clean(approvals, steps)
   return approvals.length + steps.length

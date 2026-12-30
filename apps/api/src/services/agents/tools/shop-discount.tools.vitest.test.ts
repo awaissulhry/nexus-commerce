@@ -219,7 +219,7 @@ describe('a new code', () => {
     expect(answer.preview.leaves).toMatchObject({ underFloor: 1, withoutCost: 1, worst: [{ product: 'Test boots', withCode: '€38.40', floor: '€45.00' }] })
     expect(answer.preview.leaves.words[0]).toBe('With this code 1 product of 3 stands under its floor price.')
     expect(answer.preview.warnings).toEqual([
-      'It works together with another discount: a buyer gets both in one order (POSTA).', 'An automatic discount runs now (“Always 5”) and does not work together with it: a buyer gets only the better one.', 'Some products are in a sale: the code comes off the sale price.',
+      'It works together with another discount: a buyer gets both in one order (POSTA).', 'An automatic discount runs in these days (“Always 5”) and does not work together with it: a buyer gets only the better one.', 'Some products are in a sale: the code comes off the sale price.', 'A sale that is asked for in the same plan is not in these prices.',
     ])
     expect(shopA.changes()).toEqual([])
     expect(await approve(answer.approvalId)).toMatchObject({ ok: true, status: 'executed' })
@@ -521,7 +521,128 @@ describe('end, start again, delete', () => {
   })
 })
 
+describe('what a fresh reader broke (30 December 2026)', () => {
+  const together = { productDiscounts: true, orderDiscounts: true, shippingDiscounts: true }
+  const ALONG = { ...ESTATE, worksWith: ['product-discounts', 'order-discounts', 'free-shipping'] }
+  it('🔴 1a: an old automatic discount behind many newer codes is named; when there are too many to look at, that is said', async () => {
+    shopA.add({ title: 'Always 20', auto: true, percentage: 0.2, combines: together, startsAt: '2020-01-01T00:00:00Z' })
+    shopA.add({ title: 'VECCHIO', percentage: 0.3, combines: together, startsAt: '2020-01-01T00:00:00Z' })
+    for (let i = 0; i < 230; i++) shopA.add({ title: `NEW${i}`, percentage: 0.1 })
+    const { preview } = await asked(ALONG)
+    expect(preview.worksTogetherWith).toEqual(expect.arrayContaining([expect.stringContaining('“Always 20” (by itself, no code): 20 % off everything'), expect.stringContaining('Code VECCHIO: 30 % off everything')]))
+    expect(preview.warnings.join(' ')).toMatch(/It works together with 2 other discounts/)
+    expect(preview.warnings.join(' ')).not.toMatch(/Not all/)
+    for (let i = 0; i < 1000; i++) shopA.add({ title: `MANY${i}`, percentage: 0.1 })
+    const many = await asked({ ...ALONG, code: 'X2' })
+    expect(many.preview.worksTogetherWith.join()).toContain('Always 20')
+    expect(many.preview.warnings.join(' ')).toMatch(/Not all codes were looked at/)
+  })
+  it('🔴 1b: a discount made between the ask and the yes, or one that gives more since, stops the run and is named; one that went does not', async () => {
+    const auto = shopA.add({ title: 'Always 5', auto: true, percentage: 0.05, combines: together })
+    const one = await asked(ALONG), two = await asked({ ...ALONG, code: 'X2' }), three = await asked({ ...ALONG, code: 'X3' })
+    const late = shopA.add({ title: 'LATE', percentage: 0.5, combines: together })
+    expect(await approve(one.approvalId)).toMatchObject({ ok: false, error: expect.stringMatching(/^Not changed: since this was asked, .*works together with it.*Code LATE: 50 % off everything/) })
+    shopA.discounts.delete(late.n); auto.percentage = 0.4
+    expect(await approve(two.approvalId)).toMatchObject({ ok: false, error: expect.stringMatching(/“Always 5” .*40 % off everything/) })
+    shopA.discounts.delete(auto.n)
+    expect(shopA.changes()).toEqual([])
+    expect(await approve(three.approvalId)).toMatchObject({ ok: true })
+  })
+  it('🔴 1c: of two codes of one plan that work together only the first is made; a sale of the same plan is not in the prices, and that is said', async () => {
+    const { answer } = await call('submit-change-plan', { title: 'January', steps: [{ tool: 'set-shop-discount', args: ALONG }, { tool: 'set-shop-discount', args: { ...ALONG, code: 'POSTA', percent: undefined, freeShipping: true, worksWith: ['order-discounts'], lastDay: '2027-01-31' } }] })
+    expect(JSON.stringify(answer)).toContain('A sale that is asked for in the same plan is not in these prices.')
+    await approve(answer.approvalId)
+    const { runPlan } = await import('../change-plan.service.js')
+    await inside(() => runPlan(answer.approvalId))
+    const steps: Row[] = await inside(() => db().agentPlanStep.findMany({ where: { approvalId: answer.approvalId }, orderBy: { position: 'asc' } })) as Row[]
+    expect(steps.map((s: Row) => s.status)).toEqual(['done', 'failed'])
+    expect(steps[1].reason).toMatch(/works together with it.*Code ESTATE10/)
+    expect(shopA.byCode('POSTA')).toBeNull()
+  })
+  it('a discount that is over before the first day, or starts after the last one, is not together with it', async () => {
+    shopA.add({ title: 'BEFORE', percentage: 0.1, combines: together, endsAt: '2026-12-30T00:00:00Z' }); shopA.add({ title: 'AFTER', percentage: 0.1, combines: together, startsAt: '2027-02-01T00:00:00Z' })
+    expect((await asked(ALONG)).preview.worksTogetherWith).toEqual([])
+  })
+  it('🔴 2: a percent has two digits after the point: 99.99996 is 100, and 33.33333 goes in and comes back as 33.33', async () => {
+    expect(await refusal({ ...ESTATE, percent: 99.99996 })).toMatch(/100 % off is a free thing/)
+    await done({ ...ESTATE, percent: 33.33333 })
+    expect(sent('NexusCodeCreate')[0].customerGets.value).toEqual({ percentage: 0.3333 })
+    expect((await read({ discount: 'ESTATE10' })).discount.percent).toBe(33.33)
+    expect(await refusal({ ...ESTATE, code: 'X2', percent: undefined, amountOff: 0.004 })).toMatch(/at least one cent/)
+  })
+  it('🔴 3: the days are set and Shopify does not press it on: said as it is, with a record', async () => {
+    shopA.daysBringBack = false
+    shopA.add({ title: 'TEN', percentage: 0.1, endsAt: '2026-12-20T00:00:00Z', off: true })
+    const { approvalId } = await asked({ action: 'start-again', discount: 'TEN', lastDay: '2027-01-31' })
+    shopA.fault = { op: 'NexusCodeActivate', how: 'refused' }
+    await approve(approvalId)
+    const told = (await call('approval-status', { approvalId })).answer
+    expect(told.partlyRun).toMatch(/The new days of TEN are set \(last day 31 Jan\), but it does not work yet: Shopify refused it: Unexpected internal error/)
+    expect(told.partlyRun).not.toMatch(/Nothing was changed/)
+    expect(await inside(() => db().agentChange.findFirst({ where: { approvalId } }))).toMatchObject({ after: { lastDay: '2027-01-31' } })
+  })
+  it('🔴 4: a code on more products than can be read, or on single sizes, put on everything: the preview says that it cannot be undone, and undo refuses', async () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: gid(1000 + i), title: `P ${i}` }))
+    shopA.products.push(...many)
+    shopA.add({ title: 'BIG', percentage: 0.1, products: many.map((p) => p.id) }); shopA.add({ title: 'SIZES', percentage: 0.1, products: [], variants: 2 })
+    for (const code of ['BIG', 'SIZES']) {
+      const { approvalId, preview } = await asked({ action: 'change', discount: code, everything: true })
+      expect(preview.warnings.join(' '), code).toMatch(/cannot be undone here/)
+      const out = await approve(approvalId)
+      expect(out, JSON.stringify(out)).toMatchObject({ ok: true })
+      expect((await call('undo-change', { approvalId })).answer.error, code).toMatch(/A person sets it in Shopify/)
+      expect(shopA.byCode(code)!.products, code).toBeNull()
+    }
+    // Another change of such a code can be undone: the products are not touched.
+    shopA.add({ title: 'BIG2', percentage: 0.1, products: many.map((p) => p.id) })
+    const id = await done({ action: 'change', discount: 'BIG2', percent: 20 })
+    expect((await undo(id)).out).toMatchObject({ ok: true })
+    expect(shopA.byCode('BIG2')).toMatchObject({ percentage: 0.1, products: expect.arrayContaining([gid(1299)]) })
+  })
+  it('🔴 6: with several codes the limit is for each of them, and all of them together are the uses', async () => {
+    shopA.add({ title: 'VIP-1', percentage: 0.1, codes: 5, usageLimit: 100, used: 120 })
+    expect((await read({ discount: 'VIP-1' })).discount).toMatchObject({ moreCodes: 4, timesInTotal: 100, timesCountFor: 'each code', says: expect.stringMatching(/each of its 5 codes 100 times\.$/) })
+    const { preview } = await asked({ action: 'change', discount: 'VIP-1', timesInTotal: 50 })
+    expect(preview.changes).toHaveProperty('VIP-1: how often each code')
+    expect(preview.summary).toMatch(/each of its 5 codes 50 times/)
+    expect(preview.warnings.join(' ')).not.toMatch(/nobody can use it any more/)
+  })
+  it('🔴 7: the person reads every product and collection of the code, up to 20 names', async () => {
+    const many = Array.from({ length: 23 }, (_, i) => ({ id: gid(2000 + i), title: `Name ${i}` }))
+    shopA.products.push(...many)
+    const { preview } = await asked({ ...ESTATE, products: many.slice(0, 10).map((p) => p.id) })
+    expect(preview.changes.Products).toEqual({ to: many.slice(0, 10).map((p) => p.title).join(', ') })
+    expect((await asked({ ...ESTATE, products: many.map((p) => p.id) })).preview.changes.Products.to).toMatch(/^Name 0, Name 1, .*Name 19 and 3 more$/)
+    expect((await asked({ ...ESTATE, collections: ['Moto', 'Moto Estate'] })).preview.changes.Collections).toEqual({ to: 'Moto, Moto Estate' })
+  })
+  it('🔴 9: free shipping to named countries and the rest of the world: said, and lost by no change and no undo', async () => {
+    const row = shopA.add({ title: 'POSTA', type: 'FreeShipping', countries: ['IT', 'DE'], restOfWorld: true })
+    expect((await read({ discount: 'POSTA' })).discount.says).toMatch(/free shipping to DE, IT and the rest of the world/)
+    const id = await done({ action: 'change', discount: 'POSTA', countries: ['IT', 'DE', 'FR'] })
+    expect(row).toMatchObject({ countries: ['IT', 'DE', 'FR'], restOfWorld: true })
+    expect((await undo(id)).out).toMatchObject({ ok: true })
+    expect(row).toMatchObject({ countries: ['IT', 'DE'], restOfWorld: true })
+    // Every country is named: a seventh one is no "and 1 more".
+    expect((await asked({ action: 'change', discount: 'POSTA', countries: ['IT', 'DE', 'FR', 'ES', 'AT', 'BE', 'NL', 'PL'] })).preview.changes['POSTA: a buyer gets'].to).toBe('free shipping to AT, BE, DE, ES, FR, IT, NL, PL and the rest of the world')
+    const less = await done({ action: 'change', discount: 'POSTA', restOfWorld: false })
+    expect(row.restOfWorld).toBe(false)
+    expect((await undo(less)).out).toMatchObject({ ok: true })
+    expect(row).toMatchObject({ countries: ['IT', 'DE'], restOfWorld: true })
+  })
+  it('🔴 10: a high percent that makes something free is refused with its percent', async () => {
+    await inside(async () => { await db().channelListing.updateMany({ where: { productId: 'wax' }, data: { price: '0.10', priceOverride: '0.10' } }) }); forgetPrices()
+    try { expect(await refusal({ ...ESTATE, percent: 96 })).toMatch(/With 96 % off, one product costs a buyer nothing \(“Test wax” costs €0\.10\).*Take a smaller percent/) }
+    finally { await inside(async () => { await db().channelListing.updateMany({ where: { productId: 'wax' }, data: { price: '8.00', priceOverride: '8.00' } }) }) }
+  })
+})
+
 describe('days and prices, worked out', () => {
+  it('🔴 a day stays a day where midnight is missing or comes twice', () => {
+    for (const [day, zone] of [['2027-03-14', 'America/Havana'], ['2027-11-06', 'America/Havana'], ['2027-03-28', 'Asia/Beirut'], ['2027-04-30', 'Africa/Cairo'], ['2027-09-05', 'America/Santiago'], ['2027-03-27', 'America/Nuuk'], ['2027-03-28', 'Atlantic/Azores'], ['2027-10-30', 'Atlantic/Azores']]) {
+      for (const edge of ['first', 'last'] as const) expect([day, zone, edge, textOf(momentOf(day, zone, edge), zone, edge)]).toEqual([day, zone, edge, day])
+    }
+  })
+
   it('a day is a day of the store, on every date of the year, and the text comes back', () => {
     for (const [text, zone, first, last] of [
       ['2027-01-15', 'Europe/Rome', '2027-01-14T23:00:00.000Z', '2027-01-15T22:59:59.000Z'], ['2027-07-15', 'Europe/Rome', '2027-07-14T22:00:00.000Z', '2027-07-15T21:59:59.000Z'],
@@ -535,7 +656,7 @@ describe('days and prices, worked out', () => {
     expect(textOf('2027-07-15T16:30:05.000Z', 'Europe/Rome', 'first')).toBe('2027-07-15 18:30:05')
   })
   it('the price of one piece in the smallest order that the code allows', () => {
-    const s = { percent: null, amountOff: null, onEachPiece: false, freeShipping: false, minimumSum: null, minimumPieces: null, lastDay: null }
+    const s = { percent: null, amountOff: null, onEachPiece: false, freeShipping: false, minimumSum: null, minimumPieces: null, firstDay: null, lastDay: null }
     expect(withCode(9999, { ...s, percent: 10 })).toBe(8999)
     expect(withCode(5000, { ...s, amountOff: 10 })).toBe(4000)
     expect(withCode(5000, { ...s, amountOff: 10, minimumSum: 100 })).toBe(4500) // half of the order

@@ -12,6 +12,8 @@
  *   - the steps as a LIST, never a grid, and ONE tab stop (the 2026-10-02 rule, settings/ai/claude/claudePage.vitest
  *     .test.ts): while the plan waits, the arrow keys move between the steps' Keep ticks; after that the list is
  *     read-only and itself the one stop, so its scroll area is reachable by keyboard;
+ *   - every line of every step while the plan waits: a yes stands for all of them. One button makes the list short (never a control in each
+ *     step: the list stays one tab stop);
  *   - "Keep only these N steps": POST …/plan-amend { keep } makes a smaller plan, re-checked by the API as this person;
  *     the original is replaced and the drawer moves to the new one.
  */
@@ -21,16 +23,17 @@ import { Banner, EmptyState, Field, JobProgress, ProgressBar } from '@/design-sy
 import { Button, Checkbox, Input, Pill } from '@/design-system/primitives'
 import { getBackendUrl } from '@/lib/backend-url'
 import { commandConflictMessage, sendCommand, useCommandKey } from '@/lib/command-key'
-import { STEP_STATUS, kindSentence, rovingTarget, stepMatches, stepWhat, type PlanStep } from './planWords'
+import { STEP_STATUS, kindSentence, rovingTarget, stepHides, stepLines, stepMatches, stepWhat, type PlanStep } from './planWords'
 import { planProgress } from './drawerWords'
 import { usePlanDetail } from './useApprovalDetail'
 import styles from './ApprovalDrawer.module.css'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** The steps, one row each. `editable`: a Keep tick per step, one tab stop (roving); otherwise the list is the stop. */
-export function PlanStepsList({ steps, editable, unticked, busy, onToggle }: {
+/** The steps, one row each. `editable`: a Keep tick per step, one tab stop (roving); otherwise the list is the stop. `whole`: every line of each. */
+export function PlanStepsList({ steps, whole = false, editable, unticked, busy, onToggle }: {
   steps: PlanStep[]
+  whole?: boolean
   editable: boolean
   unticked: ReadonlySet<number>
   busy: boolean
@@ -79,7 +82,9 @@ export function PlanStepsList({ steps, editable, unticked, busy, onToggle }: {
                 {step.outbound ? <Pill tone="warning" size="sm">Marketplace or buyer</Pill> : <Pill tone="neutral" size="sm">Nexus only</Pill>}
                 <span className={styles.stepFate}>{fate}</span>
               </span>
-              <span className={styles.text} id={what}>{stepWhat(step)}</span>
+              {whole && stepHides(step)
+                ? <span className={styles.stepLines} id={what}>{stepLines(step).map((line, at) => <span key={at} className={styles.text}>{line}</span>)}</span>
+                : <span className={styles.text} id={what}>{stepWhat(step)}</span>}
               {step.reason && (step.status === 'skipped' || step.status === 'failed') && (
                 <span className={styles.muted}>{step.status === 'failed' ? 'Why it failed' : 'Why it was skipped'}: {step.reason}</span>
               )}
@@ -103,6 +108,8 @@ export function PlanSection({ detail, busy, onReplaced }: {
   const { state, reload } = usePlanDetail(detail.id, signature)
   const [unticked, setUnticked] = useState<Set<number>>(() => new Set())
   const [filter, setFilter] = useState('')
+  /** Null: nobody chose. Then a plan that waits shows everything, and one that was decided the short lines. */
+  const [chosen, setChosen] = useState<boolean | null>(null)
   const [amending, setAmending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const amendKey = useCommandKey()
@@ -114,6 +121,8 @@ export function PlanSection({ detail, busy, onReplaced }: {
   // Only a plan nobody decided can be made smaller (the API's own rule: "only a waiting plan can be edited").
   const editable = detail.rawStatus === 'pending' && !!plan
   const total = plan?.steps ?? detail.plan?.steps ?? 0
+  const whole = chosen ?? editable
+  const hides = useMemo(() => list.some(stepHides), [list])
   const kept = list.length - [...unticked].filter((step) => list.some((s) => s.step === step)).length
   const counts = detail.plan ?? (plan ? { steps: plan.steps, byStatus: plan.byStatus } : null)
   const progress = counts ? planProgress(counts) : null
@@ -188,8 +197,13 @@ export function PlanSection({ detail, busy, onReplaced }: {
           <Input id={filterId} size="sm" value={filter} onChange={(event) => setFilter(event.target.value)} />
         </Field>
       )}
+      {hides && (
+        <div>
+          <Button size="sm" active={whole} aria-pressed={whole} onClick={() => setChosen(!whole)}>Show every change</Button>
+        </div>
+      )}
       {plan && (shown.length
-        ? <PlanStepsList steps={shown} editable={editable} unticked={unticked} busy={busy || amending} onToggle={toggle} />
+        ? <PlanStepsList steps={shown} whole={whole} editable={editable} unticked={unticked} busy={busy || amending} onToggle={toggle} />
         : <EmptyState title={list.length ? 'No step matches' : 'This plan has no steps'} description={list.length ? 'Clear the filter to see every step.' : undefined} />)}
       {plan && list.length < total && (
         <p className={styles.muted}>Showing the first {list.length} of {plural(total, 'step')}.</p>

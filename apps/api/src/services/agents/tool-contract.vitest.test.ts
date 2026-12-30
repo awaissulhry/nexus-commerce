@@ -259,7 +259,7 @@ const AFTER_OUTSIDE_WORDS: Readonly<Record<string, string>> = {
 const AFTER_CALLS: Readonly<Record<string, { waits: Record<string, unknown>[]; goes: Record<string, unknown>[] }>> = {
   'stop-automatic-messages': { waits: [{}, { action: 'pause' }, { action: 'off' }, { action: 'one-message', message: 'SIZE_CHECK' }], goes: [{ action: 'drafts-first' }] },
   'set-shop-discount': { waits: [{}, { action: 'create' }, { action: 'change' }, { action: 'start-again' }, { action: 'delete' }], goes: [{ action: 'end' }] },
-  'set-price-sale': { waits: [{}, { action: 'make' }, { action: 'change', saleId: 's1' }, { action: 'move', saleId: 's1' }, { action: 'start-again', saleId: 's1' }, { action: 'end' }, { action: 'end', saleId: 'change:c1' }], goes: [{ action: 'end', saleId: 's1' }, { action: 'put-back', saleId: 's1' }] },
+  'set-price-sale': { waits: [{}, { action: 'make' }, { action: 'change', saleId: 's1' }, { action: 'move', saleId: 's1' }, { action: 'start-again', saleId: 's1' }, { action: 'end' }, { action: 'end', saleId: 'change:c1' }, { action: 'end', saleId: ' change:c1' }], goes: [{ action: 'end', saleId: 's1' }, { action: 'put-back', saleId: 's1' }] },
   'stop-automation': { waits: [{}, { area: 'buyer-messages' }], goes: [{ area: 'review-mailer' }, { area: 'rules', domain: 'pricing' }] },
   'set-automatic-message': { waits: [{}, { action: 'off' }, { action: 'delete' }, { action: 'change', settings: { channels: ['EBAY'] } }], goes: [{ action: 'create' }, { action: 'on' }, { action: 'change', settings: { name: 'x' } }] },
   'decide-automatic-drafts': { waits: [{}, { action: 'stop' }], goes: [{ action: 'send' }] },

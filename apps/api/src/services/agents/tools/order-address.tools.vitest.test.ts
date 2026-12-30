@@ -44,7 +44,8 @@ import { threadKeys } from '../../messages/thread-rules.js'
 import { listApprovals, requestApproval } from '../approval-gate.service.js'
 import type { UserPrincipal } from '../call-tool.js'
 import { setNoApproval } from '../claude-trust.service.js'
-import { ADDRESS_OUT, takeAddressesOut } from '../address-records.js'
+import { ADDRESS_OUT, PLAN_TITLE, takeAddressesOut } from '../address-records.js'
+import { amendPlan } from '../change-plan.service.js'
 import { getTool } from '../tool-registry.js'
 
 const A = LEGACY_WORKSPACE_ID, B = 'order_address_bravo'
@@ -210,7 +211,7 @@ describe('🔴 the address goes out of every record', () => {
       } else expect((await inside(() => decideFleetApproval({ id: out.answer.approvalId, decision: 'reject', actor: owner() }))).ok).toBe(true)
       await nothingKept()
       const plan = await inside(() => db().agentApproval.findUniqueOrThrow({ where: { id: out.answer.approvalId } }))
-      expect(plan.args).toMatchObject({ title: expect.stringMatching(new RegExp(`^Send ${one.channelOrderId} to \\[name\\], \\[address\\]`)) })
+      expect(plan.args).toMatchObject({ title: PLAN_TITLE })
     }
   })
 
@@ -225,6 +226,64 @@ describe('🔴 the address goes out of every record', () => {
     expect((await call('submit-change-plan', { title: 'x', steps: [{ tool: 'set-order-adress', args: { orderId: one.id, address: NEW } }] })).isError).toBe(true)
     // Neither the old door in Nexus: the tool is Claude's alone, and the run it wrote first keeps nothing.
     expect((await inside(() => requestApproval('set-order-address', { orderId: one.id, address: NEW }, owner()))).ok).toBe(false)
+    await nothingKept()
+  })
+
+  it('🔴 shapes a model sends by mistake: whatever it calls them, and wherever the address stands, the run keeps no part of it', async () => {
+    const one = await order()
+    const args = { orderId: one.id, address: NEW }, title = 'Send it to Nora Neumann, Neuweg 22, 80331 Newburg'
+    const plans: Array<[string, Record<string, unknown>]> = [
+      ['the address beside the tool', { title, steps: [{ tool: 'set-order-address', orderId: one.id, address: NEW }] }],
+      ['arguments, not args', { title, steps: [{ tool: 'set-order-address', arguments: args }] }],
+      ['the steps as a text', { title, steps: JSON.stringify([{ tool: 'set-order-address', args }]) }],
+      ['the args as a text', { title, steps: [{ tool: 'set-order-address', args: JSON.stringify(args) }] }],
+      ['a step that is a text', { title, steps: [JSON.stringify({ tool: 'set-order-address', args })] }],
+      ['no tool', { title, steps: [{ name: 'set-order-address', args }] }],
+      ['a tool that does not exist', { title, steps: [{ tool: 'set-order-adress', args }] }],
+      ['the address beside the steps', { title, address: NEW, steps: [{ tool: 'set-order-address', args: { orderId: one.id } }] }],
+      ['another tool that does not take it', { title, steps: [{ tool: 'update-order', args }] }],
+      ['no steps', { title, address: NEW }],
+    ]
+    for (const [what, given] of plans) {
+      const out = await call('submit-change-plan', given)
+      expect(out.isError, what).toBe(true)
+      const run = await inside(() => db().agentRun.findFirstOrThrow({ orderBy: { createdAt: 'desc' } }))
+      for (const part of PARTS) expect(JSON.stringify(run), `${what}: ${part}`).not.toContain(part)
+      expect(run.input, what).toMatchObject({ tool: 'submit-change-plan' })
+    }
+    for (const [name, given] of [
+      ['set-order-address', { ...args, address: JSON.stringify(NEW) }], ['set-order-address', { orderId: 'Nora Neumann, Neuweg 22', address: NEW }], ['set-order-address', { orderId: 'Neumann-Neuweg-22-Newburg', address: NEW }],
+      ['set-order-address', { ...args, action: 'Neuweg 22' }], ['set-order-address', { ...args, action: { street: 'Neuweg 22' } }],
+      // A model that looks for the tool in another one: the argument is not known there, so nobody can say what is in it.
+      ['update-order', args], ['order-search', { address: NEW }],
+    ] as Array<[string, Record<string, unknown>]>) {
+      const out = await call(name, given)
+      expect(out.isError, `${name} ${JSON.stringify(given)}`).toBe(true)
+      for (const part of PARTS) expect(out.answer.error, `${name}: ${part}`).not.toContain(part)
+    }
+    await nothingKept()
+    // What is no address stays: which order, which tool. That is what the list of Claude's calls is for.
+    await call('set-order-address', { orderId: one.id, action: 'shop-address' })
+    expect(await inside(() => db().agentRun.findFirstOrThrow({ orderBy: { createdAt: 'desc' } }))).toMatchObject({ input: { args: { orderId: one.id, action: 'shop-address' } } })
+  })
+
+  it('🔴 the title of a plan names who lived where before: when the plan is over it has a title of ours, and so has a smaller plan without that step', async () => {
+    const [one, two, three] = [await order(), await order(), await order()]
+    const steps = [{ tool: 'set-order-address', args: { orderId: one.id, address: NEW } }, { tool: 'update-order', args: { orderId: two.id, note: 'Checked with the team' } }, { tool: 'update-order', args: { orderId: three.id, note: 'Checked too' } }]
+    const title = 'Parcel of Altmann goes from Oldstadt to Neuweg 22, Newburg'
+    const out = await call('submit-change-plan', { title, steps })
+    expect((await inside(() => db().agentApproval.findUniqueOrThrow({ where: { id: out.answer.approvalId } }))).args).toMatchObject({ title })
+    expect(await yes(out.answer.approvalId)).toMatchObject({ ok: true })
+    await inside(() => runApprovalMaintenance())
+    await nothingKept()
+    const plan = await inside(() => db().agentApproval.findUniqueOrThrow({ where: { id: out.answer.approvalId } }))
+    expect(plan).toMatchObject({ status: 'executed', args: { title: PLAN_TITLE, steps: 3 }, preview: { title: PLAN_TITLE } })
+    expect(await inside(() => db().agentRun.findFirstOrThrow({ where: { id: plan.agentRunId } }))).toMatchObject({ input: { args: { title: PLAN_TITLE } } })
+    // A person takes the address out of a plan that waits: the smaller one never held it, so nothing would clean its title.
+    const four = await order()
+    const again = await call('submit-change-plan', { title, steps: [{ tool: 'set-order-address', args: { orderId: four.id, address: NEW } }, ...steps.slice(1)] })
+    const smaller = await inside(() => amendPlan(again.answer.approvalId, [2, 3], owner()))
+    expect(smaller, JSON.stringify(smaller)).toMatchObject({ ok: true })
     await nothingKept()
   })
 

@@ -10,7 +10,8 @@
  *     no from → to for the price and the stock of every size that it writes in one go, so a request could not show either;
  *   a first publish: publish-listing.
  *
- * What a buyer sees waits for a person, always (person-locks.ts). look-again changes nothing in the store and follows the switch.
+ * What a buyer sees waits for a person, always (person-locks.ts). look-again changes nothing in the store and follows the switch, but for a product
+ * family with its automation on: fresh values switch that off, so a person decides (`personDecides`).
  */
 import { createHash } from 'node:crypto'
 import { FEATURES as F } from '@nexus/shared/permissions'
@@ -27,23 +28,52 @@ const NOTHING = 'Nothing was queued.'
 const NOTHING_SENT = 'Nothing was sent.'
 export const PRODUCTS_MAX = 20
 const LINES_MAX = 20
+/** Lines that a person must read (`MUST`): how many one request holds. One product has no smaller request, so it gets more. */
+const MUST_MAX = 60
+const MUST_MAX_ONE = 200
+/** The Approvals page cuts a value at 2,000 signs without a word (approval-queue.service.ts): what is shorter than this stands there whole. */
+const VALUE_MAX = 1_800
 /** How long a request may look before it is asked, and how long one run may work. What is not done then is said, not hidden. */
 const LOOK_MS = 45_000
 const RUN_MS = 4 * 60_000
 
 const say = (words: string, end = NOTHING): ToolResult => ({ ok: false, error: `${words.trim().replace(/[.\s]+$/, '')}. ${end}` })
-const cut = (text: string | null, max: number) => (text === null ? null : text.length > max ? `${text.slice(0, max).trimEnd()} … (${text.length} signs)` : text)
+/** A piece of a text; half a sign (an emoji is two) would be refused by the database. */
+const piece = (text: string, from: number, to: number) => text.slice(from, to).replace(/^[\udc00-\udfff]|[\ud800-\udbff]$/g, '').trim()
+/** A text that is too long for the place says so, with its length; `at`: where it begins to be another text, which must be seen. */
+function cut(text: string | null, max: number, at = 0): string | null {
+  if (text === null || text.length <= max) return text
+  const tail = ` (shortened here, ${text.length} signs in all)`
+  if (at < max * 0.7) return `${piece(text, 0, max)} …${tail}`
+  const head = piece(text, 0, Math.min(80, Math.floor(max / 4))), from = Math.max(0, Math.min(at - 60, text.length - max + head.length)), to = from + max - head.length
+  return `${head} … ${piece(text, from, to)}${to < text.length ? ' …' : ''}${tail}`
+}
+/** From and to of one line, each cut so that the first place where they differ is in it. */
+function cutPair(line: Pick<ShopChange, 'from' | 'to'>, from: number, to: number): { from: string | null; to: string | null } {
+  const { from: a, to: b } = line, end = Math.min(a?.length ?? 0, b?.length ?? 0)
+  let at = 0
+  while (at < end && a![at] === b![at]) at++
+  return { from: cut(a, from, at), to: cut(b, to, at) }
+}
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
 const listed = (names: readonly string[], max = 8) => (names.length > max ? `${names.slice(0, max).join(', ')} and ${names.length - max} more` : names.join(', '))
 const languageName = (code: string) => { try { return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code } catch { return code } }
-const label = (line: ShopChange) => `${line.of ? `${line.of}: ` : ''}${line.what}${line.language && line.kind === 'text' ? ` (${languageName(line.language)})` : ''}`
-/** From → to for each line, each under its own name. */
-function table(lines: readonly ShopChange[], from: number, to: number): Record<string, { from: string | null; to: string | null }> {
-  const out: Record<string, { from: string | null; to: string | null }> = {}
-  for (const line of lines) { let name = label(line); for (let n = 2; name in out; n++) name = `${label(line)} (${n})`; out[name] = { from: cut(line.from, from), to: cut(line.to, to) } }
-  return out
+const label = (line: ShopChange) => `${line.of ? `${line.of}: ` : ''}${line.what}${line.language && (line.kind === 'text' || line.kind === 'link') ? ` (${languageName(line.language)})` : ''}`
+const shown = (lines: readonly ShopChange[], from = 2000, to = 4000) => lines.map((line) => ({ ...(line.of ? { of: line.of } : {}), what: line.what, ...(line.language ? { language: line.language } : {}), ...cutPair(line, from, to), ...(line.also ? { also: line.also } : {}) }))
+/** What a yes may cost: these lines stand first on the card, whole, and are never left out. A link or picture too: it can lead a buyer to another shop. */
+const MUST: ReadonlySet<ShopChange['kind']> = new Set(['price', 'cost', 'stock', 'status', 'channels', 'photos', 'link'])
+const changesIn = (lines: readonly ShopChange[]) => lines.filter((line) => !line.part).length
+/** Three or more sizes with the same change make one line that names them all ("Price in 23 places: 100.00 → 99.00 for …"). */
+function together(lines: readonly ShopChange[]): ShopChange[] {
+  const groups = new Map<string, ShopChange[]>()
+  for (const line of lines) { const key = line.of === null || line.part ? `${groups.size}` : JSON.stringify([line.what, line.from, line.to, line.also]); groups.set(key, [...(groups.get(key) ?? []), line]) }
+  return [...groups.values()].flatMap((same) => {
+    if (same.length < 3) return same
+    const parts: string[][] = [[]]
+    for (const { of } of same) { if (parts.at(-1)!.join(', ').length + of!.length > VALUE_MAX - 200) parts.push([]); parts.at(-1)!.push(of!) }
+    return parts.map((names) => ({ ...same[0], of: null, what: `${same[0].what} in ${many(names.length, 'place')}`, to: `${same[0].to ?? 'nothing'} for ${names.join(', ')}` }))
+  })
 }
-const shown = (lines: readonly ShopChange[], from = 2000, to = 4000) => lines.map((line) => ({ ...(line.of ? { of: line.of } : {}), what: line.what, ...(line.language ? { language: line.language } : {}), from: cut(line.from, from), to: cut(line.to, to), ...(line.also ? { also: line.also } : {}) }))
 const RIGHT: Readonly<Record<string, string>> = { [F.productsImagesEdit]: 'change photos', [F.inventoryAdjust]: 'change stock' }
 
 const storeArgs = {
@@ -122,7 +152,7 @@ function waysWords(ways: { madeByNexus: boolean; whole: string | null; notInStor
 
 const ACTIONS = ['send', 'resume', 'look-again', 'put-back'] as const
 const sendInput = z.object({
-  action: z.enum(ACTIONS).optional().describe('send (default): what waits. resume: go on with a send that stopped half way. look-again: read the newest values of the store into Nexus when the store changed since; nothing is sent. put-back: only undo-change asks this'),
+  action: z.enum(ACTIONS).optional().describe('send (default): what waits. resume: go on with a send that stopped half way. look-again: read the newest values of the store into Nexus when the store changed since; nothing is sent, and the automation of the product family goes off. put-back: only undo-change asks this'),
   products: z.array(z.string().trim().min(1).max(191)).min(1).max(PRODUCTS_MAX).optional().describe(`the products (Nexus id or SKU; a size names its family), at most ${PRODUCTS_MAX}. Look at each with shopify-changes first`),
   ...storeArgs,
   inEnglish: z.string().trim().min(1).max(5000).optional().describe('what the new texts say in English, for the person who says yes. Needed when a text that goes is not English'),
@@ -156,7 +186,7 @@ async function prepare(args: SendArgs, ctx: ToolContext): Promise<Outcome> {
   if (action === 'look-again' && !ctx.can(F.productsEdit)) return { refusal: 'This needs the right to edit products' }
   const { targets, out } = await targetsOf(shop.accountId, args.products)
   const { reviewForSend } = await import('../../shopify/shop-send.service.js')
-  const lines: Line[] = out.map(({ sku, why }) => ({ productId: '', sku, name: sku, goes: false, why })), reviews: SendReview[] = []
+  const lines: Line[] = out.map(({ sku, why }) => ({ productId: '', sku, name: sku, goes: false, why })), reviews: SendReview[] = [], automation: string[] = []
   // A request is looked at as long as somebody waits for the answer; the check before the run and the run itself look at all of it.
   const until = ctx.approvalId ? Infinity : Date.now() + LOOK_MS
   for (const target of targets) {
@@ -164,41 +194,85 @@ async function prepare(args: SendArgs, ctx: ToolContext): Promise<Outcome> {
     lines.push(row)
     if (Date.now() > until) { row.why = 'it was not looked at in time: ask for it in another request'; continue }
     const review = await reviewForSend(target, shop.accountId, args.aliasKey ?? null, { photos: action === 'send' })
-    if (action === 'look-again') { if (review.state === 'BUSY') { row.why = 'somebody sends it at this moment'; continue } row.goes = true; reviews.push(review); continue }
+    if (action === 'look-again') {
+      if (review.state === 'BUSY') { row.why = 'somebody sends it at this moment'; continue }
+      row.goes = true; reviews.push(review)
+      if (await automationOn(target, shop.accountId, args.aliasKey ?? null)) automation.push(target.sku)
+      continue
+    }
     const right = review.rights.find((need) => !ctx.can(need)), why = goesWith(action, review) ?? (right ? `the person who asks may not ${RIGHT[right]}` : null)
     if (why) { row.why = why; continue }
-    row.goes = true; row.revision = review.revision!; row.size = review.lines.length; row.lines = shown(review.lines, 300, targets.length > 1 ? 300 : 4000)
+    row.goes = true; row.revision = review.revision!; row.size = changesIn(review.lines); row.lines = shown(review.lines, 300, targets.length > 1 ? 300 : 4000)
     reviews.push(review)
   }
   if (!reviews.length) return { refusal: lines.map((l) => `${l.sku}: ${l.why}`).join('; ') || 'No product of this request is in the store' }
-  if (action === 'look-again') return { shop, aliasKey: args.aliasKey ?? null, reviews, back: new Map(), preview: {
-    action, store: shop.name, accountId: shop.accountId, asked: lines.map((l) => l.productId || l.sku), summary: `Reads the newest values of the store ${shop.name} for ${reviews.length === 1 ? reviews[0].target.sku : many(reviews.length, 'product')} into Nexus. What waits stays; nothing is sent.`,
-    products: lines, note: 'Afterwards look again with shopify-changes: a change that the store has already drops out.' } }
-  const foreign = action === 'send' ? reviews.flatMap((r) => r.lines).filter((l) => l.kind === 'text' && l.to && l.language && !/^en\b/i.test(l.language)) : []
+  if (action === 'look-again') {
+    const warnings = [
+      ...reviews.flatMap((r) => (r.half ? [`${r.target.sku}: the send that stopped half way (${r.half.completed} of ${r.half.total}) is closed. What is not in the store yet waits again as a change.`] : [])),
+      ...automation.map((sku) => `${sku}: this ${AUTOMATION_OFF}`),
+    ]
+    return { shop, aliasKey: args.aliasKey ?? null, reviews, back: new Map(), preview: {
+      action, store: shop.name, accountId: shop.accountId, asked: lines.map((l) => l.productId || l.sku), summary: `Reads the newest values of the store ${shop.name} for ${reviews.length === 1 ? reviews[0].target.sku : many(reviews.length, 'product')} into Nexus. What waits stays; nothing is sent.${automation.length ? ` It switches off the automation of ${listed(automation)}.` : ''}`,
+      products: lines, automation, ...(warnings.length ? { warnings } : {}),
+      // A person decides it then (person-locks.ts `lockedByPreview`): what goes to the store by itself today would stop, and nobody would know.
+      ...(automation.length ? { personDecides: `it switches off the automation of ${listed(automation)}` } : {}),
+      note: 'Afterwards look again with shopify-changes: a change that the store has already drops out.' } }
+  }
+  const foreign = action === 'send' ? reviews.flatMap((r) => r.lines).filter((l) => l.kind === 'text' && l.to && !l.sameWords && l.language && !/^en\b/i.test(l.language)) : []
   // Asked for when it is asked, not when a yes is carried out: a text that came later makes it another send, and that is what is said then.
   if (foreign.length && !args.inEnglish && !ctx.approvalId) return { refusal: `inEnglish is needed: say in English what the new ${languageName(foreign[0].language!)} texts say (${listed([...new Set(foreign.map(label))])}), for the person who says yes` }
-  return { shop, aliasKey: args.aliasKey ?? null, reviews, back: new Map(), preview: await previewOf(action, shop, reviews, lines, args.inEnglish ?? null) }
+  const read = await previewOf(action, shop, reviews, lines, args.inEnglish ?? null, !!ctx.approvalId)
+  return 'refusal' in read ? read : { shop, aliasKey: args.aliasKey ?? null, reviews, back: new Map(), preview: read.preview }
 }
 
-/** What the person who decides reads: one sentence, then each line from → to. */
-async function previewOf(action: Action, shop: { accountId: string; name: string }, reviews: SendReview[], lines: Line[], inEnglish: string | null): Promise<Record<string, unknown>> {
-  const one = lines.length === 1 ? reviews[0] : null, all = reviews.flatMap((r) => r.lines), out = lines.filter((l) => !l.goes)
+/** Does the family send its links and shared fields to the store by itself, or check them (`linked-automation.service.ts`)? Fresh values and a changed draft both switch that off. */
+async function automationOn(target: SendTarget, accountId: string, aliasKey: string | null): Promise<boolean> {
+  const { getLinkedWorkspace } = await import('../../shopify/linked-products.service.js')
+  return ((await getLinkedWorkspace(target.productId, { accountId, market: 'GLOBAL', ...(aliasKey ? { aliasKey } : {}) })).automation?.mode ?? 'PAUSED') !== 'PAUSED'
+}
+const AUTOMATION_OFF = 'switches off the automation of the product family (it sends its links and shared fields to the store by itself). It stays off until a person starts it again on the product.'
+
+/** The lines of the card, in their order: first what must be read, whole; then the texts and facts, of which a long one is cut and says so. */
+function cardOf(reviews: readonly SendReview[], out: readonly Line[], one: SendReview | null): { rows: Array<ShopChange & { max: [number, number] }>; more: ShopChange[] } | { refusal: string } {
+  const own = (r: SendReview, what: string) => (one ? what : `${r.target.sku} · ${what}`)
+  const must = reviews.flatMap((r) => together(r.lines.filter((l) => MUST.has(l.kind))).map((l) => ({ ...l, of: l.of === null ? null : own(r, l.of), what: l.of === null ? own(r, l.what) : l.what })))
+  const about = 'about prices, status, stock, sales channels, links or photos', page = 'A person sends it on the product sheet (Review and synchronize)'
+  if (must.length > (one ? MUST_MAX_ONE : MUST_MAX)) return { refusal: `${must.length} lines ${about} must all be read, and one request holds ${one ? MUST_MAX_ONE : MUST_MAX}. ${one ? page : 'Ask for fewer products'}` }
+  const long = must.find((l) => l.kind !== 'link' && Math.max(l.from?.length ?? 0, l.to?.length ?? 0) > VALUE_MAX + 100)
+  if (long) return { refusal: `${label(long)} is too long to be read in a request. ${page}` }
+  const first = must.map((l) => ({ ...l, max: [l.kind === 'link' ? VALUE_MAX : Infinity, l.kind === 'link' ? VALUE_MAX : Infinity] as [number, number] }))
+  if (one) { const texts = one.lines.filter((l) => !MUST.has(l.kind)); return { rows: [...first, ...texts.slice(0, LINES_MAX).map((l) => ({ ...l, max: [VALUE_MAX, VALUE_MAX] as [number, number] }))], more: texts.slice(LINES_MAX) } }
+  const row = (what: string, to: string | null) => ({ of: null, what, language: null, kind: 'fact' as const, from: null, to, max: [VALUE_MAX, VALUE_MAX + 150] as [number, number] })
+  return { more: [], rows: [...first, ...reviews.flatMap((r) => {
+    const texts = r.lines.filter((l) => !MUST.has(l.kind)), said: string[] = [], left: string[] = []
+    for (const l of texts) {
+      const { from, to } = cutPair(l, 60, 120), words = `${label(l)}: ${from ?? '(empty)'} → ${to ?? '(empty)'}`
+      if (left.length || said.join('; ').length + words.length > VALUE_MAX - 500) left.push(label(l)); else said.push(words)
+    }
+    return texts.length ? [row(`${r.target.sku} · ${cut(r.target.name, 60)}`, [said.join('; '), ...(left.length ? [`Not shown here: ${listed(left.map((name) => name.slice(0, 50)))}. Ask for fewer products to see it`] : [])].filter(Boolean).join('. '))] : []
+  }), ...out.map((l) => row(`${l.sku} (stays out)`, l.why ?? null))] }
+}
+
+/** What the person who decides reads: one sentence, then each line from → to. `asked`: a yes that is carried out now; it was read already. */
+async function previewOf(action: Action, shop: { accountId: string; name: string }, reviews: SendReview[], lines: Line[], inEnglish: string | null, asked = false): Promise<{ preview: Record<string, unknown> } | { refusal: string }> {
+  const one = lines.length === 1 ? reviews[0] : null, all = reviews.flatMap((r) => r.lines), out = lines.filter((l) => !l.goes), size = changesIn(all), card = cardOf(reviews, out, one)
+  if ('refusal' in card && !asked) return card
   const drafts = await notOnSale(shop.accountId, reviews.flatMap((r) => r.target.gids))
   const seen = drafts === null ? 'Buyers see them as soon as they are in the store.' : drafts === 0 ? 'Buyers see them at once.' : drafts === reviews.flatMap((r) => r.target.gids).length ? 'The product is not active in the store: buyers do not see them yet.' : 'Buyers see them at once on the products that are active in the store.'
-  const names = [...new Set(all.map((l) => l.what))]
+  const names = [...new Set(all.filter((l) => !l.part).map((l) => l.what))]
   const what = action === 'resume' ? 'Goes on with a send that stopped half way' : action === 'put-back' ? 'Puts the old values back' : null
-  const summary = one ? `${what ? `${what}: ` : 'Sends '}${what ? one.target.sku : `${many(one.lines.length, 'change')} of ${one.target.sku}`} to the Shopify store ${shop.name}${one.half ? ` (${one.half.completed} of ${one.half.total} are there)` : ''}: ${listed(names)}. ${seen}`
-    : `${what ? `${what}: ` : 'Sends '}${many(all.length, 'change')} of ${many(reviews.length, 'product')} to the Shopify store ${shop.name}: ${listed(names)}.${out.length ? ` ${many(out.length, 'product stays', 'products stay')} out.` : ''} ${seen}`
-  const rest = one ? one.lines.slice(LINES_MAX) : []
-  const changes = one ? table(one.lines.slice(0, LINES_MAX), 600, 3000)
-    : Object.fromEntries([...reviews.map((r) => [`${r.target.sku} · ${cut(r.target.name, 60)}`, { from: null, to: cut(r.lines.map((l) => `${label(l)}: ${cut(l.from, 60) ?? '(empty)'} → ${cut(l.to, 120) ?? '(empty)'}`).join('; '), 900) }] as const), ...out.map((l) => [`${l.sku} (stays out)`, { from: null, to: l.why ?? null }] as const)])
-  const warnings = [...new Set([...reviews.flatMap((r) => r.warnings.map((w) => (reviews.length > 1 ? `${r.target.sku}: ${w}` : w))), ...reviews.flatMap((r) => r.lines).flatMap((l) => (l.also ? [`${label(l)}. ${l.also}`] : []))])]
-  return {
+  const summary = one ? `${what ? `${what}: ` : 'Sends '}${what ? one.target.sku : `${many(size, 'change')} of ${one.target.sku}`} to the Shopify store ${shop.name}${one.half ? ` (${one.half.completed} of ${one.half.total} are there)` : ''}: ${listed(names)}. ${seen}`
+    : `${what ? `${what}: ` : 'Sends '}${many(size, 'change')} of ${many(reviews.length, 'product')} to the Shopify store ${shop.name}: ${listed(names)}.${out.length ? ` ${many(out.length, 'product stays', 'products stay')} out.` : ''} ${seen}`
+  const { rows, more } = 'refusal' in card ? { rows: [], more: all } : card, changes: Record<string, { from: string | null; to: string | null }> = {}
+  for (const line of rows) { let name = label(line); for (let n = 2; name in changes; n++) name = `${label(line)} (${n})`; changes[name] = cutPair(line, ...line.max) }
+  const warnings = [...new Set([...reviews.flatMap((r) => r.warnings.map((w) => (reviews.length > 1 ? `${r.target.sku}: ${w}` : w))), ...reviews.flatMap((r) => r.lines.flatMap((l) => (l.also ? [`${reviews.length > 1 ? `${r.target.sku}: ` : ''}${label(l)}. ${l.also}`] : [])))])]
+  return { preview: {
     action, store: shop.name, accountId: shop.accountId, asked: lines.map((l) => l.productId || l.sku), ...(one ? { sku: one.target.sku, product: one.target.name, revision: one.revision } : {}),
-    summary, changes, ...(rest.length ? { moreChanges: rest.map(label) } : {}), ...(inEnglish ? { inEnglish } : {}), totals: { products: reviews.length, changes: all.length, ...(out.length ? { staysOut: out.length } : {}) },
-    ...(warnings.length ? { warnings: warnings.slice(0, 20) } : {}), products: lines,
+    // The database keeps the names of an object in an order of its own: `order` is the one to read.
+    summary, changes, order: Object.keys(changes), ...(more.length ? { moreChanges: more.map(label) } : {}), ...(inEnglish ? { inEnglish } : {}), totals: { products: reviews.length, changes: size, ...(out.length ? { staysOut: out.length } : {}) },
+    ...(warnings.length ? { warnings: warnings.length > 40 ? [...warnings.slice(0, 40), `${warnings.length - 40} more things to know are not shown here: ask for fewer products to see them.`] : warnings } : {}), products: lines,
     note: 'Nexus looks at the draft and at the store once more right before it sends. What changed since then does not go.',
-  }
+  } }
 }
 /** How many of these products are not active in the store; null = the store did not say. */
 async function notOnSale(accountId: string, gids: string[]): Promise<number | null> {
@@ -230,7 +304,7 @@ async function prepareBack(args: SendArgs, ctx: ToolContext): Promise<Outcome> {
   if ('error' in shop) return { refusal: shop.error }
   const held = shopHeld()
   if (held) return { refusal: held }
-  const { reviewForSend, readSentNow, stillSent, backParts, skuReader } = await import('../../shopify/shop-send.service.js'), { shopifyAdmin } = await import('../../shopify/admin-client.js')
+  const { backInSale, reviewForSend, readSentNow, stillSent, backParts, skuReader } = await import('../../shopify/shop-send.service.js'), { shopifyAdmin } = await import('../../shopify/admin-client.js')
   const { changeLines } = await import('../../shopify/change-words.js'), { readLinkedStoreSchema } = await import('../../shopify/linked-products-gateway.js')
   const lines: Line[] = [], reviews: SendReview[] = [], back = new Map<string, SentField[]>(), left: string[] = []
   const { graphql } = await shopifyAdmin(shop.accountId), schema = await readLinkedStoreSchema(graphql)
@@ -250,14 +324,18 @@ async function prepareBack(args: SendArgs, ctx: ToolContext): Promise<Outcome> {
     if (review.size) { row.why = 'other changes wait for it now. Send them or take them out of the draft first, so that only the old values go'; continue }
     const stop = onlyFields ? review.stopFields : review.stop
     if (stop) { row.why = stop; continue }
-    const parts = backParts(fields, schema)
+    const parts = backParts(fields, schema), sale = await backInSale(shop.accountId, aliasKey, productId, parts)
+    if (sale) { row.why = sale.replace(/[.\s]+$/, ''); continue }
+    if (fields.some((f) => f.locale || !['title', 'descriptionHtml'].includes(f.fieldId)) && await automationOn(target, shop.accountId, aliasKey)) left.push(`${sent.sku}: this ${AUTOMATION_OFF}`)
     const words = await changeLines({ gql: graphql, accountId: shop.accountId, plan: parts, schema, skuOf: await skuReader(shop.accountId, aliasKey, productId), several: target.gids.length > 1 })
-    row.goes = true; row.revision = createHash('sha256').update(JSON.stringify([args.changeId, fields])).digest('hex').slice(0, 24); row.size = words.length; row.lines = shown(words, 300, 1000)
+    row.goes = true; row.revision = createHash('sha256').update(JSON.stringify([args.changeId, fields])).digest('hex').slice(0, 24); row.size = changesIn(words); row.lines = shown(words, 300, 1000)
     back.set(productId, fields)
-    reviews.push({ ...review, state: 'READY', lines: words, size: words.length, revision: row.revision, warnings: [], stop: null })
+    reviews.push({ ...review, state: 'READY', lines: words, size: changesIn(words), revision: row.revision, warnings: [], stop: null })
   }
   if (!reviews.length) return { refusal: `The old values cannot go back: ${lines.map((l) => `${l.sku}: ${l.why}`).join('; ')}` }
-  const preview = await previewOf('put-back', shop, reviews, lines, null)
+  const read = await previewOf('put-back', shop, reviews, lines, null, !!ctx.approvalId)
+  if ('refusal' in read) return read
+  const { preview } = read
   return { shop, aliasKey, reviews, back, preview: { ...preview, changeId: args.changeId, ...(left.length ? { warnings: [...((preview.warnings as string[] | undefined) ?? []), ...left] } : {}) } }
 }
 
@@ -358,7 +436,7 @@ const sendShopifyChanges: AgentTool = {
     + 'Save the changes first (set-shopify-content, set-listing-content), look with shopify-changes, then ask for this: one change plan cannot save and send the same change. The preview shows every line from → to; give inEnglish when a text is not English. '
     + 'A person says yes in Nexus, always, also when Claude\'s changes need no approval: buyers see it. If the draft or the store changed since the yes, that product does not go. '
     + 'Each change is read back from the store; the answer says for each product: in the store, half sent, or not sent and why. After "half sent" ask with action resume: it reads the store first and never sends twice. '
-    + 'When the store changed under a draft, action look-again reads its newest values (nothing is sent). Refused: a paused or closed listing, a price outside the limits of the product, an AI text that nobody reviewed. '
+    + 'When the store changed under a draft, action look-again reads its newest values (nothing is sent; it switches the automation of the product family off, and a person decides when one is on). Refused: a paused or closed listing, a price outside the limits of the product, an AI text that nobody reviewed. '
     + 'undo-change puts fields and texts back with a new send (a person again); photos are not put back. A new product goes with publish-listing.',
   async handler(args, ctx): Promise<ToolResult> {
     const a = args as SendArgs, plan = await inOneRead(a, () => prepare(a, ctx))
@@ -377,9 +455,10 @@ const sendShopifyChanges: AgentTool = {
       for (const { target } of plan.reviews) {
         const scope = { accountId: plan.shop.accountId, market: 'GLOBAL', ...(plan.aliasKey ? { aliasKey: plan.aliasKey } : {}) }
         try {
-          await rebaseLinkedWorkspace(target.productId, scope, (await getLinkedWorkspace(target.productId, scope)).revision)
+          const before = await getLinkedWorkspace(target.productId, scope), automatic = (before.automation?.mode ?? 'PAUSED') !== 'PAUSED'
+          await rebaseLinkedWorkspace(target.productId, scope, before.revision)
           const now = await reviewForSend(target, plan.shop.accountId, plan.aliasKey)
-          done.push(`${target.sku}: ${now.state === 'READY' ? `${many(now.lines.length, 'change')} still ${now.lines.length === 1 ? 'waits' : 'wait'}` : now.stop ?? STATE[now.state]}`)
+          done.push(`${target.sku}: ${now.state === 'READY' ? `${many(changesIn(now.lines), 'change')} still ${changesIn(now.lines) === 1 ? 'waits' : 'wait'}` : now.stop ?? STATE[now.state]}${automatic ? '. Its automation is off now: a person starts it again on the product' : ''}`)
         } catch (error) { failed.push(`${target.sku}: ${(error instanceof Error ? error.message : String(error)).replace(/[.\s]+$/, '')}`) }
       }
       return failed.length ? { ok: false, error: `Not read again: ${failed.join('; ')}.${done.length ? ` Read: ${done.join('; ')}.` : ''} ${NOTHING_SENT}` } : { ok: true, data: { store: plan.shop.name, products: done, result: `The newest values of the store are in Nexus. ${NOTHING_SENT}` } }

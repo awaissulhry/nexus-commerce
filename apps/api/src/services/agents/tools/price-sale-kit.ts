@@ -9,8 +9,9 @@ import { dayWords } from '../../pricing/days-words.js'
 import { money } from '../../pricing/money-words.js'
 import { plainLine } from '../../pricing/plain-money.js'
 import { zoneOfMarket } from '../../pricing/sale-days.js'
+import { cents } from '../../pricing/prices/price-now.js'
 import type { PriceTable } from '../../pricing/prices/prices-read.js'
-import { SaleAskError, wayOf, type SaleAsk, type SalePlan, type SalePlanLine } from '../../pricing/sales/sale-plan.js'
+import { SaleAskError, salePriceOf, wayOf, type SaleAsk, type SalePlan, type SalePlanLine } from '../../pricing/sales/sale-plan.js'
 import type { SaleLineNow, SaleRow } from '../../pricing/sales/sales-read.js'
 import { shopPricesNow, type ShopNow } from '../../pricing/sales/shop-now.js'
 import { shopHeld } from '../../shopify/shop-door.js'
@@ -61,8 +62,27 @@ export const saleWords = (l: SalePlanLine): string => {
   const old = wayOf(l.column.split(':')[0]) === 'SHOPIFY' ? Math.min(l.nowCents!, l.oldCents ?? l.nowCents!) : null
   return `${besideWords(l.saleCents!, old, l.currency)}${l.shownPercent ? ` (${l.shownPercent} % off)` : ''}`
 }
-export const changeLines = (lines: readonly SalePlanLine[], places: Places, most = SHOWN) =>
-  Object.fromEntries(lines.slice(0, most).map((l) => [lineName(l, places), { from: money(l.nowCents!, l.currency), to: saleWords(l) }]))
+/** A price that somebody typed for this one line: the percent, the amount or the price of the sale does not make it. */
+export const isTyped = (l: SalePlanLine, ask: SaleAsk): boolean => ask.own?.[l.listingId] !== undefined && ask.own[l.listingId] !== salePriceOf(l.nowCents!, ask)
+export const isHalfOff = (l: SalePlanLine): boolean => (l.shownPercent ?? 0) > 50 || l.saleCents! * 2 < l.nowCents!
+/** So many names in one line of the card: the page cuts a line at 2,000 signs. */
+const TOGETHER = 12
+/**
+ * The prices of the card, now → in the sale. The ones a person must read one by one stand first (typed for one line, under a floor or at a loss, more
+ * than half off), and never behind "and N more": when they are many, those with the same two prices share a line that names each of them.
+ */
+export function changeLines(lines: readonly SalePlanLine[], ask: SaleAsk, places: Places, most = SHOWN): { changes: Record<string, { from: string; to: string }>; more: number } {
+  const must = lines.filter((l) => l.ask || isTyped(l, ask) || isHalfOff(l)), rest = lines.filter((l) => !must.includes(l))
+  const words = (l: SalePlanLine) => ({ from: money(l.nowCents!, l.currency), to: saleWords(l) })
+  if (must.length <= most) return { changes: Object.fromEntries([...must, ...rest].slice(0, most).map((l) => [lineName(l, places), words(l)])), more: Math.max(0, lines.length - most) }
+  const alike = new Map<string, SalePlanLine[]>()
+  for (const l of must) { const key = JSON.stringify([l.column, words(l)]); alike.set(key, [...(alike.get(key) ?? []), l]) }
+  const grouped = [...alike.values()].flatMap((all) => Array.from({ length: Math.ceil(all.length / TOGETHER) }, (_, i) => all.slice(i * TOGETHER, (i + 1) * TOGETHER)))
+  return { changes: Object.fromEntries(grouped.map((all) => [`${all.map((l) => l.sku).join(', ')} on ${places.get(all[0].column)?.name ?? all[0].column}`, words(all[0])])), more: rest.length }
+}
+/** The names of these prices in a warning; every one of them stands in the lines of the card too. */
+export const named = (lines: readonly SalePlanLine[], places: Places, priced = false): string =>
+  `${lines.slice(0, 10).map((l) => `${lineName(l, places)}${priced ? ` ${money(l.saleCents!, l.currency)}` : ''}`).join(', ')}${lines.length > 10 ? ` and ${lines.length - 10} more, all named below` : ''}`
 
 /** What stays out of the sale, and why. `why` is for everybody; what a price leaves stands under `lowInDetail`. */
 export const staysOut = (plan: SalePlan, lowToo: boolean, places: Places) => plan.lines.filter((l) => !l.ok || (!lowToo && l.ask)).map((line) => {
@@ -126,6 +146,11 @@ export async function storeNow(listingIds: readonly (string | null)[]): Promise<
   const ids = listingIds.flatMap((id) => id ?? [])
   if (!ids.length) return new Map()
   return shopPricesNow(await prisma.channelListing.findMany({ where: { id: { in: ids }, channel: 'SHOPIFY' }, select: { id: true, channelConnectionId: true, platformAttributes: true } }))
+}
+/** What Nexus holds for these listings itself: during a sale on Shopify that is the sale price, or one that somebody typed since. */
+export async function heldNow(listingIds: readonly (string | null)[]): Promise<Map<string, number | null>> {
+  const rows = await prisma.channelListing.findMany({ where: { id: { in: listingIds.flatMap((id) => id ?? []) } }, select: { id: true, price: true, priceOverride: true, followMasterPrice: true } })
+  return new Map(rows.map((l) => [l.id, cents(l.followMasterPrice ? l.price : l.priceOverride ?? l.price)]))
 }
 /** What a person must know about the store before a sale goes there. */
 export async function storeWarnings(lines: readonly SalePlanLine[], places: Places): Promise<string[]> {

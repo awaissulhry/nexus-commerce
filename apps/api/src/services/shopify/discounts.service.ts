@@ -48,6 +48,8 @@ export interface CodeSettings {
   worksWith: WorksWith[]
   /** Free shipping only to these countries; null = everywhere. */
   countries: string[] | null
+  /** With `countries`: also to those that stand in no shipping zone of the store. An old setting of Shopify: kept, never set by us anew. */
+  restOfWorld: boolean
 }
 export interface ShopDiscount {
   id: string
@@ -82,13 +84,17 @@ const MINIMUM = 'minimumRequirement { __typename ... on DiscountMinimumQuantity 
 const VALUE = 'value { __typename ... on DiscountPercentage { percentage } ... on DiscountAmount { appliesOnEachItem amount { amount } } }'
 const FEW = 'items { __typename ... on DiscountProducts { products(first: 5) { nodes { id title } pageInfo { hasNextPage } } productVariants(first: 1) { nodes { id } } } ... on DiscountCollections { collections(first: 5) { nodes { id title } pageInfo { hasNextPage } } } }'
 const MANY = 'items { __typename ... on DiscountProducts { products(first: 250) { nodes { id title } pageInfo { hasNextPage } } productVariants(first: 1) { nodes { id } } } ... on DiscountCollections { collections(first: 100) { nodes { id title } pageInfo { hasNextPage } } } }'
-const SHIPPING = 'maximumShippingPrice { amount } destinationSelection { __typename ... on DiscountCountries { countries } }'
+const SHIPPING = 'maximumShippingPrice { amount } destinationSelection { __typename ... on DiscountCountries { countries includeRestOfWorld } }'
 const OF_A_CODE = 'appliesOncePerCustomer usageLimit codes(first: 1) { nodes { code } } codesCount { count } totalSales { amount }'
 const CODES_SHORT = `... on DiscountCodeBasic { ${SAME} ${OF_A_CODE} ${MINIMUM} customerGets { ${VALUE} ${FEW} } } ... on DiscountCodeFreeShipping { ${SAME} ${OF_A_CODE} ${MINIMUM} ${SHIPPING} } ... on DiscountCodeBxgy { ${SAME} ${OF_A_CODE} } ... on DiscountCodeApp { ${SAME} ${OF_A_CODE} }`
 const CODES_FULL = `... on DiscountCodeBasic { ${SAME} ${OF_A_CODE} ${MINIMUM} customerGets { ${VALUE} ${MANY} } } ... on DiscountCodeFreeShipping { ${SAME} ${OF_A_CODE} ${MINIMUM} ${SHIPPING} } ... on DiscountCodeBxgy { ${SAME} ${OF_A_CODE} } ... on DiscountCodeApp { ${SAME} ${OF_A_CODE} }`
 const AUTO_SHORT = `... on DiscountAutomaticBasic { ${SAME} ${MINIMUM} customerGets { ${VALUE} ${FEW} } } ... on DiscountAutomaticFreeShipping { ${SAME} ${MINIMUM} ${SHIPPING} } ... on DiscountAutomaticBxgy { ${SAME} } ... on DiscountAutomaticApp { ${SAME} }`
 const AUTO_FULL = `... on DiscountAutomaticBasic { ${SAME} ${MINIMUM} customerGets { ${VALUE} ${MANY} } } ... on DiscountAutomaticFreeShipping { ${SAME} ${MINIMUM} ${SHIPPING} } ... on DiscountAutomaticBxgy { ${SAME} } ... on DiscountAutomaticApp { ${SAME} }`
 const LIST = `query NexusShopDiscounts($first: Int!, $after: String, $query: String) { discountNodes(first: $first, after: $after, query: $query, sortKey: CREATED_AT, reverse: true) { nodes { id discount { __typename ${CODES_SHORT} ${AUTO_SHORT} } } pageInfo { hasNextPage endCursor } } discountNodesCount(query: $query) { count } }`
+// Everything that could count together with a code: only what the rule asks for, so that 100 fit in one question.
+const COUNTS = 'title status startsAt endsAt discountClasses combinesWith { orderDiscounts productDiscounts shippingDiscounts }'
+const THAT_COUNT = `query NexusDiscountsThatCount($after: String, $query: String) { discountNodes(first: 100, after: $after, query: $query, sortKey: CREATED_AT, reverse: true) { nodes { id discount { __typename ... on DiscountCodeBasic { ${COUNTS} } ... on DiscountCodeFreeShipping { ${COUNTS} } ... on DiscountCodeBxgy { ${COUNTS} } ... on DiscountCodeApp { ${COUNTS} } ... on DiscountAutomaticBasic { ${COUNTS} } ... on DiscountAutomaticFreeShipping { ${COUNTS} } ... on DiscountAutomaticBxgy { ${COUNTS} } ... on DiscountAutomaticApp { ${COUNTS} } } } pageInfo { hasNextPage endCursor } } }`
+const NAMED = `query NexusDiscountsNamed($ids: [ID!]!) { nodes(ids: $ids) { ... on DiscountNode { id discount { __typename ${CODES_SHORT} ${AUTO_SHORT} } } } }`
 const BY_CODE = `query NexusShopDiscountByCode($code: String!) { codeDiscountNodeByCode(code: $code) { id codeDiscount { __typename ${CODES_FULL} } } }`
 const BY_ID = `query NexusShopDiscount($id: ID!) { discountNode(id: $id) { id discount { __typename ${CODES_FULL} ${AUTO_FULL} } } }`
 const DONE = `codeDiscountNode { id codeDiscount { __typename ${CODES_FULL} } } userErrors { field message code }`
@@ -125,8 +131,9 @@ export function momentOf(text: string, zone: string, edge: 'first' | 'last'): Da
   return new Date(at)
 }
 export function textOf(at: string | Date, zone: string, edge: 'first' | 'last'): string {
-  const text = inZone(new Date(at), zone)
-  return text.endsWith(edge === 'first' ? ' 00:00:00' : ' 23:59:59') ? text.slice(0, 10) : text
+  const second = Math.floor(new Date(at).getTime() / 1000) * 1000, text = inZone(new Date(second), zone), day = text.slice(0, 10)
+  // Worked out backwards, not read from the clock: in the night of the clock change midnight can be missing, or come twice.
+  return [day, addDays(day, -1)].find((d) => momentOf(d, zone, edge).getTime() === second) ?? text
 }
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -134,8 +141,11 @@ export function textOf(at: string | Date, zone: string, edge: 'first' | 'last'):
 const number = (value: unknown): number | null => { const n = Number(value); return value == null || value === '' || !Number.isFinite(n) ? null : n }
 const BUYERS: Record<string, string> = { DiscountBuyerSelectionAll: 'everyone', DiscountCustomers: 'only some named customers', DiscountCustomerSegments: 'only a group of customers', DiscountMarkets: 'only some markets' }
 const KINDS: Record<string, DiscountKind> = { FreeShipping: 'free-shipping', Bxgy: 'buy-get', App: 'app' }
+const worksWithOf = (c: any): WorksWith[] => WORKS_WITH.filter((_, i) => [c?.productDiscounts, c?.orderDiscounts, c?.shippingDiscounts][i])
 const STATES: Record<string, ShopDiscount['state']> = { ACTIVE: 'works', SCHEDULED: 'planned', EXPIRED: 'ended' }
 
+/** 0.1225 → 12.25: at most four digits, what Shopify can hold beside ours. */
+const percentOf = (share: number) => Math.round(share * 1e6) / 1e4
 function readDiscount(shop: Shop, node: { id: string; discount?: any; codeDiscount?: any }): ShopDiscount {
   const d = node.codeDiscount ?? node.discount
   const automatic = String(d.__typename).startsWith('DiscountAutomatic')
@@ -143,18 +153,17 @@ function readDiscount(shop: Shop, node: { id: string; discount?: any; codeDiscou
   const kind = KINDS[String(d.__typename).replace(/^Discount(Code|Automatic)/, '')] ?? (value?.__typename === 'DiscountAmount' ? 'amount' : 'percent')
   const products = items?.__typename === 'DiscountProducts' ? items.products : null
   const collections = items?.__typename === 'DiscountCollections' ? items.collections : null
-  const works = d.combinesWith ?? {}
   return {
     id: shopNumber(node.id), automatic, code: automatic ? null : d.codes?.nodes?.[0]?.code ?? d.title, moreCodes: automatic ? 0 : Math.max(0, (d.codesCount?.count ?? 1) - 1), title: d.title, kind, state: STATES[d.status] ?? 'ended',
     settings: {
-      percent: kind === 'percent' && value?.percentage != null ? Math.round(value.percentage * 1e6) / 1e4 : null,
+      percent: kind === 'percent' && value?.percentage != null ? percentOf(value.percentage) : null,
       amountOff: kind === 'amount' ? number(value?.amount?.amount) : null, onEachPiece: kind === 'amount' && !!value?.appliesOnEachItem, freeShipping: kind === 'free-shipping',
-      products: products ? products.nodes.map((n: Named) => n.id) : null, collections: collections ? collections.nodes.map((n: Named) => n.id) : null,
+      products: products ? products.nodes.map((n: Named) => n.id).sort() : null, collections: collections ? collections.nodes.map((n: Named) => n.id).sort() : null,
       minimumSum: number(d.minimumRequirement?.greaterThanOrEqualToSubtotal?.amount), minimumPieces: number(d.minimumRequirement?.greaterThanOrEqualToQuantity),
       timesInTotal: d.usageLimit ?? null, oncePerBuyer: !!d.appliesOncePerCustomer,
       firstDay: textOf(d.startsAt, shop.timezone, 'first'), lastDay: d.endsAt ? textOf(d.endsAt, shop.timezone, 'last') : null,
-      worksWith: WORKS_WITH.filter((_, i) => [works.productDiscounts, works.orderDiscounts, works.shippingDiscounts][i]),
-      countries: d.destinationSelection?.__typename === 'DiscountCountries' ? [...d.destinationSelection.countries].sort() : null,
+      worksWith: worksWithOf(d.combinesWith),
+      countries: d.destinationSelection?.__typename === 'DiscountCountries' ? [...d.destinationSelection.countries].sort() : null, restOfWorld: !!d.destinationSelection?.includeRestOfWorld,
     },
     productsNamed: products?.nodes ?? [], collectionsNamed: collections?.nodes ?? [], more: !!(products ?? collections)?.pageInfo?.hasNextPage, someSizes: !!items?.productVariants?.nodes?.length,
     buyers: BUYERS[d.context?.__typename] ?? 'only some buyers', maxShipping: number(d.maximumShippingPrice?.amount), classes: d.discountClasses ?? [], used: d.asyncUsageCount ?? 0, sales: number(d.totalSales?.amount), createdAt: d.createdAt,
@@ -177,6 +186,32 @@ export async function listDiscounts(shop: Shop, ask: ListAsk): Promise<{ rows: S
     after = discountNodes.pageInfo.endCursor; next = discountNodes.pageInfo.hasNextPage
   } while (next && after && rows.length < ask.limit)
   return { rows, total, nextCursor: next ? after : null }
+}
+
+/** One discount that a buyer can use now or later, as far as the question "do both count in one order" needs it. */
+export interface CountingDiscount { id: string; title: string; automatic: boolean; classes: string[]; worksWith: WorksWith[]; from: Date; to: Date | null }
+/** The most that is looked at: 300 automatic ones (Shopify lets 25 run at a time) and 1,000 codes, the newest first. `all`: these were all. */
+const PAGES = { automatic: 3, code: 10 } as const
+export async function discountsThatCount(shop: Shop): Promise<{ rows: CountingDiscount[]; all: boolean }> {
+  const rows: CountingDiscount[] = []
+  let all = true
+  for (const method of ['automatic', 'code'] as const) {
+    let after: string | null = null
+    for (let page = 0; page < PAGES[method]; page++) {
+      const { discountNodes } = await shop.graphql(THAT_COUNT, { after, query: `status:active,scheduled AND method:${method}` }) as { discountNodes: { nodes: Array<{ id: string; discount: any }>; pageInfo: { hasNextPage: boolean; endCursor: string | null } } }
+      for (const { id, discount: d } of discountNodes.nodes) rows.push({ id: shopNumber(id), title: d.title, automatic: method === 'automatic', classes: d.discountClasses ?? [], worksWith: worksWithOf(d.combinesWith), from: new Date(d.startsAt), to: d.endsAt ? new Date(d.endsAt) : null })
+      after = discountNodes.pageInfo.hasNextPage ? discountNodes.pageInfo.endCursor : null
+      if (!after) break
+      if (page === PAGES[method] - 1) all = false
+    }
+  }
+  return { rows, all }
+}
+/** These discounts with what each gives, by their ids. */
+export async function discountsNamed(shop: Shop, ids: readonly string[]): Promise<ShopDiscount[]> {
+  const out: ShopDiscount[] = []
+  for (let i = 0; i < ids.length; i += 20) out.push(...((await shop.graphql(NAMED, { ids: ids.slice(i, i + 20).map((id) => shopGid('DiscountNode', id)) })).nodes as Array<{ id: string; discount: any } | null>).flatMap((n) => (n?.discount ? [readDiscount(shop, n)] : [])))
+  return out
 }
 
 export async function discountByCode(shop: Shop, code: string): Promise<ShopDiscount | null> {
@@ -238,8 +273,8 @@ const ALLOWS: Record<string, WorksWith> = { PRODUCT: 'product-discounts', ORDER:
 /** The kind a code of ours has at Shopify. */
 export const classOf = (s: Pick<CodeSettings, 'freeShipping' | 'products' | 'collections'>): string => (s.freeShipping ? 'SHIPPING' : s.products || s.collections ? 'PRODUCT' : 'ORDER')
 /** Do two discounts work in one order? Shopify asks both: each must allow the kind of the other. */
-export const worksTogether = (one: { classes: readonly string[]; worksWith: readonly WorksWith[] }, other: ShopDiscount): boolean =>
-  one.classes.some((c) => other.settings.worksWith.includes(ALLOWS[c])) && other.classes.some((c) => one.worksWith.includes(ALLOWS[c]))
+type Allows = { classes: readonly string[]; worksWith: readonly WorksWith[] }
+export const worksTogether = (one: Allows, other: Allows): boolean => one.classes.some((c) => other.worksWith.includes(ALLOWS[c])) && other.classes.some((c) => one.worksWith.includes(ALLOWS[c]))
 
 // ── Words ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -253,7 +288,7 @@ export function onWords(s: Pick<CodeSettings, 'products' | 'collections'>, names
 }
 /** "10 % off everything", "€5.00 off each piece of …", "free shipping to IT, DE". */
 export function givesWords(kind: DiscountKind, s: CodeSettings, currency: string, on: string): string {
-  if (kind === 'free-shipping') return `free shipping${s.countries ? ` to ${list(s.countries, 6)}` : ' to every country'}`
+  if (kind === 'free-shipping') return `free shipping${s.countries ? ` to ${list(s.countries, 40)}${s.restOfWorld ? ' and the rest of the world' : ''}` : ' to every country'}`
   if (kind === 'buy-get') return 'an offer “buy some, get some”'
   if (kind === 'app') return 'an offer of an app'
   if (kind === 'percent') return `${s.percent} % off ${on}`
@@ -268,30 +303,32 @@ export function daysWords(s: Pick<CodeSettings, 'firstDay' | 'lastDay'>, now: Da
   return s.lastDay ? `${from ?? 'from the yes on'} to ${whenWords(s.lastDay, now)}` : `${from ? `from ${from} on` : 'from the yes on'}, with no last day`
 }
 /** What must be so before a buyer gets it: "for an order from €50.00, once per buyer, 100 times in total". */
-export const limitsWords = (s: CodeSettings, currency: string): string[] => [
+export const limitsWords = (s: CodeSettings, currency: string, moreCodes = 0): string[] => [
   ...(s.minimumSum ? [`for an order from ${amount(s.minimumSum, currency)}`] : []), ...(s.minimumPieces ? [`from ${s.minimumPieces} pieces on`] : []),
-  ...(s.oncePerBuyer ? ['once per buyer'] : []), ...(s.timesInTotal ? [`${s.timesInTotal === 1 ? 'once' : `${s.timesInTotal} times`} in total`] : []),
+  ...(s.oncePerBuyer ? ['once per buyer'] : []), // The limit of Shopify is one for each code.
+  ...(s.timesInTotal ? [`${moreCodes ? `each of its ${moreCodes + 1} codes ` : ''}${s.timesInTotal === 1 ? 'once' : `${s.timesInTotal} times`}${moreCodes ? '' : ' in total'}`] : []),
 ]
 export function namesOn(d: Pick<ShopDiscount, 'productsNamed' | 'collectionsNamed' | 'more' | 'someSizes'>) {
   return { products: d.productsNamed.map((p) => p.title), collections: d.collectionsNamed.map((c) => c.title), more: d.more || d.someSizes }
 }
 /** One sentence of what a buyer gets: "Code ESTATE10: 10 % off everything, 1 Jan to 15 Jan, once per buyer." */
-export function sentence(shop: Pick<ShopFacts, 'currency'>, d: Pick<ShopDiscount, 'code' | 'title' | 'kind' | 'settings' | 'buyers'>, on: string, now: Date): string {
+export function sentence(shop: Pick<ShopFacts, 'currency'>, d: Pick<ShopDiscount, 'code' | 'title' | 'kind' | 'settings' | 'buyers'> & { moreCodes?: number }, on: string, now: Date): string {
   const s = d.settings
-  return `${d.code ? `Code ${d.code}` : `“${d.title}” (by itself, no code)`}: ${[givesWords(d.kind, s, shop.currency, on), daysWords(s, now), ...limitsWords(s, shop.currency), ...(d.buyers === 'everyone' ? [] : [d.buyers])].join(', ')}.`
+  return `${d.code ? `Code ${d.code}` : `“${d.title}” (by itself, no code)`}: ${[givesWords(d.kind, s, shop.currency, on), daysWords(s, now), ...limitsWords(s, shop.currency, d.moreCodes), ...(d.buyers === 'everyone' ? [] : [d.buyers])].join(', ')}.`
 }
 
 // ── Changing ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** `now`: how it stands in the store afterwards, as far as Shopify said it. `not`: what stands there otherwise than asked. */
-export interface Outcome { state: 'DONE' | 'REFUSED' | 'NOT_SURE'; words: string; now: ShopDiscount | null; not: string[] }
+/** PARTLY: one part of it is done, and the next one was refused. */
+export interface Outcome { state: 'DONE' | 'PARTLY' | 'REFUSED' | 'NOT_SURE'; words: string; now: ShopDiscount | null; not: string[] }
 /** The waits before each look at the store after an answer that never came. A test sets them to nothing. */
 export const looks = { waits: [500, 2000, 4000] }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a ?? null) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b ?? null)
 const LABELS: Record<keyof CodeSettings, string> = {
   percent: 'the percent', amountOff: 'the amount', onEachPiece: 'on each piece', freeShipping: 'free shipping', products: 'the products', collections: 'the collections', minimumSum: 'the smallest sum', minimumPieces: 'the smallest number of pieces',
-  timesInTotal: 'how often in total', oncePerBuyer: 'once per buyer', firstDay: 'the first day', lastDay: 'the last day', worksWith: 'what it works with', countries: 'the countries',
+  timesInTotal: 'how often in total', oncePerBuyer: 'once per buyer', firstDay: 'the first day', lastDay: 'the last day', worksWith: 'what it works with', countries: 'the countries', restOfWorld: 'the rest of the world',
 }
 /** What the store has otherwise than asked. A code without a first day starts when it is made: nothing to compare. */
 export const differences = (want: CodeSettings, now: ShopDiscount): string[] => (Object.keys(LABELS) as Array<keyof CodeSettings>).filter((k) => {
@@ -317,7 +354,8 @@ export function inputOf(want: CodeSettings, had: CodeSettings | null, zone: stri
   }
   if (want.freeShipping) {
     const { add, remove } = lists(want.countries, had?.countries ?? null)
-    if (moved('countries')) input.destination = want.countries ? { countries: { add, ...(remove.length ? { remove } : {}) } } : { all: true }
+    // Left out, Shopify takes the rest of the world away: it is named whenever it stays.
+    if (moved('countries', 'restOfWorld')) input.destination = want.countries ? { countries: { add, ...(remove.length ? { remove } : {}), ...(want.restOfWorld ? { includeRestOfWorld: true } : {}) } } : { all: true }
     return input
   }
   const value = () => (want.percent !== null ? { percentage: Math.round(want.percent * 1e4) / 1e6 } : { discountAmount: { amount: want.amountOff!.toFixed(2), appliesOnEachItem: want.onEachPiece } })
@@ -394,7 +432,10 @@ export async function startAgain(shop: Shop, had: ShopDiscount, days: Pick<CodeS
   const first = await settle(shop, had.code!, await update(shop, had, input), say)
   if (first.state !== 'DONE' || first.now?.state !== 'ended') return first
   const on = await settle(shop, had.code!, await sendToShop(shop.graphql, 'discountCodeActivate', ACTIVATE, { id: codeGid(had) }), { ...say, not: (d) => (d.state === 'ended' ? ['it does not work yet'] : []) })
-  if (on.state !== 'DONE' || !on.now || on.now.state === 'ended' || !not(on.now).length) return on
+  // The days are new already, whatever became of the press.
+  if (on.state === 'REFUSED') return { state: 'PARTLY', words: `The new days of ${had.code} are set (last day ${want.lastDay ? whenWords(want.lastDay, now) : 'none'}), but it does not work yet: ${on.words}. A person presses “Activate” in Shopify, or asks for start-again once more`, now: first.now, not: [] }
+  if (on.state === 'NOT_SURE') return { ...on, now: on.now ?? first.now }
+  if (!on.now || on.now.state === 'ended' || !not(on.now).length) return on
   const again = await settle(shop, had.code!, await update(shop, had, inputOf(want, on.now.settings, shop.timezone, now)), say)
   return again.state === 'DONE' ? again : { ...again, state: 'NOT_SURE', words: `The code ${had.code} works again, but its days are not set: ${again.words}`, now: again.now ?? on.now }
 }

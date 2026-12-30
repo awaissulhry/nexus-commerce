@@ -57,7 +57,7 @@ import { commitScheduledApproval, scheduleApproval, UNDO_WINDOW_MS } from '../ag
 import { queueDetail } from '../agent-fleet/approval-queue.service.js'
 import type { McpPrincipal } from '../mcp/mcp-auth.js'
 import { runToolForClaude } from '../mcp/mcp-tool-call.js'
-import { getTool } from './tool-registry.js'
+import { getTool, listTools } from './tool-registry.js'
 import { z } from 'zod'
 import type { AgentTool, ToolContext } from './tool-types.js'
 import { runPlan } from './change-plan.service.js'
@@ -65,6 +65,8 @@ import { dailyRefusal, LIMIT_FACTS_VERSION, limitFactsOf } from './tools/ads-aut
 import {
   AUTO_PAUSE_FAILURES,
   AUTO_PAUSE_NOTICE_TYPE,
+  alwaysPersonWhy,
+  claudeRuleForChange,
   limitsTighten,
   claudeOffTools,
   claudeRuleOf,
@@ -888,6 +890,82 @@ describe('NA — "Claude\'s changes need no approval": every change Claude asks 
       })
       expect(await approvalOf(answer.approvalId)).toMatchObject({ status: 'pending', decisionVia: null })
       expect(await skuOf(product.id)).toBe(product.sku)
+    })
+  })
+
+  describe('Round 37 — a lock reads what the tool will run, never what was typed', () => {
+    const asTyped = (args: Record<string, unknown>) => String(args.sku).endsWith('-LOCK')
+    /** The tool trims a SKU, so "X-LOCK " runs as "X-LOCK": every rule that reads the arguments must see that one. */
+    async function ruled<T>(rules: Partial<Pick<AgentTool, 'alwaysPersonFor' | 'afterOutsideWords' | 'trustCeilingFor' | 'brakeFor'>>, work: () => Promise<T>): Promise<T> {
+      const tool = getTool('set-product-sku')!
+      Object.assign(tool, rules)
+      try { return await work() } finally { for (const rule of Object.keys(rules)) delete (tool as unknown as Record<string, unknown>)[rule] }
+    }
+    const SPACED = ['-LOCK  ', '-LOCK ', '-LOCK\n', '-LOCK\t ']
+    const readWords = () => inside(() => db().agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done', ok: true, via: 'claude', userId: claude().userId, input: { tool: 'buyer-chat' }, output: { outsideWords: true } } }))
+
+    it('🔴 a space or a line break opens no lock: the action a person decides, the hour after words of buyers, alone and as a step of a plan', async () => {
+      await switchTo(true)
+      for (const [name, rules, why] of [['alwaysPersonFor', { alwaysPersonFor: asTyped }, /always waits for a person/], ['afterOutsideWords', { afterOutsideWords: asTyped }, /words that somebody outside wrote/]] as const) {
+        await ruled(rules, async () => {
+          if (name === 'afterOutsideWords') await readWords()
+          for (const ending of SPACED) {
+            const [a, b] = [await freshProduct(), await freshProduct()]
+            const one = await call('set-product-sku', { productId: ` ${a.id} `, sku: `${a.sku}${ending}` })
+            expect(one.answer, `${name} ${JSON.stringify(ending)} ${JSON.stringify(one.answer).slice(0, 300)}`).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(why) } })
+            const plan = await call('submit-change-plan', { title: 'A step with a space', steps: [{ tool: 'set-product-sku', args: { productId: b.id, sku: `${b.sku}${ending}` } }] })
+            expect(plan.answer, `${name} ${JSON.stringify(ending)}, in a plan`).toMatchObject({ status: 'waiting_for_approval', trust: { why: expect.stringMatching(why) } })
+          }
+          const free = await freshProduct()
+          expect((await call('set-product-sku', { productId: free.id, sku: ` ${free.sku}-FREE ` })).answer.status, name).toBe('runs_by_rule')
+        })
+        await inside(() => db().agentRun.deleteMany({}))
+      }
+    })
+
+    it('🔴 the look before the run reads the same: a request that was let through goes back, a step of a plan too', async () => {
+      await switchTo(true)
+      const [a, b] = [await freshProduct(), await freshProduct()]
+      const single = await call('set-product-sku', { productId: a.id, sku: `${a.sku}-LOCK ` })
+      const plan = await call('submit-change-plan', { title: 'Spaces', steps: [{ tool: 'set-product-sku', args: { productId: b.id, sku: `${b.sku}-LOCK ` } }] })
+      for (const out of [single, plan]) expect(out.answer.status).toBe('runs_by_rule')
+      await ruled({ alwaysPersonFor: asTyped }, async () => {
+        for (const out of [single, plan]) expect(await windowCloses(out.answer.approvalId)).toMatchObject({ ok: false, error: expect.stringContaining('always waits for a person') })
+      })
+      expect([await skuOf(a.id), await skuOf(b.id)]).toEqual([a.sku, b.sku])
+    })
+
+    it('🔴 a brake is one only for what runs; a request the tool itself holds at ask is held whatever is typed around it', async () => {
+      await switchTo(true)
+      await ruled({ brakeFor: (args) => !asTyped(args) }, async () => {
+        const product = await freshProduct()
+        const { answer } = await call('set-product-sku', { productId: product.id, sku: `${product.sku}-LOCK ` })
+        expect(answer.status).toBe('runs_by_rule')
+        expect(await skuOf(product.id)).toBe(product.sku)
+      })
+      const tool = getTool('set-price')!
+      await setLevel('set-price', 'confirm')
+      tool.trustCeilingFor = (args) => (args.price === 10 ? { level: 'ask', why: 'a person decides this one' } : null)
+      try {
+        for (const price of [10, '10', ' 10 ', '10.00']) expect(await inside(() => claudeRuleForChange('set-price', { productId: 'p', price })), JSON.stringify(price)).toMatchObject({ level: 'ask', narrowedFor: 'a person decides this one' })
+        expect(await inside(() => claudeRuleForChange('set-price', { productId: 'p', price: '11' }))).toMatchObject({ level: 'confirm' })
+      } finally { delete tool.trustCeilingFor }
+    })
+
+    it('the real lists: another way to write an action is that action; one that cannot be read, or is left out, is locked', () => {
+      const why = (toolName: string, args: unknown) => alwaysPersonWhy([{ toolName, args }])
+      for (const action of ['end', 'END', ' End ']) expect(why('set-price-sale', { action, saleId: 's1' }), action).toBeNull()
+      for (const args of [{ action: 'MAKE' }, { action: ' start-again', saleId: 's1' }, { action: 'end' }, { saleId: 's1' }, { action: 7, saleId: 's1' }, { action: ['end'], saleId: 's1' }, {}, null, 'end']) {
+        // "end" without its sale does not pass the tool: nobody can say what it would do.
+        if (JSON.stringify(args) !== '{"action":"end"}') expect(why('set-price-sale', args), JSON.stringify(args)).toMatch(/always waits for a person/)
+      }
+      // Two answers to buyers in one plan, however the action is written.
+      const send = { toolName: 'answer-buyer', args: { chatId: ' c1 ', seenMessageId: 'm', text: 'Hello', language: 'en' } }
+      expect(alwaysPersonWhy([send, send], true)).toMatch(/writes to buyers more than once/)
+    })
+
+    it('no lock stands on a tool with a secret argument: a stored one is sealed, and could not be read again', () => {
+      for (const tool of listTools()) if (tool.secretArgs?.length) expect([tool.alwaysPersonFor, tool.afterOutsideWords, tool.brakeFor, tool.trustCeilingFor].filter((rule) => typeof rule === 'function'), tool.name).toEqual([])
     })
   })
 

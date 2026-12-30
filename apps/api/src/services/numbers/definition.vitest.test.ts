@@ -73,6 +73,8 @@ describe('the VAT of a sale', () => {
 describe('what stands apart', () => {
   it('🔴 no price and no exchange rate are never added, and never 0', () => {
     expect(line({ totalCents: 0, lines: [{ lineId: 'l', sku: 'A', productId: 'a', pieces: 1, priceCents: 0, typedVatPercent: null }] })).toMatchObject({ apart: 'NO_PRICE', paidEur: null, netEur: null })
+    // One price is there and the other is not: still waiting, for no channel said that anything was free.
+    expect(saleLines(order({ totalCents: 0, lines: [{ lineId: 'l', sku: 'A', productId: 'a', pieces: 1, priceCents: 3000, typedVatPercent: null }, { lineId: 'm', sku: 'B', productId: 'b', pieces: 1, priceCents: 0, typedVatPercent: null }] }), ctx).map((l) => l.apart)).toEqual(['NO_PRICE', 'NO_PRICE'])
     expect(line({ currency: 'SEK' })).toMatchObject({ apart: 'NO_RATE', netEur: null, paidCents: 12200 })
     expect(line({ currency: 'GBP', country: 'UK', marketplace: 'UK', totalCents: 9600 })).toMatchObject({ apart: null, paidEur: 12000, netEur: 10000, netCents: 8000 })
   })

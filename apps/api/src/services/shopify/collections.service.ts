@@ -12,8 +12,13 @@
  *   - every call goes out ONCE (`sendToShop`). Without a clear answer the store is read; nothing is sent a second time.
  *   - Shopify changes the products and their order in a job of its own: `jobEnds` waits for it, with an end.
  *   - a sales channel comes last, so no buyer sees half a collection.
+ *   - from the first call on that went out, nothing throws any more: `Written` says what was sent, what nobody knows, and why it stopped. So a run that
+ *     breaks at any place leaves a true sentence and a record for the undo.
  */
+import { languageName } from '@nexus/shared/message-language'
 import prisma from '../../db.js'
+import { logger } from '../../utils/logger.js'
+import { WorkspaceScopeError } from '../pim/workspace-destination.js'
 import type { ShopifyGraphql } from './admin-client.js'
 import { collectShopifyPages } from './linked-products-gateway.js'
 import { SHOP_NOT_SURE, sendToShop, shopGid, shopNumber, shopProductsOf, type ShopAnswer } from './shop-door.js'
@@ -26,6 +31,10 @@ const plain = (error: unknown) => (error instanceof Error ? error.message : Stri
 export const notRead = (error: unknown): ShopNotRead => new ShopNotRead(/access denied|access scope/i.test(plain(error)) ? `Shopify has not given Nexus this right: ${plain(error)}` : `Shopify could not be asked: ${plain(error)}`)
 async function ask<T = any>(graphql: ShopifyGraphql, query: string, variables: Record<string, unknown> = {}): Promise<T> {
   try { return await graphql<T>(query, variables) } catch (error) { throw notRead(error) }
+}
+/** Every page of a list; a list that breaks off, or has no end, was not read. */
+async function allPages<T>(fetchPage: Parameters<typeof collectShopifyPages<T>>[0]): Promise<T[]> {
+  try { return await collectShopifyPages<T>(fetchPage) } catch (error) { throw error instanceof WorkspaceScopeError ? notRead(error) : error }
 }
 
 // ── What a collection is ────────────────────────────────────────────────────────────────────────────────────────
@@ -201,7 +210,7 @@ export interface StoreProduct { id: string; title: string; status: string }
 /** The products of a collection as buyers see them sorted. */
 export async function collectionProducts(store: Pick<Store, 'graphql'>, id: string, first: number, after?: string | null): Promise<Page<StoreProduct>> {
   const { collection } = await ask(store.graphql, PRODUCTS, { id, first, after: after ?? null })
-  if (!collection) throw new ShopNotRead('This collection is not in the store any more')
+  if (!collection) throw new ShopNotRead('The store did not show the products of this collection')
   return page(collection.products)
 }
 /** An order that Nexus reads whole, keeps for an undo and can put back. */
@@ -221,7 +230,7 @@ export async function productOrder(store: Pick<Store, 'graphql'>, id: string): P
 export async function productsByHand(store: Pick<Store, 'graphql'>, c: ShopCollection): Promise<Set<string>> {
   const source = handSource(c)
   if (!source) return new Set()
-  const rows = await collectShopifyPages<{ product: { id: string } }>(async (after) => {
+  const rows = await allPages<{ product: { id: string } }>(async (after) => {
     const { node } = await ask(store.graphql, BY_HAND, { id: source.id, after })
     if (!node?.inclusion) throw new ShopNotRead('Shopify did not say which products were chosen by hand')
     return node.inclusion.selections
@@ -305,7 +314,7 @@ export interface SalesChannel { id: string; name: string; also: string[] }
  * the title of its catalog is often only "Channel Catalog 123": the channel says it. A price list for a market or a company is no sales channel.
  */
 export async function salesChannels(store: Pick<Store, 'graphql'>): Promise<SalesChannel[]> {
-  const rows = await collectShopifyPages<any>(async (after) => (await ask(store.graphql, CHANNELS, { after })).publications)
+  const rows = await allPages<any>(async (after) => (await ask(store.graphql, CHANNELS, { after })).publications)
   return rows.filter((p) => p.channels?.nodes?.length || !p.catalog || p.catalog.__typename === 'AppCatalog').map((p) => {
     const names: string[] = [...(p.channels?.nodes ?? []).flatMap((c: any) => [c.name, c.app?.title]), p.catalog?.title].filter(Boolean)
     return { id: p.id, name: names[0] ?? `Sales channel ${shopNumber(p.id)}`, also: [...new Set(names.slice(1))] }
@@ -329,10 +338,12 @@ const IN_LANGUAGE = `query NexusShopCollectionWords($id: ID!, $locale: String!) 
 /** The words of a collection in another language of the store; `old` = the store's own words changed since. */
 export async function wordsIn(store: Pick<Store, 'graphql'>, id: string, language: string): Promise<{ words: Words; old: WordKey[]; digests: Map<string, string> }> {
   const { translatableResource: it } = await ask(store.graphql, IN_LANGUAGE, { id, locale: language })
-  const rows = (it?.translations ?? []).filter((t: any) => !t.market)
+  // No answer is not "no words": an undo would lose them.
+  if (!it) throw new ShopNotRead(`Shopify did not say the words in ${languageName(language)}`)
+  const rows = (it.translations ?? []).filter((t: any) => !t.market)
   const keys = Object.keys(WORD_KEYS) as WordKey[]
   const row = (key: WordKey) => rows.find((t: any) => t.key === WORD_KEYS[key])
-  return { words: Object.fromEntries(keys.map((key) => [key, row(key)?.value ?? null])), old: keys.filter((key) => row(key)?.outdated), digests: new Map((it?.translatableContent ?? []).filter((c: any) => c.digest).map((c: any) => [c.key, c.digest])) }
+  return { words: Object.fromEntries(keys.map((key) => [key, row(key)?.value ?? null])), old: keys.filter((key) => row(key)?.outdated), digests: new Map((it.translatableContent ?? []).filter((c: any) => c.digest).map((c: any) => [c.key, c.digest])) }
 }
 
 const MENUS = `query NexusShopMenus { menus(first: 20) { nodes { title items { title resourceId items { title resourceId items { title resourceId } } } } pageInfo { hasNextPage } } }`
@@ -345,7 +356,7 @@ const DISCOUNTS = `query NexusDiscountsOnCollections($after: String, $query: Str
 /** The menus and discounts that point at a collection. null = Shopify did not say. The home page and other parts of the theme: Shopify never says. */
 export interface UsedIn { menus: string[] | null; discounts: string[] | null }
 export async function usedIn(store: Pick<Store, 'graphql'>, id: string): Promise<UsedIn> {
-  const orNull = async <T>(work: () => Promise<T | null>) => { try { return await work() } catch (error) { if (error instanceof ShopNotRead) return null; throw error } }
+  const orNull = async <T>(work: () => Promise<T | null>) => { try { return await work() } catch { return null } }
   const holds = (items: any[] | undefined): boolean => (items ?? []).some((i) => (i.resourceId && shopNumber(i.resourceId) === shopNumber(id) && /Collection/.test(i.resourceId)) || holds(i.items))
   return {
     menus: await orNull(async () => (await ask(store.graphql, MENUS)).menus.nodes.filter((m: any) => holds(m.items)).map((m: any) => m.title)),
@@ -399,10 +410,29 @@ export async function readParts(store: Pick<Store, 'graphql'>, c: ShopCollection
   return now
 }
 
-const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'", apos: "'", nbsp: ' ' }
+const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+const decoded = (text: string) => text.replace(/&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,6})|#x([\da-f]{1,5}));/gi, (all, name, ten, hex) => (name ? ENTITY[name.toLowerCase()] : codeSign(ten ? Number(ten) : parseInt(hex, 16)) ?? all))
+const codeSign = (code: number) => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : null)
 /** The words of a text without its HTML: a new line for each paragraph, one space between words. */
-export const wordsOf = (html: string | null | undefined): string => (html ?? '').replace(/<br\s*\/?>|<\/(p|li|h\d|div|ul|ol)>/gi, '\n').replace(/<[^>]*>/g, '')
-  .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name) => ENTITY[name]).replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim()
+export const wordsOf = (html: string | null | undefined): string => decoded((html ?? '').replace(/<br\s*\/?>|<\/(p|li|h\d|div|ul|ol)>/gi, '\n').replace(/<[^>]*>/g, ''))
+  .replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim()
+/** The links of a text: the words a buyer presses, and the address behind them. */
+export const linksOf = (html: string | null | undefined): Array<{ words: string; to: string }> =>
+  [...(html ?? '').matchAll(/<a\b[^>]*?\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)(?:<\/a>|$)/gi)].map(([, a, b, c, inside]) => ({ words: wordsOf(inside) || '(a picture)', to: decoded(a ?? b ?? c ?? '').trim() }))
+/** What a buyer reads and where the links lead: two texts that are the same in this may still look different. */
+const readsAs = (html: string | null | undefined) => JSON.stringify([wordsOf(html), linksOf(html).map((l) => l.to)])
+const spelled = (html: string | null | undefined) => (html ?? '').replace(/\s+/g, ' ').replace(/<br ?\/>/gi, '<br>').replace(/> </g, '><').trim()
+/**
+ * Does this text stand there? Shopify may write a tag in another way, so the words and the links decide. Where only the look was to change they say
+ * nothing: a text that still stands exactly as `before` did not take it.
+ */
+const textStands = (now: string | null | undefined, wanted: string | null | undefined, before: string | null | undefined) =>
+  readsAs(now) === readsAs(wanted) && (spelled(now) === spelled(wanted) || before === undefined || spelled(now) !== spelled(before))
+/** An address a link may have: secure, or on the store's own pages. As plain text, so that the person who reads it reads what the browser opens. */
+function linkFits(rest: string): boolean {
+  const to = /^\s+href="([^"]*)"\s*$/i.exec(rest)?.[1].replace(/&amp;/g, '&')
+  return to !== undefined && /^(https:\/\/[^/]|\/(?![/\\])|#)/.test(to) && !/[\s\\<>]|&#|&[a-z]+;/i.test(to)
+}
 const TAGS = new Set(['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a', 'h2', 'h3', 'h4'])
 /** PURE. A text as the store takes it: plain words become paragraphs; HTML may hold only words, lists, headings and links. */
 export function htmlOf(text: string): { html: string } | { error: string } {
@@ -412,24 +442,24 @@ export function htmlOf(text: string): { html: string } | { error: string } {
   }
   for (const [tag] of text.matchAll(/<[^>]*>?/g)) {
     const [, name = '', rest = ''] = /^<\/?([a-z][a-z0-9]*)(\s[^>]*?)?\s*\/?>$/i.exec(tag) ?? []
-    const link = name.toLowerCase() === 'a' && /^(\s+(href="(https:\/\/|\/(?!\/)|#)[^"]*"|title="[^"]*"))*\s*$/i.test(rest)
-    if (!TAGS.has(name.toLowerCase()) || (rest.trim() && !link)) return { error: `The text holds “${tag.slice(0, 60)}”. Use plain words, or only these: ${[...TAGS].join(', ')}, with links that begin with https:// or /` }
+    const link = name.toLowerCase() === 'a' && linkFits(rest)
+    if (!TAGS.has(name.toLowerCase()) || (rest.trim() && !link)) return { error: `The text holds “${tag.slice(0, 60)}”. Use plain words, or only these: ${[...TAGS].join(', ')}, with links like <a href="https://…"> or <a href="/…">` }
   }
   return { html: text.trim() }
 }
 const ruleKey = (rules: Rules | null | undefined) => JSON.stringify(rules ? [rules.list.length > 1 ? rules.match : '', rules.list.map((r) => `${r.field} ${r.is} ${r.field === 'price' ? money(r.value) : r.value.trim().toLowerCase()}`).sort()] : null)
 /** The day a sales channel is planned for; a day that has passed means: buyers see it. */
 export const plannedFor = (channel: { from?: string }): string | null => (channel.from && Date.parse(channel.from) > Date.now() ? channel.from : null)
-/** PURE. The parts that do not stand there as they shall, by their names. */
-export function differences(now: Parts, wanted: Parts): Array<keyof Parts> {
+/** PURE. The parts that do not stand there as they shall, by their names. `before`: how it was, to see whether a text that only looks another way was taken. */
+export function differences(now: Parts, wanted: Parts, before?: Parts): Array<keyof Parts> {
   const same: Record<keyof Parts, () => boolean> = {
-    title: () => now.title?.trim() === wanted.title?.trim(), html: () => wordsOf(now.html) === wordsOf(wanted.html),
+    title: () => now.title?.trim() === wanted.title?.trim(), html: () => textStands(now.html, wanted.html, before?.html),
     seoTitle: () => filled(now.seoTitle) === filled(wanted.seoTitle), seoText: () => filled(now.seoText) === filled(wanted.seoText),
     sort: () => now.sort === wanted.sort, rules: () => ruleKey(now.rules) === ruleKey(wanted.rules),
     hand: () => Object.entries(wanted.hand!).every(([id, on]) => now.hand?.[id] === on),
     sequence: () => JSON.stringify(now.sequence) === JSON.stringify(wantedOrder(now.sequence ?? [], wanted.sequence!)),
     channels: () => Object.entries(wanted.channels!).every(([id, want]) => { const is = now.channels?.[id]; return !!is && is.on === want.on && (!want.on || plannedFor(is) === plannedFor(want)) }),
-    words: () => Object.entries(wanted.words!).every(([language, words]) => Object.entries(words).every(([key, value]) => wordsOf(now.words?.[language]?.[key as WordKey]) === wordsOf(value))),
+    words: () => Object.entries(wanted.words!).every(([language, words]) => (Object.entries(words) as Array<[WordKey, string | null]>).every(([key, value]) => (key === 'text' ? textStands(now.words?.[language]?.text, value, before?.words?.[language]?.text) : filled(now.words?.[language]?.[key]) === filled(value)))),
   }
   return (Object.keys(wanted) as Array<keyof Parts>).filter((key) => wanted[key] !== undefined && !same[key]())
 }
@@ -449,16 +479,18 @@ const JOB = `query NexusShopJob($id: ID!) { job(id: $id) { id done } }`
 /** How often a job of Shopify is looked at, and when Nexus stops waiting. */
 export const jobPace = { firstMs: 700, everyMs: 2500, endMs: 60_000 }
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
-/** Waits until Shopify's own work is over; false = it still works, and Nexus stopped waiting. */
-async function jobEnds(graphql: ShopifyGraphql, job: { id: string; done: boolean } | null | undefined): Promise<boolean> {
-  if (!job?.id || job.done) return true
+/** Waits until Shopify's own work is over; null = it is. Else why Nexus stopped waiting. */
+async function jobEnds(graphql: ShopifyGraphql, job: { id: string; done: boolean } | null | undefined): Promise<string | null> {
+  if (!job?.id || job.done) return null
+  let told = false
   for (let ms = jobPace.firstMs, left = jobPace.endMs; left > 0; left -= ms, ms = Math.min(ms * 2, jobPace.everyMs)) {
     await wait(ms)
     // A question that fails is asked again: it changes nothing. A job that Shopify does not know any more is over.
     const answer = await graphql(JOB, { id: job.id }).catch(() => undefined)
-    if (answer && (!answer.job || answer.job.done)) return true
+    if (answer && (answer.job === null || answer.job?.done)) return null
+    told ||= !!answer?.job
   }
-  return false
+  return told ? STILL_WORKS : NO_WORD
 }
 
 /** Shopify takes a list of at most 250. */
@@ -475,22 +507,49 @@ const rulesInput = (rules: Rules, currency: string) => ({ matchType: rules.match
 const byHandInput = (ids: readonly string[]) => ({ source: { title: 'Products chosen by hand', targetType: 'PRODUCTS', inclusion: { selections: picks(ids) } } })
 const byRulesInput = (rules: Rules, currency: string) => ({ source: { title: 'Products by rules', targetType: 'PRODUCTS', inclusion: rulesInput(rules, currency) } })
 
-/** What a run came to. `stopped`: why it did not go to its end; what was asked after it was not sent. `unsure`: that step may stand in the store all the same. */
-export interface Written { stopped: string | null; unsure?: true }
-const ENDED: Written = { stopped: null }
+/**
+ * What a run came to. `stopped`: why it did not go to its end; what was asked after that was not sent. `sent`: the parts that went out and were not
+ * refused; `unsure`: those of them of which nobody knows whether they stand in the store.
+ */
+export interface Written { stopped: string | null; sent: Parts; unsure?: Parts }
+type Step = { stopped: string | null; unsure?: true }
+const ENDED: Step = { stopped: null }
 const NOT_SEEN = 'Shopify gave no clear answer, and the store does not show the change. Nexus did not send it again: read the collection in a minute, then ask again if it is still missing'
 const STILL_WORKS = 'Shopify took it and still works on it. Read the collection in a minute'
+const NO_WORD = 'Shopify took it and did not say whether its work is over. Read the collection in a minute'
+/** Parts on top of parts: single products, languages and sales channels are added to those that stand there. */
+export function together(base: Parts, more: Parts): Parts {
+  const out = { ...base, ...Object.fromEntries(Object.entries(more).filter(([, value]) => value !== undefined)) } as Parts
+  if (base.hand && more.hand) out.hand = { ...base.hand, ...more.hand }
+  if (base.channels && more.channels) out.channels = { ...base.channels, ...more.channels }
+  if (base.words && more.words) { out.words = { ...base.words }; for (const [language, words] of Object.entries(more.words)) out.words[language] = { ...base.words[language], ...words } }
+  return out
+}
+/** PURE. `parts` one by one: a single product, a single word of a language, a single sales channel; everything else whole. */
+export function pieces(parts: Parts): Parts[] {
+  return Object.entries(parts).filter(([, value]) => value !== undefined).flatMap(([key, value]) => {
+    if (key === 'hand' || key === 'channels') return Object.entries(value as object).map(([id, one]) => ({ [key]: { [id]: one } }))
+    if (key === 'words') return Object.entries(value as NonNullable<Parts['words']>).flatMap(([language, words]) => Object.entries(words).map(([word, one]) => ({ words: { [language]: { [word]: one } } })))
+    return [{ [key]: value }]
+  }) as Parts[]
+}
+/** Why a run could not go on, in words. A fault that is not Shopify's is written down: from here on it stops nothing that already went out. */
+function stopWords(error: unknown, id: string | null): string {
+  if (error instanceof ShopNotRead) return error.message
+  logger.error('[shop-collections] a run broke after something was sent', { collection: id, error: error instanceof Error ? error.message : String(error) })
+  return 'Nexus could not go on: it did not understand what the store answered'
+}
 
-/** One change, sent once. Without a clear answer the store says whether it stands there. */
-async function send(store: Store, id: string, wanted: Parts, field: string, query: string, variables: Record<string, unknown>): Promise<Written> {
+/** One change, sent once. Without a clear answer the store says whether it stands there. Never throws: it may be there. */
+async function send(store: Store, id: string, wanted: Parts, before: Parts, field: string, query: string, variables: Record<string, unknown>): Promise<Step & { refused?: true }> {
   const answer: ShopAnswer<any> = await sendToShop(store.graphql, field, query, variables)
-  if (answer.state === 'REFUSED') return { stopped: answer.words }
-  if (answer.state === 'DONE') return (await jobEnds(store.graphql, answer.payload.job)) ? ENDED : { stopped: STILL_WORKS, unsure: true }
+  if (answer.state === 'REFUSED') return { stopped: answer.words, refused: true }
+  if (answer.state === 'DONE') { const works = await jobEnds(store.graphql, answer.payload.job); return works ? { stopped: works, unsure: true } : ENDED }
   await wait(jobPace.everyMs)
   try {
     const now = await readCollection(store, id)
-    return now && !differences(await readParts(store, now, wanted), wanted).length ? ENDED : { stopped: NOT_SEEN, unsure: true }
-  } catch (error) { if (error instanceof ShopNotRead) return { stopped: `${SHOP_NOT_SURE}. ${error.message}`, unsure: true }; throw error }
+    return now && !differences(await readParts(store, now, wanted), wanted, before).length ? ENDED : { stopped: NOT_SEEN, unsure: true }
+  } catch (error) { return { stopped: `${SHOP_NOT_SURE}. ${stopWords(error, id)}`, unsure: true } }
 }
 
 interface Move { id: string; /** From 0, in the list as it is when this move is made. */ newPosition: string }
@@ -525,18 +584,32 @@ export function movesFor(now: readonly string[], wanted: readonly string[]): Mov
 
 /**
  * Writes the named parts of a collection that is there. Products and order first, then the other languages, the sales channels last. It stops at the
- * first thing that does not go, and says why.
+ * first thing that does not go, and says why. A read that fails on the way is such a thing: what went out before it stays said (`sent`).
  */
 export async function writeParts(store: Store, id: string, wanted: Parts): Promise<Written> {
+  const out: Written = { stopped: null, sent: {} }
+  /** One call, and what it was to change. A refused one changed nothing. */
+  const go: Go = async (part, before, field, query, variables) => {
+    const step = await send(store, id, part, before, field, query, variables)
+    if (!step.refused) out.sent = together(out.sent, part)
+    if (step.unsure) out.unsure = together({}, part)
+    return step
+  }
+  try { out.stopped = (await writeInTurn(store, id, wanted, go)).stopped } catch (error) { out.stopped = stopWords(error, id) }
+  return out
+}
+type Go = (part: Parts, before: Parts, field: string, query: string, variables: Record<string, unknown>) => Promise<Step>
+async function writeInTurn(store: Store, id: string, wanted: Parts, go: Go): Promise<Step> {
   let it = await readCollection(store, id)
-  if (!it) return { stopped: 'This collection is not in the store any more' }
+  if (!it) return { stopped: 'The store does not show this collection (any more)' }
   const { title, html, seoTitle, seoText, sort, rules, hand, sequence, words, channels } = wanted
   const change: Record<string, unknown> = {
     ...(title !== undefined ? { title } : {}), ...(html !== undefined ? { descriptionHtml: html } : {}), ...(sort !== undefined ? { sortOrder: sort } : {}),
     // Both together: Shopify does not say what a missing one of the two means.
     ...(seoTitle !== undefined || seoText !== undefined ? { seo: { title: (seoTitle === undefined ? it.seoTitle : seoTitle) ?? '', description: (seoText === undefined ? it.seoText : seoText) ?? '' } } : {}),
   }
-  const update = (more: Record<string, unknown>, standsFor: Parts) => send(store, id, standsFor, 'collectionUpdate', UPDATE, { collection: { id, ...more } })
+  const stood: Parts = { html: it.html }
+  const update = (more: Record<string, unknown>, standsFor: Parts) => go(standsFor, stood, 'collectionUpdate', UPDATE, { collection: { id, ...more } })
   if (rules) {
     if (!plainRules(it)) return { stopped: 'This collection does not take its products by plain rules any more' }
     const [source] = it.sources, { conditions, matchType } = rulesInput(rules, store.currency)
@@ -565,28 +638,28 @@ export async function writeParts(store: Store, id: string, wanted: Parts): Promi
     for (let at = 0; at < moves.length; at += LIST_MAX) {
       const some = moves.slice(at, at + LIST_MAX)
       now = moved(now, some)
-      const done = await send(store, id, { sequence: now }, 'collectionReorderProducts', REORDER, { id, moves: some })
+      const done = await go({ sequence: now }, {}, 'collectionReorderProducts', REORDER, { id, moves: some })
       if (done.stopped) return done
     }
   }
   for (const [language, texts] of Object.entries(words ?? {})) {
-    const { digests } = await wordsIn(store, id, language)
+    const { digests, words: stand } = await wordsIn(store, id, language)
     const entries = Object.entries(texts) as Array<[WordKey, string | null]>
     const give = entries.filter(([, value]) => value), take = entries.filter(([, value]) => !value)
     const without = give.filter(([key]) => !digests.has(WORD_KEYS[key]))
-    if (without.length) return { stopped: `The words in “${language}” were not saved: the store's own language has no ${without.map(([key]) => ({ title: 'title', text: 'text', seoTitle: 'title for search engines', seoText: 'text for search engines' })[key]).join(' and no ')} that they could stand for` }
+    if (without.length) return { stopped: `The words in ${languageName(language)} were not saved: the store's own language has no ${without.map(([key]) => ({ title: 'title', text: 'text', seoTitle: 'title for search engines', seoText: 'text for search engines' })[key]).join(' and no ')} that they could stand for` }
     const translations = give.map(([key, value]) => ({ key: WORD_KEYS[key], locale: language, value, translatableContentDigest: digests.get(WORD_KEYS[key]) }))
     for (const [list, field, query, variables] of [
       [give, 'translationsRegister', TRANSLATE, { id, translations }], [take, 'translationsRemove', UNTRANSLATE, { id, keys: take.map(([key]) => WORD_KEYS[key]), locales: [language] }],
     ] as const) {
-      const done = list.length ? await send(store, id, { words: { [language]: Object.fromEntries(list) } }, field, query, variables) : ENDED
+      const done = list.length ? await go({ words: { [language]: Object.fromEntries(list) } }, { words: { [language]: stand } }, field, query, variables) : ENDED
       if (done.stopped) return done
     }
   }
   const places = Object.entries(channels ?? {})
   const input = (on: boolean) => places.filter(([, c]) => c.on === on).map(([publicationId, c]) => ({ publicationId, ...(on && plannedFor(c) ? { publishDate: plannedFor(c) } : {}) }))
   for (const [on, field, query] of [[false, 'publishableUnpublish', UNPUBLISH], [true, 'publishablePublish', PUBLISH]] as const) {
-    const done = input(on).length ? await send(store, id, { channels: Object.fromEntries(places.filter(([, c]) => c.on === on)) }, field, query, { id, input: input(on) }) : ENDED
+    const done = input(on).length ? await go({ channels: Object.fromEntries(places.filter(([, c]) => c.on === on)) }, {}, field, query, { id, input: input(on) }) : ENDED
     if (done.stopped) return done
   }
   return ENDED
@@ -606,21 +679,23 @@ export async function makeCollection(store: Store, made: NewCollection): Promise
   const answer = await sendToShop<{ collection?: { id: string } }>(store.graphql, 'collectionCreate', CREATE, { collection })
   if (answer.state === 'REFUSED') return { id: null, stopped: answer.words }
   if (answer.state === 'DONE' && answer.payload.collection?.id) return { id: answer.payload.collection.id, stopped: null }
+  let read = false
   for (let look = 0; look < 2; look += 1) {
     await wait(jobPace.everyMs)
-    const found = await newestCollections(store).catch(() => [])
-    const mine = found.filter((c) => !before.has(c.id) && sameText(c.title, made.title))
+    const found = await newestCollections(store).catch(() => null)
+    read ||= !!found
+    const mine = (found ?? []).filter((c) => !before.has(c.id) && sameText(c.title, made.title))
     if (mine.length === 1) return { id: mine[0].id, stopped: null }
     if (mine.length > 1) return { id: null, stopped: `${SHOP_NOT_SURE}: the store now has ${mine.length} new collections called “${made.title}”. Look at them in Shopify`, unsure: true }
   }
-  return { id: null, stopped: `${SHOP_NOT_SURE}. The store does not show a new collection “${made.title}” yet. Look with shop-collections in a minute before you ask again`, unsure: true }
+  return { id: null, stopped: `${SHOP_NOT_SURE}. The store ${read ? `does not show a new collection “${made.title}” yet` : 'could not be read afterwards'}. Look with shop-collections in a minute before you ask again`, unsure: true }
 }
 
 /** Deletes a collection. Its products stay in the store. */
-export async function deleteCollection(store: Store, id: string): Promise<Written> {
+export async function deleteCollection(store: Store, id: string): Promise<Step> {
   const answer = await sendToShop(store.graphql, 'collectionDelete', DELETE, { input: { id } })
   if (answer.state === 'DONE') return ENDED
   if (answer.state === 'REFUSED') return { stopped: answer.words }
   await wait(jobPace.everyMs)
-  try { return (await readCollection(store, id)) ? { stopped: NOT_SEEN, unsure: true } : ENDED } catch (error) { if (error instanceof ShopNotRead) return { stopped: `${SHOP_NOT_SURE}. ${error.message}`, unsure: true }; throw error }
+  try { return (await readCollection(store, id)) ? { stopped: NOT_SEEN, unsure: true } : ENDED } catch (error) { return { stopped: `${SHOP_NOT_SURE}. ${stopWords(error, id)}`, unsure: true } }
 }

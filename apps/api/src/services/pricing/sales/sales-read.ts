@@ -17,6 +17,7 @@ import { addDays, dayOf, daysBetween, rangeOfDays } from '../../numbers/period.j
 import { readSales } from '../../numbers/sales.js'
 import type { SaleLine } from '../../numbers/definition.js'
 import { offerMoments, saleWhen, todayIn, zoneOfMarket } from '../sale-days.js'
+import { money } from '../money-words.js'
 import { cents } from '../prices/price-now.js'
 import { priceBook } from '../prices/price-book.js'
 import { losesMoney, priceTable, type PriceCell, type PriceColumn, type PriceRow, type PriceSize, type PriceTable } from '../prices/prices-read.js'
@@ -127,7 +128,7 @@ export async function salesWithLines(money: boolean, now = new Date(), older = f
     // Taken back before its first day: no buyer ever saw it.
     if ((s.endedAt && dayOf(s.endedAt, book.ctx.place.timeZone) < first && ['PERSON', 'CLAUDE'].includes(s.source)) || (last !== null && last < first)) continue
     const where = inOrder(s.lines.map((l) => (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`))
-    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), listingId: l.channelListingId, wasCents: cents(l.wasPrice), oldCents: cents(l.lowestBefore), currency: l.currency, back: l.putBack as PutBack | null, ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: waitsBack(l, spots.get(l.channelListingId ?? '')) ? 'WAITS_BACK' : l.state, words: l.words }) }))
+    const parts = s.lines.map((l): Part => ({ spot: spots.get(l.channelListingId ?? '') ?? null, productId: l.productId, sku: l.sku, column: (l.channelListingId && spots.get(l.channelListingId)?.key) || `${l.channel}:${l.marketplace}`, saleCents: cents(l.salePrice), listingId: l.channelListingId, wasCents: cents(l.wasPrice), oldCents: cents(l.lowestBefore), currency: l.currency, back: l.putBack as PutBack | null, ...(no.has(l.id) ? { state: 'REFUSED', words: no.get(l.id)! } : { state: waitsBack(l, spots.get(l.channelListingId ?? '')) ? 'WAITS_BACK' : l.state, words: l.words ?? dearer(l, spots.get(l.channelListingId ?? '')) }) }))
     drafts.push({
       id: s.id, kind: 'SALE', when, name: s.name, how: { type: s.how as 'PERCENT', value: Number(s.value), currency: s.currency }, where, firstDay: first, lastDay: when === 'ENDED' && s.endedAt ? minDay(last, dayOf(s.endedAt, book.ctx.place.timeZone)) : last, parts, createdAt: s.createdAt,
       seen: s.updatedAt.toISOString(), ask: { name: s.name, how: s.how as SaleAsk['how'], value: s.how === 'PERCENT' ? Number(s.value) : cents(s.value)!, currency: s.currency, endsIn90: s.endsIn90, firstDay: first, lastDay: last ?? first, productIds: [...new Set(s.lines.flatMap((l) => l.productId ?? []))], where, own: when === 'PLANNED' ? typedPrices(s) : {} },
@@ -186,6 +187,11 @@ function channelWords(table: PriceTable): SalesList['channels'] {
  */
 const waitsBack = (l: { way: string; state: string; words: string | null }, spot: Spot | undefined): boolean =>
   (l.way === 'SHOPIFY' || l.way === 'AMAZON') && l.state === 'ENDED' && !!l.words && spot?.cell.send?.state === 'HELD'
+
+/** The price without the sale fell to the sale price or under it while the sale runs: buyers would pay less without it. */
+const dearer = (l: { state: string }, spot: Spot | undefined): string | null =>
+  (l.state === 'ON' || l.state === 'SENT') && spot?.cell.sale && spot.cell.normalCents !== null && spot.cell.needs?.includes('SALE_HIGH')
+    ? `The price without the sale is ${money(spot.cell.normalCents, spot.column.currency)} now: ${spot.cell.normalCents < spot.cell.sale.priceCents ? 'buyers pay more in the sale' : 'the sale takes nothing off'}. End it, or change the price.` : null
 
 /** Sales typed on listings: one row for a product in its colour with the same days. */
 function typedSales(spots: ReadonlyMap<string, Spot>, today: string): Draft[] {

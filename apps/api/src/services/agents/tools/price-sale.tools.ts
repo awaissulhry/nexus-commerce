@@ -28,12 +28,12 @@ import { endLeftovers } from '../../pricing/sales/leftovers.js'
 import { dropPlanned, putBackPlanned } from '../../pricing/sales/planned-prices.js'
 import { endOther, undoOther } from '../../pricing/sales/sale-other.js'
 import { planSale, wayOf, type SaleAsk, type SalePlan } from '../../pricing/sales/sale-plan.js'
-import { changeSale, checkChange, checkSale, day, endSale, makeSale, markOf, movedAsk, moveSale, OPEN, putBack, undoEnd, whenOf, type EndAnswer, type SaleAnswer } from '../../pricing/sales/sale-write.js'
+import { changeSale, checkChange, checkSale, day, endSale, holdersOf, makeSale, markOf, movedAsk, moveSale, OPEN, putBack, undoEnd, whenOf, type EndAnswer, type SaleAnswer } from '../../pricing/sales/sale-write.js'
 import { salesWithLines, stateOf, type SaleLineNow, type SaleRow } from '../../pricing/sales/sales-read.js'
 import { personLockOf } from '../person-locks.js'
 import type { AgentTool, ToolChange, ToolContext, ToolResult, ToolUndo } from '../tool-types.js'
 import {
-  basisOf, besideWords, centsOf, changeLines, daysWords, factsOf, givesWords, lineOut, listed, moneyParts, ownPrices, placeKeys, placesOf, plural, productIdsOf, readSale, refuse, rowGives, saying, SHOWN, staysOut, storeNow, storeWarnings, type Places,
+  basisOf, besideWords, centsOf, changeLines, daysWords, factsOf, givesWords, heldNow, isHalfOff, isTyped, lineOut, listed, moneyParts, named, ownPrices, placeKeys, placesOf, plural, productIdsOf, readSale, refuse, rowGives, saying, SHOWN, staysOut, storeNow, storeWarnings, type Places,
 } from './price-sale-kit.js'
 import { recordedUndo } from './undo-record.js'
 import { staleRefusal } from './stale-preview.js'
@@ -83,7 +83,7 @@ const rowOut = (r: SaleRow, lines: readonly SaleLineNow[], today: string, mayCha
   where: r.whereNames, products: [...r.products.map((p) => [p.name, p.colour].filter(Boolean).join(', ')), ...(r.productCount > r.products.length ? [`and ${r.productCount - r.products.length} more`] : [])], sizes: r.sizes,
   ...(r.sold ? { sold: { pieces: r.sold.pieces, sameDaysBefore: r.sold.before } } : {}), ...(r.stock ? { stock: { piecesNow: r.stock.here, neededUntilItsLastDay: r.stock.needed } } : {}),
   ...(r.lowest ? { lowestMargin: `${r.lowest.margin} % (${r.lowest.name}, ${r.lowest.where})` } : {}), ...(r.overlaps.length ? { samePricesAlsoIn: r.overlaps } : {}),
-  ...(r.problems.length ? { didNotGo: [...r.problems.slice(0, 5).map((p) => `${p.sku} on ${p.where}: ${p.words}`), ...(r.problems.length > 5 ? [`and ${r.problems.length - 5} more`] : [])] } : {}),
+  ...(r.problems.length ? { lookAt: [...r.problems.slice(0, 5).map((p) => `${p.sku} on ${p.where}: ${p.words}`), ...(r.problems.length > 5 ? [`and ${r.problems.length - 5} more`] : [])] } : {}),
   ...(mayChange ? { canDo: canDo(r, today) } : {}),
 })
 const YOU_MAY_NOT = 'You may read sales. To change them somebody needs the right to change prices.'
@@ -191,12 +191,14 @@ async function ended(answer: EndAnswer | null, saleId: string, before: Record<st
 
 /** What the person reads before a sale goes out or changes: the low prices first, then the store, then the rest. */
 async function planWarnings(plan: SalePlan, ask: SaleAsk, lowToo: boolean, places: Places): Promise<string[]> {
-  const goes = plan.lines.filter((l) => l.ok && (lowToo || !l.ask)), low = goes.filter((l) => l.ask).map(plainLine)
+  const goes = plan.lines.filter((l) => l.ok && (lowToo || !l.ask)), low = goes.filter((l) => l.ask).map(plainLine), half = goes.filter(isHalfOff), typed = goes.filter((l) => isTyped(l, ask))
+  const lowBy = [...new Set(low.map((l) => l.ask!))]
   const byHand = plan.columns.filter((c) => c.way === 'BY_HAND' && c.lines > 0)
   const less = ask.how === 'PERCENT' ? goes.filter((l) => l.shownPercent !== null && l.shownPercent < ask.value - 1 && !ask.own?.[l.listingId]) : []
   return [
-    ...(low.length ? [`${plural(low.length, 'price goes', 'prices go')} out under a floor or at a loss: ${listed([...new Set(low.map((l) => `${l.sku} on ${places.get(l.column)?.name}: ${l.ask}`))], 3)}`] : []),
-    ...(goes.some((l) => (l.shownPercent ?? 0) > 50 || l.saleCents! * 2 < l.nowCents!) ? ['More than half off. Check that this is meant.'] : []),
+    ...(low.length ? [`${plural(low.length, 'price goes', 'prices go')} out under a floor or at a loss: ${lowBy.map((words) => `${named(low.filter((l) => l.ask === words), places)}: ${words}`).join(' ')}`] : []),
+    ...(half.length ? [`${plural(half.length, 'price is', 'prices are')} more than half off: ${named(half, places, true)}. Check that this is meant.`] : []),
+    ...(typed.length ? [`${plural(typed.length, 'price was', 'prices were')} typed one by one: ${named(typed, places, true)}.`] : []),
     ...await storeWarnings(goes, places),
     ...(less.length ? [`Buyers read less than ${ask.value} % off for ${listed(less.map((l) => `${l.sku} (${l.shownPercent} %)`), 3)}: it was cheaper in the 30 days before, and by the EU rule that is the old price they may read.`] : []),
     ...(plan.along ? [`eBay puts a listing on sale as a whole: ${plural(plan.along, 'more size gets', 'more sizes get')} the discount too.`] : []),
@@ -208,11 +210,11 @@ interface About { action: SetArgs['action']; ask: SaleAsk; plan: SalePlan; lowTo
 async function planPreview({ action, ask, plan, lowToo, places, summary, fields = {}, warnings = [], mark = null, saleId }: About): Promise<Record<string, unknown>> {
   const goes = plan.lines.filter((l) => l.ok && (lowToo || !l.ask)), out = staysOut(plan, lowToo, places)
   if (!goes.length) refuse(plan.lines.length ? `No price would be in this sale. ${listed(out.map((o) => `${o.price}: ${o.why}`), 5)}` : 'These products have no price at these places.')
-  const room = Math.max(5, SHOWN - Object.keys(fields).length), words = [...await planWarnings(plan, ask, lowToo, places), ...warnings]
+  const { changes, more } = changeLines(goes, ask, places, Math.max(5, SHOWN - Object.keys(fields).length)), words = [...await planWarnings(plan, ask, lowToo, places), ...warnings]
   const at = [...new Set(goes.map((l) => places.get(l.column)?.name ?? l.column))], products = new Set(goes.map((l) => `${l.name}|${l.colour ?? ''}`)).size
   return {
     action, summary: summary(`${plural(goes.length, 'price')} of ${plural(products, 'product')} on ${listed(at, 4)}`), ...(saleId ? { saleId } : {}), ...(words.length ? { warnings: words } : {}),
-    changes: { ...fields, ...changeLines(goes, places, room) }, ...(goes.length > room ? { morePrices: goes.length - room } : {}),
+    changes: { ...fields, ...changes }, ...(more ? { morePrices: more } : {}),
     ...(out.length ? { staysOut: out.slice(0, SHOWN), ...(out.length > SHOWN ? { moreStayOut: out.length - SHOWN } : {}) } : {}),
     days: { first: ask.firstDay, last: ask.lastDay, clock: `Both days count, by the clock of each market (${CLOCK} for a store that sells everywhere).` },
     places: plan.columns.filter((c) => c.lines).map((c) => ({ where: c.name, prices: c.lines, how: c.way === 'SHOPIFY' ? 'Nexus puts the sale price in and crosses out the old one a few minutes after the first day begins, and puts both back a few minutes after the last day. Nobody has to be at a page.' : c.words })),
@@ -312,7 +314,12 @@ const backWords = (l: SaleLineNow): string => {
   if (cents === null || !l.currency) return 'the price from before'
   return besideWords(cents, l.back?.compareAt == null ? null : Math.round(l.back.compareAt * 100), l.currency)
 }
-const endLines = (lines: readonly SaleLineNow[]) => Object.fromEntries(lines.slice(0, SHOWN).map((l) => [`${l.sku} on ${l.where}`, { from: l.saleCents === null || !l.currency ? 'the sale price' : besideWords(l.saleCents, wayOf(l.column.split(':')[0]) === 'SHOPIFY' ? l.oldCents : null, l.currency), to: backWords(l) }]))
+/** `held`: what Nexus holds itself. A price that was typed during the sale stays when it ends. */
+const endLines = (lines: readonly SaleLineNow[], held: ReadonlyMap<string, number | null> = new Map()) => Object.fromEntries(lines.slice(0, SHOWN).map((l) => [`${l.sku} on ${l.where}`, { from: l.saleCents === null || !l.currency ? 'the sale price' : besideWords(l.saleCents, wayOf(l.column.split(':')[0]) === 'SHOPIFY' ? l.oldCents : null, l.currency), to: typedSince(l, held) ?? backWords(l) }]))
+const typedSince = (l: SaleLineNow, held: ReadonlyMap<string, number | null>): string | null => {
+  const now = l.state === 'ON' && l.listingId ? held.get(l.listingId) : undefined
+  return now === undefined || now === null || now === l.saleCents || !l.currency ? null : `${money(now, l.currency)}: it was typed during the sale, and it stays`
+}
 const OF_OTHER_KIND = /^(markdown|volume):/
 
 async function planEnd(a: SetArgs): Promise<Planned> {
@@ -337,7 +344,7 @@ async function planEnd(a: SetArgs): Promise<Planned> {
     ? { before: { changeIds: row.changeIds! }, run: async () => { const r = await dropPlanned(row.changeIds!); return { ended: true, undoId: id, failed: [], ids: r.ids } as EndAnswer } }
     : { before: {}, run: (by: string) => (row.kind === 'SALE' ? endSale(id, by) : endOther(id, row.listingIds ?? [], by)) }
   return {
-    preview: { action: 'end', saleId: id, summary: what, changes: waits || !open.length ? { [row.name]: { from: `${rowGives(row)}, ${row.firstDay ? daysWords(row.firstDay, row.lastDay) : 'without days'}`, to: waits ? 'taken back' : 'over' } } : endLines(open), ...(open.length > SHOWN && !waits ? { morePrices: open.length - SHOWN } : {}), undo, totals: { prices: open.length }, basis: basisOf([id, row.seen ?? null, row.when, row.changeIds ?? row.listingIds ?? null]) },
+    preview: { action: 'end', saleId: id, summary: what, changes: waits || !open.length ? { [row.name]: { from: `${rowGives(row)}, ${row.firstDay ? daysWords(row.firstDay, row.lastDay) : 'without days'}`, to: waits ? 'taken back' : 'over' } } : endLines(open, await heldNow(open.map((l) => l.listingId))), ...(open.length > SHOWN && !waits ? { morePrices: open.length - SHOWN } : {}), undo, totals: { prices: open.length }, basis: basisOf([id, row.seen ?? null, row.when, row.changeIds ?? row.listingIds ?? null]) },
     run: async (by) => ended(await run(by), id, before),
   }
 }
@@ -352,7 +359,7 @@ async function planAgain(a: SetArgs, ctx: ToolContext): Promise<Planned> {
   const open = sale.lines.filter((l) => l.state === 'ENDED' && l.channelListingId && whenOf(sale, l.marketplace, now) !== 'ENDED')
   if (!open.length || last === null) return refuse('The last day of this sale is over. Make a new one with new days.')
   const table = await readPriceTable(now), ask = movedAsk({ ...sale, lines: open }, { firstDay: first, lastDay: last }), plan = await planSale(ask, table, { now, saleId: id })
-  // Starting again sends every price it had: one that another sale took since would be in two.
+  // As `undoEnd` says it: a price that another sale took since would be in two.
   const taken = plan.lines.find((l) => l.no === 'OTHER_SALE')
   if (taken) refuse(`${taken.sku}: ${taken.words}. Make a new sale for the others.`)
   return {
@@ -390,9 +397,16 @@ async function planPutBack(a: SetArgs): Promise<Planned> {
   const { row, lines } = await rowOf(a.saleId), left = lines.filter((l) => l.state === 'NOT_BACK')
   if (!row) return refuse(NO_SALE)
   if (!left.length) return refuse('Every old price of this sale is back. There is nothing to put back.')
+  // Another sale can have the price by now. Then nothing is sent: that sale noted the old price and puts it back when it ends.
+  const holders = await holdersOf(left.flatMap((l) => l.listingId ?? []), row.id), holder = (l: SaleLineNow) => holders.get(l.listingId ?? ''), sent = left.filter((l) => !holder(l))
+  const does = !sent.length ? 'Another sale has it now, so nothing is sent, and this one is closed.' : `Sends the old price once more${sent.length < left.length ? ` for ${sent.length} of them; the others belong to another sale now` : ''}.`
+  const theirs = Object.fromEntries(left.filter(holder).slice(0, SHOWN).map((l) => [`${l.sku} on ${l.where}`, { from: `the price of the sale “${holder(l)!.name}”`, to: `stays: “${holder(l)!.name}” has this price now` }]))
   return {
-    preview: { action: 'put-back', saleId: row.id, summary: `The sale “${row.name}” is over, and ${plural(left.length, 'price is', 'prices are')} not back. Sends the old price once more.`, warnings: [listed(left.map((l) => `${l.sku} on ${l.where}: ${l.words ?? 'the channel did not take it'}`), 3)], changes: endLines(left), ...(left.length > SHOWN ? { morePrices: left.length - SHOWN } : {}), totals: { prices: left.length }, basis: basisOf([row.id, left.map((l) => l.listingId).sort()]) },
-    run: async (by) => { const r = await putBack(row.id, by); return { ...(await ended(r, row.id, {})), change: undefined } },
+    preview: { action: 'put-back', saleId: row.id, summary: `The sale “${row.name}” is over, and ${plural(left.length, 'price is', 'prices are')} not back. ${does}`, warnings: [listed(left.map((l) => `${l.sku} on ${l.where}: ${l.words ?? 'the channel did not take it'}`), 3)], changes: { ...endLines(sent), ...theirs }, ...(left.length > SHOWN ? { morePrices: left.length - SHOWN } : {}), totals: { prices: left.length }, basis: basisOf([row.id, left.map((l) => [l.listingId, holder(l)?.name ?? null]).sort()]) },
+    run: async (by) => {
+      const { data, error } = await ended(await putBack(row.id, by), row.id, {})
+      return { data: { ...data, ...(sent.length || error ? {} : { note: 'Nothing was sent: another sale has the price now, and it puts the old one back when it ends. This one is closed.' }) }, ...(error ? { error } : {}) }
+    },
   }
 }
 
@@ -437,7 +451,7 @@ const UNDO: ToolUndo = {
 }
 
 /** Ending a sale only takes a discount away. A planned price is another thing: taking it back can keep an old low price. */
-const waitsAfterWords = (a: Record<string, unknown>) => !(a.action === 'put-back' || (a.action === 'end' && typeof a.saleId === 'string' && !a.saleId.startsWith('change:')))
+const waitsAfterWords = (a: Record<string, unknown>) => !(a.action === 'put-back' || (a.action === 'end' && typeof a.saleId === 'string' && !a.saleId.trim().startsWith('change:')))
 
 const setPriceSale: AgentTool = {
   name: NAME,

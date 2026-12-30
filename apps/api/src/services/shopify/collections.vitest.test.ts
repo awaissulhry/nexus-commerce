@@ -11,7 +11,7 @@ vi.mock('../../db.js', () => ({ default: {
 } }))
 
 import {
-  channelsNamed, countForRules, deleteCollection, differences, findCollection, fitsRule, htmlOf, jobPace, madeOf, makeCollection, moved, movesFor, namedProducts, plainRules, productsByHand, readCollection, salesChannels, takesByHand,
+  channelsNamed, countForRules, deleteCollection, differences, findCollection, fitsRule, htmlOf, jobPace, linksOf, madeOf, makeCollection, moved, movesFor, namedProducts, plainRules, productsByHand, readCollection, salesChannels, takesByHand,
   usedIn, wantedOrder, wordsIn, wordsOf, writeParts, type Rule, type ShopCollection, type Store,
 } from './collections.service.js'
 
@@ -46,8 +46,8 @@ describe('the order of the products', () => {
 describe('words', () => {
   it('🔴 plain words become paragraphs, simple HTML stays, and nothing that runs or looks elsewhere gets in', () => {
     expect(htmlOf('Uno & due\ntre\n\nTaglia < 40')).toEqual({ html: '<p>Uno &amp; due<br>tre</p><p>Taglia &lt; 40</p>' })
-    for (const fine of ['<p>Ciao <strong>a tutti</strong><br/></p>', '<ul><li>Uno</li></ul>', '<a href="https://example.test/a?b=1" title="x">qui</a>', '<a href="/collections/x">qui</a>', '<p>a < b</p>'.replace(' < b', '')]) expect(htmlOf(fine), fine).toEqual({ html: fine })
-    for (const bad of ['<script>x</script>', '<img src=x onerror=y>', '<p style="position:fixed">x</p>', '<a href="javascript:x">x</a>', '<a href="//evil.test">x</a>', '<a href="http://x.test">x</a>', '<iframe>', '<p onclick="x">y</p>', 'a <b', '<!-- x -->', '<a onclick="x" href="/y">z</a>'])
+    for (const fine of ['<p>Ciao <strong>a tutti</strong><br/></p>', '<ul><li>Uno</li></ul>', '<a href="https://example.test/a?b=1&amp;c=2">qui</a>', '<a href="/collections/x">qui</a>', '<p>a < b</p>'.replace(' < b', '')]) expect(htmlOf(fine), fine).toEqual({ html: fine })
+    for (const bad of ['<script>x</script>', '<img src=x onerror=y>', '<p style="position:fixed">x</p>', '<a href="javascript:x">x</a>', '<a href="//evil.test">x</a>', '<a href="http://x.test">x</a>', '<iframe>', '<p onclick="x">y</p>', 'a <b', '<!-- x -->', '<a onclick="x" href="/y">z</a>', '<a href="/&#47;evil.test">x</a>', '<a href="/\\evil.test">x</a>', '<a href="https://a.test" title="hidden words">x</a>', '<a href="https:///x">x</a>'])
       expect(htmlOf(bad), bad).toMatchObject({ error: expect.stringContaining('Use plain words') })
     expect(wordsOf('<p>Uno &amp; due<br>tre</p><p>Taglia &lt; 40</p>')).toBe('Uno & due\ntre\nTaglia < 40')
   })
@@ -92,7 +92,7 @@ describe('what is sent', () => {
     const c = shop.add({ title: 'Empty', sortOrder: 'MANUAL' })
     expect(c.sources).toEqual([])
     const wanted = { hand: Object.fromEntries(ids(1, 600).map((id) => [id, true])) }
-    expect(await writeParts(store, c.id, wanted)).toEqual({ stopped: null })
+    expect(await writeParts(store, c.id, wanted)).toEqual({ stopped: null, sent: wanted })
     const sent = shop.of('NexusCollectionUpdate').map((v) => v.collection)
     expect(sent[0].sourcesToCreate[0].source.inclusion.selections).toHaveLength(250)
     expect(sent.slice(1).map((s) => s.sourcesToUpdate[0].condition.inclusion.selectionsToAdd.length)).toEqual([250, 100])
@@ -106,27 +106,27 @@ describe('what is sent', () => {
     for (let n = 10; n <= 600; n += 1) shop.product(n)
     const c = shop.add({ title: 'Long', hand: ids(1, 600) }), back = [...ids(1, 600)].reverse()
     shop.fault = { op: 'NexusCollectionReorder', how: 'lost-after' }
-    expect(await writeParts(store, c.id, { sequence: back })).toEqual({ stopped: null })
+    expect(await writeParts(store, c.id, { sequence: back })).toEqual({ stopped: null, sent: { sequence: back } })
     expect(shop.members(c)).toEqual(back)
     expect(shop.of('NexusCollectionReorder').map((v) => v.moves.length)).toEqual([250, 250, 99])
     shop.fault = { op: 'NexusCollectionReorder', how: 'lost-before' }
-    expect(await writeParts(store, c.id, { sequence: ids(1, 600) })).toMatchObject({ unsure: true, stopped: expect.stringContaining('did not send it again') })
+    expect(await writeParts(store, c.id, { sequence: ids(1, 600) })).toMatchObject({ unsure: { sequence: expect.any(Array) }, stopped: expect.stringContaining('did not send it again') })
     expect(shop.of('NexusCollectionReorder')).toHaveLength(4)
   })
   it('🔴 it stops at the first thing that does not go, so a sales channel never shows half a collection', async () => {
     const c = shop.add({ title: 'Half', hand: [productGid(1)] })
     shop.fault = { op: 'NexusCollectionUpdate', how: 'refused' }
     const channels = { [publicationGid(1)]: { name: 'Online Store', on: true } }
-    expect(await writeParts(store, c.id, { title: 'New', channels })).toEqual({ stopped: 'Shopify refused it: Shopify says no to this' })
+    expect(await writeParts(store, c.id, { title: 'New', channels })).toEqual({ stopped: 'Shopify refused it: Shopify says no to this', sent: {} })
     expect(shop.changes()).toEqual(['NexusCollectionUpdate'])
     expect(c.on.size).toBe(0)
   })
   it('🔴 other languages: words in, words out, and in words when the own language has nothing they could stand for', async () => {
     const c = shop.add({ title: 'Estate', hand: [] })
-    expect(await writeParts(store, c.id, { words: { de: { title: 'Sommer' } } })).toEqual({ stopped: null })
+    expect(await writeParts(store, c.id, { words: { de: { title: 'Sommer' } } })).toEqual({ stopped: null, sent: { words: { de: { title: 'Sommer' } } } })
     c.title = 'Altro'
     expect(await wordsIn(store, c.id, 'de')).toMatchObject({ words: { title: 'Sommer', text: null }, old: ['title'] })
-    expect(await writeParts(store, c.id, { words: { de: { title: null } } })).toEqual({ stopped: null })
+    expect(await writeParts(store, c.id, { words: { de: { title: null } } })).toMatchObject({ stopped: null })
     expect(c.words.get('de')!.size).toBe(0)
     expect(await writeParts(store, c.id, { words: { de: { seoTitle: 'x' } } })).toMatchObject({ stopped: expect.stringContaining('the store\'s own language has no title for search engines') })
   })
@@ -142,7 +142,7 @@ describe('what is sent', () => {
     expect(shop.of('NexusCollectionCreate')).toHaveLength(2)
   })
   it('one that is gone meanwhile is said, for a change and for a delete', async () => {
-    expect(await writeParts(store, collectionGid(1), { title: 'x' })).toEqual({ stopped: 'This collection is not in the store any more' })
+    expect(await writeParts(store, collectionGid(1), { title: 'x' })).toEqual({ stopped: 'The store does not show this collection (any more)', sent: {} })
     expect(await deleteCollection(store, collectionGid(1))).toEqual({ stopped: 'Shopify refused it: Collection does not exist' })
   })
 })
@@ -174,6 +174,14 @@ describe('what is found', () => {
     expect(await usedIn(store, c.id)).toEqual({ menus: null, discounts: [] })
     shop.discounts = Array.from({ length: 60 }, (_, i) => ({ title: `CODE${i}`, collections: [collectionGid(1)] }))
     expect((await usedIn(store, c.id)).discounts).toBeNull()
+  })
+  it('🔴 links are read as a browser opens them, whatever way they are written', () => {
+    expect(linksOf(`<p><a class="x" href='https://a.test/?q=1&amp;r=2'>Uno</a> <a href=/b>D<b>ue</b></a><A HREF="&#104;ttps://c.test"><img src="x"></A></p>`)).toEqual([{ words: 'Uno', to: 'https://a.test/?q=1&r=2' }, { words: 'Due', to: '/b' }, { words: '(a picture)', to: 'https://c.test' }])
+    const [a, b] = ['<p><a href="/a">x</a></p>', '<p><a href="/b">x</a></p>']
+    expect([differences({ html: a }, { html: b }), differences({ html: a }, { html: a }), differences({ words: { de: { text: a } } }, { words: { de: { text: b } } })]).toEqual([['html'], [], ['words']])
+    // Only the look: taken when it stands there in any new way, not taken when the old text stands there still.
+    const [plain, bold] = ['<p>x</p>', '<p><b>x</b></p>']
+    expect([differences({ html: plain }, { html: bold }, { html: plain }), differences({ html: '<p><strong>x</strong></p>' }, { html: bold }, { html: plain }), differences({ html: bold }, { html: bold }, { html: plain })]).toEqual([['html'], [], []])
   })
   it('two states are compared by what a buyer reads, not by how it is written', () => {
     expect(differences({ html: '<p>Uno</p>\n<p>Due</p>', seoTitle: null, rules: { match: 'all', list: [{ field: 'price', is: 'is', value: '50.0' }] } }, { html: '<p>Uno</p><p>Due</p>', seoTitle: '', rules: { match: 'any', list: [{ field: 'price', is: 'is', value: '50' }] } })).toEqual([])

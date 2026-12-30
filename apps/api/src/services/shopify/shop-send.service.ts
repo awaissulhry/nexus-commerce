@@ -26,7 +26,9 @@ import { nativeEditArrived, readInformation, readInformationNativeOwners } from 
 import { readTranslationResources } from './information-translations.js'
 import { readLinkedFields, readLinkedStoreSchema } from './linked-products-gateway.js'
 import { advanceLinkedSync, beginLinkedSync, getLinkedWorkspace, reviewLinkedSend, saveLinkedWorkspace } from './linked-products.service.js'
+import { familyListings, priceInSale, variantListings, type FamilyRow } from './price-in-sale.js'
 import { listingShopifyProductId, shopifyProductOwners } from './product-owner-row.js'
+import { sameHtml, sameWords } from './same-html.js'
 import type { ShopProduct } from './shop-door.js'
 import { nobodyKnows } from './unclear-answer.js'
 
@@ -34,7 +36,6 @@ export interface SendTarget extends ShopProduct { name: string }
 export const LOOK_AGAIN = 'action look-again reads the newest values of the store into Nexus (nothing is sent); then ask for the send again'
 const short = (value: unknown) => createHash('sha256').update(JSON.stringify(value ?? null)).digest('hex').slice(0, 24)
 const wordsOf = (error: unknown) => (error instanceof Error ? error.message : String(error)).trim().replace(/[.\s]+$/, '')
-const variantGid = (value: unknown) => typeof value === 'string' && /^(gid:\/\/shopify\/ProductVariant\/)?\d+$/.test(value) ? value.startsWith('gid:') ? value : `gid://shopify/ProductVariant/${value}` : null
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export type SendState = 'READY' | 'HALF' | 'BUSY' | 'NOTHING' | 'STOPPED'
@@ -62,18 +63,9 @@ export interface SendReview {
 }
 const scopeOf = (accountId: string, aliasKey: string | null): ContentScope => ({ accountId, market: 'GLOBAL', ...(aliasKey ? { aliasKey } : {}) })
 
-interface FamilyRow { id: string; productId: string; externalListingId: string | null; platformAttributes: unknown; product: { id: string; sku: string; parentId: string | null } }
-const familyListings = (accountId: string, aliasKey: string | null, familyId: string) => prisma.channelListing.findMany({
-  where: { channel: 'SHOPIFY', marketplace: 'GLOBAL', channelConnectionId: accountId, aliasKey: aliasKey ?? '', product: { deletedAt: null, OR: [{ id: familyId }, { parentId: familyId }] } },
-  select: { id: true, productId: true, externalListingId: true, platformAttributes: true, product: { select: { id: true, sku: true, parentId: true } } } }) as unknown as Promise<FamilyRow[]>
+const familyOf = (accountId: string, aliasKey: string | null, familyId: string) => familyListings(prisma, { accountId, aliasKey, familyId })
 /** The store products of THIS listing of the family: a second listing (alias) is another product, not another colour. */
 const gidsOf = (rows: readonly FamilyRow[], target: SendTarget): string[] => { const own = [...new Set(rows.flatMap((r) => listingShopifyProductId(r) ?? []))]; return own.length ? own : target.gids }
-/** The Nexus product of a store variant, from the ids that Nexus keeps. */
-function variantOwners(rows: readonly FamilyRow[], familyId: string): Map<string, FamilyRow['product']> {
-  const out = new Map<string, FamilyRow['product']>(), published = object(object(rows.find((r) => r.productId === familyId)?.platformAttributes)[PUBLISH_KEY]).variantIds
-  for (const row of rows) { const gid = variantGid(object(row.platformAttributes).variantId) ?? variantGid(object(published)[row.productId]); if (gid && row.product) out.set(gid, row.product) }
-  return out
-}
 
 /** Sentences of the page that say how it works inside; a person who decides needs what changes. */
 const INNER = /atomic compare-and-set|multiple operations/
@@ -87,8 +79,8 @@ export async function reviewForSend(target: SendTarget, accountId: string, alias
     return { ...empty, stop: error instanceof WorkspaceScopeError ? wordsOf(error) : `Nexus could not read the store: ${wordsOf(error)}`, lookAgain: moved }
   }
   const { graphql } = await shopifyAdmin(accountId), schema = await readLinkedStoreSchema(graphql)
-  const parts: PlanParts = seen.plan ?? seen.half.plan, rows = await familyListings(accountId, aliasKey, target.productId), owners = variantOwners(rows, target.productId), several = gidsOf(rows, target).length > 1
-  const lines = await changeLines({ gql: graphql, accountId, plan: parts, schema, skuOf: (gid) => owners.get(gid)?.sku ?? null, several })
+  const parts: PlanParts = seen.plan ?? seen.half.plan, rows = await familyOf(accountId, aliasKey, target.productId), owners = variantListings(rows, target.productId), several = gidsOf(rows, target).length > 1
+  const lines = await changeLines({ gql: graphql, accountId, plan: parts, schema, skuOf: (gid) => owners.get(gid)?.product.sku ?? null, several })
   const rights: SendReview['rights'] = []
   if (parts.mediaEdits?.length || parts.sheetGalleries?.length) rights.push(F.productsImagesEdit)
   if (parts.nativeEdits?.some((e) => e.field === 'inventory')) rights.push(F.inventoryAdjust)
@@ -98,7 +90,7 @@ export async function reviewForSend(target: SendTarget, accountId: string, alias
   const plan = seen.plan!
   // A price leaves Nexus only inside the product's own floor and ceiling, as from every other sender.
   for (const edit of plan.nativeEdits ?? []) if (edit.field === 'price' && !base.stop) {
-    const product = owners.get(edit.ownerId), refusal = product ? await priceRefusalFor({ price: Number(edit.nextValue), productId: product.id, channel: 'Shopify', sku: product.sku, market: { channel: 'SHOPIFY', marketplace: 'GLOBAL' } }) : null
+    const product = owners.get(edit.ownerId)?.product, refusal = product ? await priceRefusalFor({ price: Number(edit.nextValue), productId: product.id, channel: 'Shopify', sku: product.sku, market: { channel: 'SHOPIFY', marketplace: 'GLOBAL' } }) : null
     if (refusal) base.stop = refusal.replace(/[.\s]+$/, '')
   }
   // A family that shows each colour as its own product has its photos in the plan above already.
@@ -107,7 +99,7 @@ export async function reviewForSend(target: SendTarget, accountId: string, alias
   if (publishing.status === 'PUBLISHING' && Date.now() - Date.parse(publishing.lastCheckpointAt ?? publishing.startedAt) < 20 * 60_000) base.stop ??= 'the whole product is being sent from its Media page at this moment. Wait until that is done'
   const goes = base.size > 0 || photos?.state === 'GO'
   if (photos?.state === 'GO') { rights.push(F.productsImagesEdit); base.lines.push({ of: null, what: 'Photos', language: null, kind: 'photos', from: photos.now ? `${photos.now.photos}` : null, to: `${photos.after.photos}, as the photo plan has them (${photos.changed} ${photos.changed === 1 ? 'change' : 'changes'})`, ...(photos.note ? { also: photos.note } : {}) }) }
-  return { ...base, state: base.stop && goes ? 'STOPPED' : goes ? 'READY' : 'NOTHING', photos, warnings: [...plan.warnings.filter((w) => !INNER.test(w)), ...(photos?.ask ? [photos.ask] : [])],
+  return { ...base, state: base.stop && goes ? 'STOPPED' : goes ? 'READY' : 'NOTHING', photos, warnings: [...plan.warnings.filter((w) => !INNER.test(w) && w !== seen.stop), ...(photos?.ask ? [photos.ask] : [])],
     revision: goes ? short([base.size ? plan.revision : null, photos?.state === 'GO' ? photos.seen : null]) : null, run: { workspace: seen.workspace.revision, plan: plan.revision, operation: null, parts } }
 }
 
@@ -166,7 +158,7 @@ export async function sendReview(review: SendReview, how: SendHow): Promise<Send
     }
     await advance(target.productId, scope, operation, how, end)
     const sent = sentFields(current.run.parts, end.done)
-    end.sent = sent.fields; end.sentPhotos = sent.photos
+    end.sent = await asTheStoreKeepsIt(how.accountId, sent.fields); end.sentPhotos = sent.photos
     if (end.outcome !== 'SENT') return end
   }
   if (review.photos?.state === 'GO' && review.photos.seen) {
@@ -228,8 +220,23 @@ export async function readSentNow(accountId: string, fields: readonly SentField[
   }
   return out
 }
-/** Does the store still hold what was sent? A description in Shopify's own spelling is the same description. */
-export const stillSent = (field: SentField, live: string | null | undefined): boolean => live !== undefined && nativeEditArrived({ ownerId: field.ownerId, productId: field.ownerId, ownerLabel: '', field: field.fieldId as NativeEdit['field'], value: field.before, nextValue: field.after }, live)
+/**
+ * Does the store still hold what was sent, for the way back? A description in Shopify's own spelling is the same description; one with the same words
+ * and another layout, link or picture is somebody's later work, and the old text must not wipe it.
+ */
+export const stillSent = (field: SentField, live: string | null | undefined): boolean => live !== undefined && (field.fieldId === 'descriptionHtml' ? sameHtml(live, field.after) : nativeEditArrived({ ownerId: field.ownerId, productId: field.ownerId, ownerLabel: '', field: field.fieldId as NativeEdit['field'], value: field.before, nextValue: field.after }, live))
+/**
+ * Shopify may take markup out of a description that it accepts. What it keeps is what was sent, for the record: compared with our own spelling, a
+ * description that nobody touched would look changed. Read right after the send; another text than ours is never taken for ours.
+ */
+async function asTheStoreKeepsIt(accountId: string, sent: SentField[]): Promise<SentField[]> {
+  const texts = sent.filter((f) => f.fieldId === 'descriptionHtml')
+  if (!texts.length) return sent
+  const live = await readSentNow(accountId, texts).catch(() => [])
+  return sent.map((f) => { const now = live[texts.indexOf(f)]; return f.fieldId === 'descriptionHtml' && now && sameWords(now, f.after) ? { ...f, after: now } : f })
+}
+/** Why a price of these fields cannot go back now: a sale of Nexus runs on it. */
+export const backInSale = (accountId: string, aliasKey: string | null, familyId: string, plan: PlanParts) => priceInSale(prisma, { accountId, aliasKey, familyId }, plan.nativeEdits)
 
 /** The way back of a send as a plan, only to say it in words: what the store has now → what stood there before. */
 export function backParts(fields: readonly SentField[], schema: ShopifyStoreSchema): PlanParts {
@@ -242,8 +249,8 @@ export function backParts(fields: readonly SentField[], schema: ShopifyStoreSche
 }
 /** The Nexus SKU of each store variant of a family. */
 export async function skuReader(accountId: string, aliasKey: string | null, familyId: string): Promise<(gid: string) => string | null> {
-  const owners = variantOwners(await familyListings(accountId, aliasKey, familyId), familyId)
-  return (gid) => owners.get(gid)?.sku ?? null
+  const owners = variantListings(await familyOf(accountId, aliasKey, familyId), familyId)
+  return (gid) => owners.get(gid)?.product.sku ?? null
 }
 
 /**
@@ -254,7 +261,7 @@ export async function draftOldValues(target: SendTarget, accountId: string, alia
   const scope = scopeOf(accountId, aliasKey), destination = await contentDestination(target.productId, scope), { graphql } = await shopifyAdmin(accountId), schema = await readLinkedStoreSchema(graphql)
   const texts = fields.filter((f) => native.has(f.fieldId)), cells = fields.filter((f) => !native.has(f.fieldId))
   if (texts.length) {
-    const rows = await familyListings(accountId, aliasKey, target.productId), { writeContent } = await import('../pim/content-write.js')
+    const rows = await familyOf(accountId, aliasKey, target.productId), { writeContent } = await import('../pim/content-write.js')
     const owner = shopifyProductOwners([...rows].sort((a, b) => a.product.sku.localeCompare(b.product.sku) || a.id.localeCompare(b.id)), (l) => listingShopifyProductId(l), (l) => !!l.product.parentId)
     for (const f of texts) {
       const row = owner.get(f.ownerId)
@@ -268,7 +275,7 @@ export async function draftOldValues(target: SendTarget, accountId: string, alia
   const registry = informationRegistry(schema), workspace = await getLinkedWorkspace(target.productId, scope)
   let draft = workspace.draft
   for (const locale of new Set(cells.map((c) => c.locale))) {
-    const rows: InformationRow[] = (await readInformation(graphql, gidsOf(await familyListings(accountId, aliasKey, target.productId), target), schema, locale ?? undefined)).rows
+    const rows: InformationRow[] = (await readInformation(graphql, gidsOf(await familyOf(accountId, aliasKey, target.productId), target), schema, locale ?? undefined)).rows
     draft = applyInformationCells(draft, cells.filter((c) => c.locale === locale).map((c) => {
       const row = rows.find((r) => r.id === c.ownerId), field = registry.find((f) => f.id === c.fieldId)
       if (!row || !field) throw new WorkspaceScopeError('A field of this change is not in the store any more.')

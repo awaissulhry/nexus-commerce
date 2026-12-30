@@ -9,7 +9,7 @@ export type ShopFault = 'lost-after' | 'lost-before' | 'denied' | 'refused' | 'e
 interface Discount {
   n: number; auto: boolean; type: 'Basic' | 'FreeShipping' | 'Bxgy' | 'App'; title: string; code: string | null; codes: number; startsAt: string; endsAt: string | null; createdAt: string; usageLimit: number | null; once: boolean
   percentage: number | null; amount: { amount: string; each: boolean } | null; products: string[] | null; collections: string[] | null; variants: number
-  subtotal: string | null; quantity: string | null; combines: { productDiscounts: boolean; orderDiscounts: boolean; shippingDiscounts: boolean }; countries: string[] | null; maxShipping: string | null
+  subtotal: string | null; quantity: string | null; combines: { productDiscounts: boolean; orderDiscounts: boolean; shippingDiscounts: boolean }; countries: string[] | null; restOfWorld: boolean; maxShipping: string | null
   used: number; sales: string; context: string; /** Ended by hand in a store where only "Activate" brings it back. */ off: boolean
 }
 interface Item { id: string; title: string; handle?: string; products?: string[] }
@@ -29,7 +29,7 @@ export function shopWithDiscounts(facts: { name: string; currency?: string; time
       const n = next++
       const row: Discount = {
         n, auto: false, type: 'Basic', code: over.auto ? null : over.title, codes: 1, startsAt: '2026-12-01T00:00:00Z', endsAt: null, createdAt: now().toISOString(), usageLimit: null, once: false, percentage: null, amount: null, products: null, collections: null, variants: 0,
-        subtotal: null, quantity: null, combines: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: false }, countries: null, maxShipping: null, used: 0, sales: '0.0', context: 'DiscountBuyerSelectionAll', off: false, ...over,
+        subtotal: null, quantity: null, combines: { productDiscounts: false, orderDiscounts: false, shippingDiscounts: false }, countries: null, restOfWorld: false, maxShipping: null, used: 0, sales: '0.0', context: 'DiscountBuyerSelectionAll', off: false, ...over,
       }
       discounts.set(n, row)
       return row
@@ -58,7 +58,7 @@ export function shopWithDiscounts(facts: { name: string; currency?: string; time
             : d.collections ? { __typename: 'DiscountCollections', collections: list(d.collections, store.collections, cut(query, 'collections')) } : { __typename: 'AllDiscountItems' },
         },
       } : {}),
-      ...(d.type === 'FreeShipping' ? { maximumShippingPrice: d.maxShipping ? { amount: d.maxShipping } : null, destinationSelection: d.countries ? { __typename: 'DiscountCountries', countries: d.countries } : { __typename: 'DiscountCountryAll' } } : {}),
+      ...(d.type === 'FreeShipping' ? { maximumShippingPrice: d.maxShipping ? { amount: d.maxShipping } : null, destinationSelection: d.countries ? { __typename: 'DiscountCountries', countries: d.countries, includeRestOfWorld: d.restOfWorld } : { __typename: 'DiscountCountryAll' } } : {}),
     }
   }
   const no = (message: string, code: string, field = ['basicCodeDiscount']) => ({ codeDiscountNode: null, userErrors: [{ field, message, code }] })
@@ -81,11 +81,13 @@ export function shopWithDiscounts(facts: { name: string; currency?: string; time
     const { value, items } = input.customerGets ?? {}
     if (value?.percentage !== undefined) { if (value.percentage < 0 || value.percentage > 1) return no('Value must be between 0.0 and 1.0', 'VALUE_OUTSIDE_RANGE'); d.percentage = value.percentage; d.amount = null }
     if (value?.discountAmount) { d.amount = { amount: value.discountAmount.amount, each: value.discountAmount.appliesOnEachItem }; d.percentage = null }
-    if (items?.all) { d.products = null; d.collections = null }
+    if (items?.all) { d.products = null; d.collections = null; d.variants = 0 }
     if (items?.products) d.products = move(d.products, items.products.productsToAdd, items.products.productsToRemove)
     if (items?.collections) d.collections = move(d.collections, items.collections.add, items.collections.remove)
     if (d.products && d.collections) return no('Products and collections cannot both be set.', 'CONFLICT')
-    if (input.destination?.all) d.countries = null
+    if (input.destination?.all) { d.countries = null; d.restOfWorld = false }
+    // Left out it is false: that is its default at Shopify.
+    if (input.destination?.countries) d.restOfWorld = input.destination.countries.includeRestOfWorld ?? false
     if (input.destination?.countries) d.countries = move(d.countries, input.destination.countries.add, input.destination.countries.remove)
     store.twist?.(d); store.twist = null
     return null
@@ -106,7 +108,7 @@ export function shopWithDiscounts(facts: { name: string; currency?: string; time
     const wrong = write({ ...row }, variables.input)
     return wrong ?? (write(row, variables.input), done(row, query))
   }
-  function list({ first, after, query }: any, text: string) {
+  function list({ first = 100, after, query }: any, text: string) {
     const words = [...String(query ?? '').matchAll(/(?:^|[\s(])([\p{L}\p{N}_-]+)\*/gu)].map((m) => m[1].toLowerCase())
     const wants = /status:(\S+)/.exec(query ?? '')?.[1].replace(')', '').split(','), method = /method:(\w+)/.exec(query ?? '')?.[1]
     const rows = [...discounts.values()].sort((a, b) => b.n - a.n).filter((d) => (!wants || wants.includes(status(d).toLowerCase())) && (!method || (method === 'automatic') === d.auto) && words.every((w) => d.title.toLowerCase().split(/\s+/).some((t) => t.startsWith(w))))
@@ -116,6 +118,8 @@ export function shopWithDiscounts(facts: { name: string; currency?: string; time
   const answers: Record<string, (variables: any, query: string) => unknown> = {
     NexusShopFacts: () => ({ shop: { name: facts.name, currencyCode: facts.currency ?? 'EUR', ianaTimezone: facts.timezone ?? 'Europe/Rome' }, shopLocales: [{ locale: facts.language ?? 'it', primary: true, published: true }] }),
     NexusShopDiscounts: list,
+    NexusDiscountsThatCount: list,
+    NexusDiscountsNamed: ({ ids }, q) => ({ nodes: (ids as string[]).map((id) => { const d = target({ id }); return d ? { id: `gid://shopify/DiscountNode/${d.n}`, discount: shape(d, q) } : null }) }),
     NexusShopDiscountByCode: ({ code }, q) => { const d = store.byCode(code); return { codeDiscountNodeByCode: d ? { id: `gid://shopify/DiscountCodeNode/${d.n}`, codeDiscount: shape(d, q) } : null } },
     NexusShopDiscount: (v, q) => { const d = target(v); return { discountNode: d ? { id: `gid://shopify/DiscountNode/${d.n}`, discount: shape(d, q) } : null } },
     NexusCollectionsNamed: ({ query }) => ({ collections: { nodes: store.collections.filter((c) => [...String(query).matchAll(/"((?:[^"\\]|\\.)*)"/g)].some((m) => c.title.toLowerCase().includes(m[1].toLowerCase()) || c.handle === m[1])).map(({ id, title, handle }) => ({ id, title, handle })) } }),

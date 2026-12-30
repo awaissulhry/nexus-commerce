@@ -62,6 +62,7 @@ import {
   FOLLOWER_PRICE_HOLD_MS, HELD_PRICE_ROWS, computeListingPrice, followerPricePayload, heldPriceCode, heldPriceRowData, heldPriceSentence,
   hasEnded, heldSentence, holdsCascadedPrice, listingMarketCurrency, listingSendPrice, logMasterCurrencyRefusals, masterCurrencyRefusal, priceRowsReplacedBy, type MasterCurrencyRefusal,
 } from './follower-price.js'
+import { struckNotThereYet } from './newest-price.js'
 import { masterCurrency } from '../fx-rate.service.js'
 import { boundsApply, priceBoundsOf, storedPriceReason, zeroPriceReason } from '../price-bounds.service.js'
 import type { MarketCurrencyRow } from './market-currency.js'
@@ -148,6 +149,8 @@ export type PriceWriteRecordOnlyReason =
 
 interface PriceWriteFields {
   listingId: string
+  /** With a named reason: write only while the listing is at this version. Another one = somebody took the price in between, and nothing is written. */
+  onlyAtVersion?: number
   /** `undefined` = untouched; a number sets it here; `null` clears it back to the master price. */
   price?: number | null
   /** `undefined` = untouched; `{ value: null }` clears the sale. */
@@ -411,6 +414,7 @@ export async function writeChannelPrices(input: {
       if (!priceAsSeen(t, found)) { push({ productId: found.productId, channel: found.channel, marketplace: found.marketplace, queueId: null, outcome: 'conflict', reason: MATRIX_COPY.changedElsewhere, version: found.version }); continue }
       retried = true
     }
+    if (t.onlyAtVersion !== undefined && t.onlyAtVersion !== found.version) { push({ productId: found.productId, channel: found.channel, marketplace: found.marketplace, queueId: null, outcome: 'conflict', reason: MATRIX_COPY.changedElsewhere, version: found.version }); continue }
     let current = found
     // At most two attempts: the second exists only for a compare-and-set lost to a write that did
     // not touch the price (A-17). Every outcome inside leaves through `continue targets`.
@@ -617,10 +621,12 @@ export async function writeChannelPrices(input: {
 
       // A typed price or a sale on a paused listing or a still-draft is kept in Nexus and not queued, as a follower price
       // is (`holdsCascadedPrice`): nothing is sent to a listing that is paused or not yet published.
-      const held = !input.recordOnly && keepsPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted)
+      // So is the end of a Shopify sale, also when Nexus holds the old price already ("put it back" after the store refused it).
+      const held = !input.recordOnly && keepsPrice(l) && (priceChanges || saleChanges || offerChanges || publishAccepted || shopSale)
       if (held && priceChanges) notSent = heldSentence(l, `The price ${nextPrice!.toFixed(2)}`)
       else if (held && saleChanges && !notSent) notSent = heldSentence(l, nextSale!.value == null ? 'The removal of the sale' : `The sale ${nextSale!.value.toFixed(2)}`)
       else if (held && offerChanges && !notSent) notSent = heldSentence(l, 'The offer change')
+      else if (held && shopSale && !notSent) notSent = heldSentence(l, 'The price')
       // Push price on a pinned listing whose stored price is not its own pinned price (rows from older writers): the
       // pinned price is what is sent, so it is what Nexus stores, in the same write.
       const resendStores = t.resend === true && !follower && !wasFollowing && currentOverride != null && currentOverride !== currentPrice
@@ -636,7 +642,7 @@ export async function writeChannelPrices(input: {
       const queues = !input.recordOnly && (sendsPrice || saleChanges || offerChanges || publishAccepted) && !held
       // Round 5 — a change kept in Nexus by the hold is written as a held row, sent once on resume or publish.
       const heldCode = input.recordOnly || queues || t.resend ? null
-        : heldPriceCode(l, { pin: priceChanges, sale: saleChanges || offerChanges, followerPrice: follower?.store ? follower.next : null })
+        : heldPriceCode(l, { pin: priceChanges, sale: saleChanges || offerChanges || shopSale, followerPrice: follower?.store ? follower.next : null })
       if (queues && saleChanges && effectivePrice == null) {
         // Amazon replaces the offer with what the row carries: a sale sent with no price would drop the sale (and the price).
         refuse(`${who}: the sale was not set — a sale is sent with the listing's price, and this listing holds none${marketIsMaster ? '' : ` in ${listingMarketCurrency(l, currencyRows) ?? 'its market currency'} (the master price is in ${master}; Nexus does not convert it)`}. Set the listing's own price first. Nothing was changed.`)
@@ -784,10 +790,8 @@ export async function writeChannelPrices(input: {
         const saleRemovedNow = async () => l.channel === 'AMAZON' && effectiveSale.value == null && (
           (saleChanges && currentSale.value != null && !!currentSale.start && !!currentSale.end)
           || !!(await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, payload: { path: ['saleRemoved'], equals: true } }, select: { id: true } })))
-        // A struck-through price that still waits in the 30 seconds, or that was kept while the listing was paused, goes with the row that
-        // replaces its own: after a sale that ended during a pause the store would keep the crossed-out price of the sale.
-        const struck = shopSale ? nextCompare! : l.channel !== 'SHOPIFY' ? undefined
-          : ((await tx.outboundSyncQueue.findFirst({ where: { ...replaceable, AND: [{ OR: ['CHANNEL_PRICE_WRITE', 'HELD_PRICE'].map((source) => ({ payload: { path: ['source'], equals: source } })) }] }, orderBy: { createdAt: 'desc' }, select: { payload: true } }))?.payload as { compareAtPrice?: number | null } | null)?.compareAtPrice
+        // A struck-through price that the store has not got yet goes with the row that takes the place of its own (`struckNotThereYet`).
+        const struck = shopSale ? nextCompare! : l.channel !== 'SHOPIFY' ? undefined : (await struckNotThereYet(tx, [l.id])).get(l.id)
         const rowPayload = (saleRemoved: boolean) => {
           const sale = {
             salePrice: effectiveSale.value, salePriceStart: effectiveSale.start, salePriceEnd: effectiveSale.end,
@@ -962,7 +966,8 @@ async function sendHeldPriceRows(input: { listingIds?: string[]; productIds?: st
         where: { channelListingId: l.id, syncType: 'PRICE_UPDATE', syncStatus: { in: ['PENDING', 'IN_PROGRESS', 'SUCCESS', 'FAILED'] }, createdAt: { gt: newestByListing.get(l.id)! } },
         select: { id: true },
       })
-      if (later) { await close(l.id, 'Replaced by a newer price change for this listing'); result.superseded.push(l.id); continue }
+      // One that says nothing of a crossed-out price the store has not got leaves the change of the sale unsaid: then it is sent once more, whole.
+      if (later && !(await struckNotThereYet(prisma, [l.id])).has(l.id)) { await close(l.id, 'Replaced by a newer price change for this listing'); result.superseded.push(l.id); continue }
       const written = await writeChannelPrices({
         targets: [{ listingId: l.id, resend: true, unguardedReason: 'held-price' }],
         actor: input.actor, source: 'MANUAL_OVERRIDE',

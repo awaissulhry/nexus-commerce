@@ -66,6 +66,7 @@ import { connectReviewApp, disconnectReviewApp } from '../../reviews/review-app-
 import { sendReviewReply } from '../../reviews/review-reply-send.service.js'
 import { getInboxReview } from '../../reviews/review-detail.service.js'
 import { alwaysPersonWhy } from '../claude-trust.service.js'
+import { movedFields } from '../../agent-fleet/approval-inbox.service.js'
 import { assignArm } from '../../reviews/review-timing-test-math.js'
 
 const business = { workspaceId: LEGACY_WORKSPACE_ID, actorUserId: null, membershipId: null, roleKeys: [] }
@@ -369,7 +370,7 @@ describe('reply-to-review for a review of the shop (round 37)', () => {
       const done = await run('reply-to-review', args, asked.preview) as Out & { change?: unknown }
       expect(done).toMatchObject({ ok: false, error: expect.stringMatching(/^Not sure: the review app gave no clear answer\. The reply may be in the store/), change: { after: { reviewId: id } } })
       expect((await inside(() => getInboxReview(id)))!.responses[0].failedWords).toBe('Judge.me did not answer. Check in Judge.me whether the reply is there before sending again.')
-      expect((await dryRun('reply-to-review', args)).preview.warnings).toEqual([expect.stringMatching(/^The last try got no clear answer from Judge\.me: that reply may be in the store already\. Look there before you say yes/)])
+      expect((await dryRun('reply-to-review', args)).preview.warnings).toEqual([expect.stringMatching(/^The last try got no clear answer from Judge\.me: that reply may be in the store already\. Look there before you say yes/), expect.stringMatching(/^Look in Judge\.me first/)])
     }
     // A clear refusal is none of that: nothing is there, and it can be asked for again.
     const id = await judgeme()
@@ -378,7 +379,33 @@ describe('reply-to-review for a review of the shop (round 37)', () => {
     const refused = await run('reply-to-review', { reviewId: id, body: 'Thank you' }, asked.preview) as Out & { change?: unknown }
     expect(refused.error).toMatch(/refused the reply \(JUDGEME_422\).*Nothing was published/)
     expect(refused.change).toBeUndefined()
-    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toBeUndefined()
+    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toHaveLength(1)
+  })
+
+  it('🔴 two requests for one review, both with a yes: the first gets no clear answer, and the second does not run on the yes from before', async () => {
+    const id = await judgeme()
+    const [a, b] = [{ reviewId: id, body: 'Thank you' }, { reviewId: id, body: 'Thank you so much' }]
+    const [first, second] = [await dryRun('reply-to-review', a), await dryRun('reply-to-review', b)]
+    app.answers = ['none', 200]
+    expect((await run('reply-to-review', a, first.preview)).error).toMatch(/^Not sure/)
+    // Both places look: the check before the run (the Approvals commit), and the tool itself.
+    const now = await dryRun('reply-to-review', b)
+    expect(movedFields('reply-to-review', second.preview, now.preview)).toEqual([expect.stringMatching(/^lastTry changed/)])
+    expect((await run('reply-to-review', b, second.preview)).error).toMatch(/^Not changed: the review changed since you approved it \(lastTry\)/)
+    expect(app.got).toHaveLength(1)
+    // A try between that look and the send: the service asks once more, under the lock of the review.
+    expect((await inside(() => sendReviewReply(id, { body: 'Thank you', lastTryId: null }))).body).toMatchObject({ error: 'tried_since', message: expect.stringContaining('Nothing was sent') })
+    expect(app.got).toHaveLength(1)
+    // Who reads the new preview, with its warning, and says yes, decides it.
+    expect(now.preview.warnings[0]).toMatch(/^The last try got no clear answer/)
+    expect((await run('reply-to-review', b, now.preview)).ok).toBe(true)
+    expect(app.got).toHaveLength(2)
+  })
+
+  it('Judge.me: Nexus does not hear of a reply that was written there, and says so each time; Okendo tells it', async () => {
+    const hears = /^Look in Judge\.me first: Nexus does not hear of a reply that was written in Judge\.me itself\.$/
+    expect((await dryRun('reply-to-review', { reviewId: await judgeme(), body: 'Thank you' })).preview.warnings).toEqual([expect.stringMatching(hears)])
+    expect((await dryRun('reply-to-review', { reviewId: await judgeme({ ingestSource: 'OKENDO_API', externalReviewId: `okendo:${OKENDO_ID.replace('3f', '4f')}` }), body: 'Thank you' })).preview.warnings).toBeUndefined()
   })
 
   it('a process that died while it sent: the review says so, and after a minute somebody can go on', async () => {
@@ -386,7 +413,7 @@ describe('reply-to-review for a review of the shop (round 37)', () => {
     await inside(() => database.client.reviewResponse.create({ data: { reviewId: id, channel: 'SHOPIFY', body: 'Thank you', status: 'FAILED', providerResponseCode: 'JUDGEME_SENDING' } as never }))
     expect((await inside(() => sendReviewReply(id, { body: 'Thank you' }))).body).toMatchObject({ error: 'already_sending' })
     await inside(() => database.client.$executeRaw`UPDATE "ReviewResponse" SET "updatedAt" = now() - interval '5 minutes' WHERE "reviewId" = ${id}`)
-    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toHaveLength(1)
+    expect((await dryRun('reply-to-review', { reviewId: id, body: 'Thank you' })).preview.warnings).toHaveLength(2)
     expect((await inside(() => sendReviewReply(id, { body: 'Thank you' }))).ok).toBe(true)
     expect(app.got).toHaveLength(1)
   })

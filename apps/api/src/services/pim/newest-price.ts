@@ -30,6 +30,28 @@ function onlyInTheOlder(older: Payload, newer: Payload): Payload {
   }
 }
 
+/**
+ * The crossed-out price (Shopify) that Nexus asked for and the store has not got yet, by listing: a new price of the listing must say it too, or
+ * the store keeps the crossed-out price of a sale that is over. The newest row that names one counts; when the store took that one, or it is on
+ * its way now, there is nothing to carry. One that was refused for good still counts: the store never got it.
+ */
+export async function struckNotThereYet(db: Pick<Prisma.TransactionClient, '$queryRaw'>, listingIds: readonly string[]): Promise<Map<string, number | null>> {
+  if (!listingIds.length) return new Map()
+  const rows = await db.$queryRaw<Array<{ listingId: string; status: string; struck: unknown }>>`
+    SELECT DISTINCT ON (q."channelListingId") q."channelListingId" AS "listingId", q."syncStatus"::text AS status, q.payload->'compareAtPrice' AS struck
+      FROM "OutboundSyncQueue" q
+     WHERE q."channelListingId" = ANY(${[...listingIds]}::text[]) AND q."syncType"::text = 'PRICE_UPDATE' AND q."syncStatus"::text <> 'CANCELLED' AND q.payload ? 'compareAtPrice'
+     ORDER BY q."channelListingId", q."createdAt" DESC, q.id DESC`
+  return new Map(rows.flatMap((r) => (r.status === 'SUCCESS' || r.status === 'IN_PROGRESS' ? [] : [[r.listingId, r.struck === null ? null : Number(r.struck)] as const])))
+}
+
+/** The rows of new prices say it from the start. Asked before the rows they replace are taken away. */
+export async function carryStruck(db: Pick<Prisma.TransactionClient, '$queryRaw'>, rows: ReadonlyArray<{ channelListingId?: string | null; targetChannel?: unknown; payload?: unknown }>): Promise<void> {
+  const shop = rows.filter((row) => row.targetChannel === 'SHOPIFY' && row.channelListingId)
+  const struck = await struckNotThereYet(db, shop.map((row) => row.channelListingId!))
+  for (const row of shop) if (struck.has(row.channelListingId!)) (row as { payload: Payload }).payload = { ...(row.payload as Payload), compareAtPrice: struck.get(row.channelListingId!)! }
+}
+
 /** The newest price of the listing after this row, or null: this one is still the newest. */
 export async function newerPriceThan(row: PriceRow): Promise<{ id: string; syncStatus: string; payload: unknown } | null> {
   if (row.syncType !== 'PRICE_UPDATE' || !row.channelListingId || (row.payload as Payload | null)?.price == null || !row.createdAt) return null

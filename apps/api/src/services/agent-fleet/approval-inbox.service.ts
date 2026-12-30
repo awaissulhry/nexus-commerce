@@ -76,6 +76,7 @@ import { askedOrders, askedWords, OWNER_LOCKS, OWNER_ONLY, ownerOnly } from '../
 import { keptWhyAPerson, outsideWordsCommitRefusal } from '../agents/outside-words.js'
 import { maskSecretArgs } from '../agents/secret-args.js'
 import { takeAddressesOut } from '../agents/address-records.js'
+import { readAsRun } from '../agents/as-run.js'
 import { approvedOnVersion, NO_APPROVAL_VIA, PLAN_TOOL } from '../agents/tool-types.js'
 import type { QueueBulkResult } from '@nexus/shared/approval-queue'
 import { BULK_MAX_IDS, bulkApproveRefusal } from './bulk-approve-policy.js'
@@ -491,7 +492,7 @@ const notAnOwner = (actor: ToolPrincipal | null | undefined): boolean => actor?.
 export async function planApprovalRefusal(id: string, actor: ToolPrincipal): Promise<string | null> {
   if (actor.kind !== 'user') return null
   const head = await prisma.agentApproval.findUnique({ where: { id }, select: { toolName: true, args: true } })
-  if (head && notAnOwner(actor) && ownerOnly(head.toolName, head.args)) return OWNER_ONLY
+  if (head && notAnOwner(actor) && ownerOnly(head.toolName, readAsRun(head.toolName, head.args))) return OWNER_ONLY
   if (head?.toolName !== PLAN_TOOL) return null
   const tools = await prisma.agentPlanStep.findMany({ where: { approvalId: id }, distinct: ['toolName'], select: { toolName: true } })
   for (const { toolName } of tools) {
@@ -501,7 +502,7 @@ export async function planApprovalRefusal(id: string, actor: ToolPrincipal): Pro
   }
   if (notAnOwner(actor) && tools.some(({ toolName }) => toolName in OWNER_LOCKS)) {
     const owners = await prisma.agentPlanStep.findMany({ where: { approvalId: id, toolName: { in: Object.keys(OWNER_LOCKS) } }, select: { toolName: true, args: true } })
-    if (owners.some((step) => ownerOnly(step.toolName, step.args))) return OWNER_ONLY
+    if (owners.some((step) => ownerOnly(step.toolName, readAsRun(step.toolName, step.args)))) return OWNER_ONLY
   }
   return null
 }
@@ -1309,7 +1310,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   // changed stays out, and one that is new is never asked by an old yes. The rules behind it: what changes, and what stood there.
   'request-reviews': ['how', 'basis'],
   'set-review-requests': ['action', 'changes', 'basis'],
-  'reply-to-review': ['review', 'reply', 'mode'],
+  // Round 37 — and the last try: one that got no clear answer may be in the store, and a yes from before did not know of it.
+  'reply-to-review': ['review', 'reply', 'mode', 'lastTry'],
   // Reviews eBay REST (PR G) — the sale (its state, buyer, order, sale date), the feedback text and eBay's live/dry-run mode.
   'leave-buyer-feedback': ['line', 'text', 'mode'],
   // Reviews PR J — a timing test as approved (never its status or counts, which move while it waits); a winner and the rule.
@@ -1403,7 +1405,8 @@ export const MATERIAL_PREVIEW_FIELDS: Record<string, string[]> = {
   'set-shopify-content': ['changes', 'reach', 'basis'],
   // Round 37 — one product: `revision` is the print of the draft and of what the store has in these fields. With several, each one is held to its own
   // print when the run comes to it (shop-send.tools.ts), so one that moved does not stop the others.
-  'send-shopify-changes': ['action', 'accountId', 'asked', 'revision'],
+  // `automation`: the families whose automation a look-again switches off; one that came later was not read.
+  'send-shopify-changes': ['action', 'accountId', 'asked', 'revision', 'automation'],
   // Amazon A+ (2026-10-19, aplus-change.tools.ts) — the op, where it lands (market, account, document, locale, kind),
   // what it stands on at Amazon (the document's content, status and last update; its ASINs), the exact document and new
   // images it sends (each photo's bytes by hash), and the ASINs a new draft is applied to.

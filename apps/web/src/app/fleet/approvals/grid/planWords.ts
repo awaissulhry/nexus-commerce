@@ -5,6 +5,7 @@
  *
  *   kindSentence  one line per KIND of change: how many, what, where it lands, whether it can be put back
  *   stepWhat      one step in one line, from the preview the reader may see; never raw JSON
+ *   stepLines     every line of a step: what a yes to the plan stands for
  *   stepMatches   the step filter
  *   rovingTarget  the step list is ONE tab stop; the arrow keys move between its Keep ticks
  *   STEP_STATUS   a step's fate in words
@@ -38,7 +39,7 @@ export interface PlanStep {
    * absent when this viewer may not see the step's preview, or from an API that does not send them yet.
    */
   changes?: QueueChange[]
-  /** How many change lines the step makes in all (`changes` keeps the first three). */
+  /** How many change lines the step makes in all (`changes` can hold fewer in a very long plan). */
   changeCount?: number
 }
 
@@ -107,7 +108,7 @@ export function stepWhat(step: PlanStep): string {
   if (step.changes?.length) {
     const shown = step.changes.slice(0, 2)
     const more = Math.max(step.changeCount ?? 0, step.changes.length) - shown.length
-    return `${sku}${shown.map(changeLineArrowText).join('; ')}${more > 0 ? `; and ${more} more` : ''}`
+    return `${sku}${shown.map((line) => short(changeLineArrowText(line))).join('; ')}${more > 0 ? `; and ${more} more` : ''}`
   }
   const changes = preview.changes && typeof preview.changes === 'object' ? Object.entries(preview.changes) : []
   if (changes.length) {
@@ -119,11 +120,26 @@ export function stepWhat(step: PlanStep): string {
   return step.title
 }
 
+const short = (text: string) => (text.length > 160 ? `${text.slice(0, 159).trimEnd()}…` : text)
+
+/**
+ * Every line of a step, whole. A person who says yes to a plan says yes to each of them (30 December 2026: a plan showed the first two lines of
+ * a step and "and 22 more", and one of the 22 was a price of €1.00).
+ */
+export function stepLines(step: PlanStep): string[] {
+  if (step.preview == null || !step.changes?.length) return [stepWhat(step)]
+  const { sku } = step.preview as { sku?: unknown }
+  const more = (step.changeCount ?? 0) - step.changes.length
+  return [...step.changes.map((line, i) => `${i === 0 && typeof sku === 'string' ? `${sku} · ` : ''}${changeLineArrowText(line)}`), ...(more > 0 ? [`and ${more} more, not shown here`] : [])]
+}
+/** Does the one line leave something out? */
+export const stepHides = (step: PlanStep): boolean => stepLines(step).join('; ') !== stepWhat(step)
+
 /** The step filter: the step number, the change, what it touches; any case. */
 export function stepMatches(step: PlanStep, filter: string): boolean {
   const needle = filter.trim().toLowerCase()
   if (!needle) return true
-  return [String(step.step), step.tool, step.title, stepWhat(step), step.status].some((text) => text.toLowerCase().includes(needle))
+  return [String(step.step), step.tool, step.title, ...stepLines(step), step.status].some((text) => text.toLowerCase().includes(needle))
 }
 
 /**

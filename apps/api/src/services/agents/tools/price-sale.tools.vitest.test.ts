@@ -11,6 +11,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { FEATURES, FIELDS } from '@nexus/shared/permissions'
+import { queueDetail } from '../../agent-fleet/approval-queue.service.js'
+import { MasterPriceService } from '../../master-price.service.js'
 import { formulaDatabase } from '../../../test-support/formula-database.js'
 import { shopVariants } from '../../../test-support/shop-variants.js'
 import { LEGACY_WORKSPACE_ID, withWorkspace } from '../../../lib/workspace-context.js'
@@ -80,6 +82,9 @@ async function approve(approvalId: string): Promise<Row> {
   const parked = await inside(() => decideFleetApproval({ id: approvalId, decision: 'approve', actor: person() }))
   return parked.ok ? commit(approvalId) : (parked as Row)
 }
+/** Every line of the card on the Approvals page, as the person who decides reads it. */
+const card = async (approvalId: string) => JSON.stringify(((await inside(() => queueDetail(approvalId, person() as never))) as unknown as { allChanges: Row[] }).allChanges)
+const master = (productId: string, price: number) => inside(() => new MasterPriceService(db() as never).update(productId, price, { actor: 'person' } as never))
 const changeOf = (approvalId: string) => inside(() => db().agentChange.findFirstOrThrow({ where: { approvalId } })) as Promise<Row>
 /** Claude asks, a person says yes, it runs. Answers the sale. */
 async function done(args: Row, tool = 'set-price-sale'): Promise<{ approvalId: string; saleId: string; change: Row }> {
@@ -276,7 +281,7 @@ describe('what stays out, and prices that are too low', () => {
     expect(answer.preview.warnings).toContain('Etsy: no app can make a sale there. Nexus only reminds you, and a person does it by hand.')
     expect(answer.preview.places.map((p: Row) => p.where)).toEqual(['Amazon Italy', 'Shopify', 'Etsy'])
     await inside(() => db().product.create({ data: { sku: 'T-NOWHERE', name: 'nowhere', basePrice: 10 } as never }))
-    expect((await call('set-price-sale', { ...args, products: ['T-OWN', 'T-NOWHERE'] })).answer.preview.warnings).toEqual(['T-NOWHERE: no price at these places, so not in the sale.'])
+    expect((await call('set-price-sale', { ...args, products: ['T-OWN', 'T-NOWHERE'] })).answer.preview.warnings).toEqual(['1 price was typed one by one: T-OWN on Shopify €79.90.', 'T-NOWHERE: no price at these places, so not in the sale.'])
     await refusedWith({ ...args, currency: undefined }, /sell in EUR and GBP\. Say the currency of the amount/)
   })
 
@@ -301,6 +306,69 @@ describe('what stays out, and prices that are too low', () => {
     expect(answer.preview.warnings).toEqual(['The store has other prices than Nexus: T-STORE shows €95.00, Nexus has €100.00. After the sale the price of Nexus goes in.', 'The clock of the store is America/New_York. The days of this sale go by Europe/Rome, the clock of the business.'])
     vi.stubEnv('NEXUS_ENABLE_SHOPIFY_PUBLISH', '')
     expect((await call('set-price-sale', { ...march, products: ['T-STORE'] })).answer.preview.warnings).toEqual([expect.stringMatching(/switched off on this server.*no buyer of the store would see it/)])
+  })
+})
+
+describe('🔴 the card never hides a price that matters', () => {
+  it('25 prices: the typed one, the one under its floor and the one more than half off stand first, by name', async () => {
+    const skus = Array.from({ length: 25 }, (_, i) => `Z${String(i + 1).padStart(2, '0')}`)
+    for (const sku of skus) await sells(sku, sku === 'Z24' ? { costPrice: 62 } : {})
+    const a = await asked({ ...march, products: skus, ownPrices: [{ product: 'Z25', price: 1 }, { product: 'Z23', price: 77 }], alsoUnderFloor: true })
+    expect(Object.keys(a.preview.changes).slice(0, 3).sort()).toEqual(['Z23 on Shopify', 'Z24 on Shopify', 'Z25 on Shopify'])
+    expect(a.preview).toMatchObject({ morePrices: 5, changes: { 'Z25 on Shopify': { from: '€100.00', to: '€1.00 beside €100.00 crossed out (99 % off)' } } })
+    expect(a.preview.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^2 prices go out under a floor or at a loss: .*Z24 on Shopify/), '1 price is more than half off: Z25 on Shopify €1.00. Check that this is meant.', '2 prices were typed one by one: Z23 on Shopify €77.00, Z25 on Shopify €1.00.']))
+    const page = await card(a.approvalId)
+    for (const words of ['Z25 on Shopify', '€1.00', 'Z24 on Shopify', 'Z23 on Shopify', '€77.00']) expect(page, words).toContain(words)
+  })
+  it('60 % off for 30 products: all of them are named, none is behind “more”', async () => {
+    const skus = Array.from({ length: 30 }, (_, i) => `H${String(i + 1).padStart(2, '0')}`)
+    for (const sku of skus) await sells(sku)
+    const a = await asked({ ...march, value: 60, products: skus })
+    expect(a.preview).not.toHaveProperty('morePrices')
+    const page = await card(a.approvalId)
+    for (const sku of skus) expect(page, sku).toContain(sku)
+    expect(a.preview.warnings[0]).toMatch(/^30 prices are more than half off: H01 on Shopify €40\.00/)
+    // Other days for the same sale: a price that the percent makes is not called typed.
+    expect(await approve(a.approvalId)).toMatchObject({ ok: true })
+    const { id } = await inside(() => db().priceSale.findFirstOrThrow({}))
+    expect((await asked({ action: 'move', saleId: id, lastDay: '2027-03-08' })).preview.warnings.join(' ')).not.toMatch(/typed/)
+  })
+})
+
+describe('🔴 “end” and “put-back” say and do what buyers will really see', () => {
+  it('the master price fell during the sale: “end” shows the price that comes, and the list says that the sale is dearer now', async () => {
+    const { productId } = await sells('T-FELL')
+    const { saleId } = await done({ ...march, firstDay: '2027-03-01', products: ['T-FELL'] })
+    await clock(rome('2027-03-01', '12:10'))
+    await master(productId, 70)
+    expect((await read()).sales[0].lookAt).toEqual(['T-FELL on Shopify: The price without the sale is €70.00 now: buyers pay more in the sale. End it, or change the price.'])
+    const end = await asked({ action: 'end', saleId })
+    expect(end.preview.changes).toEqual({ 'T-FELL on Shopify': { from: '€80.00 beside €100.00 crossed out', to: '€70.00' } })
+    expect(await approve(end.approvalId)).toMatchObject({ ok: true })
+    await clock(rome('2027-03-01', '12:20'))
+    expect(shop.buyerSees('T-FELL')).toBe('70.00')
+  })
+  it('“put-back” with the switch on, while another sale has the price: it says so, and buyers keep the other sale', async () => {
+    await sells('T-HELD', {}, ['100.00', '130.00'])
+    const a = await done({ ...march, name: 'Old', firstDay: '2027-03-01', products: ['T-HELD'] })
+    await clock(rome('2027-03-01', '12:10'))
+    await done({ action: 'end', saleId: a.saleId })
+    shop.trouble = () => { throw new Error('Shopify request failed (HTTP 402).') }
+    await clock(rome('2027-03-01', '12:20'))
+    await inside(() => db().outboundSyncQueue.updateMany({ where: { syncStatus: 'FAILED' }, data: { isDead: true, nextRetryAt: null } }))
+    await clock(rome('2027-03-01', '12:25'))
+    shop.trouble = null; __resetShopifyPublishGateForTests()
+    const b = await done({ ...march, name: 'New', value: 40, firstDay: '2027-03-01', lastDay: '2027-03-10', products: ['T-HELD'] })
+    vi.setSystemTime(rome('2027-03-01', '12:40')); await inside(() => outboundSyncService.processPendingSyncs())
+    expect(shop.buyerSees('T-HELD')).toBe('60.00 (was 100.00)')
+    await noApproval(true)
+    const back = await asked({ action: 'put-back', saleId: a.saleId })
+    expect(back.preview).toMatchObject({ changes: { 'T-HELD on Shopify': { from: 'the price of the sale “New”', to: 'stays: “New” has this price now' } }, summary: expect.stringMatching(/Another sale has it now, so nothing is sent/) })
+    expect(await commit(back.approvalId)).toMatchObject({ ok: true, status: 'executed' })
+    await clock(rome('2027-03-01', '12:50'))
+    expect(shop.buyerSees('T-HELD')).toBe('60.00 (was 100.00)')
+    expect((await read({ saleId: b.saleId })).sale.state).toBe('Live on 1')
+    expect((await read({ saleId: a.saleId })).sale.canDo).not.toContain('put-back')
   })
 })
 
@@ -388,7 +456,7 @@ describe('put-back, and what is no sale of its own', () => {
     await inside(async () => { await outboundSyncService.processPendingSyncs(); await db().outboundSyncQueue.updateMany({ where: { syncStatus: 'FAILED' }, data: { isDead: true, nextRetryAt: null } }) })
     await clock(rome('2027-03-01', '12:25'))
     expect(shop.buyerSees('T-BACK')).toBe('80.00 (was 100.00)')
-    expect((await read()).sales[0]).toMatchObject({ state: '1 price not back', canDo: ['put-back'], didNotGo: [expect.stringContaining('The store is locked')] })
+    expect((await read()).sales[0]).toMatchObject({ state: '1 price not back', canDo: ['put-back'], lookAt: [expect.stringContaining('The store is locked')] })
     await refusedWith({ action: 'end', saleId }, /Use put-back/)
     shop.trouble = null; __resetShopifyPublishGateForTests()
     const back = await asked({ action: 'put-back', saleId })

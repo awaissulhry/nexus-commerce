@@ -73,12 +73,13 @@ const ON_ITS_WAY_MS = 60_000
 export const REPLY_ON_ITS_WAY = 'A reply to this review is being sent right now. Look again in a minute.'
 
 /** Takes the one place for a reply to this review, or says why not. */
-async function claimAppReply(reviewId: string, app: ReviewApp, data: { channel: string; body: string; createdBy: string }, responseId?: string): Promise<{ rowId: string } | { taken: 'SENT' | 'ON_ITS_WAY' }> {
+async function claimAppReply(reviewId: string, app: ReviewApp, data: { channel: string; body: string; createdBy: string }, responseId?: string, lastTryId?: string | null): Promise<{ rowId: string } | { taken: 'SENT' | 'ON_ITS_WAY' | 'TRIED' }> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw(Prisma.sql`SELECT id FROM "Review" WHERE id = ${reviewId} FOR UPDATE`)
-    const rows = await tx.reviewResponse.findMany({ where: { reviewId, status: { in: ['SENT', 'FAILED'] } }, select: { status: true, providerResponseCode: true, updatedAt: true } })
+    const rows = await tx.reviewResponse.findMany({ where: { reviewId, status: { in: ['SENT', 'FAILED'] } }, orderBy: { updatedAt: 'desc' }, select: { id: true, status: true, providerResponseCode: true, updatedAt: true } })
     if (rows.some((row) => row.status === 'SENT')) return { taken: 'SENT' }
     if (rows.some((row) => row.providerResponseCode?.endsWith('_SENDING') && row.updatedAt.getTime() > Date.now() - ON_ITS_WAY_MS)) return { taken: 'ON_ITS_WAY' }
+    if (lastTryId !== undefined && (rows[0]?.id ?? null) !== lastTryId) return { taken: 'TRIED' }
     const row = { ...data, status: 'FAILED', providerResponseCode: `${app}_SENDING`, errorMessage: null, sentAt: null }
     const { id } = responseId ? await tx.reviewResponse.update({ where: { id: responseId }, data: row }) : await tx.reviewResponse.create({ data: { reviewId, ...row } })
     return { rowId: id }
@@ -90,6 +91,8 @@ export interface ReplyBody {
   /** A DRAFT ReviewResponse to send (it becomes the sent one). */
   responseId?: string
   actor?: string
+  /** The last try that whoever said yes knew of (null: none). Another one since: nothing is sent, it may be in the store. Left out: not asked. */
+  lastTryId?: string | null
 }
 
 /** What the rules need to know of a review. */
@@ -153,7 +156,8 @@ export async function sendReviewReply(id: string, b: ReplyBody): Promise<RouteAn
     errorMessage = res.error ?? null
   }
   if (rules.mode === 'send' && review.channel === 'SHOPIFY' && app) {
-    const claim = await claimAppReply(id, app, { channel: review.channel, body: text, createdBy: b.actor ?? 'user:anonymous' }, b.responseId)
+    const claim = await claimAppReply(id, app, { channel: review.channel, body: text, createdBy: b.actor ?? 'user:anonymous' }, b.responseId, b.lastTryId)
+    if ('taken' in claim && claim.taken === 'TRIED') return reply.code(409).send({ error: 'tried_since', message: `Somebody tried to send a reply to this review since you looked. Nothing was sent. Look in ${REVIEW_APP_NAME[app]}, then look at the review again.` })
     if ('taken' in claim) return reply.code(409).send(claim.taken === 'SENT' ? { error: 'already_replied', message: `This review already has a reply. To change it, use ${REVIEW_APP_NAME[app]}.` } : { error: 'already_sending', message: REPLY_ON_ITS_WAY })
     claimed = claim.rowId
     const { sendReviewAppReply } = await import('./review-app-connection.service.js')

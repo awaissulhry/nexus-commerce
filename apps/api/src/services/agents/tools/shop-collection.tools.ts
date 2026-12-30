@@ -16,9 +16,9 @@ import { FEATURES as F } from '@nexus/shared/permissions'
 import { languageName } from '@nexus/shared/message-language'
 import { basisOf } from '../../automation/row-basis.js'
 import {
-  MAX_ARRANGED, RULE_FIELDS, RULE_IS, SORTS, SORT_NAMES, ShopNotRead, WORD_KEYS, channelsNamed, collectionProducts, collectionsTitled, countForRules, deleteCollection, differences, findCollection, htmlOf,
+  MAX_ARRANGED, RULE_FIELDS, RULE_IS, SORTS, SORT_NAMES, ShopNotRead, WORD_KEYS, channelsNamed, collectionProducts, collectionsTitled, countForRules, deleteCollection, differences, findCollection, htmlOf, linksOf,
   jobPace, listCollections, madeOf, makeCollection, money, namedProducts, notRead, plainRules, plannedFor, productOrder, productsByHand, readCollection, readCollections, readParts, salesChannels, skusOf, sortName, sortWords, takesByHand,
-  usedIn, wantedOrder, wordsIn, wordsOf, writeParts,
+  pieces, together, usedIn, wantedOrder, wordsIn, wordsOf, writeParts,
   type NamedProducts, type Parts, type Rules, type SalesChannel, type ShopCollection, type SortName, type Store, type StoreProduct, type WordKey, type Words, type Written,
 } from '../../shopify/collections.service.js'
 import { shopFacts, shopGid, shopHeld, shopLacks, shopNumber, theShop } from '../../shopify/shop-door.js'
@@ -73,18 +73,30 @@ const WORD_LABEL: Record<WordKey, string> = { title: 'Title', text: 'Text', seoT
 const labelIn = (key: WordKey, language: string) => `${WORD_LABEL[key]} in ${languageName(language)}`
 const productName = (p: { title: string; sku?: string | null }) => (p.sku ? `${p.sku} (${p.title})` : p.title)
 
+/** "qui → https://…; la guida → /pages/guida": every one, because a person must see where a buyer is led. */
+const linkWords = (html: string | null | undefined) => linksOf(html).map((l) => `${l.words} → ${l.to}`).join('; ')
 type Changes = Record<string, { from: string | null; to: string | null }>
 /** What a person reads, from → to, for the parts of a change. Products and their order are told by the action itself. */
 function changesOf(shop: Shop, now: Parts, to: Parts, c?: ShopCollection): Changes {
   const out: Changes = {}
   const put = (label: string, from: string | null | undefined, next: string | null | undefined) => { if (from || next) out[label] = { from: from || null, to: next || null } }
   if (to.title !== undefined) put('Title', now.title, to.title)
-  if (to.html !== undefined) put('Text', wordsOf(now.html), wordsOf(to.html))
+  /** What a buyer reads, where each link leads, and whether only the look is another. */
+  const putText = (where: string, from: string | null | undefined, next: string | null | undefined) => {
+    const [was, is] = [wordsOf(from), wordsOf(next)], [ledTo, leadsTo] = [linkWords(from), linkWords(next)]
+    if (was !== is) put(`Text${where}`, was, is)
+    if (ledTo !== leadsTo) put(`Links in the text${where}`, ledTo, leadsTo)
+    if (was === is && ledTo === leadsTo && is) put(`Look of the text${where}`, 'as it is now', 'other paragraphs, headings, lists or bold words; the words stay')
+  }
+  if (to.html !== undefined) putText('', now.html, to.html)
   if (to.seoTitle !== undefined) put(WORD_LABEL.seoTitle, now.seoTitle, to.seoTitle)
   if (to.seoText !== undefined) put(WORD_LABEL.seoText, now.seoText, to.seoText)
   if (to.rules) put('Products by rules', now.rules && ruleWords(now.rules, shop.currency), ruleWords(to.rules, shop.currency))
   if (to.sort !== undefined) put('Products sorted by', now.sort && sortWords(now.sort), sortWords(to.sort))
-  for (const [language, words] of Object.entries(to.words ?? {})) for (const [key, value] of Object.entries(words) as Array<[WordKey, string | null]>) put(labelIn(key, language), wordsOf(now.words?.[language]?.[key]), wordsOf(value))
+  for (const [language, words] of Object.entries(to.words ?? {})) for (const [key, value] of Object.entries(words) as Array<[WordKey, string | null]>) {
+    if (key === 'text') putText(` in ${languageName(language)}`, now.words?.[language]?.text, value)
+    else put(labelIn(key, language), now.words?.[language]?.[key], value)
+  }
   if (to.channels) {
     const was = c ? placesOf(shop, c) : []
     const is = [...was.filter((p) => !(p.id in to.channels!)), ...Object.entries(to.channels).filter(([, p]) => p.on).map(([id, p]) => ({ id, ...p }))]
@@ -101,8 +113,11 @@ const pick = (parts: Parts, keys: ReadonlyArray<keyof Parts>): Parts => Object.f
 
 // ── What a run leaves behind, and its undo ──────────────────────────────────────────────────────────────────────
 
-/** `there`: is the collection in the store? `parts`: only what the change touched. `cannot`: why Nexus cannot make a deleted one again. */
-interface Stored { accountId: string; id: string | null; there: boolean; parts: Parts; cannot?: string }
+/**
+ * `there`: is the collection in the store? `parts`: only what the change touched. `unsure`: of these parts nobody knew at the end whether the store took
+ * them; both ways are as the change left it. `title`: made, but Shopify did not say its number. `cannot`: why Nexus cannot make a deleted one again.
+ */
+interface Stored { accountId: string; id: string | null; there: boolean; parts: Parts; unsure?: Parts; title?: string; cannot?: string }
 
 interface Work { preview: Record<string, unknown>; run: () => Promise<ToolResult> }
 type Planned = Work | { no: string }
@@ -121,31 +136,55 @@ async function writeAndRead(shop: Shop, c: ShopCollection, before: Parts, wanted
   const written = await writeParts(shop, c.id, wanted)
   return truthOf(shop, c.id, { accountId: shop.accountId, id: c.id, there: true, parts: before }, wanted, written, words)
 }
+/** Which piece it is: "hand gid://…", "words de title". */
+const nameOf = (piece: Parts): string => { const [key, value] = Object.entries(piece)[0]; return ['hand', 'channels', 'words'].includes(key) ? `${key} ${Object.entries(value as object).map(([a, b]) => (key === 'words' ? `${a} ${Object.keys(b as object)[0]}` : a))[0]}` : key }
+const keysOf = (parts: Parts) => (Object.keys(parts) as Array<keyof Parts>).filter((k) => parts[k] !== undefined)
+/** What of these parts is not as asked, and how much of it is: "products (250 of 255 are in)", "words in other languages (English)". */
+function missingWords(keys: ReadonlyArray<keyof Parts>, now: Parts, wanted: Parts, are = 'are done'): string {
+  return and((Object.keys(PART_WORDS) as Array<keyof Parts>).filter((k) => keys.includes(k)).map((k) => {
+    const hand = Object.entries(wanted.hand ?? {}), right = hand.filter(([id, on]) => now.hand?.[id] === on).length
+    if (k === 'hand' && right) return `${PART_WORDS.hand} (${right} of ${hand.length} ${are})`
+    if (k === 'words') return `${PART_WORDS.words} (${and(Object.keys(wanted.words!).filter((l) => differences({ words: now.words ?? {} }, { words: { [l]: wanted.words![l] } }).length).map(languageName))})`
+    return PART_WORDS[k]
+  }))
+}
+/**
+ * The end of every run: from here on something went out. What is said comes from the store, or, when it cannot be read, from what Shopify answered to
+ * each call; and there is always a record, so that one undo takes back what was done. Never throws.
+ */
 async function truthOf(shop: Shop, id: string, before: Stored, wanted: Parts, written: Written, words: string): Promise<ToolResult> {
-  const stored = (parts: Parts): ToolChange => ({ before, after: { accountId: shop.accountId, id, there: true, parts } satisfies Stored })
-  let read: Awaited<ReturnType<typeof readBack>>, now: Parts
+  const made = !before.there, { stopped, sent, unsure } = written
+  if (!made && stopped && !keysOf(sent).length) return { ok: false, error: `${stopped}. ${NOTHING}` }
+  const stored = (parts: Parts, open = unsure): ToolChange => ({ before, after: { accountId: shop.accountId, id, there: true, parts, ...(open ? { unsure: open } : {}) } satisfies Stored })
+  let read: Awaited<ReturnType<typeof readBack>> = null, now: Parts = {}, blind: string | null = null
   try {
     read = await readBack(shop, id)
-    if (!read) return { ok: false, error: 'This collection is not in the store any more: somebody deleted it meanwhile.' }
-    now = await readParts(shop, read.c, wanted)
-  } catch (error) {
-    if (!(error instanceof ShopNotRead)) throw error
-    // What was sent and answered is a change, also when nobody can look at it now.
-    return written.stopped ? { ok: false, error: `${written.stopped}. The store could not be read afterwards.`, change: stored(wanted) } : { ok: true, data: { words, readBack: `Shopify said yes. The store could not be read afterwards (${error.message}).` }, change: stored(wanted) }
-  }
-  const missing = differences(now, wanted)
-  const done = (Object.keys(wanted) as Array<keyof Parts>).filter((k) => wanted[k] !== undefined && !missing.includes(k))
-  if (!missing.length) return { ok: true, data: { words, ...read.data, readBack: 'This is what the store shows now.' }, change: stored(now) }
-  const made = !before.there
-  if (written.stopped) {
-    const nothing = !made && !written.unsure && !differences(now, before.parts).length
-    if (nothing) return { ok: false, error: `${written.stopped}. ${NOTHING}` }
+    if (read) now = await readParts(shop, read.c, wanted)
+    // One that was made a moment ago may not be shown yet.
+    else if (made) blind = 'The store does not show it yet'
+  } catch (error) { blind = `The store could not be read afterwards${error instanceof ShopNotRead ? '' : ' (Nexus did not understand its answer)'}` }
+  if (blind) {
+    const unknown = new Set(pieces(unsure ?? {}).map(nameOf))
+    const surely = pieces(sent).filter((one) => !unknown.has(nameOf(one))).reduce(together, {} as Parts)
+    const after = together(made ? {} : pick(before.parts, keysOf(wanted)), surely)
+    // Another sorting and other products shake the order up: nobody knows it then, so the record does not say one.
+    if (!surely.sequence && (sent.sort || sent.hand || sent.sequence)) delete after.sequence
+    const change = stored(after)
+    if (!stopped) return { ok: true, data: { words, collectionId: shopNumber(id), readBack: `Shopify said yes to all of it. ${blind}: look with shop-collections.` }, change }
+    const open = differences(together(made ? {} : before.parts, sent), wanted, before.parts), yes = keysOf(surely).filter((k) => !open.includes(k) && !(k in (unsure ?? {})))
     return {
-      ok: false, change: stored(written.unsure ? wanted : now), data: read.data,
-      error: `${made ? `The collection is there (number ${shopNumber(id)}), but not whole. ` : ''}${done.length ? `Done: ${partsWords(done)}. ` : ''}Not done: ${partsWords(missing)}. ${written.stopped}.`,
+      ok: false, change,
+      error: `${made ? `The collection is made (number ${shopNumber(id)}). ` : ''}${yes.length ? `Shopify said yes to: ${partsWords(yes)}. ` : ''}${unsure ? `Not known: ${partsWords(keysOf(unsure))}. ` : ''}${open.length ? `Not sent: ${missingWords(open, sent, wanted, 'were sent')}. ` : ''}${stopped}. ${blind}: look with shop-collections.`,
     }
   }
-  return { ok: false, change: stored(now), data: read.data, error: `Shopify said yes, but the store shows something else for: ${partsWords(missing)}. Look at it with shop-collections before you ask again.` }
+  if (!read) return { ok: false, error: `${stopped ? `${stopped}. ` : ''}This collection is not in the store any more: somebody deleted it meanwhile.` }
+  const missing = differences(now, wanted, before.parts), done = keysOf(wanted).filter((k) => !missing.includes(k))
+  if (!missing.length) return { ok: true, data: { words, ...read.data, readBack: 'This is what the store shows now.' }, change: stored(now, undefined) }
+  if (!stopped) return { ok: false, change: stored(now), data: read.data, error: `Shopify said yes, but the store shows something else for: ${missingWords(missing, now, wanted)}. Look at it with shop-collections before you ask again.` }
+  return {
+    ok: false, change: stored(now), data: read.data,
+    error: `${made ? `The collection is there (number ${shopNumber(id)}), but not whole. ` : ''}${done.length ? `Done: ${partsWords(done)}. ` : ''}Not done: ${missingWords(missing, now, wanted)}. ${stopped}.`,
+  }
 }
 
 // ── The request ─────────────────────────────────────────────────────────────────────────────────────────────────
@@ -307,22 +346,46 @@ function makeWork(shop: Shop, it: { title: string; wanted: Parts; handle?: strin
       const { title, html, seoTitle, seoText, sort, rules, ...later } = wanted
       const order = wanted.sequence ? [...wanted.sequence.filter((id) => hand.includes(id)), ...hand.filter((id) => !wanted.sequence!.includes(id))] : hand
       const made = await makeCollection(shop, { title: title!, html, seoTitle, seoText, handle: it.handle, sort: sort!, rules, products: order })
-      if (!made.id) return { ok: false, error: `${made.stopped}.${'unsure' in made ? '' : ` ${NOTHING}`}` }
+      const none: Stored = { accountId: shop.accountId, id: made.id, there: false, parts: {} }
+      if (!made.id) {
+        if (!('unsure' in made)) return { ok: false, error: `${made.stopped}. ${NOTHING}` }
+        // Nobody knows whether it is there: the record knows its title, and the undo looks for it.
+        return { ok: false, error: `${made.stopped}.`, change: { before: none, after: { accountId: shop.accountId, id: null, there: true, parts: {}, title } satisfies Stored } }
+      }
       if (hand.length) await productsArrive(shop, made.id, Math.min(hand.length, 250))
       // The first 250 went with the new collection itself.
-      const rest = order.slice(250)
-      const written = await writeParts(shop, made.id, { ...later, hand: rest.length ? Object.fromEntries(rest.map((id) => [id, true])) : undefined })
-      return truthOf(shop, made.id, { accountId: shop.accountId, id: made.id, there: false, parts: {} }, wanted, written, `The collection “${it.title}” is made. ${on.length ? `Buyers see it on ${and(placeWords(shop, on))}` : 'Buyers do not see it yet'}.`)
+      const byHand = (ids: string[]) => (ids.length ? Object.fromEntries(ids.map((id) => [id, true])) : undefined)
+      const written = await writeParts(shop, made.id, { ...later, hand: byHand(order.slice(250)) })
+      written.sent = together(pick({ title, html, seoTitle, seoText, sort, rules, hand: byHand(order.slice(0, 250)) }, keysOf(wanted)), written.sent)
+      return truthOf(shop, made.id, none, wanted, written, `The collection “${it.title}” is made. ${on.length ? `Buyers see it on ${and(placeWords(shop, on))}` : 'Buyers do not see it yet'}.`)
     },
   }
 }
 /** Shopify fills a new collection in its own time: waits until the products stand there, with an end. */
 async function productsArrive(shop: Shop, id: string, wanted: number): Promise<void> {
   for (let left = jobPace.endMs / 3; left > 0; left -= jobPace.everyMs) {
-    const { rows, next } = await collectionProducts(shop, id, 250).catch((error) => { if (error instanceof ShopNotRead) return { rows: [], next: null }; throw error })
+    // It only waits: whatever goes wrong here is seen at the next step.
+    const { rows, next } = await collectionProducts(shop, id, 250).catch(() => ({ rows: [], next: null }))
     if (rows.length >= wanted || next) return
     await new Promise((done) => setTimeout(done, jobPace.everyMs))
   }
+}
+
+/** What a yes to show a collection to buyers is for: its words, how it is made, and by hand the very products. By rules their number moves by itself. */
+async function whatBuyersGet(shop: Shop, c: ShopCollection) {
+  const { rows } = await collectionProducts(shop, c.id, 10)
+  const more = Math.max((c.products ?? 0) - rows.length, 0), byRules = madeOf(c) === 'by rules'
+  return {
+    basis: { title: c.title, html: c.html, seo: [c.seoTitle, c.seoText], made: comesFrom(shop, c), hand: byRules ? null : [...(await productsByHand(shop, c))].sort() },
+    notes: rows.length ? { productsInIt: `${rows.map((p) => p.title).join(', ')}${more ? ` and ${more} more` : ''}${byRules ? ' (by rules: they can change by themselves)' : ''}` } : {},
+  }
+}
+/** Sorted by itself from now on: the order that somebody set by hand is lost, unless the record keeps it. */
+async function orderGivenUp(shop: Shop, c: ShopCollection, sort: string | undefined): Promise<{ kept: Parts; warnings: string[] }> {
+  if (c.sort !== 'MANUAL' || !sort || sort === 'MANUAL' || (c.products !== null && c.products < 2)) return { kept: {}, warnings: [] }
+  const order = await productOrder(shop, c.id)
+  return order ? { kept: { sequence: order.map((p) => p.id) }, warnings: ['The order that was set by hand is given up. Undo brings it back.'] }
+    : { kept: {}, warnings: [`The order that was set by hand is given up, and undo cannot bring it back: the collection has more than ${MAX_ARRANGED} products.`] }
 }
 
 /** The parts of a collection that is there: only those that differ are written. `kept` goes into the record for the undo and is not compared. */
@@ -330,7 +393,8 @@ async function changeWork(shop: Shop, c: ShopCollection, wanted: Parts, say: {
   summary: (left: ReadonlyArray<keyof Parts>) => string; same: string; changes?: Changes; warnings?: string[]; notes?: Record<string, unknown>; words: string; kept?: Parts; basis?: unknown; totals?: Record<string, number>
 }): Promise<Planned> {
   const now = await readParts(shop, c, wanted)
-  const left = differences(now, wanted)
+  // Against itself: a text whose words and links stay, and whose look changes, is a change too.
+  const left = differences(now, wanted, now)
   if (!left.length) return no(say.same)
   // Another sorting, and products that come back, take the order by hand with them, also when what is there now stands in it already.
   const keys = (Object.keys(wanted) as Array<keyof Parts>).filter((k) => left.includes(k) || (k === 'sequence' && (left.includes('sort') || left.includes('hand'))))
@@ -357,14 +421,16 @@ async function planChange(shop: Shop, c: ShopCollection, a: Args, first: boolean
     wanted.rules = tidy(a.rules as Rules)
   }
   if (!Object.values(wanted).some((value) => value !== undefined)) return no('Say what changes: title, text, seoTitle, seoText, rules, sortedBy or translations')
+  const order = await orderGivenUp(shop, c, wanted.sort)
   const twin = wanted.title !== undefined ? (await collectionsTitled(shop, wanted.title)).filter((other) => other.id !== c.id) : []
   return changeWork(shop, c, wanted, {
     summary: (left) => `Change the collection “${c.title}”: ${partsWords(left)}. ${seenWords(shop, c)}.`, same: `“${c.title}” is like this already`, words: `The collection “${wanted.title ?? c.title}” is changed.`,
     warnings: [
-      ...(twin.length ? ['Another collection of the store has this title too.'] : []), ...words.warnings,
+      ...(twin.length ? ['Another collection of the store has this title too.'] : []), ...order.warnings, ...words.warnings,
       ...(wanted.title !== undefined && wanted.title !== c.title ? [`Its web address stays the same: ${addressOf(shop, c)}`] : []),
       ...(wanted.rules ? ['Products that do not fit the new rules leave the collection, products that fit come in. They all stay in the shop.'] : []),
     ],
+    kept: order.kept,
     notes: { ...words.notes, ...(first && wanted.rules ? { productsNow: await ofRules(shop, wanted.rules) } : {}) },
   })
 }
@@ -417,21 +483,22 @@ async function planChannels(shop: Shop, c: ShopCollection, a: Args): Promise<Pla
   const same = on ? `“${c.title}” is on ${and(found.channels.map((p) => p.name))} already` : `“${c.title}” is not on ${and(found.channels.map((p) => p.name))}`
   if (!go.length) return no(same)
   const names = and(go.map((p) => p.name)), stays = there.filter((p) => !go.some((g) => g.id === p.id))
-  const links = on ? null : await usedIn(shop, c.id)
+  const links = on ? null : await usedIn(shop, c.id), shown = on ? await whatBuyersGet(shop, c) : null
   return changeWork(shop, c, { channels: Object.fromEntries(go.map((p) => [p.id, { name: p.name, on }])) }, {
     summary: () => (on ? `Show the collection “${c.title}” (${howMany(c)}) to buyers on ${names}.` : `Take the collection “${c.title}” off ${names}: buyers do not find it there any more. Its products stay for sale.`), same,
     warnings: on ? [
       ...(c.products === 0 ? ['It has no products now: buyers would see an empty page.'] : []), 'Buyers see in it only products that are on the same sales channel themselves.',
       ...(there.length ? [] : ['It does not stand in the menu of the store by itself: a person puts it there in Shopify.']),
     ] : [...(stays.length ? [] : ['It is then on no sales channel at all.']), ...linkWarnings(links!)],
-    ...(on ? { notes: { webAddress: addressOf(shop, c) } } : {}),
-    // The yes was for this collection as it stood: other words or other rules are another decision. Not the number of products: it moves by itself.
-    basis: on ? { title: c.title, html: c.html, made: comesFrom(shop, c) } : null, words: on ? `Buyers see “${c.title}” on ${names} now.` : `“${c.title}” is off ${names}.`,
+    ...(shown ? { notes: { ...shown.notes, webAddress: addressOf(shop, c) } } : {}),
+    // The yes was for this collection as it stood: other words, rules or products are another decision.
+    basis: shown?.basis ?? null, words: on ? `Buyers see “${c.title}” on ${names} now.` : `“${c.title}” is off ${names}.`,
   })
 }
 const linkWarnings = (used: { menus: string[] | null; discounts: string[] | null }): string[] => [
   ...(used.menus?.length ? [`The menu ${and(used.menus.map((m) => `“${m}”`))} of the store points at it: the link then leads to nothing. A person takes it out in Shopify.`] : used.menus ? [] : ['Shopify did not say whether a menu of the store points at it: look there.']),
-  ...(used.discounts?.length ? [`These discounts work only on it: ${listed(used.discounts.map((d) => `“${d}”`))}.`] : used.discounts ? [] : ['Shopify did not say whether a discount works on it: look there.']),
+  // Only how many: a request is read by people who may not see prices.
+  ...(used.discounts?.length ? [`${count(used.discounts.length, 'discount works', 'discounts work')} on it: shop-discounts names ${used.discounts.length === 1 ? 'it' : 'them'}.`] : used.discounts ? [] : ['Shopify did not say whether a discount works on it: look there.']),
   'The home page can show it too: Shopify does not tell Nexus that.',
 ]
 
@@ -482,7 +549,7 @@ async function planBack(a: Args, approvalId: string | undefined): Promise<Planne
   if ('error' in shop) return no(shop.error)
   // Products that left the store since cannot come back.
   const hand = Object.entries(before.parts.hand ?? {})
-  const live = hand.length ? new Set((await namedProducts(shop, hand.filter(([, on]) => on).map(([id]) => id))).list.map((p) => p.id)) : new Set<string>()
+  const names = hand.length ? (await namedProducts(shop, hand.filter(([, on]) => on).map(([id]) => id))).list : [], live = new Set(names.map((p) => p.id))
   const back = hand.filter(([id, on]) => !on || live.has(id)), lost = hand.length - back.length
   const warnings = lost ? [`${count(lost, 'product')} left the store since: ${lost === 1 ? 'it does' : 'they do'} not come back.`] : []
   const { handle, ...parts } = before.parts as Parts & { handle?: string }
@@ -493,18 +560,19 @@ async function planBack(a: Args, approvalId: string | undefined): Promise<Planne
     if (before.cannot) return no(`Nexus cannot make it again: ${before.cannot}`)
     const twin = await collectionsTitled(shop, wanted.title!)
     if (twin.length) return no(`${STANDS}: “${twin[0].title}”`)
-    return makeWork(shop, { title: wanted.title!, wanted, handle, names: [], warnings: [...warnings, 'It gets a new number: menus and discounts that pointed at the old one must be set again in Shopify.'], notes: {},
+    return makeWork(shop, { title: wanted.title!, wanted, handle, names, warnings: [...warnings, 'It gets a new number: menus and discounts that pointed at the old one must be set again in Shopify.'], notes: {},
       summary: `Make the deleted collection “${wanted.title}” again in the store ${shop.name}, as it was.${Object.keys(wanted.channels ?? {}).length ? ` Buyers see it on ${and(Object.values(wanted.channels!).map((p) => p.name))}.` : ''}` })
   }
   const c = before.id ? await readCollection(shop, before.id) : null
   if (!c) return no('This collection is not in the store any more')
   if (wanted.rules === null || (wanted.rules && !plainRules(c))) return no('This collection does not take its products by plain rules any more')
   if (wanted.sort && wanted.sort !== 'MANUAL') delete wanted.sequence
-  const goes = back.map(([id, on]) => `${on ? 'in' : 'out'} ${id}`)
+  const goes = back.map(([id, on]) => `${on ? 'in' : 'out'} ${id}`), order = await orderGivenUp(shop, c, wanted.sort)
+  const shown = Object.values(wanted.channels ?? {}).some((p) => p.on) ? await whatBuyersGet(shop, c) : null
   return changeWork(shop, c, wanted, {
-    summary: (left) => `Put back in the collection “${c.title}”: ${partsWords(left)}, as before. ${seenWords(shop, c)}.`, same: `“${c.title}” is as before already`, warnings, words: `“${wanted.title ?? c.title}” is as before.`,
+    summary: (left) => `Put back in the collection “${c.title}”: ${partsWords(left)}, as before. ${seenWords(shop, c)}.`, same: `“${c.title}” is as before already`, warnings: [...warnings, ...order.warnings], ...(shown ? { notes: shown.notes } : {}), words: `“${wanted.title ?? c.title}” is as before.`,
     changes: { ...(back.length ? { Products: { from: null, to: [[true, 'come in again'], [false, 'go out again']].flatMap(([on, words]) => { const n = back.filter(([, is]) => is === on).length; return n ? [`${count(n, 'product')} ${words}`] : [] }).join(', ') } } : {}), ...(wanted.sequence ? { 'Order of the products': { from: 'as it is now', to: 'as it was before' } } : {}) },
-    basis: goes, ...(wanted.sequence ? { kept: { sequence: (await productOrder(shop, c.id))?.map((p) => p.id) ?? [] } } : {}),
+    basis: shown ? { goes, shown: shown.basis } : goes, kept: wanted.sequence ? { sequence: (await productOrder(shop, c.id))?.map((p) => p.id) ?? [] } : order.kept,
   })
 }
 
@@ -583,21 +651,25 @@ const setShopCollection: AgentTool = {
   undo: {
     async current(change) {
       const after = change.after as Stored
-      if (!after.id) return { ...after, there: false, parts: {} }
       const shop = await openShop(after.accountId)
       if ('error' in shop) throw new Error(shop.error)
+      // Made without an answer: it is there when one with its title is.
+      if (!after.id) return { ...after, there: (await collectionsTitled(shop, after.title ?? '')).length === 1 }
       const c = await readCollection(shop, after.id)
       if (!c) return { ...after, there: false, parts: {} }
       const parts = await readParts(shop, c, after.parts)
       // A product that came in since is no reason against the undo: only those that the change knew are compared.
       if (parts.sequence) parts.sequence = parts.sequence.filter((id) => after.parts.sequence!.includes(id))
-      return { ...after, there: true, parts }
+      // What nobody knew at the end may have come true or not: both are as the change left it.
+      const left = new Map(pieces(after.parts).map((one) => [nameOf(one), one]))
+      const same = pieces(after.unsure ?? {}).filter((one) => !differences(parts, one).length).flatMap((one) => left.get(nameOf(one)) ?? [])
+      return { ...after, there: true, parts: same.reduce(together, parts) }
     },
     request(change) {
       const [before, after] = [change.before as Stored, change.after as Stored]
       const ask = (action: Action, args: Partial<Args> = {}) => ({ tool: 'set-shop-collection', args: { action, ...args } as Record<string, unknown> })
       if (before.there && !after.there && before.cannot) return { refusal: `Nexus cannot make this collection again: ${before.cannot}.` }
-      const it = { accountId: after.accountId, collection: after.id ? shopNumber(after.id) : undefined }
+      const it = { accountId: after.accountId, collection: after.id ? shopNumber(after.id) : after.title }
       if (!before.there && after.there) return ask('delete', it)
       const places = Object.entries(before.parts.channels ?? {})
       // Only sales channels, all the same way, and none that was planned for a day: publish and unpublish say it themselves.
@@ -644,7 +716,7 @@ const shopCollections: AgentTool = {
     + 'With collection: one of them whole, with its products in the order buyers see them (the SKU in Nexus beside each) and its words in the store\'s other languages; whereUsed adds the menus and discounts that point at it. '
     + 'seenOn empty = no buyer sees it. At most 50 at once; nextCursor gives the next page. '
     + 'The answer also names the store\'s own language and its sales channels: set-shop-collection needs both.',
-  handler: (args) => guarded(async () => {
+  handler: (args, ctx) => guarded(async () => {
     const a = args as z.infer<typeof readInput>
     const shop = await openShop(a.accountId)
     if ('error' in shop) return { ok: false, error: `${shop.error}.`.replace(/\.\.$/, '.') }
@@ -670,7 +742,7 @@ const shopCollections: AgentTool = {
       data: {
         ...store, collection: lineOf(shop, c, true), ...(inLanguages.length ? { inOtherLanguages: inLanguages } : {}),
         productsInOrder: rows.map((p) => ({ sku: skus.get(p.id)?.sku ?? null, title: p.title, ...state(p), productId: skus.get(p.id)?.productId ?? null, shopifyId: p.id })), ...(next ? { nextCursor: next } : {}),
-        ...(used ? { whereUsed: { menus: used.menus ?? 'Shopify did not say', discounts: used.discounts ?? 'Shopify did not say', homePage: 'Shopify does not tell Nexus this: look there' } } : {}),
+        ...(used ? { whereUsed: { menus: used.menus ?? 'Shopify did not say', discounts: used.discounts === null ? 'Shopify did not say' : used.discounts.length && !ctx.can(F.pricingView) ? `${count(used.discounts.length, 'discount')} (their names are for people who may see prices)` : used.discounts, homePage: 'Shopify does not tell Nexus this: look there' } } : {}),
         note: 'sku null = a product of the store that Nexus does not know.',
       },
     }

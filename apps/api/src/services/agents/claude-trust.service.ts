@@ -69,6 +69,7 @@ import type { ClaudeActionType } from '../advertising/ads-strategy/fields.js'
 import { EXPIRY_HOURS } from './approval-gate.service.js'
 import { offeredOn } from './call-tool.js'
 import { askedOrders, askedWords, lockedByPreview, lockKeyOf, writesToManyBuyers } from './person-locks.js'
+import { asRun, readAsRun } from './as-run.js'
 import { buyerLimitAtRun } from './one-buyer-limit.js'
 import { bustPolicyCache } from './tool-policy.service.js'
 import { getTool, listTools } from './tool-registry.js'
@@ -229,7 +230,8 @@ export interface ClaudeChangeRule extends ClaudeToolRule {
  */
 async function narrowed(rule: ClaudeToolRule | null, args: unknown, preview: unknown, memo: StrategyMemo): Promise<ClaudeChangeRule | null> {
   if (!rule || rule.level === 'off') return rule
-  const own = getTool(rule.tool)?.trustCeilingFor?.((args ?? {}) as Record<string, unknown>) ?? null
+  const tool = getTool(rule.tool)
+  const own = tool?.trustCeilingFor?.(readAsRun(rule.tool, args) ?? ((args ?? {}) as Record<string, unknown>)) ?? null
   const base: ClaudeChangeRule = own && RANK[own.level] < RANK[rule.level] ? { ...rule, level: own.level, narrowedFor: own.why } : rule
   const strategy = await strategyLevelFor(rule.tool, args, preview, memo)
   if (!strategy || RANK[strategy.level] >= RANK[base.level]) return base
@@ -829,8 +831,10 @@ function personDecides(toolName: string, args: unknown): 'tool' | 'action' | nul
   const tool = getTool(toolName)
   if (tool?.alwaysPerson) return 'tool'
   if (!tool?.alwaysPersonFor) return null
+  const read = readAsRun(toolName, args)
+  if (!read) return 'action'
   try {
-    return tool.alwaysPersonFor(args as Record<string, unknown>) === false ? null : 'action'
+    return tool.alwaysPersonFor(read) === false ? null : 'action'
   } catch {
     return 'action'
   }
@@ -842,7 +846,7 @@ function personDecides(toolName: string, args: unknown): 'tool' | 'action' | nul
  */
 export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: unknown; preview?: unknown }>, plan = false): string | null {
   // Round 36 — many buyers in one request: a person, as for the tools that do it in one call.
-  if (plan && writesToManyBuyers(steps)) return `a plan that writes to buyers more than once always waits for a person, also when ${NO_APPROVAL_NAME} is on`
+  if (plan && writesToManyBuyers(steps.map(asRun))) return `a plan that writes to buyers more than once always waits for a person, also when ${NO_APPROVAL_NAME} is on`
   for (const [index, { toolName, args, preview }] of steps.entries()) {
     const asked = askedOrders(preview)
     if (asked.length) return `${plan ? `step ${index + 1} (${toolName})` : toolName} waits for a person, also when ${NO_APPROVAL_NAME} is on, who must look first: ${askedWords(asked)}`
@@ -851,7 +855,7 @@ export function alwaysPersonWhy(steps: ReadonlyArray<{ toolName: string; args?: 
     const by = personDecides(toolName, args)
     if (!by) continue
     const key = lockKeyOf(toolName)
-    const action = (args as Record<string, unknown> | null | undefined)?.[key]
+    const action = (asRun({ toolName, args }).args as Record<string, unknown> | null | undefined)?.[key]
     const what = by === 'action' ? `${toolName}${typeof action === 'string' ? ` with ${key} ${action.slice(0, 40)}` : ' with these values'}` : toolName
     return `${plan ? `step ${index + 1} (${what})` : what} always waits for a person, also when ${NO_APPROVAL_NAME} is on`
   }

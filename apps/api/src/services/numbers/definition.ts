@@ -136,10 +136,10 @@ export function saleLines(order: OrderInput, ctx: SalesContext): SaleLine[] {
   const area = areaOf(country, order.postalCode, order.city)
   const lines = order.lines.length ? order.lines : [{ lineId: null, sku: '', productId: null, pieces: 0, priceCents: 0, typedVatPercent: null }]
   const values = lineValues(order.channel, order.totalCents, lines)
-  const priced = order.totalCents > 0 || (lines.every((l) => l.priceCents > 0) && order.lines.length > 0)
   const forLines = paidOrder({ channel: order.channel, totalCents: order.totalCents, lines }).lines.map((l) => l.paid)
-  // A total of 0 is "not known yet", unless the channel says that every piece was free (a code of 100 %).
+  // A total of 0 is "not known yet", unless the channel says that every piece with a price was free (a code of 100 %; a gift of 0.00 may stand beside it).
   const free = order.totalCents === 0 && values.some((v) => v > 0) && forLines.every((p) => p === 0)
+  const priced = order.totalCents > 0 || free || (lines.every((l) => l.priceCents > 0) && order.lines.length > 0)
   const paid = priced ? share(order.totalCents > 0 || free ? order.totalCents : values.reduce((a, b) => a + b, 0), forLines.some((p) => p > 0) ? forLines : values) : null
   const perEuro = order.currency === 'EUR' ? 1 : ctx.perEuro(order.currency, order.day)
   const vats = lines.map((line) => vatOf({ ...order, country, area }, line.typedVatPercent, ctx))

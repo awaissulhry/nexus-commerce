@@ -101,11 +101,12 @@ beforeAll(async () => {
   const connect = (label: string) => db().channelConnection.create({ data: { channelType: 'SHOPIFY', isActive: true, authStatus: 'connected', accountLabel: label, externalAccountId: label, region: `${label.toLowerCase().replace(' ', '-')}.myshopify.com`, grantedScopes: ['write_products', 'write_publications', 'write_translations'] } })
   const seed = async (prefix: string, accountId: string) => {
     // Four families in the store, one of them with a product for each colour; one that is not in the store.
-    for (const [i, sku] of ['JACKET', 'GLOVE', 'BOOT', 'HELMET', 'SHELF'].entries()) {
+    for (const [i, sku] of ['JACKET', 'GLOVE', 'BOOT', 'HELMET', 'SHELF', 'MANY'].entries()) {
       const id = `${prefix}-${sku.toLowerCase()}`
       await db().product.create({ data: { id, sku: `${prefix}-${sku}`, name: `${sku} of ${prefix}`, basePrice: '1', isParent: true } })
       if (sku === 'JACKET') await db().product.create({ data: { id: `${id}-m`, sku: `${prefix}-JACKET-M`, name: 'M', basePrice: '1', parentId: id } })
       if (sku === 'HELMET') { for (const n of [4, 5]) await db().shopifyColourProduct.create({ data: { familyId: id, channelConnectionId: accountId, splitAxis: 'color', valueKey: `color:${n}`, state: 'LINKED', shopifyProductId: productGid(n) } }) }
+      else if (sku === 'MANY') await db().shopifyColourProduct.createMany({ data: Array.from({ length: 255 }, (_, n) => ({ familyId: id, channelConnectionId: accountId, splitAxis: 'color', valueKey: `color:${n}`, state: 'LINKED', shopifyProductId: productGid(1001 + n) })) })
       else if (sku !== 'SHELF') await db().channelListing.create({ data: { productId: id, channel: 'SHOPIFY', marketplace: 'GLOBAL', region: 'GLOBAL', channelMarket: 'SHOPIFY_GLOBAL', channelConnectionId: accountId, externalListingId: String(i + 1) } })
     }
   }
@@ -119,18 +120,19 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   vi.stubEnv('NEXUS_ENABLE_SHOPIFY_PUBLISH', '1'); vi.stubEnv('SHOPIFY_PUBLISH_MODE', 'live'); vi.stubEnv('NEXUS_OAUTH_ISSUER', 'https://web.example.test')
-  for (const store of [shop, theirs]) {
-    store.reset()
-    store.channels = [{ id: ONLINE, name: 'Online Store', catalog: null }, { id: SOCIAL, name: 'Facebook & Instagram', catalog: { __typename: 'AppCatalog', title: 'Channel Catalog 2' } }, { id: publicationGid(9), name: null, catalog: { __typename: 'MarketCatalog', title: 'Switzerland' } }]
-    store.product(1, { title: 'Giacca Uno', tags: ['estate', 'moto'], prices: [120, 140] }); store.product(2, { title: 'Guanto Due', productType: 'Gloves', tags: ['estate'], prices: [40] }); store.product(3, { title: 'Stivale Tre', productType: 'Boots', prices: [90], status: 'DRAFT' })
-    store.product(4, { title: 'Casco Nero', productType: 'Helmet', prices: [200] }); store.product(5, { title: 'Casco Rosso', productType: 'Helmet', prices: [210] }); store.product(6, { title: 'Nobody knows me' })
-  }
+  for (const store of [shop, theirs]) { store.reset(); stock(store) }
   await inside(async () => {
     await db().agentAutonomy.deleteMany({})
     await db().agentApproval.updateMany({ where: { status: { in: ['pending', 'scheduled'] } }, data: { status: 'rejected', decisionVia: null } })
     await setNoApproval({ userId: boss, label: 'boss', canManage: true } as never, { noApproval: true })
   })
 })
+/** What every store here has: its sales channels and six products. */
+function stock(store = shop) {
+  store.channels = [{ id: ONLINE, name: 'Online Store', catalog: null }, { id: SOCIAL, name: 'Facebook & Instagram', catalog: { __typename: 'AppCatalog', title: 'Channel Catalog 2' } }, { id: publicationGid(9), name: null, catalog: { __typename: 'MarketCatalog', title: 'Switzerland' } }]
+  store.product(1, { title: 'Giacca Uno', tags: ['estate', 'moto'], prices: [120, 140] }); store.product(2, { title: 'Guanto Due', productType: 'Gloves', tags: ['estate'], prices: [40] }); store.product(3, { title: 'Stivale Tre', productType: 'Boots', prices: [90], status: 'DRAFT' })
+  store.product(4, { title: 'Casco Nero', productType: 'Helmet', prices: [200] }); store.product(5, { title: 'Casco Rosso', productType: 'Helmet', prices: [210] }); store.product(6, { title: 'Nobody knows me' })
+}
 const summer = (over: Record<string, unknown> = {}) => shop.add({ title: 'Estate', descriptionHtml: '<p>Per il caldo</p>', hand: [productGid(1), productGid(2), productGid(3)], ...over })
 
 describe('shop-collections', () => {
@@ -245,8 +247,13 @@ describe('create', () => {
     const done = await answer(NEW)
     expect(done).toMatchObject({ ok: false, error: expect.stringMatching(/Not sure: Shopify gave no clear answer.*Look with shop-collections/) })
     expect(done.error).not.toContain('Nothing was changed')
-    expect(done.change).toBeUndefined()
     expect(shop.of('NexusCollectionCreate')).toHaveLength(1)
+    // The record knows only the title: nothing is there to take back, and it says so; were it there after all, the undo finds it.
+    const undoable = getTool('set-shop-collection')!.undo!
+    expect(await inside(() => undoable.current(done.change))).toMatchObject({ there: false })
+    shop.add({ title: 'Moto estate', hand: [] })
+    expect(await inside(() => undoable.current(done.change))).toEqual(done.change.after)
+    expect(undoable.request(done.change)).toMatchObject({ tool: 'set-shop-collection', args: { action: 'delete', collection: 'Moto estate' } })
   })
   it('🔴 made, but the sales channel is refused: both are said, and the undo takes away what was made', async () => {
     const asked = await set({ ...NEW, channels: ['Online Store'] })
@@ -254,6 +261,15 @@ describe('create', () => {
     await yes(asked.approvalId)
     expect((await row(asked.approvalId)).reason).toMatch(/partly run — The collection is there \(number \d+\), but not whole\. Done: .*products.*Not done: sales channels\. Shopify refused it: Shopify says no to this\./)
     expect(shop.named('Moto estate')).toBeTruthy()
+    await undo(asked.approvalId)
+    expect(shop.collections.size).toBe(0)
+  })
+  it('🔴 made, and then the store cannot be read: the request does not go back to waiting, it says what is there, and the undo works', async () => {
+    const asked = await set({ ...NEW, channels: ['Online Store'] })
+    shop.fault = { op: 'NexusShopCollections', how: 'throttled' }
+    await yes(asked.approvalId)
+    expect(await row(asked.approvalId)).toMatchObject({ status: 'executed', reason: expect.stringMatching(/partly run — The collection is there \(number \d+\), but not whole\. Done: .*products.*Not done: .*sales channels\. .*Throttled/) })
+    expect((await row(asked.approvalId)).reason).not.toContain('Nothing was changed')
     await undo(asked.approvalId)
     expect(shop.collections.size).toBe(0)
   })
@@ -399,7 +415,7 @@ describe('products and their order', () => {
   it('🔴 a job without an end: Nexus stops waiting and says that Shopify still works', async () => {
     summer(); shop.jobSteps = Infinity
     const out = await answer({ action: 'add-products', collection: 'Estate', products: ['A-HELMET'] })
-    expect(out).toMatchObject({ ok: false, error: expect.stringMatching(/Not done: products\. Shopify took it and still works on it/), change: { after: { parts: { hand: { [productGid(4)]: true } } } } })
+    expect(out).toMatchObject({ ok: false, error: expect.stringMatching(/Not done: products\. Shopify took it and still works on it/), change: { after: { parts: { hand: { [productGid(4)]: false } }, unsure: { hand: { [productGid(4)]: true } } } } })
     expect(shop.of('NexusCollectionUpdate')).toHaveLength(1)
   })
 })
@@ -448,7 +464,7 @@ describe('delete', () => {
     shop.discounts = [{ title: 'ESTATE10', collections: [c.id] }]
     const asked = await doIt({ action: 'delete', collection: 'Estate' })
     expect(asked.preview.summary).toBe('Delete the collection “Estate” (3 products) from the store Store A. Its products stay in the shop.')
-    expect(asked.preview.warnings.join(' ')).toMatch(/These discounts work only on it: “ESTATE10”.*home page.*with a new number/)
+    expect(asked.preview.warnings.join(' ')).toMatch(/1 discount works on it: shop-discounts names it.*home page.*with a new number/)
     expect(shop.collections.size).toBe(0)
     expect(shop.products.size).toBe(6)
     shop.products.delete(productGid(2))
@@ -473,6 +489,174 @@ describe('delete', () => {
     summer(); shop.fault = { op: 'NexusCollectionDelete', how: 'lost-before' }
     expect(await answer({ action: 'delete', collection: 'Estate' })).toMatchObject({ ok: false, error: expect.stringContaining('did not send it again') })
     expect(shop.of('NexusCollectionDelete')).toHaveLength(2)
+  })
+})
+
+describe('🔴 a run that breaks at any single call: what is said is true, and what was changed can be undone', () => {
+  const GONE = collectionGid(700)
+  /** A recorded change, and the approval of its undo, as undo-change ties them together. */
+  const recordedAs = async (change: Any) => inside(async () => {
+    const made = await db().agentRun.create({ data: { agentKey: 'claude', trigger: 'manual', status: 'done' } })
+    const approval = () => db().agentApproval.create({ data: { agentRunId: made.id, toolName: 'set-shop-collection', riskTier: 'high', args: {}, preview: {}, status: 'executed' } })
+    const [ran, back] = [await approval(), await approval()]
+    const row = await db().agentChange.create({ data: { approvalId: ran.id, toolName: 'set-shop-collection', via: 'claude', reversibility: 'partial', before: change.before, after: change.after, undoneByApprovalId: back.id } })
+    return { changeId: row.id as string, approvalId: back.id as string }
+  })
+  const run = async (args: Record<string, unknown>, approvalId?: string) => (await executeTool(principal() as never, 'set-shop-collection', args, approvalId ? { approvalId } : {})).raw as Any
+  const base = () => { shop.reset(); stock(); for (let n = 1001; n <= 1255; n += 1) shop.product(n, { title: `Many ${n}` }) }
+  const standing = (over: Record<string, unknown> = {}) => shop.add({ id: GONE, title: 'Estate', descriptionHtml: '<p>Per il caldo <a href="https://a.example/x">qui</a></p>', hand: [1, 2, 3, 6].map(productGid), on: new Map([[ONLINE, null]]), words: new Map([['de', new Map([['title', { value: 'Sommer', digest: 'd:Estate' }]])]]), ...over })
+  const scenes: Array<{ name: string; seed: () => void; args: () => Promise<[Record<string, unknown>, string?]> }> = [
+    { name: 'create', seed: () => {}, args: async () => [{ action: 'create', title: 'Nuova', text: 'Ciao', products: ['A-GLOVE', 'A-JACKET', 'A-HELMET'], channels: ['Online Store'], translations: [{ language: 'de', title: 'Neu' }], englishMeaning: 'New' }] },
+    { name: 'change, with two languages and a sorting', seed: standing, args: async () => [{ action: 'change', collection: '700', title: 'Mare', text: '<p>Al mare</p>', sortedBy: 'title-az', translations: [{ language: 'de', title: 'Meer' }, { language: 'en', title: 'Sea' }], englishMeaning: 'Sea' }] },
+    { name: 'arrange a collection that sorts itself', seed: () => standing({ sortOrder: 'ALPHA_ASC', order: [] }), args: async () => [{ action: 'arrange', collection: '700', products: ['A-BOOT', productGid(6)] }] },
+    { name: 'add more than 250 products', seed: standing, args: async () => [{ action: 'add-products', collection: '700', products: ['A-MANY'] }] },
+    { name: 'delete', seed: standing, args: async () => [{ action: 'delete', collection: '700' }] },
+    { name: 'put back a change', seed: () => standing({ title: 'Mare', sortOrder: 'ALPHA_ASC', order: [], words: new Map() }), args: async () => {
+      const parts = { title: 'Estate', sort: 'MANUAL', words: { de: { title: 'Sommer' } } }
+      const { changeId, approvalId } = await recordedAs({ before: { accountId: accountA, id: GONE, there: true, parts: { ...parts, sequence: [1, 2, 3, 6].map(productGid) } }, after: { accountId: accountA, id: GONE, there: true, parts: { title: 'Mare', sort: 'ALPHA_ASC', words: { de: { title: null } } } } })
+      return [{ action: 'put-back', changeId }, approvalId]
+    } },
+    { name: 'make a deleted one again', seed: () => {}, args: async () => {
+      const parts = { title: 'Estate', html: '<p>Per il caldo</p>', seoTitle: null, seoText: 'Cerca', sort: 'MANUAL', handle: 'estate', channels: { [ONLINE]: { name: 'Online Store', on: true } }, hand: Object.fromEntries([1, 2, 3].map((n) => [productGid(n), true])), sequence: [3, 1, 2].map(productGid), words: { de: { title: 'Sommer' } } }
+      const { changeId, approvalId } = await recordedAs({ before: { accountId: accountA, id: GONE, there: true, parts }, after: { accountId: accountA, id: GONE, there: false, parts: {} } })
+      return [{ action: 'put-back', changeId }, approvalId]
+    } },
+  ]
+  const PART: Record<string, (c: Any) => unknown> = {
+    title: (c) => c.title, text: (c) => c.html, 'how the products are sorted': (c) => c.sort, products: (c) => c.hand, 'order of the products': (c) => c.products, 'sales channels': (c) => c.on, 'words in other languages': (c) => c.words, 'text in search engines': (c) => c.seo.description,
+  }
+  const partsIn = (words: string | undefined) => Object.keys(PART).filter((name) => new RegExp(`(^|, | and )${name}( \\(|,| and |$)`).test(words ?? ''))
+  for (const scene of scenes) it(scene.name, async () => {
+    const [args, approvalId] = await scene.args()
+    base(); scene.seed()
+    const before = shop.snapshot()
+    const whole = await run(args, approvalId)
+    expect(whole, whole.error).toMatchObject({ ok: true })
+    const goal = shop.snapshot()
+    expect(goal).not.toEqual(before)
+    let broken = 0
+    const seen: Record<string, number> = {}
+    for (const how of [{ how: 'throttled' }, { how: 'lost-before' }, { how: 'lost-after' }, { how: 'empty' }, { how: 'lost-before', stays: true }] as const) for (let call = 1; ; call += 1) {
+      base(); scene.seed()
+      shop.failAt = { call, ...how }
+      // A fault that nobody expected may still go out as one, but only when nothing was sent: the gate then says "failed", and that is true.
+      const out = await run(args, approvalId).catch(() => ({ ok: false, error: 'It threw. Nothing was changed.' } as Any))
+      const hit = shop.failAt.hit
+      shop.failAt = null
+      if (!hit) break
+      broken += 1
+      const now = shop.snapshot(), same = JSON.stringify(now) === JSON.stringify(before), where = `${scene.name}, call ${call} ${JSON.stringify(how)}: ${out.error ?? 'ok'}`
+      const says = out.ok ? 'done' : /Nothing was changed/.test(out.error) ? 'nothing' : 'partly'
+      seen[says] = (seen[says] ?? 0) + 1
+      // "Nothing was changed" is said when nothing was, and only then; "done" when everything is as it shall be.
+      if (says === 'nothing') { expect(now, where).toEqual(before); expect(out.change, where).toBeUndefined(); continue }
+      if (says === 'done') expect(now, where).toEqual(goal)
+      // Everything else has a record: the request does not go back to waiting.
+      expect(out.change, where).toBeTruthy()
+      if (out.error) {
+        const [mine, end] = [now[0], goal[0]]
+        for (const part of partsIn(/(?:Done|Shopify said yes to): (.*?)\. /.exec(out.error)?.[1])) expect(PART[part](mine), `${where} | done: ${part}`).toEqual(PART[part](end))
+        for (const part of partsIn(/Not sent: (.*?)\. /.exec(out.error)?.[1])) expect(PART[part](mine ?? {} as never), `${where} | not sent: ${part}`).not.toEqual(PART[part](end))
+        for (const part of partsIn(/Not done: (.*?)\. /.exec(out.error)?.[1])) expect(PART[part](mine), `${where} | not done: ${part}`).not.toEqual(PART[part](end))
+      }
+      if (same) continue
+      // What stands there now can be taken back with one undo, from the record alone.
+      const undo = getTool('set-shop-collection')!.undo!
+      expect(await inside(() => undo.current(out.change)), `${where} | the record`).toEqual(JSON.parse(JSON.stringify(out.change.after)))
+      const tied = await recordedAs(out.change), request = undo.request({ ...out.change, id: tied.changeId }) as Any
+      expect(request.refusal, where).toBeUndefined()
+      const back = await run(request.args, tied.approvalId)
+      expect(back, `${where} | undo: ${back.error}`).toMatchObject({ ok: true })
+      expect(shop.snapshot(), `${where} | after the undo`).toEqual(before)
+    }
+    // Every kind of end was met, or this proves nothing.
+    expect(broken).toBeGreaterThan(40)
+    for (const end of ['nothing', 'partly', 'done']) expect(seen[end], end).toBeGreaterThan(1)
+  }, 180_000)
+})
+
+describe('what the person who says yes must see', () => {
+  const LINK = '<p>Leggi <a href="https://shop.example/guida">qui</a></p>'
+  it('🔴 where the links of a text lead, from → to, in every language; only another address is a change too', async () => {
+    summer({ descriptionHtml: LINK, words: new Map([['de', new Map([['title', { value: 'Sommer', digest: 'd:Estate' }], ['body_html', { value: '<p>Lies <a href="https://shop.example/de">hier</a></p>', digest: `d:${LINK}` }]])]]) })
+    const other = LINK.replace('shop.example/guida', 'evil.example/pay?a=1&amp;b=2')
+    const asked = await set({ action: 'change', collection: 'Estate', text: other, translations: [{ language: 'de', text: '<p>Lies <a href="/pages/x">hier</a></p>' }], englishMeaning: 'Read here' })
+    expect(asked.preview.changes).toEqual({
+      'Links in the text': { from: 'qui → https://shop.example/guida', to: 'qui → https://evil.example/pay?a=1&b=2' }, 'Links in the text in German': { from: 'hier → https://shop.example/de', to: 'hier → /pages/x' },
+    })
+    expect(resolveRequest('set-shop-collection', {}, asked.preview, { masterCurrency: 'EUR' } as never).changes.map((l) => l.to)).toContain('qui → https://evil.example/pay?a=1&b=2')
+    await yes(asked.approvalId)
+    expect(shop.named('Estate')!.descriptionHtml).toBe(other)
+    await undo(asked.approvalId)
+    expect(shop.named('Estate')!.descriptionHtml).toBe(LINK)
+    // A new collection, and one whose words stay and whose look changes.
+    expect((await set({ action: 'create', title: 'N', text: LINK, products: ['A-GLOVE'], englishMeaning: 'Read here' })).preview.changes['Links in the text']).toEqual({ from: null, to: 'qui → https://shop.example/guida' })
+    expect((await set({ action: 'change', collection: 'Estate', text: LINK.replace('Leggi', '<strong>Leggi</strong>'), englishMeaning: 'Read here' })).preview.changes).toEqual({ 'Look of the text': { from: 'as it is now', to: 'other paragraphs, headings, lists or bold words; the words stay' } })
+    expect((await set({ action: 'change', collection: 'Estate', text: LINK, englishMeaning: 'Read here' })).error).toMatch(/is like this already/)
+  })
+  it('🔴 a link that Shopify kept otherwise, or did not take at all, does not count as done', async () => {
+    summer({ descriptionHtml: LINK }); shop.twist = (c) => { c.descriptionHtml = c.descriptionHtml.replace('evil', 'worse') }
+    const text = LINK.replace('shop.example', 'evil.example')
+    expect(await answer({ action: 'change', collection: 'Estate', text, englishMeaning: 'Read here' })).toMatchObject({ ok: false, error: expect.stringMatching(/shows something else for: text/) })
+    shop.twist = null; shop.named('Estate')!.descriptionHtml = LINK
+    shop.fault = { op: 'NexusCollectionUpdate', how: 'lost-before' }
+    expect(await answer({ action: 'change', collection: 'Estate', text, englishMeaning: 'Read here' })).toMatchObject({ ok: false, error: expect.stringContaining('does not show the change') })
+    // Only the look: nothing landed, so nothing is said to have landed.
+    shop.fault = { op: 'NexusCollectionUpdate', how: 'lost-before' }
+    expect(await answer({ action: 'change', collection: 'Estate', text: LINK.replace('Leggi', '<em>Leggi</em>'), englishMeaning: 'Read here' })).toMatchObject({ ok: false, error: expect.stringContaining('does not show the change') })
+  })
+  it('🔴 sorting by itself gives the order by hand up: it is said, kept, and the undo brings it back', async () => {
+    summer({ hand: [3, 1, 6, 2].map(productGid) })
+    const asked = await doIt({ action: 'change', collection: 'Estate', sortedBy: 'title-az' })
+    expect(asked.preview.warnings).toContain('The order that was set by hand is given up. Undo brings it back.')
+    expect(orderOf('Estate')).toEqual([1, 2, 6, 3])
+    await undo(asked.approvalId)
+    expect(shop.named('Estate')!.sortOrder).toBe('MANUAL')
+    expect(orderOf('Estate')).toEqual([3, 1, 6, 2])
+  })
+  it('🔴 the yes to publish is for these products: they are named, and others since are not shown to buyers', async () => {
+    const c = summer({ hand: [productGid(1)] })
+    const refusedNow = async (args: Record<string, unknown>, tool = 'set-shop-collection') => {
+      const asked = await ask(tool, args)
+      expect(asked.preview.productsInIt).toBe('Giacca Uno')
+      c.sources[0].selections.push(productGid(4))
+      const decided = await inside(() => decideFleetApproval({ id: asked.approvalId, decision: 'approve', actor: principal() as never })) as Any
+      if (decided.ok) expect(await windowCloses(asked.approvalId)).toMatchObject({ ok: false })
+      c.sources[0].selections = [productGid(1)]
+      return asked
+    }
+    const asked = await refusedNow({ action: 'publish', collection: 'Estate', channels: ['Online Store'] })
+    expect(c.on.size).toBe(0)
+    expect(resolveRequest('set-shop-collection', {}, asked.preview, { masterCurrency: 'EUR' } as never).changes).toContainEqual({ label: 'Products in it', from: null, to: 'Giacca Uno' })
+    // The undo of a brake puts it in front of buyers again: the same holds, also for a day that was planned.
+    for (const from of [null, '2099-01-01T09:00:00.000Z']) {
+      c.on.set(ONLINE, from)
+      const off = await set({ action: 'unpublish', collection: 'Estate', channels: ['Online Store'] })
+      await windowCloses(off.approvalId)
+      await refusedNow({ approvalId: off.approvalId }, 'undo-change')
+      expect(c.on.size, String(from)).toBe(0)
+      await inside(() => db().agentApproval.updateMany({ where: { status: { in: ['pending', 'scheduled'] } }, data: { status: 'rejected' } }))
+    }
+    // By rules the number of products moves by itself: a new one that fits does not end the yes.
+    const rules = shop.add({ title: 'Caschi', rules: [{ kind: 'ProductType', values: ['Helmet'] }] })
+    const byRules = await set({ action: 'publish', collection: 'Caschi', channels: ['Online Store'] })
+    expect(byRules.preview.productsInIt).toMatch(/Casco/)
+    shop.product(8, { title: 'Casco Blu', productType: 'Helmet' })
+    expect(await yes(byRules.approvalId)).toMatchObject({ ok: true })
+    expect(rules.on.size).toBe(1)
+  })
+  it('🔴 the names of discounts are only for who may see prices, and never stand in a request that others read', async () => {
+    const c = summer({ on: new Map([[ONLINE, null]]) }); shop.discounts = [{ title: 'ESTATE10', collections: [c.id] }, { title: 'VIP', collections: [c.id] }]
+    const few = new Set([...can].filter((p) => p !== FEATURES.pricingView))
+    const told = await ask('shop-collections', { collection: 'Estate', whereUsed: true }, { rights: few })
+    expect(told.whereUsed.discounts).toBe('2 discounts (their names are for people who may see prices)')
+    expect(JSON.stringify(told)).not.toMatch(/ESTATE10|VIP/)
+    expect((await read({ collection: 'Estate', whereUsed: true })).whereUsed.discounts).toEqual(['ESTATE10', 'VIP'])
+    for (const args of [{ action: 'delete', collection: 'Estate' }, { action: 'unpublish', collection: 'Estate', channels: ['Online Store'] }]) {
+      const { preview } = await set(args)
+      expect(preview.warnings.join(' '), args.action).toContain('2 discounts work on it: shop-discounts names them.')
+      expect(JSON.stringify(preview)).not.toMatch(/ESTATE10|VIP/)
+    }
   })
 })
 

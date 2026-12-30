@@ -155,7 +155,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
        WHERE d.state = 'USED' AND d."channelListingId" IS NOT NULL ORDER BY d."channelListingId", d."decidedAt" DESC`,
     prisma.priceSaleLine.findMany({
       where: { state: { in: ['PLANNED', 'SENT', 'ON', 'NOT_BACK'] }, channelListingId: { not: null } },
-      select: { channelListingId: true, state: true, way: true, salePrice: true, wasPrice: true, markdownId: true, channelListing: { select: { externalListingId: true } }, sale: { select: { id: true, name: true, firstDay: true, lastDay: true } } },
+      select: { channelListingId: true, state: true, way: true, salePrice: true, wasPrice: true, putBack: true, markdownId: true, channelListing: { select: { externalListingId: true } }, sale: { select: { id: true, name: true, firstDay: true, lastDay: true } } },
     }),
   ])
   const productIds = [...new Set(listings.map((l) => l.productId))]
@@ -242,8 +242,9 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
     const own = l.salePrice !== null && l.channel === 'AMAZON' ? saleWhen({ start: l.saleStart, end: l.saleEnd }, day) : null
     if (own === 'RUNNING' || (running && running.way !== 'AMAZON')) {
       const salePrice = own === 'RUNNING' ? cents(l.salePrice)! : cents(running!.salePrice)!
-      // Shopify knows no sale: Nexus put the sale price in, so the price of before stands on the line.
-      if (running?.way === 'SHOPIFY') { cell.normalCents = cents(running.wasPrice); cell.whyNormal = 'OWN' }
+      // Shopify knows no sale: Nexus put the sale price in, so the price of before stands on the line. A listing that followed the master goes
+      // back to the master price of the day, which can have moved since.
+      if (running?.way === 'SHOPIFY') { const follows = (running.putBack as { follow?: boolean } | null)?.follow === true; cell.normalCents = (follows ? cell.masterCents : undefined) ?? cents(running.wasPrice); cell.whyNormal = 'OWN' }
       cell.sale = { priceCents: salePrice, from: own === 'RUNNING' ? l.saleStart : dayText(running!.sale.firstDay), until: own === 'RUNNING' ? l.saleEnd : dayText(running!.sale.lastDay), name: running?.sale.name ?? null, saleId: running?.sale.id ?? null }
       cell.priceCents = salePrice
       cell.why = 'SALE'
@@ -296,7 +297,7 @@ export async function readPriceTable(now = new Date(), opts: { book?: PriceBook;
   return { master, columns, parts, rows, counts: countsOf(rows), types: [...new Set(rows.map((r) => r.type).filter((t): t is string => !!t))].sort(), at: now.toISOString(), returnsKnown: book.returnsKnown }
 }
 
-type SaleLine = { state: string; way: string; salePrice: unknown; wasPrice: unknown; markdownId: string | null; channelListing: { externalListingId: string | null } | null; sale: { id: string; name: string; firstDay: Date; lastDay: Date | null } }
+type SaleLine = { state: string; way: string; salePrice: unknown; wasPrice: unknown; putBack?: unknown; markdownId: string | null; channelListing: { externalListingId: string | null } | null; sale: { id: string; name: string; firstDay: Date; lastDay: Date | null } }
 /** eBay discounts a listing as a whole: a size that is not in the sale gets the discount of its listing all the same, and buyers pay that price. */
 async function ebayAlong(sales: readonly SaleLine[]) {
   const open = sales.filter((s) => s.way === 'EBAY' && s.markdownId && s.channelListing?.externalListingId && s.state !== 'NOT_BACK')

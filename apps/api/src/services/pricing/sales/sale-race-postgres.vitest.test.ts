@@ -56,10 +56,10 @@ describe.skipIf(!concurrentDatabaseUrl())(`Sales, at the same moment (needs ${CO
     const listing = await db.channelListing.create({ data: { productId: product.id, channel, marketplace, region: 'IT', channelMarket: `${channel}_IT`, channelConnectionId: accounts[channel], listingStatus: 'ACTIVE', isPublished: true, externalListingId: `ITEM-${sku}`, price: 100, followMasterPrice: true } })
     return { productId: product.id as string, listingId: listing.id as string, column: `${channel}:${marketplace}` }
   })
-  const sale = async (productId: string, column: string, firstDay: string) => {
+  const sale = async (productId: string, column: string, firstDay: string, value = 20) => {
     const [{ makeSale }, { forgetPrices }] = await Promise.all([import('./sale-write.js'), import('../prices/prices-read.js')])
     forgetPrices()
-    return inside(() => makeSale({ name: 'Race', how: 'PERCENT', value: 20, endsIn90: false, firstDay, lastDay: day(9), productIds: [productId], where: [column] } as never, { by: 'person-1' } as never))
+    return inside(() => makeSale({ name: 'Race', how: 'PERCENT', value, endsIn90: false, firstDay, lastDay: day(9), productIds: [productId], where: [column] } as never, { by: 'person-1' } as never))
   }
   const lineOf = (saleId: string) => inside<any>(() => db.priceSaleLine.findFirstOrThrow({ where: { saleId } }))
 
@@ -88,6 +88,27 @@ describe.skipIf(!concurrentDatabaseUrl())(`Sales, at the same moment (needs ${CO
     expect(ebay.made).toBe(2)
     expect(await lineOf(saleId!)).toMatchObject({ state: 'SENT' })
     expect(await inside(() => db.ebayMarkdown.count({ where: { channelListingId: item.listingId, status: { not: 'ENDED' } } }))).toBe(1)
+  })
+
+  it('🔴 "Put it back" of a sale that is over, at the moment the next sale takes the price: the running sale keeps its price, and after it the old one is back', async () => {
+    const { tickSales, putBack, endSale } = await import('./sale-write.js')
+    for (let round = 0; round < 6; round++) {
+      const shop = await sells(`RACE-BACK-${round}`, 'SHOPIFY')
+      const { saleId: over } = await sale(shop.productId, shop.column, day(0))
+      await inside(() => endSale(over!, 'person-1'))
+      // Lower than the first one: by the EU rule it is no sale else.
+      const { saleId: next } = await sale(shop.productId, shop.column, day(1), 30)
+      // The store refused the old price of the first one.
+      await inside(() => db.priceSaleLine.updateMany({ where: { saleId: over }, data: { state: 'NOT_BACK', words: 'refused' } }))
+      const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
+      await Promise.all([...[0, 5, 15].map((ms) => inside(async () => { await wait(ms * round); return putBack(over!, 'person-1') })), ...[0, 10].map((ms) => inside(async () => { await wait(ms * round); return tickSales(at(1.5)) }))])
+      await inside(() => tickSales(at(1.5)))
+      expect(await lineOf(next!), `round ${round}: ${JSON.stringify(await lineOf(next!))}`).toMatchObject({ state: 'ON', putBack: { follow: true, priceCents: 10_000 } })
+      const price = async () => { const l: any = await inside(() => db.channelListing.findUniqueOrThrow({ where: { id: shop.listingId } })); return [l.followMasterPrice, Number(l.priceOverride ?? l.price)] }
+      expect(await price(), `round ${round}`).toEqual([false, 70])
+      await inside(() => endSale(next!, 'person-1', at(2)))
+      expect((await price())[0]).toBe(true)
+    }
   })
 
   it('🔴 the same sale asked for by six at once (two requests approved together, a page beside them): one sale, one line for the price, one discount at eBay', async () => {

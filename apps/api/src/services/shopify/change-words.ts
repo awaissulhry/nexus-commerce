@@ -2,14 +2,17 @@
  * What a reviewed synchronization changes in the store, as lines that a person understands: "Title: A → B", "Sales channels: Online Store →
  * Online Store, Shop", "Photos: 6 → 5". No ids and no code words; a name that cannot be read is said to be unknown, never guessed. Reads only
  * (names of entries, files, products and categories that a field points at).
+ *
+ * The words of a description do not tell where its links lead and which pictures it shows: these have their own lines (`html-parts.ts`).
  */
 import { informationRegistry, shopifyInventoryPolicyLabel, shopifyStatusLabel, shopifyUnitPriceLabel, shopifyWeightSymbol, type InformationField, type NativeEdit } from '@nexus/shared/shopify-information'
 import { shopifyJson, type ShopifyFieldEdit, type ShopifyLinkedPlan, type ShopifyStoreSchema } from '@nexus/shared/shopify-linked-products'
 import type { ShopifyGraphql } from './admin-client.js'
+import { htmlParts, partChanges, richParts, type PartKind } from './html-parts.js'
 import { resolveLinkedReferenceNames } from './linked-products-gateway.js'
 import { htmlWords } from './same-html.js'
 
-export type ShopChangeKind = 'text' | 'fact' | 'channels' | 'price' | 'cost' | 'stock' | 'status' | 'photos'
+export type ShopChangeKind = 'text' | 'fact' | 'channels' | 'price' | 'cost' | 'stock' | 'status' | 'photos' | 'link'
 export interface ShopChange {
   /** The SKU of a size, or the name of one of several store products; null = the product itself. */
   of: string | null
@@ -21,11 +24,15 @@ export interface ShopChange {
   to: string | null
   /** What a buyer reads or sees elsewhere changes too. */
   also?: string
+  /** `link`: a link, picture or embedded part inside a text; the text itself has its own line. */
+  part?: true
+  /** A text whose words stay the same. */
+  sameWords?: true
 }
 export type PlanParts = Pick<ShopifyLinkedPlan, 'changes' | 'nativeEdits' | 'mediaEdits' | 'sheetGalleries'>
 export const planSize = (plan: PlanParts): number => plan.changes.length + (plan.nativeEdits?.length ?? 0) + (plan.mediaEdits?.length ?? 0) + (plan.sheetGalleries?.length ?? 0)
 
-const KIND: Readonly<Record<string, ShopChangeKind>> = { salesChannels: 'channels', price: 'price', compareAtPrice: 'price', unitPriceMeasurement: 'price', cost: 'cost', inventory: 'stock', status: 'status' }
+const KIND: Readonly<Record<string, ShopChangeKind>> = { salesChannels: 'channels', price: 'price', compareAtPrice: 'price', unitPriceMeasurement: 'price', taxable: 'price', cost: 'cost', inventory: 'stock', inventoryPolicy: 'stock', tracked: 'stock', status: 'status' }
 /** Texts that a buyer reads; everything else is a value, a choice or a list of names. */
 const TEXT_TYPES = new Set(['single_line_text_field', 'multi_line_text_field', 'rich_text_field', 'list.single_line_text_field'])
 const NOT_WORDS = new Set(['handle', 'sku', 'barcode', 'vendor', 'productType', 'templateSuffix', 'harmonizedSystemCode', 'countryCodeOfOrigin'])
@@ -81,6 +88,16 @@ async function namesOf(gql: ShopifyGraphql, accountId: string, ids: readonly str
   return names
 }
 
+const PART: Readonly<Record<PartKind, string>> = { link: 'Link', picture: 'Picture', embed: 'Embedded part' }
+/** A description or a rich text: its links, pictures and embedded parts that change, each on its own line, then the text itself. */
+function textLines(text: ShopChange, field: InformationField, value: string | null, next: string | null): ShopChange[] {
+  const read = field.id === 'descriptionHtml' ? htmlParts : richParts, parts = partChanges(read(value), read(next))
+  const lines: ShopChange[] = parts.map(({ kind, from, to }) => ({ of: text.of, what: `${PART[kind]} in ${text.what}`, language: text.language, kind: 'link', from, to, part: true }))
+  if (text.from !== text.to) return [...lines, text]
+  const own = 'the links, pictures or embedded parts that change have their own lines'
+  return [...lines, { ...text, sameWords: true, to: !next ? null : text.to === null ? parts.length ? `No words: ${own}` : 'No words, links or pictures: only the layout changes' : parts.length ? `The same words: ${own}` : 'The same words, links and pictures: only the layout changes' }]
+}
+
 const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
 /**
  * `skuOf`: the Nexus SKU of a store variant. `several`: the family is several store products, so a product's own lines name it.
@@ -91,15 +108,16 @@ export async function changeLines(input: { gql: ShopifyGraphql; accountId: strin
   const byField = (e: NativeEdit) => registry.find((f) => f.id === (e.translation?.fieldId ?? e.field))
   const names = await namesOf(input.gql, input.accountId, [...plan.changes.flatMap((e) => [e.value, e.nextValue].flatMap((raw) => pointedAt(byDefinition(e), raw))), ...(plan.nativeEdits ?? []).flatMap((e) => [e.value, e.nextValue].flatMap((raw) => pointedAt(byField(e), raw)))], schema)
   const of = (ownerId: string, label: string) => ownerId.includes('/ProductVariant/') ? input.skuOf(ownerId) ?? label : input.several ? label : null
-  const line = (ownerId: string, ownerLabel: string, field: InformationField | undefined, locale: string | null, value: string | null, next: string | null, name: string): ShopChange => {
+  const line = (ownerId: string, ownerLabel: string, field: InformationField | undefined, locale: string | null, value: string | null, next: string | null, name: string): ShopChange[] => {
     const text = !!field && (TEXT_TYPES.has(field.type) || field.type === 'multi_line_text_field') && !NOT_WORDS.has(field.id), kind = field ? KIND[field.id] ?? (text ? 'text' : 'fact') : 'fact'
     // What a piece costs is not for everybody who reads a request, and a request is kept for ever.
-    if (kind === 'cost') return { of: of(ownerId, ownerLabel), what: 'Cost', language: null, kind, from: null, to: 'another cost (it is not shown here: see the product sheet)' }
-    return { of: of(ownerId, ownerLabel), what: field?.label ?? name, language: text ? locale ?? primary : null, kind, from: valueWords(field, value, names), to: valueWords(field, next, names) }
+    if (kind === 'cost') return [{ of: of(ownerId, ownerLabel), what: 'Cost', language: null, kind, from: null, to: 'another cost (it is not shown here: see the product sheet)' }]
+    const one: ShopChange = { of: of(ownerId, ownerLabel), what: field?.label ?? name, language: text ? locale ?? primary : null, kind, from: valueWords(field, value, names), to: valueWords(field, next, names) }
+    return field && (field.id === 'descriptionHtml' || field.type === 'rich_text_field') ? textLines(one, field, value, next) : [one]
   }
   const lines = [
-    ...plan.changes.map((e) => line(e.ownerId, e.ownerLabel, byDefinition(e), null, e.value, e.nextValue, `${e.namespace}.${e.key}`)),
-    ...(plan.nativeEdits ?? []).map((e) => line(e.ownerId, e.ownerLabel, byField(e), e.translation?.locale ?? null, e.value, e.nextValue, e.translation?.fieldId ?? e.field)),
+    ...plan.changes.flatMap((e) => line(e.ownerId, e.ownerLabel, byDefinition(e), null, e.value, e.nextValue, `${e.namespace}.${e.key}`)),
+    ...(plan.nativeEdits ?? []).flatMap((e) => line(e.ownerId, e.ownerLabel, byField(e), e.translation?.locale ?? null, e.value, e.nextValue, e.translation?.fieldId ?? e.field)),
   ]
   for (const e of plan.mediaEdits ?? []) {
     const added = e.nextValue.filter((id) => !e.value.includes(id)).length, gone = e.value.filter((id) => !e.nextValue.includes(id)).length

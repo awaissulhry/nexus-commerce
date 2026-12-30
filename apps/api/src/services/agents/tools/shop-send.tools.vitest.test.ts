@@ -33,11 +33,13 @@ vi.mock('../../images/media-live.service.js', async (actual) => ({ ...(await act
 import { callTool, type UserPrincipal } from '../call-tool.js'
 import { runOrQueueTool } from '../approval-gate.service.js'
 import { commitScheduledApproval, scheduleApproval } from '../../agent-fleet/approval-inbox.service.js'
+import { queueDetail } from '../../agent-fleet/approval-queue.service.js'
+import { lockedByPreview } from '../person-locks.js'
 import { applyInformationCells } from '@nexus/shared/shopify-information-editing'
 import { informationRegistry } from '@nexus/shared/shopify-information'
 import { readInformation } from '../../shopify/information-gateway.js'
 import { readLinkedStoreSchema } from '../../shopify/linked-products-gateway.js'
-import { getLinkedWorkspace, saveLinkedWorkspace } from '../../shopify/linked-products.service.js'
+import { beginLinkedSync, getLinkedWorkspace, previewLinkedWorkspace, saveLinkedWorkspace } from '../../shopify/linked-products.service.js'
 import { writeContent } from '../../pim/content-write.js'
 
 const A = LEGACY_WORKSPACE_ID
@@ -357,6 +359,157 @@ describe('one product', () => {
   })
 })
 
+/** The card of the Approvals page, as the person who decides reads it: every line, cut where the page cuts it. */
+const card = async (approvalId: string) => ((await inside(() => queueDetail(approvalId, { ...person(), via: 'app' } as never))) as unknown as { allChanges: Array<{ label: string; from: string | null; to: string | null }> }).allChanges
+
+describe('what the one who says yes must read (the fresh reader, 30 December)', () => {
+  it('one product with 24 prices: every price stands on the card, equal ones together, before any text', async () => {
+    const sizes = Array.from({ length: 24 }, (_, i) => ({ sku: `HP-${i + 1}` })), p = store.add({ title: 'Many', variants: sizes }), id = await family('MANY-PRICES', p)
+    await draft(id, [{ field: 'seo.title', value: 'Titolo' }, ...sizes.map((v, i) => ({ field: 'price', value: i === 23 ? '1.00' : '99.00', sku: v.sku }))])
+    const asked = await ask({ products: ['MANY-PRICES'], inEnglish: 'Title' }), lines = await card(asked.approvalId!)
+    expect(lines.slice(0, 3)).toEqual([
+      { label: 'Price in 23 places', from: '100.00', to: `99.00 for ${sizes.slice(0, 23).map((v) => v.sku).join(', ')}` }, { label: 'HP-24: Price', from: '100.00', to: '1.00' }, { label: 'SEO title (Italian)', from: null, to: 'Titolo' },
+    ])
+  })
+  it('several products: a price, a status and a sales channel have their own lines, whatever long texts stand beside them; a cut text says how long it is and names what is left out', async () => {
+    const q = store.add({ title: 'Quilt', descriptionHtml: '<p>Old</p>', on: ['Online Store'], variants: [{ sku: 'QU-1' }] }), id = await family('QUILT', q), r = store.add({ title: 'Other', variants: [{ sku: 'QU-2' }] }), other = await family('QUILT-2', r)
+    await ownText(id, { title: 'A title that is long '.repeat(6).trim(), description: `<p>${'Words and words. '.repeat(200)}</p>` })
+    await ownText(id, { title: 'An English title that is long '.repeat(6).trim(), description: `<p>${'English words. '.repeat(20)}</p>` }, 'en')
+    await draft(id, [{ field: 'metafield:PRODUCT:custom.care', value: 'Wash '.repeat(60) }, { field: 'seo.title', value: 'Seo title '.repeat(20) }, { field: 'seo.description', value: 'Seo words '.repeat(40) }, { field: 'vendor', value: 'Brand '.repeat(20) }, { field: 'tags', value: JSON.stringify(Array.from({ length: 30 }, (_, i) => `Tag number ${i}`)) }, { field: 'productType', value: 'Type '.repeat(20) }, { field: 'price', value: '1.00', sku: 'QU-1' }, { field: 'inventoryPolicy', value: 'CONTINUE', sku: 'QU-1' }, { field: 'status', value: 'DRAFT' }, { field: 'salesChannels', value: '[]' }])
+    await draft(other, [{ field: 'vendor', value: 'V' }])
+    const asked = await ask({ products: ['QUILT', 'QUILT-2'], inEnglish: 'x' }), lines = await card(asked.approvalId!)
+    expect(lines).toEqual(expect.arrayContaining([{ label: 'QUILT · QU-1: Price', from: '100.00', to: '1.00' }, { label: 'QUILT · QU-1: Continue selling when out of stock', from: expect.any(String), to: expect.any(String) }, { label: 'QUILT · Shopify status', from: 'Active', to: 'Draft' }, { label: 'QUILT · Sales channels', from: 'Online Store', to: 'none' }, { label: 'QUILT-2 · Other', from: null, to: 'Vendor: Test brand → V' }]))
+    const text = lines.find((l) => l.label === 'QUILT · Quilt')!.to!
+    expect(text).toMatch(/shortened here, 3399 signs in all/)
+    expect(text).toMatch(/Not shown here: .*Product type/)
+    expect(text.endsWith('…')).toBe(false)
+    // The person is told how much of a long text the card shows, also for one product.
+    const alone = (await card((await ask({ products: ['QUILT'], inEnglish: 'x' })).approvalId!)).find((l) => l.label === 'Description (Italian)')!
+    expect(alone.to).toMatch(/\(shortened here, 3399 signs in all\)$/)
+  })
+  it('more lines that must be read than one card holds: refused, and says what to do', async () => {
+    const names: string[] = []
+    for (let n = 0; n < 3; n++) {
+      const sizes = Array.from({ length: 25 }, (_, i) => ({ sku: `TM-${n}-${i}` })), p = store.add({ title: `Too many ${n}`, variants: sizes }), id = await family(`TOO-MANY-${n}`, p)
+      await draft(id, sizes.map((v, i) => ({ field: 'price', value: `${50 + i}.00`, sku: v.sku })))
+      names.push(`TOO-MANY-${n}`)
+    }
+    expect((await preview({ products: names })).error).toBe('75 lines about prices, status, stock, sales channels, links or photos must all be read, and one request holds 60. Ask for fewer products. Nothing was queued.')
+    expect((await preview({ products: names.slice(0, 2) })).ok).toBe(true)
+  })
+  it('a long text that changes far down shows the place where it changes', async () => {
+    const same = 'Parole uguali. '.repeat(200), p = store.add({ title: 'Lungo', descriptionHtml: `<p>${same}Vecchio finale.</p>`, variants: [{ sku: 'LU-1' }] }), id = await family('LUNGO', p)
+    await ownText(id, { description: `<p>${same}Nuovo finale.</p>` })
+    const line = (await card((await ask({ products: ['LUNGO'], inEnglish: 'New end' })).approvalId!))[0]
+    expect([line.from, line.to]).toEqual([expect.stringContaining('Vecchio finale.'), expect.stringContaining('Nuovo finale.')])
+    // A sign of two halves (an emoji) at the cut: the database takes no half one.
+    await ownText(id, { description: `<p>a${'\u{1F600}'.repeat(1500)}</p>` })
+    const faces = await ask({ products: ['LUNGO'], inEnglish: 'Faces' })
+    expect(faces, faces.error).toMatchObject({ ok: true })
+    expect((await card(faces.approvalId!))[0].to).toMatch(/^a(\u{1F600})+ … \(shortened here, 3001 signs in all\)$/u)
+  })
+
+  it('a new link and a picture of another shop in a description are on the card, with their address, also when the words stay the same', async () => {
+    const p = store.add({ title: 'Jacket', descriptionHtml: '<p>Warm jacket. See the size guide.</p>', variants: [{ sku: 'MU-1' }] }), id = await family('MARKUP', p)
+    await ownText(id, { description: '<p>Warm jacket. See the <a href="https://other-shop.example/buy?a=1&amp;b=2">size guide</a>.</p><img src="https://other-shop.example/x.png" alt="Table"><iframe src="https://video.example/1"></iframe><p onclick="go()"></p><script>steal()</script>' })
+    const asked = await ask({ products: ['MARKUP'] })
+    expect(asked, asked.error).toMatchObject({ ok: true })
+    expect(await card(asked.approvalId!)).toEqual([
+      { label: 'Link in Description (Italian)', from: null, to: '“size guide”: https://other-shop.example/buy?a=1&b=2' }, { label: 'Picture in Description (Italian)', from: null, to: 'https://other-shop.example/x.png (“Table”)' },
+      { label: 'Embedded part in Description (Italian)', from: null, to: 'a frame: https://video.example/1' }, { label: 'Embedded part in Description (Italian) (2)', from: null, to: 'code that runs on a p: go()' }, { label: 'Embedded part in Description (Italian) (3)', from: null, to: 'a script: steal()' },
+      { label: 'Description (Italian)', from: 'Warm jacket. See the size guide.', to: 'The same words: the links, pictures or embedded parts that change have their own lines' },
+    ])
+    expect((await look({ product: 'MARKUP' })).data!.changes[0]).toEqual({ what: 'Link in Description', language: 'it', from: null, to: '“size guide”: https://other-shop.example/buy?a=1&b=2' })
+  })
+  it('a link that goes somewhere else, a picture that goes, a layout that alone changes; in a translation and in a rich text too', async () => {
+    store = at.store = shopWithProducts({ definitions: [{ ownerType: 'PRODUCT', namespace: 'custom', key: 'story', name: 'Story', type: 'rich_text_field' }] })
+    const rich = (url: string) => JSON.stringify({ type: 'root', children: [{ type: 'paragraph', children: [{ type: 'text', value: 'Leggi ' }, { type: 'link', url, title: null, children: [{ type: 'text', value: 'qui' }] }] }] })
+    const p = store.add({ title: 'Link', descriptionHtml: '<p>Vedi <a href="https://a.example/1">la guida</a></p><img src="https://a.example/old.png">', variants: [{ sku: 'LK-1' }], metafields: [{ namespace: 'custom', key: 'story', type: 'rich_text_field', value: rich('https://a.example/storia') }] }), id = await family('LINKS', p)
+    await ownText(id, { description: '<p>See the guide</p>' }, 'en')
+    expect((await send({ products: ['LINKS'] })).ok).toBe(true)
+    await ownText(id, { description: '<p>See <a href="https://b.example/en">the guide</a></p>' }, 'en')
+    await draft(id, [{ field: 'metafield:PRODUCT:custom.story', value: rich('https://b.example/storia') }])
+    expect(await card((await ask({ products: ['LINKS'] })).approvalId!)).toEqual(expect.arrayContaining([
+      { label: 'Link in Story (Italian)', from: '“qui”: https://a.example/storia', to: '“qui”: https://b.example/storia' }, { label: 'Link in Description (English)', from: null, to: '“the guide”: https://b.example/en' },
+    ]))
+    await ownText(id, { description: '<h2>Vedi <a href="https://b.example/1">la guida</a></h2>' })
+    expect(await card((await ask({ products: ['LINKS'] })).approvalId!)).toEqual(expect.arrayContaining([
+      { label: 'Link in Description (Italian)', from: '“la guida”: https://a.example/1', to: '“la guida”: https://b.example/1' }, { label: 'Picture in Description (Italian)', from: 'https://a.example/old.png', to: null },
+    ]))
+    await ownText(id, { description: '<h2>Vedi <a href="https://a.example/1">la guida</a></h2><img src="https://a.example/old.png">' })
+    expect((await card((await ask({ products: ['LINKS'] })).approvalId!)).find((l) => l.label === 'Description (Italian)')).toEqual({ label: 'Description (Italian)', from: 'Vedi la guida', to: 'The same words, links and pictures: only the layout changes' })
+  })
+
+  it('a price does not go into a running sale of Nexus: not from Claude, not from the product page, and not when the sale begins in between', async () => {
+    const p = store.add({ title: 'Boots', variants: [{ sku: 'SA-1' }, { sku: 'SA-2' }] }), id = await family('SALEBOOT', p)
+    const size = async (sku: string) => { const product = await inside(() => db().product.findFirstOrThrow({ where: { sku } })); return { product, listing: await inside(() => db().channelListing.findFirstOrThrow({ where: { productId: product.id } })) } }
+    const { product, listing } = await size('SA-1')
+    const sale = (state: string) => inside(() => db().priceSale.create({ data: { name: 'S', how: 'PERCENT', value: 20, firstDay: new Date('2026-12-29'), lastDay: new Date('2027-01-05'), lines: { create: [{ channelListingId: listing.id, productId: product.id, sku: 'SA-1', channel: 'SHOPIFY', marketplace: 'GLOBAL', currency: 'EUR', way: 'SHOPIFY', wasPrice: 100, salePrice: 80, state, startedAt: new Date() }] } } as never }))
+    await draft(id, [{ field: 'price', value: '90.00', sku: 'SA-1' }, { field: 'vendor', value: 'Nuova' }])
+    // Approved while no sale ran; it began in between.
+    const early = await ask({ products: ['SALEBOOT'] })
+    const { id: saleId } = await sale('ON')
+    expect(await yes(early.approvalId!)).toMatchObject({ ok: false, error: expect.stringMatching(/SA-1: A sale runs here until 5 Jan\. End the sale first/) })
+    expect((await preview({ products: ['SALEBOOT'] })).error).toBe('SALEBOOT: SA-1: A sale runs here until 5 Jan. End the sale first. Nothing was queued.')
+    expect((await look({ product: 'SALEBOOT' })).data).toMatchObject({ state: 'waits, and cannot go now', stopped: expect.stringContaining('A sale runs here until 5 Jan') })
+    // The page: its review says it, and its press is refused.
+    const { workspace, plan } = await inside(() => previewLinkedWorkspace(id, scope()))
+    expect(plan.warnings).toContain('SA-1: A sale runs here until 5 Jan. End the sale first.')
+    await expect(inside(() => beginLinkedSync(id, scope(), { expectedRevision: workspace.revision, planRevision: plan.revision }))).rejects.toThrow('SA-1: A sale runs here until 5 Jan. End the sale first.')
+    // An undo that would put an old price into the sale is refused before anybody is asked, and leaves no draft behind.
+    await inside(() => db().priceSale.delete({ where: { id: saleId } }))
+    const gone = await send({ products: ['SALEBOOT'] })
+    expect(gone, gone.error).toMatchObject({ ok: true })
+    const third = await sale('ON')
+    expect((await preview({ action: 'put-back', changeId: (await changeOf(gone.approvalId))!.id })).error).toMatch(/SA-1: A sale runs here until 5 Jan\. End the sale first/)
+    expect((await look({ product: 'SALEBOOT' })).data).toMatchObject({ state: 'nothing waits' })
+    await inside(() => db().priceSale.delete({ where: { id: third.id } }))
+    // The crossed-out price is the sale's too; the other size has no sale.
+    await draft(id, [{ field: 'compareAtPrice', value: '150.00', sku: 'SA-1' }])
+    const second = await sale('ON')
+    expect((await preview({ products: ['SALEBOOT'] })).error).toMatch(/A sale runs here/)
+    await draft(id, [{ field: 'compareAtPrice', value: null, sku: 'SA-1' }, { field: 'vendor', value: 'Terza' }, { field: 'price', value: '95.00', sku: 'SA-2' }])
+    // A sale that begins while the send works: the price that has not gone yet stays.
+    await inside(() => db().priceSale.delete({ where: { id: second.id } }))
+    const other = await size('SA-2')
+    let begun = false
+    store.between = async (name) => { if (name === 'NexusInformationProductUpdate' && !begun) { begun = true; await inside(() => db().priceSale.create({ data: { name: 'S2', how: 'PERCENT', value: 20, firstDay: new Date('2026-12-29'), lastDay: null, lines: { create: [{ channelListingId: other.listing.id, productId: other.product.id, sku: 'SA-2', channel: 'SHOPIFY', marketplace: 'GLOBAL', currency: 'EUR', way: 'SHOPIFY', wasPrice: 100, salePrice: 80, state: 'ON', startedAt: new Date() }] } } as never })) } }
+    const out = await send({ products: ['SALEBOOT'] })
+    expect([p.variants[0].price, p.variants[1].price]).toEqual(['90.00', '100.00'])
+    expect(out).toMatchObject({ ok: true, partly: true, error: expect.stringMatching(/SA-2: A sale runs here\. End the sale first/) })
+    expect(p.vendor).toBe('Terza')
+    // It stands half now, and going on meets the same sale: said before anybody is asked. look-again closes the half send, and says so.
+    expect((await preview({ products: ['SALEBOOT'], action: 'resume' })).error).toMatch(/SA-2: A sale runs here/)
+    expect((await preview({ products: ['SALEBOOT'], action: 'look-again' })).preview).toMatchObject({ warnings: ['SALEBOOT: the send that stopped half way (1 of 2) is closed. What is not in the store yet waits again as a change.'] })
+  })
+
+  it('look-again says that it switches the automation of the family off, and waits for a person then', async () => {
+    const p = store.add({ title: 'Auto', variants: [{ sku: 'AU-1' }] }), id = await family('AUTOX', p)
+    await draft(id, [{ field: 'vendor', value: 'V' }])
+    const mode = async () => ((await inside(() => db().channelListing.findFirstOrThrow({ where: { productId: id } }))) as any).platformAttributes._nexusLinkedAutomation?.mode
+    const quiet = (await preview({ products: ['AUTOX'], action: 'look-again' })).preview!
+    expect(quiet).toMatchObject({ automation: [] })
+    expect(lockedByPreview(quiet)).toBeNull()
+    const early = await ask({ products: ['AUTOX'], action: 'look-again' })
+    const row = await inside(() => db().channelListing.findFirstOrThrow({ where: { productId: id } })) as any
+    await inside(() => db().channelListing.update({ where: { id: row.id }, data: { platformAttributes: { ...row.platformAttributes, _nexusLinkedAutomation: { mode: 'AUTOMATIC', status: 'VERIFIED', message: 'x' } } } }))
+    // Asked while the automation was off, and nobody read that it goes off: it does not run.
+    expect((await yes(early.approvalId!)).ok).toBe(false)
+    expect(await mode()).toBe('AUTOMATIC')
+    const asked = await ask({ products: ['AUTOX'], action: 'look-again' })
+    expect(asked.preview).toMatchObject({ automation: ['AUTOX'], warnings: ['AUTOX: this switches off the automation of the product family (it sends its links and shared fields to the store by itself). It stays off until a person starts it again on the product.'] })
+    expect(lockedByPreview(asked.preview)).toMatch(/switches off the automation of AUTOX/)
+    const out = await yes(asked.approvalId!) as { ok: boolean; result?: Data }
+    expect(out).toMatchObject({ ok: true, result: { products: [expect.stringMatching(/^AUTOX: .*Its automation is off now: a person starts it again on the product/)] } })
+    expect(await mode()).toBe('PAUSED')
+    // The way back of a field saves a draft, which switches it off too: the person reads it.
+    const sent = await send({ products: ['AUTOX'] })
+    const again = await inside(() => db().channelListing.findFirstOrThrow({ where: { productId: id } })) as any
+    await inside(() => db().channelListing.update({ where: { id: again.id }, data: { platformAttributes: { ...again.platformAttributes, _nexusLinkedAutomation: { mode: 'AUTOMATIC', status: 'VERIFIED', message: 'x' } } } }))
+    expect((await preview({ action: 'put-back', changeId: (await changeOf(sent.approvalId))!.id })).preview).toMatchObject({ warnings: [expect.stringMatching(/^AUTOX: this switches off the automation of the product family/)] })
+  })
+})
+
 describe('photos of the photo plan, and a family that is several products in the store', () => {
   const place = (extra: Data = {}) => ({ key: 'SHOPIFY-PLACE', group: `SHOPIFY|GLOBAL|${shopId}`, channel: 'SHOPIFY', name: 'Shopify', account: null, mark: null, now: { photos: 3, first: null }, after: { photos: 5, first: null }, changed: 2, readAt: null, reading: false, seen: 'seen-1', state: 'GO', why: null, ask: null, note: null, ...extra })
   const planned = (id: string) => inside(() => db().productMediaPlan.create({ data: { productId: id, layer: 'SHARED', plan: {} } as never }))
@@ -483,6 +636,23 @@ describe('the way back', () => {
     // Nexus and the store say the same again: nothing waits, the old title is the listing's own text now.
     expect((await look({ product: 'TORNARE' })).data).toMatchObject({ state: 'nothing waits' })
     expect((await undo(sent.approvalId)).ok).toBe(false)
+  })
+  it('refuses when somebody laid the description out anew since, although the words are the same; Shopify’s own spelling is no such change', async () => {
+    const p = store.add({ title: 'Glove', descriptionHtml: '<p>Old words</p>', variants: [{ sku: 'UN-1' }] }), id = await family('UNDOX', p)
+    // The store takes a class out and spells the sign its own way.
+    store.spells = (html) => html.replace(/ class="[^"]*"/g, '').replace(/ & /g, ' &amp; ')
+    await ownText(id, { description: '<p class="x">New & words</p>' })
+    const sent = await send({ products: ['UNDOX'], inEnglish: 'New words' })
+    expect([sent.ok, p.descriptionHtml]).toEqual([true, '<p>New &amp; words</p>'])
+    const back = { action: 'put-back', changeId: (await changeOf(sent.approvalId))!.id }
+    expect(await preview(back)).toMatchObject({ ok: true, preview: { changes: { 'Description (Italian)': { from: 'New & words', to: 'Old words' } } } })
+    const asked = await undo(sent.approvalId)
+    expect(asked, asked.error).toMatchObject({ ok: true })
+    // Somebody lays it out anew and adds a table: before the undo is asked, and after it was asked.
+    p.descriptionHtml = '<h2>New &amp; words</h2><img src="https://cdn.example.test/table.png">'
+    expect((await preview(back)).error).toMatch(/UNDOX: somebody changed it in the store since/)
+    expect((await yes(asked.approvalId!)).ok).toBe(false)
+    expect(p.descriptionHtml).toContain('table.png')
   })
   it('refuses when somebody changed it in the store since', async () => {
     const p = store.add({ title: 'Cambiato', variants: [{ sku: 'Q-1' }] }), id = await family('CAMBIATO', p)

@@ -643,6 +643,13 @@ describe('changes that wait for the Shopify store', () => {
     ])
     expect(JSON.stringify([read.summary, read.changes])).not.toMatch(/acc-1|id-ONE|abc/)
   })
+  it('what must be read stands first, in the order of the tool: the database keeps the names of an object in an order of its own', () => {
+    const changes = { Vendor: { from: 'A', to: 'B' }, 'A-1: Price': { from: '100.00', to: '1.00' }, 'Link in Description (Italian)': { from: null, to: '“here”: https://a.example' }, 'Description (Italian)': { from: 'x', to: 'y' } }
+    const read = resolveRequest('send-shopify-changes', {}, { action: 'send', changes, order: ['A-1: Price', 'Link in Description (Italian)', 'Vendor', 'Description (Italian)'], moreChanges: ['Care (Italian)'], totals: { products: 1, changes: 4 }, products: [line('ONE')] }, ctx)
+    expect(read.changes.map((c) => c.label)).toEqual(['A-1: Price', 'Link in Description (Italian)', 'Vendor', 'Description (Italian)', 'And'])
+    // A line that the order forgot still stands there.
+    expect(resolveRequest('send-shopify-changes', {}, { action: 'send', changes, order: ['Vendor'], products: [line('ONE')] }, ctx).changes).toHaveLength(4)
+  })
   it('several products: how many go, and why one stays out', () => {
     const read = resolveRequest('send-shopify-changes', {}, { action: 'send', summary: 'x', changes: { 'ONE · Test ONE': { from: null, to: 'Vendor: A → B' }, 'TWO (stays out)': { from: null, to: 'nothing of it waits' } }, totals: { products: 1, changes: 1, staysOut: 1 }, products: [line('ONE'), line('TWO', false)] }, ctx)
     expect(read).toMatchObject({ target: { kind: 'other', name: '1 product of the Shopify store' }, changes: [{ label: 'ONE · Test ONE', to: 'Vendor: A → B' }, { label: 'TWO (stays out)', to: 'nothing of it waits' }] })
@@ -716,12 +723,13 @@ describe('stepChangesOf — a plan step in the grid’s words', () => {
     expect(stepChangesOf('set-price', preview, ctx).changes[0]).toEqual(resolveRequest('set-price', {}, preview, ctx).changes[0])
   })
 
-  it('a step whose preview is hidden has no lines; a long step keeps three and counts the rest', () => {
+  it('a step whose preview is hidden has no lines; a long step keeps every line, up to the end it is given, and counts the rest', () => {
     expect(stepChangesOf('set-price', null, ctx)).toEqual({ changes: [], changeCount: 0 })
     const many = Object.fromEntries(Array.from({ length: 5 }, (_v, i) => [`field${i}`, { from: i, to: i + 1 }]))
     const out = stepChangesOf('apply-content', { changes: many }, ctx)
-    expect(out.changes).toHaveLength(3)
+    expect(out.changes).toHaveLength(5)
     expect(out.changeCount).toBe(5)
+    expect(stepChangesOf('apply-content', { changes: many }, ctx, 3)).toMatchObject({ changes: [{}, {}, {}], changeCount: 5 })
   })
 })
 

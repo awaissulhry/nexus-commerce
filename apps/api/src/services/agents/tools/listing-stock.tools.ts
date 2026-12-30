@@ -443,10 +443,10 @@ async function planSale(args: Record<string, unknown>, ctx: ToolContext) {
     const cell = row?.cells[t.coordinateKey]
     const otherCurrency = gate && 'refuse' in gate ? gate.refuse(t.coordinateKey) : null
     if (otherCurrency) { refused.push({ sku: row?.sku ?? t.rowId, coordinateKey: t.coordinateKey, reason: otherCurrency }); continue }
+    // Only Amazon is sent a sale price with days. On Shopify it would stand in Nexus, and no buyer would ever see it.
+    if (to.value !== null && !t.coordinateKey.startsWith('AMAZON:')) { refused.push({ sku: row?.sku ?? t.rowId, coordinateKey: t.coordinateKey, reason: 'Only Amazon takes a sale price with days. For this place use set-price-sale' }); continue }
     if (!row || !cell?.sale || !cell.listingId) { refused.push({ sku: row?.sku ?? t.rowId, coordinateKey: t.coordinateKey, reason: 'This market has no sale price here' }); continue }
     if (cell.writable.salePrice === false) { refused.push({ sku: row.sku, coordinateKey: t.coordinateKey, reason: cell.writeBlockedReason.salePrice ?? 'This sale price cannot be changed here' }); continue }
-    // Only Amazon is sent a sale price with days. On Shopify it would stand in Nexus, and no buyer would ever see it.
-    if (to.value !== null && !t.coordinateKey.startsWith('AMAZON:')) { refused.push({ sku: row.sku, coordinateKey: t.coordinateKey, reason: 'Only Amazon takes a sale price with days. For this place use set-price-sale' }); continue }
     const from = { value: cell.sale.value, start: cell.sale.start, end: cell.sale.end }
     if (from.value === to.value && from.start === to.start && from.end === to.end) continue
     cells.push({ rowId: row.id, sku: row.sku, coordinateKey: t.coordinateKey, from, to, version: cell.version, listingId: cell.listingId })

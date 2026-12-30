@@ -575,6 +575,19 @@ export interface AgentTool {
   ) => Promise<ToolResult>
 }
 
+/**
+ * Round 37 — the arguments as the tool will read them. Its schema trims, turns letters and numbers and fills in what was left out, so what was
+ * TYPED can be another thing than what RUNS: " change:1" runs as "change:1". Every lock that reads arguments (alwaysPersonFor,
+ * afterOutsideWords, brakeFor, trustCeilingFor, the owner's approval, "one buyer") reads these, at the gate and again from the stored request
+ * before it runs. Null: they do not pass the tool's own schema, so nobody can say what the call does, and a lock is shut.
+ */
+export function argsAsRun(tool: Pick<AgentTool, 'input'>, args: unknown): Record<string, unknown> | null {
+  try {
+    const read = tool.input.safeParse(args ?? {})
+    return read.success ? (read.data as Record<string, unknown>) : null
+  } catch { return null }
+}
+
 /** What ONE request does once it runs: the kind's facts, or the narrower ones the tool's own code reads from its arguments (`consequencesFor`). */
 export function factsOfCall(tool: Pick<AgentTool, 'openWorld' | 'reversibility' | 'consequencesFor'>, args: Record<string, unknown> = {}): { openWorld: boolean; reversibility: Reversibility | undefined } {
   let narrower: ReturnType<NonNullable<AgentTool['consequencesFor']>> = null

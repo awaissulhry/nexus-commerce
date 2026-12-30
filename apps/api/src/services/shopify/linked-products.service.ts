@@ -17,6 +17,7 @@ import { readInformation, readInformationNativeOwners, verifyInformationPlan, ap
 import { informationRegistry, nativeValuesEqual, nativeSchemaError, type NativeEdit, type MediaOrderEdit } from '@nexus/shared/shopify-information'
 import { verifyTranslationEdits } from './information-translations.js'
 import { ownTextEdits, ownTextSentPatch, readOwnTexts } from './own-text.js'
+import { priceInSale } from './price-in-sale.js'
 import { readSheetGallerySources, reviewSheetGalleries, advanceSheetGallery, verifySheetGallery, planGalleryFamily, SHEET_MEDIA_SYNC, type SheetGalleryProgress } from './channel-sheet-media.js'
 
 export const AUTOMATION_KEY = '_nexusLinkedAutomation'
@@ -255,7 +256,10 @@ export async function previewLinkedWorkspace(productId: string, scope: ContentSc
     for (const gallery of plan.sheetGalleries) if (gallery.affectedVariants?.length) plan.warnings.push(`${gallery.ownerLabel}: replacing the gallery can remove image associations from ${gallery.affectedVariants.map(v => v.title).join(', ')}. These variants are included in this review.`)
     plan.revision = linkedDigest([plan.revision, plan.sheetGalleries, plan.galleryRevision])
   }
-  return { workspace, plan }
+  // The start and the step of the price refuse it (`priceInSale`); who looks at the review must know before the press.
+  const sale = await priceInSale(prisma, { accountId: workspace.destination.accountId, aliasKey: scope.aliasKey, familyId: workspace.familyId }, plan.nativeEdits)
+  if (sale) plan.warnings.push(sale)
+  return { workspace, plan, sale }
 }
 
 /** The listing's own title and description join the plan as edits of one field each. A plan without any keeps its revision. */
@@ -336,12 +340,13 @@ export async function reviewLinkedSend(productId: string, scope: ContentScope): 
   const now = await linkedTransaction(tx => linkedState(tx, destination)), op = now.operation, stopFields = linkedPushStop(now, true)?.message ?? null
   if (op && op.status !== 'VERIFIED') {
     const parts = { changes: op.changes, nativeEdits: op.nativeEdits, mediaEdits: op.mediaEdits, sheetGalleries: op.sheetGalleries }
-    return { workspace: now.workspace, plan: null, stop: linkedPushStop(now, shopifyFieldsOnlyPlan(op))?.message ?? null, stopFields,
+    return { workspace: now.workspace, plan: null, stopFields,
+      stop: linkedPushStop(now, shopifyFieldsOnlyPlan(op))?.message ?? await priceInSale(prisma, destination, op.nativeEdits?.slice(Math.max(0, op.completed - op.changes.length))),
       half: { id: op.id, status: op.status, completed: op.completed, total: operationTotal(op), error: op.error, busy: !!op.lease && op.leaseUntil > Date.now(), plan: parts, origin: op.origin ?? 'MANUAL' } }
   }
-  const { workspace, plan } = await previewLinkedWorkspace(productId, scope)
+  const { workspace, plan, sale } = await previewLinkedWorkspace(productId, scope)
   const grouping = colourGroupingIssue(await colourGrouping(destination, [...workspace.draft.members.map(m => m.id), ...plan.changes.map(c => c.ownerId)]), workspace.draft, plan.changes)
-  return { workspace, half: null, plan, stop: linkedPushStop(now, shopifyFieldsOnlyPlan(plan))?.message ?? grouping, stopFields }
+  return { workspace, half: null, plan, stop: linkedPushStop(now, shopifyFieldsOnlyPlan(plan))?.message ?? grouping ?? sale, stopFields }
 }
 
 export async function beginLinkedSync(productId: string, scope: ContentScope, body: unknown, origin: 'MANUAL' | 'AUTOMATIC' = 'MANUAL', actorUserId: string | null = null) {
@@ -361,6 +366,8 @@ export async function beginLinkedSync(productId: string, scope: ContentScope, bo
     const fieldsOnly = origin === 'MANUAL' && shopifyFieldsOnlyPlan(plan)
     const stop = linkedPushStop(current, fieldsOnly)
     if (stop) throw stop
+    const sale = await priceInSale(tx, destination, plan.nativeEdits)
+    if (sale) throw new WorkspaceScopeError(sale, 409)
     if (current.operation && current.operation.status !== 'VERIFIED') throw new WorkspaceScopeError('Resume or reconcile the previous operation first.')
     if (gallerySchema && (await readSheetGallerySources(tx, destination, gallerySchema)).revision !== plan.galleryRevision) throw new WorkspaceScopeError('A gallery changed after review. Refresh the review before synchronizing.')
     const verification = new Map<string, ShopifyFieldEdit>(current.draft.baselineLinks.map(f => [fieldAddress(f), { ...f, nextValue: f.value, ownerLabel: 'Family member' }]))
@@ -412,7 +419,12 @@ export async function advanceLinkedSync(productId: string, scope: ContentScope, 
     } else {
       const nativeIndex = operation.completed - operation.changes.length
       const native = operation.nativeEdits?.[nativeIndex]
-      if (native) { await applyNativeEdit(graphql, native, operation.id); advanced = 1 }
+      if (native) {
+        // A sale can begin while a send works or stands half: a price that has not gone yet stays.
+        const sale = await priceInSale(prisma, destination, [native])
+        if (sale) throw new WorkspaceScopeError(sale, 409)
+        await applyNativeEdit(graphql, native, operation.id); advanced = 1
+      }
       else {
         const media = operation.mediaEdits?.[nativeIndex - (operation.nativeEdits?.length ?? 0)]
         if (media) {

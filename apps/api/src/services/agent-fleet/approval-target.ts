@@ -1439,7 +1439,7 @@ const READERS: Record<string, Reader> = {
       target: target('other', { name: title ? `Collection “${title}”` : 'A collection of the store' }),
       changes: [
         ...mapLines(rec(p.changes) ?? {}, null), ...(text(p.englishMeaning) ? [{ label: 'In English', from: null, to: text(p.englishMeaning) }] : []),
-        ...(text(p.productsNow) ? [{ label: 'Products now', from: null, to: text(p.productsNow) }] : []), ...(text(p.webAddress) ? [{ label: 'Its page', from: null, to: text(p.webAddress) }] : []), ...knowThis(p),
+        ...(text(p.productsNow) ? [{ label: 'Products now', from: null, to: text(p.productsNow) }] : []), ...(text(p.productsInIt) ? [{ label: 'Products in it', from: null, to: text(p.productsInIt) }] : []), ...(text(p.webAddress) ? [{ label: 'Its page', from: null, to: text(p.webAddress) }] : []), ...knowThis(p),
       ],
     }
   },
@@ -1450,7 +1450,8 @@ const READERS: Record<string, Reader> = {
       channel: 'SHOPIFY', changeCount: num(rec(p.totals)?.changes) ?? undefined,
       target: one ? productTarget({ id: text(one.productId), sku: text(one.sku), name: text(one.name) }, 1, ctx) : target('other', { name: `${plural(goes.length, 'product')} of the Shopify store`, count: Math.max(goes.length, 1), href: '/listings/shopify' }),
       changes: [
-        ...Object.entries(rec(p.changes) ?? {}).map(([label, line]) => ({ label, from: text(rec(line)?.from), to: text(rec(line)?.to) })),
+        // Prices, status, stock, sales channels and links first (`order`): the database keeps the names of an object in an order of its own.
+        ...[...new Set([...strings(p.order), ...Object.keys(rec(p.changes) ?? {})])].flatMap((label) => { const line = rec(rec(p.changes)?.[label]); return line ? [{ label, from: text(line.from), to: text(line.to) }] : [] }),
         ...(strings(p.moreChanges).length ? [{ label: 'And', from: null, to: strings(p.moreChanges).join(', ') }] : []), ...(text(p.inEnglish) ? [{ label: 'The texts in English', from: null, to: text(p.inEnglish) }] : []), ...knowThis(p),
       ],
     }
@@ -1672,13 +1673,14 @@ export function resolveRequest(toolName: string, args: unknown, preview: unknown
 }
 
 /**
- * One step of a change plan in the words of a single request (the drawer's step list): its first change lines from the
- * same resolver, so a step reads "Base price: €154.00 → €149.00" as the grid's row does. No preview, no lines.
+ * One step of a change plan in the words of a single request (the drawer's step list): its change lines from the same
+ * resolver, so a step reads "Base price: €154.00 → €149.00" as the grid's row does. No preview, no lines. Until 30 December 2026
+ * it kept three: a plan with 24 prices in one step got a yes to prices that nobody could read. `most`: a whole plan has an end.
  */
-export function stepChangesOf(toolName: string, preview: unknown, ctx: TargetContext): { changes: QueueChange[]; changeCount: number } {
+export function stepChangesOf(toolName: string, preview: unknown, ctx: TargetContext, most = 200): { changes: QueueChange[]; changeCount: number } {
   if (!rec(preview)) return { changes: [], changeCount: 0 }
   const out = resolveRequest(toolName, {}, preview, ctx)
-  return { changes: out.changes.slice(0, 3), changeCount: out.changeCount }
+  return { changes: out.changes.slice(0, most), changeCount: out.changeCount }
 }
 
 /** The tools this file reads beyond the convention (for the report and the tests). */

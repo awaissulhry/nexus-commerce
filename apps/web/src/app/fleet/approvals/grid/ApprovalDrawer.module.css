@@ -44,6 +44,7 @@
 .step + .step { border-top: 1px solid var(--nds-border-subtle); }
 .stepKeep { flex: none; padding-top: var(--nds-space-2); }
 .stepMain { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
+.stepLines { display: flex; flex-direction: column; gap: var(--nds-space-2); min-width: 0; }
 .stepHead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--nds-space-4) var(--nds-space-8); min-width: 0; }
 .stepNo { color: var(--nds-text-2); font-size: var(--nds-font-size-sm); }
 .stepTitle { font-weight: var(--nds-font-weight-semibold); color: var(--nds-text); }

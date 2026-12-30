@@ -11,7 +11,7 @@ import prisma from '../../../db.js'
 import { basisOf } from '../../automation/row-basis.js'
 import { codeOnPrices, type CodePrices } from '../../shopify/discount-prices.js'
 import {
-  amount, changeCode, classOf, collectionsNamed as findCollections, createCode, deleteCode, discountByCode, endCode, findDiscount, daysWords, givesWords, isShopTime, limitsWords, listDiscounts, momentOf, namesOf, namesOn, onWords, productsInCollections, sentence,
+  amount, changeCode, classOf, collectionsNamed as findCollections, createCode, deleteCode, discountByCode, discountsNamed, discountsThatCount, endCode, findDiscount, daysWords, givesWords, isShopTime, limitsWords, listDiscounts, momentOf, namesOf, namesOn, onWords, productsInCollections, sentence,
   startAgain, whenWords, WORKS_WITH, worksTogether, type CodeSettings, type DiscountKind, type Named, type Outcome, type Shop, type ShopDiscount,
 } from '../../shopify/discounts.service.js'
 import { shopFacts, shopGid, shopHeld, shopLacks, shopNumber, shopProductsOf, theShop } from '../../shopify/shop-door.js'
@@ -51,7 +51,7 @@ function rowOf(shop: Shop, d: ShopDiscount, now: Date) {
   return {
     discountId: d.id, ...(d.code ? { code: d.code } : {}), ...(d.title !== d.code ? { name: d.title } : {}), automatic: d.automatic, state: d.state, says: sentence(shop, d, onWords(s, namesOn(d)), now),
     kind: KIND_WORDS[d.kind], ...(s.percent !== null ? { percent: s.percent } : {}), ...(s.amountOff !== null ? { amountOff: s.amountOff, onEachPiece: s.onEachPiece } : {}),
-    firstDay: s.firstDay, lastDay: s.lastDay, minimumSum: s.minimumSum, minimumPieces: s.minimumPieces, timesInTotal: s.timesInTotal, oncePerBuyer: s.oncePerBuyer,
+    firstDay: s.firstDay, lastDay: s.lastDay, minimumSum: s.minimumSum, minimumPieces: s.minimumPieces, timesInTotal: s.timesInTotal, ...(d.moreCodes && s.timesInTotal ? { timesCountFor: 'each code' } : {}), oncePerBuyer: s.oncePerBuyer,
     forWhom: d.buyers, worksWith: s.worksWith, used: d.used, ...(d.moreCodes ? { moreCodes: d.moreCodes } : {}), ...(d.maxShipping !== null ? { onlyShippingUpTo: d.maxShipping } : {}),
     ...(d.sales !== null ? { salesWithIt: d.sales } : {}),
   }
@@ -91,7 +91,7 @@ const shopDiscounts: AgentTool = {
       if (a.discount) {
         const d = await findDiscount(shop, a.discount)
         if (!d) return { ok: false, error: `The store has no discount “${a.discount}”. Search for a word of it (search).` }
-        const [skus, others] = await Promise.all([skusOf(shop.accountId, d.settings.products ?? []), listDiscounts(shop, { show: 'works-or-planned', limit: 50 })])
+        const [skus, others] = await Promise.all([skusOf(shop.accountId, d.settings.products ?? []), discountsThatCount(shop)])
         return {
           ok: true,
           data: {
@@ -100,8 +100,9 @@ const shopDiscounts: AgentTool = {
               ...(d.settings.products ? { products: d.productsNamed.map((p) => ({ title: p.title, sku: skus.get(shopNumber(p.id)) ?? null, shopifyId: shopNumber(p.id) })) } : {}),
               ...(d.settings.collections ? { collections: d.collectionsNamed.map((c) => ({ title: c.title, shopifyId: shopNumber(c.id) })) } : {}),
               ...(d.more ? { moreThanShown: true } : {}), ...(d.someSizes ? { onlySomeSizes: true } : {}),
-              ...(d.settings.countries ? { countries: d.settings.countries } : {}),
-              worksTogetherWith: others.rows.filter((o) => o.id !== d.id && worksTogether({ classes: d.classes, worksWith: d.settings.worksWith }, o)).map((o) => o.code ?? o.title),
+              ...(d.settings.countries ? { countries: d.settings.countries, ...(d.settings.restOfWorld ? { restOfWorld: true } : {}) } : {}),
+              worksTogetherWith: others.rows.filter((o) => o.id !== d.id && worksTogether({ classes: d.classes, worksWith: d.settings.worksWith }, o)).slice(0, 50).map((o) => o.title),
+              ...(others.all ? {} : { notAllWereLookedAt: true }),
             },
           },
         }
@@ -121,7 +122,7 @@ const setInput = z.object({
   accountId: account,
   code: z.string().trim().min(1).max(255).optional().describe('create: what a buyer types, in the language of the store, e.g. ESTATE10: 2 to 50 letters, digits, - or _. Small and capital letters are the same'),
   discount: z.string().trim().min(1).max(255).optional().describe('all but create: the code, or its discountId from shop-discounts'),
-  percent: z.number().positive().max(1000).optional().describe('so many percent off: 10 = 10 %'),
+  percent: z.number().positive().max(1000).optional().describe('so many percent off: 10 = 10 %. At most two digits after the point'),
   amountOff: z.number().positive().max(1_000_000).optional().describe('so much money off, in the money of the store; once in an order, shared over its pieces, unless onEachPiece'),
   onEachPiece: z.boolean().optional().describe('amountOff comes off every piece, not once in an order; only with products or collections'),
   freeShipping: z.literal(true).optional().describe('the parcel costs the buyer nothing'),
@@ -136,28 +137,32 @@ const setInput = z.object({
   lastDay: time.nullable().optional().describe('YYYY-MM-DD: it works until 23:59:59 there (or YYYY-MM-DD HH:MM); null = no last day. start-again needs it'),
   worksWith: z.array(z.enum(WORKS_WITH)).max(3).optional().describe('which other discounts may count in the same order: product-discounts, order-discounts, free-shipping. Default none: then a buyer gets only the best one. The other discount must allow it too'),
   countries: z.array(z.string().trim().regex(/^[A-Za-z]{2}$/)).min(1).max(60).nullable().optional().describe('free shipping only to these countries (IT, DE …); null = to every country'),
+  restOfWorld: z.boolean().optional().describe('change, free shipping with countries: false takes “and the rest of the world” away, true puts it back. Left out it stays as it is'),
   englishMeaning: z.string().trim().min(1).max(300).optional().describe('create: what the name of the code means in English, for the person who approves it; needed when the store is not in English'),
   endIfUsed: z.boolean().optional().describe('delete: when somebody used the code already, end it and keep it'),
 })
 type Args = z.infer<typeof setInput>
 
 /** How a code stands in the store, as a recorded change keeps it: enough to put it back. */
-interface CodeState extends Partial<CodeSettings> { did: (typeof ACTIONS)[number]; accountId: string; discountId: string; exists: boolean; code?: string; kind?: DiscountKind; /** Nexus can make it again as it was. */ whole?: boolean }
+interface CodeState extends Partial<CodeSettings> { did: (typeof ACTIONS)[number]; accountId: string; discountId: string; exists: boolean; code?: string; kind?: DiscountKind; /** Nexus can make it again as it was. */ whole?: boolean; /** It is on more products than can be read, or on single sizes: `products` is not all of it. */ cut?: boolean }
 const OURS: readonly DiscountKind[] = ['percent', 'amount', 'free-shipping']
+const isCut = (d: ShopDiscount) => d.more || d.someSizes
 const stateOf = (accountId: string, did: CodeState['did'], d: ShopDiscount): CodeState => ({
   did, accountId, discountId: d.id, exists: true, code: d.code!, kind: d.kind, ...d.settings,
-  whole: OURS.includes(d.kind) && d.buyers === 'everyone' && !d.moreCodes && !d.more && !d.someSizes && d.maxShipping === null,
+  whole: OURS.includes(d.kind) && d.buyers === 'everyone' && !d.moreCodes && !isCut(d) && d.maxShipping === null && !d.settings.restOfWorld, cut: isCut(d),
 })
 const gone = (accountId: string, did: CodeState['did'], discountId: string): CodeState => ({ did, accountId, discountId, exists: false })
 
-interface Work { accountId: string; preview: Record<string, unknown>; run: () => Promise<{ outcome: Outcome; before: CodeState | ((id: string) => CodeState); did: CodeState['did'] }> }
+interface Work { accountId: string; preview: Record<string, unknown>; /** The discounts that count together with it, in words, by their ids. */ says?: Record<string, string>; run: () => Promise<{ outcome: Outcome; before: CodeState | ((id: string) => CodeState); did: CodeState['did'] }> }
 /** One of the five; `plan` adds the store. */
 type Planned = Omit<Work, 'accountId'> | No
 type Change = { from?: unknown; to: unknown }
 
 const EMPTY_CODE: CodeSettings = {
-  percent: null, amountOff: null, onEachPiece: false, freeShipping: false, products: null, collections: null, minimumSum: null, minimumPieces: null, timesInTotal: null, oncePerBuyer: false, firstDay: null, lastDay: null, worksWith: [], countries: null,
+  percent: null, amountOff: null, onEachPiece: false, freeShipping: false, products: null, collections: null, minimumSum: null, minimumPieces: null, timesInTotal: null, oncePerBuyer: false, firstDay: null, lastDay: null, worksWith: [], countries: null, restOfWorld: false,
 }
+/** Money and percent have two digits after the point: rounded before anything is checked or said. */
+const two = (value: number) => Math.round(value * 100) / 100
 
 /** Names of the ask → Shopify products, with their titles in the store. */
 async function productsAsked(shop: Shop, refs: readonly string[]): Promise<{ products: Named[]; notes: string[] } | No> {
@@ -175,8 +180,9 @@ async function productsAsked(shop: Shop, refs: readonly string[]): Promise<{ pro
 }
 
 /** The settings as they will stand: the ask over what is there. */
-async function settingsAsked(shop: Shop, a: Args, had: ShopDiscount | null): Promise<{ s: CodeSettings; names: ReturnType<typeof namesOn>; productsNamed: Named[]; collectionsNamed: Named[]; notes: string[] } | No> {
+async function settingsAsked(shop: Shop, given: Args, had: ShopDiscount | null): Promise<{ s: CodeSettings; names: ReturnType<typeof namesOn>; productsNamed: Named[]; collectionsNamed: Named[]; notes: string[] } | No> {
   const s: CodeSettings = { ...(had?.settings ?? EMPTY_CODE) }
+  const a = { ...given, ...(given.percent === undefined ? {} : { percent: two(given.percent) }), ...(given.amountOff === undefined ? {} : { amountOff: two(given.amountOff) }), ...(given.minimumSum == null ? {} : { minimumSum: two(given.minimumSum) }) }
   const gives = [a.percent !== undefined, a.amountOff !== undefined, a.freeShipping === true].filter(Boolean).length
   if (gives > 1 || (!had && gives !== 1)) return no('Say one thing that the code gives: percent, amountOff or freeShipping')
   if (had && (a.freeShipping ? had.kind !== 'free-shipping' : gives === 1 && had.kind === 'free-shipping')) return no('A code cannot turn from free shipping into money off, or back. Make a new code and end this one')
@@ -185,10 +191,11 @@ async function settingsAsked(shop: Shop, a: Args, had: ShopDiscount | null): Pro
   if (a.freeShipping) s.freeShipping = true
   if (a.percent !== undefined && a.percent >= 100) return no('100 % off is a free thing. That is a person’s own act: make this code in Shopify')
   if (a.percent !== undefined && a.percent < 0.1) return no('Give at least 0.1 percent')
+  if (a.amountOff !== undefined && a.amountOff < 0.01) return no('Give at least one cent')
 
   if ([a.products, a.collections, a.everything].filter(Boolean).length > 1) return no('Name products, or collections, or everything: one of them')
   let [productsNamed, collectionsNamed] = [had?.productsNamed ?? [], had?.collectionsNamed ?? []]
-  let more = !!had && (had.more || had.someSizes)
+  let more = !!had && isCut(had)
   const notes: string[] = []
   if (a.products || a.collections || a.everything) {
     if (s.freeShipping) return no('Free shipping is for the whole order: it cannot be for some products only. A smallest sum or number of pieces can be set')
@@ -221,7 +228,12 @@ async function settingsAsked(shop: Shop, a: Args, had: ShopDiscount | null): Pro
   if (s.freeShipping && s.worksWith.includes('free-shipping')) return no('Free shipping cannot work together with free shipping. Leave free-shipping out of worksWith')
   if (a.countries !== undefined) {
     if (!s.freeShipping) return no('Countries can only be named for free shipping')
+    if (!a.countries) s.restOfWorld = false
     s.countries = a.countries && [...new Set(a.countries.map((c) => (c.toUpperCase() === 'UK' ? 'GB' : c.toUpperCase())))].sort()
+  }
+  if (a.restOfWorld !== undefined) {
+    if (!s.countries) return no('restOfWorld belongs to free shipping with countries')
+    s.restOfWorld = a.restOfWorld
   }
   return { s, names: { products: productsNamed.map((p) => p.title), collections: collectionsNamed.map((c) => c.title), more }, productsNamed, collectionsNamed, notes }
 }
@@ -241,7 +253,7 @@ function leavesOf(p: CodePrices, currency: string) {
   const already = p.underFloor.filter((u) => u.already).length
   const count = (n: number) => (n === 1 ? '1 product' : `${n} products`)
   const words = [
-    ...(p.underFloor.length ? [`With this code ${count(p.underFloor.length)} of ${p.products} ${p.underFloor.length === 1 ? 'stands' : 'stand'} under ${p.underFloor.length === 1 ? 'its' : 'their'} floor price${already ? ` (${already} of them already today, without the code)` : ''}.`] : []),
+    ...(p.underFloor.length ? [`With this code ${count(p.underFloor.length)} of ${p.products} ${p.underFloor.length === 1 ? 'stands' : 'stand'} under ${p.underFloor.length === 1 ? 'its' : 'their'} floor price${already ? ` (${already} of them also without the code)` : ''}.`] : []),
     ...(p.atALoss ? [`${count(p.atALoss)} ${p.atALoss === 1 ? 'brings' : 'bring'} less than ${p.atALoss === 1 ? 'it costs' : 'they cost'}.`] : []),
     ...(p.withoutCost ? [`${count(p.withoutCost)} ${p.withoutCost === 1 ? 'has' : 'have'} no cost in Nexus: nobody can say what is left there.`] : []),
   ]
@@ -252,34 +264,42 @@ function leavesOf(p: CodePrices, currency: string) {
 }
 
 /** Everything about the money of a code: examples, what falls under its floor, what works together with it, what to be careful about. */
-async function moneyOf(shop: Shop, s: CodeSettings, self: string | null, now: Date): Promise<{ refusal: string | null; fields: Record<string, unknown>; warnings: string[] }> {
+async function moneyOf(shop: Shop, s: CodeSettings, self: string | null, now: Date): Promise<{ refusal: string | null; fields: Record<string, unknown>; warnings: string[]; /** Each of `together` in words, by its id. */ says: Record<string, string> }> {
+  const zone = shop.timezone, from = s.firstDay ? momentOf(s.firstDay, zone, 'first') : now, to = s.lastDay ? momentOf(s.lastDay, zone, 'last') : null
   const inCollections = s.collections ? await productsInCollections(shop, s.collections) : null
   const gids = s.products ?? inCollections?.ids ?? null
-  const [prices, live] = await Promise.all([codeOnPrices(shop.accountId, gids, s, shop.currency, now), listDiscounts(shop, { show: 'works-or-planned', limit: 50 })])
-  const others = live.rows.filter((d) => d.id !== self)
-  const together = others.filter((d) => worksTogether({ classes: [classOf(s)], worksWith: s.worksWith }, d))
-  const instead = others.filter((d) => d.automatic && d.state === 'works' && !together.includes(d))
+  const [prices, live] = await Promise.all([codeOnPrices(shop, gids, s, now), discountsThatCount(shop)])
+  // Only what a buyer can use on a day of this code.
+  const others = live.rows.filter((d) => d.id !== self && (!to || d.from <= to) && (!d.to || d.to >= from))
+  const counting = others.filter((d) => worksTogether({ classes: [classOf(s)], worksWith: s.worksWith }, d))
+  const together = await discountsNamed(shop, counting.slice(0, TOGETHER_MAX).map((d) => d.id))
+  const instead = others.filter((d) => d.automatic && !counting.includes(d))
   const cheapest = [...prices.free].sort((a, b) => a.priceCents - b.priceCents)[0]
+  const off = s.percent !== null ? `${s.percent} %` : amount(s.amountOff ?? 0, shop.currency)
   const refusal = !cheapest ? null
-    : `With ${amount(s.amountOff ?? 0, shop.currency)} off, ${prices.free.length === 1 ? 'one product costs' : `${prices.free.length} products cost`} a buyer nothing (“${cheapest.product}” costs ${money(cheapest.priceCents, shop.currency)}). A free thing is a person’s own act in Shopify. Take a smaller amount${s.onEachPiece ? ' or other products' : `, or a smallest sum above ${amount(s.amountOff ?? 0, shop.currency)} (minimumSum)`}`
+    : `With ${off} off, ${prices.free.length === 1 ? 'one product costs' : `${prices.free.length} products cost`} a buyer nothing (“${cheapest.product}” costs ${money(cheapest.priceCents, shop.currency)}). A free thing is a person’s own act in Shopify. Take a smaller ${s.percent !== null ? 'percent' : `amount${s.onEachPiece ? ' or other products' : `, or a smallest sum above ${off} (minimumSum)`}`}`
   const inSale = prices.examples.filter((e) => e.sale)
   return {
-    refusal,
+    refusal, says: Object.fromEntries(counting.map((c) => { const d = together.find((t) => t.id === c.id); return [c.id, d ? sentence(shop, d, onWords(d.settings, namesOn(d)), now) : `“${c.title}”.`] })),
     fields: {
       ...(s.freeShipping ? {} : {
         examples: prices.examples.map((e) => ({
           product: e.product, sku: e.sku, price: money(e.priceCents, shop.currency),
-          ...(e.sale ? { inTheSale: `${money(e.sale.priceCents, shop.currency)}${e.sale.runs ? '' : ` from ${whenWords(e.sale.from!, now)}`}${e.sale.until ? ` until ${whenWords(e.sale.until, now)}` : ''}` } : {}), withTheCode: money(e.withCodeCents, shop.currency),
+          ...(e.sale ? { inTheSale: `${money(e.sale.priceCents, shop.currency)}${e.sale.runs ? '' : ` from ${whenWords(e.sale.from, now)}`}${e.sale.until ? ` until ${whenWords(e.sale.until, now)}` : ''}` } : {}), withTheCode: money(e.withCodeCents, shop.currency),
         })),
         leaves: leavesOf(prices, shop.currency),
       }),
-      totals: { productsWithAPrice: prices.products, worksTogetherWith: together.length },
+      totals: { productsWithAPrice: prices.products, worksTogetherWith: counting.length },
       worksTogetherWith: together.slice(0, 10).map((d) => sentence(shop, d, onWords(d.settings, namesOn(d)), now)),
+      // Each of them with a mark of what it gives: a new one, or one that gives something else, stops the run (`moreTogether`).
+      together: counting.map((c) => { const d = together.find((t) => t.id === c.id); return d ? `${c.id} ${basisOf({ ...d.settings, firstDay: null, lastDay: null, timesInTotal: null }).slice(0, 8)}` : c.id }),
     },
     warnings: [
-      ...(together.length ? [`It works together with ${together.length === 1 ? 'another discount' : `${together.length} other discounts`}: a buyer gets both in one order (${together.slice(0, 5).map((d) => d.code ?? `“${d.title}”`).join(', ')}).`] : []),
-      ...(instead.length ? [`${instead.length === 1 ? 'An automatic discount runs' : 'Automatic discounts run'} now (${instead.slice(0, 5).map((d) => `“${d.title}”`).join(', ')}) and ${instead.length === 1 ? 'does' : 'do'} not work together with it: a buyer gets only the better one.`] : []),
+      ...(counting.length ? [`It works together with ${counting.length === 1 ? 'another discount' : `${counting.length} other discounts`}: a buyer gets both in one order (${counting.slice(0, 5).map((d) => (d.automatic ? `“${d.title}”` : d.title)).join(', ')}${counting.length > 5 ? ', …' : ''}).`] : []),
+      ...(live.all ? [] : ['Not all codes were looked at: the store has over 1,000 that work or are planned, and only the newest 1,000 were asked if they work together with this one.']),
+      ...(instead.length ? [`${instead.length === 1 ? 'An automatic discount runs' : 'Automatic discounts run'} in these days (${instead.slice(0, 5).map((d) => `“${d.title}”`).join(', ')}) and ${instead.length === 1 ? 'does' : 'do'} not work together with it: a buyer gets only the better one.`] : []),
       ...(inSale.length && !s.freeShipping ? ['Some products are in a sale: the code comes off the sale price.'] : []),
+      ...(s.freeShipping ? [] : ['A sale that is asked for in the same plan is not in these prices.']),
       ...(!prices.products && !s.freeShipping ? ['Nexus knows no price of these products in this store, so it cannot show an example.'] : []),
       ...(inCollections?.more ? ['A collection has more than 1,000 products: only the first 1,000 were looked at.'] : []),
     ],
@@ -297,6 +317,10 @@ function careful(s: CodeSettings, { currency, timezone }: Shop, now: Date, start
     ...(s.minimumSum && s.amountOff !== null && s.amountOff > s.minimumSum / 2 ? [`${amount(s.amountOff, currency)} is more than half of the smallest order (${amount(s.minimumSum, currency)}).`] : []),
   ]
 }
+const NAMES_MAX = 20
+const allNames = (names: readonly string[], more = false) => `${names.slice(0, NAMES_MAX).join(', ')}${names.length > NAMES_MAX ? ` and ${more ? 'over ' : ''}${names.length - NAMES_MAX} more` : more ? ' and more' : ''}`
+/** What the code is on, every name of it: the sentence above names three. */
+const onLines = (names: ReturnType<typeof namesOn>): Record<string, Change> => ({ ...(names.products.length ? { Products: { to: allNames(names.products, names.more) } } : {}), ...(names.collections.length ? { Collections: { to: allNames(names.collections, names.more) } } : {}) })
 const worksWords = (s: CodeSettings) => (s.worksWith.length ? s.worksWith.map((w) => ({ 'product-discounts': 'discounts on products', 'order-discounts': 'discounts on the order', 'free-shipping': 'free shipping' })[w]).join(', ') : 'nothing else')
 const daysField = (s: CodeSettings, zone: string) => ({ first: s.firstDay ?? 'from the yes on', last: s.lastDay ?? 'no last day', timeZone: zone })
 
@@ -307,7 +331,7 @@ function changesOf(code: string, kind: DiscountKind, from: { s: CodeSettings; d:
   put('a buyer gets', givesWords(kind, from.s, currency, onWords(from.s, namesOn(from.d))), givesWords(to.kind, to.s, currency, onWords(to.s, to.names)))
   const had = [...from.d.productsNamed, ...from.d.collectionsNamed], will = [...to.products, ...to.collections]
   const [added, off] = [will.filter((w) => !had.some((h) => h.id === w.id)), had.filter((h) => !will.some((w) => w.id === h.id))]
-  const listed = (names: Named[]) => `${names.slice(0, 10).map((n) => n.title).join(', ')}${names.length > 10 ? ` and ${names.length - 10} more` : ''}`
+  const listed = (names: Named[]) => allNames(names.map((n) => n.title))
   if (added.length && had.length) out[`${code}: now also on`] = { to: listed(added) }
   if (off.length && will.length) out[`${code}: no longer on`] = { to: listed(off) }
   const day = (text: string | null, none: string) => (text ? whenWords(text, now) : none)
@@ -315,7 +339,7 @@ function changesOf(code: string, kind: DiscountKind, from: { s: CodeSettings; d:
   put('last day', day(from.s.lastDay, 'none'), day(to.s.lastDay, 'none'))
   put('for an order from', from.s.minimumSum ? amount(from.s.minimumSum, currency) : 'any sum', to.s.minimumSum ? amount(to.s.minimumSum, currency) : 'any sum')
   put('from so many pieces on', String(from.s.minimumPieces ?? 'any number'), String(to.s.minimumPieces ?? 'any number'))
-  put('how often in total', String(from.s.timesInTotal ?? 'no limit'), String(to.s.timesInTotal ?? 'no limit'))
+  put(from.d.moreCodes ? 'how often each code' : 'how often in total', String(from.s.timesInTotal ?? 'no limit'), String(to.s.timesInTotal ?? 'no limit'))
   put('once per buyer', from.s.oncePerBuyer ? 'yes' : 'no', to.s.oncePerBuyer ? 'yes' : 'no')
   put('works together with', worksWords(from.s), worksWords(to.s))
   return out
@@ -344,11 +368,12 @@ async function planCreate(shop: Shop, a: Args, now: Date): Promise<Planned> {
     preview: {
       summary: sentence(shop, { code, title: code, kind, settings: s, buyers: 'everyone' }, onWords(s, names), now), code, gives, days: daysField(s, shop.timezone),
       changes: {
-        'New discount code': { to: code }, 'A buyer gets': { to: gives }, Days: { to: `${daysWords(s, now)} (time of the store, ${shop.timezone})` }, 'For whom': { to: 'everyone who types it' },
+        'New discount code': { to: code }, 'A buyer gets': { to: gives }, ...onLines(names), Days: { to: `${daysWords(s, now)} (time of the store, ${shop.timezone})` }, 'For whom': { to: 'everyone who types it' },
         ...(limits.length ? { Limits: { to: limits.join(', ') } } : {}), 'Works together with': { to: worksWords(s) }, ...(a.englishMeaning ? { 'The name means': { to: a.englishMeaning } } : {}),
       },
       ...cash.fields, warnings: [...careful(s, shop, now), ...cash.warnings, ...notes], basis: basisOf({ code, ...s }),
     },
+    says: cash.says,
     run: async () => ({ outcome: await createCode(shop, code, s, new Date()), before: (id) => gone(shop.accountId, 'create', id), did: 'create' }),
   }
 }
@@ -362,7 +387,7 @@ async function theCode(shop: Shop, a: Args): Promise<ShopDiscount | No> {
   return d
 }
 
-const CHANGES = ['percent', 'amountOff', 'onEachPiece', 'freeShipping', 'products', 'collections', 'everything', 'minimumSum', 'minimumPieces', 'timesInTotal', 'oncePerBuyer', 'firstDay', 'lastDay', 'worksWith', 'countries'] as const
+const CHANGES = ['percent', 'amountOff', 'onEachPiece', 'freeShipping', 'products', 'collections', 'everything', 'minimumSum', 'minimumPieces', 'timesInTotal', 'oncePerBuyer', 'firstDay', 'lastDay', 'worksWith', 'countries', 'restOfWorld'] as const
 async function planChange(shop: Shop, a: Args, now: Date): Promise<Planned> {
   if (a.code) return no('A code keeps its name. Make a new code and end this one')
   if (!CHANGES.some((k) => a[k] !== undefined)) return no('Say what changes')
@@ -387,9 +412,10 @@ async function planChange(shop: Shop, a: Args, now: Date): Promise<Planned> {
     preview: {
       summary: `Change the code ${d.code}: ${Object.entries(changes).slice(0, 4).map(([k, v]) => `${k.replace(`${d.code}: `, '')} ${v.from === undefined ? '' : `${v.from} → `}${v.to}`).join('; ')}. Then: ${sentence(shop, { ...d, kind, settings: s }, onWords(s, names), now)}`,
       code: d.code, discountId: d.id, gives: givesWords(kind, s, shop.currency, onWords(s, names)), days: daysField(s, shop.timezone), changes, used: d.used, ...cash.fields,
-      warnings: [...careful(s, shop, now, a.firstDay !== undefined), ...(s.timesInTotal && d.used >= s.timesInTotal ? [`It was used ${d.used} times already: with ${s.timesInTotal} times in total nobody can use it any more.`] : []), ...(d.buyers === 'everyone' ? [] : [`It is for ${d.buyers}: that stays.`]), ...allCodes(d, 'change'), ...cash.warnings, ...notes],
+      warnings: [...careful(s, shop, now, a.firstDay !== undefined), ...(isCut(d) && (a.products || a.collections || a.everything) ? ['It is on more products than Nexus can read, or on single sizes. That list is not kept: this change cannot be undone here.'] : []), ...(!d.moreCodes && s.timesInTotal && d.used >= s.timesInTotal ? [`It was used ${d.used} times already: with ${s.timesInTotal} times in total nobody can use it any more.`] : []), ...(d.buyers === 'everyone' ? [] : [`It is for ${d.buyers}: that stays.`]), ...allCodes(d, 'change'), ...cash.warnings, ...notes],
       basis: basisOf({ before, s }),
     },
+    says: cash.says,
     run: async () => ({ outcome: await changeCode(shop, d, s, new Date()), before, did: 'change' }),
   }
 }
@@ -423,17 +449,18 @@ async function planStart(shop: Shop, a: Args, now: Date): Promise<Planned> {
   if (s.percent !== null && s.percent >= 100) return no('100 % off is a free thing. That is a person’s own act: start this code again in Shopify')
   const wrong = daysRefusal(s, shop.timezone, now)
   if (wrong) return no(wrong)
-  const cash = OURS.includes(d.kind) ? await moneyOf(shop, s, d.id, now) : { refusal: null, fields: {}, warnings: [] }
+  const cash = OURS.includes(d.kind) ? await moneyOf(shop, s, d.id, now) : { refusal: null, fields: {}, warnings: [], says: {} }
   if (cash.refusal) return no(cash.refusal)
   const before = stateOf(shop.accountId, 'start-again', d)
   const says = sentence(shop, { ...d, settings: s }, onWords(s, namesOn(d)), now)
   return {
     preview: {
       summary: `Start the code ${d.code} again. ${says}`, code: d.code, discountId: d.id, gives: givesWords(d.kind, s, shop.currency, onWords(s, namesOn(d))), days: daysField(s, shop.timezone), used: d.used,
-      changes: { [`${d.code}`]: { from: 'ended', to: `${daysWords(s, now)} (time of the store, ${shop.timezone})` } }, ...cash.fields,
-      warnings: [...careful(s, shop, now), ...(s.timesInTotal && d.used >= s.timesInTotal ? [`It was used ${d.used} times already, and ${s.timesInTotal} is its limit: nobody can use it until the limit is higher.`] : d.used ? [`It was used ${d.used} times before: those count.`] : []), ...cash.warnings],
+      changes: { [`${d.code}`]: { from: 'ended', to: `${daysWords(s, now)} (time of the store, ${shop.timezone})` }, ...onLines(namesOn(d)) }, ...cash.fields,
+      warnings: [...careful(s, shop, now), ...(!d.moreCodes && s.timesInTotal && d.used >= s.timesInTotal ? [`It was used ${d.used} times already, and ${s.timesInTotal} is its limit: nobody can use it until the limit is higher.`] : d.used ? [`It was used ${d.used} times before: those count.`] : []), ...cash.warnings],
       basis: basisOf({ before, s }),
     },
+    says: cash.says,
     run: async () => ({ outcome: await startAgain(shop, d, { firstDay: a.firstDay ?? null, lastDay: s.lastDay }, new Date()), before, did: 'start-again' }),
   }
 }
@@ -468,6 +495,20 @@ async function plan(a: Args): Promise<Work | No> {
   if (isNo(work)) return work
   const held = shopHeld()
   return { ...work, accountId: shop.accountId, preview: { action: a.action, store: shop.name, currency: shop.currency, ...work.preview, warnings: [...(held ? [`${held}.`] : []), ...((work.preview.warnings as string[] | undefined) ?? [])] } }
+}
+
+/** So many discounts that count together are read with all they give; of the others the name is kept. */
+const TOGETHER_MAX = 100
+/**
+ * Another discount that counts together with this code and that nobody was told of: made since the ask, or giving something else since. A buyer would
+ * get both in one order, so the run stops and says which. One that is gone since is no reason.
+ */
+function moreTogether(told: unknown, work: Work): string | null {
+  const [then, fresh] = [(told as { together?: unknown } | null | undefined)?.together, work.preview.together]
+  if (!Array.isArray(then) || !Array.isArray(fresh)) return null
+  const added = (fresh as string[]).filter((one) => !then.includes(one)).map((one) => one.split(' ')[0])
+  if (!added.length) return null
+  return `Not changed: since this was asked, ${added.length === 1 ? 'another discount works' : `${added.length} other discounts work`} together with it, and a buyer would get both in one order. ${added.slice(0, 3).map((id) => work.says?.[id] ?? '').join(' ')} Ask again, so that a person sees them together`
 }
 
 /** What must still be so when it runs. `basis` holds every setting before and after. The prices move every day: they are shown, and are no reason to refuse. */
@@ -509,6 +550,8 @@ const setShopDiscount: AgentTool = {
     if (isNo(work)) return { ok: false, error: work.no }
     const stale = staleRefusal(ctx.approvedPreview, work.preview, DISCOUNT_FIELDS, 'the code or the store')
     if (stale) return { ok: false, error: stale }
+    const more = moreTogether(ctx.approvedPreview, work)
+    if (more) return { ok: false, error: more }
     const held = shopHeld()
     if (held) return { ok: false, error: `${held}. ${NOTHING}` }
     const { outcome, before, did } = await work.run()
@@ -519,7 +562,7 @@ const setShopDiscount: AgentTool = {
     const change: { change?: ToolChange } = moved ? { change: { before: from, after } } : {}
     if (outcome.state === 'REFUSED') return { ok: false, error: `${outcome.words}. ${NOTHING}` }
     // Not sure, or done otherwise than asked: with a change it is "partly run", and approval-status tells these words.
-    if (outcome.state === 'NOT_SURE' || outcome.not.length) return { ok: false, error: outcome.words, ...change }
+    if (outcome.state !== 'DONE' || outcome.not.length) return { ok: false, error: outcome.words, ...change }
     return { ok: true, data: { words: `${outcome.words}.`, code: outcome.now?.code ?? from.code, discountId: outcome.now?.id ?? from.discountId, state: outcome.now?.state ?? 'deleted' }, ...change }
   },
   undo: {
@@ -539,7 +582,9 @@ const setShopDiscount: AgentTool = {
       }
       if (after.did === 'end') return before.kind === 'app' ? { refusal: 'This code is an offer of an app: a person starts it again in Shopify.' } : ask({ action: 'start-again', discount: after.discountId, firstDay: before.firstDay!, lastDay: before.lastDay ?? null })
       if (after.did === 'start-again') return ask({ action: 'end', discount: after.discountId })
-      return ask({ action: 'change', discount: after.discountId, ...settingsArgs(before, after) })
+      const back = settingsArgs(before, after)
+      if (before.cut && (back.products || back.collections || back.everything)) return { refusal: 'This code was on more products than Nexus can read, or on single sizes, and that list was not kept. A person sets it in Shopify.' }
+      return ask({ action: 'change', discount: after.discountId, ...back })
     },
   },
 }
@@ -554,7 +599,7 @@ function settingsArgs(s: CodeState, now?: CodeState): Partial<Args> {
     ...(moved('minimumSum', 'minimumPieces') ? { minimumSum: s.minimumSum ?? null, minimumPieces: s.minimumPieces ?? null } : {}),
     ...(moved('timesInTotal') ? { timesInTotal: s.timesInTotal ?? null } : {}), ...(moved('oncePerBuyer') ? { oncePerBuyer: !!s.oncePerBuyer } : {}),
     ...(moved('firstDay') && s.firstDay ? { firstDay: s.firstDay } : {}), ...(moved('lastDay') ? { lastDay: s.lastDay ?? null } : {}),
-    ...(moved('worksWith') ? { worksWith: s.worksWith ?? [] } : {}), ...(s.freeShipping && moved('countries') ? { countries: s.countries ?? null } : {}),
+    ...(moved('worksWith') ? { worksWith: s.worksWith ?? [] } : {}), ...(s.freeShipping && moved('countries', 'restOfWorld') ? { countries: s.countries ?? null, ...(s.countries ? { restOfWorld: !!s.restOfWorld } : {}) } : {}),
   }
 }
 
