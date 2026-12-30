@@ -1,5 +1,7 @@
 /* The date field (./DateField.tsx): a text field, with the design system's calendar behind the small button inside it. */
+/* `position`: the day in words stands under a narrow field, over what comes after it. */
 .fw-date {
+  position: relative;
   display: grid;
   gap: var(--nds-space-4);
   width: 100%;
@@ -9,8 +11,35 @@
   width: 100%;
 }
 .fw-date .nds-field > input {
-  min-width: 0;
+  min-width: 5.5rem;
+  /* The small button after it has air of its own: "gg/mm/aaaa" is whole in the narrow field beside a time. */
+  padding-inline-end: 0;
   font-variant-numeric: tabular-nums;
+}
+/* The page found something wrong: the edge says it, as on every other field (the design system asks its own field directly under the label). */
+.nds-field-w.invalid > .fw-date > .nds-field {
+  border-color: var(--nds-danger);
+}
+/* In the date and time field (lib/zoned-moment) the time stands beside it, on one line with it; what is wrong stands under both. */
+.nds-datetimefield:has(> .fw-date) {
+  position: relative;
+}
+.nds-datetimefield > .fw-date {
+  display: contents;
+}
+.nds-datetimefield > .fw-date > .nds-field {
+  flex: 1 1 150px;
+  width: auto;
+  min-width: 150px;
+}
+/* A line of its own; its words never make the field wider. */
+.nds-datetimefield > .fw-date > .fw-date-note {
+  flex: none;
+  order: 1;
+  width: 0;
+  min-width: 100%;
+  /* The gap before it does not count either. */
+  margin-inline-end: calc(-1 * var(--nds-space-8));
 }
 /* Of the calendar's own field only the picture: the day stands beside it. */
 .fw-date .nds-datefield {
@@ -34,9 +63,41 @@
   outline: 2px solid var(--nds-primary);
   outline-offset: -2px;
 }
+/* For a finger the button is as wide as it is tall, and the narrow field of a toolbar has room for both. */
+@media (pointer: coarse) {
+  .fw-date {
+    min-width: min(100%, 10.5rem);
+  }
+  .fw-date .nds-datefield > .nds-listbox-btn {
+    min-width: 44px;
+    /* Its empty edge may lie over the end of the text field: the whole date is seen in half a phone's width. */
+    margin-inline-start: calc(-1 * var(--nds-space-8));
+  }
+}
 .fw-date-note {
-  color: var(--nds-danger);
+  color: var(--nds-danger-text);
   font-size: var(--nds-font-size-xs);
   line-height: 1.4;
   overflow-wrap: anywhere;
+}
+/* The day that was understood, in words, while it is typed. */
+.fw-date-said {
+  align-self: center;
+  margin-inline-start: var(--nds-space-8);
+  color: var(--nds-text-2);
+  font-size: var(--nds-font-size-xs);
+  white-space: nowrap;
+}
+.fw-date-said.is-under {
+  position: absolute;
+  margin: 0;
+  inset-block-start: calc(100% + var(--nds-space-2));
+  inset-inline-start: 0;
+  z-index: 4;
+  padding: var(--nds-space-2) var(--nds-space-8);
+  border: 1px solid var(--nds-border);
+  border-radius: var(--nds-radius-sm);
+  background: var(--nds-surface-raised);
+  box-shadow: var(--nds-shadow-pop);
+  pointer-events: none;
 }

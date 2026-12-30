@@ -630,8 +630,8 @@ describe('owr-s3-15 (D13): Lend as the design — "Why (not needed)", the two fi
   it('(b) q-office.css:60-61 — the last day and the Why are 40 high (44 on a phone)', () => {
     expect(lend).toContain('<DateField className="fw-tm-date" value={draft.picked || model.today}')
     expect(lend).toContain('<Input size="sm" fieldClassName="fw-tm-inp" value={draft.reason}')
-    expect(css).toMatch(/\.nds-datefield\.fw-tm-date > \.nds-listbox-btn \{\s*min-height: 40px;/)
-    expect(css).toMatch(/\.nds-datefield\.fw-tm-date > \.nds-listbox-btn \{\s*min-height: 44px;/)
+    expect(css).toMatch(/\.fw-date\.fw-tm-date > \.nds-field \{\s*min-height: 40px;/)
+    expect(css).toMatch(/\.fw-date\.fw-tm-date > \.nds-field \{\s*min-height: 44px;/)
   })
 
   it('(c) teams.js:105 — "…until when, and why." (en + it)', () => {

@@ -675,7 +675,7 @@ describe('owr-s3-10c (re-shoot of R-77, R-78a, W2-8, W2-9b, R-78b/c)', () => {
   })
   it('a ready-made choice keeps its tile left of both lines; the day fields are 40 high; the picture beside the name is 72', () => {
     expect(css).toMatch(/\.fw-fs-choice \{\s*display: flex;\s*flex-wrap: nowrap;/)
-    expect(css).toMatch(/\.nds-datefield\.fw-fs-date > \.nds-listbox-btn \{\s*min-height: 40px;/)
+    expect(css).toMatch(/\.fw-date\.fw-fs-date > \.nds-field \{\s*min-height: 40px;/)
     expect(source('./view/StructureWindows.tsx').match(/<DateField className="fw-fs-date" /g)).toHaveLength(4)
     expect(css).toMatch(/\.fw-fs-bigface \.fw-ppic\.is-lg,\s*\.fw-fs-who > \.fw-ppic\.is-lg \{\s*width: 72px;/)
   })
@@ -889,7 +889,7 @@ describe('owr-s3-15: Edit the profile / A new unit as the design', () => {
     expect(said('en', 'unit.maxHint')).toBe('Over the limit is a red mark, never a stop.')
     for (const key of ['unit.max', 'unit.maxHint']) expect(said('it', key), key).toBeTruthy()
     expect(windows).toContain('<Input size="sm" fieldClassName="fw-fs-inp" inputMode="numeric" value={draft.maxBaskets}')
-    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-field\.fw-fs-inp \{\s*height: 44px;\s*\}\s*\.nds-select\.sm > select\.fw-fs-sel \{\s*height: 44px;\s*\}\s*\.nds-datefield\.fw-fs-date > \.nds-listbox-btn \{\s*min-height: 44px;/)
+    expect(css).toMatch(/@media \(max-width: 719px\) \{\s*\.nds-field\.fw-fs-inp \{\s*height: 44px;\s*\}\s*\.nds-select\.sm > select\.fw-fs-sel \{\s*height: 44px;\s*\}\s*\.fw-date\.fw-fs-date > \.nds-field \{\s*min-height: 44px;/)
   })
 
   it('D9 — org.js:214-215 / :249-250 `.oe-top`: BOTH fields stand beside the 72 px picture (the unit\'s kind, the person\'s role)', () => {

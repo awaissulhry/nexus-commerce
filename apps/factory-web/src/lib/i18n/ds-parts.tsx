@@ -14,7 +14,6 @@ import {
   Combobox as DsCombobox,
   ConfirmPhraseField as DsConfirmPhraseField,
   Countdown as DsCountdown,
-  DateField as DsDateField,
   DateRangePicker as DsDateRangePicker,
   FileDropzone as DsFileDropzone,
   FileRow as DsFileRow,
@@ -42,6 +41,7 @@ import { ChangeValue as DsChangeValue } from '@nexus/ui/grid'
 import { dsLabels, type DsLabels } from './ds-labels'
 import { pageTimeZone } from './clock'
 import { QUICK_CHOICES } from './picker-day'
+import { DateField as TypedDateField, type TypedDateFieldProps } from '../date-field/DateField'
 import { ZonedDateTimeField, type ZonedDateTimeFieldProps } from '../zoned-moment/DateTimeField'
 import { useFloorLanguage } from '../floor-words/provider'
 import { catalogueFor, createTranslator, URDU, type Reader } from './messages'
@@ -60,7 +60,7 @@ readsLists('ds-words')
 
 /**
  * The design system's speaking parts in the person's language, wired once (B-W2b-18). Each export here IS the DS part —
- * the same component, the same props — with its `labels` filled from the ONE `ds-words` catalogue in the page's
+ * the same component, the same props (DateField: with a text field before the calendar) — with its `labels` filled from the ONE `ds-words` catalogue in the page's
  * language (B-W2b-04's `dsLabels`), so a screen imports `DateField` from here instead of `@nexus/ui/components` and never
  * shows the DS's English on an Italian page, and never forgets a part. Nothing else changes:
  *
@@ -189,14 +189,15 @@ export const ActionConfirm: typeof DsActionConfirm = (props) => {
 }
 export const ConfirmPhraseField: typeof DsConfirmPhraseField = (props) => <DsConfirmPhraseField {...props} labels={own(useDsWords().confirmPhrase, props.labels)} />
 export const EditModeBar: typeof DsEditModeBar = (props) => <DsEditModeBar {...props} labels={own(useDsWords().editModeBar, props.labels)} />
-export const DateField: typeof DsDateField = (props) => {
+/** A day is typed, or picked in the design system's calendar behind its small button (lib/date-field): the same props. */
+export const DateField = (props: Omit<TypedDateFieldProps, 'typed'>) => {
   const ds = useDsWords()
-  return <DsDateField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateField, props.labels)} />
+  return <TypedDateField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateField, props.labels)} typed={ds.typedDate} />
 }
 /** The date and time field on the page's clock, never the reader's own (lib/zoned-moment). */
 export const DateTimeField = (props: ZonedDateTimeFieldProps) => {
   const ds = useDsWords()
-  return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} labels={own(ds.dateTimeField, props.labels)} listLabels={own(ds.listbox, props.listLabels)} />
+  return <ZonedDateTimeField {...props} locale={props.locale ?? ds.dateRange.locale} typedLabels={ds.typedDate} labels={own(ds.dateTimeField, props.labels)} listLabels={own(ds.listbox, props.listLabels)} />
 }
 /** The design system's quick choices, with our week: it begins on Monday, as the calendar beside them (ds-labels.ts, fromMonday). */
 const CHOICES = QUICK_CHOICES.map(({ label, of }) => ({ label, get: () => of(new Date()) }))

@@ -279,7 +279,7 @@ describe('owr-b-35 35.2–35.4 — a field in a window: 38 px, its chips 34 px, 
   const tokens = source('../../../../../packages/ui/src/styles/tokens.css')
   const ui = (path: string): string => source(`../../../../../packages/ui/src/${path}`)
   const declarations = (body: string): number => body.split(';').filter((part) => part.trim()).length
-  const CONTROLS = ':where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .nds-datefield > .nds-listbox-btn, .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn)'
+  const CONTROLS = ':where(.nds-field-w > .nds-field:not(.sm, .xs), .nds-field-w > .nds-field-row > .nds-field:not(.sm, .xs), .nds-field-w > .nds-select:not(.sm, .xs) > select, .nds-field-w > .fw-date > .nds-field:not(.sm, .xs), .nds-field-w > .nds-listbox:not(.sm, .xs) > .nds-listbox-btn)'
   const FIELDS = `${PAGE} :where(${LOOK}) ${CONTROLS}`
   const CHIPS = `${PAGE} :where(${LOOK}) .nds-field-lbl + [role='group'] > .nds-fchip`
   const FOCUSED = ':is(.nds-field:focus-within, .nds-textarea:focus, .nds-select > select:focus-visible, .nds-listbox-btn:focus-visible)'
@@ -307,13 +307,15 @@ describe('owr-b-35 35.2–35.4 — a field in a window: 38 px, its chips 34 px, 
     expect(rule).toContain('min-height: 38px;')
     expect(declarations(rule)).toBe(1)
     expect(rules.filter((each) => each.selector === FIELDS)).toHaveLength(1) // no phone rule: the design's 38 holds on a phone too
-    expect(CONTROLS.match(/:not\(\.sm, \.xs\)/g)).toHaveLength(4)
+    expect(CONTROLS.match(/:not\(\.sm, \.xs\)/g)).toHaveLength(5)
     // weight 0 (the page, the window and the controls all in `:where`): a window's own field rule wins at any weight
     expect(FIELDS.startsWith(`${PAGE} :where(`)).toBe(true)
     // the selectors stand on what the DS draws: Field's wrapper and its control as the direct child
     expect(ui('components/Field.tsx')).toContain("<div className={['nds-field-w', errorId ? 'invalid' : '', className].filter(Boolean).join(' ')}>")
     expect(ui('primitives/Input.tsx')).toContain("const cls = ['nds-field', size === 'md' ? '' : size,")
     expect(ui('primitives/Select.tsx')).toContain("<span className={['nds-select', size === 'md' ? '' : size, touch ? 'touch' : ''].filter(Boolean).join(' ')}>")
+    // A date is typed (lib/date-field): a text field, with the design system's calendar behind its small button.
+    expect(source('../date-field/DateField.tsx')).toContain("<div className={['fw-date', className].filter(Boolean).join(' ')} ref={box}>\n      <Input\n")
     expect(ui('components/DateField.tsx')).toContain("<div className={['nds-datefield', size === 'md' ? '' : size, className].filter(Boolean).join(' ')}")
     expect(ui('components/DateField.tsx')).toContain('className="nds-listbox-btn"')
     expect(ui('components/Listbox.tsx')).toContain("<div className={['nds-listbox', size === 'md' ? '' : size, className].filter(Boolean).join(' ')}")

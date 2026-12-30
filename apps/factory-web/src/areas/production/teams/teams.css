@@ -456,7 +456,7 @@
 .nds-field.fw-tm-inp {
   height: 40px;
 }
-.nds-datefield.fw-tm-date > .nds-listbox-btn {
+.fw-date.fw-tm-date > .nds-field {
   min-height: 40px;
 }
 /* owr-s3-15 (D12; q-office.css:56 `.qo-tmoff{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
@@ -478,7 +478,7 @@
   .nds-field.fw-tm-inp {
     height: 44px;
   }
-  .nds-datefield.fw-tm-date > .nds-listbox-btn {
+  .fw-date.fw-tm-date > .nds-field {
     min-height: 44px;
   }
   .fw-tm-off .fw-tm-off-act.nds-btn {

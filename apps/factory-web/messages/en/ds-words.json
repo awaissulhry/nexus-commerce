@@ -24,6 +24,16 @@
     "notSet": "not set",
     "clear": "clear"
   },
+  "typedDate": {
+    "hint": "dd/mm/yyyy",
+    "calendar": "Open the calendar",
+    "wrong": "“{text}” is no date. Write day, month and year.",
+    "year": "The year {year} is not possible. Write it again.",
+    "early": "Not before {day}.",
+    "late": "Not after {day}.",
+    "needed": "A date is needed here.",
+    "short": "Write the year with four figures."
+  },
   "dateTime": {
     "dateAndTime": "Date and time",
     "date": "date",

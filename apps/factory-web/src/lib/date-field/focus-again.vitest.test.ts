@@ -1,0 +1,62 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { rememberFocus, takeFocusBack } from './focus-again'
+
+const body = {}
+let active: unknown = body
+const at = (pathname: string) => {
+  vi.stubGlobal('document', { body, get activeElement() { return active } })
+  vi.stubGlobal('window', { location: { pathname } })
+}
+const fieldOf = (name: string) => {
+  const input = { tagName: 'INPUT', getAttribute: () => name, focus: () => void (active = input) }
+  const button = { tagName: 'BUTTON', focus: () => void (active = button) }
+  return { input, button, field: { contains: (one: unknown) => one === input || one === button, querySelector: (css: string) => (css === 'input' ? input : button) } as unknown as Element }
+}
+afterEach(() => {
+  active = body
+  vi.unstubAllGlobals()
+})
+
+describe('a board that is drawn anew for the typed day keeps the cursor in its day', () => {
+  it('the text or the calendar button has the focus again, in the field of the same name only', () => {
+    at('/dispatch')
+    for (const part of ['input', 'button'] as const) {
+      const [before, other, after] = [fieldOf('Day'), fieldOf('To'), fieldOf('Day')]
+      active = before[part]
+      rememberFocus(before.field, 0)
+      active = body // gone with the field
+      takeFocusBack(other.field, 900)
+      expect(active).toBe(body)
+      takeFocusBack(after.field, 900)
+      expect(active).toBe(after[part])
+      active = body // once
+      takeFocusBack(fieldOf('Day').field, 950)
+      expect(active).toBe(body)
+    }
+  })
+  it('never from another place, another page, or long after', () => {
+    at('/dispatch')
+    const [before, after, elsewhere] = [fieldOf('Day'), fieldOf('Day'), {}]
+    active = elsewhere
+    rememberFocus(before.field, 0) // the cursor was not in it
+    active = body
+    takeFocusBack(after.field, 10)
+    expect(active).toBe(body)
+    active = before.input
+    rememberFocus(before.field, 0)
+    active = elsewhere // somebody went on
+    takeFocusBack(after.field, 10)
+    expect(active).toBe(elsewhere)
+    active = before.input
+    rememberFocus(before.field, 0)
+    active = body
+    takeFocusBack(after.field, 10_001)
+    expect(active).toBe(body)
+    active = before.input
+    rememberFocus(before.field, 0)
+    active = body
+    at('/capacity')
+    takeFocusBack(after.field, 10)
+    expect(active).toBe(body)
+  })
+})
