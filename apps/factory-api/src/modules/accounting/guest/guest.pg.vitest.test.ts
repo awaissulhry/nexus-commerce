@@ -591,3 +591,50 @@ describe('while no mail can go', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
     }
   })
 })
+
+describe('an accounting firm that is a customer or a supplier too', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  // The clock went back at the end of the test before: a code of this minute may be used already.
+  beforeAll(() => h.clock.advance(5 * 60_000))
+  /** An office person who is given one party alone. */
+  async function givenOnly(email: string, role: string, partyId: string): Promise<Browser> {
+    const user = await addUser(h, TENANT, { email, role })
+    await admin(`UPDATE "RoleAssignment" SET "partyIds" = ARRAY[$2]::uuid[] WHERE "userId" = $1`, [user.id, partyId])
+    const browser = new Browser(h.app)
+    await browser.signIn(NS, user.email, user.password)
+    await enrolTotp(h, browser)
+    return browser
+  }
+  const give = (firmName: string, email: string, more: Json = {}) => asOwner('POST', '/accounting/accountants', { companyId: companyA, firmName, email, displayName: 'Made-up Person', locale: 'it', accessUntil: inAYear(), ...more })
+
+  it('a preview of its portal shows the accountant’s room only to who may read the company’s books', async () => {
+    const [customer] = await admin(`SELECT "legalName" FROM "Party" WHERE id = $1`, [world.partyId])
+    const [supplier] = await admin(`SELECT id, "legalName" FROM "Party" WHERE 'SUPPLIER' = ANY(roles) AND NOT roles::text[] && ARRAY['CUSTOMER', 'BRAND', 'CONSULTANT'] AND ("companyId" = $1 OR "companyId" IS NULL) ORDER BY code LIMIT 1`, [companyA])
+    await ok(give(customer!.legalName, 'books@brand-alpha.example', { customerToo: true }), 201)
+    await ok(give(supplier!.legalName, 'books@supplier.example'), 201)
+    const places = ['/portal/accounting', '/portal/accounting/periods/2026-10']
+    for (const [email, role, partyId] of [['only.alpha@example.com', 'sales', world.partyId], ['only.supplier@example.com', 'buyer', supplier!.id]] as const) {
+      const person = await givenOnly(email, role, partyId)
+      await ok(person.post(`/partners/${partyId}/preview`, { companyId: companyA }))
+      expect((await person.get('/portal/me')).status, role).toBe(200)
+      for (const place of places) expect((await person.get(place)).status, `${role} ${place}`).toBe(403)
+    }
+    await ok(owner.post(`/partners/${world.partyId}/preview`, { companyId: companyA }))
+    for (const place of places) await ok(owner.get(place))
+  })
+
+  it('who is given one party reads of no other firm, its people or its downloads', async () => {
+    const [supplier] = await admin(`SELECT p.id FROM "Party" p JOIN "User" u ON u."partyId" = p.id WHERE u.email = 'books@supplier.example'`)
+    const all = await ok(finance.get(`/accounting/accountants?companyId=${companyA}`))
+    expect(all.firms.length).toBeGreaterThan(2)
+    expect(all.downloads.length).toBeGreaterThan(0)
+    const own = await ok((await givenOnly('only.books@example.com', 'finance', supplier!.id)).get(`/accounting/accountants?companyId=${companyA}`))
+    expect(own.firms.map((firm: Json) => firm.party.id)).toEqual([supplier!.id])
+    expect(own.downloads).toEqual([])
+  })
+
+  it('a brand is a customer: the same question first', async () => {
+    await office((client) => client.party.create({ data: { id: newId(), companyId: companyA, code: 'MADE-UP-BRAND', kind: 'ORGANISATION', legalName: 'Made-up Brand S.r.l.', roles: ['BRAND'] }, select: { id: true } }))
+    expect(await problem(give('Made-up Brand S.r.l.', 'books@made-up-brand.example'), 409)).toEqual(['firmName/CUSTOMER'])
+    await ok(give('Made-up Brand S.r.l.', 'books@made-up-brand.example', { customerToo: true }), 201)
+  })
+})
