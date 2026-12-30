@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { AccountantsAnswer, ChangeAccountantBody, EndAccountantBody, InviteAccountantBody } from '@nexus/factory-domain/accounting/guest/contracts'
 import { ACCOUNTANT_ROLE_KEY, ACCOUNTING_ACCOUNTANTS_MANAGE } from '@nexus/factory-domain/accounting/guest/permissions'
 import { ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
-import { kindFits, partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
+import { adviserAlone, partnerKindsOf } from '@nexus/factory-domain/auth/partners/kinds'
 import { accessEndsSoon, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 // B-CP-011 (follow-up 13): `may.give`, the API's own rule (only the Owner gives a role that sees prices).
@@ -186,17 +186,18 @@ async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Prom
   const context = reachCompany(request, body.companyId, ACCOUNTING_ACCOUNTANTS_MANAGE)
   const name = body.firmName!
   const same = { equals: name, mode: 'insensitive' as const }
-  const found = await request.withClient((client) =>
-    client.party.findFirst({ where: { status: { not: 'ARCHIVED' }, AND: [{ OR: [{ companyId: body.companyId }, { companyId: null }] }, { OR: [{ legalName: same }, { tradeName: same }] }] }, orderBy: { createdAt: 'asc' }, select: { id: true, companyId: true, code: true, roles: true } }),
+  const named = await request.withClient((client) =>
+    client.party.findMany({ where: { status: { not: 'ARCHIVED' }, AND: [{ OR: [{ companyId: body.companyId }, { companyId: null }] }, { OR: [{ legalName: same }, { tradeName: same }] }] }, orderBy: { createdAt: 'asc' }, select: { id: true, companyId: true, code: true, roles: true } }),
   )
+  // Our customer or our supplier of that name stays what it is, with its own record and its own talk with us: the accountant gets a firm of its own.
+  const own = named.filter((party) => adviserAlone(party.roles))
+  const found = own.find((party) => party.roles.includes(ADVISER)) ?? own[0]
   if (found) {
-    // Here already, often as a supplier: its bills. It becomes an adviser too, and stays what it is.
     if (found.roles.includes(ADVISER)) {
       const party = await reachFirm(request, body.companyId, found.id, ACCOUNTING_ACCOUNTANTS_MANAGE)
       return async () => party
     }
     assertMayWrite(context, PARTIES_MANAGE, found)
-    if (kindFits('CUSTOMER', found.roles) && body.customerToo !== true) throw new DomainError('conflict', `${name} is here already, as a customer.`, [{ path: 'firmName/CUSTOMER', message: 'Say yes to it, or write another name.' }], { en: `${name} is here already, as a customer.`, it: `${name} c’è già, come cliente.` })
     return async (tools) => {
       await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${found.id}::uuid FOR UPDATE`
       const { roles } = await tools.tx.party.findUniqueOrThrow({ where: { id: found.id }, select: { roles: true } })
