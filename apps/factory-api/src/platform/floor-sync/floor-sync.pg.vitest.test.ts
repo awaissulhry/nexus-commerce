@@ -559,25 +559,48 @@ describe('a first piece asked while the tablet had no network holds what is done
     expect(unsaid).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
   })
 
-  it('the database says the same to every login, and never takes work of the future', async () => {
-    const insert = async (workedAt: string | null) => {
-      await db.admin.query('BEGIN')
-      try {
-        await db.admin.query(
-          `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "deviceId", "clientScanId", "workedAt")
-           VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', 2, $7, $8, $9, now() + $10::interval)`,
-          [newId(), A.tenant, A.siteA1, work.id, opOf(work, 10), mine[4]!.id, A.operatorA1, A.cut2, eventId(), workedAt],
-        )
-        return 'taken'
-      } catch (error) {
-        return (error as Error).message
-      } finally {
-        await db.admin.query('ROLLBACK')
-      }
+  /** A report of the last basket written past the app, and taken back again. */
+  const insert = async (workedAt: string | null) => {
+    await db.admin.query('BEGIN')
+    try {
+      await db.admin.query(
+        `INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "goodQuantity", "workerId", "deviceId", "clientScanId", "workedAt")
+         VALUES ($1, $2, $3, $4, $5, $6, 'REPORT', 2, $7, $8, $9, now() + $10::interval)`,
+        [newId(), A.tenant, A.siteA1, work.id, opOf(work, 10), mine[4]!.id, A.operatorA1, A.cut2, eventId(), workedAt],
+      )
+      return 'taken'
+    } catch (error) {
+      return (error as Error).message
+    } finally {
+      await db.admin.query('ROLLBACK')
     }
+  }
+
+  it('the database says the same to every login, and never takes work of the future', async () => {
     expect(await insert('-20 minutes')).toBe('taken')
     expect(await insert('-5 minutes')).toMatch(/waits for its first piece/)
     expect(await insert(null)).toMatch(/waits for its first piece/)
     expect(await insert('1 minute')).toMatch(/before it is recorded/)
+  })
+
+  it('a basket begun before is finished while nobody decided a first piece that opened by itself; asked by a person, or after a no, it waits as every other', async () => {
+    const start = { kind: 'production.scan.start', bundle: mine[4]!, payload: { code: mine[4]!.code, workOrderOperationId: opOf(work, 10) } }
+    const report = { bundle: mine[4]!, ago: 2 }
+    const decide = (status: string, outcome: string | null) => past(`UPDATE "InProcessCheck" SET status = $2::"InProcessCheckStatus", outcome = $3::"InProcessOutcome", "decidedAt" = CASE WHEN $3 IS NULL THEN NULL ELSE now() END WHERE id = $1`, [checkId, status, outcome])
+    // Before it was asked, and not long before the presses that were taken above: else its clock would seem to have gone back.
+    expect((await away([{ ...start, ago: 14 }]))[0]).toMatchObject({ status: 'accepted' })
+    expect(await insert(null)).toBe('taken')
+    await past(`UPDATE "InProcessCheck" SET "createdById" = $2 WHERE id = $1`, [checkId, A.actor])
+    expect(await insert(null)).toMatch(/waits for its first piece/)
+    await past(`UPDATE "InProcessCheck" SET "createdById" = NULL WHERE id = $1`, [checkId])
+    await decide('DECIDED', 'REJECTED')
+    expect(await insert(null)).toMatch(/waits for its first piece/)
+    expect((await away([report]))[0]).toMatchObject({ status: 'refused', refusal: { code: 'FIRST_PIECE' } })
+    await decide('OPEN', null)
+    // Its start taken back: it was not begun.
+    await past(`INSERT INTO "OperationScan" (id, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", kind, "correctsId", "clientScanId") SELECT $1::uuid, "tenantId", "siteId", "workOrderId", "workOrderOperationId", "bundleId", 'UNDO', id, $1::uuid::text FROM "OperationScan" WHERE "bundleId" = $2 AND kind = 'START'`, [newId(), mine[4]!.id])
+    expect(await insert(null)).toMatch(/waits for its first piece/)
+    await past(`DELETE FROM "OperationScan" WHERE "bundleId" = $1 AND kind = 'UNDO'`, [mine[4]!.id])
+    expect((await away([report]))[0]).toMatchObject({ status: 'accepted' })
   })
 })
