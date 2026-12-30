@@ -282,7 +282,7 @@ function BoardBody({ model, actions }: { model: BoardViewModel; actions?: BoardA
           <Button size="sm" variant="quiet" aria-label={t('toolbar.later')} heldReason={today ? null : t('held.loading')} onClick={() => today && setControls({ from: shiftFrom(controls, today, 1) })}>
             <ChevronRight size={16} aria-hidden />
           </Button>
-          <DateField size="sm" className="fw-pb-date" value={from} locale={INTL_LOCALE[locale]} ariaLabel={t('toolbar.date')} onChange={(value) => setControls({ from: value || null })} />
+          <DateField whenLeft size="sm" className="fw-pb-date" value={from} locale={INTL_LOCALE[locale]} ariaLabel={t('toolbar.date')} onChange={(value) => setControls({ from: value || null })} />
         </span>
         <span className="fw-pb-search">
           <Input

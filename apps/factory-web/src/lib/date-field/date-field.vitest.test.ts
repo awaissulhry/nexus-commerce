@@ -74,6 +74,17 @@ describe('the date field', () => {
     // At rest the page's own word stands.
     expect(draw('en', { placeholder: 'No end' })).toContain('placeholder="No end"')
   })
+  it('a field that acts at once waits until the day is typed to its end: a day is written once, a board is read once', () => {
+    for (const [file, times] of [
+      ['areas/finance/invoices/record/front/view/FrontView.tsx', 1], ['areas/home/tasks/view/TasksView.tsx', 1], ['areas/sales/orders/record/view/production/WorkOrdersSection.tsx', 1],
+      ['areas/warehouse/transfers/record/view/TransitTab.tsx', 1], ['areas/purchasing/subcontracting/record/view/OperationsTab.tsx', 1], ['areas/quality/capa/record/view/ActionDrawer.tsx', 1],
+      ['areas/planning/board/view/BoardView.tsx', 1], ['areas/planning/capacity/view/CapacityView.tsx', 2], ['areas/production/dispatch/view/DispatchView.tsx', 1],
+      ['areas/production/reports/view/ReportsView.tsx', 1], ['areas/finance/receivables/view/ReceivablesView.tsx', 1], ['areas/finance/reports/view/ValuationView.tsx', 1],
+      ['lib/order-draft/view/OrderTop.tsx', 1], ['lib/request-compose/view/RequestCompose.tsx', 1],
+    ] as const)
+      expect(readFileSync(join(SRC, file), 'utf8').match(/<DateField\s+whenLeft\b/g), file).toHaveLength(times)
+  })
+
   it('every date of the office and of the portal can be typed: no page takes the calendar alone', () => {
     const pages = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.tsx') && !path.startsWith(join('app', 'design')) && !path.includes('ds-words-lab'))
     const all = pages.map((path) => [path, readFileSync(join(SRC, path), 'utf8')] as const)

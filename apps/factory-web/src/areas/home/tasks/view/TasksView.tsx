@@ -535,7 +535,7 @@ function TaskPopup({
             </Field>
             <Field label={t('popup.due')}>
               {task.canChange && !closed ? (
-                <DateField value={task.dueDate ?? ''} onChange={(value) => actions?.onDue?.(task.id, value || null)} locale={INTL_LOCALE[locale]} clearable clearLabel={r('tasks.new.field.dueClear')} ariaLabel={t('popup.due')} disabled={changeHeld !== null} />
+                <DateField whenLeft value={task.dueDate ?? ''} onChange={(value) => actions?.onDue?.(task.id, value || null)} locale={INTL_LOCALE[locale]} clearable clearLabel={r('tasks.new.field.dueClear')} ariaLabel={t('popup.due')} disabled={changeHeld !== null} />
               ) : (
                 <p className="fw-tasks-value">{task.dueDate ? formatDate(task.dueDate, { locale }) : r('tasks.due.none')}</p>
               )}

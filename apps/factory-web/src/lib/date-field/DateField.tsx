@@ -14,6 +14,11 @@ export interface TypedDateFieldProps extends DateFieldProps {
   readonly typed?: TypedDateLabels | undefined
   /** `Field` says it of its control when the page found something wrong. */
   readonly 'aria-invalid'?: boolean | 'true' | 'false' | undefined
+  /**
+   * For a field that acts at once (it writes to the server, or it is the address of a board): a typed day counts when the field is left or at Enter, never on
+   * the way there ("5/01/2027" while 15 becomes 25). The day picked in the calendar counts at once. In a form with its own Save it is not needed.
+   */
+  readonly whenLeft?: boolean | undefined
 }
 
 function wordsOf(problem: DayProblem, typed: TypedDateLabels): string {
@@ -32,6 +37,8 @@ function wordsOf(problem: DayProblem, typed: TypedDateLabels): string {
 
 /** So wide a field has room for "30/09/2027  30 settembre 2027" and its button. */
 const ROOMY_PX = 264
+/** A press and its click are over by then. */
+const THIS_PRESS_MS = 500
 
 /**
  * The date field of the Factory: a day is typed, or picked in the calendar behind the small button. The design system's field is only the calendar: a year back
@@ -42,7 +49,7 @@ const ROOMY_PX = 264
  * What it shows is what counts, as in the number field (lib/number-field): a text that is no day never counts and never stays. When the field is left the day
  * from before comes back and the field says why; a press or Enter straight from such a text waits, and nothing is sent that nobody saw.
  */
-export function DateField({ id, 'aria-describedby': describedBy, value, onChange, min, max, placeholder, clearable = true, ariaLabel, className, size, disabled, locale = 'en-GB', typed = TYPED_DATE_LABELS, 'aria-invalid': invalid, ...calendar }: TypedDateFieldProps) {
+export function DateField({ id, 'aria-describedby': describedBy, value, onChange, min, max, placeholder, clearable = true, ariaLabel, className, size, disabled, locale = 'en-GB', typed = TYPED_DATE_LABELS, 'aria-invalid': invalid, whenLeft = false, ...calendar }: TypedDateFieldProps) {
   const box = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   /** The text while somebody types; null: the day that counts is shown. */
@@ -51,31 +58,44 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
   const [inside, setInside] = useState(false)
   /** There is room in the field for the day in words; else it stands under it. */
   const [roomy, setRoomy] = useState(false)
+  /** How tall the field is: what stands under it begins there. */
+  const [below, setBelow] = useState(0)
+  /** In a toolbar the red line lies over the page: a button beside it never moves away from under the press. In a form it takes its own place. */
+  const [over, setOver] = useState(false)
+  const complain = (why: DayProblem | null): void => {
+    setProblem(why)
+    if (why) setOver(!box.current?.closest('.nds-field-w, .nds-datetimefield'))
+  }
+  /** What was told last and is not `value` yet: the same day is told once, also when its answer takes long. */
+  const told = useRef<string | null>(null)
+  const tell = (next: string): void => {
+    if (next === (told.current ?? value)) return
+    told.current = next
+    onChange(next)
+  }
   const limits = { min, max, clearable }
 
   const type = (next: string): void => {
     const now = withSlashes(next, text ?? shownDay(value))
     setText(now)
     setRoomy((box.current?.offsetWidth ?? 0) >= ROOMY_PX)
+    setBelow(box.current?.querySelector<HTMLElement>('.nds-field')?.offsetHeight ?? 0)
     const read = readDay(now)
     const why = problemOf(now, limits)
     // Eight figures that are no day, a year nobody means, or a day that is not allowed, are said at once; what is not finished waits.
-    setProblem(why && (read.kind === 'wrong' || read.kind === 'year' || (read.kind === 'day' && read.whole)) ? why : null)
-    if (why) return
-    if (read.kind === 'empty' && value !== '') onChange('')
-    // A year of two figures may go on ("20" of 2026): it counts when the field is left.
-    if (read.kind === 'day' && read.whole && read.iso !== value) onChange(read.iso)
+    complain(why && (read.kind === 'wrong' || read.kind === 'year' || (read.kind === 'day' && read.whole)) ? why : null)
+    // An empty field may be on its way to another day, and a year of two figures may go on ("20" of 2026): both count when the field is left.
+    if (!why && !whenLeft && read.kind === 'day' && read.whole) tell(read.iso)
   }
   /** The field is left, or Enter: true when its text counts. */
   const settle = (keep = false): boolean => {
     if (text === null) return true
     const why = problemOf(text, limits)
-    setProblem(why)
+    complain(why)
     if (!why || !keep) setText(null)
     if (why) return false
     const read = readDay(text)
-    const next = read.kind === 'day' ? read.iso : ''
-    if (next !== value) onChange(next)
+    tell(read.kind === 'day' ? read.iso : '')
     return true
   }
 
@@ -94,17 +114,40 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
     if (problem || under) box.current?.querySelector('.fw-date-note, .fw-date-said.is-under')?.scrollIntoView?.({ block: 'nearest' })
   }, [problem, under])
 
+  // Over the page it is gone when the person goes on: the day that counts stands in the field. Not by the press that brought it.
+  useEffect(() => {
+    if (!problem || !over) return undefined
+    const wentOn = (event: Event): void => {
+      if (!box.current?.contains(event.target as Node | null)) setProblem(null)
+    }
+    const later = setTimeout(() => {
+      document.addEventListener('pointerdown', wentOn, true)
+      document.addEventListener('focusin', wentOn)
+    }, THIS_PRESS_MS)
+    return () => {
+      clearTimeout(later)
+      document.removeEventListener('pointerdown', wentOn, true)
+      document.removeEventListener('focusin', wentOn)
+    }
+  }, [problem, over])
+
   // The page itself put another day in, or allows other days now: what was said of the text before is no longer true.
   useEffect(() => setProblem(null), [value, min, max])
+  useEffect(() => {
+    told.current = null
+  }, [value])
 
-  // A press outside while the text does not count: it waits, the day from before is back, and the field says why.
-  const waits = text !== null && problemOf(text, limits) !== null
+  // A press outside while the text does not count: it waits, the day from before is back, and the field says why. Where a day acts at once, a press straight
+  // from the text waits too as long as the page has not taken the day over: "Print the list" beside it would print the list of the day before.
+  const waits = text !== null && (problemOf(text, limits) !== null || (whenLeft && text !== shownDay(value)))
   const pressed = useRef<(event: PointerEvent) => void>(() => undefined)
   pressed.current = (event) => {
     const target = event.target as Element | null
     if (box.current?.contains(target)) return
-    settle()
-    if (target?.closest?.(PRESSES) && !target.closest(NEVER_WAIT)) holdThisClick(() => input.current?.focus())
+    const counts = settle()
+    if (!target?.closest?.(PRESSES) || target.closest(NEVER_WAIT)) return
+    if (!counts) holdThisClick(() => input.current?.focus())
+    else setTimeout(() => told.current !== null && holdThisClick(() => undefined))
   }
   useEffect(() => {
     if (!waits) return undefined
@@ -133,7 +176,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
   const { hint } = typed
   const read = text === null || problem ? null : readDay(text)
   const said = read?.kind === 'day' ? (
-    <span className={roomy ? 'fw-date-said' : 'fw-date-said is-under'} role="status">
+    <span className={roomy ? 'fw-date-said' : 'fw-date-said is-under'} role="status" style={roomy ? undefined : { insetBlockStart: below + 2 }}>
       {saidDay(read.iso, locale)}
     </span>
   ) : null
@@ -155,6 +198,8 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
         onChange={(event) => type(event.currentTarget.value)}
         onFocus={(event) => {
           setInside(true)
+          // A day that was refused can be typed once more.
+          told.current = null
           event.currentTarget.select()
         }}
         // Also on the way to its own calendar button: "30.11.31" and Tab is a day.
@@ -173,6 +218,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
               onChange={(next) => {
                 setText(null)
                 setProblem(null)
+                told.current = next
                 onChange(next)
               }}
               {...(min ? { min } : {})}
@@ -187,7 +233,7 @@ export function DateField({ id, 'aria-describedby': describedBy, value, onChange
       />
       {!roomy && said}
       {problem && (
-        <span className="fw-date-note" role="alert">
+        <span className={over ? 'fw-date-note is-under' : 'fw-date-note'} role="alert" style={over ? { insetBlockStart: below + 2 } : undefined}>
           {wordsOf(problem, typed)}
         </span>
       )}

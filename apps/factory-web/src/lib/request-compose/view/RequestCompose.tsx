@@ -216,6 +216,7 @@ export function RequestCompose({ model, actions, words, kind = 'portal', to, asi
                 </Field>
                 <Field label={t('details.date')} hint={t('details.dateHint')} error={problem('wantedDate')}>
                   <DateField
+                    whenLeft
                     value={draft.wantedDate}
                     min={model.today}
                     clearable

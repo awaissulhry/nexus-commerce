@@ -151,7 +151,7 @@ export function ActionDrawer({ model, record, actions }: { model: CapaRecordMode
                 <span>{formatDate(action.dueOn, { locale })}</span>
               ) : (
                 <span className="fw-capa-row">
-                  <DateField key={action.id} value={action.dueOn} min={model.today} onChange={(value) => actions?.onActionCell?.(action.id, 'dueOn', value)} />
+                  <DateField whenLeft key={action.id} value={action.dueOn} min={model.today} onChange={(value) => actions?.onActionCell?.(action.id, 'dueOn', value)} />
                   <CellMark cell={model.cells[`${action.id}:dueOn`]} />
                 </span>
               )}
