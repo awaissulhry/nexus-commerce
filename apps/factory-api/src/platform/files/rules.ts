@@ -1,4 +1,4 @@
-import { saidAlways, inWords, type Issue } from '@nexus/factory-domain/core/errors'
+import { asSaid, saidAlways, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import { defineMachine } from '@nexus/factory-domain/state/machine'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 // B-W2a-42: the virus scan's reasons (held for the scan, a virus found, the scan failed).
@@ -85,8 +85,8 @@ export function uploadProblems(input: { kind: FileKind; contentType: string; siz
   const types = input.clip && input.kind === 'PHOTO' ? [...rule.contentTypes, ...FLOOR_CLIP_TYPES] : rule.contentTypes
   const type = normaliseContentType(input.contentType)
   // B-TH-084: the page types and design files are refused in words that name the way out (the database says the same).
-  if (isPageType(type)) problems.push({ path: 'body/contentType', message: PAGE_TYPE_WORDS })
-  else if (isDesignType(type) && !designKindsOf(type).includes(input.kind)) problems.push({ path: 'body/contentType', message: DESIGN_KIND_WORDS })
+  if (isPageType(type)) problems.push({ path: 'body/contentType', ...asSaid(PAGE_TYPE_WORDS) })
+  else if (isDesignType(type) && !designKindsOf(type).includes(input.kind)) problems.push({ path: 'body/contentType', ...asSaid(DESIGN_KIND_WORDS) })
   else if (!types.includes(type)) {
     problems.push({ path: 'body/contentType', ...inWords(`A ${input.kind} file may be ${types.join(', ')}.`, 'Questo formato qui non si può caricare: scegline un altro.') })
   }
