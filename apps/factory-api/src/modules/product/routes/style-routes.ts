@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, said, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { StyleRouteBody, StyleRouteView, UpdateStyleRouteBody } from '@nexus/factory-domain/product/routing/contracts'
@@ -47,13 +47,13 @@ async function lockDraftRevision(tx: CommandTx, styleId: string, revisionId: str
 
 /** The customer of a route (see the header), or a 400 in words. */
 async function customerProblem(caller: CommandCaller, tx: CommandTx, style: Pick<BomStyleRow, 'companyId' | 'brandPartyId'>, kind: StyleRouteBody['kind'], partyId: string | null): Promise<string | null> {
-  if (partyId === null) return kind === 'CUSTOMER' ? 'A customer route names its customer.' : null
+  if (partyId === null) return kind === 'CUSTOMER' ? said('A customer route names its customer.', 'Un percorso del cliente dice di quale cliente è.') : null
   const party = await tx.party.findUnique({ where: { id: partyId }, select: { roles: true, status: true, companyId: true } })
-  if (!party || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: party.companyId, partyId })) return 'No such customer.'
-  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return 'This party is not a customer.'
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return `This customer is ${party.status.toLowerCase()}.`
-  if (party.companyId !== null && style.companyId !== null && party.companyId !== style.companyId) return "This customer belongs to another company than the product's."
-  if (style.brandPartyId !== null && style.brandPartyId !== partyId) return 'This product is made for another customer: its routes are for that customer only.'
+  if (!party || !can(actorOf(contextOf(caller)), PRODUCT_ROUTING_VIEW, { companyId: party.companyId, partyId })) return said('No such customer.', 'Questo cliente non c’è.')
+  if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) return said('This party is not a customer.', 'Questa azienda non è un cliente.')
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return said(`This customer is ${party.status.toLowerCase()}.`, 'Questo cliente non è attivo.')
+  if (party.companyId !== null && style.companyId !== null && party.companyId !== style.companyId) return said("This customer belongs to another company than the product's.", 'Questo cliente è di un’altra società rispetto al prodotto.')
+  if (style.brandPartyId !== null && style.brandPartyId !== partyId) return said('This product is made for another customer: its routes are for that customer only.', 'Questo prodotto è fatto per un altro cliente: i suoi percorsi sono solo per lui.')
   return null
 }
 
@@ -69,13 +69,13 @@ const ROUTE_IN_USE = { en: 'An order line uses this route.', it: 'Una riga d’o
 /** A revision's routes have different names (the wave's unique key): 409 in words. */
 const ROUTE_NAME_TAKEN = { en: 'Another route of this version has this name.', it: 'Un altro percorso di questa versione ha questo nome.' }
 const nameTaken = (error: unknown): never => {
-  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new DomainError('conflict', ROUTE_NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', message: ROUTE_NAME_TAKEN.en }])
+  if ((error as { code?: unknown } | null)?.code === 'P2002') throw new DomainError('conflict', ROUTE_NAME_TAKEN.en, [{ path: 'refusal/NAME_TAKEN', ...inWords(ROUTE_NAME_TAKEN.en, ROUTE_NAME_TAKEN.it) }], { en: ROUTE_NAME_TAKEN.en, it: ROUTE_NAME_TAKEN.it })
   throw error
 }
 
 async function routeAnswer(tx: CommandTx, routeId: string): Promise<StyleRouteView> {
   const [route] = await readRoutes(tx, { id: routeId })
-  if (!route) throw new NotFoundError('Route not found.')
+  if (!route) throw new NotFoundError('Route not found.', 'Il percorso non si trova.')
   return routeViewOf(route, await readDepartments(tx), await partiesOf(tx, [route]))
 }
 
@@ -115,7 +115,7 @@ export async function createStyleRoute(caller: CommandCaller, styleId: string, r
 /** The route of this revision, inside the command, at the version the person read (409 otherwise). */
 async function routeAt(tx: CommandTx, revisionId: string, routeId: string, version: number) {
   const route = isUuid(routeId) ? await tx.styleRoute.findUnique({ where: { id: routeId }, select: ROUTE_COLUMNS }) : null
-  if (!route || route.revisionId !== revisionId) throw new NotFoundError('Route not found.')
+  if (!route || route.revisionId !== revisionId) throw new NotFoundError('Route not found.', 'Il percorso non si trova.')
   const { count } = await tx.styleRoute.updateMany({ where: { id: routeId, version }, data: { version: version + 1 } })
   if (count !== 1) throw new StaleVersionError('StyleRoute', routeId, route.version, version)
   return route
@@ -163,10 +163,10 @@ export async function deleteStyleRoute(caller: CommandCaller, styleId: string, r
     const route = await routeAt(tx, revisionId, routeId, version)
     // owb-pd-f1b (DONE-S4 § 6): a route an order line picked stays — 409 ROUTE_IN_USE in words.
     const picked = await tx.salesOrderLineRoute.count({ where: { styleRouteId: routeId } })
-    if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', message: ROUTE_IN_USE.en }])
+    if (picked > 0) throw new DomainError('conflict', ROUTE_IN_USE.en, [{ path: 'refusal/ROUTE_IN_USE', ...inWords(ROUTE_IN_USE.en, ROUTE_IN_USE.it) }], { en: ROUTE_IN_USE.en, it: ROUTE_IN_USE.it })
     const steps = await tx.styleRouteStep.deleteMany({ where: { routeId } })
     const removed = await tx.styleRoute.deleteMany({ where: { id: routeId } })
-    if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.')
+    if (removed.count !== 1) throw new ConflictError('The route could not be taken out: load the routes again.', 'Il percorso non si è potuto togliere: rileggi i percorsi.')
     tools.audit({ recordType: 'StyleRoute', recordId: routeId, companyId: style.companyId, before: { name: route.name, kind: route.kind, partyId: route.partyId, steps: steps.count }, after: { removed: true } })
     record(tools, draft.style, revisionId, draft.revision, [], { removed: routeId, name: route.name })
     return routeViewsOf(tx, revisionId, await readDepartments(tx), actorOf(context))

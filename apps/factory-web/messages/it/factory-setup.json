@@ -22,11 +22,13 @@
     "off": "spento"
   },
   "act": {
+    "address": "Scrivi l’indirizzo…",
     "look": "Guarda le misure di sempre",
     "setUp": "Imposta…",
     "connect": "Collega…",
     "add": "Aggiungi…",
     "open": "Apri…",
+    "write": "Scrivi i dati…",
     "switchOn": "Attiva",
     "fill": "Compila…",
     "certificate": "Aggiungi il certificato…",
@@ -105,6 +107,7 @@
     "site": {
       "none": "{name} non ha ancora uno stabilimento",
       "noPlant": "Nessuna sede è ancora una fabbrica",
+      "noAddress": "{name} non ha ancora un indirizzo: nessun ordine a un fornitore può partire",
       "done": "{names}"
     },
     "tax": {
@@ -339,6 +342,7 @@
     "go": "Compila",
     "listFirst": "Prima vedi la lista.",
     "short": {
+      "addresses": "l’indirizzo dello stabilimento",
       "numbers_one": "Numeri per 1 documento",
       "numbers_other": "Numeri per {count} documenti",
       "sizes": "taglie {names}",
@@ -355,7 +359,10 @@
       "cartons": "scatole per imballare"
     },
     "intro": "Questo è ciò che manca. Togli una spunta per lasciare fuori una cosa. Quello che c’è già non cambia.",
+    "addressAt": "{name}: {address}, l’indirizzo della società.",
+    "addresses": "Sta sugli ordini ai fornitori: lì arriva la merce. Si cambia nella pagina dello stabilimento.",
     "part": {
+      "addresses": "Indirizzo dello stabilimento",
       "numbers": "Numeri per i documenti",
       "sizes": "Taglie",
       "departments": "Reparti",
@@ -399,6 +406,8 @@
     "title": "Creato: {list}",
     "nothing": "C’era già tutto: non è stato creato nulla.",
     "left": "Resta a una persona con il permesso: {list}",
+    "addresses_one": "l’indirizzo di 1 stabilimento",
+    "addresses_other": "l’indirizzo di {count} stabilimenti",
     "numbers_one": "numeri per 1 documento",
     "numbers_other": "numeri per {count} documenti",
     "sizes_one": "1 lista di taglie",
@@ -458,6 +467,8 @@
   "road": {
     "title": "Il tuo primo cesto",
     "count": "{done} di {total} fatti",
+    "two": "Servono almeno due persone: chi riceve la pelle non la rilascia, chi cuce non controlla.",
+    "twoAdd": "Aggiungi una persona…",
     "step": {
       "site": "Il tuo stabilimento",
       "company": "La tua azienda",
@@ -467,6 +478,7 @@
       "print": "La stampa"
     },
     "press": {
+      "address": "Scrivi l’indirizzo…",
       "site": "Aggiungi lo stabilimento…",
       "company": "Aggiungi l’azienda…",
       "fill": "Compila le cose di sempre…",
@@ -477,8 +489,10 @@
       "draft": "Apri la bozza",
       "confirm": "Guarda e conferma…",
       "open": "Apri…",
+      "write": "Scrivi i dati…",
       "print": "Apri l’ordine",
-      "orderFirst": "Prima l’ordine"
+      "orderFirst": "Prima l’ordine",
+      "printFirst": "Prima la stampa"
     }
   },
   "then": "Poi"

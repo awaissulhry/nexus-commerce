@@ -163,7 +163,7 @@ describe('one customer per work order', () => {
     const ofP1 = { ...target, partyId: P1 }
     expect(lineProblems(line({ partyId: P1 }), ofP1, 'body/lines/0')).toEqual([])
     const problems = lineProblems(line({ id: id(11), orderNumber: 'SO-2', partyId: P2 }), ofP1, 'body/lines/1')
-    expect(problems).toEqual([{ path: 'body/lines/1', message: 'These order lines are of two customers: one customer per work order.' }])
+    expect(problems).toEqual([{ path: 'body/lines/1', message: 'These order lines are of two customers: one customer per work order.', words: { en: 'These order lines are of two customers: one customer per work order.', it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di lavoro." } }])
     expect(ONE_CUSTOMER_WORDS).toEqual({
       en: 'These order lines are of two customers: one customer per work order.',
       it: "Queste righe d'ordine sono di due clienti: un solo cliente per ordine di lavoro.",
@@ -178,7 +178,7 @@ describe('one customer per work order', () => {
 
   it('takes no order line on a work order of no single customer (one that mixes customers, made before the rule)', () => {
     expect(lineProblems(line({ partyId: P1 }), { ...target, partyId: null }, 'body/cells/0')).toEqual([
-      { path: 'body/cells/0', message: 'This work order is of no single customer, so it takes no order line: make a new work order for these lines.' },
+      { path: 'body/cells/0', message: 'This work order is of no single customer, so it takes no order line: make a new work order for these lines.', words: { en: 'This work order is of no single customer, so it takes no order line: make a new work order for these lines.', it: "Questo ordine di lavoro non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di lavoro per queste righe." } },
     ])
     expect(NO_CUSTOMER_WORDS.it).toBe("Questo ordine di lavoro non è di un solo cliente, quindi non accetta righe d'ordine: crea un nuovo ordine di lavoro per queste righe.")
     for (const text of [NO_CUSTOMER_WORDS.en, NO_CUSTOMER_WORDS.it]) namesNoCustomer(text)

@@ -13,6 +13,8 @@ import { mayWrite } from '../materials/store'
 import { cameFromShop, madeHere, madeOrSold, unsureNoes } from './protection'
 import { contextOf } from './store'
 import { styleWall } from './styles'
+import { QUALITY_INSPECTIONS_RECORD } from '@nexus/factory-domain/quality/final/permissions'
+import { saidWhileAlone } from '../../../platform/approvals/alone'
 
 /**
  * POST /product/styles/say-protection: "Does it protect the rider?", for one product or for many, in one command (factory-domain
@@ -31,7 +33,7 @@ async function lockedStyles(tools: CommandTools, ids: readonly string[]) {
   const { tx, context } = tools
   await tx.$queryRaw`SELECT 1 FROM "Style" WHERE "id" = ANY(${[...ids].sort()}::uuid[]) ORDER BY "id" FOR UPDATE`
   const rows = await tx.style.findMany({ where: { AND: [styleWall(actorOf(context)), { id: { in: [...ids] } }] }, select: COLUMNS, orderBy: [{ code: 'asc' }, { id: 'asc' }] })
-  if (rows.length < ids.length) throw new NotFoundError('Style not found.')
+  if (rows.length < ids.length) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return rows
 }
 
@@ -74,14 +76,16 @@ export async function sayProtection(caller: CommandCaller, body: SayBody, idempo
       return { ...style, unsureNo: again.has(style.id), open: style.status !== 'ARCHIVED', mayEdit, mayDeclare: mayWrite(actorOf(context), DECLARATIONS_MANAGE, style.companyId), outThere: out.has(style.id), fromShop: shop.has(style.id) && !here.has(style.id) }
     })
     const plan = sayPlan(rows, body.protects)
-    if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.')
+    if (plan.say.length === 0 && plan.left.every((entry) => entry.because === 'EDIT')) throw new ForbiddenError('Who may edit the product says if it protects its rider.', 'Se il prodotto protegge chi lo porta lo dice chi può cambiare il prodotto.')
     await passChecks(tools, plan.check ? [plan.check] : [], body.override)
     const ppeCategory: PpeCategory = body.protects ? 'CATEGORY_II' : 'NOT_PPE'
     const left = plan.left.map(({ row, because }) => ({ id: row.id, code: row.code, name: row.name, because }))
     if (plan.say.length === 0) throw new NothingToSay({ said: [], left })
     await tx.style.updateMany({ where: { id: { in: plan.say.map((row) => row.id) } }, data: { protectionSaid: true, ppeCategory, version: { increment: 1 }, updatedAt: now } })
     for (const row of plan.say) {
-      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: row.protectionSaid }, after: { ppeCategory, protectionSaid: true } })
+      // "It does not protect" lets who is alone check their own work: said so.
+      const said = body.protects || context.audience !== 'office' ? {} : await saidWhileAlone(tx, { companyId: row.companyId, personId: context.actorId, permission: QUALITY_INSPECTIONS_RECORD })
+      tools.audit({ recordType: 'Style', recordId: row.id, companyId: row.companyId, before: { ppeCategory: row.ppeCategory, protectionSaid: row.protectionSaid }, after: { ppeCategory, protectionSaid: true, ...said } })
       tools.emit({ type: 'style.updated', subject: row.id, companyId: row.companyId, payload: { styleId: row.id, code: row.code, fields: ['ppeCategory', 'protectionSaid'] } })
     }
     return { said: plan.say.map((row) => ({ id: row.id, code: row.code, name: row.name, version: row.version + 1 })), left }
@@ -119,7 +123,7 @@ export async function sayProtectionBack(caller: CommandCaller, body: SayBackBody
       const back = before !== null && mayAnswer(context, style, newest.get(style.id)) && style.protectionSaid && style.version === asked.get(style.id) && maySayBack({ ppeCategory: style.ppeCategory, ppeStandard: style.ppeStandard, ppeClass: style.ppeClass }, before)
       ;(back ? open : kept).push(style)
     }
-    if (open.length === 0) throw new ConflictError('It was changed since: answer it again on the product’s page.')
+    if (open.length === 0) throw new ConflictError('It was changed since: answer it again on the product’s page.', 'Nel frattempo è cambiato: rispondi di nuovo nella pagina del prodotto.')
     for (const style of open) {
       const { ppeCategory, protectionSaid } = backTo(style)!
       await tx.style.update({ where: { id: style.id }, data: { protectionSaid, ppeCategory, version: { increment: 1 }, updatedAt: now }, select: { id: true } })

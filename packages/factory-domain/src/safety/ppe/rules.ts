@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue, saidAlways, bothOf } from '../../core/errors'
 import { BUSINESS_TIME_ZONE, businessDate, type BusinessDate } from '../../core/time'
 import { addMonths } from '../calendar/rules'
 import { sizeShown } from '../../product/sizes/shown'
@@ -74,24 +74,24 @@ export const PPE_CODE = /^[A-Z0-9][A-Z0-9._/-]*$/
 export const normalPpeCode = (code: string): string => code.trim().toUpperCase()
 
 export const PPE_REFUSALS = {
-  CODE_TAKEN: 'Another PPE item already has this code.',
-  ARCHIVED: 'This PPE item is archived: restore it first.',
-  NOT_ARCHIVED: 'This PPE item is not archived.',
-  IN_KIT: 'A role kit still names this item: take it out of the role sheets first.',
-  SUPPLIER_NOT_FOUND: 'The supplier is not found.',
-  ITEM_NOT_AVAILABLE: 'This item is not in the person’s company catalogue, or it is archived.',
-  SIZE_UNKNOWN: 'Pick one of the item’s sizes (a one-size item takes none).',
-  NOT_ACTIVE: 'This person no longer works here: PPE is handed only to people who work for the company.',
-  NO_EMPLOYEE: 'This floor sign-in is not linked to a person’s record: ask the office to link it first.',
-  OTHER_COMPANY: 'This person works for another company than this site’s.',
-  SAME_TIME: 'A receipt of this person is already recorded at that time: change the time by a minute.',
-  TOO_LATE: `A paper receipt is recorded within ${PPE_LIMITS.lateDays} days of the day it was signed.`,
-  IN_FUTURE: 'A receipt is never dated in the future.',
-  NOT_AN_ISSUE: 'Only an issue is voided (this row voids another).',
-  VOIDED_ALREADY: 'This issue is voided already.',
-  PAPER_RECEIPT: 'A paper receipt is its signed scan: the PDF is kept for receipts signed with badge and PIN.',
-  NOT_PPE_STEP: 'This leaver step is not "PPE returned".',
-  NOT_HELD: 'Name an issue of this person that is not voided.',
+  CODE_TAKEN: saidAlways('Another PPE item already has this code.', 'Un altro DPI ha già questo codice.'),
+  ARCHIVED: saidAlways('This PPE item is archived: restore it first.', 'Questo DPI è archiviato: prima rimettilo in uso.'),
+  NOT_ARCHIVED: saidAlways('This PPE item is not archived.', 'Questo DPI non è archiviato.'),
+  IN_KIT: saidAlways('A role kit still names this item: take it out of the role sheets first.', 'Il kit di un ruolo ha ancora questo articolo: prima toglilo dalle schede dei ruoli.'),
+  SUPPLIER_NOT_FOUND: saidAlways('The supplier is not found.', 'Il fornitore non si trova.'),
+  ITEM_NOT_AVAILABLE: saidAlways('This item is not in the person’s company catalogue, or it is archived.', 'Questo articolo non è nel catalogo dell’azienda della persona, o è archiviato.'),
+  SIZE_UNKNOWN: saidAlways('Pick one of the item’s sizes (a one-size item takes none).', 'Scegli una delle taglie dell’articolo (se ha una taglia unica, nessuna).'),
+  NOT_ACTIVE: saidAlways('This person no longer works here: PPE is handed only to people who work for the company.', 'Questa persona non lavora più qui: i DPI si consegnano solo a chi lavora per l’azienda.'),
+  NO_EMPLOYEE: saidAlways('This floor sign-in is not linked to a person’s record: ask the office to link it first.', 'Questo accesso del reparto non è collegato alla scheda di una persona: chiedi prima all’ufficio di collegarlo.'),
+  OTHER_COMPANY: saidAlways('This person works for another company than this site’s.', 'Questa persona lavora per un’altra azienda, non per quella di questo stabilimento.'),
+  SAME_TIME: saidAlways('A receipt of this person is already recorded at that time: change the time by a minute.', 'Una ricevuta di questa persona è già registrata a quell’ora: cambia l’ora di un minuto.'),
+  TOO_LATE: saidAlways(`A paper receipt is recorded within ${PPE_LIMITS.lateDays} days of the day it was signed.`, `Una ricevuta di carta si registra entro ${PPE_LIMITS.lateDays} giorni da quando è stata firmata.`),
+  IN_FUTURE: saidAlways('A receipt is never dated in the future.', 'Una ricevuta non ha mai una data nel futuro.'),
+  NOT_AN_ISSUE: saidAlways('Only an issue is voided (this row voids another).', 'Si annulla solo una consegna (questa riga ne annulla un’altra).'),
+  VOIDED_ALREADY: saidAlways('This issue is voided already.', 'Questa consegna è già annullata.'),
+  PAPER_RECEIPT: saidAlways('A paper receipt is its signed scan: the PDF is kept for receipts signed with badge and PIN.', 'Una ricevuta di carta è la sua scansione firmata: il PDF c’è solo per le ricevute firmate con badge e PIN.'),
+  NOT_PPE_STEP: saidAlways('This leaver step is not "PPE returned".', 'Questo passo dell’uscita non è «DPI restituiti».'),
+  NOT_HELD: saidAlways('Name an issue of this person that is not voided.', 'Indica una consegna di questa persona che non è annullata.'),
 } as const
 export type PpeRefusalCode = keyof typeof PPE_REFUSALS
 
@@ -126,28 +126,28 @@ export function itemProblems(draft: ItemDraft): Issue[] {
   const problems: Issue[] = []
   if (draft.code !== undefined) {
     const code = normalPpeCode(draft.code)
-    if (code.length === 0 || code.length > L.code || !PPE_CODE.test(code)) problems.push({ path: 'code', message: `A code of up to ${L.code} letters, digits and . _ / - (no spaces).` })
+    if (code.length === 0 || code.length > L.code || !PPE_CODE.test(code)) problems.push({ path: 'code', ...inWords(`A code of up to ${L.code} letters, digits and . _ / - (no spaces).`, `Un codice con al massimo ${L.code} lettere, cifre e . _ / - (senza spazi).`) })
   }
-  if (draft.name !== undefined && (draft.name.trim().length === 0 || draft.name.trim().length > L.name)) problems.push({ path: 'name', message: `A name of 1 to ${L.name} characters.` })
+  if (draft.name !== undefined && (draft.name.trim().length === 0 || draft.name.trim().length > L.name)) problems.push({ path: 'name', ...inWords(`A name of 1 to ${L.name} characters.`, `Un nome da 1 a ${L.name} caratteri.`) })
   if (draft.nameI18n) {
     for (const [language, words] of Object.entries(draft.nameI18n)) {
-      if (!/^[a-z]{2,3}$/.test(language) || words.trim().length === 0 || words.trim().length > L.name) problems.push({ path: `nameI18n/${language}`, message: `A name of 1 to ${L.name} characters per language.` })
+      if (!/^[a-z]{2,3}$/.test(language) || words.trim().length === 0 || words.trim().length > L.name) problems.push({ path: `nameI18n/${language}`, ...inWords(`A name of 1 to ${L.name} characters per language.`, `Un nome da 1 a ${L.name} caratteri per ogni lingua.`) })
     }
   }
-  if (draft.standard !== undefined && draft.standard !== null && (draft.standard.trim().length === 0 || draft.standard.trim().length > L.standard)) problems.push({ path: 'standard', message: `The standard in words, up to ${L.standard} characters ("EN 388:2016").` })
+  if (draft.standard !== undefined && draft.standard !== null && (draft.standard.trim().length === 0 || draft.standard.trim().length > L.standard)) problems.push({ path: 'standard', ...inWords(`The standard in words, up to ${L.standard} characters ("EN 388:2016").`, `La norma in parole, al massimo ${L.standard} caratteri («EN 388:2016»).`) })
   if (draft.sizes !== undefined) {
-    if (draft.sizes.length > L.sizes) problems.push({ path: 'sizes', message: `At most ${L.sizes} sizes.` })
+    if (draft.sizes.length > L.sizes) problems.push({ path: 'sizes', ...inWords(`At most ${L.sizes} sizes.`, `Al massimo ${L.sizes} taglie.`) })
     draft.sizes.forEach((size, index) => {
-      if (size.trim().length === 0 || size.trim().length > L.size) problems.push({ path: `sizes/${index}`, message: `A size of 1 to ${L.size} characters.` })
+      if (size.trim().length === 0 || size.trim().length > L.size) problems.push({ path: `sizes/${index}`, ...inWords(`A size of 1 to ${L.size} characters.`, `Una taglia da 1 a ${L.size} caratteri.`) })
     })
     const trimmed = draft.sizes.map((size) => size.trim().toLowerCase()).filter((size) => size !== '')
-    if (new Set(trimmed).size !== trimmed.length) problems.push({ path: 'sizes', message: 'Each size once.' })
+    if (new Set(trimmed).size !== trimmed.length) problems.push({ path: 'sizes', ...inWords('Each size once.', 'Ogni taglia una sola volta.') })
   }
   if (draft.lifeMonths !== undefined && draft.lifeMonths !== null && (!Number.isInteger(draft.lifeMonths) || draft.lifeMonths < 1 || draft.lifeMonths > L.lifeMonths)) {
-    problems.push({ path: 'lifeMonths', message: `It lasts 1 to ${L.lifeMonths} months (leave it empty: replaced when worn).` })
+    problems.push({ path: 'lifeMonths', ...inWords(`It lasts 1 to ${L.lifeMonths} months (leave it empty: replaced when worn).`, `Dura da 1 a ${L.lifeMonths} mesi (lascia vuoto: si cambia quando è consumato).`) })
   }
-  if (draft.unitCost !== undefined && draft.unitCost !== null && (!Number.isInteger(draft.unitCost) || draft.unitCost < 0 || draft.unitCost > L.unitCost)) problems.push({ path: 'unitCost', message: 'A unit cost from 0, in cents.' })
-  if (draft.note !== undefined && draft.note !== null && draft.note.trim().length > L.note) problems.push({ path: 'note', message: `At most ${L.note} characters.` })
+  if (draft.unitCost !== undefined && draft.unitCost !== null && (!Number.isInteger(draft.unitCost) || draft.unitCost < 0 || draft.unitCost > L.unitCost)) problems.push({ path: 'unitCost', ...inWords('A unit cost from 0, in cents.', 'Un costo per pezzo da 0 in su, in centesimi.') })
+  if (draft.note !== undefined && draft.note !== null && draft.note.trim().length > L.note) problems.push({ path: 'note', ...inWords(`At most ${L.note} characters.`, `Al massimo ${L.note} caratteri.`) })
   return problems
 }
 
@@ -190,8 +190,8 @@ export interface CatalogueItem {
 /** The lines' own problems against the items of the person's company (`lines/<i>/...`): one line per item and size. */
 export function lineProblems(lines: readonly IssueLineDraft[], items: ReadonlyMap<string, CatalogueItem>, companyId: string): Issue[] {
   const problems: Issue[] = []
-  if (lines.length === 0) problems.push({ path: 'lines', message: 'Hand over at least one item.' })
-  if (lines.length > PPE_LIMITS.lines) problems.push({ path: 'lines', message: `At most ${PPE_LIMITS.lines} lines on one receipt.` })
+  if (lines.length === 0) problems.push({ path: 'lines', ...inWords('Hand over at least one item.', 'Consegna almeno un articolo.') })
+  if (lines.length > PPE_LIMITS.lines) problems.push({ path: 'lines', ...inWords(`At most ${PPE_LIMITS.lines} lines on one receipt.`, `Al massimo ${PPE_LIMITS.lines} righe in una ricevuta.`) })
   const seen = new Set<string>()
   lines.forEach((line, index) => {
     const at = `lines/${index}`
@@ -201,10 +201,10 @@ export function lineProblems(lines: readonly IssueLineDraft[], items: ReadonlyMa
       return
     }
     const size = line.size?.trim() || null
-    if (item.sizes.length === 0 ? size !== null : size === null || !item.sizes.includes(size)) problems.push({ path: `${at}/size`, message: `${PPE_REFUSALS.SIZE_UNKNOWN} (${item.sizes.length > 0 ? sizeShown(item.sizes.join(', ')) : 'one size'})` })
-    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > PPE_LIMITS.quantity) problems.push({ path: `${at}/quantity`, message: `1 to ${PPE_LIMITS.quantity}.` })
+    if (item.sizes.length === 0 ? size !== null : size === null || !item.sizes.includes(size)) problems.push({ path: `${at}/size`, ...inWords(`${PPE_REFUSALS.SIZE_UNKNOWN} (${item.sizes.length > 0 ? sizeShown(item.sizes.join(', ')) : 'one size'})`, `${bothOf(PPE_REFUSALS.SIZE_UNKNOWN)?.it ?? PPE_REFUSALS.SIZE_UNKNOWN} (${item.sizes.length > 0 ? sizeShown(item.sizes.join(', ')) : 'taglia unica'})`) })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > PPE_LIMITS.quantity) problems.push({ path: `${at}/quantity`, ...inWords(`1 to ${PPE_LIMITS.quantity}.`, `Da 1 a ${PPE_LIMITS.quantity}.`) })
     const key = `${line.ppeItemId}|${size ?? ''}`
-    if (seen.has(key)) problems.push({ path: at, message: 'One line per item and size.' })
+    if (seen.has(key)) problems.push({ path: at, ...inWords('One line per item and size.', 'Una riga per ogni articolo e taglia.') })
     seen.add(key)
   })
   return problems

@@ -32,7 +32,7 @@ export function amountProblems(amount: MessageAmount, facts: { readonly forFloor
   const problems: Issue[] = []
   if (!Number.isInteger(amount.value) || amount.value < 0 || amount.value > MESSAGE_AMOUNT_MAX) problems.push({ path: `${at}/value`, ...inWords(`An amount is a whole number of cents from 0 to ${MESSAGE_AMOUNT_MAX}.`, `Un importo va da 0 a ${MESSAGE_AMOUNT_MAX} centesimi.`) })
   if (!isCurrencyCode(amount.currency)) problems.push({ path: `${at}/currency`, ...inWords('Name the currency in ISO 4217 (three capital letters, e.g. EUR).', 'Serve la valuta, per esempio EUR.') })
-  if (facts.forFloor) problems.push({ path: at, message: AMOUNT_WORDS.FLOOR.en })
+  if (facts.forFloor) problems.push({ path: at, ...inWords(AMOUNT_WORDS.FLOOR.en, AMOUNT_WORDS.FLOOR.it) })
   return problems
 }
 

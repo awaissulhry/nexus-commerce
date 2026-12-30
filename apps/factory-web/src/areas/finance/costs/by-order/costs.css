@@ -134,6 +134,11 @@
   outline: none;
 }
 
+.fw-cst-today {
+  display: block;
+  white-space: nowrap;
+}
+
 .fw-cst-sub {
   display: flex;
   align-items: center;

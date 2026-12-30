@@ -4,16 +4,12 @@
  */
 import { BY_HAND_MORE_HOURS } from '@nexus/shared/message-clock'
 import { NAME_DELETED, type MessageView, type ThreadDetail, type ThreadHead } from '@nexus/shared/messages'
+import { firstName } from '@nexus/shared/saved-answer'
 import { dayLine } from './timeWords'
 
+export { firstName }
+
 const NO_NAME: readonly string[] = ['Buyer', 'Amazon customer', NAME_DELETED]
-/** "Marco" of "Marco F."; a shop name like "curva_veloce" stays whole; null = Nexus knows no name. */
-export function firstName(buyer: string): string | null {
-  const name = buyer.trim()
-  if (!name || NO_NAME.includes(name)) return null
-  const first = /^(\p{Lu}[\p{L}'’-]+)(?:\s|$)/u.exec(name)
-  return first ? first[1] : null
-}
 /** How a sentence names the buyer: "Goes to Marco", "Goes to curva_veloce", "Goes to the buyer". */
 export function calledAs(buyer: string): string {
   const first = firstName(buyer)

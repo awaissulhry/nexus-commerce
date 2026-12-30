@@ -1,5 +1,5 @@
 import type { FactoryClient } from '@nexus/factory-db'
-import { ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -49,9 +49,9 @@ export { keptDepartmentId, readDepartments, usableDepartmentIds, type RoutingDep
 /** The style as the caller may see its routing; another company's (outside the caller's grants) or another tenant's is not found. */
 export async function readStyleFor(caller: CommandCaller, styleId: string): Promise<BomStyleRow> {
   const context = contextOf(caller)
-  if (!isUuid(styleId)) throw new NotFoundError('Style not found.')
+  if (!isUuid(styleId)) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   const row = await caller.withClient((client) => client.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS }))
-  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, styleScope(row))) throw new NotFoundError('Style not found.') // B-PR-10: its brand too
+  if (!row || !can(actorOf(context), PRODUCT_ROUTING_VIEW, styleScope(row))) throw new NotFoundError('Style not found.', 'Il modello non si trova.') // B-PR-10: its brand too
   return row
 }
 
@@ -62,7 +62,7 @@ export async function readRevisionFor(caller: CommandCaller, styleId: string, re
 
 export function assertMayWrite(context: RequestContext, permission: Permission, companyId: string | null): void {
   if (!mayWrite(actorOf(context), permission, companyId)) {
-    throw new ForbiddenError(companyId === null ? 'The routing of a style for every company is changed only by a role over every company.' : undefined)
+    throw new ForbiddenError(companyId === null ? 'The routing of a style for every company is changed only by a role over every company.' : undefined, companyId === null ? 'Il ciclo di un modello di tutte le società lo cambia solo chi lavora per tutte.' : undefined)
   }
 }
 
@@ -170,7 +170,7 @@ export function routingViewOf(loaded: LoadedRouting): RoutingView {
 /** The routing as the command left it (its answer). */
 export async function routingViewInTx(tx: CommandTx, styleId: string, revisionId: string, actor: Actor | null = null): Promise<RoutingView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return routingViewOf(await loadRouting(tx, style, await findRevision(tx, styleId, revisionId), actor))
 }
 
@@ -216,10 +216,10 @@ export const fitsStyle = (operation: Pick<OperationFacts, 'companyId'>, styleCom
  */
 export async function workshopProblems(tx: CommandTx, supplierId: string, styleCompanyId: string | null, at = 'body/subcontract/supplierId'): Promise<Issue[]> {
   const party = await tx.party.findUnique({ where: { id: supplierId }, select: { code: true, roles: true, status: true, companyId: true } })
-  if (!party) return [{ path: at, message: 'No such workshop.' }]
-  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: at, message: `${party.code} is not a workshop: give the party the SUBCONTRACTOR role first.` }]
-  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, message: `Workshop ${party.code} is ${party.status.toLowerCase()}.` }]
-  if (party.companyId !== null && party.companyId !== styleCompanyId) return [{ path: at, message: `Workshop ${party.code} belongs to another company than the style's.` }]
+  if (!party) return [{ path: at, ...inWords('No such workshop.', 'Questo terzista non c’è.') }]
+  if (!party.roles.includes('SUBCONTRACTOR')) return [{ path: at, ...inWords(`${party.code} is not a workshop: give the party the SUBCONTRACTOR role first.`, `${party.code} non è un terzista: prima dagli quel ruolo.`) }]
+  if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') return [{ path: at, ...inWords(`Workshop ${party.code} is ${party.status.toLowerCase()}.`, `Il terzista ${party.code} è ${party.status === 'BLOCKED' ? 'bloccato' : party.status === 'ARCHIVED' ? 'archiviato' : 'non attivo'}.`) }]
+  if (party.companyId !== null && party.companyId !== styleCompanyId) return [{ path: at, ...inWords(`Workshop ${party.code} belongs to another company than the style's.`, `Il terzista ${party.code} è di un’altra società rispetto al modello.`) }]
   return []
 }
 
@@ -235,7 +235,7 @@ export async function assertNoLinesUse(tx: CommandTx, revisionId: string, steps:
   throw new DomainError(
     'conflict',
     `${lines.length} BOM line(s) say step ${named.join(', ')} uses them (lines ${lines.map((line) => line.seq).join(', ')}): tie them to another step or to none in the BOM first.`,
-    lines.map((line) => ({ path: `bom/lines/${line.id}/routingSeq`, message: `BOM line ${line.seq} is used at step ${line.routingSeq}.` })),
+    lines.map((line) => ({ path: `bom/lines/${line.id}/routingSeq`, ...inWords(`BOM line ${line.seq} is used at step ${line.routingSeq}.`, `La riga di distinta ${line.seq} si usa alla fase ${line.routingSeq}.`) })), { en: `${lines.length} BOM line(s) say step ${named.join(', ')} uses them (lines ${lines.map((line) => line.seq).join(', ')}): tie them to another step or to none in the BOM first.`, it: `${lines.length} righe di distinta si usano alla fase ${named.join(', ')} (righe ${lines.map((line) => line.seq).join(', ')}): prima legale a un’altra fase, o a nessuna, nella distinta.` },
   )
 }
 
@@ -245,11 +245,11 @@ export async function assertNoLinesUse(tx: CommandTx, revisionId: string, steps:
  */
 export async function assertNoWorkOrders(tx: CommandTx, revisionId: string): Promise<void> {
   const used = await tx.workOrderOperation.count({ where: { styleRevisionId: revisionId } })
-  if (used > 0) throw new ConflictError(`Work orders name ${used} operation(s) of this draft's routing: its steps keep their places.`)
+  if (used > 0) throw new ConflictError(`Work orders name ${used} operation(s) of this draft's routing: its steps keep their places.`, `Alcuni ordini di lavoro usano già ${used} operazioni del ciclo di questa bozza: le sue fasi restano al loro posto.`)
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[], what = 'routing step'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[], what = 'routing step'): ValidationError => new ValidationError(`The ${what} is not valid.`, issues, 'Così non si può salvare: controlla ciò che hai scritto.')
 export const isUniqueViolation = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === 'P2002'
 
 // ---- writes -------------------------------------------------------------------------------------------------------------

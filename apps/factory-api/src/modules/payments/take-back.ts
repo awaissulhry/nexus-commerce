@@ -12,7 +12,7 @@ import { ordersOfInvoices, ordersOfRequests, settleOrders } from '../invoicing/f
 import { reopenDepositInCommand } from '../sales/deposits/deposits'
 import { lockTakenBack, unaskPaidAheadInCommand } from '../sales/orders/paid-ahead'
 import { lockAll, lockMoney } from './locks'
-import { reverseMatch } from './matching/accept'
+import { recordedByLine, reverseMatch } from './matching/accept'
 import { refundedOf } from './refunds'
 import { officeContextOf, officePayment, paymentDetail, readPayment, type PaymentDetail } from './store'
 import { depositUndoVerdict, reopenEmptyDeposits } from './undo'
@@ -73,9 +73,10 @@ export async function takeBackPayment(caller: CommandCaller, paymentId: string, 
     payment: await caller.withClient(async (db) => paymentDetail(db, (await readPayment(db, payment.id))!)),
     takenBack: { invoices: before.invoices, depositRequests: before.depositRequests, bankLine },
   })
-  if (before.match && before.match.invoiceIds.length + before.match.depositRequestIds.length > 0) {
+  const match = before.match
+  if (match && (await caller.withClient((db) => recordedByLine(db, { ...match, paymentId: payment.id })))) {
     // (Taken back once, the match is one version on and frozen: the first press named the one before.)
-    await reverseMatch(caller, before.match.id, { version: before.match.version - (byBank ? 1 : 0), reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
+    await reverseMatch(caller, match.id, { version: match.version - (byBank ? 1 : 0), reason, periodLockOverride: body.periodLockOverride }, idempotencyKey)
     return answer(true)
   }
   await command(
@@ -105,7 +106,7 @@ async function takeBackInCommand(tools: CommandTools, paymentId: string, input: 
   if ((await refundedOf(tx, paymentId)) > 0) throw refusal('REFUNDED', 'Part of this money was given back, or is to be: cancel that first.')
   for (const request of await tx.depositRequest.findMany({ where: { id: { in: requestIds } }, select: { id: true, status: true, fiscalDocument: true }, orderBy: { id: 'asc' } })) {
     const verdict = await depositUndoVerdict(tx, request, false, live.filter((row) => row.depositRequestId === request.id).reduce((sum, row) => sum + row.amount, 0))
-    if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }])
+    if (!verdict.may) throw new DomainError('conflict', verdict.why!.en, [{ path: `refusal/${verdict.code}`, message: verdict.why!.en, words: verdict.why! }], { en: verdict.why!.en, it: verdict.why!.it })
   }
   const receivedOn = current.receivedOn.toISOString().slice(0, 10)
   await honourPeriodLocks(tools, [{ companyId: current.companyId, day: receivedOn, refused: `the payment received on ${dayWords(receivedOn)} (${current.externalRef}) is not taken back`, path: 'body/reason', record: { type: 'Payment', id: paymentId } }], input.periodLockOverride)

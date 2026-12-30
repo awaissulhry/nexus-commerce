@@ -38,6 +38,8 @@ export const chooseMatchContract = defineContract({
     supplierInvoiceIds: z.array(id()).min(1).max(MAX_MATCH_ITEMS).optional(),
     /** So much of it was paid ahead for this order, which asked for no deposit (orders.moneyPlan). */
     forOrder: input({ orderId: id(), amount: money.price(amountMinor()) }).optional(),
+    /** Money in that pays nothing now: the whole line is recorded as the customer's money without a place (their credit). */
+    credit: z.literal(true).optional(),
     writeOff: writeOff.optional(),
     periodLockOverride: periodLockOverride.optional(),
     allTheSame,

@@ -46,7 +46,7 @@ export async function hideOfSite(request: FastifyRequest, hideId: string, permis
     return site ? { id: hide.id, siteId: site.id, companyId: site.companyId } : null
   })
   // A hide names no customer: its site (B-PR-04b).
-  if (!found || !maySite(context, permission, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.")
+  if (!found || !maySite(context, permission, found)) throw new NotFoundError("Not a hide of this site: scan the hide's tag.", 'Non è una pelle di questo stabilimento: scansiona l’etichetta della pelle.')
   return found
 }
 

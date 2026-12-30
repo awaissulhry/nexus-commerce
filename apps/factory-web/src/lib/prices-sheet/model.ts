@@ -182,6 +182,9 @@ export function priceTyped(text: string): PriceTyped {
   return { kind: 'value', value: sum.value }
 }
 
+/** A person of the customer who only reads this page (Finance): no own price to type, no draft to delete. */
+export const readsOnly = (door: PricesDoor, mayTake: boolean, acts: Pick<ActMay, 'deleteDraft'>): boolean => door === 'portal' && !mayTake && !acts.deleteDraft
+
 /** The customer types its own price where the read allows it (DRAFT; SENT with D6; an open ORDER) — only on the portal. */
 export const mayTypeOwn = (door: PricesDoor, line: PriceLine): boolean => door === 'portal' && line.own.editable
 

@@ -1,6 +1,6 @@
 import { accountWallOf } from '@nexus/factory-domain/threads/chat/account'
 import type { FactoryClient } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors' // B-PR-08a
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors' // B-PR-08a
 import { BY_MAIL_ONLY_REFUSAL } from '@nexus/factory-domain/threads/by-mail-only'
 import { grainPermission, type Grain } from '@nexus/factory-domain/auth/grains/grains' // session 6 (N22)
 import { can, type Actor, type Permission, type ScopedRecord } from '@nexus/factory-domain/core/permissions'
@@ -507,11 +507,11 @@ export const NOT_SHAREABLE_REFUSAL = Object.freeze({
 
 /** The 409 of a shared message on such a record: the words at `refusal/NOT_SHAREABLE`. */
 export const notShareableRefusal = (): DomainError =>
-  new DomainError('conflict', NOT_SHAREABLE_REFUSAL.en, [{ path: 'refusal/NOT_SHAREABLE', message: NOT_SHAREABLE_REFUSAL.en }])
+  new DomainError('conflict', NOT_SHAREABLE_REFUSAL.en, [{ path: 'refusal/NOT_SHAREABLE', ...inWords(NOT_SHAREABLE_REFUSAL.en, NOT_SHAREABLE_REFUSAL.it) }], { en: NOT_SHAREABLE_REFUSAL.en, it: NOT_SHAREABLE_REFUSAL.it })
 
 /** The 409 of a chat message to the customer on a record about one person (factory-domain threads/by-mail-only): an e-mail to them goes. */
 export const byMailOnlyRefusal = (): DomainError =>
-  new DomainError('conflict', BY_MAIL_ONLY_REFUSAL.en, [{ path: 'refusal/BY_MAIL_ONLY', message: BY_MAIL_ONLY_REFUSAL.en, words: BY_MAIL_ONLY_REFUSAL }])
+  new DomainError('conflict', BY_MAIL_ONLY_REFUSAL.en, [{ path: 'refusal/BY_MAIL_ONLY', message: BY_MAIL_ONLY_REFUSAL.en, words: BY_MAIL_ONLY_REFUSAL }], { en: BY_MAIL_ONLY_REFUSAL.en, it: BY_MAIL_ONLY_REFUSAL.it })
 
 // B-PR-08a part 2 (production plan §2 "office people limited to some brands get the same wall … in threads"; threads lead T2): an
 // office person limited to some customers reads, writes on, is mentioned on and is told of a work order's, hold's or NCR's thread

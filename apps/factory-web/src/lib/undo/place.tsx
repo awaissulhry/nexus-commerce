@@ -12,6 +12,7 @@ import { useLocale } from '../i18n/provider'
 import { doneAtFoot } from './done-at-foot'
 import { keepClear } from './foot'
 import { watchReach } from './reach'
+import { ArrivedBar } from './view/ArrivedBar'
 import { useUndoWords } from './words'
 
 /**
@@ -30,10 +31,12 @@ export interface ToastPlaceValue {
 
 /** Two sentences are read in this time. */
 const READ_MS = 12_000
+/** Two sentences and a button. */
+const PRESS_MS = 30_000
 
 const Place = createContext<ToastPlaceValue | null>(null)
 
-export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; readonly children?: ReactNode }) {
+export function ToastPlace({ hrefOf, byLink = false, children }: { readonly hrefOf: ToastPlaceValue['hrefOf']; /** The page was opened with a one-off link. */ readonly byLink?: boolean; readonly children?: ReactNode }) {
   const value = useMemo<ToastPlaceValue>(() => ({ hrefOf }), [hrefOf])
   useEffect(() => keepClear(), [])
   useSaidAbove()
@@ -41,9 +44,18 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
   useEffect(() => doneAtFoot(), [])
   const { toast } = useToast()
   useEffect(() => onFileRefused((words) => toast(words[pageLanguage()], 'danger', { duration: READ_MS })), [toast])
-  useEffect(() => onArrived((words) => toast(words[pageLanguage()], 'info', { duration: READ_MS })), [toast])
   const locale = useLocale()
   const t = useUndoWords()
+  useEffect(
+    () =>
+      onArrived((words) =>
+        // The word that opens a link is gone from the address: opened again, the page would say that the link is missing. So the link they were given is named, and there is no button.
+        byLink
+          ? toast(t('arrivedByLink'), 'info', { duration: PRESS_MS })
+          : toast(<ArrivedBar words={words[pageLanguage()]} act={t('openAgain')} />, 'info', { duration: PRESS_MS }),
+      ),
+    [toast, t, byLink],
+  )
   useEffect(() => onSamePress((since) => toast(t('samePress', { time: formatTime(since, { locale }) }), 'info', { duration: READ_MS })), [toast, t, locale])
   return <Place.Provider value={value}>{children}</Place.Provider>
 }
@@ -51,12 +63,14 @@ export function ToastPlace({ hrefOf, children }: { readonly hrefOf: ToastPlaceVa
 const NOWHERE: ToastPlaceValue = Object.freeze({ hrefOf: null })
 export const useToastPlace = (): ToastPlaceValue => useContext(Place) ?? NOWHERE
 
-export function OwnToasts({ children }: { readonly children?: ReactNode }) {
+export function OwnToasts({ byLink = false, children }: { readonly byLink?: boolean; readonly children?: ReactNode }) {
   const above = useContext(Place)
   if (above) return <>{children}</>
   return (
     <ToastProvider>
-      <ToastPlace hrefOf={null}>{children}</ToastPlace>
+      <ToastPlace hrefOf={null} byLink={byLink}>
+        {children}
+      </ToastPlace>
     </ToastProvider>
   )
 }

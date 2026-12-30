@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { said, DomainError } from '@nexus/factory-domain/core/errors'
 import { PART_SOURCE, PART_WORDS, partRefusalPath, type PartLine, type PartRefusalCode } from '@nexus/factory-domain/shipping/warehouse-leg/parts'
 import type { CommandTx } from '../../../core/command'
 import { BILLABLE_DDT } from '../warehouse-leg/invoice-filter'
@@ -12,7 +12,7 @@ import { BILLABLE_DDT } from '../warehouse-leg/invoice-filter'
 type Reader = FactoryClient | CommandTx
 
 export function partRefused(code: PartRefusalCode, more: { readonly shipmentLineId?: string } = {}): never {
-  const message = PART_WORDS[code].en
+  const message = said(PART_WORDS[code].en, PART_WORDS[code].it)
   throw new DomainError('conflict', message, [{ path: partRefusalPath(code), message }, ...(more.shipmentLineId ? [{ path: `piece/${more.shipmentLineId}`, message }] : [])])
 }
 

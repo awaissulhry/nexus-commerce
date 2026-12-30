@@ -1,4 +1,4 @@
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, saidOf, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { Uom } from '@nexus/factory-domain/product/units/units'
@@ -47,14 +47,14 @@ export interface CreateSampleOrderInput {
   readonly lines: readonly CreateSampleOrderLine[]
 }
 
-const invalid = (path: string, message: string): never => {
-  throw new ValidationError(message, [{ path, message }])
+const invalid = (path: string, message: string, it: string): never => {
+  throw new ValidationError(message, [{ path, ...inWords(message, it) }])
 }
 
 /** A W1 line refusal (`body/quantity`) said at the dialog's line (`body/lines/2/quantity`). */
 function atLine(error: unknown, index: number): unknown {
   if (!(error instanceof ValidationError)) return error
-  const issues: Issue[] = (error.issues ?? []).map((issue) => ({ path: issue.path.replace(/^body\//, `body/lines/${index}/`), message: issue.message }))
+  const issues: Issue[] = (error.issues ?? []).map((issue) => ({ path: issue.path.replace(/^body\//, `body/lines/${index}/`), ...saidOf(issue) }))
   return new ValidationError(error.message, issues)
 }
 
@@ -77,32 +77,32 @@ export async function createSampleOrder(caller: CommandCaller, body: CreateSampl
       const today = await companyDay(tx, body.companyId, now)
       const site = await tx.site.findUnique({ where: { id: body.siteId }, select: SITE_COLUMNS })
       if (!site || site.companyId !== body.companyId) throw new NotFoundError('Site not found.')
-      if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.')
+      if (site.status !== 'ACTIVE') throw new InvalidStateError('The site is archived: nothing is delivered there.', 'La sede è archiviata: lì non si consegna niente.')
       const party = await tx.party.findUnique({ where: { id: body.partyId }, select: PARTY_COLUMNS })
-      if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.')
+      if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Supplier not found.', 'Il fornitore non si trova.')
       assertBuyable(party, await companyZone(tx, body.companyId))
 
       // The development project: a style the company may develop, and one of its open rounds of the company.
       const style = await tx.style.findUnique({ where: { id: body.developmentStyleId }, select: { id: true, companyId: true, code: true, name: true, status: true, lifecycle: true, brandPartyId: true } })
       // gh-c WS-PU-7: another brand's style (one the person does not reach) reads as not found, as the picker (choices.ts) leaves it out.
-      if (!style || (style.companyId !== null && style.companyId !== body.companyId) || (style.brandPartyId !== null && !can(actorOf(context), PURCHASING_MANAGE, { companyId: body.companyId, partyId: style.brandPartyId }))) invalid('body/developmentStyleId', 'Style not found: choose a style of this company.')
+      if (!style || (style.companyId !== null && style.companyId !== body.companyId) || (style.brandPartyId !== null && !can(actorOf(context), PURCHASING_MANAGE, { companyId: body.companyId, partyId: style.brandPartyId }))) invalid('body/developmentStyleId', 'Style not found: choose a style of this company.', 'Il modello non si trova: scegline uno di questa società.')
       refuseSample(developmentStyleRefusal(style!), 'body/developmentStyleId')
       let round: { id: string; number: string } | null = null
       if (body.sampleRoundId) {
         const found = isUuid(body.sampleRoundId) ? await tx.sampleRound.findUnique({ where: { id: body.sampleRoundId }, select: { id: true, companyId: true, styleId: true, number: true, stage: true } }) : null
-        if (!found || found.companyId !== body.companyId) invalid('body/sampleRoundId', 'Sample round not found: choose a round of this company.')
+        if (!found || found.companyId !== body.companyId) invalid('body/sampleRoundId', 'Sample round not found: choose a round of this company.', 'Il giro di campioni non si trova: scegline uno di questa società.')
         refuseSample(sampleRoundRefusal({ number: found!.number, styleId: found!.styleId, stage: found!.stage as SampleStage }, style!.id), 'body/sampleRoundId')
         round = { id: found!.id, number: found!.number }
       }
-      if (body.requestedDate && body.requestedDate < today) invalid('body/requestedDate', 'The delivery date asked for is today or later.')
+      if (body.requestedDate && body.requestedDate < today) invalid('body/requestedDate', 'The delivery date asked for is today or later.', 'La data di consegna chiesta è oggi o un giorno dopo.')
 
       // Every line's material first, so a refusal names its line before anything is written.
       const items: ItemRow[] = []
       for (const [index, line] of body.lines.entries()) {
         const item = await tx.item.findUnique({ where: { id: line.itemId }, select: ITEM_COLUMNS })
-        if (!item || (item.companyId !== null && item.companyId !== body.companyId)) invalid(`body/lines/${index}/itemId`, 'Material not found: choose a material of this company.')
+        if (!item || (item.companyId !== null && item.companyId !== body.companyId)) invalid(`body/lines/${index}/itemId`, 'Material not found: choose a material of this company.', 'Il materiale non si trova: scegline uno di questa società.')
         refuseSample(sampleLineRefusal(line.what, item!), `body/lines/${index}/itemId`)
-        if (line.needDate < today) invalid(`body/lines/${index}/needDate`, 'The day it is needed is today or later.')
+        if (line.needDate < today) invalid(`body/lines/${index}/needDate`, 'The day it is needed is today or later.', 'Il giorno in cui serve è oggi o un giorno dopo.')
         items.push(item!)
       }
 

@@ -24,7 +24,7 @@ export interface ToPayPanelActions {
 }
 
 /** Why a yes waits, in this page's own words; another reason has the invoice's own. */
-const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'OWN_MAPPING', 'OWN_SUPPLIER', 'SECOND_APPROVER', 'WAITING_GOODS']
+const WAITS = ['DIFFERENCES', 'NOT_MATCHED', 'OWN_ACCEPTANCE', 'OWN_INVOICE', 'OWN_MAPPING', 'OWN_SUPPLIER', 'SECOND_APPROVER', 'TAX_OFFICE_OTHER', 'WAITING_GOODS']
 const asOrdered = (match: InvoiceMatch): boolean => match.withinTolerance
 const number = (value: string | null): string => (value === null ? '—' : String(Number(value)))
 

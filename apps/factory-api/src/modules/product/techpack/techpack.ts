@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { notAllowedFor } from './copies'
 import type { StyleComplianceView } from '@nexus/factory-domain/product/compliance/contracts'
@@ -29,11 +29,11 @@ import { readsLibrary } from '../materials/pick'
 /** The company whose instructions, packing rules and tests a copy reads: the style's; a tenant-wide style's: the one named or the screen's. */
 export function companyOfCopy(context: RequestContext, style: { readonly code: string; readonly companyId: string | null }, named: string | undefined, at: string): string | null {
   if (style.companyId !== null) {
-    if (named !== undefined && named !== style.companyId) throw new ValidationError('The company is not valid.', [{ path: `${at}/companyId`, message: `Style ${style.code} is one company's: its tech pack is that company's.` }])
+    if (named !== undefined && named !== style.companyId) throw new ValidationError('The company is not valid.', [{ path: `${at}/companyId`, ...inWords(`Style ${style.code} is one company's: its tech pack is that company's.`, `Il modello ${style.code} è di una società: anche la sua scheda tecnica.`) }], 'Questa società non va bene.')
     return style.companyId
   }
   const company = named ?? (context.audience === 'office' ? context.companyId : undefined) ?? null
-  if (company !== null && !can(actorOf(context), 'product.bom.view', { companyId: company })) throw new ValidationError('The company is not valid.', [{ path: `${at}/companyId`, message: 'Not a company you work in.' }])
+  if (company !== null && !can(actorOf(context), 'product.bom.view', { companyId: company })) throw new ValidationError('The company is not valid.', [{ path: `${at}/companyId`, ...inWords('Not a company you work in.', 'Non lavori per questa società.') }], 'Questa società non va bene.')
   return company
 }
 
@@ -41,7 +41,7 @@ export function companyOfCopy(context: RequestContext, style: { readonly code: s
 export async function readTechPackTarget(caller: CommandCaller, styleId: string, revisionId: string): Promise<{ style: TechPackStyleRow; revision: RevisionRow }> {
   const { revision } = await readRevisionFor(caller, styleId, revisionId)
   const style = await caller.withClient((client) => readTechPackStyle(client, styleId))
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return { style, revision }
 }
 

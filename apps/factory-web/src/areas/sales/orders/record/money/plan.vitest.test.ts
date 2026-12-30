@@ -218,6 +218,18 @@ describe('F-OM-201: the plan\'s hand acts — orders.moneyPlan (amount acts: + t
     expect(ids(waived)).toEqual(['ASK_AGAIN'])
   })
 
+  it('a deposit that the invoice of the goods asks for is in that invoice: not given away, and not asked again', () => {
+    const rowOf = (invoices: ReturnType<typeof order>['chain']['invoices']) => {
+      const base = withRequests(order('CONFIRMED'), [deposit({ status: 'WAIVED', onInvoice: true })])
+      return plan({ ...base, chain: { ...base.chain, invoices } }, { schedule: { ...SCHEDULE_OPEN, steps: SCHEDULE_OPEN.steps.map((entry) => (entry.kind === 'DEPOSIT' ? { ...entry, status: 'WAIVED' as const, onInvoice: true } : entry)) }, moneyPlan: true }).rows[0]!
+    }
+    const row = rowOf([{ id: 'inv', number: 'FT-2026-00001', docType: 'TD01', status: 'ISSUED', issueDate: '2026-12-01', depositRequestId: null }])
+    expect(row.pill).toEqual({ word: { key: 'moneyTab.plan.pill.IN_INVOICE' }, tone: 'neutral' })
+    expect(row.due).toMatchObject({ key: 'moneyTab.plan.due.inInvoice', params: { number: 'FT-2026-00001' } })
+    expect(ids(row)).toEqual([])
+    expect(rowOf([]).due.key).toBe('moneyTab.plan.due.inInvoiceWords')
+  })
+
   it('the head: Change payment terms… · Add a step… (held on a closed order); none without the right or the price grain', () => {
     expect(plan(order('CONFIRMED'), { moneyPlan: true }).head.map((entry) => [entry.id, entry.held])).toEqual([['CHANGE_TERMS', null], ['ADD_STEP', null]])
     expect(plan(order('CLOSED'), { schedule: SCHEDULE, moneyPlan: true }).head).toEqual([{ id: 'CHANGE_TERMS', label: { key: 'moneyTab.plan.act.CHANGE_TERMS' }, held: { key: 'moneyTab.plan.held.final' } }])

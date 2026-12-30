@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { addDays } from '../../planning/buy'
 import type { BusinessDate } from '../../core/time'
 import { formatDate, formatDateTime } from '../../documents/format'
@@ -46,18 +47,18 @@ export const dayDistance = (from: BusinessDate, to: BusinessDate): number => day
 
 /** Why a confirm-by time given by the office is refused (at the send, or when it moves it), or null. */
 export function confirmByProblem(confirmBy: Date, facts: { readonly now: Date; readonly sentAt: Date | null; readonly linkExpiresAt: Date | null }): string | null {
-  if (confirmBy.getTime() <= facts.now.getTime()) return 'The supplier is asked to answer by a time still to come.'
-  if (facts.sentAt && confirmBy.getTime() <= facts.sentAt.getTime()) return 'The supplier is asked to answer after the order was sent.'
-  if (confirmBy.getTime() > facts.now.getTime() + MAX_CONFIRM_DAYS * 24 * HOUR) return `Ask for an answer within ${MAX_CONFIRM_DAYS} days.`
-  if (facts.linkExpiresAt && confirmBy.getTime() > facts.linkExpiresAt.getTime()) return 'The confirm link stops working before then: ask for an answer while it works, or send a new link first.'
+  if (confirmBy.getTime() <= facts.now.getTime()) return said('The supplier is asked to answer by a time still to come.', 'Al fornitore si chiede una risposta entro un momento che deve ancora venire.')
+  if (facts.sentAt && confirmBy.getTime() <= facts.sentAt.getTime()) return said('The supplier is asked to answer after the order was sent.', 'Al fornitore si chiede una risposta dopo la partenza dell’ordine.')
+  if (confirmBy.getTime() > facts.now.getTime() + MAX_CONFIRM_DAYS * 24 * HOUR) return said(`Ask for an answer within ${MAX_CONFIRM_DAYS} days.`, `Chiedi una risposta entro ${MAX_CONFIRM_DAYS} giorni.`)
+  if (facts.linkExpiresAt && confirmBy.getTime() > facts.linkExpiresAt.getTime()) return said('The confirm link stops working before then: ask for an answer while it works, or send a new link first.', 'Il link per confermare finisce prima: chiedi una risposta finché vale, o prima manda un link nuovo.')
   return null
 }
 
 /** The deadline can be moved only while the order waits for the supplier's answer. */
 export function moveConfirmByProblem(status: string): string | null {
   if (status === 'SENT') return null
-  if (status === 'DRAFT') return 'The order is not sent yet: its confirm-by time is set when you send it.'
-  return 'The order waits for no answer: it has no confirm-by time to move.'
+  if (status === 'DRAFT') return said('The order is not sent yet: its confirm-by time is set when you send it.', 'L’ordine non è ancora partito: entro quando rispondere si sceglie quando lo mandi.')
+  return said('The order waits for no answer: it has no confirm-by time to move.', 'L’ordine non aspetta una risposta: non c’è un termine da spostare.')
 }
 
 // ---- reminders -------------------------------------------------------------------------------------------------------------
@@ -97,9 +98,9 @@ export function reminderState(facts: ReminderFacts, now: Date): ReminderState {
 /** A reminder goes only to an order waiting for its supplier's answer (the …_supply_w2a_guards trigger too). */
 export function remindProblem(status: string): string | null {
   if (status === 'SENT') return null
-  if (status === 'DRAFT') return 'The order is not sent yet: send it.'
-  if (status === 'CHANGES_PROPOSED') return "The supplier answered with changes: accept or refuse them; a reminder is for an order still waiting."
-  return 'The supplier answered this order already: it waits for no confirmation.'
+  if (status === 'DRAFT') return said('The order is not sent yet: send it.', 'L’ordine non è ancora partito: mandalo.')
+  if (status === 'CHANGES_PROPOSED') return said("The supplier answered with changes: accept or refuse them; a reminder is for an order still waiting.", 'Il fornitore ha risposto con delle modifiche: accettale o rifiutale. Un sollecito è per un ordine che aspetta ancora.')
+  return said('The supplier answered this order already: it waits for no confirmation.', 'Il fornitore ha già risposto a questo ordine: non si aspetta una conferma.')
 }
 
 /**

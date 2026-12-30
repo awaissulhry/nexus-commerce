@@ -3,7 +3,7 @@ import { waitingHoldOf } from './hold'
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { KIND_RULES, type ApprovalKind, type ApprovalStatus, type Words } from '@nexus/factory-domain/approvals-out/kinds'
 import { decideForChecks, decideForPartyProblems, decideForRefusal, reversalLines, reverseProblems, reverseRefusal } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
-import { DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { UNDO_NOTICE_WAIT_MS } from '@nexus/factory-domain/portal/notifications/undo-wait'
 import { isOrderDesign, REVERSE_EFFECT_WORDS, reverseVerdict, type OverrideOrder, type ReverseEffect } from '@nexus/factory-domain/production-brand/override'
@@ -91,7 +91,7 @@ export async function decideForPartyInCommand(
   const problems = decideForPartyProblems({ kind, status, askedById: null }, { decision: order.decision, answer: order.answer, typedName: order.typedName, reason: order.reason }, input.deciderId)
   if (problems.length > 0) throw fail(problems, 'The decision is not complete.', 'La decisione non è completa.')
   // The customer pressed an answer some seconds ago and may still take it back: the own word goes first.
-  if (await waitingHoldOf(tx, current.id)) refuse({ code: 'HELD', message: HOLD_REFUSALS.ANSWERING.en })
+  if (await waitingHoldOf(tx, current.id)) refuse({ code: 'HELD', ...inWords(HOLD_REFUSALS.ANSWERING.en, HOLD_REFUSALS.ANSWERING.it) })
   adapterFor(current)
   // The record moved on (a newer revision, decided meanwhile), or its design was changed since: nothing is decided for the party.
   const held = await officeHeldOf(tx, current)
@@ -207,7 +207,7 @@ export async function reverseInCommand(
   if (problems.length > 0) throw fail(problems, 'Say why the answer is put back.', 'Di’ perché la risposta torna indietro.')
   const adapter = adapterFor(current)
   const check = await reverseCheckOf(tx, adapter, current)
-  if (!check.ok) refuse({ code: check.code, message: check.words.en })
+  if (!check.ok) refuse({ code: check.code, ...inWords(check.words.en, check.words.it) })
   const reason = input.reason.trim()
 
   // B-PR-40: the reversal beside the answer first, then the record's own effect (a new date asked again; a sample round back

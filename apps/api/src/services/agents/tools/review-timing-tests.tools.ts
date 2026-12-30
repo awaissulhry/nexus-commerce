@@ -73,6 +73,8 @@ const startTool: AgentTool = {
   riskTier: 'high',
   readOnly: false,
   alwaysAsk: true,
+  // Round 36 — it changes when real buyers are asked, or that some are not: a person decides each time, also with the switch on.
+  alwaysPerson: true,
   openWorld: false,
   reversibility: 'none',
   maxClaudeTrust: 'ask',
@@ -167,6 +169,8 @@ const applyTool: AgentTool = {
   riskTier: 'high',
   readOnly: false,
   alwaysAsk: true,
+  // Round 36 — it changes when real buyers are asked, or that some are not: a person decides each time, also with the switch on.
+  alwaysPerson: true,
   openWorld: false,
   reversibility: 'partial',
   maxClaudeTrust: 'ask',
@@ -279,6 +283,8 @@ const abApplyTool: AgentTool = {
   riskTier: 'high',
   readOnly: false,
   alwaysAsk: true,
+  // Round 36 — it changes when real buyers are asked, or that some are not: a person decides each time, also with the switch on.
+  alwaysPerson: true,
   openWorld: false,
   reversibility: 'partial',
   maxClaudeTrust: 'ask',

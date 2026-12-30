@@ -58,12 +58,14 @@
       "open": "The Cr VI result is not PASS yet."
     },
     "NOT_MAKER": {
+      "alone": "You worked on these garments. Nobody else in the company could release the hold: the record says so.",
       "fix": "Ask an inspector who made none of them.",
       "name": "Not a maker",
       "ok": "You made none of the held garments.",
       "open": "You made some of the held garments: someone who made none of them releases it."
     },
     "NOT_PLACER": {
+      "alone": "You placed this hold. Nobody else in the company could release it: the record says so.",
       "fix": "Ask another quality inspector.",
       "name": "Another person",
       "ok": "Released by someone other than who placed it.",

@@ -13,7 +13,7 @@ export async function invoicesFindGoods(system: CommandCaller, receiptId: string
   const facts = await system.withClient(async (db) => {
     const lines = await db.goodsReceiptLine.findMany({
       where: { receiptId, purchaseOrderLine: { is: { cancelledAt: null, noInvoice: null, supplierInvoiceLines: { none: { invoice: { is: { status: { not: 'VOIDED' }, kind: 'INVOICE' } } } } } } },
-      select: { purchaseOrderLine: { select: { id: true, siteId: true, quantity: true, supplierArticleCode: true, item: { select: { code: true, name: true, supplierArticleCode: true } }, purchaseOrder: { select: { companyId: true, partyId: true, currency: true } } } } },
+      select: { purchaseOrderLine: { select: { id: true, siteId: true, quantity: true, supplierArticleCode: true, item: { select: { code: true, name: true, supplierArticleCode: true } }, itemColour: { select: { name: true } }, purchaseOrder: { select: { companyId: true, partyId: true, currency: true } } } } },
     })
     const order = lines[0]?.purchaseOrderLine?.purchaseOrder
     if (!order) return null
@@ -26,7 +26,7 @@ export async function invoicesFindGoods(system: CommandCaller, receiptId: string
     return { goods: lines.map((line) => line.purchaseOrderLine!), invoices }
   })
   if (!facts) return 0
-  let goods = facts.goods.map((line) => ({ id: line.id, siteId: line.siteId, names: [line.item.code, line.item.name, line.item.supplierArticleCode, line.supplierArticleCode], quantity: line.quantity.toString() }))
+  let goods = facts.goods.map((line) => ({ id: line.id, siteId: line.siteId, names: [line.item.code, line.item.name, line.item.supplierArticleCode, line.supplierArticleCode], colour: line.itemColour?.name ?? null, quantity: line.quantity.toString() }))
   let mapped = 0
   for (const invoice of facts.invoices) {
     const pairs = pairedLines(invoice.lines.map((line) => ({ ...line, quantity: line.quantity?.toString() ?? null })), goods)

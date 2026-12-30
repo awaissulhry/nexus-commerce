@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { sizeShown } from '../sizes/shown'
 
 /**
@@ -125,22 +125,22 @@ export function scopeProblems(scope: ReleaseScope, style: ScopeStyle): ScopeProb
   const seenColourways = new Set<string>()
   scope.colourwayIds.forEach((id, index) => {
     const colourway = style.colourways.find((entry) => entry.id === id)
-    if (seenColourways.has(id)) problems.push(problem('SCOPE_REPEATED', `colourwayIds/${index}`, `${colourway?.code ?? id} is named twice: name each colourway once.`, { colourwayId: id }))
-    else if (!colourway) problems.push(problem('SCOPE_COLOURWAY_UNKNOWN', `colourwayIds/${index}`, 'Not a colourway of the style.', { colourwayId: id }))
+    if (seenColourways.has(id)) problems.push(problem('SCOPE_REPEATED', `colourwayIds/${index}`, said(`${colourway?.code ?? id} is named twice: name each colourway once.`, `${colourway?.code ?? id} c’è due volte: ogni colore una volta sola.`), { colourwayId: id }))
+    else if (!colourway) problems.push(problem('SCOPE_COLOURWAY_UNKNOWN', `colourwayIds/${index}`, said('Not a colourway of the style.', 'Il modello non ha questo colore.'), { colourwayId: id }))
     else if (colourway.status !== 'ACTIVE') {
-      problems.push(problem('SCOPE_COLOURWAY_ARCHIVED', `colourwayIds/${index}`, `Colourway ${colourway.code} is archived: it is not made, so it is not released. Take it out of the release.`, { colourwayId: id }))
+      problems.push(problem('SCOPE_COLOURWAY_ARCHIVED', `colourwayIds/${index}`, said(`Colourway ${colourway.code} is archived: it is not made, so it is not released. Take it out of the release.`, `Il colore ${colourway.code} è archiviato: non si fa, quindi non si rilascia. Toglilo dal rilascio.`), { colourwayId: id }))
     }
     seenColourways.add(id)
   })
   const seenSizes = new Set<string>()
   scope.sizes.forEach((size, index) => {
-    if (seenSizes.has(size)) problems.push(problem('SCOPE_REPEATED', `sizes/${index}`, `Size ${sizeShown(size)} is named twice: name each size once.`, { size }))
-    else if (!style.sizes.includes(size)) problems.push(problem('SCOPE_SIZE_OUTSIDE', `sizes/${index}`, `Size ${sizeShown(size)} is not in the style's range (${sizeWords(style.sizes, style.sizes) || 'none'}).`, { size }))
+    if (seenSizes.has(size)) problems.push(problem('SCOPE_REPEATED', `sizes/${index}`, said(`Size ${sizeShown(size)} is named twice: name each size once.`, `La taglia ${sizeShown(size)} c’è due volte: ogni taglia una volta sola.`), { size }))
+    else if (!style.sizes.includes(size)) problems.push(problem('SCOPE_SIZE_OUTSIDE', `sizes/${index}`, said(`Size ${sizeShown(size)} is not in the style's range (${sizeWords(style.sizes, style.sizes) || 'none'}).`, `La taglia ${sizeShown(size)} non è tra quelle del modello (${sizeWords(style.sizes, style.sizes) || 'nessuna'}).`), { size }))
     seenSizes.add(size)
   })
   const cells = scopeCells(scope, style)
   if (problems.length === 0 && (cells.colourwayIds.length === 0 || (cells.sizes.length === 0 && !style.toMeasure))) {
-    problems.push(problem('SCOPE_EMPTY', 'scope', style.toMeasure ? 'The release leaves nothing to make: release at least one active colourway.' : 'The release leaves nothing to make: release at least one active colourway in one size of the range.'))
+    problems.push(problem('SCOPE_EMPTY', 'scope', style.toMeasure ? said('The release leaves nothing to make: release at least one active colourway.', 'Così non resta niente da fare: rilascia almeno un colore attivo.') : said('The release leaves nothing to make: release at least one active colourway in one size of the range.', 'Così non resta niente da fare: rilascia almeno un colore attivo in una taglia.')))
   }
   return problems
 }
@@ -155,14 +155,14 @@ export function widenProblems(released: ReleaseScope, next: ReleaseScope, style:
   const narrows = (old: readonly string[], wanted: readonly string[]) => (old.length === 0 ? wanted.length > 0 : wanted.length > 0 && old.some((value) => !wanted.includes(value)))
   if (narrows(released.colourwayIds, next.colourwayIds)) {
     const dropped = released.colourwayIds.length === 0 ? 'every colourway' : released.colourwayIds.filter((id) => !next.colourwayIds.includes(id)).map((id) => codeOf(style, id)).join(', ')
-    problems.push(problem('SCOPE_NARROWS', 'colourwayIds', `Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
+    problems.push(problem('SCOPE_NARROWS', 'colourwayIds', said(`Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`, `Un rilascio dopo aggiunge soltanto colori o taglie: ciò che la versione ${revision} ha già (${dropped}) resta rilasciato.`)))
   }
   if (narrows(released.sizes, next.sizes)) {
     const dropped = released.sizes.length === 0 ? 'every size' : sizeWords(released.sizes.filter((size) => !next.sizes.includes(size)), style.sizes)
-    problems.push(problem('SCOPE_NARROWS', 'sizes', `Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`))
+    problems.push(problem('SCOPE_NARROWS', 'sizes', said(`Version ${revision} is released for ${now}: a later release only adds colourways or sizes, so ${dropped} stays released.`, `Un rilascio dopo aggiunge soltanto colori o taglie: ciò che la versione ${revision} ha già (${dropped}) resta rilasciato.`)))
   }
   if (problems.length === 0 && sameScope(released, next)) {
-    problems.push(problem('SCOPE_NOT_WIDER', 'scope', `Version ${revision} is released for ${now} already: add a colourway or a size, or release it for all of them.`))
+    problems.push(problem('SCOPE_NOT_WIDER', 'scope', said(`Version ${revision} is released for ${now} already: add a colourway or a size, or release it for all of them.`, `La versione ${revision} è già rilasciata così: aggiungi un colore o una taglia, o rilasciala per tutti.`)))
   }
   return problems
 }

@@ -35,7 +35,7 @@ function Problem({ model }: { model: LabelRecordModel }) {
   return (
     <Banner tone="danger" title={t(model.problem.key)}>
       {model.problem.lines && model.problem.lines.length > 0 && (
-        <ul className="fw-q-lines" lang="en">
+        <ul className="fw-q-lines">
           {model.problem.lines.map((line) => (
             <li key={line}>{line}</li>
           ))}

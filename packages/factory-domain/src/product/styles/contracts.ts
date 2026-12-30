@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, instant, output, overrideField } from '../../core/contracts'
+import { bothWords, id, input, instant, output, overrideField } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { ORDER_LIFE } from '../../sales/order-life' // owb-pd1 1.1: the order's life word on "Where it is used"
 import { filterTerm } from '../../views/filters/term' // N33
@@ -470,7 +470,7 @@ export const styleView = output({
   /** Every SKU of the style, also the ones outside the range or switched off. */
   skus: z.array(skuView),
   revisions: z.array(revisionView),
-  warnings: z.array(output({ code: z.enum(STYLE_WARNINGS), message: z.string() })),
+  warnings: z.array(output({ code: z.enum(STYLE_WARNINGS), message: z.string(), words: bothWords().optional() })),
   createdAt: instant(),
   createdById: id().nullable(),
   /**

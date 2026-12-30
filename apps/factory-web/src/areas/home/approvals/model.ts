@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ApprovalRow, QuoteDetail } from '../../sales/quotes/api'
 import type { Grains, QuoteAbilities, Tone } from '../../sales/quotes/model'
 import type { Loaded } from '../../sales/quotes/record/record-model'
@@ -91,6 +92,8 @@ export interface TaskReviewModel {
   tab?: ReviewTab
   /** B-W2b-382: the page of the request's record (its parent's for a subject with no page), also when its row is not listed. */
   recordHref?: string | null
+  /** Beside one's own ask that nobody else could say yes to: the company's switch, or that the yes is theirs (lib/alone/Alone). */
+  alone?: ReactNode
 }
 
 // ---- B-TH-270 (threads plan TH-6, PL6; 08-tabs O-HOME-APV; the review windows, picture 40): the review window 4 → 2. Change ·

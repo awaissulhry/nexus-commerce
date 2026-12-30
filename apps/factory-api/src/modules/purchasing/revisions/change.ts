@@ -1,4 +1,4 @@
-import { InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import type { PurchaseOrderStatus } from '@nexus/factory-domain/purchasing/orders'
 import { PURCHASING_SEND } from '@nexus/factory-domain/purchasing/permissions'
@@ -101,7 +101,7 @@ export async function changeOrder(caller: CommandCaller, orderId: string, body: 
   const context = officeContextOf(caller)
   const order = await officeOrder(caller, orderId, PURCHASING_SEND)
   const note = body.note?.trim() ? body.note.trim() : null
-  if (note !== null && note.length > MAX_CHANGE_NOTE) throw new ValidationError('The note is too long.', [{ path: 'body/note', message: `At most ${MAX_CHANGE_NOTE} characters.` }])
+  if (note !== null && note.length > MAX_CHANGE_NOTE) throw new ValidationError('The note is too long.', [{ path: 'body/note', ...inWords(`At most ${MAX_CHANGE_NOTE} characters.`, `Al massimo ${MAX_CHANGE_NOTE} caratteri.`) }], 'La nota è troppo lunga.')
   return onOrder(caller, order, { name: 'purchasing.change', idempotencyKey, input: { orderId, ...body }, version: body.version }, async (tools, current) => {
     const status = current.status as PurchaseOrderStatus
     const first = changeCheck(status, false)

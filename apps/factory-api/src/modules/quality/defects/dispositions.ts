@@ -117,8 +117,8 @@ function changed(tools: Pick<CommandTools, 'emit'>, change: DispositionCodeChang
   if (codes.length > 0) tools.emit({ type: 'quality.dispositions_changed', subject: 'disposition-codes', companyId: null, siteId: null, payload: { change, codes: [...codes] } })
 }
 
-const refuse = (problems: Issue[], words: string, it?: string): never => {
-  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? undefined : it)
+const refuse = (problems: Issue[], words: string, it: string): never => {
+  throw new ValidationError(problems.length === 1 ? problems[0]!.message : words, problems.map((problem) => ({ ...problem, path: `body/${problem.path}` })), problems.length === 1 ? problems[0]!.words?.it : it)
 }
 
 /** The code a decision names, as other modules read it (your own client; null when there is no such code). */
@@ -210,9 +210,9 @@ export async function editDisposition(caller: CommandCaller, dispositionId: stri
   const context = officeOf(caller)
   assertManage(context)
   const before = await caller.withClient((client) => dispositionCodeOf(client, dispositionId))
-  if (!before) throw new NotFoundError('Disposition code not found.')
+  if (!before) throw new NotFoundError('Disposition code not found.', 'Destinazione non trovata.')
   const problems = dispositionDraftProblems(body, false)
-  if (before.outcome === 'USE_AS_IS' && body.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'La merce usata così com’è non si controlla di nuovo.') })
+  if (before.outcome === 'USE_AS_IS' && body.reinspection === true) problems.push({ path: 'reinspection', ...inWords('Goods used as they are are not inspected again.', 'I prodotti usati così come sono non si ispezionano di nuovo.') })
   if (problems.length > 0) refuse(problems, 'The change is not valid.', 'La modifica non è valida.')
   const { result } = await command(
     caller,

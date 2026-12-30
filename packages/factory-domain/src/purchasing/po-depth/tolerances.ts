@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { fitsDecimal } from '../../core/money'
 import { ITEM_KINDS } from '../../product/materials/rules'
 import { QUANTITY_SCALE, type Uom } from '../../product/units/units'
@@ -87,11 +87,11 @@ const percentOk = (value: string): boolean => {
 /** What is wrong with a rule as typed; none: it can be stored. */
 export function toleranceProblems(input: { readonly itemId: string | null; readonly itemKind: string | null; readonly overPct: string; readonly underPct: string; readonly note: string | null }): Issue[] {
   const problems: Issue[] = []
-  if (input.itemId !== null && input.itemKind !== null) problems.push({ path: 'body/itemKind', message: 'A rule is for one material or one kind of material, not both.' })
-  if (input.itemKind !== null && !(ITEM_KINDS as readonly string[]).includes(input.itemKind)) problems.push({ path: 'body/itemKind', message: 'A kind of material (finished garments take no delivery tolerance).' })
-  if (!percentOk(input.overPct)) problems.push({ path: 'body/overPct', message: 'A percentage from 0 to 100, with at most four decimals.' })
-  if (!percentOk(input.underPct)) problems.push({ path: 'body/underPct', message: 'A percentage from 0 to 100, with at most four decimals.' })
-  if (input.note !== null && (input.note.trim() === '' || input.note.length > MAX_TOLERANCE_NOTE)) problems.push({ path: 'body/note', message: `At most ${MAX_TOLERANCE_NOTE} characters.` })
+  if (input.itemId !== null && input.itemKind !== null) problems.push({ path: 'body/itemKind', ...inWords('A rule is for one material or one kind of material, not both.', 'Una regola è per un materiale o per un tipo di materiale, non per tutti e due.') })
+  if (input.itemKind !== null && !(ITEM_KINDS as readonly string[]).includes(input.itemKind)) problems.push({ path: 'body/itemKind', ...inWords('A kind of material (finished garments take no delivery tolerance).', 'Un tipo di materiale (i capi finiti non hanno una tolleranza di consegna).') })
+  if (!percentOk(input.overPct)) problems.push({ path: 'body/overPct', ...inWords('A percentage from 0 to 100, with at most four decimals.', 'Una percentuale da 0 a 100, con al massimo quattro decimali.') })
+  if (!percentOk(input.underPct)) problems.push({ path: 'body/underPct', ...inWords('A percentage from 0 to 100, with at most four decimals.', 'Una percentuale da 0 a 100, con al massimo quattro decimali.') })
+  if (input.note !== null && (input.note.trim() === '' || input.note.length > MAX_TOLERANCE_NOTE)) problems.push({ path: 'body/note', ...inWords(`At most ${MAX_TOLERANCE_NOTE} characters.`, `Al massimo ${MAX_TOLERANCE_NOTE} caratteri.`) })
   return problems
 }
 

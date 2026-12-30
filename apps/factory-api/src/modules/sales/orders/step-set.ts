@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineContract, id, input, output } from '@nexus/factory-domain/core/contracts'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { STATUS_WORDS, type SalesOrderStatus } from '@nexus/factory-domain/sales/orders/orders'
 import { ORDERS_STEP } from '@nexus/factory-domain/sales/orders/permissions'
@@ -107,7 +107,7 @@ interface OrderHead {
  * A refusal in words (409 `invalid_state`), its code at `refusal/<CODE>` so a screen says it in the person's own language; a move of many
  * names each order that stays (`refusal/<CODE>/<number>`). Never a stale version: that is the command's own 409 `conflict` at `version`.
  */
-const refusal = (code: StepSetRefusal): DomainError => new DomainError('invalid_state', STEP_SET_REFUSAL_WORDS[code].en, [{ path: `refusal/${code}`, message: STEP_SET_REFUSAL_WORDS[code].en }])
+const refusal = (code: StepSetRefusal): DomainError => new DomainError('invalid_state', STEP_SET_REFUSAL_WORDS[code].en, [{ path: `refusal/${code}`, ...inWords(STEP_SET_REFUSAL_WORDS[code].en, STEP_SET_REFUSAL_WORDS[code].it) }], { en: STEP_SET_REFUSAL_WORDS[code].en, it: STEP_SET_REFUSAL_WORDS[code].it })
 
 /** The command's office context (every command here runs for an office person). */
 function officeOf(tools: Pick<CommandTools, 'context'>): OfficeContext {
@@ -258,7 +258,7 @@ async function reachableOrders(caller: CommandCaller, orderIds: readonly string[
 export async function setOrderSteps(caller: CommandCaller, body: StepBody & { readonly orderIds: readonly string[] }, idempotencyKey?: string) {
   officeContextOf(caller)
   askedOrThrow(body)
-  if (new Set(body.orderIds).size > STEP_SET_MANY_MAX) throw new ValidationError(STEP_SET_REFUSAL_WORDS.TOO_MANY.en, [{ path: 'body/orderIds', message: STEP_SET_REFUSAL_WORDS.TOO_MANY.en }])
+  if (new Set(body.orderIds).size > STEP_SET_MANY_MAX) throw new ValidationError(STEP_SET_REFUSAL_WORDS.TOO_MANY.en, [{ path: 'body/orderIds', ...inWords(STEP_SET_REFUSAL_WORDS.TOO_MANY.en, STEP_SET_REFUSAL_WORDS.TOO_MANY.it) }], STEP_SET_REFUSAL_WORDS.TOO_MANY.it)
   const { orders, unseen } = await reachableOrders(caller, body.orderIds)
   if (orders.length === 0) throw new NotFoundError('Sales order not found.')
   const { result } = await command(caller, { name: SET_STEP, idempotencyKey, input: { ...body } }, async (tools) => {
@@ -269,7 +269,7 @@ export async function setOrderSteps(caller: CommandCaller, body: StepBody & { re
     for (const order of orders) {
       const outcome = await setOneInCommand(tools, order, body, groupId, undefined)
       if (outcome.moved) moved.push({ orderId: order.id, number: order.number })
-      else stay.push({ orderId: order.id, number: order.number, code: outcome.code, message: STEP_SET_REFUSAL_WORDS[outcome.code].en })
+      else stay.push({ orderId: order.id, number: order.number, code: outcome.code, ...inWords(STEP_SET_REFUSAL_WORDS[outcome.code].en, STEP_SET_REFUSAL_WORDS[outcome.code].it) })
     }
     // Nothing moved: nothing is written (the command refuses a run without a history row), and the stays say why.
     if (moved.length === 0) {

@@ -28,6 +28,8 @@ import { helpTake } from './help-take'
 import { helpTakeContract, helpTeamContract, helpTeamStopContract } from './help-take-contract'
 import { helpTeam, stopHelpingTeam } from './help-team'
 import { measuresContract, openMeasures } from './measures-in-hand'
+import { askCutFrom, askUsed, sayUsed } from './used'
+import { cutFromContract, sayUsedContract, usedAskContract } from './used-contract'
 import { seeHandover, takeHandoverBack } from './handovers'
 import { announceHandoverVoice, completeHandoverVoice, handoverVoiceDownload } from './handover-voice'
 import { handoverChangeContract, handoverSeenContract, handoverVoiceAnnounceContract, handoverVoiceCompleteContract, handoverVoiceDownloadContract } from './handover-voice-contract'
@@ -173,6 +175,9 @@ export default defineRoutes('production.baskets', manifest, async (app) => {
   // ---- end owr-s5-6 ----
 
   // ---- owr-s5-20 step 7: the design sheet (Front · Back, Measurements (cm), Details) of one basket, for the floor ----
+  app.get('/production/baskets/:bundleId/cut-from', { schema: cutFromContract }, (request) => askCutFrom(request, request.params.bundleId))
+  app.get('/production/baskets/:bundleId/used', { schema: usedAskContract }, (request) => askUsed(request, request.params.bundleId))
+  app.post('/production/baskets/:bundleId/used', { schema: sayUsedContract }, async (request, reply) => reply.code(201).send(await sayUsed(request, request.params.bundleId, request.body ?? {}, idempotencyKeyFrom(request))))
   app.post('/production/baskets/:bundleId/measures', { schema: measuresContract }, (request) => openMeasures(request, request.params.bundleId))
   app.get('/production/baskets/:bundleId/design', { schema: basketDesignContract }, async (request) => readBasketDesign(request, request.params.bundleId))
   // ---- end owr-s5-20 ----

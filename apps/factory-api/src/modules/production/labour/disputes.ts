@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
 import { PRODUCTION_LABOUR_ANSWER, PRODUCTION_LABOUR_VIEW } from '@nexus/factory-domain/production/labour/permissions'
@@ -105,7 +105,7 @@ async function lockDispute(tools: CommandTools, disputeId: string, expectedVersi
   const tenantId = (tools.context as { readonly tenantId: string }).tenantId
   const rows = await tools.tx.$queryRaw<{ id: string }[]>`SELECT "id"::text FROM "LabourDispute" WHERE "tenantId" = ${tenantId}::uuid AND "id" = ${disputeId}::uuid FOR UPDATE`
   const row = rows[0] ? await readDispute(tools.tx, rows[0].id) : null
-  if (!row) throw new NotFoundError('Dispute not found.')
+  if (!row) throw new NotFoundError('Dispute not found.', 'Contestazione non trovata.')
   if (row.version !== expectedVersion) throw new StaleVersionError('LabourDispute', disputeId, row.version, expectedVersion)
   return row
 }
@@ -180,7 +180,7 @@ async function officeDispute(caller: CommandCaller, disputeId: string, permissio
     const site = row ? (await sitesById(db, [row.siteId])).get(row.siteId) : undefined
     return row && site ? { row, site } : null
   })
-  if (!found || !reaches(context, permission, { companyId: found.site.companyId, siteId: found.site.id })) throw new NotFoundError('Dispute not found.')
+  if (!found || !reaches(context, permission, { companyId: found.site.companyId, siteId: found.site.id })) throw new NotFoundError('Dispute not found.', 'Contestazione non trovata.')
   assertEveryCustomer(context, { companyId: found.site.companyId, siteId: found.site.id }) // B-PR-07
   return { context, ...found }
 }
@@ -195,18 +195,18 @@ export async function disputeOf(caller: CommandCaller, disputeId: string) {
 async function correctBlock(tools: CommandTools, dispute: DisputeRow, correction: NonNullable<AnswerBody['correction']>, reason: string, actorId: string): Promise<void> {
   const tenantId = (tools.context as { readonly tenantId: string }).tenantId
   const block = await lockBlock(tools.tx, tenantId, dispute.recordId)
-  if (!block) throw new NotFoundError('Off-standard block not found.')
+  if (!block) throw new NotFoundError('Off-standard block not found.', 'Blocco fuori standard non trovato.')
   if (block.version !== correction.version) throw new StaleVersionError('OffStandardEntry', block.id, block.version, correction.version)
   if (block.status === 'OPEN' || !block.endedAt) refuse(BLOCK_RUNNING)
-  if (correction.codeId === undefined && correction.startedAt === undefined && correction.endedAt === undefined) throw new ValidationError('Say what changes: the code, the start or the end.', [{ path: 'body/correction', message: 'Nothing to change.' }])
+  if (correction.codeId === undefined && correction.startedAt === undefined && correction.endedAt === undefined) throw new ValidationError('Say what changes: the code, the start or the end.', [{ path: 'body/correction', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], 'Di’ che cosa cambia: il codice, l’inizio o la fine.')
   const startedAt = correction.startedAt ? parseInstant(correction.startedAt)! : block.startedAt
   const endedAt = correction.endedAt ? parseInstant(correction.endedAt)! : block.endedAt!
   const problems = timesProblems({ startedAt, endedAt }, tools.now, 'body/correction')
-  if (problems.length > 0) throw new ValidationError('The times are not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The times are not valid.', problems, 'Gli orari non vanno bene.')
   let codeId = block.codeId
   if (correction.codeId !== undefined && correction.codeId !== block.codeId) {
     const next = await readCode(tools.tx, correction.codeId)
-    if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/correction/codeId', message: "Not an off-standard code of this block's company." }])
+    if (!next || next.companyId !== block.companyId) throw new ValidationError('The code is not valid.', [{ path: 'body/correction/codeId', ...inWords("Not an off-standard code of this block's company.", 'Non è un codice fuori standard della società di questo blocco.') }], 'Il codice non va bene.')
     if (!next.active) refuseOffStandard(CODE_INACTIVE)
     codeId = next.id
   }
@@ -225,7 +225,7 @@ async function correctBlock(tools: CommandTools, dispute: DisputeRow, correction
     { codeId: block.codeId, startedAt: toUtcIso(block.startedAt), endedAt: toUtcIso(block.endedAt!), workDate: isoDay(block.workDate) },
     { codeId, startedAt: toUtcIso(startedAt), endedAt: toUtcIso(endedAt), workDate: isoDay(workDate) },
   )
-  if (!change) throw new ValidationError('Nothing changes: the block already says this.', [{ path: 'body/correction', message: 'Nothing to change.' }])
+  if (!change) throw new ValidationError('Nothing changes: the block already says this.', [{ path: 'body/correction', ...inWords('Nothing to change.', 'Non c’è niente da cambiare.') }], 'Non cambia niente: il blocco dice già così.')
   await tools.tx.labourEdit.create({
     data: { id: newId(), companyId: block.companyId, siteId: block.siteId, lineId: block.lineId, workDate: block.workDate, recordType: 'OffStandardEntry', recordId: block.id, workerId: block.workerId, employeeId: block.employeeId, before: change.before, after: change.after, reason, disputeId: dispute.id, createdById: actorId },
     select: { id: true },
@@ -264,7 +264,7 @@ const keyOf = (context: FloorContext, clientEventId: string) => `${context.devic
 /** The worker's own record a dispute is about: its REPORT (a correction goes back to it) or its ended block, line and day. */
 async function ownRecord(db: Reader, context: FloorContext, recordType: DisputeRecordType, recordId: string): Promise<{ readonly recordId: string; readonly lineId: string | null; readonly workDate: Date }> {
   const site = (await sitesById(db, [context.siteId])).get(context.siteId)
-  if (!site) throw new NotFoundError('Site not found.')
+  if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   if (recordType === 'OffStandardEntry') {
     const block: BlockRow | null = isUuid(recordId) ? await db.offStandardEntry.findUnique({ where: { id: recordId }, select: BLOCK }) : null
     if (!block || block.siteId !== context.siteId) throw new NotFoundError('Record not found.')
@@ -328,7 +328,7 @@ export async function raiseDispute(caller: CommandCaller, body: RaiseBody): Prom
 export async function withdrawDispute(caller: CommandCaller, disputeId: string, body: WithdrawBody) {
   const context = floorOf(caller)
   const found = await caller.withClient((db) => readDispute(db, disputeId))
-  if (!found || found.siteId !== context.siteId || found.workerId !== context.actorId) throw new NotFoundError('Dispute not found.')
+  if (!found || found.siteId !== context.siteId || found.workerId !== context.actorId) throw new NotFoundError('Dispute not found.', 'Contestazione non trovata.')
   const { result } = await command(caller, { name: 'production.labourDisputeWithdraw', idempotencyKey: keyOf(context, body.clientEventId), input: { disputeId, ...body } }, async (tools) => {
     const row = await lockDispute(tools, disputeId, found.version)
     if (row.status !== 'OPEN') refuse(DISPUTE_NOT_OPEN)

@@ -12,6 +12,7 @@ import { approveProposal, createProposal, getProposal, listProposals, proposalCa
 import { defaultPicks, linesOf, mondayOf, proposalCanOf, proposalRefusals, proposalTouched } from './model'
 import { ProposalButton } from './view/ProposalButton'
 import { ProposalDialog, type ProposalStage } from './view/ProposalDialog'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * The payment proposal's container (B-W2b-425 on B-W2b-403's API; Finance › Payables band "Payment proposal", `?proposal=new|<id>`):
@@ -135,6 +136,7 @@ export function PaymentProposal({ prefix }: { prefix: string }) {
       {current && (
         <ProposalDialog
           model={{ prefix, today, can, stage: current, busy, problem, notice }}
+          alone={current.kind === 'proposal' && current.proposal?.approval.alone ? <Alone says={current.proposal.approval.alone} companyId={current.proposal.companyId} onSwitched={() => (current.kind === 'proposal' && current.proposal ? void readProposal(current.proposal.id) : undefined)} /> : null}
           actions={{
             onClose: () => setAddress(null),
             onDismissNotice: () => setNotice(null),

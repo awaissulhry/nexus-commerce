@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { id, input, output } from '../../core/contracts'
+import { bothWords, id, input, output } from '../../core/contracts'
 import { MAX_BOM_LINES } from '../bom/rules'
 import { ITEM_KINDS, ITEM_SOURCINGS, MATERIAL_STATUSES } from '../materials/rules'
 import { MASTER_STATUSES } from '../sizes/rules'
@@ -70,6 +70,7 @@ export const bomCheckItemView = output({
   code: z.enum(BOM_CHECK_CODES),
   severity: z.enum(BOM_CHECK_SEVERITIES),
   message: z.string(),
+  words: bothWords().optional(),
   /** Where "Show me" lands: the line and its column, the size, the colourway, the alternate or the routing step. */
   cell: output({
     lineId: id().nullable(),
@@ -220,7 +221,7 @@ export const explosionView = output({
           levels: z.array(z.number().int()),
         }),
       ),
-      problems: z.array(output({ code: z.enum(EXPLODE_PROBLEMS), level: z.number().int(), revisionId: id(), lineId: id(), message: z.string() })),
+      problems: z.array(output({ code: z.enum(EXPLODE_PROBLEMS), level: z.number().int(), revisionId: id(), lineId: id(), message: z.string(), words: bothWords().optional() })),
     }),
   ),
 })

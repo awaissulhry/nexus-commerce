@@ -145,14 +145,14 @@ async function noneSaidOf(db: Parameters<typeof readDesigns>[0], orderId: string
 }
 
 const OWN = { en: 'A product has a design of its own now: it keeps it. Close this window and open it again.', it: 'Un prodotto ora ha un disegno suo: lo tiene. Chiudete questa finestra e riapritela.' }
-const refusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }])
+const refusal = (code: string, words: { readonly en: string; readonly it: string }): DomainError => new DomainError('conflict', words.en, [{ path: `refusal/${code}`, message: words.en, words }], { en: words.en, it: words.it })
 
 const LOCKED = { en: 'This PDF is locked or damaged: no page can be taken out of it. Ask for one without a password, or print the whole drawing.', it: 'Questo PDF è protetto o danneggiato: non si può prendere una pagina. Chiedetene uno senza password, o stampate tutto il disegno.' }
 const MOVED = { en: 'Something changed since this window opened: the drawing, the picture of the order, or its products. Look at it, then say it again.', it: 'Qualcosa è cambiato da quando si è aperta questa finestra: il disegno, l’immagine dell’ordine o i suoi prodotti. Guardate, poi ditelo di nuovo.' }
 
 const olderWords = (lines: readonly { readonly seq: number; readonly name: string }[]) => ({
   en: `A newer drawing has the customer’s yes. Say that the older page is right for ${lines.map((line) => `line ${line.seq} · ${line.name}`).join(', ')}, or choose the newer one.`,
-  it: `Un disegno più nuovo ha il sì del cliente. Dite che la pagina più vecchia va bene per ${lines.map((line) => `riga ${line.seq} · ${line.name}`).join(', ')}, o scegliete quella nuova.`,
+  it: `Un disegno più nuovo ha il sì del cliente. Di' che la pagina più vecchia va bene per ${lines.map((line) => `riga ${line.seq} · ${line.name}`).join(', ')}, o scegli quella nuova.`,
 })
 
 interface ToCut {

@@ -81,7 +81,7 @@ export async function askOtherAmount(tools: Pick<CommandTools, 'tx'>, invoiceIds
   const { invoices, beside } = await besideOf(tools, invoiceIds, line)
   if (beside === 'FITS') return
   const words = OTHER_AMOUNT[beside](numbersOf(invoices), invoices.length > 1)
-  throw new DomainError('conflict', words.en, [{ path: `refusal/BANK_PAID_${beside}`, message: words.en, words }])
+  throw new DomainError('conflict', words.en, [{ path: `refusal/BANK_PAID_${beside}`, message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /** After the acceptance, in its command: each invoice the line names is paid with it, when it can be. */
@@ -166,7 +166,7 @@ async function unpayWithLine(tools: CommandTools, context: OfficeContext, invoic
   if (invoice.status !== 'PAID' || !ways.some((way) => way.paidOn === dayOf(invoice.paidOn) && way.paymentRef === invoice.paymentRef)) return false
   if (!can(actorOf(context), PAYABLES_PAY, { companyId: invoice.companyId, partyId: invoice.partyId })) {
     const words = { en: `This line paid supplier invoice ${invoice.number}: who may pay suppliers takes both back.`, it: `Questo movimento ha pagato la fattura ${invoice.number}: li riporta indietro chi può pagare i fornitori.` }
-    throw new DomainError('conflict', words.en, [{ path: 'refusal/PAID_A_SUPPLIER', message: words.en, words }])
+    throw new DomainError('conflict', words.en, [{ path: 'refusal/PAID_A_SUPPLIER', message: words.en, words }], { en: words.en, it: words.it })
   }
   await bump(tools, invoice)
   await unpayInCommand(tools, invoice, reason, override, 'matchId')

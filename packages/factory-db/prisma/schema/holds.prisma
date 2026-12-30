@@ -300,6 +300,8 @@ model QualityHold {
   /// The releaser's signed statement that they made none of the garments: required where the floor records do not name
   /// every maker (the site records the station, MES-278), as for a final inspection.
   notMakerStatement      Boolean           @default(false)
+  /// Released by who worked on the held garments: they do not protect, and nobody else in the company could release them.
+  saidAlone              Boolean           @default(false)
   /// CLOSED: when, by whom, and why (the NCR's disposition).
   closedAt               DateTime?         @db.Timestamptz(3)
   closedById             String?           @db.Uuid

@@ -18,6 +18,7 @@ import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, enrolTotp, startHarness, type Harness, type TestTenant, type TestUser } from '../../../platform/auth/sessions/testing/harness'
+import { fanOut } from '../../../platform/notifications/fan-out'
 import { systemContext } from '../../../platform/outbox/system'
 import { proveKept } from '../../../platform/outbox/testing/worker'
 import { emailSendHandler } from '../../../platform/email-out/outbound'
@@ -64,6 +65,8 @@ const SESSIONS: Record<string, () => SessionContext> = {
   blind: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send'])] }),
   // Prepares orders, does not send them.
   helper: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['purchasing.view', 'purchasing.manage', 'money.cost'])] }),
+  // A real person: the database keeps who approved a supplier.
+  approver: () => ({ audience: 'office', tenantId: tenant, actorId: buyerUser.id, grants: [grant(['purchasing.view', 'purchasing.manage', 'purchasing.send', 'money.cost', 'parties.view', 'parties.manage', 'purchasing.suppliers.status'])] }),
   owner: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [grant(['approvals.view', 'approvals.rules.manage', 'money.cost'])] }),
   // Works in the other company only.
   elsewhere: () => ({ audience: 'office', tenantId: tenant, actorId: newId(), grants: [{ permissions: ['tasks.manage'], companies: [seedId('company:B')], sites: 'all', parties: 'all' }] }),
@@ -83,6 +86,8 @@ const wall = async (session: string, method: Method, url: string, payload?: unkn
 
 const eventsOf = async (type: string, subject: string) => admin<{ id: string; occurredAt: Date; payload: Json }>('SELECT id, "occurredAt", payload FROM "OutboxEvent" WHERE type = $1 AND subject = $2 ORDER BY "occurredAt", id', [type, subject])
 const system = () => callerFor(h.database, systemContext(tenant, `test-order-now-${newId()}`))
+const envelopeOf = (row: Json) =>
+  ({ eventId: row.id, type: row.type, version: row.version, context: row.context, tenantId: row.tenantId, companyId: row.companyId, siteId: row.siteId, subject: row.subject, correlationId: row.correlationId, causationId: row.causationId, source: row.source, occurredAt: new Date(row.occurredAt).toISOString(), payload: row.payload }) as Parameters<typeof fanOut>[1]
 const statusOf = async (id: string) => (await admin<{ status: string }>(`SELECT status::text AS status FROM "PurchaseOrder" WHERE id = $1`, [id]))[0]!.status
 /** The worker's job of an order's newest press, as it runs when the wait is over. */
 async function goes(orderId: string) {
@@ -293,8 +298,25 @@ describe('one press', () => {
       expect(await statusOf(pressed.order.id)).toBe('DRAFT')
       expect((await eventsOf('purchase_order.going_held', pressed.order.id)).map((event) => event.payload.codes)).toEqual([['PERSON_MAY_NOT']])
       expect(await mentioned(pressed.order.id)).toEqual([colleague.id])
+      // Their notice says who and what, in their own language; the note says why, in the company's.
+      const [told] = await admin<{ says: Json }>(`SELECT payload->'says' AS says FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(told!.says).toEqual({ key: 'notifications.purchasing.notGone', supplier: expect.stringMatching(/\S/) })
+      const [row] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE type = 'thread.user_mentioned' AND payload->>'recordId' = $1`, [pressed.order.id])
+      expect(await fanOut(system(), envelopeOf(row!))).toBe(1)
+      expect(await admin(`SELECT "userId", category, "messageKey", params->>'supplier' AS supplier FROM "Notification" WHERE "recordId" = $1`, [pressed.order.id])).toEqual([{ userId: colleague.id, category: 'MENTION', messageKey: 'notifications.purchasing.notGone', supplier: told!.says.supplier }])
+      // It asks for a step: looking at the note does not end it, the order's going does.
+      const waits = async () => (await admin<{ n: number }>(`SELECT count(*)::int AS n FROM "Notification" WHERE "recordId" = $1 AND "messageKey" = 'notifications.purchasing.notGone' AND "doneAt" IS NULL`, [pressed.order.id]))[0]!.n
+      expect(await waits()).toBe(1)
+      const [why] = await admin<{ bodyText: string }>(`SELECT s."bodyText" FROM "Message" s JOIN "Thread" t ON t.id = s."threadId" WHERE t."recordId" = $1 AND s."authorKind" = 'SYSTEM' AND s.direction = 'INTERNAL_NOTE' ORDER BY s."createdAt" DESC LIMIT 1`, [pressed.order.id])
+      expect(why!.bodyText).toMatch(/^L'ordine PO-\S+ non è partito per il fornitore: .+ ha premuto "Invia" e non può più inviare ordini\./)
       // The colleague's list shows it as not sent: the buyer (or they) sends it from there.
       expect((await as('GET', '/purchasing/ordered')).orders.find((row: Json) => row.id === pressed.order.id)?.state).toBe('NOT_SENT')
+      // Somebody cancels it: nothing is to be done any more, and the notice is over by itself.
+      const { version } = (await as('GET', `/purchasing/orders/${pressed.order.id}`)).order
+      await as('POST', `/purchasing/orders/${pressed.order.id}/cancel`, { version, reason: 'Not needed any more' })
+      const [cancelled] = await admin<Json>(`SELECT * FROM "OutboxEvent" WHERE subject = $1 AND type = 'purchase_order.cancelled'`, [pressed.order.id])
+      await fanOut(system(), envelopeOf(cancelled!))
+      expect(await waits()).toBe(0)
     }
     expect(h.ses.mails.length).toBe(mails)
   })
@@ -664,9 +686,43 @@ describe('what is still to buy has one answer', { timeout: 180_000 }, () => {
     expect(after).toMatchObject({ plan: { toBuy: '2.0000', orders: [{ number: 'SEED-SO-LATE' }] }, cover: { onHold: waits.toFixed(4), toBuy: '2.0000' } })
     expect(after.needDate > before.needDate, `${before.needDate} → ${after.needDate}`).toBe(true)
     expect(after.orderBy.date > before.orderBy.date).toBe(true)
+    // The window asks for it before the day the jackets are promised: their making takes its own working days.
+    const seen = await as('POST', '/purchasing/order-now/window', { ...place, requests: [{ kind: after.kind, id: after.refId }] })
+    expect(seen.making).toEqual({ promised: after.needDate, days: expect.any(Number) })
+    expect(seen.making.days).toBeGreaterThan(1)
+    expect(seen).toMatchObject({ neededOn: seen.needDate, lines: [{ needDate: seen.needDate }] })
+    expect(seen.needDate <= addDays(after.needDate, -seen.making.days), `${seen.needDate} for ${after.needDate}`).toBe(true)
+    expect(seen.needDate > addDays(after.needDate, -seen.making.days * 2 - 7)).toBe(true)
     // Found bad, it helps nobody: every order is named again, for the first day.
     await replica(`UPDATE "Lot" SET "qualityStatus" = 'BLOCKED', "qualityNote" = 'Made-up fault' WHERE id = $1`, [lot])
     expect(await planned()).toMatchObject({ needDate: before.needDate, plan: { toBuy: before.plan.toBuy, orders: before.plan.orders } })
+  })
+  it('a potential supplier is approved in the window, once, by who may; then no order asks why', async () => {
+    const seen = async (session: string) => (await wall(session, 'POST', '/purchasing/order-now/window', { ...place, requests: [] })).potential
+    // What the send of an order to it asks: the supplier's state, or nothing of it.
+    const draft = (await as('POST', '/purchasing/order-now', { ...place, lines: [{ itemId: ZIP, quantity: '5', uom: 'PCS', unitPrice: '2.00' }], needDate: addDays(today(), 30), how: 'LATER' }, 201)).order
+    const asked = async () => JSON.stringify(await as('GET', `/purchasing/orders/${draft.id}/send-check`)).includes('still a prospect')
+    // Made in place: the party itself is a potential one.
+    await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toEqual({ of: 'PARTY', mayApprove: true, version: expect.any(Number) })
+    expect(await seen('helper')).toMatchObject({ of: 'PARTY', mayApprove: false })
+    expect(await asked()).toBe(true)
+    await wall('helper', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version }, 403)
+    await wall('approver', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version })
+    expect(await seen('approver')).toBeNull()
+    expect(await asked()).toBe(false)
+    // Approved on the supplier's side only, as it was pressed once: the party is still asked for.
+    await replica(`UPDATE "Party" SET status = 'PROSPECT', "supplierStatus" = 'APPROVED' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toMatchObject({ of: 'PARTY' })
+    await wall('approver', 'POST', `/parties/${P2}/activate`, { version: (await seen('approver')).version })
+    // An active party whose status with us is a potential one.
+    await replica(`UPDATE "Party" SET "supplierStatus" = 'PROSPECT' WHERE id = $1`, [P2])
+    expect(await seen('approver')).toMatchObject({ of: 'SUPPLIER', mayApprove: true })
+    const yes = async (session: string, status?: number) => wall(session, 'POST', `/purchasing/suppliers/${P2}/status`, { version: (await seen('approver')).version, status: 'APPROVED', reason: null }, status)
+    await yes('helper', 403)
+    await yes('approver')
+    expect(await seen('approver')).toBeNull()
+    expect(await asked()).toBe(false)
   })
 })
 

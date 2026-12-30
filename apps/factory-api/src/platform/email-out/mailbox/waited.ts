@@ -1,3 +1,4 @@
+import { SELF_INVOICE_DOC_TYPES } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { Prisma } from '@nexus/factory-db'
 import { ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, holds, scopeWhere, type Actor, type Permission } from '@nexus/factory-domain/core/permissions'
@@ -155,7 +156,7 @@ async function invoicesOf(client: Client, actor: Actor, now: Date): Promise<Pape
   if (!holds(actor, EMAIL_SEND) || !holds(actor, INVOICES_VIEW) || !seesPrices(actor)) return []
   const mine = (permission: Permission) => scopeWhere(actor, permission, { company: 'companyId', party: 'buyerPartyId' }) as Prisma.InvoiceWhereInput
   const rows = await client.invoice.findMany({
-    where: { AND: [mine(EMAIL_SEND), mine(INVOICES_VIEW), { status: { notIn: ['DRAFT', 'REJECTED'] }, number: { not: null }, pdfFileId: { not: null }, issuedAt: { gte: new Date(now.getTime() - PAPERS_SINCE_MS) } }] },
+    where: { AND: [mine(EMAIL_SEND), mine(INVOICES_VIEW), { status: { notIn: ['DRAFT', 'REJECTED'] }, docType: { notIn: [...SELF_INVOICE_DOC_TYPES] }, number: { not: null }, pdfFileId: { not: null }, issuedAt: { gte: new Date(now.getTime() - PAPERS_SINCE_MS) } }] },
     orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
     take: MOST,
     select: { id: true, version: true, number: true, companyId: true, buyerPartyId: true, issuedAt: true, buyer: PARTY },

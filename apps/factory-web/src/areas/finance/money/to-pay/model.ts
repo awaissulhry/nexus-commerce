@@ -14,7 +14,7 @@ export interface Part {
 export const partsOf = (rows: readonly ToPayRow[]): Part[] => TO_PAY_PARTS.map((id) => ({ id, rows: rows.filter((row) => row.part === id) })).filter((part) => part.rows.length > 0)
 
 /** Only what has its yes is paid: the rest is looked at first. What stands in an approved list of the week is paid there. */
-export const payable = (row: Pick<ToPayRow, 'state' | 'inList'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true
+export const payable = (row: Pick<ToPayRow, 'state' | 'inList' | 'taxOffice'>): boolean => row.state === 'RIGHT' && row.inList?.approved !== true && !row.taxOffice
 /**
  * The claims that can be kept back from these rows now, by row: each claim from the first row that has it, never from two, and only while something is
  * left to pay.
@@ -86,7 +86,7 @@ export function refusalCode(error: unknown): string {
 }
 
 /** The codes the page has its own words for. */
-const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'BANK_AMOUNT', 'CLAIM_CHANGED', 'CREDIT_CHANGED', 'CLAIM_CREDIT_HERE', 'CLAIMS_OVER', 'REST_DONE', 'KEPT_WITH_PAYMENT', 'KEPT_CHANGED', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
+const REFUSED = ['NEW_NOT_WAITING', 'NEW_CONFLICT', 'NEW_KNOWN_CLOSED', 'NEW_TAX_NUMBERS', 'NEW_NO_FILE', 'BANK_SAYS_PAID', 'TAX_OFFICE_OTHER', 'BANK_AMOUNT', 'CLAIM_CHANGED', 'CREDIT_CHANGED', 'CLAIM_CREDIT_HERE', 'CLAIMS_OVER', 'REST_DONE', 'KEPT_WITH_PAYMENT', 'KEPT_CHANGED', 'BANK_LINE_CHANGED', 'IN_PAYMENT_LIST', 'CREDIT_NOTE_WAITS', 'CREDITS_OVER', 'NOT_APPROVED', 'NOT_PAID', 'BANK_LINE', 'SOFT_LOCKED', 'HARD_LOCKED', 'CONFLICT', 'FORBIDDEN', 'NOT_FOUND'] as const
 export const refusedKey = (code: string): string => `pay.no.${(REFUSED as readonly string[]).includes(code) ? code : 'OTHER'}`
 
 /** The page's own address keeps the picked invoice; every older address of the list of all invoices opens that list. */

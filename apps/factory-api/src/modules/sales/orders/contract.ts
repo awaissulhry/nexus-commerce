@@ -210,6 +210,8 @@ const depositView = output({
    * schedule existed: its deposit).
    */
   stepKind: z.enum(['DEPOSIT', 'BEFORE_SHIPPING']).nullable(),
+  /** WAIVED because the invoice of the goods asks for it: nobody gave it away. */
+  onInvoice: z.boolean(),
   /** B-W2b-16: its version (the owner's waive of a request no step names is sent at it). */
   version: z.number().int(),
 })

@@ -84,8 +84,8 @@ export interface ReserveInput {
 export class ReservationRefusedError extends ConflictError {
   override name = 'ReservationRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, issues: readonly Issue[]) {
-    super(message)
+  constructor(message: string, issues: readonly Issue[], it?: string) {
+    super(message, it ?? issues.find((issue) => issue.message === message)?.words?.it)
     this.issues = issues
   }
 }

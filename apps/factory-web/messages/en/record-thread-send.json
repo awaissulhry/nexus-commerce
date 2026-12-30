@@ -26,6 +26,7 @@
     "files_one": "{count} file",
     "files_other": "{count} files",
     "from": "From you, with this record's reply address, so the answer lands back here.",
+    "fromMailbox": "From you, from the factory's mailbox. The answer comes to that mailbox, not here.",
     "correction": "A correction of a mail you sent: the old one stays and says “Corrected below”.",
     "undo": "After Send you have 10 seconds to take it back."
   },

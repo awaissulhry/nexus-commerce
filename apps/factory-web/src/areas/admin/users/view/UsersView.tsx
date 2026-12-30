@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-react'
+import { Check, PauseCircle, PlayCircle, Plus, Trash2, UserX, Users } from 'lucide-react'
 import { Banner, Field, MetricStrip, SummaryTable } from '@nexus/ui/components'
 import { Button, CheckboxCard, Input, SegmentedControl, Select, Tag } from '@nexus/ui/primitives'
 import { DateField, Modal, Textarea } from '../../../../lib/i18n/ds-parts'
@@ -30,6 +30,7 @@ import {
   givableRoles,
   giveRoleHeld,
   inviteProblems,
+  roleInvitedFor,
   inviteByHand,
   invitees,
   inviteWent,
@@ -485,6 +486,7 @@ export function InviteOutcome({ results }: { readonly results: readonly InviteRe
 
 function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel; open: boolean; onClose: () => void; actions?: UsersActions }) {
   const t = useT('admin')
+  const words = useRoleWords()
   const locale = useLocale()
   const [draft, setDraft] = useState<InviteDraft>(BLANK_INVITE)
   const [paste, setPaste] = useState('')
@@ -497,7 +499,14 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
     }
   }, [open])
   // gh-b-3 (B20): an archived role is offered to nobody; a role that sees prices is held for a giver who is not an Owner.
-  const officeRoles = givableRoles(model.roles)
+  const givable = givableRoles(model.roles)
+  // Who came for a second person with one right finds the role that has it first, and ticked.
+  const wanted = roleInvitedFor(givable, model.inviteFor)
+  const wantedId = wanted?.id ?? null
+  const officeRoles = wanted ? [wanted, ...givable.filter((role) => role.id !== wanted.id)] : givable
+  useEffect(() => {
+    if (open && wantedId) setDraft((current) => (current.roleIds.length === 0 ? { ...current, roleIds: [wantedId] } : current))
+  }, [open, wantedId])
   const giverIsOwner = !!model.users.items && !!model.roles && holdsOwner(model.me, model.users.items, model.roles)
   // gh-b-3 (B5): only an active or suspended person's address is taken (an invited or deactivated one is invited again).
   const problems = inviteProblems(draft, takenEmails(model.users.items ?? []))
@@ -601,6 +610,7 @@ function InviteModal({ model, open, onClose, actions }: { model: UsersViewModel;
         </fieldset>
         <fieldset className="fw-adm-pick">
           <legend className="fw-adm-name">{t('users.invite.what')}</legend>
+          {model.can.assign && wanted ? <p className="fw-adm-hint">{t('users.invite.wanted', { role: words.name(wanted) })}</p> : null}
           {!model.can.assign ? (
             <p className="fw-adm-hint">{t('users.invite.noAssign')}</p>
           ) : officeRoles.length === 0 ? (
@@ -778,13 +788,14 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
         {model.dialogProblem && <Banner tone="danger" title={t(model.dialogProblem)} />}
         <Banner tone="info" title={t('users.worker.minimal')} />
         <Field label={t('users.worker.name')} required error={shown('displayName')}>
-          <Input autoFocus value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value })} />
+          <Input autoFocus value={draft.displayName} onChange={(event) => setDraft({ ...draft, displayName: event.target.value, self: false })} />
         </Field>
         {/* The person of the office who also works on the floor: their own name, one press. */}
-        {draft.displayName === '' && mayBeMe(model) ? (
+        {/* It keeps its place while a name is typed: nothing below it jumps. Pressed again, the name is empty again. */}
+        {mayBeMe(model) ? (
           <span>
-            <Button size="sm" onClick={() => setDraft({ ...draft, displayName: model.meName! })}>
-              {t('users.worker.me', { name: model.meName! })}
+            <Button size="sm" aria-pressed={draft.self === true} onClick={() => setDraft({ ...draft, displayName: draft.self ? '' : model.meName!, self: !draft.self })}>
+              {draft.self ? <Check size={14} aria-hidden /> : null} {t('users.worker.me', { name: model.meName! })}
             </Button>
           </span>
         ) : null}

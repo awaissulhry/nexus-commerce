@@ -115,14 +115,25 @@ export const saidOf = (facts: PriceFacts, typed: Typed, unpaid: Unpaid): Said[] 
     return leftAlone(line, typed) ? [] : [{ id: line.id, unitPrice: priceTyped(typed[line.id])! }]
   })
 
-/** Why the press did not go, in the page's words. */
-export function priceRefusal(error: unknown): string {
-  if (!isApiError(error) || error.kind === 'unavailable') return 'lost'
-  if (error.kind === 'forbidden' || error.kind === 'step_up') return 'forbidden'
+/** Why the press did not go: a sentence of the page, or the server's own words for this case. */
+export interface PriceRefusal {
+  readonly key: string
+  readonly params?: Readonly<Record<string, string>>
+}
+
+/**
+ * Only an answer that names no reason says that somebody was faster. A reason is said as it is: else the person closes the window, opens it and
+ * reads the same again.
+ */
+export function priceRefusal(error: unknown, locale: string): PriceRefusal {
+  const said = (word: string): PriceRefusal => ({ key: `price.problem.${word}` })
+  if (!isApiError(error) || error.kind === 'unavailable') return said('lost')
+  if (error.kind === 'forbidden' || error.kind === 'step_up') return said('forbidden')
   const has = (part: string): boolean => error.issues.some((issue) => String(issue.path).includes(part))
-  if (has('refusal/NO_APPROVER')) return 'noApprover'
-  if (has('refusal/CLAIM_SETTLED')) return 'claim'
-  if (has('company') || has('legal')) return 'letterhead'
-  if (has('partyId')) return 'supplier'
-  return error.kind === 'conflict' || error.kind === 'not_found' ? 'changed' : 'other'
+  if (has('refusal/NO_APPROVER')) return said('noApprover')
+  if (has('refusal/CLAIM_SETTLED')) return said('claim')
+  if (has('company') || has('legal')) return said('letterhead')
+  if (error.kind !== 'conflict') return said(error.kind === 'not_found' ? 'changed' : 'other')
+  const why = [...new Set(error.issues.flatMap((issue) => (locale === 'it' ? issue.words?.it : issue.words?.en) ?? issue.message ?? []))].join(' ')
+  return why === '' ? said('changed') : { ...said('why'), params: { why } }
 }

@@ -81,8 +81,16 @@ describe('what the line brings with it', () => {
   it('the money wall: no price, no word of it and no empty place without the price right', () => {
     const priced = draw([line(ask('1'), { priceNow: '€ 1.20' })], { seesPrices: true })
     expect(priced).toContain('Factory price')
-    expect(priced).toContain('Now € 1.20')
+    expect(priced).toContain('Empty: € 1.20 stays.')
     expect(draw([line(ask('1'))])).not.toMatch(/price|€/i)
+  })
+  it('a private customer: the price is without VAT, and the field says what they pay, of the price of now and of the one typed; a business reads nothing of it', () => {
+    const own = [line(ask('1'), { priceNow: '€ 400', priceNet: '400' })]
+    expect(draw(own, { seesPrices: true, vatOnTop: '22.00' }, 'it')).toContain('Vuoto: resta € 400. Senza IVA: il cliente paga 488\u00a0€.')
+    expect(draw(own, { seesPrices: true, vatOnTop: '22.00', typed: { '1': { unitPrice: '450' } } }, 'it')).toContain('Senza IVA: il cliente paga 549\u00a0€.')
+    expect(draw([line(ask('1'))], { seesPrices: true, vatOnTop: '22.00' }, 'it')).toContain('Senza IVA: il cliente la paga in più.')
+    expect(draw(own, { seesPrices: true, vatOnTop: null }, 'it')).not.toContain('IVA')
+    expect(draw(own, { vatOnTop: '22.00' }, 'it')).not.toMatch(/IVA|€/)
   })
   it('a whole line asks nothing: not drawn, but for its price, its files, or why it was refused', () => {
     const whole = line(ask('1', { ready: true, style: { id: 's-1', code: 'SUIT-1', name: 'Race suit 27' }, colourwayId: 'c-1', size: '48', pieces: 2 }))

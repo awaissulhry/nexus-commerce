@@ -154,7 +154,7 @@ async function shipped(shipmentId: string): Promise<void> {
     [shipmentId],
   )
   expect(event, 'the ship command wrote its event').toBeDefined()
-  await shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: event!.id, type: 'shipment.status_changed', version: 1, tenantId: A.tenant, payload: event!.payload } as never, {
+  await shipDocumentsHandler({ files: () => files, email: () => email, clock }).handle({ eventId: event!.id, type: 'shipment.status_changed', version: 1, tenantId: A.tenant, payload: event!.payload } as never, {
     caller: system(),
     attempt: 1,
   })
@@ -162,6 +162,8 @@ async function shipped(shipmentId: string): Promise<void> {
 
 const mailsTo = (address: string): FakeMail[] => ses.mails.filter((mail) => mail.to.includes(address))
 const tokenOf = (mail: FakeMail): string => decodeURIComponent(/#token=(\S+)/.exec(textOf(mail.raw))![1]!)
+/** The papers' own link in the mail that says that the goods left: the row under them (the mail's first link is the parcel's page). */
+const papersTokenOf = (mail: FakeMail): string => decodeURIComponent(/- (?:I documenti|The papers): \S+#token=(\S+)/.exec(textOf(mail.raw))![1]!)
 const shipmentFiles = (shipmentId: string) =>
   admin<{ id: string; sha256: string; kind: string; visibility: string[]; partyId: string | null; retainUntil: Date | null; originalName: string }>(
     `SELECT id, sha256, kind::text AS kind, visibility::text[] AS visibility, "partyId", "retainUntil", "originalName" FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND visibility @> ARRAY['LINK']::"FileAudience"[] ORDER BY "createdAt", id`,
@@ -169,7 +171,7 @@ const shipmentFiles = (shipmentId: string) =>
   )
 const linksOf = (shipmentId: string) =>
   admin<{ id: string; email: string; revokedAt: Date | null; expiresAt: Date; maxUses: number; uses: number; createdById: string; partyId: string }>(
-    `SELECT id, email, "revokedAt", "expiresAt", "maxUses", uses, "createdById", "partyId" FROM "OneOffLink" WHERE "recordType" = 'Shipment' AND "recordId" = $1 ORDER BY "createdAt", id`,
+    `SELECT id, email, "revokedAt", "expiresAt", "maxUses", uses, "createdById", "partyId" FROM "OneOffLink" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND purpose = 'DOCUMENT_VIEW' ORDER BY "createdAt", id`,
     [shipmentId],
   )
 const addYears = (date: Date, years: number) => {
@@ -351,7 +353,7 @@ describe('the documents of a packed shipment (LOG-020)', () => {
   })
 })
 
-describe('when the goods leave (the worker attaches the documents and mails the link)', () => {
+describe('when the goods leave (the worker attaches the documents and mails the link, in the one mail that says so)', () => {
   it('hands SH-0002 over once they are on file, then copies the DDT, the DoC and the leaflet onto it for its party, kept ten years', async () => {
     expect((await ok('warehouse', 'POST', `/shipping/shipments/${sh2()}/ship`, {})).shipment.status).toBe('SHIPPED')
     const ddtPdf = (await admin<{ sha256: string; id: string }>('SELECT id, sha256 FROM "StoredFile" WHERE id = $1', [S.ddtFile]))[0]!
@@ -380,40 +382,44 @@ describe('when the goods leave (the worker attaches the documents and mails the 
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'shipment.documents_attached' AND subject = $1`, [sh2()])).toEqual([{ n: 1 }])
   })
 
-  it('mails the buyer a link on the shipment\'s thread: the token in the mail only, never in a row, an event or a receipt', async () => {
+  it('mails the buyer ONE mail on the shipment\'s thread, the parcel\'s page and the papers in it: the tokens in the mail only, never in a row, an event or a receipt', async () => {
     const [link] = await linksOf(sh2())
     expect(link).toMatchObject({ email: BUYER, revokedAt: null, maxUses: 100, uses: 0, createdById: SYSTEM_ACTOR_ID, partyId: A.P1 })
     expect(Math.round((link!.expiresAt.getTime() - clock.now().getTime()) / DAY)).toBe(365)
+    expect(mailsTo(BUYER)).toHaveLength(1)
     const [mail] = mailsTo(BUYER)
-    expect(mail).toBeDefined()
     const text = textOf(mail!.raw)
     // It goes as a message, whose words a person may type: so here it is looked at, not by the fake mailbox.
     expect(ourSeriesIn(readableOf(mail!.raw))).toBeNull()
-    const token = tokenOf(mail!)
+    const token = papersTokenOf(mail!)
+    expect(token).not.toBe(tokenOf(mail!))
     expect(text).toContain(`${WEB_ORIGIN}/l#token=`)
     expect(text).toMatch(/- EU Declaration of Conformity, SEED-JKT-03 version 1 \(it\)|- Dichiarazione UE di conformità, SEED-JKT-03 versione 1 \(it\)/)
     expect(headerOf(mail!.raw, 'Reply-To')).toMatch(/^r-[a-z2-7]{26}@reply\./)
     expect(headerOf(mail!.raw, 'Auto-Submitted')).toBe('auto-generated')
     expect(linkTokenHash(token)).toBe((await admin<{ tokenHash: string }>('SELECT "tokenHash" FROM "OneOffLink" WHERE id = $1', [link!.id]))[0]!.tokenHash)
 
-    const [outbound] = await admin<{ status: string; messageId: string; threadId: string }>(`SELECT status::text AS status, "messageId", "threadId" FROM "EmailOutbound" WHERE "recordType" = 'Shipment' AND "recordId" = $1`, [sh2()])
+    const [outbound] = await admin<{ status: string; messageId: string; threadId: string }>(`SELECT status::text AS status, "messageId", "threadId" FROM "EmailOutbound" WHERE "threadId" = (SELECT id FROM "Thread" WHERE "recordType" = 'Shipment' AND "recordId" = $1)`, [sh2()])
     expect(outbound!.status).toBe('SENT')
     const [message] = await admin<{ bodyText: string; partyId: string; direction: string }>('SELECT "bodyText", "partyId", direction::text AS direction FROM "Message" WHERE id = $1', [outbound!.messageId])
     expect(message).toMatchObject({ partyId: A.P1, direction: 'OUTBOUND' })
-    expect(message!.bodyText).toContain('[Link personale inviato solo per e-mail: non è conservato qui.]')
+    // What the thread keeps names every paper given, and no link.
+    expect(message!.bodyText).toMatch(/SEED-JKT-03 (version|versione) 1 \(it\)/)
+    expect(message!.bodyText).toMatch(/- (I documenti|The papers): \[/)
+    expect(message!.bodyText).not.toContain('#token=')
     // The worker never sends this mail from its stored text: no email.queued for it.
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'email.queued' AND payload->>'threadId' = $1`, [outbound!.threadId])).toEqual([{ n: 0 }])
-    const secret = token.split('.').at(-1)!
-    for (const [table, column] of [
-      ['Message', '"bodyText"'],
-      ['AuditLog', 'after::text'],
-      ['OutboxEvent', 'payload::text'],
-      ['IdempotencyReceipt', 'response::text'],
-      ['EmailOutbound', 'subject'],
-      ['OneOffLink', 'note'],
-    ] as const) {
-      expect(await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE ${column} LIKE $1`, [`%${secret}%`]), table).toEqual([{ n: 0 }])
-    }
+    for (const secret of [token, tokenOf(mail!)].map((one) => one.split('.').at(-1)!))
+      for (const [table, column] of [
+        ['Message', '"bodyText"'],
+        ['AuditLog', 'after::text'],
+        ['OutboxEvent', 'payload::text'],
+        ['IdempotencyReceipt', 'response::text'],
+        ['EmailOutbound', 'subject'],
+        ['OneOffLink', 'note'],
+      ] as const) {
+        expect(await admin(`SELECT count(*)::int AS n FROM "${table}" WHERE ${column} LIKE $1`, [`%${secret}%`]), table).toEqual([{ n: 0 }])
+      }
     expect(await admin(`SELECT count(*)::int AS n FROM "OutboxEvent" WHERE type = 'shipment.documents_link_sent' AND subject = $1 AND payload->>'reason' = 'SHIPPED'`, [sh2()])).toEqual([{ n: 1 }])
     S.token1 = token
   })
@@ -829,7 +835,7 @@ describe('goods that leave our own warehouse', () => {
   const past = (sql: string) => admin(`DO $$ BEGIN SET LOCAL session_replication_role = replica; ${sql}; END $$`)
   /** The declarations on the shipment that its link shows: the wrong one, the right one. */
   const shown = async () => (await admin<{ sha256: string }>(`SELECT sha256 FROM "StoredFile" WHERE "recordType" = 'Shipment' AND "recordId" = $1 AND status = 'AVAILABLE' AND sha256 = ANY ($2::text[])`, [sh2(), [sha(BODY.jkt3DocIt), sha(RIGHT)]])).map((row) => (row.sha256 === sha(RIGHT) ? 'RIGHT' : 'WRONG')).sort()
-  const left = (type: string) => shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: newId(), type, version: 1, tenantId: A.tenant, payload: { shipmentId: sh2(), number: 'SEED' } } as never, { caller: system(), attempt: 1 })
+  const left = (type: string) => shipDocumentsHandler({ files: () => files, email: () => email, clock }).handle({ eventId: newId(), type, version: 1, tenantId: A.tenant, payload: { shipmentId: sh2(), number: 'SEED' } } as never, { caller: system(), attempt: 1 })
 
   it('a wrong paper taken back while they lie there goes off them; the right one is put on when they leave, on the link the customer has, without a second mail', async () => {
     const [shipment] = await admin<{ status: string; companyId: string; siteId: string; partyId: string }>(`SELECT status::text AS status, "companyId", "siteId", "partyId" FROM "Shipment" WHERE id = $1`, [sh2()])
@@ -879,7 +885,7 @@ describe('goods that leave our own warehouse', () => {
       const papers = async () => (await asLink(link.value, 'GET', '/shipping/link/documents')).json().documents.filter((document: Json) => document.kind === 'DECLARATION_OF_CONFORMITY').map((document: Json) => [document.sha256 === sha(NEW) ? 'NEW' : 'OLD', document.replacedOn === null])
       const filed = async (type: string) => {
         const [event] = await admin<{ id: string; payload: Json }>(`SELECT id, payload FROM "OutboxEvent" WHERE type = $1 AND payload->>'styleId' = $2 ORDER BY "occurredAt" DESC LIMIT 1`, [type, seedA.quality.serialStyleId])
-        await shipDocumentsHandler({ files: () => files, email: () => email }).handle({ eventId: event!.id, type, version: 1, tenantId: A.tenant, payload: event!.payload } as never, { caller: system(), attempt: 1 })
+        await shipDocumentsHandler({ files: () => files, email: () => email, clock }).handle({ eventId: event!.id, type, version: 1, tenantId: A.tenant, payload: event!.payload } as never, { caller: system(), attempt: 1 })
       }
       await filed('style.compliance_document_taken_back')
       expect(await papers()).toEqual([['OLD', false]])

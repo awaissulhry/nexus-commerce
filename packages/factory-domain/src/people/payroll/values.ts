@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { Dec, type Decimal } from '../../tax/decimal'
 import type { EarningsKind } from '../earnings/rules'
@@ -119,7 +120,7 @@ function earningQuantity(fact: EarningFact): { readonly unit: ValueUnit | null; 
 
 /** The file's values of the people it carries, in file order. Agency and external people carry nothing. */
 export function personValues(people: readonly PersonFacts[], mapping: ReadonlyMap<string, MappedCode>, meaningOfAbsence: (code: string) => string): PersonValues[] {
-  const meaningOf = (kind: PayrollCodeKind, code: string): string => mapping.get(mappingKey(kind, code))?.meaning ?? (isFixedCode(code) ? CODE_MEANINGS[code].en : meaningOfAbsence(code))
+  const meaningOf = (kind: PayrollCodeKind, code: string): string => mapping.get(mappingKey(kind, code))?.meaning ?? (isFixedCode(code) ? said(CODE_MEANINGS[code].en, CODE_MEANINGS[code].it) : meaningOfAbsence(code))
   const rows = people
     .filter((person) => person.kind === 'EMPLOYEE')
     .map((person): PersonValues => {

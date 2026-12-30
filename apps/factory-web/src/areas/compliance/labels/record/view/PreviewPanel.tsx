@@ -150,7 +150,7 @@ function CheckText({ family, message }: { family: CheckFamily; message: string }
   return (
     <span className="fw-lb-checktext">
       <span>{t(`problem.${family}`)}</span>
-      <span className="fw-q-hint fw-lb-api" lang="en">
+      <span className="fw-q-hint fw-lb-api">
         {message}
       </span>
     </span>
@@ -219,7 +219,7 @@ function Sources({ label }: { label: Rendered }) {
             </dt>
             <dd>
               <span>{block.placeholder ? t('preview.atPrint') : ((block.field === 'size' ? sized(block.value) : block.value) ?? '—')}</span>
-              <span className="fw-q-hint" lang="en">
+              <span className="fw-q-hint">
                 {block.source.words}
               </span>
             </dd>

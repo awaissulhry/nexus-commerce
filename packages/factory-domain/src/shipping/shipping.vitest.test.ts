@@ -304,6 +304,13 @@ describe('several orders of one customer on one shipment (B-OP-040; on since B-O
     expect(joinVerdict(joinProblems(shipment, other({ currency: 'USD' }))).code).toBe('CURRENCY')
   })
 
+  it('an order whose address is still to follow goes where the shipment goes; the first one without an address takes nobody along who has one', () => {
+    expect(joinProblems(shipment, other({ shipTo: null }))).toEqual([])
+    const nowhere = joinShipmentOf({ ...first, shipTo: null }, { number: null, status: 'DRAFT', siteId: 'A1', siteCompanyId: 'C1' })
+    expect(joinProblems(nowhere, other({ shipTo: null }))).toEqual([])
+    expect(joinProblems(nowhere, other())[0]!.code).toBe('SHIP_TO')
+  })
+
   it('says the real reason first, in words: another address, company, currency, tax mode, Incoterm, VAT number, state', () => {
     const bologna = { ...milano, line1: 'Via Altra 2', postalCode: '40100', city: 'Bologna' }
     expect(joinProblems(shipment, other({ shipTo: bologna }))[0]).toEqual({ code: 'SHIP_TO', message: 'SO-0151 goes to Bologna, shipment SH-0012 to Milano: one shipment goes to one address.' })

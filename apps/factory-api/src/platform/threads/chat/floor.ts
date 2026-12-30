@@ -190,10 +190,10 @@ export async function postFloorNote(caller: CommandCaller, orderId: string, inpu
     try {
       found = await officeRecord(client, record)
     } catch (error) {
-      if (error instanceof NotFoundError) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+      if (error instanceof NotFoundError) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
       throw error
     }
-    if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en)
+    if (!mayOnThread(actor, THREADS_READ, record.type, found.scope) || !(await orderWallHolds(client, context, record, found.scope))) throw new NotFoundError(CHAT_WORDS.CHAT_NOT_FOUND.en, CHAT_WORDS.CHAT_NOT_FOUND.it)
     if (!mayOnThread(actor, THREADS_POST, record.type, found.scope)) throw new ForbiddenError()
     const all = await orderWorkOrders(client, orderId)
     return {

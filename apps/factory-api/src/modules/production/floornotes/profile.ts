@@ -59,7 +59,7 @@ export async function myProfile(caller: CommandCaller): Promise<ProfileAnswer> {
   })
   return systemView(caller).withClient(async (db) => {
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { companyId: true, timezone: true, floorLocales: true } })
-    if (!site) throw new NotFoundError('Site not found.')
+    if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     const subject = await scanSubjectFor(db, context.siteId)
     const worker = await db.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true, locale: true } })
     const today = businessDate(now, site.timezone)
@@ -140,7 +140,7 @@ export async function myDay(caller: CommandCaller): Promise<MyDayAnswer> {
   const now = serverClock.now()
   return systemView(caller).withClient(async (db) => {
     const site = await db.site.findUnique({ where: { id: context.siteId }, select: { timezone: true } })
-    if (!site) throw new NotFoundError('Site not found.')
+    if (!site) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
     if ((await scanSubjectFor(db, context.siteId)) !== 'WORKER') return { counts: null }
     const since = businessDayStart(businessDate(now, site.timezone), site.timezone)
     const mine = { siteId: context.siteId, workerId: context.actorId }

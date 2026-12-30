@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, ConflictError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { MaterialApproval } from '@nexus/factory-domain/product/bom-structure/rules'
 import { editRefusal as ruleRefusal } from '@nexus/factory-domain/product/lifecycle/rules'
@@ -197,7 +197,7 @@ export async function placementView(client: Client, style: BomStyleRow, revision
 /** The section as the command left it (its answer). */
 export async function placementViewInTx(tx: CommandTx, styleId: string, revisionId: string): Promise<ProtectorPlacementView> {
   const style = await tx.style.findUnique({ where: { id: styleId }, select: STYLE_COLUMNS })
-  if (!style) throw new NotFoundError('Style not found.')
+  if (!style) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   return placementView(tx, style, await findRevision(tx, styleId, revisionId))
 }
 
@@ -218,8 +218,8 @@ export async function lockPlacements(tools: CommandTools, styleId: string, revis
   return { style: { ...locked, sizes: style.sizes }, revision }
 }
 
-export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The protector placement is not valid.', issues)
+export const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+export const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError(issues.length === 1 ? issues[0]!.message : 'The protector placement is not valid.', issues, issues.length === 1 ? undefined : 'Il posto della protezione così non va bene.')
 
 /**
  * The last net (the lead: "a database refusal never reaches a person as a 500"): a refusal of the …_sizes_measures_w2b_guards
@@ -234,9 +234,9 @@ export async function placementsGuarded<T>(work: () => Promise<T>): Promise<T> {
     const cause = known?.meta?.driverAdapterError?.cause
     if ((cause?.originalCode === '23514' || cause?.originalCode === 'P0001') && typeof cause.originalMessage === 'string' && cause.originalMessage.startsWith('product: ')) {
       const words = cause.originalMessage.slice('product: '.length)
-      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the protector placement again.`)
+      throw new ConflictError(`${words.charAt(0).toUpperCase()}${words.slice(1)}. Load the protector placement again.`, 'Nel frattempo i posti delle protezioni sono cambiati: rileggili.')
     }
-    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Someone changed this protector placement at the same time: load it again.')
+    if (known?.code === 'P2002' || cause?.originalCode === '23505') throw new ConflictError('Someone changed this protector placement at the same time: load it again.', 'Qualcuno ha cambiato questo posto nello stesso momento: rileggilo.')
     throw error
   }
 }

@@ -64,7 +64,15 @@ describe('who has access', () => {
     // F-CP-159: the Owner gives the access (the API's `may.give`, follow-up 13; the other holds as before).
     expect(inviteHeld(null)).toBe('office.held.reading')
     expect(inviteHeld({ ...ANSWER, may: { manage: false, give: true } })).toBe('office.held.noManage')
-    expect(inviteHeld({ firms: [], may: OWNER_MAY })).toBe('office.held.noFirm')
+    // No firm written down yet: the window asks for its name.
+    expect(inviteHeld({ firms: [], may: OWNER_MAY })).toBeNull()
+    const fresh = blankInvite([], '2026-12-29')
+    expect(inviteProblems(fresh, '2026-12-29')).toMatchObject({ firmName: 'office.invite.problem.firmName' })
+    expect(inviteBody('c1', { ...fresh, firmName: ' Studio Prova ' })).toMatchObject({ firmName: 'Studio Prova' })
+    expect(inviteBody('c1', { ...fresh, firmName: ' Studio Prova ' })).not.toHaveProperty('partyId')
+    // A customer of that name: told once, the next press says yes.
+    expect(writeProblemKey({ issues: [{ path: 'firmName/CUSTOMER' }] })).toBe('office.problem.customerToo')
+    expect(inviteBody('c1', { ...fresh, firmName: 'Studio Prova', customerToo: true })).toMatchObject({ customerToo: true })
     expect(inviteHeld({ ...ANSWER, may: OWNER_MAY })).toBeNull()
   })
 })

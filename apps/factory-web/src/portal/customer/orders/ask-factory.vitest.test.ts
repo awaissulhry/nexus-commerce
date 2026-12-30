@@ -55,6 +55,12 @@ describe('the window', () => {
   })
   const draw = (over: Partial<AskChangeWindowModel> = {}, locale: 'en' | 'it' = 'en') => render(createElement(AskChangeBody, { model: model(over), actions: { onClose: () => undefined } }), locale)
 
+  it('speaks of the factory’s yes only to who can ask a change', () => {
+    const lead = 'The factory says yes or no.'
+    expect(textOf(draw({ doors: askDoorsOf({ ...all, mayAsk: false }) }))).not.toContain(lead)
+    expect(textOf(draw({ doors: askDoorsOf(all) }))).toContain(lead)
+  })
+
   it('says once what an ask is, then one card for each door; "Change a line" is a link to the lines of THIS order', () => {
     const html = draw()
     expect(textOf(html)).toContain('The factory says yes or no. Nothing changes before that.')

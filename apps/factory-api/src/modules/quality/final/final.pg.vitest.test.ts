@@ -572,7 +572,7 @@ describe('four eyes as a setting (Owner answer Q1 (a))', () => {
     expect(checksOf((await maker.browser.post('/quality/releases', { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })).body.error)).toEqual(['MAKER'])
     await stepped(inspector2)
     const second = await release(inspector2, { inspectionId: mainInspection.id, workOrderSizeId: cellOf('main'), quantity: 1 })
-    expect(second.release.secondPerson).toEqual({ reasons: ['CUSTOMER'], words: "A second person released it: the customer's garments always need a second person." })
+    expect(second.release.secondPerson).toMatchObject({ reasons: ['CUSTOMER'], words: "A second person released it: the customer's garments always need a second person." })
     expect((await releasesOf(WO.main.id)).at(-1)).toMatchObject({ releasedById: inspector2.id, reasons: ['CUSTOMER'] })
     // The database refuses the inspector alone, for every login.
     await expect(

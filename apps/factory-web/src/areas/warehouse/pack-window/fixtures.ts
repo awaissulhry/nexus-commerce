@@ -31,8 +31,8 @@ export const PACKAGE: PackFor = { kind: 'shipment', shipmentId: 'shipment-3', na
 export const ORDERS: PackFor & { kind: 'orders' } = {
   kind: 'orders',
   orders: [
-    { id: 'order-0109', number: 'SEED-SO-0109', lines: [{ workOrderSizeId: 'jacket-L', quantity: 2 }] },
-    { id: 'order-0106', number: 'SEED-SO-0106', lines: [{ workOrderSizeId: 'gloves-M', quantity: 12 }] },
+    { id: 'order-0109', number: 'SEED-SO-0109', partyId: 'volta', lines: [{ workOrderSizeId: 'jacket-L', quantity: 2 }] },
+    { id: 'order-0106', number: 'SEED-SO-0106', partyId: 'volta', lines: [{ workOrderSizeId: 'gloves-M', quantity: 12 }] },
   ],
 }
 export const NEW_FACTS: PackFacts = facts({ shipment: null, warehouses: [{ siteId: 'site-w', name: 'Seedport' }], notPaid: [] })

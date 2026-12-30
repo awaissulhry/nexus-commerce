@@ -13,7 +13,7 @@ export async function changedSince({ tx, now }: CommandTools, inUse: { readonly 
     en: `${who?.displayName ?? 'Somebody'} changed this product ${at('en-GB')}: version ${version} is in use. Look at it first.`,
     it: `${who?.displayName ?? 'Qualcuno'} ha cambiato questo prodotto ${at('it-IT')}: è in uso la versione ${version}. Prima guardala.`,
   }
-  return new DomainError('conflict', words.en, [{ path: 'refusal/CHANGED_SINCE', message: words.en, words }])
+  return new DomainError('conflict', words.en, [{ path: 'refusal/CHANGED_SINCE', message: words.en, words }], { en: words.en, it: words.it })
 }
 
 /** "at 10:20" on the same day, else with its date; on the clock of the factory. */

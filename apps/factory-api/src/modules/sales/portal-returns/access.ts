@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import type { FactoryClient } from '@nexus/factory-db'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
 import { PORTAL_UPLOAD } from '@nexus/factory-domain/auth/partners/permissions'
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { PORTAL_COMPLAINTS_VIEW, PORTAL_RETURNS_REQUEST } from '@nexus/factory-domain/sales/portal-returns/permissions'
 import { actorOf, requireContext } from '../../../core/context'
@@ -55,9 +55,9 @@ export function portalReader(app: FastifyInstance, request: FastifyRequest): Por
   }
 }
 
-export const REQUEST_WORDS = "Your access lets you follow your returns, not ask for one: ask your admin for the right to ask."
-export const UPLOAD_WORDS = 'Your access lets you follow your returns, not send files: ask your admin for the right to upload.'
-export const PREVIEW_WORDS = 'A preview reads the portal; it never acts for the customer.'
+export const REQUEST_WORDS = saidAlways("Your access lets you follow your returns, not ask for one: ask your admin for the right to ask.", 'Potete seguire i vostri resi, ma non chiederne uno: chiedete al vostro amministratore il permesso.')
+export const UPLOAD_WORDS = saidAlways('Your access lets you follow your returns, not send files: ask your admin for the right to upload.', 'Potete seguire i vostri resi, ma non mandare file: chiedete al vostro amministratore il permesso.')
+export const PREVIEW_WORDS = saidAlways('A preview reads the portal; it never acts for the customer.', 'Questa è solo un’anteprima del portale: non fa niente per il cliente.')
 
 export function assertMayRequest(reader: PortalReader): void {
   if (reader.session.preview) throw new ForbiddenError(PREVIEW_WORDS)

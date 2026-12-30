@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { withPackAnswer } from '@nexus/factory-domain/shipping/leaving/door'
@@ -152,8 +152,8 @@ export async function previewDdt(caller: CommandCaller, shipmentId: string, body
   const waits = await caller.withClient(async (client) => wholeHeld(await piecesAskedOf(client, shipment.id)))
   const all: Issue[] = [
     ...(elsewhere ? [{ path: elsewhereRefusalPath('NEXUS_DDT'), message: elsewhere }] : []),
-    ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), message: PART_WORDS.PARTS_LEFT.en }] : []),
-    ...(waits ? [{ path: partRefusalPath(waits), message: PART_WORDS[waits].en }] : []),
+    ...(await caller.withClient((client) => partsStand(client, shipment.id)) ? [{ path: partRefusalPath('PARTS_LEFT'), ...inWords(PART_WORDS.PARTS_LEFT.en, PART_WORDS.PARTS_LEFT.it) }] : []),
+    ...(waits ? [{ path: partRefusalPath(waits), ...inWords(PART_WORDS[waits].en, PART_WORDS[waits].it) }] : []),
     ...issueStateProblems(shipment.status, facts.liveDdtNumber, body.ship === true, sendOnOf(facts, body)).map((message) => ({ path: 'state', message })),
     ...problems,
     ...(expectedNumber === null ? [{ path: 'company/numbering', message: 'The company has no single active DDT series: an administrator sets it up under numbering.' }] : []),

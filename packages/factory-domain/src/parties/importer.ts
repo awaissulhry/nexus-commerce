@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { saidOf, inWords, type Issue } from '../core/errors'
 import { fromMinorUnits, isCurrencyCode, minorPlaces, toMinorUnits } from '../core/money'
 import { cell, foldWord, type CellValue } from '../imports/cells'
 import { defineImporter, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../imports/importer'
@@ -127,7 +127,7 @@ export const partiesImporter = defineImporter({
   keyColumns: ['code'],
   batchSize: 100,
   validateRow(values) {
-    if (typeof values.roles === 'string' && parseRoles(values.roles) === null) return [{ column: 'roles', message: 'Expected roles: cliente, marchio, fornitore, terzista, corriere (split by ;).' }]
+    if (typeof values.roles === 'string' && parseRoles(values.roles) === null) return [{ column: 'roles', ...inWords('Expected roles: cliente, marchio, fornitore, terzista, corriere (split by ;).', 'Qui vanno i ruoli: cliente, marchio, fornitore, terzista, corriere (separati da ;).') }]
     return []
   },
   plan: (values, existing) => planPartyRow(values, existing),
@@ -301,7 +301,7 @@ export interface TermsPatch {
 export function termsOfRow(values: RowValues, party: Pick<PartyFields, 'roles' | 'currency'>): { readonly ok: true; readonly patch: TermsPatch } | { readonly ok: false; readonly issues: readonly RowIssue[] } | null {
   const given = TERMS_COLUMNS.filter((column) => values[column] !== undefined)
   if (given.length === 0) return null
-  if (!isCustomer(party.roles)) return { ok: false, issues: [{ column: given[0], message: "Commercial terms are a customer's: give the party the customer or brand role (cliente, marchio), or leave the terms blank." }] }
+  if (!isCustomer(party.roles)) return { ok: false, issues: [{ column: given[0], ...inWords("Commercial terms are a customer's: give the party the customer or brand role (cliente, marchio), or leave the terms blank.", 'Le condizioni commerciali sono di un cliente: dagli il ruolo di cliente o marchio, oppure lascia vuote le condizioni.') }] }
   const patch: Record<string, unknown> = {}
   const issues: RowIssue[] = []
   if (values.paymentTermsCode !== undefined) patch.paymentTermsCode = String(values.paymentTermsCode)
@@ -313,17 +313,17 @@ export function termsOfRow(values: RowValues, party: Pick<PartyFields, 'roles' |
   if (values.minimumOrder !== undefined) {
     const text = String(values.minimumOrder)
     const places = isCurrencyCode(party.currency) ? minorPlaces(party.currency) : 2
-    if ((text.split('.')[1] ?? '').replace(/0+$/, '').length > places) issues.push({ column: 'minimumOrder', message: `At most ${places} decimals in ${party.currency}.` })
+    if ((text.split('.')[1] ?? '').replace(/0+$/, '').length > places) issues.push({ column: 'minimumOrder', ...inWords(`At most ${places} decimals in ${party.currency}.`, `Al massimo ${places} decimali in ${party.currency}.`) })
     else {
       try {
         patch.minimumOrderAmount = toMinorUnits(text, isCurrencyCode(party.currency) ? party.currency : 'EUR')
       } catch {
-        issues.push({ column: 'minimumOrder', message: 'The minimum order is too large.' })
+        issues.push({ column: 'minimumOrder', ...inWords('The minimum order is too large.', 'L’ordine minimo è troppo grande.') })
       }
     }
   }
   const at: Readonly<Record<string, TermsColumn>> = { defaultDepositPct: 'defaultDepositPct', incoterm: 'incoterm', preferredCarrierCode: 'preferredCarrier', minimumOrderAmount: 'minimumOrder' }
-  for (const issue of commercialTermsProblems(patch as TermsPatch)) issues.push({ column: at[issue.path] ?? given[0], message: issue.message })
+  for (const issue of commercialTermsProblems(patch as TermsPatch)) issues.push({ column: at[issue.path] ?? given[0], ...saidOf(issue) })
   return issues.length > 0 ? { ok: false, issues } : { ok: true, patch: patch as TermsPatch }
 }
 
@@ -354,7 +354,7 @@ const rowIssues = (issues: readonly Issue[], columns: Readonly<Record<string, st
   issues.map((issue) => {
     const field = issue.path.split('/')[0] ?? ''
     const column = Object.entries(columns).find(([, name]) => name === field)?.[0] ?? field
-    return isColumn(column) ? { column, message: issue.message } : { message: `${issue.path}: ${issue.message}` }
+    return isColumn(column) ? { column, ...saidOf(issue) } : { message: `${issue.path}: ${issue.message}` }
   })
 const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', errors })
 
@@ -362,7 +362,7 @@ const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', er
 export function planPartyRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['legalName', 'roles'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, message: `${partiesImporter.columns[name].label} is needed for a new party.` })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${partiesImporter.columns[name].label} is needed for a new party.`, 'Per un cliente o fornitore nuovo questa cella serve.') })))
     const patch = partyPatchOf(values)
     const outcome = newParty({ ...patch, code: String(values.code), legalName: String(values.legalName), roles: patch.roles ?? [] })
     if (!outcome.ok) return refused(rowIssues(outcome.issues))
@@ -382,7 +382,7 @@ export function planPartyRow(values: RowValues, existing: ExistingRecord | null)
   }
 
   const record = recordOf(existing)
-  if (record.foreign) return refused([{ column: 'code', message: "This code is another company's party (or one for every company): import it with that company." }])
+  if (record.foreign) return refused([{ column: 'code', ...inWords("This code is another company's party (or one for every company): import it with that company.", 'Questo codice è di un’altra società (o di tutte): importalo con quella.') }])
   if (record.status === 'ARCHIVED') return refused([{ message: 'This party is archived: reactivate it on its page before importing changes.' }])
   const change = changeParty(record.fields, partyPatchOf(values))
   if (!change.ok) return refused(rowIssues(change.issues))

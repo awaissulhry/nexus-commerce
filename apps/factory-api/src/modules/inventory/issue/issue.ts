@@ -1,5 +1,5 @@
 import type { LocationKind, Uom } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { parseInstant, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -133,9 +133,9 @@ const defaultIssuePlace = (tx: CommandTx, siteId: string, itemId: string) => def
 
 /** The stock a request names, at the work order's site (another site's stock is not found). */
 async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef & Quantity & { readonly fromLocationId?: string | undefined; readonly ours?: boolean | undefined }, path: string, from: 'SHELF' | 'WORK'): Promise<Resolved> {
-  const notFound = () => new ValidationError('This is not stock of the work order\'s site.', [{ path, message: 'Not a hide, lot or material of this site.' }])
+  const notFound = () => new ValidationError('This is not stock of the work order\'s site.', [{ path, ...inWords('Not a hide, lot or material of this site.', 'Non è una pelle, un lotto o un materiale di questo stabilimento.') }], 'Questa merce non è dello stabilimento dell’ordine di lavoro.')
   const named = [ref.code, ref.hideId, ref.lotId, ref.itemId].filter((value) => value !== undefined).length
-  if (named !== 1) throw new ValidationError('Name the stock once: a scanned code, a hide, a lot or a material.', [{ path, message: 'Exactly one of code, hideId, lotId, itemId.' }])
+  if (named !== 1) throw new ValidationError('Name the stock once: a scanned code, a hide, a lot or a material.', [{ path, ...inWords('Exactly one of code, hideId, lotId, itemId.', 'Uno solo fra codice, pelle, lotto e materiale.') }], 'Indica la merce una volta sola: un codice scansionato, una pelle, un lotto o un materiale.')
   let hide: HideRow | null = null
   let lot: LotRow | null = null
   let itemId: string | null = ref.itemId ?? null
@@ -166,10 +166,10 @@ async function resolveStock(tx: CommandTx, workOrder: PickHeader, ref: StockRef 
   const item = id && isUuid(id) ? (await readItems(tx, [id])).get(id) : undefined
   if (!item) throw notFound()
   if (!lot && item.tracking !== 'NONE') {
-    throw new ValidationError(`${item.code} is tracked by ${item.tracking}: scan its ${item.tracking === 'HIDE' ? 'hide' : 'lot'}.`, [{ path, message: `Name the ${item.tracking === 'HIDE' ? 'hide' : 'lot'}.` }])
+    throw new ValidationError(`${item.code} is tracked by ${item.tracking}: scan its ${item.tracking === 'HIDE' ? 'hide' : 'lot'}.`, [{ path, ...inWords(`Name the ${item.tracking === 'HIDE' ? 'hide' : 'lot'}.`, `Indica ${item.tracking === 'HIDE' ? 'la pelle' : 'il lotto'}.`) }], `${item.code} si segue ${item.tracking === 'HIDE' ? 'pelle per pelle: scansiona la pelle' : 'per lotto: scansiona il lotto'}.`)
   }
   if (lot && !hide && item.tracking === 'HIDE') {
-    throw new ValidationError(`${item.code} is issued hide by hide: scan a hide of lot ${lot.code}.`, [{ path, message: 'Name the hide.' }])
+    throw new ValidationError(`${item.code} is issued hide by hide: scan a hide of lot ${lot.code}.`, [{ path, ...inWords('Name the hide.', 'Indica la pelle.') }], `${item.code} si preleva pelle per pelle: scansiona una pelle del lotto ${lot.code}.`)
   }
   let itemColourId: string | null
   if (lot) itemColourId = lot.itemColourId
@@ -309,7 +309,8 @@ export async function issueInCommand(
   // command checked it); inventory.issue unless named.
   // owr-ov-f: `overrides` = the caller's route offers "Do it anyway…" (the office's issue route): the stops its person may pass
   // are warnings, passed with body.override; left out, every stop is a refusal as before.
-  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission; readonly overrides?: boolean } = {},
+  // `used` = it is used already (who cut it says how much): more than the plan is what happened, kept with these words, and asks no right.
+  options: { readonly shade?: boolean; readonly plannedAs?: string; readonly permission?: Permission; readonly overrides?: boolean; readonly used?: string } = {},
 ): Promise<IssueResult> {
   const context = contextOf(tools)
   const workOrder = await lockedWorkOrder(tools, workOrderId)
@@ -319,7 +320,7 @@ export async function issueInCommand(
   if (!mayPick(contextOf(tools), options.permission ?? INVENTORY_ISSUE, workOrder)) throw new NotFoundError('Work order not found.')
   const { tx } = tools
   const reason = body.overIssueReason?.trim() || null
-  if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.")
+  if (reason && !mayOverIssue(context, workOrder)) throw new ForbiddenError("An over-issue is the office's, with the right to issue more than a work order needs.", 'Un prelievo in più lo fa l’ufficio, con il diritto di prelevare più di quanto serve a un ordine di lavoro.')
   const stock = await resolveStock(tx, workOrder, body, path, 'SHELF')
   const { item, itemColourId, lot, hide } = stock
   // owr-ov-f: what this person may pass with a reason (the issue route, each with its right), as warnings. owr-ov-ffloor: the
@@ -343,7 +344,7 @@ export async function issueInCommand(
     checks.push({ code: QUALITY_HOLD, ...inBoth(held.words, held.it), overridable: true })
   }
   const holdFacts = workOrder.status === 'ON_HOLD' ? await tx.workOrder.findUnique({ where: { id: workOrder.id }, select: { holdRecordType: true, heldFromStatus: true } }) : null
-  if (hide && body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: `${path}/quantity`, message: 'Leave it out for a hide.' }])
+  if (hide && body.quantity !== undefined) throw new ValidationError('A hide is issued whole, with what it measures.', [{ path: `${path}/quantity`, ...inWords('Leave it out for a hide.', 'Per una pelle non scrivere la quantità.') }], 'Una pelle si preleva intera, con la sua misura.')
   const requested = quantityOf(item, body, path)
 
   const planned = await tx.workOrderMaterial.groupBy({ by: ['itemColourId'], where: { workOrderId: workOrder.id, itemId: item.id }, _sum: { baseQuantity: true } })
@@ -374,7 +375,7 @@ export async function issueInCommand(
     hide: hide ? { code: hide.code, state: hide.state } : null,
     onHand: onHand.toFixed(4),
     requested: requested?.baseQuantity ?? null,
-    overIssueReason: reason,
+    overIssueReason: reason ?? options.used ?? null,
     ppe: item.isPpeComponent,
     passable: {
       lateIssue: mayPass(INVENTORY_ISSUE_OVERRIDE),
@@ -390,7 +391,7 @@ export async function issueInCommand(
   }
   checks.push(...decision.warnings)
   // Off the plan (F27), the override's reason is the over-issue's.
-  const overReason = reason ?? (decision.overIssue ? body.override?.reason.trim() || null : null)
+  const overReason = reason ?? options.used ?? (decision.overIssue ? body.override?.reason.trim() || null : null)
   // B-W2b-100 (SCM-206): one shade lot per order, checked against what the work order holds and has reserved of the leather.
   let shadeOverride: string | null = null
   if (hide && options.shade !== false) {
@@ -549,11 +550,11 @@ async function alreadyIssued(tx: CommandTx, hide: HideRow, workOrderId: string, 
   const reversed = new Set((await tx.stockMove.findMany({ where: { reversalOfId: { in: issues.map((row) => row.id) } }, select: { reversalOfId: true } })).map((row) => row.reversalOfId))
   const last = issues.find((row) => !reversed.has(row.id))
   const workOrder = last?.workOrderId ? await tx.workOrder.findUnique({ where: { id: last.workOrderId }, select: { number: true } }) : null
-  if (!last || !workOrder) return new PickRefusedError({ code: 'NOTHING_ON_HAND', message: `None of hide ${hide.code} is in stock at this site.` })
+  if (!last || !workOrder) return new PickRefusedError({ code: 'NOTHING_ON_HAND', ...inWords(`None of hide ${hide.code} is in stock at this site.`, `La pelle ${hide.code} non è in magazzino in questo stabilimento.`) })
   const neutral = last.workOrderId === workOrderId ? null : await otherWork()
   if (neutral) return new PickRefusedError({ code: 'ALREADY_ISSUED', message: neutral('ISSUED', hide.code) })
   const at = toUtcIso(last.occurredAt)
-  return new PickRefusedError({ code: 'ALREADY_ISSUED', message: `Hide ${hide.code} is already issued to work order ${workOrder.number} (${at.slice(0, 10)} ${at.slice(11, 16)} UTC).` })
+  return new PickRefusedError({ code: 'ALREADY_ISSUED', ...inWords(`Hide ${hide.code} is already issued to work order ${workOrder.number} (${at.slice(0, 10)} ${at.slice(11, 16)} UTC).`, `La pelle ${hide.code} è già stata prelevata per l’ordine di lavoro ${workOrder.number} (${at.slice(0, 10)} ${at.slice(11, 16)} UTC).`) })
 }
 
 export async function issue(caller: CommandCaller, workOrderId: string, body: IssueInput, idempotencyKey?: string): Promise<IssueResult> {
@@ -596,7 +597,7 @@ export async function returnStock(caller: CommandCaller, workOrderId: string, bo
       const measured = quantityOf(item, body, 'body')!
       // B-W2b-289 (SCM-179): where it goes back to: the place named, else the site's default return place.
       const toLocationId = body.toLocationId ?? (await defaultFor(tx, workOrder.siteId, item.id, 'RETURN'))
-      if (!toLocationId) throw new ValidationError('Name the place it goes back to: the site has no default return place for this material.', [{ path: 'body/toLocationId', message: 'Name the location.' }])
+      if (!toLocationId) throw new ValidationError('Name the place it goes back to: the site has no default return place for this material.', [{ path: 'body/toLocationId', ...inWords('Name the location.', 'Indica il posto.') }], 'Indica il posto dove torna: lo stabilimento non ha un posto fisso per i resi di questo materiale.')
       if (hide) await lockHideCuts(tx, context.tenantId, workOrder.siteId, hide.id)
       const at = (await readAtWorkOrder(tx, workOrder.siteId, workOrder.id, { itemId: item.id, itemColourId, lotId: lot?.id ?? null, hideId: hide?.id ?? null })).reduce((sum, row) => sum.plus(new Dec(row.quantity)), ZERO)
       const cut = hide ? ((await readCuts(tx, workOrder.siteId, workOrder.id, [hide.id])).get(hide.id) ?? '0') : '0'

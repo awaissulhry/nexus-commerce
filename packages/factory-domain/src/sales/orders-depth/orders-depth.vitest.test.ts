@@ -170,6 +170,9 @@ describe('the order confirmation (SAL-208)', () => {
   it('the mail in the order language, or the office\'s own words; the PPE words of a style', () => {
     expect(confirmationMail({ language: 'it', number: '#12 v1', recipientName: 'Ufficio acquisti', message: null })).toEqual({ subject: "Conferma d'ordine #12 v1", body: expect.stringContaining('la conferma del vostro ordine #12 v1.') })
     expect(confirmationMail({ language: 'en', number: '#12 v1', recipientName: null, message: 'Our own words.' })).toEqual({ subject: 'Order confirmation #12 v1', body: 'Our own words.' })
+    // Their own number of the order: what they look for in their mailbox. One line, however it was typed.
+    expect(confirmationMail({ language: 'it', number: '#12 v1', theirs: ' PO-77\n', recipientName: null, message: null })).toEqual({ subject: "Conferma d'ordine #12 v1 (PO-77)", body: expect.stringContaining('la conferma del vostro ordine #12 v1 (PO-77).') })
+    expect(confirmationMail({ language: 'en', number: '#12 v1', theirs: '  ', recipientName: null, message: null }).subject).toBe('Order confirmation #12 v1')
     expect(ppeWords({ ppeCategory: 'NOT_PPE', ppeStandard: null, ppeClass: null }, 'en')).toBeNull()
     expect(ppeWords({ ppeCategory: 'CATEGORY_II', ppeStandard: 'EN 17092-4', ppeClass: 'AA' }, 'it')).toBe('DPI cat. II · EN 17092-4 · classe AA')
   })
@@ -212,13 +215,13 @@ describe('import orders from a sheet (SAL-215)', () => {
     ])
     expect(issues[0]!.map((issue) => issue.column)).toEqual(['customer', 'unitPrice'])
     expect(issues[1]!.map((issue) => issue.column)).toEqual(['customer', 'unitPrice'])
-    expect(issues[2]).toEqual([{ column: 'urgentReason', message: 'Order B is URGENT: say why on one of its rows.' }])
+    expect(issues[2]).toEqual([{ column: 'urgentReason', message: 'Order B is URGENT: say why on one of its rows.', words: { en: 'Order B is URGENT: say why on one of its rows.', it: 'L’ordine B è URGENT: scrivi perché in una delle sue righe.' } }])
   })
 
   it('declares a key of order, style, colour and size; only new orders; a price column of the price grain', () => {
     expect(orderImporter.keyColumns).toEqual(['order', 'style', 'colour', 'size'])
     expect(orderImporter.columns.unitPrice.grain).toBe('price')
     expect(orderImporter.plan({ order: '1' }, null)).toEqual({ action: 'CREATE', after: { order: '1' } })
-    expect(orderImporter.validateRow({ urgentReason: 'x', priority: 'HIGH' })).toEqual([{ column: 'urgentReason', message: 'A reason goes with URGENT only.' }])
+    expect(orderImporter.validateRow({ urgentReason: 'x', priority: 'HIGH' })).toEqual([{ column: 'urgentReason', message: 'A reason goes with URGENT only.', words: { en: 'A reason goes with URGENT only.', it: 'Un motivo si scrive solo con URGENT.' } }])
   })
 })

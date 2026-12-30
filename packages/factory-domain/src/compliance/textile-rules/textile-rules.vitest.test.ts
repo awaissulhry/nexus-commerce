@@ -6,10 +6,17 @@ import { compareWithLabel, computeComposition, lineWeight, textileShareOf, weigh
 import { officialName, readFibre } from './fibres'
 import { leatherNaming, reservedWords } from './leather'
 import { originCheck, ORIGIN_CLAIM_KEYS, type PlaceFacts, type StepFacts } from './origin'
-import { DEFAULT_SWITCHES, textileChecks, type LabelFacts, type TextileFacts } from './rules'
+import { DEFAULT_SWITCHES, textileChecks as checksOf, type LabelFacts, type TextileFacts } from './rules'
 
 // Every code, name and weight here is made up.
 let next = 0
+/** The checks; whatever a check says, it says it in Italian too. */
+const textileChecks: typeof checksOf = (facts, switches) => {
+  const report = checksOf(facts, switches)
+  for (const said of report.results.flatMap((check) => [{ en: check.words, it: check.wordsIt }, ...check.findings.map((finding) => ({ en: finding.message, it: finding.words?.it }))])) expect(said.it, said.en).toMatch(/\w/)
+  return report
+}
+
 const material = (extra: Partial<MaterialFacts> & Pick<MaterialFacts, 'kind'>): MaterialFacts => {
   next += 1
   return {

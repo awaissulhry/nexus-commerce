@@ -15,7 +15,7 @@ import { assertMayWrite, contextOf, COLOUR_COLUMNS, isUniqueViolation, libraryCo
  */
 
 function activeMaterial(material: MaterialRowData): void {
-  if (material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before changing its colours.')
+  if (material.status !== 'ACTIVE') throw new InvalidStateError('This material is archived: reactivate it before changing its colours.', 'Questo materiale è archiviato: prima riattivalo, poi cambia i suoi colori.')
 }
 
 function recordOnMaterial(tools: CommandTools, material: MaterialRowData, colourId: string, change: { before?: unknown; after: unknown }): void {
@@ -38,16 +38,16 @@ export async function addColour(caller: CommandCaller, materialId: string, body:
   activeMaterial(material)
   const colour = normaliseColour(body)
   const problems = colourProblems(colour, 'body/')
-  if (problems.length > 0) throw new ValidationError('The colour is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The colour is not valid.', problems, 'Il colore così non va bene.')
 
   const { result } = await command(caller, { name: 'product.materials.addColour', idempotencyKey, input: { materialId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const current = await tx.item.findUniqueOrThrow({ where: { id: materialId }, select: { status: true } })
     if (current.status !== 'ACTIVE') activeMaterial({ ...material, status: current.status })
     const library = await libraryColourProblems(tx, body.colourId, material.companyId, 'body/colourId')
-    if (library.length > 0) throw new ValidationError('The colour is not valid.', library)
+    if (library.length > 0) throw new ValidationError('The colour is not valid.', library, 'Il colore così non va bene.')
     const taken = await tx.itemColour.findFirst({ where: { itemId: materialId, code: colour.code }, select: { status: true } })
-    if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The material had colour ${colour.code}; restore it instead.` : `The material has colour ${colour.code} already.`)
+    if (taken) throw new ConflictError(taken.status === 'ARCHIVED' ? `The material had colour ${colour.code}; restore it instead.` : `The material has colour ${colour.code} already.`, taken.status === 'ARCHIVED' ? `Il materiale aveva già il colore ${colour.code}: ripristina quello.` : `Il materiale ha già il colore ${colour.code}.`)
     const id = newId()
     const row = await tx.itemColour.create({
       data: { id, itemId: materialId, ...colour, colourId: body.colourId ?? null, createdAt: now, updatedAt: now, createdById: context.audience === 'office' ? context.actorId : null },
@@ -58,7 +58,7 @@ export async function addColour(caller: CommandCaller, materialId: string, body:
     recordOnMaterial(tools, material, id, { after: { id, ...after } })
     return viewInTx(tx, context, materialId)
   }).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError(`The material has colour ${colour.code} already.`)
+    if (isUniqueViolation(error)) throw new ConflictError(`The material has colour ${colour.code} already.`, `Il materiale ha già il colore ${colour.code}.`)
     throw error
   })
   return result
@@ -73,16 +73,16 @@ export async function updateColour(caller: CommandCaller, materialId: string, co
   const material = await readMaterial(caller, materialId)
   assertMayWrite(context, PRODUCT_MATERIALS_MANAGE, material.companyId)
   activeMaterial(material)
-  if (!isUuid(colourId)) throw new NotFoundError('Colour not found.')
+  if (!isUuid(colourId)) throw new NotFoundError('Colour not found.', 'Il colore non si trova.')
   const before = await caller.withClient((client) => client.itemColour.findUnique({ where: { id: colourId }, select: COLOUR_COLUMNS }))
-  if (!before || before.itemId !== materialId) throw new NotFoundError('Colour not found.')
+  if (!before || before.itemId !== materialId) throw new NotFoundError('Colour not found.', 'Il colore non si trova.')
   const next = normaliseColour({
     code: before.code,
     name: body.name ?? before.name,
     supplierColourCode: body.supplierColourCode === undefined ? before.supplierColourCode : body.supplierColourCode,
   })
   const problems = colourProblems(next, 'body/')
-  if (problems.length > 0) throw new ValidationError('The colour is not valid.', problems)
+  if (problems.length > 0) throw new ValidationError('The colour is not valid.', problems, 'Il colore così non va bene.')
   const move = body.status !== undefined && body.status !== before.status ? body.status : undefined
 
   const { result } = await command(
@@ -99,7 +99,7 @@ export async function updateColour(caller: CommandCaller, materialId: string, co
       if (current.status !== 'ACTIVE') activeMaterial({ ...material, status: current.status })
       if (body.colourId !== undefined) {
         const library = await libraryColourProblems(tx, body.colourId, material.companyId, 'body/colourId')
-        if (library.length > 0) throw new ValidationError('The colour is not valid.', library)
+        if (library.length > 0) throw new ValidationError('The colour is not valid.', library, 'Il colore così non va bene.')
       }
       const data = {
         name: next.name,

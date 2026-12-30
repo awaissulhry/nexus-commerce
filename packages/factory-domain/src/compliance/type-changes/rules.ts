@@ -1,4 +1,4 @@
-import { inWords, type BothWords } from '../../core/errors'
+import { inWords, type BothWords, said } from '../../core/errors'
 import { isBusinessDate, type BusinessDate } from '../../core/time'
 import { defineMachine } from '../../state/machine'
 import { daysBetween } from '../certificates/rules'
@@ -14,7 +14,8 @@ import { sizeShown } from '../../product/sizes/shown'
  *             and level), the seams (their thread, and what is sewn and assembled, and how) and the lining. Anything that differs opens ONE review per revision and certificate (TypeChangeReview, OPEN).
  *             The approved type is the revision released before, unless that one still waits for (or was refused) an
  *             answer: then the type that review was compared with. A style's first release compares with nothing: the
- *             first revision IS the examined type ("first order changes nothing").
+ *             first revision IS the examined type ("first order changes nothing"). Where that version was a sheet only begun, this is likely wrong
+ *             and not sure: the review opens and holds all the same, and a person says which version was examined (asksExamined).
  *   decided   OPEN → NOTIFIED (the notified body was told; a fact typed in, nothing is sent) or NOT_NEEDED (compliance
  *             decides, with its reason, the change does not touch the approved type); NOTIFIED → APPROVED (an addition
  *             to the certificate) or REFUSED (a new examination is needed), with the answer's day, reference and file.
@@ -122,6 +123,8 @@ const WHAT: Readonly<Record<ChangeKind, string>> = Object.freeze({
   LINING: 'Lining',
   OTHER: 'Other construction',
 })
+
+const WHAT_IT: typeof WHAT = { OUTER_LEATHER: 'pelle esterna', THICKNESS: 'spessore della pelle', PROTECTOR: 'modello della protezione', SEAMS: 'cuciture (filo)', LINING: 'fodera', OTHER: 'altra costruzione' }
 
 /** "1.1–1.3 mm", "1.1 mm", or null. */
 export function thicknessText(material: Pick<TypeMaterial, 'thicknessMinMm' | 'thicknessMaxMm'>): string | null {
@@ -232,6 +235,26 @@ export function approvedBaseOf(previousRevisionId: string | null, previousReview
   return holding?.comparedRevisionId ?? previousRevisionId
 }
 
+export interface ExaminedFacts {
+  readonly status: string
+  /** The version the review is about, and whether it is the one in use. */
+  readonly revision: number
+  readonly inUse: boolean
+  readonly comparedRevisionId: string | null
+  /** The lowest version of the product something is on record of here: a garment, a sample, a first piece, a register entry (0: of one that does not say which); null: nothing. */
+  readonly lowestMade: number | null
+  /** The earlier versions of the product whose review for this certificate somebody has answered: told, approved, refused or not needed. */
+  readonly answered: readonly number[]
+}
+
+/**
+ * Is a person asked which version the notified body examined? Only while the app truly does not know: the review of the version in use is open, nothing at all is on
+ * record of any earlier version, and nobody has answered for an earlier one (whoever told the body of version 2, or wrote that it was examined, has said which
+ * one it was). It decides nothing: the review holds the label until somebody answers.
+ */
+export const asksExamined = ({ status, revision, inUse, comparedRevisionId, lowestMade, answered }: ExaminedFacts): boolean =>
+  status === 'OPEN' && inUse && comparedRevisionId !== null && (lowestMade === null || lowestMade >= revision) && !answered.some((earlier) => earlier < revision)
+
 // ---- the label hold ------------------------------------------------------------------------------------------------------------
 
 export interface HoldingReview {
@@ -249,7 +272,12 @@ export function labelHoldWords(reviews: readonly HoldingReview[]): string | null
   const first = holding[0]!
   const what = first.kinds.map((kind) => WHAT[kind].toLowerCase()).join(', ') || 'its construction'
   const state = first.status === 'REFUSED' ? 'the notified body refused the change: a new type examination is needed' : first.status === 'NOTIFIED' ? "the notified body's answer is not recorded yet" : 'compliance has not decided whether the notified body must be told'
-  return `Version ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`
+  const whatIt = first.kinds.map((kind) => WHAT_IT[kind]).join(', ') || 'la sua costruzione'
+  const stateIt = first.status === 'REFUSED' ? 'l’organismo notificato ha rifiutato la modifica: serve un nuovo esame del tipo' : first.status === 'NOTIFIED' ? 'la risposta dell’organismo notificato non è ancora scritta' : 'la conformità non ha ancora deciso se avvisare l’organismo notificato'
+  return said(
+    `Version ${first.revision} changes the type certificate ${first.certificateNumber} approved (${what}): ${state}, so its class label is held (Reg. (EU) 2016/425 Annex V 7.2).`,
+    `La versione ${first.revision} cambia il tipo approvato dal certificato ${first.certificateNumber} (${whatIt}): ${stateIt}, quindi la sua etichetta di classe è ferma (Reg. (EU) 2016/425, allegato V, 7.2).`,
+  )
 }
 
 // ---- before work starts ------------------------------------------------------------------------------------------------------------

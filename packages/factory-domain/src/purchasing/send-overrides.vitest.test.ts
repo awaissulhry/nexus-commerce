@@ -22,6 +22,19 @@ describe('owr-ov-f1: the send stops a person passes with a reason (BLOCKS F6–F
     expect(overridableSendCheck(standing, { ...FACTS, supplierArchived: true })).toBe(false)
   })
 
+  it('goods that are here already: no address is asked and a prospect stops nothing; one that somebody blocked is passed only by who may, and the letterhead stays', () => {
+    const checks = [stop('NO_DELIVERY_ADDRESS', 'No address.'), stop('SUPPLIER_NOT_ACTIVE', 'Seed Hides is still a prospect.'), stop('NO_CONTACT', 'No contact.')]
+    const buyer = { ...FACTS, supplierOverride: false, outside: true }
+    const hard = (facts: Parameters<typeof sendOverrides>[1], more: SendCheck[] = []) => sendOverrides([...checks, ...more], facts).hard.map((check) => check.code)
+    expect(hard({ ...buyer, here: true, prospect: true })).toEqual([])
+    expect(sendOverrides(checks, { ...buyer, here: true, prospect: true }).warnings.map((entry) => entry.code)).toEqual([SENT_OUTSIDE, 'SUPPLIER_NOT_ACTIVE'])
+    expect(hard({ ...buyer, here: true, prospect: false })).toEqual(['SUPPLIER_NOT_ACTIVE'])
+    expect(hard({ ...buyer, here: true, prospect: true, supplierArchived: true })).toEqual(['SUPPLIER_NOT_ACTIVE'])
+    expect(hard({ ...buyer, here: true, prospect: true }, [stop('COMPANY_LEGAL', 'The letterhead is incomplete.')])).toEqual(['COMPANY_LEGAL'])
+    // An order for goods that still come asks both, ordered by phone too.
+    expect(hard({ ...buyer, prospect: true })).toEqual(['NO_DELIVERY_ADDRESS', 'SUPPLIER_NOT_ACTIVE'])
+  })
+
   it('marks each stop, keeps the hard ones apart, and makes one warning per code with its stops’ words', () => {
     const checks = [stop('LINE_NOT_PRICED', 'Line 10 has no price.'), stop('LINE_NOT_PRICED', 'Line 20 has no price.'), stop('COMPANY_LEGAL', 'The letterhead is incomplete.'), warning('BELOW_MINIMUM', 'Below the minimum.'), stop('NEED_DATE_PAST', 'Line 10 is past.')]
     const sorted = sendOverrides(checks, FACTS)

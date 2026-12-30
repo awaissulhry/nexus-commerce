@@ -1,5 +1,5 @@
 import { PRODUCTION_BRAND_OVERRIDE } from '@nexus/factory-domain/production-brand/permissions'
-import { DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, DomainError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CommandCaller, CommandTools } from '../../../core/command'
 import { pendingOverrideOf } from '../../../platform/approvals-out/office'
@@ -22,10 +22,10 @@ import type { OfficeRequestRow } from './store'
 type Row = Pick<OfficeRequestRow, 'companyId' | 'partyId' | 'counterApprovalId'>
 
 export const REFUSE_AGREED_WORDS = Object.freeze({
-  noRight: 'The customer said yes to our counter-offer. Refusing it now puts that yes back, which needs the right to override for customers (a production manager or an admin).',
-  secondPerson: 'This customer needs a second person to put its yes back: put the answer back first (its counter-offer in Home › Approvals); once granted, refuse the request.',
-  pending: 'Putting the customer’s yes back waits for a second person already: see it in Home › Approvals.',
-  changed: 'The customer’s answer to our counter-offer changed since you read it. Read it again.',
+  noRight: saidAlways('The customer said yes to our counter-offer. Refusing it now puts that yes back, which needs the right to override for customers (a production manager or an admin).', 'Il cliente ha detto sì alla nostra controproposta. Rifiutare adesso annulla quel sì: lo può fare un responsabile di produzione o un amministratore.'),
+  secondPerson: saidAlways('This customer needs a second person to put its yes back: put the answer back first (its counter-offer in Today › Approvals); once granted, refuse the request.', 'Per annullare il sì di questo cliente serve una seconda persona: prima annulla la risposta in Oggi › Approvazioni, poi rifiuta la richiesta.'),
+  pending: saidAlways('Putting the customer’s yes back waits for a second person already: see it in Today › Approvals.', 'Il sì del cliente aspetta già una seconda persona per essere annullato: guarda in Oggi › Approvazioni.'),
+  changed: saidAlways('The customer’s answer to our counter-offer changed since you read it. Read it again.', 'La risposta del cliente alla nostra controproposta è cambiata mentre la leggevi. Rileggila.'),
 })
 
 /** May this person put the customer's yes back at all (what the views offer; the step-up and the second person come at the act). */

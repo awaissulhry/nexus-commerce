@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { saidOf, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { CreateOperationBody, ListOperationsQuery, OperationRow, OperationStatusBody, OperationView, UpdateOperationBody } from '@nexus/factory-domain/product/routing/contracts'
@@ -38,9 +38,9 @@ import {
  * screens show where the minutes differ.
  */
 
-const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, message: issue.message }))
-const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The operation is not valid.', issues)
-const codeConflict = (code: string) => new ConflictError(`The operation code ${code} is taken.`)
+const prefixed = (issues: readonly Issue[], at = 'body'): Issue[] => issues.map((issue) => ({ path: `${at}/${issue.path}`, ...saidOf(issue) }))
+const invalid = (issues: readonly Issue[]): ValidationError => new ValidationError('The operation is not valid.', issues, 'L’operazione così non va bene.')
+const codeConflict = (code: string) => new ConflictError(`The operation code ${code} is taken.`, `Il codice ${code} è già di un’altra operazione.`)
 
 // ---- reads -------------------------------------------------------------------------------------------------------------
 
@@ -59,7 +59,7 @@ function decodeCursor(value: string | undefined): Cursor | null {
   } catch {
     // falls through to the refusal
   }
-  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', message: 'Send back nextCursor as it came.' }])
+  throw new ValidationError('The cursor is not valid.', [{ path: 'querystring/cursor', ...inWords('Send back nextCursor as it came.', 'Rileggi la lista dall’inizio.') }], 'La lista è cambiata: rileggila dall’inizio.')
 }
 
 /** The list's own wall: the companies the reader reaches, and the operations of every company. */
@@ -148,7 +148,7 @@ export async function createOperation(caller: CommandCaller, body: CreateOperati
   const { result } = await command(caller, { name: 'product.operations.create', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     if (companyId !== null && !(await tx.company.findUnique({ where: { id: companyId }, select: { id: true } }))) {
-      throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+      throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
     }
     if (await tx.operation.findFirst({ where: { code: operation.code }, select: { id: true } })) throw codeConflict(operation.code)
     const id = newId()
@@ -169,7 +169,7 @@ export async function createOperation(caller: CommandCaller, body: CreateOperati
 // ---- update ------------------------------------------------------------------------------------------------------------
 
 function activeOnly(status: OperationStatus): void {
-  if (status !== 'ACTIVE') throw new InvalidStateError('This operation is archived: reactivate it before changing it.')
+  if (status !== 'ACTIVE') throw new InvalidStateError('This operation is archived: reactivate it before changing it.', 'Questa operazione è archiviata: prima riattivala, poi cambiala.')
 }
 
 /**
@@ -214,7 +214,7 @@ export async function updateOperation(caller: CommandCaller, operationId: string
       return operationViewInTx(tx, context, operationId)
     },
   ).catch((error: unknown) => {
-    if (isUniqueViolation(error)) throw new ConflictError('The operation code is taken.')
+    if (isUniqueViolation(error)) throw new ConflictError('The operation code is taken.', 'Questo codice è già di un’altra operazione.')
     throw error
   })
   return result

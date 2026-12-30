@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { newIdempotencyKey } from '../../../lib/api/client'
+import { useT } from '../../../lib/i18n/provider'
 import { useOfficeApi, useOfficeSession } from '../../../lib/session/context'
+import { useUndo } from '../../../lib/undo/use-undo'
+import { WithMessages } from '../../../record-panels/i18n'
+import { buyingRights } from '../../purchasing/buying/model'
+import { readPriceFacts, takePriceBack, writePrice, type PricePressed } from '../../purchasing/buying/price-after/model'
 import { companyToday } from '../_shared/model'
 import { useCoalesced, useLive } from '../_shared/hooks'
 import { MoneyTop } from '../money/top/MoneyTop'
@@ -23,6 +28,7 @@ import {
   type PickupAnswer,
   type SdiStatus,
 } from './api'
+import { goodsLines, goodsNet, otherCurrency, pickedOf, pricesSaid, readGoodsHere } from './goods/typed'
 import {
   addressOf,
   amountOf,
@@ -30,6 +36,7 @@ import {
   foreignProblems,
   invoiceHref,
   liveTouches,
+  PAYABLES_NAMESPACE,
   payablesCanOf,
   payablesHref,
   queryOf,
@@ -46,6 +53,7 @@ import { SdiInbox } from './inbox/SdiInbox'
 // B-W2b-425: the band's Payment proposal and its pop-up.
 import { PaymentProposal } from './proposal/PaymentProposal'
 
+const EMPTY_WINDOW: ForeignModel = { draft: EMPTY_FOREIGN, suppliers: null, problems: null, busy: false, deliveries: [], prices: false }
 const SLOW_MS = 1000
 const SEARCH_MS = 300
 
@@ -59,7 +67,12 @@ const SEARCH_MS = 300
  */
 /** What we must pay; every older address of the list of all supplier invoices (a filter, a search, a window) still opens that list. */
 export function PayablesPage() {
-  return asksOldList(useSearchParams()) ? <AllSupplierInvoices /> : <ToPayPage />
+  if (!asksOldList(useSearchParams())) return <ToPayPage />
+  return (
+    <WithMessages namespaces={[PAYABLES_NAMESPACE]}>
+      <AllSupplierInvoices />
+    </WithMessages>
+  )
 }
 
 function AllSupplierInvoices() {
@@ -70,6 +83,13 @@ function AllSupplierInvoices() {
   const params = useSearchParams()
   const prefix = pathname.replace(/\/finance\/payables\/?$/, '')
   const can = useMemo(() => payablesCanOf(session.permissions), [session.permissions])
+  const t = useT(PAYABLES_NAMESPACE)
+  const { doneWithUndo } = useUndo()
+  /** Buys, sends orders and sees costs: writes what goods cost. */
+  const prices = useMemo(() => {
+    const rights = buyingRights(session.permissions)
+    return rights.order && rights.cost
+  }, [session.permissions])
   const address = useMemo(() => addressOf(params), [params])
   const companyId = session.company?.id ?? null
   const today = companyToday()
@@ -86,7 +106,7 @@ function AllSupplierInvoices() {
   const [notice, setNotice] = useState<PayablesListModel['notice']>(null)
   const [bulk, setBulk] = useState<BulkAnswer | null>(null)
   const [pickup, setPickup] = useState<PickupAnswer | null>(null)
-  const [foreign, setForeign] = useState<ForeignModel>({ draft: EMPTY_FOREIGN, suppliers: null, problems: null, busy: false })
+  const [foreign, setForeign] = useState<ForeignModel>(EMPTY_WINDOW)
   const pdf = useRef<File | null>(null)
   const foreignKey = useRef(newIdempotencyKey())
   const asked = useRef(address)
@@ -162,6 +182,20 @@ function AllSupplierInvoices() {
       .catch(() => setForeign((current) => ({ ...current, suppliers: [] })))
   }, [address.adding, can.manage, api])
 
+  // What came from the chosen supplier and has no invoice yet: this one may be for it.
+  const typedFor = address.adding && can.manage && companyId && foreign.draft.country !== 'IT' ? foreign.draft.partyId : null
+  useEffect(() => {
+    setForeign((current) => ({ ...current, deliveries: [], prices }))
+    if (!typedFor || !companyId) return
+    let gone = false
+    readGoodsHere(api, companyId, typedFor)
+      .then((deliveries) => (gone ? undefined : setForeign((current) => ({ ...current, deliveries }))))
+      .catch(() => undefined) // The invoice is typed as before; its goods can be named on its page.
+    return () => {
+      gone = true
+    }
+  }, [api, companyId, prices, typedFor])
+
   const tilesAgain = useCoalesced(() => void loadTiles(), 800)
   const live = useLive(
     (change) => {
@@ -203,17 +237,20 @@ function AllSupplierInvoices() {
   const closeForeign = () => {
     pdf.current = null
     foreignKey.current = newIdempotencyKey()
-    setForeign({ draft: EMPTY_FOREIGN, suppliers: null, problems: null, busy: false })
+    setForeign({ ...EMPTY_WINDOW, prices })
     go({ adding: false })
   }
 
   const submitForeign = async () => {
     const draft = foreign.draft
-    if (!companyId || !draft.partyId || !pdf.current || foreignProblems(draft, today).length > 0) return
+    const deliveries = draft.kind === 'INVOICE' ? foreign.deliveries : []
+    const goods = pickedOf(deliveries, draft.goods)
+    const sum = goods.length > 0 ? goodsNet(deliveries, draft.goods) : null
+    if (!companyId || !draft.partyId || !pdf.current || foreignProblems(draft, today, goods.length > 0 ? { net: sum, otherCurrency: otherCurrency(deliveries, draft.goods, draft.currency) } : null).length > 0) return
     setForeign((current) => ({ ...current, busy: true, problems: null }))
     try {
       const fileId = await uploadInvoicePdf(api, { companyId, partyId: draft.partyId }, pdf.current)
-      const net = amountOf(draft.net)!
+      const net = sum ?? amountOf(draft.net)!
       const vat = amountOf(draft.vat, true)!
       const rate = draft.vatRate.trim().replace(',', '.')
       const zero = Number(rate) === 0
@@ -232,7 +269,7 @@ function AllSupplierInvoices() {
           grossTotal: net + vat,
           fileId,
           internalNote: draft.note.trim() || null,
-          lines: [
+          lines: goods.length > 0 ? goodsLines(deliveries, draft.goods, draft.currency, { vatRatePct: rate, vatNature: zero ? draft.vatNature.trim() : null }) : [
             {
               kind: 'SERVICE',
               description: draft.description.trim(),
@@ -248,9 +285,29 @@ function AllSupplierInvoices() {
         },
         foreignKey.current,
       )
+      // What the invoice asks is the price of goods that wait for one. It did not go? The invoice's own page asks for it.
+      const written: PricePressed[] = []
+      for (const one of prices ? goods.filter((entry) => entry.waitsForPrice) : []) {
+        try {
+          const facts = await readPriceFacts(api, { ...(one.order ? { purchaseOrderId: one.order.id } : { receiptId: one.receipt.id }), invoiceId: created.id })
+          const lines = pricesSaid(facts, one, draft.goods)
+          if (lines) written.push(await writePrice(api, { ...(facts.receipt ? { receiptId: facts.receipt.id } : { purchaseOrderId: facts.order!.id }), version: (facts.receipt ?? facts.order)!.version, lines }, newIdempotencyKey()))
+        } catch {
+          // Said on the invoice's page.
+        }
+      }
+      if (written.length > 0) {
+        doneWithUndo({
+          message: t('foreign.goods.done', { number: created.number }),
+          undone: t('foreign.goods.undone'),
+          undo: async (undoKey) => {
+            for (const [index, done] of written.entries()) await takePriceBack(api, done, `${undoKey}-${index}`)
+          },
+        })
+      }
       pdf.current = null
       foreignKey.current = newIdempotencyKey()
-      setForeign({ draft: EMPTY_FOREIGN, suppliers: null, problems: null, busy: false })
+      setForeign({ ...EMPTY_WINDOW, prices })
       router.push(invoiceHref(prefix, created.id, 'lines'))
     } catch (error) {
       setForeign((current) => ({ ...current, busy: false, problems: writeProblem(error).phrases }))

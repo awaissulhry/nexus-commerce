@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
-import { inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, inWords, ConflictError, DomainError, ForbiddenError, InvalidStateError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -65,7 +65,7 @@ async function identityFor(tools: Pick<CommandTools, 'tx'>, companyId: string, s
   }
 }
 
-export const NO_NOTICE = 'This company has no public privacy notice in force (Admin › Privacy & notices): a rider reads it before any measurement or photo, so no measurement link goes out before it is published.'
+export const NO_NOTICE = saidAlways('This company has no public privacy notice in force (Admin › Privacy & notices): a rider reads it before any measurement or photo, so no measurement link goes out before it is published.', 'Questa società non ha un’informativa privacy pubblica (Sistema › Privacy e informative): chi va in moto la legge prima di ogni misura o foto. Pubblicala, poi il link per le misure può partire.')
 const NO_NOTICE_IT = 'Questa società non ha un’informativa privacy pubblica (Sistema › Privacy e informative): chi va in moto la legge prima di ogni misura o foto. Pubblicala, poi il link per le misure può partire.'
 
 export interface MadeMeasureLink {

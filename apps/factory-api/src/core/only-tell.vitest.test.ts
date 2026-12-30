@@ -69,6 +69,7 @@ describe('behind closed doors', () => {
       'platform/gateway/wide-account.ts looked': 'a look that was refused is forgotten, and the next one looks again; nobody hears of it',
       'platform/branding/pictures.ts looked': 'reckons a picture, and goes through no door',
       'platform/portal/clock.ts zones': 'kept for one request',
+      'modules/plant/said.ts SAID': 'kept for one request (its context is the key), and only reads lists of words',
       'modules/production/print-start/open-pdf.ts turn': 'only the turn is shared: each runs its own work in it',
     }
     const src = new URL('../', import.meta.url)

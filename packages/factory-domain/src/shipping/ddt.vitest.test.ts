@@ -166,7 +166,7 @@ describe('a DDT from a packed shipment (DPR 472/1996 art. 1 c. 3; LOG-054)', () 
       'shipment/parcels: Weigh parcel 1: the DDT states the gross weight.',
       'body/netWeightKg: Expected a net weight in kilograms above 0, with at most 4 decimals.',
       'company/vatNumber: The company needs its VAT number (partita IVA).',
-      "shipment/recipient/address: The order's buyer has no complete address (street, postal code, city, country): the DDT prints it (DPR 472/1996).",
+      "shipment/recipient/address: The customer has no complete address (street, postal code, city, country): the transport document prints it (DPR 472/1996). Add it to the customer.",
       'shipment/shipTo: The delivery address is not complete (street, postal code, city, country).',
     ])
     expect(problemsOf({ netWeightKg: '6.5' })).toEqual(['body/netWeightKg: The net weight is at most the gross weight (6.0000 kg).'])

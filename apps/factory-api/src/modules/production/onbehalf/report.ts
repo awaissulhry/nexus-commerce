@@ -1,4 +1,4 @@
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { PRODUCTION_SCAN_BEHALF } from '@nexus/factory-domain/production/onbehalf/permissions'
 import { ON_BEHALF_REASONS } from '@nexus/factory-domain/production/onbehalf/rules'
 import type { CommandCaller } from '../../../core/command'
@@ -36,10 +36,10 @@ export async function reportOnBehalf(caller: CommandCaller, input: OnBehalfInput
 export async function onBehalfOptions(caller: CommandCaller, query: { readonly siteId?: string | undefined } = {}) {
   const context = floorOrOffice(caller)
   const siteId = context.audience === 'floor' ? context.siteId : query.siteId
-  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'querystring/siteId', message: 'Required in the office.' }])
+  if (!siteId) throw new ValidationError('Name the site.', [{ path: 'querystring/siteId', ...inWords('Required in the office.', 'In ufficio serve.') }], 'Scegli lo stabilimento.')
   const reader = context.audience === 'office' ? systemView(caller) : caller
   const site = await reader.withClient((db: Reader) => db.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true } }))
-  if (!site || !maySite(context, PRODUCTION_SCAN_BEHALF, { companyId: site.companyId, siteId })) throw new NotFoundError('Site not found.')
+  if (!site || !maySite(context, PRODUCTION_SCAN_BEHALF, { companyId: site.companyId, siteId })) throw new NotFoundError('Site not found.', 'Stabilimento non trovato.')
   return reader.withClient(async (db: Reader) => {
     const subject = await scanSubjectFor(db, siteId)
     const stations = await db.station.findMany({ where: { siteId, status: 'ACTIVE' }, select: { id: true, code: true, name: true, lineId: true }, orderBy: { code: 'asc' } })

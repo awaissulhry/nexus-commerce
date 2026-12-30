@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { businessDate, businessDayRange, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
@@ -113,7 +113,7 @@ export async function priceAfterList(caller: CommandCaller, query: { readonly co
 /** What the supplier's invoice asks per unit for a material: its net amount over its quantity, when the invoice names the material by our name or its own. */
 async function invoicePrices(db: Reader, context: OfficeContext, invoiceId: string, scope: { readonly companyId: string; readonly partyId: string }) {
   const invoice = isUuid(invoiceId) ? await db.supplierInvoice.findUnique({ where: { id: invoiceId }, select: { companyId: true, partyId: true, currency: true, lines: { where: { kind: 'GOODS' }, orderBy: { seq: 'asc' }, select: { id: true, description: true, itemCode: true, quantity: true, uom: true, netAmount: true } } } }) : null
-  if (!invoice || !can(actorOf(context), PAYABLES_VIEW, { companyId: invoice.companyId, partyId: invoice.partyId })) throw new NotFoundError('Invoice not found.')
+  if (!invoice || !can(actorOf(context), PAYABLES_VIEW, { companyId: invoice.companyId, partyId: invoice.partyId })) throw new NotFoundError('Invoice not found.', 'La fattura non si trova.')
   return invoice.companyId === scope.companyId && invoice.partyId === scope.partyId ? invoice : null
 }
 
@@ -124,10 +124,10 @@ export interface Which {
 
 /** The goods or the order a person means: the receipt when it has no order, else its order. */
 export async function whichOf(db: Reader, which: Which): Promise<{ readonly receiptId: string } | { readonly orderId: string }> {
-  if ((which.receiptId === undefined) === (which.purchaseOrderId === undefined)) throw new ValidationError('Name the delivery or the order.', [{ path: 'query/receiptId', message: 'One of the two.' }])
+  if ((which.receiptId === undefined) === (which.purchaseOrderId === undefined)) throw new ValidationError('Name the delivery or the order.', [{ path: 'query/receiptId', ...inWords('One of the two.', 'Uno dei due.') }], 'Scegli la consegna o l’ordine.')
   if (which.purchaseOrderId !== undefined) return { orderId: which.purchaseOrderId }
   const receipt = await db.goodsReceipt.findUnique({ where: { id: which.receiptId! }, select: { status: true, kind: true, purchaseOrderId: true } })
-  if (!receipt || receipt.status !== 'POSTED' || receipt.kind === 'CUSTOMER_SUPPLIED') throw new NotFoundError('Delivery not found.')
+  if (!receipt || receipt.status !== 'POSTED' || receipt.kind === 'CUSTOMER_SUPPLIED') throw new NotFoundError('Delivery not found.', 'La consegna non si trova.')
   return receipt.purchaseOrderId ? { orderId: receipt.purchaseOrderId } : { receiptId: which.receiptId! }
 }
 
@@ -152,7 +152,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
           })
         : null
     const scope = receipt ? { companyId: receipt.companyId, siteId: receipt.siteId, partyId: receipt.supplierId } : order ? { companyId: order.companyId, siteId: order.siteId, partyId: order.partyId } : null
-    if (!scope) throw new NotFoundError('Purchase order not found.')
+    if (!scope) throw new NotFoundError('Purchase order not found.', 'L’ordine d’acquisto non si trova.')
     assertPrices(context, scope, receipt ? 'Delivery' : 'Purchase order')
     const party = await db.party.findUniqueOrThrow({ where: { id: scope.partyId }, select: { ...PARTY_COLUMNS, tradeName: true } })
     const currency = order?.currency ?? party.currency
@@ -162,7 +162,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
     const sources = await activeSourcesOf(db, [...items.keys()])
     const last = await lastPricesOf(db, scope.partyId, currency, [...items.keys()])
     const invoice = query.invoiceId ? await invoicePrices(db, context, query.invoiceId, scope) : null
-    const pairs = invoice && invoice.currency === currency ? pairedLines(invoice.lines.map((entry) => ({ ...entry, quantity: entry.quantity?.toString() ?? null })), rows.map((line) => ({ id: line.id, names: [items.get(line.itemId)!.code, items.get(line.itemId)!.name, items.get(line.itemId)!.supplierArticleCode], quantity: line.quantity.toString() }))) : new Map<string, string>()
+    const pairs = invoice && invoice.currency === currency ? pairedLines(invoice.lines.map((entry) => ({ ...entry, quantity: entry.quantity?.toString() ?? null })), rows.map((line) => ({ id: line.id, names: [items.get(line.itemId)!.code, items.get(line.itemId)!.name, items.get(line.itemId)!.supplierArticleCode], colour: line.itemColourId ? (colours.get(line.itemColourId)?.name ?? null) : null, quantity: line.quantity.toString() }))) : new Map<string, string>()
     const things = receipt
       ? receipt.lines.map((line) => ({ id: line.id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.hideCount ?? 0 }))
       : order!.lines.filter((line) => line.noInvoice === null).map((line) => ({ id: line.id, itemId: line.itemId, itemColourId: line.itemColourId, quantity: line.baseQuantity.toString(), hides: line.receiptLines.reduce((sum, came) => sum + (came.hideCount ?? 0), 0) }))
@@ -177,7 +177,7 @@ export async function priceAfterWindow(caller: CommandCaller, query: Which & { r
       supplier: { id: party.id, name: party.tradeName ?? party.legalName },
       currency,
       cameOn: cameAt ? businessDate(cameAt, zone) : null,
-      standing: party.status === 'BLOCKED' ? `${party.legalName} is blocked.` : newOrderProblem(standingOf(party, zone)),
+      standing: party.status === 'BLOCKED' ? said(`${party.legalName} is blocked.`, `${party.legalName} è bloccato.`) : newOrderProblem(standingOf(party, zone)),
       lines: rows.map((line) => {
         const item = items.get(line.itemId)!
         const asked = receipt ? pricedAs({ quantity: quantityText(line.quantity), uom: line.uom as Uom, baseQuantity: quantityText(line.baseQuantity) }, unitsOf(item)) : { quantity: quantityText(line.quantity), uom: line.uom as Uom }

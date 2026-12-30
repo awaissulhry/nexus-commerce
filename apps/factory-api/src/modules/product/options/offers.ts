@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, InvalidStateError, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { OfferBody, OfferView, StyleOptionsView, WithdrawBody } from '@nexus/factory-domain/product/options/contracts'
@@ -117,7 +117,7 @@ export async function readStyleOptions(caller: CommandCaller, styleId: string): 
 /** The style row FOR UPDATE, not archived, under its edit rule (a change of its spec). */
 async function openStyle(tx: CommandTx, styleId: string): Promise<{ code: string; companyId: string | null }> {
   const style = await lockStyle(tx, styleId)
-  if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its options.')
+  if (style.status === 'ARCHIVED') throw new InvalidStateError('This style is archived: reactivate it before changing its options.', 'Questo modello è archiviato: prima riattivalo, poi cambia le sue opzioni.')
   await requireEditRule(tx, styleId, 'SPEC')
   return style
 }
@@ -129,24 +129,24 @@ export async function offerGroup(caller: CommandCaller, styleId: string, groupId
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
-  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.')
+  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   const { result } = await optionsGuarded(
     () =>
       command(caller, { name: 'product.options.offerGroup', idempotencyKey, input: { styleId, groupId, ...body } }, async (tools) => {
         const { tx, now } = tools
         const style = await openStyle(tx, styleId)
         const group = await tx.optionGroup.findUnique({ where: { id: groupId }, select: GROUP_COLUMNS })
-        if (!group) throw new NotFoundError('Option group not found.')
+        if (!group) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
         await lockGroupShared(tx, groupId)
         const offer = await activeOffer(tx, styleId, groupId)
-        if (body.version === null && offer) throw new ConflictError(`Style ${style.code} offers ${group.code} already (version ${offer.version}): change that offer.`)
-        if (body.version !== null && !offer) throw new ConflictError(`Style ${style.code} does not offer ${group.code}: offer it first (version null).`)
+        if (body.version === null && offer) throw new ConflictError(`Style ${style.code} offers ${group.code} already (version ${offer.version}): change that offer.`, `Il modello ${style.code} offre già ${group.code}: cambia quell’offerta.`)
+        if (body.version !== null && !offer) throw new ConflictError(`Style ${style.code} does not offer ${group.code}: offer it first (version null).`, `Il modello ${style.code} non offre ${group.code}: prima offrilo.`)
         if (body.version !== null && offer && offer.version !== body.version) throw new StaleVersionError('StyleOptionGroup', offer.id, offer.version, body.version)
 
         const issues: Issue[] = []
         if (!offer) {
-          if (group.status === 'ARCHIVED') issues.push({ path: 'params/groupId', message: `Option group ${group.code} is archived: no style offers it anew.` })
-          if (group.companyId !== null && group.companyId !== style.companyId) issues.push({ path: 'params/groupId', message: `Option group ${group.code} belongs to one company: only that company's styles offer it.` })
+          if (group.status === 'ARCHIVED') issues.push({ path: 'params/groupId', ...inWords(`Option group ${group.code} is archived: no style offers it anew.`, `Il gruppo di opzioni ${group.code} è archiviato: nessun modello può offrirlo di nuovo.`) })
+          if (group.companyId !== null && group.companyId !== style.companyId) issues.push({ path: 'params/groupId', ...inWords(`Option group ${group.code} belongs to one company: only that company's styles offer it.`, `Il gruppo di opzioni ${group.code} è di una società: lo offrono solo i suoi modelli.`) })
         }
         const next = {
           seq: body.seq ?? offer?.seq ?? ((await tx.styleOptionGroup.findFirst({ where: { styleId, status: 'ACTIVE' }, select: { seq: true }, orderBy: { seq: 'desc' } }))?.seq ?? 0) + 10,
@@ -158,9 +158,9 @@ export async function offerGroup(caller: CommandCaller, styleId: string, groupId
         if (next.defaultValueId !== null && next.defaultValueId !== (offer?.defaultValueId ?? null)) {
           await lockValuesShared(tx, [next.defaultValueId])
           const value = await tx.optionValue.findFirst({ where: { id: next.defaultValueId, groupId }, select: { code: true, status: true, freeText: true } })
-          if (!value) issues.push({ path: 'body/defaultValueId', message: `Not an option of ${group.code}.` })
-          else if (value.status !== 'ACTIVE') issues.push({ path: 'body/defaultValueId', message: `Option ${value.code} is archived.` })
-          else if (value.freeText) issues.push({ path: 'body/defaultValueId', message: `Option ${value.code} wants a typed text: it cannot be taken by itself.` })
+          if (!value) issues.push({ path: 'body/defaultValueId', ...inWords(`Not an option of ${group.code}.`, `Questa opzione non è di ${group.code}.`) })
+          else if (value.status !== 'ACTIVE') issues.push({ path: 'body/defaultValueId', ...inWords(`Option ${value.code} is archived.`, `L’opzione ${value.code} è archiviata.`) })
+          else if (value.freeText) issues.push({ path: 'body/defaultValueId', ...inWords(`Option ${value.code} wants a typed text: it cannot be taken by itself.`, `L’opzione ${value.code} vuole un testo scritto: non si sceglie da sola.`) })
         }
         if (issues.length > 0) throw invalid(issues, 'offer')
 
@@ -187,7 +187,7 @@ export async function offerGroup(caller: CommandCaller, styleId: string, groupId
         tools.emit({ type: 'style.updated', subject: styleId, companyId: style.companyId, payload: { styleId, code: style.code, fields: ['optionGroups'] } })
         return styleOptionsOf(tx, styleId, tools.context)
       }),
-    'The style offers this group already: change that offer.',
+    said('The style offers this group already: change that offer.', 'Il modello offre già questo gruppo: cambia quell’offerta.'),
   )
   return result
 }
@@ -197,13 +197,13 @@ export async function withdrawOffer(caller: CommandCaller, styleId: string, grou
   const context = contextOf(caller)
   const seen = await readStyle(caller, styleId)
   assertMayWrite(context, PRODUCT_STYLES_MANAGE, seen.companyId)
-  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.')
+  if (!isUuid(groupId)) throw new NotFoundError('Option group not found.', 'Il gruppo di opzioni non si trova.')
   const { result } = await optionsGuarded(() =>
     command(caller, { name: 'product.options.withdrawOffer', idempotencyKey, input: { styleId, groupId, ...body } }, async (tools) => {
       const { tx, now } = tools
       const style = await openStyle(tx, styleId)
       const offer = await activeOffer(tx, styleId, groupId)
-      if (!offer) throw new NotFoundError('The style does not offer this group.')
+      if (!offer) throw new NotFoundError('The style does not offer this group.', 'Il modello non offre questo gruppo.')
       if (offer.version !== body.version) throw new StaleVersionError('StyleOptionGroup', offer.id, offer.version, body.version)
       const group = await tx.optionGroup.findUniqueOrThrow({ where: { id: groupId }, select: { code: true } })
       const valueIds = (await tx.optionValue.findMany({ where: { groupId }, select: { id: true } })).map((value) => value.id)

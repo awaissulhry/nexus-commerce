@@ -1,5 +1,5 @@
 import type { ItemKind, Prisma } from '@nexus/factory-db'
-import { ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -113,14 +113,14 @@ export async function dueSchedules(caller: CommandCaller, query: { readonly site
 async function scopeIssues(db: Db, siteId: string, locationId: string | null | undefined): Promise<Issue[]> {
   if (!locationId) return []
   const place = await db.location.findUnique({ where: { id: locationId }, select: { siteId: true, status: true, kind: true, code: true } })
-  if (!place || place.siteId !== siteId) return [{ path: 'body/locationId', message: 'Not a location of this site.' }]
-  if (place.status === 'ARCHIVED') return [{ path: 'body/locationId', message: `Location ${place.code} is archived: it holds no stock to count.` }]
-  if (OUTSIDE_KINDS.has(place.kind as string)) return [{ path: 'body/locationId', message: `Location ${place.code} is a transit, workshop or customer place: its stock is counted where it belongs.` }]
+  if (!place || place.siteId !== siteId) return [{ path: 'body/locationId', ...inWords('Not a location of this site.', 'Non è un posto di questo stabilimento.') }]
+  if (place.status === 'ARCHIVED') return [{ path: 'body/locationId', ...inWords(`Location ${place.code} is archived: it holds no stock to count.`, `Il posto ${place.code} è archiviato: non c’è niente da contare.`) }]
+  if (OUTSIDE_KINDS.has(place.kind as string)) return [{ path: 'body/locationId', ...inWords(`Location ${place.code} is a transit, workshop or customer place: its stock is counted where it belongs.`, `Il posto ${place.code} è di transito, di un laboratorio o di un cliente: la sua merce si conta dove appartiene.`) }]
   return []
 }
 
 const refuse = (issues: readonly Issue[]): void => {
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The schedule is not valid.', [...issues])
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'The schedule is not valid.', [...issues], issues.length === 1 ? undefined : 'Il programma non è valido.')
 }
 
 /** POST /inventory/count-schedules */
@@ -162,7 +162,7 @@ async function visibleSchedule(caller: CommandCaller, scheduleId: string, permis
   const context = officeContextOf(caller)
   const row = isUuid(scheduleId) ? await caller.withClient((db) => db.countSchedule.findUnique({ where: { id: scheduleId }, select: SCHEDULE_COLUMNS })) : null
   if (!row || !can(actorOf(context), INVENTORY_COUNTS_VIEW, scheduleScope(row))) throw new NotFoundError('Count schedule not found.')
-  if (permission !== INVENTORY_COUNTS_VIEW && !can(actorOf(context), permission, scheduleScope(row))) throw new ForbiddenError('This needs a right your role does not hold.')
+  if (permission !== INVENTORY_COUNTS_VIEW && !can(actorOf(context), permission, scheduleScope(row))) throw new ForbiddenError('This needs a right your role does not hold.', 'Il tuo ruolo non ha questo diritto.')
   return row
 }
 
@@ -213,7 +213,7 @@ export async function changeSchedule(caller: CommandCaller, scheduleId: string, 
 /** POST /inventory/count-schedules/:id/start: "Start count" from the Due counts row (the counts' own create, started at once). */
 export async function startSchedule(caller: CommandCaller, scheduleId: string, body: { readonly freeze?: boolean | undefined; readonly countTeam?: string | null | undefined }, idempotencyKey?: string) {
   const row = await visibleSchedule(caller, scheduleId, INVENTORY_COUNTS_MANAGE)
-  if (!row.active) throw new ValidationError('A retired schedule starts no count: make it active again first.', [{ path: 'scheduleId', message: 'The schedule is retired.' }])
+  if (!row.active) throw new ValidationError('A retired schedule starts no count: make it active again first.', [{ path: 'scheduleId', ...inWords('The schedule is retired.', 'Il programma è ritirato.') }], 'Un programma ritirato non avvia nessun inventario: prima rendilo di nuovo attivo.')
   const record = await createCount(
     caller,
     {

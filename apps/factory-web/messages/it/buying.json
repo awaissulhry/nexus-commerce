@@ -763,7 +763,7 @@
       "CONTACT_NOT_ORDERS": "Il contatto non riceve ordini (dagli il ruolo Ordini, o scegline un altro).",
       "NO_CONTACT_EMAIL": "Il contatto non ha un indirizzo email.",
       "COMPANY_LEGAL": "La carta intestata della nostra azienda non è completa (Sistema › Società e stabilimenti).",
-      "NO_DELIVERY_ADDRESS": "Lo stabilimento di consegna non ha un indirizzo (Sistema › Società e stabilimenti).",
+      "NO_DELIVERY_ADDRESS": "Lo stabilimento di consegna non ha un indirizzo: scrivilo nella sua pagina (Sistema › Società e stabilimenti).",
       "NO_LINES": "L’ordine non ha ancora righe.",
       "LINE_NOT_PRICED": "Una riga non ha prezzo.",
       "NEED_DATE_PAST": "La data di fabbisogno di una riga è nel passato.",

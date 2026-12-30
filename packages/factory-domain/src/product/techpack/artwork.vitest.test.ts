@@ -65,7 +65,7 @@ describe('the limits, in words', () => {
     expect(ARTWORK_WORDS.ARCHIVED).toBe('This product is archived. Its logos stay as they are. Take the product back first.')
     expect(artworkChangeProblems('A', { widthMm: 5000 }, 'JACKET')).toEqual([{ path: 'body/widthMm', message: 'Logo A, the width: type a number from 1 to 2000, in millimetres. The old value stays.' }])
     expect(artworkChangeProblems('A', { heightMm: 0 }, 'JACKET')[0]!.message).toBe('Logo A, the height: type a number from 1 to 2000, in millimetres. The old value stays.')
-    expect(artworkChangeProblems('A', { place: 'seat' }, 'JACKET')).toEqual([{ path: 'body/place', message: 'Logo A: choose one of the places of this product. The old value stays.' }])
+    expect(artworkChangeProblems('A', { place: 'seat' }, 'JACKET')).toEqual([{ path: 'body/place', message: 'Logo A: choose one of the places of this product. The old value stays.', words: { en: 'Logo A: choose one of the places of this product. The old value stays.', it: 'Logo A: scegli uno dei posti di questo prodotto. Resta il valore di prima.' } }])
     expect(artworkChangeProblems('A', { name: 'x'.repeat(61) }, 'JACKET')[0]!.path).toBe('body/name')
     expect(artworkChangeProblems('A', { colourRef: 'y'.repeat(41) }, 'JACKET')[0]!.path).toBe('body/colourRef')
     expect(artworkChangeProblems('A', { name: '  Club  ', place: 'collar', widthMm: 2000, heightMm: 1, colourRef: null }, 'JACKET')).toEqual([])

@@ -211,7 +211,7 @@ export async function portalSheet(app: FastifyInstance, request: FastifyRequest,
   const day = await portalDay(request, appClock(app).now())
   const read = await reader.inTenant((db) => portalSheetFor(db, { companyId: reader.session.company.id, partyId: reader.session.partyId, day, styleId, locale: reader.session.person.locale }))
   // Not in the customer's catalogue: the same answer as a style that does not exist.
-  if (!read) throw new NotFoundError('Style not found.')
+  if (!read) throw new NotFoundError('Style not found.', 'Il modello non si trova.')
   // The store is read after the reach check, as the tenant's system (the partner role holds no store account).
   const bytes = await pictureBytes(systemCallerOf(request)(reader.session.tenantId), [read.front, read.back].filter((fileId): fileId is string => fileId !== null))
   return paint(read, 'portal', bytes)

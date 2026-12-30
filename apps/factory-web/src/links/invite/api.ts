@@ -27,6 +27,8 @@ export const shareMessageSchema = z.object({
   body: z.string(),
   attachments: z.array(z.object({ id: z.string(), kind: z.string(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number() })),
   at: z.string(),
+  /** Their own mail, that the factory put in by hand. */
+  byHand: z.literal(true).optional().catch(undefined),
 })
 export type ShareMessage = z.infer<typeof shareMessageSchema>
 

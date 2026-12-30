@@ -4,7 +4,7 @@ import { AUDIT_AREAS, AUDIT_FILTERS } from '@nexus/factory-domain/views/filters/
 import { parseTerm } from '@nexus/factory-domain/views/filters/term'
 import { olderWindow, termOfAddress, withOlder } from '../../../list-frame/filters/model'
 import { GRAINS, type Loaded } from '../shared/model'
-import { AUDIT_SURFACES, AUDIT_VIEWS, type AuditCounts, type AuditEntry, type AuditQuery, type AuditViewName } from './api'
+import { AUDIT_SURFACES, AUDIT_TILES, AUDIT_VIEWS, type AuditTileName, type AuditCounts, type AuditEntry, type AuditQuery, type AuditViewName } from './api'
 import { looksLikeAddress } from '../security/events/model'
 import type { WhoLookedModel } from './reads/view/WhoLookedCard'
 
@@ -395,4 +395,4 @@ export function recordHistoryFilters(entry: Pick<AuditEntry, 'recordType' | 'rec
 }
 
 /** Tiles in the design's order. */
-export const TILES: readonly AuditViewName[] = AUDIT_VIEWS
+export const TILES: readonly AuditTileName[] = AUDIT_TILES

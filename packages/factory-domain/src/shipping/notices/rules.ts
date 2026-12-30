@@ -10,7 +10,8 @@ import { sizeOnPaper } from '../../product/styles/to-measure'
  *
  *   by itself   when the goods leave (SHIPPED) with their tracking numbers: only while the site's switch
  *               ShippingSettings.customerNoticeOn is on (OFF by default: the Owner's rule of 11-13, a message that goes out
- *               by itself waits for his switch), once per shipment
+ *               by itself waits for his switch), once per shipment. It is no mail of its own: the one mail that says that the
+ *               goods left then lists the parcels too, and stands as the notice (tracking-link/make)
  *   by hand     "Send again" from the shipment (shipping.manage): a person's act, not held by the switch
  *   never       a shipment with a TEST label (B-W2b-390): no customer ever gets a TEST tracking number; a shipment that has
  *               not left, or was cancelled; one without a tracking number (our own van, the customer collects)
@@ -143,6 +144,15 @@ export function noticeMail(input: NoticeInput): { readonly subject: string; read
   if (input.deliveryNote) lines.push(words.note(input.deliveryNote))
   if (input.manualTrackingNumber) lines.push(`${words.tracking}: ${input.manualTrackingNumber}`)
   if (follow) lines.push('', `${words.follow}: ${follow}`)
+  lines.push(...parcelLines(input, follow))
+  lines.push('', words.thanks)
+  return { subject: words.subject(reference).slice(0, 200), text: lines.join('\n'), follow }
+}
+
+/** Each parcel: its number, its page when the mail has no one page for all, and what is in it. */
+function parcelLines(input: Pick<NoticeInput, 'locale' | 'parcels'>, follow: string | null): string[] {
+  const words = WORDS[input.locale]
+  const lines: string[] = []
   for (const parcel of input.parcels) {
     const page = trackingPageOf(parcel.trackingUrl)
     lines.push('', words.parcel(parcel.seq, input.parcels.length))
@@ -156,8 +166,13 @@ export function noticeMail(input: NoticeInput): { readonly subject: string; read
       }
     }
   }
-  lines.push('', words.thanks)
-  return { subject: words.subject(reference).slice(0, 200), text: lines.join('\n'), follow }
+  return lines
+}
+
+/** The notice inside the one mail that says that the goods left: the parcels, their numbers and what is in them. Its page follows every parcel, so no carrier's page stands here. */
+export function parcelsInside(input: Pick<NoticeInput, 'locale' | 'parcels' | 'manualTrackingNumber'>): string {
+  const typed = input.manualTrackingNumber ? [`${WORDS[input.locale].tracking}: ${input.manualTrackingNumber}`] : []
+  return [...typed, ...parcelLines({ ...input, parcels: input.parcels.map((parcel) => ({ ...parcel, trackingUrl: null })) }, null)].join('\n').trim()
 }
 
 // ---- it did not leave after all --------------------------------------------------------------------------------------------------------

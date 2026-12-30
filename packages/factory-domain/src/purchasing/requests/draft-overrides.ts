@@ -38,8 +38,8 @@ export const passableHold = (facts: Pick<DraftHoldFacts, 'hold' | 'supplierOverr
 export function draftChecksOf(facts: DraftHoldFacts): CheckResult[] {
   if (!passableHold(facts)) return []
   const checks: CheckResult[] = []
-  if (facts.hold!.code === 'SUPPLIER_BLOCKED') checks.push({ code: SUPPLIER_NOT_ACTIVE, ...inBoth(facts.hold!.message, facts.hold!.it ?? facts.hold!.message), overridable: true })
-  if (facts.hold!.code === 'NOT_APPROVED') checks.push({ code: SOURCE_NOT_APPROVED, ...inBoth(facts.hold!.message, facts.hold!.it ?? facts.hold!.message), overridable: true })
+  if (facts.hold!.code === 'SUPPLIER_BLOCKED') checks.push({ code: SUPPLIER_NOT_ACTIVE, ...inBoth(facts.hold!.message, facts.hold!.words?.it ?? facts.hold!.message), overridable: true })
+  if (facts.hold!.code === 'NOT_APPROVED') checks.push({ code: SOURCE_NOT_APPROVED, ...inBoth(facts.hold!.message, facts.hold!.words?.it ?? facts.hold!.message), overridable: true })
   else if (facts.notApproved && facts.supplierName !== null) checks.push({ code: SOURCE_NOT_APPROVED, ...inBoth(notApprovedWords(facts.supplierName, facts.materialCode), notApprovedWordsIt(facts.supplierName, facts.materialCode)), overridable: true })
   return checks
 }

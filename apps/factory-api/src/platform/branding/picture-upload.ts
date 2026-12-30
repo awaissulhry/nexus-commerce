@@ -1,6 +1,6 @@
 import type { LogoUploadBody } from '@nexus/factory-domain/branding/contracts'
 import { LOGO_FILE_KIND, LOGO_MAX_BYTES, logoUploadProblems } from '@nexus/factory-domain/branding/rules'
-import { InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { command, type CommandCaller } from '../../core/command'
 import { ApiError } from '../../core/errors'
@@ -34,8 +34,8 @@ export async function announcePicture(caller: CommandCaller, home: PictureHome, 
 }
 
 const REFUSED = {
-  NOT_A_PICTURE: 'This file is not a PNG or JPEG picture that opens: pick it again, or another one.',
-  TOO_LARGE: `This picture is too large: at most ${PICTURE_SIDE_MAX} points on a side.`,
+  NOT_A_PICTURE: saidAlways('This file is not a PNG or JPEG picture that opens: pick it again, or another one.', 'Questo file non è un’immagine PNG o JPEG che si apre: sceglilo di nuovo, o scegline un altro.'),
+  TOO_LARGE: saidAlways(`This picture is too large: at most ${PICTURE_SIDE_MAX} points on a side.`, `Questa immagine è troppo grande: al massimo ${PICTURE_SIDE_MAX} punti per lato.`),
 } as const
 
 export async function keepPicture(caller: CommandCaller, home: PictureHome, fileId: string, idempotencyKey?: string): Promise<FileView> {

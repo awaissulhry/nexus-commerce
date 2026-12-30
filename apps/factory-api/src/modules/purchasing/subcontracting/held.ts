@@ -1,3 +1,4 @@
+import { said } from '@nexus/factory-domain/core/errors'
 import { receiptLineClientId } from '@nexus/factory-domain/production/scans/outside'
 import type { Reader } from '../store'
 
@@ -49,7 +50,7 @@ export async function rejectedLinesOf(db: Reader, receiptId: string): Promise<{ 
  */
 export async function receiptLineHold(db: Reader, line: { readonly id: string; readonly receiptId: string }): Promise<string | null> {
   const open = await db.incomingInspection.findFirst({ where: { subcontractReceiptId: line.receiptId, status: 'OPEN' }, select: { number: true } })
-  if (open) return `The goods of this receipt wait for incoming inspection ${open.number}: they are reported at the operation when it is decided.`
+  if (open) return said(`The goods of this receipt wait for incoming inspection ${open.number}: they are reported at the operation when it is decided.`, `La merce di questo ricevimento aspetta il controllo ${open.number}: si conta all’operazione quando è deciso.`)
   const rejected = await rejectedLinesOf(db, line.receiptId)
   if (rejected.lineIds.has(line.id)) return `Incoming inspection ${rejected.number ?? ''} rejected this line: its pieces are not reported good at the operation (rework them or send them back to the workshop).`.replace('  ', ' ')
   return null

@@ -80,7 +80,7 @@ export type LineRow = Prisma.SupplierClaimLineGetPayload<{ select: typeof LINE_C
 export const readClaim = (db: Reader, id: string): Promise<ClaimRow | null> => (isUuid(id) ? db.supplierClaim.findUnique({ where: { id }, select: CLAIM_COLUMNS }) : Promise.resolve(null))
 export const readLines = (db: Reader, claimId: string): Promise<LineRow[]> => db.supplierClaimLine.findMany({ where: { claimId }, orderBy: [{ seq: 'asc' }, { id: 'asc' }], select: LINE_COLUMNS })
 
-export const claimNotFound = () => new NotFoundError('Supplier claim not found.')
+export const claimNotFound = () => new NotFoundError('Supplier claim not found.', 'Il reclamo non si trova.')
 
 /** The claim the caller may see (purchasing.view, else 404), and act on with `permission` (else 403). */
 export async function officeClaim(caller: CommandCaller, claimId: string, permission: Permission = PURCHASING_VIEW): Promise<{ context: OfficeContext; claim: ClaimRow }> {

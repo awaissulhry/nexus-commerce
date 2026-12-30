@@ -320,11 +320,14 @@ function RequestsContainer() {
     [record, decided, failed],
   )
 
+  /** The problem as the window "Make a job" opened with it: in the words of who presses. */
+  const problemRead = useRef('')
   const openMakeJob = useCallback(() => {
     if (!record) return
     const request = record.request
     const symptom = request.symptom ? labelOf(request.symptom, locale) : null
     const problem = [symptom, request.description?.trim() || null].filter(Boolean).join(': ') || t('makeJob.defaultProblem')
+    problemRead.current = problem
     const openJob = record.card.openJob ? { id: record.card.openJob.id, number: record.card.openJob.number } : null
     setDialog({
       kind: 'makeJob',
@@ -458,7 +461,8 @@ function RequestsContainer() {
             : {
                 version: request.version,
                 type: draft.type,
-                problem: draft.problem.trim(),
+                // Not changed: the API writes it from the report itself, and each reader has it in their own language.
+                ...(draft.problem.trim() === problemRead.current ? {} : { problem: draft.problem.trim() }),
                 priority: draft.priority,
                 assigneeId: kind === 'USER' ? (id ?? null) : null,
                 assigneeWorkerId: kind === 'WORKER' ? (id ?? null) : null,

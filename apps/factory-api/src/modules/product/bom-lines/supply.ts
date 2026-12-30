@@ -1,4 +1,4 @@
-import { NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, type Issue } from '@nexus/factory-domain/core/errors'
 import { PRODUCT_BOM_MANAGE } from '@nexus/factory-domain/product/bom/permissions'
 import type { BomDepthView, ChangeSupplyBody, SetSupplyBody } from '@nexus/factory-domain/product/bom-lines/contracts'
 import { customerProblems } from '@nexus/factory-domain/product/bom-lines/rules'
@@ -80,14 +80,14 @@ export async function changeSupply(caller: CommandCaller, styleId: string, revis
   const context = contextOf(caller)
   const { style } = await readRevisionFor(caller, styleId, revisionId)
   assertMayWrite(context, PRODUCT_BOM_MANAGE, style.companyId)
-  if (new Set(body.lineIds).size !== body.lineIds.length) throw invalid([{ path: 'body/lineIds', message: 'Each line once.' }])
+  if (new Set(body.lineIds).size !== body.lineIds.length) throw invalid([{ path: 'body/lineIds', ...inWords('Each line once.', 'Ogni riga una volta sola.') }])
 
   const { result } = await guarded(() =>
     command(caller, { name: 'product.bomLines.changeSupply', idempotencyKey, input: { styleId, revisionId, ...body } }, async (tools) => {
       const draft = await lockDraft(tools, styleId, revisionId, body.version)
       const lines = await readDepthLines(tools.tx, revisionId)
       const unknown = body.lineIds.filter((id) => !lines.some((line) => line.id === id))
-      if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`)
+      if (unknown.length > 0) throw new NotFoundError(`${unknown.length} BOM line(s) are not of this version.`, `${unknown.length} righe di distinta non sono di questa versione.`)
       const planned = body.lineIds.map((id, index) => {
         const line = lines.find((entry) => entry.id === id)!
         return { line, next: nextOf(line, body), at: `body/lineIds/${index}` }

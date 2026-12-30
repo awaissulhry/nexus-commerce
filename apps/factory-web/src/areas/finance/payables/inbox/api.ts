@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SAYS_OTHER } from '@nexus/factory-domain/payables/from-file/same'
 import { SDI_INBOX_PROBLEMS, SDI_INBOX_STATUSES } from '@nexus/factory-domain/payables/rules'
 import type { ApiClient } from '../../../../lib/api/client'
 import { downloadLink } from '../../../../record-panels/api'
@@ -6,7 +7,7 @@ import { downloadLink } from '../../../../record-panels/api'
 /**
  * B-W2b-GB02 — the SDI inbox (B-W2b-21's routes; factory-db SdiInboxItem): the deliveries SDI handed the company that the
  * pickup could not record, why, how often they were tried and how they ended; dismiss one with a reason, reopen it; open the
- * file SDI handed over when it was kept (G088). No money here.
+ * file SDI handed over when it was kept (G088). No money here, but for both sums of an invoice that the tax office and a file say differently.
  */
 
 export const INBOX_STATUSES = SDI_INBOX_STATUSES
@@ -21,6 +22,8 @@ export const inboxItemSchema = z.object({
   fileName: z.string(),
   receivedAt: z.string(),
   problem: z.enum(INBOX_PROBLEMS),
+  /** The same number is here from a file and says something else (the sums: who sees what things cost). */
+  beside: z.object({ why: z.enum(SAYS_OTHER), invoiceId: z.string(), number: z.string(), hereAmount: z.number().optional(), hereCurrency: z.string(), nowAmount: z.number().optional(), nowCurrency: z.string() }).nullable().optional(),
   attempts: z.number(),
   lastTriedAt: z.string(),
   status: z.enum(INBOX_STATUSES),

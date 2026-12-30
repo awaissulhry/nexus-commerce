@@ -84,6 +84,8 @@ export const inspectionOut = output({
   dueAt: instant().nullable(),
   overdue: z.boolean(),
   notMakerStatement: z.boolean(),
+  /** Signed by who worked on these garments: nobody else in the company could. */
+  saidAlone: z.boolean(),
   decidedAt: instant().nullable(),
   signatureSha256: z.string().nullable(),
   note: z.string().nullable(),
@@ -103,7 +105,7 @@ export const inspectionOut = output({
 })
 
 const makerOut = output({ made: z.boolean(), words: z.string() })
-const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable() })
+const checkOut = output({ code: z.enum(RELEASE_CHECKS), state: z.enum(CHECK_STATES), message: z.string(), messageIt: z.string().optional(), fix: z.string().nullable(), fixIt: z.string().optional() })
 
 const reversalOut = output({
   id: id(),
@@ -140,7 +142,7 @@ export const releaseOut = output({
   releasedBy: who,
   releasedAt: instant(),
   signatureSha256: z.string(),
-  secondPerson: output({ reasons: z.array(z.enum(SECOND_PERSON_REASONS)), words: z.string() }),
+  secondPerson: output({ reasons: z.array(z.enum(SECOND_PERSON_REASONS)), words: z.string(), /** Released by who made them or signed the result: nobody else in the company could. */ alone: z.boolean() }),
   certificates: z.array(output({ id: id(), number: z.string(), standard: z.string(), ppeClass: z.string().nullable(), statusNow: z.string(), validTo: businessDate() })),
   serials: z.array(output({ id: id(), serial: z.string(), status: z.string(), packed: z.boolean() })),
   reversals: z.array(reversalOut),
@@ -206,6 +208,8 @@ export const workOrderFinalContract = defineContract({
         }),
       ),
       maker: makerOut,
+      /** Their own work stops them, and they are alone: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */
+      alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable(),
       documents: z.array(output({ code: z.string(), message: z.string(), messageIt: z.string() })),
       rule: output({ rule: z.enum(FOUR_EYES_RULES), source: z.enum(['COMPANY', 'TENANT', 'DEFAULT']), words: z.string(), customerListed: z.boolean() }),
       /** What a new inspection of this order can look at. */
@@ -322,7 +326,7 @@ export const openInspectionContract = defineContract({
 
 export const getInspectionContract = defineContract({
   params: inspectionParams,
-  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, statementNeeded: z.boolean(), yours: z.boolean(), packagingAsked: z.boolean() }) },
+  response: { 200: output({ inspection: inspectionOut, workOrder: output({ id: id(), number: z.string(), status: z.string(), batchNumber: z.string().nullable() }), maker: makerOut, /** Their own work stops them, and they are alone: MAY, SWITCH (the company's switch would let them), or PROTECTS (a second person all the same). */ alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullable(), statementNeeded: z.boolean(), yours: z.boolean(), packagingAsked: z.boolean() }) },
 })
 
 export const updateInspectionContract = defineContract({

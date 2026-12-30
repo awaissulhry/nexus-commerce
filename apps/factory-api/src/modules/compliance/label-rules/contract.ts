@@ -23,6 +23,8 @@ const checkView = output({
   /** The label must not print while this is so (FAIL, WAITING, UNKNOWN). */
   blocks: z.boolean(),
   words: z.string(),
+  /** The same in Italian, where it is known. */
+  wordsIt: z.string().optional(),
   law: z.array(lawRef),
   findings: z.array(finding),
 })

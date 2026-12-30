@@ -1,4 +1,4 @@
-import { inWords, type Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import type { LineShipTo } from '../portal-ordering/grid'
 import { refusalOf, lineFieldVerdict, MAX_NOTE, type AskedCell, type ChangeAsk, type Cutoffs, type RuleLine, type RuleOrder, type Words } from './rules'
@@ -106,9 +106,9 @@ export function lineFieldProblems(
 const fieldAsked = (ask: LineFieldAsk | undefined, field: LineField): boolean => ask !== undefined && (field === 'NOTE' ? ask.note !== undefined : field === 'MATERIAL' ? ask.materialText !== undefined : ask.shipTo !== undefined)
 
 const ALREADY_WORDS: Readonly<Record<LineField, (seq: number) => string>> = Object.freeze({
-  NOTE: (seq: number) => `Line ${seq} already has this note.`,
-  MATERIAL: (seq: number) => `Line ${seq} already has this material.`,
-  ADDRESS: (seq: number) => `Line ${seq} already goes there.`,
+  NOTE: (seq: number) => said(`Line ${seq} already has this note.`, `La riga ${seq} ha già questa nota.`),
+  MATERIAL: (seq: number) => said(`Line ${seq} already has this material.`, `La riga ${seq} ha già questo materiale.`),
+  ADDRESS: (seq: number) => said(`Line ${seq} already goes there.`, `La riga ${seq} va già lì.`),
 })
 
 /** The row of a line's fields, as stored: no size, its pieces as they are. */

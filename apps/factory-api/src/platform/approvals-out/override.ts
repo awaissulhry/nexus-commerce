@@ -3,7 +3,7 @@ import type { ApprovalDecision, ApprovalKind, ApprovalStatus } from '@nexus/fact
 import { PARTNERS_APPROVALS_VIEW } from '@nexus/factory-domain/approvals-out/permissions'
 import { answerWords, decideForChecks, decideForPartyProblems, decideForRefusal, reverseProblems, reverseRefusal, typedNameOf } from '@nexus/factory-domain/approvals-out/rules' // owr-ov-a39a48: + decideForChecks
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
-import { ConflictError, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError, overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides' // owr-ov-a39a48 (BLOCKS A48)
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { mayOpenPriced, seesPrices } from '@nexus/factory-domain/files/priced' // owr-buildc-ns9f: the money wall on the mail or PDF
@@ -79,11 +79,11 @@ export interface ReverseBody {
   readonly reason: string
 }
 
-const EVIDENCE_WORDS = "Add the customer's mail or PDF to this request first, for the office only, and pick it here." // owr-buildc-ns9f
-const NO_RIGHT_WORDS = "Deciding for a customer, or putting its answer back, needs the right to override for customers (a production manager's or an admin's)."
-const PENDING_WORDS = 'What we do for the customer on this request waits for a second person already: see it in Home › Approvals.'
+const EVIDENCE_WORDS = saidAlways("Add the customer's mail or PDF to this request first, for the office only, and pick it here.", 'Prima aggiungi a questa richiesta l’e-mail o il PDF del cliente, solo per l’ufficio, poi sceglilo qui.') // owr-buildc-ns9f
+const NO_RIGHT_WORDS = saidAlways("Deciding for a customer, or putting its answer back, needs the right to override for customers (a production manager's or an admin's).", 'Decidere per un cliente, o annullare la sua risposta, lo può fare un responsabile di produzione o un amministratore.')
+const PENDING_WORDS = saidAlways('What we do for the customer on this request waits for a second person already: see it in Today › Approvals.', 'Quello che facciamo per il cliente su questa richiesta aspetta già una seconda persona: guarda in Oggi › Approvazioni.')
 const NO_GRANTER_WORDS =
-  "This customer needs a second person for what we do for them, and no office role may grant it: give a role the right to override for customers and the right to decide approvals (Admin › Roles), or switch the customer's second person off on its limits card."
+  saidAlways("This customer needs a second person for what we do for them, and no office role may grant it: give a role the right to override for customers and the right to decide approvals (Admin › Roles), or switch the customer's second person off on its limits card.", 'Per questo cliente serve una seconda persona, ma nessun ruolo dell’ufficio può dare il sì: dai a un ruolo i due permessi (Sistema › Ruoli e permessi), oppure togli la seconda persona dai limiti del cliente.')
 
 /** The request the office person may override for its customer: theirs to reach, or 404 (another customer's) / 403 (no right). */
 export async function reach(request: FastifyRequest, requestId: string): Promise<{ context: OfficeContext; actor: Actor; row: OfficeRow; adapter: RecordAdapter }> {
@@ -119,7 +119,7 @@ async function evidenceProblem(client: Client, actor: Actor, requestId: string, 
 /** A question that can hold an amount is answered in the customer's name, or its answer taken back, only by who reads its words. */
 async function readsItsMoney(request: FastifyRequest, actor: Actor, row: OfficeRow): Promise<void> {
   const words = await request.withClient((client) => moneyAnswerHeld(client, actor, row, new Date()))
-  if (words) refuse({ code: 'MONEY', message: words.en }, 'forbidden')
+  if (words) refuse({ code: 'MONEY', ...inWords(words.en, words.it) }, 'forbidden')
 }
 
 /** Before anything: a request already waiting for a second person, or changed since the page read it. */
@@ -230,7 +230,7 @@ export async function reverseAnswer(request: FastifyRequest, requestId: string, 
   await notWaiting(request, row, body.version)
   // What it would do to the record, or why it cannot be put back any more (a cut, a counter carried out, the record keeps it).
   const check = await request.withClient((client) => reverseCheckOf(client, adapter, row))
-  if (!check.ok) refuse({ code: check.code, message: check.words.en })
+  if (!check.ok) refuse({ code: check.code, ...inWords(check.words.en, check.words.it) })
 
   const order: OverrideOrder = { act: 'REVERSE', reason: body.reason.trim() }
   const plan = overridePlan('REVERSE', await request.withClient((client) => fourEyesOf(client, row.partyId)))

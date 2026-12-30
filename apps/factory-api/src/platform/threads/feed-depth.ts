@@ -159,6 +159,23 @@ export async function inboundMailsOf(client: FactoryClient | CommandTx, rows: re
 }
 // ---- end tw-s S.5
 
+/** Who of the office put these mails of the customer in by hand (./brought-mail.ts): the message, and the person's id and name now. */
+export type Brought = ReadonlyMap<string, { readonly id: string; readonly name: string | null }>
+export const NOBODY_BROUGHT: Brought = new Map()
+/** For the customer's own page and a link's: which of their mails the office put in. That it did, never who (the column is closed to them: read as the tenant). */
+export async function putInByHand(inTenant: <T>(work: (db: FactoryClient) => Promise<T>) => Promise<T>, rows: readonly { readonly id: string; readonly direction: string; readonly channel: string }[]): Promise<ReadonlySet<string>> {
+  const mails = rows.filter((row) => row.direction === 'INBOUND' && row.channel === 'EMAIL').map((row) => row.id)
+  if (mails.length === 0) return new Set()
+  return new Set((await inTenant((db) => db.message.findMany({ where: { id: { in: mails }, broughtById: { not: null } }, select: { id: true } }))).map((row) => row.id))
+}
+export async function broughtOf(client: FactoryClient | CommandTx, rows: readonly { readonly id: string; readonly broughtById?: string | null }[]): Promise<Brought> {
+  const by = rows.flatMap((row) => (row.broughtById ? [{ messageId: row.id, userId: row.broughtById }] : []))
+  if (by.length === 0) return NOBODY_BROUGHT
+  const people = await client.user.findMany({ where: { id: { in: [...new Set(by.map((one) => one.userId))] } }, select: { id: true, displayName: true } })
+  const names = new Map(people.map((person) => [person.id, person.displayName]))
+  return new Map(by.map((one) => [one.messageId, { id: one.userId, name: names.get(one.userId) ?? null }]))
+}
+
 /** The messages a view shows (FEED_AUDIENCES): every one, the shared ones, or the office notes. */
 export function feedAudienceWhere(audience: FeedAudience): Prisma.MessageWhereInput {
   return audience === 'ALL' ? {} : { audience }

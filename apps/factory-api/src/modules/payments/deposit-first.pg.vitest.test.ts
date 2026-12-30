@@ -393,6 +393,9 @@ describe('a normal morning: the goods are invoiced, then the money of the deposi
     await later(11, () => worker(paid))
     expect(await depositInvoices(own)).toEqual([])
     expect(await state(own)).toEqual({ status: 'WAIVED', held: 0 })
+    // The order says where it is: in the invoice of the goods. Nobody gave it away.
+    const { order } = await as('GET', `/sales/orders/${serialSalesOrderId}`)
+    expect(order.chain.depositRequests.find((row: Json) => row.id === own)).toMatchObject({ status: 'WAIVED', onInvoice: true })
     expect((await openItem(invoice.id)).openAmount).toBe(open - 10111)
     // One that never has an invoice of its own: at the issue of the goods' invoice, while the company's switch is on.
     const switched = await admin(`UPDATE "ReceivablesSettings" SET "depositAutoCarryOn" = true WHERE "tenantId" = $1 AND "companyId" = $2 RETURNING id`, [A.tenant, A.companyA])

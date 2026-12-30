@@ -56,7 +56,7 @@ describe('the release check of a routing with groups', () => {
     const split = [step(10, 1), step(20), step(30, 1), step(40)]
     expect(groupProblems(split)).toEqual({ split: [{ group: 1, seqs: [10, 30] }], alone: [] })
     expect(routingIssues(split, library).blockers).toEqual([
-      { code: 'PARALLEL_GROUP_SPLIT', stepId: 's-10', message: 'Parallel group 1 (steps 10, 30) is split by other steps: side by side steps follow each other. Move them together.' },
+      { code: 'PARALLEL_GROUP_SPLIT', stepId: 's-10', message: 'Parallel group 1 (steps 10, 30) is split by other steps: side by side steps follow each other. Move them together.', words: { en: 'Parallel group 1 (steps 10, 30) is split by other steps: side by side steps follow each other. Move them together.', it: 'Il gruppo 1 (fasi 10, 30) è diviso da altre fasi: le fasi che si fanno insieme stanno una dopo l’altra. Mettile vicine.' } },
     ])
     const finalTogether = [step(10), step(20, 2), step(30, 2)]
     expect(routingIssues(finalTogether, library).blockers.map((issue) => issue.code)).toEqual(['FINAL_SIDE_BY_SIDE'])
@@ -64,7 +64,7 @@ describe('the release check of a routing with groups', () => {
     // A step after them that is scanned makes the last scanned one final: it runs alone.
     expect(routingIssues([...finalTogether, step(40)], library).blockers).toEqual([])
     const alone = [step(10), step(20, 3), step(30)]
-    expect(routingIssues(alone, library)).toEqual({ blockers: [], warnings: [{ code: 'PARALLEL_GROUP_ALONE', stepId: 's-20', message: 'Step 20 is alone in parallel group 3: it runs like any step until another step joins it.' }] })
+    expect(routingIssues(alone, library)).toEqual({ blockers: [], warnings: [{ code: 'PARALLEL_GROUP_ALONE', stepId: 's-20', message: 'Step 20 is alone in parallel group 3: it runs like any step until another step joins it.', words: { en: 'Step 20 is alone in parallel group 3: it runs like any step until another step joins it.', it: 'La fase 20 è sola nel gruppo 3: si fa come le altre, finché non arriva un’altra fase.' } }] })
   })
 })
 

@@ -79,6 +79,10 @@ interface Seeded {
   sizedOrderId: string
   /** 07 O11 — a Shopify order whose buyer may be e-mailed. */
   messageOrderId: string
+  /** Messages (29 December 2026) — the chat of that order: its buyer wrote and waits. And a saved answer. */
+  chatId: string; savedAnswerId: string
+  /** Automatic messages (29 December 2026) — one that is on, and its draft for that order. */
+  automaticMessageId: string; automaticDraftId: string
   /** 07 O12 — a REQUESTED return of the paid order; a shipped order with a line to return; an inspected return. */
   returnId: string; returnableOrderId: string; billableOrderId: string; returnableLineId: string; inspectedReturnId: string
   /** 07 O13 — an Amazon order delivered 10 days ago (a review may be asked for). */
@@ -420,6 +424,26 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'publish-listing': (ids) => ({ productId: ids.productId, channel: 'ETSY', marketplace: 'GLOBAL' }),
   // 07 O11 — an e-mail goes only to a Shopify, Etsy or own-shop buyer (an eBay buyer is refused).
   'send-customer-message': (ids) => ({ orderId: ids.messageOrderId, message: 'Your parcel ships today.' }),
+  // Messages — reading: the list, the chat of the same order, the pictures of its buyer (Claude's door only: buyer-chats.tools.vitest.test.ts).
+  'buyer-chats': () => ({}),
+  'buyer-chat': (ids) => ({ chatId: ids.chatId }),
+  'buyer-chat-photo': (ids) => ({ chatId: ids.chatId }),
+  // Messages — an answer in the chat of the same order, a draft for it, one text for many (dry runs only here).
+  'answer-buyer': (ids) => ({ chatId: ids.chatId, seenMessageId: 'none', text: 'Your parcel ships today.', language: 'en' }),
+  'save-answer-draft': (ids) => ({ chatId: ids.chatId, text: 'Your parcel ships today.', language: 'en' }),
+  'message-buyers': (ids) => ({ orderIds: [ids.messageOrderId], texts: { en: 'Your parcel ships today.' } }),
+  // Messages — the chat of the same order, a saved answer, the settings (dry runs only here).
+  'update-buyer-chats': (ids) => ({ action: 'done', chatIds: [ids.chatId] }),
+  'saved-answers': () => ({}),
+  'set-saved-answer': (ids) => ({ action: 'change', answerId: ids.savedAnswerId, texts: { en: 'Your parcel leaves tomorrow.' } }),
+  'message-settings': () => ({}),
+  'set-message-settings': () => ({ action: 'settings', goals: { EBAY: 12 } }),
+  // Automatic messages — one message and its draft for the same order (dry runs only here).
+  'automatic-messages': () => ({}),
+  'set-automatic-message': (ids) => ({ action: 'change', message: ids.automaticMessageId, texts: [{ place: 'all', en: 'Hello {first name}, thank you for your order {order number}. We pack it today.' }] }),
+  'run-automatic-messages': () => ({ action: 'drafts' }),
+  'decide-automatic-drafts': (ids) => ({ action: 'stop', drafts: [ids.automaticDraftId] }),
+  'stop-automatic-messages': (ids) => ({ action: 'one-message', message: ids.automaticMessageId }),
   'apply-content': (ids) => ({ productId: ids.productId, title: 'A better title' }),
   'create-negative-keyword': () => ({ externalCampaignId: 'none', keywordText: 'free', matchType: 'NEGATIVE_EXACT' }),
   'graduate-keyword': () => ({ query: 'jacket', sourceExternalCampaignId: 'none', destExternalCampaignId: 'none' }),
@@ -451,6 +475,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'return-search': () => ({}),
   'customer-lookup': () => ({}),
   'review-search': (ids) => ({ productId: ids.productId }),
+  'review-requests': (ids) => ({ orderIds: [ids.reviewableOrderId] }),
   'order-report': () => ({ kind: 'orders' }),
   'privacy-requests': () => ({}),
   // 08 S3 — stock reads (stock-levels above).
@@ -1043,6 +1068,9 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
   'issue-refund': (ids) => ({ returnId: ids.returnId, amount: 10 }),
   // 07 O13 — previews only (an eBay reply needs eBay replies on: ENV below).
   'request-review': (ids) => ({ orderId: ids.reviewableOrderId }),
+  // Many at once is refused while sending is off (ENV below lets Amazon's be on; the dry run sends nothing).
+  'request-reviews': (ids) => ({ orderIds: [ids.reviewableOrderId] }),
+  'set-review-requests': (ids) => ({ action: 'dont-ask', orderIds: [ids.reviewableOrderId] }),
   'reply-to-review': (ids) => ({ reviewId: ids.reviewId, body: 'Thank you for your feedback' }),
   // Reviews eBay REST (PR G) — preview only (a dry run while eBay posting is off).
   'leave-buyer-feedback': (ids) => ({ lineId: ids.buyerFeedbackLineId, text: 'Thank you, great buyer' }),
@@ -1153,7 +1181,7 @@ const ARGS: Record<string, (ids: Seeded) => Record<string, unknown>> = {
 }
 
 /** A switch a tool's preview reads, set for that tool's runs only (07 O13: an eBay reply is refused while replies are off). */
-const ENV: Record<string, Record<string, string>> = { 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' } }
+const ENV: Record<string, Record<string, string>> = { 'change-order-size': { NEXUS_ENABLE_CHANGE_SIZE: 'true' }, 'reply-to-review': { NEXUS_EBAY_REAL_API: 'true' }, 'request-reviews': { NEXUS_ENABLE_AMAZON_SOLICITATIONS: 'true' } }
 /** 07 O17 — rows a tool's preview needs live only for its own runs (an active account would reach other tools). */
 const ROWS: Record<string, { on: () => Promise<unknown>; off: () => Promise<unknown> }> = {
   'sync-orders-now': {
@@ -1489,6 +1517,21 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
         customerName: `${mark} Buyer`, customerEmail: `${mark.toLowerCase()}.msg@example.test`, shippingAddress: { city: 'Milano' }, purchaseDate: new Date(),
       } as never,
     })
+    // Messages — a chat of that order whose buyer waits for an answer, and a saved answer.
+    const chat = await db.buyerThread.create({
+      data: {
+        channel: 'SHOPIFY', marketplace: 'IT', threadKey: `${mark}-chat`, orderId: messageOrder.id, buyerName: `${mark} Buyer`, state: 'TO_ANSWER', topic: 'DELIVERY', language: 'en', lastAt: new Date(), lastInAt: new Date(), firstInAt: new Date(), answerSince: new Date(), unread: 1, lastWords: `${mark} where is my parcel?`,
+        messages: { create: [{ direction: 'IN', channel: 'SHOPIFY', route: 'EMAIL', language: 'en', body: `${mark} where is my parcel?`, status: 'RECEIVED', via: 'mail', channelAt: new Date(), orderId: messageOrder.id }] },
+      } as never,
+    })
+    const savedAnswer = await db.messageTemplate.create({ data: { name: `${mark} leaves today`, shortcut: `${mark.toLowerCase()}`, texts: { en: { text: `${mark}: your parcel leaves today.` } } } as never })
+    // Automatic messages — “order received” is on in this shop, and it wrote a draft for that order.
+    const automatic = await db.messageRule.create({
+      data: { kind: 'ORDER_RECEIVED', name: `${mark} order received`, isOn: true, mode: 'INHERIT', channels: ['SHOPIFY'], markets: [], startsAt: 'PAID', delayMinutes: 0, scope: { all: true, types: [], familyIds: [], lineIds: [], productIds: [], never: [] }, twoSizes: false, waitHours: null, onSilence: 'SHIP', skipWhen: [], sendFrom: 8, sendTo: 21, dailyCap: 20,
+        texts: { create: [{ level: 'ALL', targetId: '', texts: { en: { text: `${mark}: thank you for your order {order number}.` } } }] } } as never,
+    })
+    const automaticRun = await db.messageRuleRun.create({ data: { ruleId: automatic.id, kind: 'ORDER_RECEIVED', orderId: messageOrder.id, onceKey: `ORDER_RECEIVED:${messageOrder.id}`, state: 'DRAFT', threadId: chat.id, plannedFor: new Date() } as never })
+    await db.buyerMessage.create({ data: { threadId: chat.id, orderId: messageOrder.id, direction: 'OUT', channel: 'SHOPIFY', route: 'EMAIL', language: 'en', body: `${mark}: thank you for your order.`, status: 'DRAFT', via: 'rule', runId: automaticRun.id } as never })
     // 07 O12 — a shipped order (no money: the revenue checks above stay as they are) and an inspected return of it.
     const returnable = await db.order.create({
       data: {
@@ -1623,7 +1666,7 @@ async function seedBusiness(workspaceId: string, mark: string): Promise<Seeded> 
       ruleId: rule.id, alertEventId: alertEvent.id, assetId: asset.id, stageId: reviewStage.id, themeId: theme.id,
       attributeId: attribute.id, productFamilyId: productFamily.id, categoryId: category.id,
       customerId: customer.id, reviewId: review.id,
-      sizedOrderId: sizedOrder.id, freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id,
+      sizedOrderId: sizedOrder.id, freeOrderId: freeOrder.id, draftShipmentId: draftShipment.id, parcelShipmentId: labelled.id, sentShipmentId: sent.id, messageOrderId: messageOrder.id, chatId: chat.id, savedAnswerId: savedAnswer.id, automaticMessageId: automatic.id, automaticDraftId: automaticRun.id,
       returnId: ret.id, returnableOrderId: returnable.id, billableOrderId: billable.id, returnableLineId: (returnable as unknown as { items: Array<{ id: string }> }).items[0].id, inspectedReturnId: inspected.id,
       reviewableOrderId: reviewable.id,
       buyerFeedbackLineId: buyerLine.id,
@@ -1745,7 +1788,8 @@ describe('MCP.2 — money a person may not see never comes back', () => {
   // Meta ads step 10 — meta-ad-preview is Claude's door only as well (its public links never reach the in-app chat); it holds no money.
   // Meta ads step 14 — so are meta-leads and meta-comments (people's data is never kept in an in-app run); no money either.
   // Meta ads step 15 — and meta-conversations (people's messages); its only money is the WhatsApp cost.
-  const mcpOnlyMeta = new Set(['meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
+  // Messages — and automatic-messages, decide-automatic-drafts (drafts to buyers); no money. The two businesses: tools/automatic-message.tools test.
+  const mcpOnlyMeta = new Set(['answer-buyer', 'save-answer-draft', 'message-buyers', 'automatic-messages', 'decide-automatic-drafts', 'buyer-chats', 'buyer-chat', 'buyer-chat-photo', 'meta-ad-preview', 'meta-leads', 'meta-comments', 'meta-conversations'])
   const tools = () => listTools().filter((tool) => !AI_DRAFTS.has(tool.name) && tool.name !== 'confirm-change' && tool.name !== 'report-ads-run' && !mcpOnlyMeta.has(tool.name))
 
   it('the money-cleared run really reads the seeded money (positive control)', async () => {

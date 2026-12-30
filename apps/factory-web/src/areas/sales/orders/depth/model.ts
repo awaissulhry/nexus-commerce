@@ -1,6 +1,7 @@
 import { isApiError, issuePath } from '../../../../lib/api/errors'
 import type { OpenApproval, OrderStatus } from '../api' // F-OP-101: OpenApproval
 import type { Phrase, Tone } from '../model'
+import type { SendCheckItem } from '../../../_shared/document-send/model'
 import type {
   Approval,
   Change,
@@ -297,6 +298,23 @@ export function printHeld(status: OrderStatus): Phrase | null {
   if (status === 'PENDING_APPROVAL') return phrase('held.confirmationWaiting')
   if (status === 'CANCELLED') return phrase('held.confirmationCancelled')
   return null
+}
+
+/** What must be right before the confirmation goes, said before the press: a letterhead that is not complete makes no paper, and its place is one press away. */
+export function confirmationChecks(
+  input: { readonly status: string; readonly confirmation: Pick<Confirmation, 'versions' | 'upToDate' | 'letterheadMissing'> | null; readonly recipient: { readonly email: string } | null; readonly companyHref: string },
+  d: (key: string, params?: Record<string, string | number>) => string,
+): SendCheckItem[] {
+  const { status, confirmation, recipient } = input
+  const waiting = status === 'PENDING_APPROVAL' || status === 'CANCELLED'
+  const newest = confirmation?.versions[0] ?? null
+  const outdated = !newest || confirmation?.upToDate === false
+  return [
+    { id: 'confirmed', state: waiting ? 'blocks' : 'passes', label: waiting ? d(status === 'CANCELLED' ? 'held.confirmationCancelled' : 'held.confirmationWaiting') : d('send.check.confirmed') },
+    ...(confirmation?.letterheadMissing ? [{ id: 'letterhead', state: 'blocks' as const, label: d('send.check.letterhead'), fix: { label: d('send.check.letterheadOpen'), href: input.companyHref } }] : []),
+    { id: 'recipient', state: recipient ? 'passes' : 'blocks', label: recipient ? d('send.check.recipient', { email: recipient.email }) : d('send.check.noRecipient') },
+    { id: 'version', state: outdated ? 'warning' : 'passes', label: outdated ? d('send.check.newVersion') : d('send.check.upToDate', { version: newest.version }) },
+  ]
 }
 
 export const confirmationHref = (prefix: string, orderId: string): string => `${prefix}/sales/orders/${encodeURIComponent(orderId)}/confirmation`

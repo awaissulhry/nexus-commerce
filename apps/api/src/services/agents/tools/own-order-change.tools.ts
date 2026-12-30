@@ -387,6 +387,8 @@ const holdOrdersTool: AgentTool = {
   reversibility: 'partial',
   consequencesFor: (args) => (args.action === 'hold-started' ? null : { reversibility: 'full' }),
   maxClaudeTrust: 'confirm',
+  // Round 36 — after Claude read words of a buyer a person decides (outside-words.ts): a parcel that somebody stopped goes on. To stop one does not wait.
+  afterOutsideWords: (args) => args.action !== 'hold' && args.action !== 'snooze',
   description:
     'Hold or release the shipments of whole orders (release frees EVERY held shipment of an order, also one that waits for stock), or snooze orders so they leave the queue '
     + 'until a time, and wake them. An order without a shipment can only be snoozed. An order whose parcel waits for the buyer\'s answer is left to a person. Nothing is told to a carrier, a channel or the buyer, and the ship-by date stays. '

@@ -403,7 +403,7 @@ export async function setFirstPrice(caller: CommandCaller, body: FirstPriceBody,
   assertMayChangeList(context, PRICE_LISTS_MANAGE, body.companyId)
   if (!holds(actor, 'money.price')) throw new ForbiddenError(NOT_A_PRICE_HOLDER)
   const partyId = body.partyId ?? null
-  if (partyId === null && !keepsEveryList(actor, body.companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (partyId === null && !keepsEveryList(actor, body.companyId)) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const typed = body.unitPrice
   if (typed === undefined || Number(typed) <= 0) throw new ValidationError('A price above 0.', [{ path: 'body/unitPrice', message: 'A price above 0.' }])
   const price = listPriceText(typed)

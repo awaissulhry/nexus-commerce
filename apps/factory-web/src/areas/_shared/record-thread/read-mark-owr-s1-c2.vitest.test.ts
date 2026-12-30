@@ -19,6 +19,10 @@ describe('owr-s1-c2: a read mark names a message of the chat\'s own thread only'
     expect(officeMessageSchema.shape.threadId.parse('t-wo')).toBe('t-wo')
     expect(officeMessageSchema.shape.threadId.parse(undefined)).toBeUndefined()
     const hook = readFileSync(new URL('./use-record-thread.ts', import.meta.url), 'utf8')
-    expect(hook).toMatch(/if \(message && can\.read && ownThreadMessage\(message, server\.thread\?\.id\)\) marker\.seen\(/)
+    // Every message the page speaks of, the newest one and those that name the reader, is one of this very thread.
+    expect(hook).toMatch(/const own = \(id: string\) => server\.messages\.find\(\(item\) => item\.id === id && ownThreadMessage\(item, server\.thread\?\.id\)\)/)
+    expect(hook).toMatch(/const newest = own\(messageId\)/)
+    expect(hook).toMatch(/own\(id\)\?\.mentions\?\.includes\(me\)/)
+    expect(hook).toMatch(/if \(newest\) marker\.seen\(\{ id: newest\.id, at: newest\.at \}\)/)
   })
 })

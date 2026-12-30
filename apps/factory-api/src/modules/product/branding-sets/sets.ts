@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, InvalidStateError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { packagingRulesOf } from '@nexus/factory-domain/compliance/label-artwork/rules'
 import type { AddSetFileBody, BrandingSetsQuery, BrandingSetsView, BrandingSetView, CreateSetBody, PackagingRuleBody, SetStatusBody, UpdateSetBody } from '@nexus/factory-domain/product/branding-sets/contracts'
@@ -41,7 +41,7 @@ import { PRODUCT_STYLES_VIEW } from '@nexus/factory-domain/product/styles/permis
  *   POST /product/branding-sets/:setId/archive | restore   {version, reason?}
  */
 
-const invalid = (issues: Issue[]) => new ValidationError('The branding set is not valid.', issues)
+const invalid = (issues: Issue[]) => new ValidationError('The branding set is not valid.', issues, 'Il kit di marca così non va bene.')
 
 /** GET /product/branding-sets */
 export async function listSets(caller: CommandCaller, query: BrandingSetsQuery): Promise<BrandingSetsView> {
@@ -126,8 +126,8 @@ async function referenceProblems(tx: CommandTx, companyId: string, colourIds: re
       colourIds.forEach((colourId, index) => {
         if (!added.includes(colourId)) return
         const colour = byId.get(colourId)
-        if (!colour || (colour.companyId !== null && colour.companyId !== companyId)) issues.push({ path: `body/brandColourIds/${index}`, message: "Pick a colour of the library of the set's company." })
-        else if (colour.status !== 'ACTIVE') issues.push({ path: `body/brandColourIds/${index}`, message: `Colour ${colour.code} is archived: restore it first.` })
+        if (!colour || (colour.companyId !== null && colour.companyId !== companyId)) issues.push({ path: `body/brandColourIds/${index}`, ...inWords("Pick a colour of the library of the set's company.", 'Scegli un colore della libreria della società di questo kit.') })
+        else if (colour.status !== 'ACTIVE') issues.push({ path: `body/brandColourIds/${index}`, ...inWords(`Colour ${colour.code} is archived: restore it first.`, `Il colore ${colour.code} è archiviato: prima ripristinalo.`) })
       })
     }
   }
@@ -140,8 +140,8 @@ async function referenceProblems(tx: CommandTx, companyId: string, colourIds: re
       rules.forEach((rule, index) => {
         if (!rule.itemId || kept.has(rule.itemId)) return
         const item = byId.get(rule.itemId)
-        if (!item || (item.companyId !== null && item.companyId !== companyId)) issues.push({ path: `body/packagingRules/${index}/itemId`, message: "Pick a material of the library of the set's company." })
-        else if (item.status !== 'ACTIVE') issues.push({ path: `body/packagingRules/${index}/itemId`, message: `Material ${item.code} is archived: pick another.` })
+        if (!item || (item.companyId !== null && item.companyId !== companyId)) issues.push({ path: `body/packagingRules/${index}/itemId`, ...inWords("Pick a material of the library of the set's company.", 'Scegli un materiale della libreria della società di questo kit.') })
+        else if (item.status !== 'ACTIVE') issues.push({ path: `body/packagingRules/${index}/itemId`, ...inWords(`Material ${item.code} is archived: pick another.`, `Il materiale ${item.code} è archiviato: scegline un altro.`) })
       })
     }
   }
@@ -174,21 +174,21 @@ export async function createSet(caller: CommandCaller, body: CreateSetBody, idem
   const rules = body.packagingRules ? rulesOf(body.packagingRules) : []
   const colourIds = body.brandColourIds ?? []
   const id = newId()
-  const taken = () => `The branding set code ${fields.code} is taken: pick another.`
+  const taken = () => said(`The branding set code ${fields.code} is taken: pick another.`, `Il codice ${fields.code} è già di un altro kit di marca: scegline uno diverso.`)
   const { result } = await libraryGuarded(
     () =>
       command(caller, { name: 'product.branding.create', idempotencyKey, input: body }, async (tools) => {
         const { tx, now, context: actor } = tools
-        if (!(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', message: 'No such company.' }])
+        if (!(await tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw invalid([{ path: 'body/companyId', ...inWords('No such company.', 'Questa società non c’è.') }])
         const party = await tx.party.findUnique({ where: { id: body.partyId }, select: { id: true, code: true, roles: true, status: true } })
-        if (!party) throw invalid([{ path: 'body/partyId', message: 'No such customer or brand.' }])
-        if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) throw invalid([{ path: 'body/partyId', message: `${party.code} is no customer or brand: a branding set is a private-label brand's.` }])
+        if (!party) throw invalid([{ path: 'body/partyId', ...inWords('No such customer or brand.', 'Questo cliente o marchio non c’è.') }])
+        if (!party.roles.includes('CUSTOMER') && !party.roles.includes('BRAND')) throw invalid([{ path: 'body/partyId', ...inWords(`${party.code} is no customer or brand: a branding set is a private-label brand's.`, `${party.code} non è un cliente né un marchio: un kit di marca è di un marchio privato.`) }])
         if (await tx.brandingSet.findFirst({ where: { code: fields.code }, select: { id: true } })) throw new ConflictError(taken())
         const issues = await referenceProblems(tx, body.companyId, colourIds, rules)
         if (issues.length > 0) throw invalid(issues)
         // One set in use per company and brand: the old one is archived first, in this command, when asked.
         const old = await tx.brandingSet.findFirst({ where: { companyId: body.companyId, partyId: body.partyId, status: 'ACTIVE' }, select: SET_COLUMNS })
-        if (old && !body.replace) throw new ConflictError(`${party.code} has branding set ${old.code} in use in this company: archive it, or start the new set to replace it.`)
+        if (old && !body.replace) throw new ConflictError(`${party.code} has branding set ${old.code} in use in this company: archive it, or start the new set to replace it.`, `${party.code} ha già in uso il kit ${old.code} in questa società: archivialo, oppure fa’ che il kit nuovo lo sostituisca.`)
         if (old) {
           await tx.brandingSet.update({ where: { id: old.id }, data: { status: 'ARCHIVED', version: { increment: 1 } }, select: { id: true } })
           tools.audit({ recordType: 'BrandingSet', recordId: old.id, companyId: old.companyId, before: { status: 'ACTIVE' }, after: { status: 'ARCHIVED', replacedBy: fields.code }, ...(body.reason ? { reason: body.reason } : {}) })
@@ -242,7 +242,7 @@ export async function updateSet(caller: CommandCaller, setId: string, body: Upda
       ] as const) {
         if (list === undefined) continue
         issues.push(...idListProblems(list, path, BRANDING_LIMITS.files))
-        if (unknownFiles(list, held).length > 0) issues.push({ path, message: 'A file is added to the set first (Add a logo or artwork); here the files are only reordered or removed.' })
+        if (unknownFiles(list, held).length > 0) issues.push({ path, ...inWords('A file is added to the set first (Add a logo or artwork); here the files are only reordered or removed.', 'Prima il file si aggiunge al kit (Aggiungi un logo o una grafica); qui si cambia solo l’ordine o si toglie.') })
       }
       issues.push(...(await referenceProblems(tx, before.companyId, body.brandColourIds, rules, before)))
       if (issues.length > 0) throw invalid(issues)
@@ -282,14 +282,14 @@ export async function addSetFile(caller: CommandCaller, setId: string, body: Add
       active(before)
       const file = await tx.storedFile.findUnique({ where: { id: body.fileId }, select: { id: true, recordType: true, recordId: true, kind: true, status: true, contentType: true, originalName: true } })
       const path = 'body/fileId'
-      if (!file || file.recordType !== 'BrandingSet' || file.recordId !== setId) throw invalid([{ path, message: 'Send the file as a file of this set first (recordType BrandingSet).' }])
-      if (file.status !== 'AVAILABLE') throw new ConflictError(`${file.originalName} is not available yet (being checked, or removed): add it once it is.`)
+      if (!file || file.recordType !== 'BrandingSet' || file.recordId !== setId) throw invalid([{ path, ...inWords('Send the file as a file of this set first (recordType BrandingSet).', 'Prima carica il file in questo kit.') }])
+      if (file.status !== 'AVAILABLE') throw new ConflictError(`${file.originalName} is not available yet (being checked, or removed): add it once it is.`, `${file.originalName} non è ancora pronto (si sta controllando, o è stato tolto): aggiungilo quando è pronto.`)
       if (!FILE_KINDS_OF_ROLE[body.role].includes(file.kind) || (body.role === 'LOGO' && !isDrawnPicture(file.contentType))) {
-        throw invalid([{ path, message: body.role === 'LOGO' ? 'A logo is a picture: JPEG, PNG or WebP.' : 'Label artwork is a picture or a document (PDF).' }])
+        throw invalid([{ path, ...inWords(body.role === 'LOGO' ? 'A logo is a picture: JPEG, PNG or WebP.' : 'Label artwork is a picture or a document (PDF).', body.role === 'LOGO' ? 'Un logo è un’immagine: JPEG, PNG o WebP.' : 'La grafica di un’etichetta è un’immagine o un documento (PDF).') }])
       }
-      if (before.logoFileIds.includes(file.id) || before.labelArtworkFileIds.includes(file.id)) throw new ConflictError(`${file.originalName} is in the set already.`)
+      if (before.logoFileIds.includes(file.id) || before.labelArtworkFileIds.includes(file.id)) throw new ConflictError(`${file.originalName} is in the set already.`, `${file.originalName} è già nel kit.`)
       const list = body.role === 'LOGO' ? before.logoFileIds : before.labelArtworkFileIds
-      if (list.length >= BRANDING_LIMITS.files) throw new ConflictError(`A set keeps at most ${BRANDING_LIMITS.files} ${body.role === 'LOGO' ? 'logos' : 'artwork files'}: remove one first.`)
+      if (list.length >= BRANDING_LIMITS.files) throw new ConflictError(`A set keeps at most ${BRANDING_LIMITS.files} ${body.role === 'LOGO' ? 'logos' : 'artwork files'}: remove one first.`, `Un kit tiene al massimo ${BRANDING_LIMITS.files} ${body.role === 'LOGO' ? 'loghi' : 'grafiche'}: prima togline uno.`)
       await tx.brandingSet.update({ where: { id: setId }, data: body.role === 'LOGO' ? { logoFileIds: [...list, file.id] } : { labelArtworkFileIds: [...list, file.id] }, select: { id: true } })
       tools.audit({ recordType: 'BrandingSet', recordId: setId, companyId: before.companyId, after: { added: { fileId: file.id, role: body.role, name: file.originalName } } })
       tools.emit({ type: 'branding_set.changed', subject: setId, companyId: before.companyId, payload: { brandingSetId: setId, partyId: before.partyId, code: before.code, change: 'FILE_ADDED', fields: [body.role === 'LOGO' ? 'logoFileIds' : 'labelArtworkFileIds'] } })
@@ -310,7 +310,7 @@ export async function setSetStatus(caller: CommandCaller, setId: string, to: 'AC
       async (tools) => {
         const { tx } = tools
         const before = await tx.brandingSet.findUniqueOrThrow({ where: { id: setId }, select: SET_COLUMNS })
-        if (before.status === to) throw new InvalidStateError(to === 'ARCHIVED' ? `Branding set ${before.code} is archived already.` : `Branding set ${before.code} is in use already.`)
+        if (before.status === to) throw new InvalidStateError(to === 'ARCHIVED' ? `Branding set ${before.code} is archived already.` : `Branding set ${before.code} is in use already.`, to === 'ARCHIVED' ? `Il kit ${before.code} è già archiviato.` : `Il kit ${before.code} è già in uso.`)
         if (to === 'ACTIVE') {
           const other = await tx.brandingSet.findFirst({ where: { companyId: before.companyId, partyId: before.partyId, status: 'ACTIVE' }, select: { code: true } })
           if (other) throw new ConflictError(otherActiveRefusal(before.code, other.code))

@@ -1,5 +1,5 @@
 import type { Decimal } from 'decimal.js'
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { ItemKind, ItemSourcing } from '../materials/rules'
 import type { MasterStatus } from '../sizes/rules'
 import type { RevisionStatus } from '../styles/revisions'
@@ -124,11 +124,11 @@ export function groupProblem(lines: readonly GroupLine[], lineId: string, parent
   if (parentLineId === null) return null
   const line = lines.find((entry) => entry.id === lineId)
   const name = line ? `Line ${line.seq}` : 'This line'
-  if (parentLineId === lineId) return `${name} cannot be grouped under itself.`
+  if (parentLineId === lineId) return said(`${name} cannot be grouped under itself.`, 'Una riga non si raggruppa sotto se stessa.')
   const parent = lines.find((entry) => entry.id === parentLineId)
-  if (!parent) return 'That line is not in this BOM: group a line under another line of the same version.'
+  if (!parent) return said('That line is not in this BOM: group a line under another line of the same version.', 'Questa riga non è in questa distinta: raggruppa una riga sotto un’altra della stessa versione.')
   if (parent.id === lineId || groupChain(lines, parent.id).some((above) => above.id === lineId)) {
-    return `${name} cannot be grouped under line ${parent.seq}: line ${parent.seq} is grouped under it (a circle). Ungroup line ${parent.seq} first.`
+    return said(`${name} cannot be grouped under line ${parent.seq}: line ${parent.seq} is grouped under it (a circle). Ungroup line ${parent.seq} first.`, `La riga ${parent.seq} sta già sotto questa: prima toglila dal gruppo.`)
   }
   return null
 }
@@ -162,7 +162,7 @@ export function removeGroupRowProblem(lines: readonly GroupLine[], lineId: strin
   const under = groupedUnder(lines, lineId)
   if (!line || under.length === 0) return null
   const seqs = under.map((entry) => entry.seq).join(', ')
-  return `Line ${line.seq} is the group row of line${under.length === 1 ? '' : 's'} ${seqs}: ungroup ${under.length === 1 ? 'it' : 'them'} (or remove ${under.length === 1 ? 'it' : 'them'}) first.`
+  return said(`Line ${line.seq} is the group row of line${under.length === 1 ? '' : 's'} ${seqs}: ungroup ${under.length === 1 ? 'it' : 'them'} (or remove ${under.length === 1 ? 'it' : 'them'}) first.`, `La riga ${line.seq} tiene insieme ${under.length === 1 ? 'la riga' : 'le righe'} ${seqs}: prima ${under.length === 1 ? 'toglila' : 'toglile'} dal gruppo.`)
 }
 
 // ---- sub-assemblies ----------------------------------------------------------------------------------------------------
@@ -198,12 +198,12 @@ export interface SubAssemblyLine {
 export function subAssemblyMaterialProblem(line: SubAssemblyLine): string | null {
   const { material } = line
   if (material.kind !== 'COMPONENT' || material.sourcing === 'BUY') {
-    return `Line ${line.seq} takes ${material.code} (${material.kind.toLowerCase()}, ${material.sourcing === 'BUY' ? 'bought' : 'made'}): a sub-assembly line takes the COMPONENT we make (sourcing MAKE or MAKE_OR_BUY). Choose that component as the line's material first.`
+    return said(`Line ${line.seq} takes ${material.code} (${material.kind.toLowerCase()}, ${material.sourcing === 'BUY' ? 'bought' : 'made'}): a sub-assembly line takes the COMPONENT we make (sourcing MAKE or MAKE_OR_BUY). Choose that component as the line's material first.`, `La riga ${line.seq} prende ${material.code}, che non è un componente fatto da noi: per un sottoassieme prima scegli come materiale quel componente.`)
   }
   if (!(SUB_ASSEMBLY_UOMS as readonly Uom[]).includes(line.uom)) {
-    return `Line ${line.seq} counts in ${unitShort(line.uom, 'en')}: a sub-assembly is counted in pieces, pairs or sets. Change the line's unit first.`
+    return said(`Line ${line.seq} counts in ${unitShort(line.uom, 'en')}: a sub-assembly is counted in pieces, pairs or sets. Change the line's unit first.`, `La riga ${line.seq} si conta in ${unitShort(line.uom, 'it')}: un sottoassieme si conta in pezzi, paia o set. Prima cambia l’unità della riga.`)
   }
-  if (line.customerSupplied) return `Line ${line.seq} is sent by the customer: a sub-assembly is one we make. Clear the customer first.`
+  if (line.customerSupplied) return said(`Line ${line.seq} is sent by the customer: a sub-assembly is one we make. Clear the customer first.`, `Il materiale della riga ${line.seq} lo manda il cliente: un sottoassieme lo facciamo noi. Prima togli il cliente.`)
   return null
 }
 
@@ -214,13 +214,13 @@ export function subAssemblyMaterialProblem(line: SubAssemblyLine): string | null
 export function subAssemblyProblems(line: SubAssemblyLine, target: SubAssemblyTarget): Issue[] {
   const issues: Issue[] = []
   if (target.styleId === line.styleId) {
-    issues.push({ path: 'styleId', message: `A style is never its own sub-assembly: choose another style's version for line ${line.seq}.` })
+    issues.push({ path: 'styleId', ...inWords(`A style is never its own sub-assembly: choose another style's version for line ${line.seq}.`, `Un modello non è mai un sottoassieme di se stesso: per la riga ${line.seq} scegli la versione di un altro modello.`) })
     return issues
   }
   const material = subAssemblyMaterialProblem(line)
   if (material) issues.push({ path: 'styleId', message: material })
   if (target.status === 'OBSOLETE') {
-    issues.push({ path: 'revisionId', message: `Version ${target.revision} of ${target.code} is obsolete: take its released version (or its draft).` })
+    issues.push({ path: 'revisionId', ...inWords(`Version ${target.revision} of ${target.code} is obsolete: take its released version (or its draft).`, `La versione ${target.revision} di ${target.code} è superata: prendi quella rilasciata (o la sua bozza).`) })
   }
   return issues
 }
@@ -301,10 +301,10 @@ export function subAssemblyCircle(at: { readonly revisionId: string; readonly st
 /** The circle verdict in words for line `seq` taking `target` (null: neither a circle nor too deep). */
 export function circleProblem(seq: number, target: Pick<SubAssemblyTarget, 'code' | 'revision'>, verdict: CircleVerdict, codeOf: (styleId: string) => string): string | null {
   if (verdict.circleStyleId !== null) {
-    return `Line ${seq} cannot take ${target.code} version ${target.revision}: ${codeOf(verdict.circleStyleId)} would be inside its own sub-assemblies (a circle).`
+    return said(`Line ${seq} cannot take ${target.code} version ${target.revision}: ${codeOf(verdict.circleStyleId)} would be inside its own sub-assemblies (a circle).`, `La riga ${seq} non può prendere ${target.code} versione ${target.revision}: ${codeOf(verdict.circleStyleId)} sarebbe dentro se stesso.`)
   }
   if (verdict.levels > MAX_BOM_LEVELS) {
-    return `Line ${seq} cannot take ${target.code} version ${target.revision}: the BOM would have ${verdict.levels} levels, at most ${MAX_BOM_LEVELS} (sub-assemblies inside sub-assemblies).`
+    return said(`Line ${seq} cannot take ${target.code} version ${target.revision}: the BOM would have ${verdict.levels} levels, at most ${MAX_BOM_LEVELS} (sub-assemblies inside sub-assemblies).`, `La riga ${seq} non può prendere ${target.code} versione ${target.revision}: la distinta avrebbe ${verdict.levels} livelli, al massimo ${MAX_BOM_LEVELS}.`)
   }
   return null
 }

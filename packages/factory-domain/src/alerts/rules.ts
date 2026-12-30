@@ -436,6 +436,7 @@ export const ALERT_TEMPLATES = {
   // the accepted version was already priced under its floor (a yes let it through).
   'alerts.MARGIN_BELOW_FLOOR': { en: 'The margin of order {label}, as estimated now, is below its margin floor.', it: "Il margine dell'ordine {label}, stimato ora, è sotto il suo margine minimo." },
   'alerts.MARGIN_BELOW_FLOOR.FINAL': { en: 'The final margin of order {label} is below its margin floor.', it: "Il margine finale dell'ordine {label} è sotto il suo margine minimo." },
+  'alerts.MARGIN_BELOW_FLOOR.TODAY': { en: 'The margin of order {label} is below its margin floor, counted at what its products cost today.', it: "Il margine dell'ordine {label} è sotto il suo margine minimo, al costo di oggi dei suoi prodotti." },
   'alerts.MARGIN_BELOW_FLOOR.QUOTED': { en: 'The margin of order {label} is below its margin floor: its quote was approved below it.', it: "Il margine dell'ordine {label} è sotto il suo margine minimo: la sua offerta era stata approvata sotto." },
   // B-W2b-GB02 (G146): {label} the quarter ("Q3 2026"), {dueOn} its F24 due day, {days} left (or late), {f24Code} its tax code.
   'alerts.STAMP_DUTY_DUE': { en: 'The stamp duty of {label} is due by {dueOn} ({days} days left): pay it by F24 (tax code {f24Code}) and record the payment.', it: "L'imposta di bollo del {label} scade il {dueOn} (mancano {days} giorni): pagala con F24 (codice tributo {f24Code}) e registra il pagamento." },
@@ -526,7 +527,7 @@ export function alertPhrase(kind: string, label: string, facts: unknown, today?:
       return { key: 'alerts.EXIT_PROOF_MISSING', params: { label, shippedDate: text('shippedDate'), days: num('days') } }
     // B-W2b-416 (FIN-050)
     case 'MARGIN_BELOW_FLOOR':
-      return { key: text('basis') === 'FINAL' ? 'alerts.MARGIN_BELOW_FLOOR.FINAL' : f.quotedBelow === true ? 'alerts.MARGIN_BELOW_FLOOR.QUOTED' : 'alerts.MARGIN_BELOW_FLOOR', params: { label } }
+      return { key: text('basis') === 'FINAL' ? 'alerts.MARGIN_BELOW_FLOOR.FINAL' : f.costOfToday === true ? 'alerts.MARGIN_BELOW_FLOOR.TODAY' : f.quotedBelow === true ? 'alerts.MARGIN_BELOW_FLOOR.QUOTED' : 'alerts.MARGIN_BELOW_FLOOR', params: { label } }
     // B-W2b-GB02 (G146)
     case 'STAMP_DUTY_DUE': {
       const days = left('dueOn')

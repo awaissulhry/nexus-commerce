@@ -1,3 +1,4 @@
+import { inWords } from '../../core/errors'
 import { z } from 'zod'
 import { isBusinessDate } from '../../core/time'
 import { CELL_META, cell, plainDecimal, readDate, readNumberText, type CellInput, type CellValue, type NumberFormat } from '../../imports/cells'
@@ -43,11 +44,11 @@ export const EVERY_COLOURWAY = '*'
 /** `-` in a day column: open (from the version's start, to its end); in the breaks column: none. */
 export const OPEN = '-'
 
-const custom = <T extends CellValue>(describe: string, kind: 'code' | 'date' | 'text', read: (input: CellInput, fail: (message: string) => never) => T) => {
+const custom = <T extends CellValue>(describe: string, kind: 'code' | 'date' | 'text', read: (input: CellInput, fail: (message: string, it: string) => never) => T) => {
   const schema = z
     .custom<CellInput>((value) => value !== null && typeof value === 'object' && 'context' in (value as object))
-    .transform((input, ctx) => read(input, (message) => {
-      ctx.issues.push({ code: 'custom', message, input })
+    .transform((input, ctx) => read(input, (message, it) => {
+      ctx.issues.push({ code: 'custom', message, input, params: { it } })
       return z.NEVER as never
     })) as unknown as z.ZodType<T, CellInput>
   schema.register(CELL_META, { kind, describe })
@@ -61,7 +62,7 @@ const colourwayCell = () =>
   custom('a colourway code, or * for every colourway', 'code', ({ raw }, fail) => {
     const text = textOf(raw)?.toUpperCase() ?? null
     if (text === EVERY_COLOURWAY) return EVERY_COLOURWAY
-    if (text === null || !COLOURWAY_CODE.test(text)) return fail('Expected a colourway code (BLK), or * for every colourway.')
+    if (text === null || !COLOURWAY_CODE.test(text)) return fail('Expected a colourway code (BLK), or * for every colourway.', 'Qui va il codice di un colore (BLK), o * per tutti i colori.')
     return text
   })
 
@@ -70,7 +71,7 @@ const dayCell = () =>
   custom('a date like 31/12/2026, or - for open', 'date', ({ raw }, fail) => {
     if (typeof raw === 'string' && raw.trim() === OPEN) return OPEN
     const day = readDate(raw)
-    return day ?? fail('Expected a date like 31/12/2026 or 2026-12-31, or - for open.')
+    return day ?? fail('Expected a date like 31/12/2026 or 2026-12-31, or - for open.', 'Qui va una data come 31/12/2026 o 2026-12-31, oppure - se è aperta.')
   })
 
 /** A break's value: a unit price, or a percent (`3%`). */
@@ -109,23 +110,23 @@ export function breaksOf(text: string): { readonly minQuantity: number; readonly
 const breaksCell = () =>
   custom('quantity breaks like 10=425; 50=415 or 100=3%, or - for none', 'text', ({ raw, context }, fail) => {
     const text = textOf(raw)
-    if (text === null) return fail('Expected quantity breaks like 10=425; 50=415 or 100=3%, or - for none.')
+    if (text === null) return fail('Expected quantity breaks like 10=425; 50=415 or 100=3%, or - for none.', 'Qui vanno scaglioni di quantità come 10=425; 50=415 o 100=3%, oppure - se non ce ne sono.')
     if (text === OPEN) return OPEN
     const parts = text.split(/[;|]/).map((part) => part.trim()).filter((part) => part !== '')
-    if (parts.length === 0 || parts.length > 20) return fail('1 to 20 quantity breaks, like 10=425; 50=415.')
+    if (parts.length === 0 || parts.length > 20) return fail('1 to 20 quantity breaks, like 10=425; 50=415.', 'Da 1 a 20 scaglioni di quantità, come 10=425; 50=415.')
     const rows: { minQuantity: number; unitPrice: string | null; discountPct: string | null }[] = []
     const seen = new Set<number>()
     for (const part of parts) {
       const at = part.search(/[=:]/)
-      if (at <= 0) return fail('Expected quantity breaks like 10=425; 50=415 or 100=3%.')
+      if (at <= 0) return fail('Expected quantity breaks like 10=425; 50=415 or 100=3%.', 'Qui vanno scaglioni di quantità come 10=425; 50=415 o 100=3%.')
       const quantityText = part.slice(0, at).trim()
-      if (!/^\d{1,7}$/.test(quantityText)) return fail(`${quantityText}: a whole number of pieces.`)
+      if (!/^\d{1,7}$/.test(quantityText)) return fail(`${quantityText}: a whole number of pieces.`, `${quantityText}: serve un numero intero di pezzi.`)
       const quantity = Number.parseInt(quantityText, 10)
-      if (quantity < 2 || quantity > PRICING_DEPTH_LIMITS.maxQuantity) return fail(`${quantity}: a break applies from 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.`)
-      if (seen.has(quantity)) return fail(`${quantity} pieces is listed twice.`)
+      if (quantity < 2 || quantity > PRICING_DEPTH_LIMITS.maxQuantity) return fail(`${quantity}: a break applies from 2 to ${PRICING_DEPTH_LIMITS.maxQuantity} pieces.`, `${quantity}: uno scaglione va da 2 a ${PRICING_DEPTH_LIMITS.maxQuantity} pezzi.`)
+      if (seen.has(quantity)) return fail(`${quantity} pieces is listed twice.`, `${quantity} pezzi c’è due volte.`)
       seen.add(quantity)
       const value = breakValue(part.slice(at + 1).trim(), context.numberFormat)
-      if (value === null) return fail(`${quantity}: expected a unit price above 0 (6 decimals at most), or a discount like 3% (above 0, below 100).`)
+      if (value === null) return fail(`${quantity}: expected a unit price above 0 (6 decimals at most), or a discount like 3% (above 0, below 100).`, `${quantity}: serve un prezzo unitario sopra 0 (al massimo 6 decimali), o uno sconto come 3% (sopra 0, sotto 100).`)
       rows.push(value.endsWith('%') ? { minQuantity: quantity, unitPrice: null, discountPct: value.slice(0, -1) } : { minQuantity: quantity, unitPrice: value, discountPct: null })
     }
     return breaksText(rows)
@@ -186,19 +187,19 @@ function surchargeValue(text: string, format: NumberFormat): string | null {
 const surchargesCell = () =>
   custom('size surcharges like 52=10; 54=5%, or - for none', 'text', ({ raw, context }, fail) => {
     const text = textOf(raw)
-    if (text === null) return fail('Expected size surcharges like 52=10; 54=5%, or - for none.')
+    if (text === null) return fail('Expected size surcharges like 52=10; 54=5%, or - for none.', 'Qui vanno supplementi di taglia come 52=10; 54=5%, oppure - se non ce ne sono.')
     if (text === OPEN) return OPEN
     const parts = text.split(/[;|]/).map((part) => part.trim()).filter((part) => part !== '')
-    if (parts.length === 0 || parts.length > SURCHARGE_SIZES) return fail(`1 to ${SURCHARGE_SIZES} size surcharges, like 52=10; 54=5%.`)
+    if (parts.length === 0 || parts.length > SURCHARGE_SIZES) return fail(`1 to ${SURCHARGE_SIZES} size surcharges, like 52=10; 54=5%.`, `Da 1 a ${SURCHARGE_SIZES} supplementi di taglia, come 52=10; 54=5%.`)
     const rows: SurchargeText[] = []
     for (const part of parts) {
       const at = part.search(/[=:]/)
-      if (at <= 0) return fail('Expected size surcharges like 52=10; 54=5%.')
+      if (at <= 0) return fail('Expected size surcharges like 52=10; 54=5%.', 'Qui vanno supplementi di taglia come 52=10; 54=5%.')
       const size = sizeCodeOf(part.slice(0, at))
-      if (!SIZE.test(size)) return fail(`${sizeShown(size)}: a size code of 1 to 40 characters, without spaces.`)
-      if (rows.some((row) => row.size === size)) return fail(`Size ${sizeShown(size)} is listed twice.`)
+      if (!SIZE.test(size)) return fail(`${sizeShown(size)}: a size code of 1 to 40 characters, without spaces.`, `${sizeShown(size)}: il codice di una taglia ha da 1 a 40 caratteri, senza spazi.`)
+      if (rows.some((row) => row.size === size)) return fail(`Size ${sizeShown(size)} is listed twice.`, `La taglia ${sizeShown(size)} c’è due volte.`)
       const value = surchargeValue(part.slice(at + 1).trim(), context.numberFormat)
-      if (value === null) return fail(`${sizeShown(size)}: expected an amount above 0 (6 decimals at most), or a percent like 5% (above 0, at most 100).`)
+      if (value === null) return fail(`${sizeShown(size)}: expected an amount above 0 (6 decimals at most), or a percent like 5% (above 0, at most 100).`, `${sizeShown(size)}: serve un importo sopra 0 (al massimo 6 decimali), o una percentuale come 5% (sopra 0, al massimo 100).`)
       rows.push(value.endsWith('%') ? { size, amount: null, pct: value.slice(0, -1) } : { size, amount: value, pct: null })
     }
     return surchargesText(rows)
@@ -230,25 +231,25 @@ export const priceListImporter = defineImporter({
   batchSize: 100,
   validateRow(values) {
     const issues: RowIssue[] = []
-    if (typeof values.style === 'string' && values.style !== EVERY_STYLE && !STYLE_CODE.test(values.style)) issues.push({ column: 'style', message: 'Not a style code, nor * for every style.' })
+    if (typeof values.style === 'string' && values.style !== EVERY_STYLE && !STYLE_CODE.test(values.style)) issues.push({ column: 'style', ...inWords('Not a style code, nor * for every style.', 'Questo non è il codice di un modello, né * per tutti i modelli.') })
     // B-W2b-380 (XF6:04): the version's own row, and where a style's surcharges go.
     if (isVersionRow(values)) {
-      if (values.colourway !== EVERY_COLOURWAY) issues.push({ column: 'colourway', message: 'The row of every style (style *) takes colourway *.' })
-      if (values.validFrom !== OPEN) issues.push({ column: 'validFrom', message: 'The row of every style (style *) takes first day -.' })
-      if (values.validTo !== undefined) issues.push({ column: 'validTo', message: 'The row of every style (style *) has no days: leave the last day empty.' })
-      if (values.unitPrice !== undefined) issues.push({ column: 'unitPrice', message: 'The row of every style (style *) has no unit price: its breaks are discounts of every price, like 100=3%.' })
-      if (typeof values.breaks === 'string' && breaksOf(values.breaks).some((row) => row.unitPrice !== null)) issues.push({ column: 'breaks', message: 'A break of every price is a discount, like 100=3%.' })
+      if (values.colourway !== EVERY_COLOURWAY) issues.push({ column: 'colourway', ...inWords('The row of every style (style *) takes colourway *.', 'La riga di tutti i modelli (modello *) ha colore *.') })
+      if (values.validFrom !== OPEN) issues.push({ column: 'validFrom', ...inWords('The row of every style (style *) takes first day -.', 'La riga di tutti i modelli (modello *) ha primo giorno -.') })
+      if (values.validTo !== undefined) issues.push({ column: 'validTo', ...inWords('The row of every style (style *) has no days: leave the last day empty.', 'La riga di tutti i modelli (modello *) non ha giorni: lascia vuoto l’ultimo giorno.') })
+      if (values.unitPrice !== undefined) issues.push({ column: 'unitPrice', ...inWords('The row of every style (style *) has no unit price: its breaks are discounts of every price, like 100=3%.', 'La riga di tutti i modelli (modello *) non ha un prezzo unitario: i suoi scaglioni sono sconti su ogni prezzo, come 100=3%.') })
+      if (typeof values.breaks === 'string' && breaksOf(values.breaks).some((row) => row.unitPrice !== null)) issues.push({ column: 'breaks', ...inWords('A break of every price is a discount, like 100=3%.', 'Uno scaglione su ogni prezzo è uno sconto, come 100=3%.') })
     } else if (values.sizeSurcharges !== undefined && (values.colourway !== EVERY_COLOURWAY || values.validFrom !== OPEN)) {
-      issues.push({ column: 'sizeSurcharges', message: "Size surcharges go on the style's row with colourway * and first day -." })
+      issues.push({ column: 'sizeSurcharges', ...inWords("Size surcharges go on the style's row with colourway * and first day -.", 'I supplementi di taglia vanno sulla riga del modello con colore * e primo giorno -.') })
     }
     const from = typeof values.validFrom === 'string' && values.validFrom !== OPEN ? values.validFrom : null
     const to = typeof values.validTo === 'string' && values.validTo !== OPEN ? values.validTo : null
-    if (from !== null && to !== null && isBusinessDate(from) && isBusinessDate(to) && to < from) issues.push({ column: 'validTo', message: 'The last day is on or after the first.' })
+    if (from !== null && to !== null && isBusinessDate(from) && isBusinessDate(to) && to < from) issues.push({ column: 'validTo', ...inWords('The last day is on or after the first.', 'L’ultimo giorno è lo stesso del primo o dopo.') })
     return issues
   },
   plan(values, existing): RowPlan {
     // B-W2b-380: the version's own row and a style's surcharges alone carry no price.
-    if (existing === null && values.unitPrice === undefined && !isVersionRow(values) && !isSurchargesOnly(values)) return { action: 'ERROR', errors: [{ column: 'unitPrice', message: 'A new price needs its unit price.' }] }
+    if (existing === null && values.unitPrice === undefined && !isVersionRow(values) && !isSurchargesOnly(values)) return { action: 'ERROR', errors: [{ column: 'unitPrice', ...inWords('A new price needs its unit price.', 'Per un prezzo nuovo serve il prezzo unitario.') }] }
     return diffPlan(priceListImporter as Importer, values, existing)
   },
 })

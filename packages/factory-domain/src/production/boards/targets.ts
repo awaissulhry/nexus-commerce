@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -54,14 +54,14 @@ export interface TargetDraft {
 /** Problems with a day's target changes (paths `hours/<i>/hour`, `hours/<i>/targetPieces`). */
 export function targetDraftProblems(drafts: readonly TargetDraft[]): Issue[] {
   const issues: Issue[] = []
-  if (drafts.length === 0) issues.push({ path: 'hours', message: 'Name at least one hour.' })
+  if (drafts.length === 0) issues.push({ path: 'hours', ...inWords('Name at least one hour.', 'Indica almeno un’ora.') })
   const seen = new Set<number>()
   drafts.forEach((draft, index) => {
-    if (!Number.isInteger(draft.hour) || draft.hour < 0 || draft.hour >= TARGET_LIMITS.hours) issues.push({ path: `hours/${index}/hour`, message: 'An hour of the day: 0 to 23.' })
-    else if (seen.has(draft.hour)) issues.push({ path: `hours/${index}/hour`, message: `${hourLabel(draft.hour)} is named twice.` })
+    if (!Number.isInteger(draft.hour) || draft.hour < 0 || draft.hour >= TARGET_LIMITS.hours) issues.push({ path: `hours/${index}/hour`, ...inWords('An hour of the day: 0 to 23.', 'Un’ora del giorno: da 0 a 23.') })
+    else if (seen.has(draft.hour)) issues.push({ path: `hours/${index}/hour`, ...inWords(`${hourLabel(draft.hour)} is named twice.`, `Le ${hourLabel(draft.hour)} sono indicate due volte.`) })
     seen.add(draft.hour)
     if (draft.targetPieces !== null && (!Number.isInteger(draft.targetPieces) || draft.targetPieces < 0 || draft.targetPieces > TARGET_LIMITS.maxPieces)) {
-      issues.push({ path: `hours/${index}/targetPieces`, message: `Whole pieces from 0 to ${TARGET_LIMITS.maxPieces}, or empty to remove the hour's target.` })
+      issues.push({ path: `hours/${index}/targetPieces`, ...inWords(`Whole pieces from 0 to ${TARGET_LIMITS.maxPieces}, or empty to remove the hour's target.`, `Pezzi interi da 0 a ${TARGET_LIMITS.maxPieces}, o vuoto per togliere l’obiettivo di quell’ora.`) })
     }
   })
   return issues

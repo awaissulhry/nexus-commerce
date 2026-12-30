@@ -1,4 +1,4 @@
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { markMoney } from '@nexus/factory-domain/money/marked'
 import { frozenSurcharges, netOfBasis, picksProblems, surchargeTotal, type LinePick } from '@nexus/factory-domain/sales/configurator/rules'
@@ -57,12 +57,12 @@ export async function planEntryOptions(
   if (draft.kind !== 'SIZE_GRID') issues.push({ path: at, message: 'A made-to-measure unit takes its options on its line afterwards.' })
   if (issues.length > 0) return issues
   const check = await checkStyleOptions(db, draft.styleId, picks, { useDefaults: true })
-  if (!check.check.ok) return check.check.blocks.map((finding) => ({ path: `${at}/${finding.path}`, message: finding.message.en }))
+  if (!check.check.ok) return check.check.blocks.map((finding) => ({ path: `${at}/${finding.path}`, ...inWords(finding.message.en, finding.message.it) }))
   issues.push(...(await extrasProblems(db, ctx.companyId, picks, at)), ...(await picksTakesProblems(db, picks, at)))
   if (issues.length > 0) return issues
   const base = netOfBasis(draft.unitPrice, ctx.basis, ctx.vatRatePct)
   const frozen = frozenSurcharges(check.check.chosen.map((entry) => entry.valueId), await valuePrices(db, check.check.chosen.map((entry) => entry.valueId)), base, ctx.currency)
-  if (!frozen.ok) return [{ path: at, message: frozen.message.en }]
+  if (!frozen.ok) return [{ path: at, ...inWords(frozen.message.en, frozen.message.it) }]
   // owr-s4-1 (step 1.3; lead 68 answer 7): an agreed (or offered) price is for the product IN its leather — it holds the leather option's own
   // price effect, so that option adds nothing on top (its row keeps no surcharge); every other option adds as before.
   const surcharges = new Map(frozen.rows)

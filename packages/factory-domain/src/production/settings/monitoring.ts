@@ -1,4 +1,4 @@
-import { inWords, type BothWords, type Issue } from '../../core/errors'
+import { inWords, said, type BothWords, type Issue } from '../../core/errors'
 
 /**
  * A site's floor rules (B-W1-37; A2 SCR-074 Production › Settings; features MES-278, PLT-208): the monitoring switch.
@@ -213,7 +213,7 @@ export function floorRulesStatus(input: { readonly scanSubject: ScanSubject; rea
   if (!input.basisOnRecord) {
     return {
       readyForFloor: false,
-      notes: [!input.inItaly ? `Floor records name workers, but nobody said yet when they got the letter: say it, or name the station only, before real floor work starts.` : `Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`],
+      notes: [!input.inItaly ? said(`Floor records name workers, but nobody said yet when they got the letter: say it, or name the station only, before real floor work starts.`, 'Le registrazioni del reparto hanno il nome delle persone, ma nessuno ha ancora scritto quando hanno ricevuto la lettera: scrivilo, o registra solo la postazione, prima di iniziare il lavoro vero.') : said(`Floor records name workers, but no legal basis is on record (${MONITORING_LAW}): record it, or name the station only, before real floor work starts.`, `Le registrazioni del reparto hanno il nome delle persone, ma manca la base di legge (${MONITORING_LAW}): scrivila, o registra solo la postazione, prima di iniziare il lavoro vero.`)],
     }
   }
   const notes = [SCAN_SUBJECT_WORDS.WORKER]

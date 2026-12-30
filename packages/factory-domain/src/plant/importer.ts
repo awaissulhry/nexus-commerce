@@ -1,3 +1,4 @@
+import { inWords } from '../core/errors'
 import { cell } from '../imports/cells'
 import { defineImporter, diffPlan, type ExistingRecord, type RecordValues, type RowIssue, type RowPlan, type RowValues } from '../imports/importer'
 import { ASSET_NUMBER, normalAssetNumber, PLANT_LIMITS, type MachineStatus } from './rules'
@@ -51,7 +52,7 @@ export const machinesImporter = defineImporter({
   validateRow(values) {
     const issues: RowIssue[] = []
     if (typeof values.assetNumber === 'string' && !ASSET_NUMBER.test(normalAssetNumber(values.assetNumber))) {
-      issues.push({ column: 'assetNumber', message: 'An asset number is 1 to 40 letters, digits, dots, slashes, hyphens and underscores (it is printed on the QR tag).' })
+      issues.push({ column: 'assetNumber', ...inWords('An asset number is 1 to 40 letters, digits, dots, slashes, hyphens and underscores (it is printed on the QR tag).', 'Il numero di una macchina ha da 1 a 40 lettere, cifre, punti, barre, trattini e trattini bassi (si stampa sul cartellino QR).') })
     }
     return issues
   },
@@ -79,12 +80,12 @@ const refused = (errors: readonly RowIssue[]): RowPlan => ({ action: 'ERROR', er
 export function planMachineRow(values: RowValues, existing: ExistingRecord | null): RowPlan {
   if (existing === null) {
     const missing = (['site', 'machineClass'] as const).filter((name) => values[name] === undefined)
-    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, message: `${machinesImporter.columns[name].label} is needed for a new machine.` })))
+    if (missing.length > 0) return refused(missing.map((name) => ({ column: name, ...inWords(`${machinesImporter.columns[name].label} is needed for a new machine.`, 'Per una macchina nuova questa cella serve.') })))
     return diffPlan(machinesImporter, values, null)
   }
-  if (existing.values[FOREIGN] === true) return refused([{ column: 'assetNumber', message: "This asset number is another company's machine: import it with that company." }])
+  if (existing.values[FOREIGN] === true) return refused([{ column: 'assetNumber', ...inWords("This asset number is another company's machine: import it with that company.", 'Questo numero è di una macchina di un’altra società: importala con quella.') }])
   if (values.site !== undefined && values.site !== existing.values.site) {
-    return refused([{ column: 'site', message: `This machine stands at ${String(existing.values.site)}: a machine never moves to another site (register the other site's machine with its own tag).` }])
+    return refused([{ column: 'site', ...inWords(`This machine stands at ${String(existing.values.site)}: a machine never moves to another site (register the other site's machine with its own tag).`, `Questa macchina è in ${String(existing.values.site)}: una macchina non cambia sede (registra quella dell’altra sede con un cartellino suo).`) }])
   }
   const plan = diffPlan(machinesImporter, values, existing)
   if (plan.action === 'UPDATE' && existing.values[STATUS] === 'RETIRED' && Object.keys(plan.after).some((column) => column !== 'note')) {

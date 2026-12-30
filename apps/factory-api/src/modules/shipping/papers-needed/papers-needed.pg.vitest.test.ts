@@ -108,6 +108,18 @@ describe('before the packing', () => {
     expect((await w.office('betaOnly', 'POST', '/shipping/papers-needed/ask', { paper: 'DECLARATION', styleId, shipmentId: shipment.id })).status).toBe(404)
   })
 
+  it('a product that this customer never ordered is an unknown one: its name is said to nobody', async () => {
+    const styleId = newId()
+    await w.force(`INSERT INTO "Style" SELECT * FROM jsonb_populate_record(NULL::"Style", (SELECT to_jsonb(s) || jsonb_build_object('id', $1::uuid, 'code', 'SEED-OTHERS', 'name', 'Seed secret jacket') FROM "Style" s WHERE s.id = $2))`, [styleId, (await papersOf(shipment.id)).papers[0].product.styleId])
+    for (const of of [{ shipmentId: shipment.id }, { salesOrderId: w.orders.alpha2 }]) {
+      const asked = await post('/shipping/papers-needed/ask', { paper: 'DECLARATION', styleId, ...of })
+      const nobody = await post('/shipping/papers-needed/ask', { paper: 'DECLARATION', styleId: newId(), ...of })
+      expect([asked.status, asked.body.error.message]).toEqual([404, nobody.body.error.message])
+      expect(asked.text).not.toContain('secret')
+    }
+    expect(await w.admin(`SELECT id FROM "Task" WHERE "recordId" = $1`, [styleId])).toEqual([])
+  })
+
   it('on file: nothing stops it any more', async () => {
     await w.filePapers()
     expect(said((await papersOf(shipment.id)).papers)).toEqual(['DECLARATION THERE QUALITY', 'LEAFLET THERE QUALITY', 'NOTE AFTER PACKING mine'])

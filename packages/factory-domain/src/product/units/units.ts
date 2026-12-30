@@ -1,5 +1,5 @@
 import { Decimal } from 'decimal.js'
-import { ValidationError, type Issue } from '../../core/errors'
+import { inWords, ValidationError, type Issue } from '../../core/errors'
 import { unitList, unitShort, withUnit } from './words'
 
 /**
@@ -84,7 +84,7 @@ export function decimalOf(value: DecimalInput, path = 'quantity'): Decimal {
   } else if (typeof value === 'string' && PLAIN.test(value)) {
     return new U(value)
   }
-  throw new ValidationError('The number is not valid.', [{ path, message: 'Expected a plain decimal such as 12.5.' }])
+  throw new ValidationError('The number is not valid.', [{ path, ...inWords('Expected a plain decimal such as 12.5.', 'Qui va un numero con i decimali, come 12.5.') }], 'Questo numero non va bene.')
 }
 
 /**
@@ -173,8 +173,8 @@ function factorOrThrow(unit: Uom, item: ItemUnits, path: string): Decimal {
   const factor = baseFactor(unit, item)
   if (factor === null) {
     throw new ValidationError(`This material does not convert ${unitShort(unit, 'en')} to its base unit ${unitShort(item.baseUom, 'en')}.`, [
-      { path, message: `Use ${unitList(convertibleUnits(item), 'en')}.` },
-    ])
+      { path, ...inWords(`Use ${unitList(convertibleUnits(item), 'en')}.`, `Usa ${unitList(convertibleUnits(item), 'it')}.`) },
+    ], `Questo materiale non si converte da ${unitShort(unit, 'it')} a ${unitShort(item.baseUom, 'it')}, la sua unità di base.`)
   }
   return factor
 }
@@ -226,20 +226,24 @@ export type UnitsResolution =
 
 /** A typed factor: a plain decimal above 0, at most FACTOR_INTEGER_DIGITS digits and FACTOR_SCALE decimals. */
 export function factorProblem(value: string): string | null {
+  return factorSaid(value)?.message ?? null
+}
+/** The same in both languages. */
+function factorSaid(value: string): ReturnType<typeof inWords> | null {
   const match = /^(\d+)(?:\.(\d+))?$/.exec(value)
-  if (!match) return 'Expected a number above 0 written like 52.5.'
-  if (match[1]!.replace(/^0+(?=\d)/, '').length > FACTOR_INTEGER_DIGITS) return `At most ${FACTOR_INTEGER_DIGITS} digits before the decimal point.`
-  if ((match[2]?.length ?? 0) > FACTOR_SCALE) return `At most ${FACTOR_SCALE} decimals.`
-  if (new U(value).lte(0)) return 'The factor is above 0.'
+  if (!match) return inWords('Expected a number above 0 written like 52.5.', 'Scrivi un numero maggiore di 0, come 52,5.')
+  if (match[1]!.replace(/^0+(?=\d)/, '').length > FACTOR_INTEGER_DIGITS) return inWords(`At most ${FACTOR_INTEGER_DIGITS} digits before the decimal point.`, `Al massimo ${FACTOR_INTEGER_DIGITS} cifre prima della virgola.`)
+  if ((match[2]?.length ?? 0) > FACTOR_SCALE) return inWords(`At most ${FACTOR_SCALE} decimals.`, `Al massimo ${FACTOR_SCALE} decimali.`)
+  if (new U(value).lte(0)) return inWords('The factor is above 0.', 'Il numero deve essere maggiore di 0.')
   return null
 }
 
 /** The factor a unit has for this base unit: '1', the derived fixed one, or the typed one (checked). */
 function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, path: string, issues: Issue[]): string {
-  const name = (uom: Uom) => unitShort(uom, 'en', '1')
+  const name = (uom: Uom, locale: 'en' | 'it' = 'en') => unitShort(uom, locale, '1')
   if (unit === base) {
     if (given !== null && given !== undefined && !(factorProblem(given) === null && new U(given).eq(1))) {
-      issues.push({ path, message: `One ${name(unit)} is one ${name(base)}: the factor is 1.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is one ${name(base)}: the factor is 1.`, `1 ${name(unit, 'it')} è 1 ${name(base, 'it')}: il numero è 1.`) })
     }
     return '1'
   }
@@ -247,19 +251,19 @@ function resolveFactor(unit: Uom, base: Uom, given: string | null | undefined, p
   if (fixed) {
     const derived = decimalText(roundTo(fixed, { scale: FACTOR_SCALE, rounding: 'HALF_UP' }))
     if (new U(derived).lte(0)) {
-      issues.push({ path, message: `One ${name(unit)} is too small a part of one ${name(base)}; choose a smaller base unit.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is too small a part of one ${name(base)}; choose a smaller base unit.`, `1 ${name(unit, 'it')} è una parte troppo piccola di 1 ${name(base, 'it')}: scegli un’unità di base più piccola.`) })
     } else if (given !== null && given !== undefined && (factorProblem(given) !== null || !new U(given).eq(derived))) {
-      issues.push({ path, message: `One ${name(unit)} is ${withUnit(derived, base, 'en')}: the factor is fixed; leave it out.` })
+      issues.push({ path, ...inWords(`One ${name(unit)} is ${withUnit(derived, base, 'en')}: the factor is fixed; leave it out.`, `1 ${name(unit, 'it')} è ${withUnit(derived, base, 'it')}: il numero è fisso, lascialo vuoto.`) })
     }
     return derived
   }
   if (given === null || given === undefined) {
     const hint = unit === 'HIDE' || unit === 'SIDE' ? ' (its average area)' : ''
-    issues.push({ path, message: `Say how many ${unitShort(base, 'en')} one ${name(unit)} holds${hint}.` })
+    issues.push({ path, ...inWords(`Say how many ${unitShort(base, 'en')} one ${name(unit)} holds${hint}.`, `Scrivi quanti ${unitShort(base, 'it')} ci sono in 1 ${name(unit, 'it')}${hint ? ' (la sua superficie media)' : ''}.`) })
     return ''
   }
-  const problem = factorProblem(given)
-  if (problem) issues.push({ path, message: problem })
+  const problem = factorSaid(given)
+  if (problem) issues.push({ path, ...problem })
   return problem ? '' : decimalText(given)
 }
 
@@ -281,7 +285,7 @@ export function resolveItemUnits(input: ItemUnitsInput): UnitsResolution {
     fixedRatio(purchaseUom, baseUom) === null &&
     !new U(purchaseFactor).eq(consumptionFactor)
   ) {
-    issues.push({ path: 'consumptionFactor', message: `The purchase and consumption units are both ${unitShort(purchaseUom, 'en')}: they hold the same number of ${unitShort(baseUom, 'en')}.` })
+    issues.push({ path: 'consumptionFactor', ...inWords(`The purchase and consumption units are both ${unitShort(purchaseUom, 'en')}: they hold the same number of ${unitShort(baseUom, 'en')}.`, `Compri e usi la stessa unità (${unitShort(purchaseUom, 'it')}): il numero di ${unitShort(baseUom, 'it')} è lo stesso.`) })
   }
   if (issues.length > 0) return { ok: false, issues }
   return { ok: true, units: { baseUom, purchaseUom, purchaseFactor, consumptionUom, consumptionFactor } }

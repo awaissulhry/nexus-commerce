@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, holds, NO_ROWS, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { isMarkedJson, markMoney } from '@nexus/factory-domain/money/marked'
@@ -201,8 +201,8 @@ async function onSheet<Result>(spec: SheetCommand, work: (tools: CommandTools, s
   return { result, sheet }
 }
 
-const stale = (): ConflictError => new ConflictError(AGREED_WORDS.stale.en)
-const invalid = (key: keyof typeof AGREED_WORDS, path: string): ValidationError => new ValidationError(AGREED_WORDS[key].en, [{ path, message: AGREED_WORDS[key].en }])
+const stale = (): ConflictError => new ConflictError(AGREED_WORDS.stale.en, AGREED_WORDS.stale.it)
+const invalid = (key: keyof typeof AGREED_WORDS, path: string): ValidationError => new ValidationError(AGREED_WORDS[key].en, [{ path, ...inWords(AGREED_WORDS[key].en, AGREED_WORDS[key].it) }], AGREED_WORDS[key].it)
 
 /** The ref is a product + leather this customer may get a price for (the database's rule, read first for words). */
 async function assertChoice(tx: CommandTx, scope: Scope, ref: AgreedRef, path: string): Promise<string> {
@@ -220,10 +220,10 @@ function companyOf(scope: Scope): string {
 /** A step of the year by id (a step not stored yet is stored first, under the id the screen read); else 404 "gone". */
 async function stepFor(tools: CommandTools, scope: Scope, stepId: string): Promise<{ steps: StepRow[]; index: number }> {
   let steps = await stepsOf(tools.tx, scope.party.id, scope.year)
-  if (!steps.some((step) => step.id === stepId)) throw new NotFoundError(AGREED_WORDS.gone.en)
+  if (!steps.some((step) => step.id === stepId)) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
   if (steps.some((step) => !step.saved)) steps = await ensureSteps(tools.tx, { partyId: scope.party.id, year: scope.year, actorId: scope.actorId, now: tools.now })
   const index = steps.findIndex((step) => step.id === stepId)
-  if (index < 0) throw new NotFoundError(AGREED_WORDS.gone.en)
+  if (index < 0) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
   return { steps, index }
 }
 
@@ -393,7 +393,7 @@ async function stepOwner(caller: CommandCaller, stepId: string, sheet: { readonl
     const year = years.yearOf.get(party.id) ?? today
     for (const fromQty of DEFAULT_STEP_FROMS) if (defaultStepId(party.id, year, fromQty) === stepId) return { partyId: party.id, year }
   }
-  throw new NotFoundError(AGREED_WORDS.gone.en)
+  throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
 }
 
 /** PUT /pricing/agreed/steps/:stepId (see the module's head). */
@@ -402,7 +402,7 @@ export async function setAgreedStep(caller: CommandCaller, stepId: string, body:
   const { sheet } = await onSheet({ caller, name: 'pricing.setStep', partyId: owner.partyId, year: owner.year, input: { stepId, ...body }, idempotencyKey }, async (tools, scope) => {
     const before = await stepsOf(tools.tx, scope.party.id, scope.year)
     const clicked = before.find((step) => step.id === stepId)
-    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
     if (clicked.version !== body.version) throw stale()
     const { steps, index } = await stepFor(tools, scope, stepId)
     const next = stepsWithUpTo(steps.map((step) => step.fromQty), index, body.upTo)
@@ -426,13 +426,13 @@ export async function takeAgreedStepOut(caller: CommandCaller, stepId: string, q
   const { sheet } = await onSheet({ caller, name: 'pricing.stepOut', partyId: owner.partyId, year: owner.year, input: { stepId, version }, idempotencyKey }, async (tools, scope) => {
     const before = await stepsOf(tools.tx, scope.party.id, scope.year)
     const clicked = before.find((step) => step.id === stepId)
-    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (!clicked) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
     if (clicked.version !== version) throw stale()
     const { steps, index } = await stepFor(tools, scope, stepId)
     const problem = stepOutProblem(steps.length, index)
     if (problem) throw invalid(problem, 'stepId')
     const named = (await tools.tx.agreedPrice.count({ where: { stepId } })) + (await tools.tx.agreedPriceAsk.count({ where: { stepId } }))
-    if (named > 0) throw new ConflictError(AGREED_WORDS.stepHasPrices.en)
+    if (named > 0) throw new ConflictError(AGREED_WORDS.stepHasPrices.en, AGREED_WORDS.stepHasPrices.it)
     const froms = stepsWithout(steps.map((step) => step.fromQty), index)
     const following = steps[index + 1]!
     const { count } = await tools.tx.agreedPriceStep.deleteMany({ where: { id: stepId } })
@@ -454,7 +454,7 @@ export async function addAgreedRow(caller: CommandCaller, body: AddRowBody): Pro
   const ok = await caller.withClient((client) => isChoiceOf(client, party, companyId, body.ref))
   if (!ok) throw invalid('notAChoice', 'body/ref')
   const sheet = await caller.withClient((client) => readSheet(client, { party, year: body.year, companyId }))
-  if (sheet.rows.some((row) => refKey(row) === refKey(body.ref))) throw new ConflictError(AGREED_WORDS.duplicate.en)
+  if (sheet.rows.some((row) => refKey(row) === refKey(body.ref))) throw new ConflictError(AGREED_WORDS.duplicate.en, AGREED_WORDS.duplicate.it)
   return { sheet: await caller.withClient((client) => readSheet(client, { party, year: body.year, companyId, extra: body.ref })) }
 }
 
@@ -511,10 +511,10 @@ export async function takeBackAgreedCell(caller: CommandCaller, body: TakeBackCe
   if (body.ref.materialValueId === null) throw invalid('material', 'body/ref/materialValueId')
   const { sheet } = await onSheet({ caller, name: 'pricing.takeBack', partyId: body.partyId, year: body.year, input: body, idempotencyKey }, async (tools, scope) => {
     const stored = await tools.tx.agreedPrice.findFirst({ where: { partyId: scope.party.id, year: scope.year, styleId: body.ref.styleId, materialValueId: body.ref.materialValueId!, stepId: body.stepId }, select: PRICE_COLUMNS })
-    if (!stored) throw new NotFoundError(AGREED_WORDS.gone.en)
+    if (!stored) throw new NotFoundError(AGREED_WORDS.gone.en, AGREED_WORDS.gone.it)
     if (stored.version !== body.version) throw stale()
     const { standing } = storedOf(stored)
-    if (!standing) throw new ConflictError(AGREED_WORDS.nothingBefore.en)
+    if (!standing) throw new ConflictError(AGREED_WORDS.nothingBefore.en, AGREED_WORDS.nothingBefore.it)
     await putPrice(tools, scope, stored, backTo(standing), 'pricing.offerTakenBack')
     return null
   })
@@ -531,14 +531,14 @@ export async function undoAcceptedAsks(caller: CommandCaller, body: AcceptAsksBo
   const known = await caller.withClient((client) => client.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: body.partyId }, select: { year: true } }))
   const { result, sheet } = await onSheet({ caller, name: 'pricing.undoAsks', partyId: body.partyId, year: known[0]?.year ?? (await caller.withClient((client) => todayYear(client, officeOf(caller).companyId))), input: body, idempotencyKey }, async (tools, scope) => {
     const asks = await tools.tx.agreedPriceAsk.findMany({ where: { id: { in: ids }, partyId: scope.party.id, year: scope.year, state: 'DONE' }, select: { id: true, version: true, answeredAt: true }, orderBy: { id: 'asc' } })
-    if (asks.some((ask) => !yesMayBeUndone(ask.answeredAt, tools.now))) throw new ConflictError(AGREED_WORDS.tooLate.en)
+    if (asks.some((ask) => !yesMayBeUndone(ask.answeredAt, tools.now))) throw new ConflictError(AGREED_WORDS.tooLate.en, AGREED_WORDS.tooLate.it)
     const put = new Set<string>()
     for (const ask of asks) {
       const row = await tools.tx.auditLog.findFirst({ where: { recordType: 'AgreedPriceAsk', recordId: ask.id, action: ASK_ANSWERED }, orderBy: { id: 'desc' }, select: { before: true, after: true } })
       const answer = (row?.after ?? {}) as { rowId?: string | null; rowVersion?: number | null }
       const before = beforeOf((row?.before as { was?: unknown } | null)?.was)
       if (!answer.rowId) throw stale()
-      if (!before) throw new ConflictError(AGREED_WORDS.nothingBefore.en)
+      if (!before) throw new ConflictError(AGREED_WORDS.nothingBefore.en, AGREED_WORDS.nothingBefore.it)
       if (!put.has(answer.rowId)) {
         const stored = await tools.tx.agreedPrice.findUnique({ where: { id: answer.rowId }, select: PRICE_COLUMNS })
         if (!stored || stored.version !== answer.rowVersion) throw stale()

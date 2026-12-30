@@ -1,4 +1,4 @@
-import { ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { newId, isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { eventFor } from '@nexus/factory-domain/events/define'
@@ -82,7 +82,7 @@ function refusalOf(issues: readonly Issue[]): DomainError {
 /** The supplier as the caller may see its bank details: parties.view (else 404) and purchasing.bank.view (else 403). */
 async function bankSupplier(caller: CommandCaller, partyId: string): Promise<SupplierRow> {
   const row = await readSupplier(caller, partyId)
-  if (!can(actorOf(officeContextOf(caller)), PURCHASING_BANK_VIEW, { companyId: row.companyId, partyId: row.id })) throw new ForbiddenError("A supplier's bank details are finance's: you need the right to see them.")
+  if (!can(actorOf(officeContextOf(caller)), PURCHASING_BANK_VIEW, { companyId: row.companyId, partyId: row.id })) throw new ForbiddenError("A supplier's bank details are finance's: you need the right to see them.", 'I dati bancari di un fornitore sono dell’amministrazione: ti serve il permesso di vederli.')
   return row
 }
 
@@ -126,8 +126,8 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     const task = read.tasks.get(row.id) ?? null
     const waitingYes = task?.status === 'PENDING'
     const candidates = status === 'PROPOSED' && row.callBackAt === null ? callBackCandidates(read.onFile, row.proposedAt) : null
-    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? 'You need the right to record the call-back of a bank change.' : own ? BANK_REFUSALS.ownCallBack : null
-    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? 'You need the right to check a called-back bank change.' : own ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
+    const callBackHeld = status !== 'PROPOSED' || row.callBackAt !== null ? BANK_REFUSALS.calledBack : !mays.callBack ? said('You need the right to record the call-back of a bank change.', 'Per segnare la telefonata di conferma di un cambio di banca ti serve quel permesso.') : own ? BANK_REFUSALS.ownCallBack : null
+    const verifyHeld = !isOpen(status) ? BANK_REFUSALS.notOpen : row.callBackAt === null ? BANK_REFUSALS.notCalledBack : !mays.verify ? said('You need the right to check a called-back bank change.', 'Per controllare un cambio di banca già confermato al telefono ti serve quel permesso.') : own ? BANK_REFUSALS.ownCheck : waitingYes ? BANK_REFUSALS.waitingYes : null
     const view = accountView(row, read.names, onFileById)
     return {
       ...view,
@@ -144,7 +144,7 @@ export async function getBank(caller: CommandCaller, partyId: string) {
     supplier: { id: supplier.id, code: supplier.code, name: supplier.tradeName ?? supplier.legalName, companyId: supplier.companyId },
     accounts,
     payable,
-    emptyWords: payable.length === 0 ? 'No bank account — payments to this supplier are held.' : null,
+    emptyWords: payable.length === 0 ? said('No bank account — payments to this supplier are held.', 'Nessun conto bancario: i pagamenti a questo fornitore sono fermi.') : null,
     may: { propose: mays.propose },
   }
 }
@@ -153,12 +153,12 @@ export async function getBank(caller: CommandCaller, partyId: string) {
 async function accountIn(tools: CommandTools, partyId: string, accountId: string): Promise<AccountRow> {
   await lockAccount(tools.tx, accountId)
   const row = await readAccount(tools.tx, accountId)
-  if (!row || row.partyId !== partyId) throw new NotFoundError('Bank account not found.')
+  if (!row || row.partyId !== partyId) throw new NotFoundError('Bank account not found.', 'Il conto bancario non si trova.')
   return row
 }
 
 const notFound = (accountId: string): void => {
-  if (!isUuid(accountId)) throw new NotFoundError('Bank account not found.')
+  if (!isUuid(accountId)) throw new NotFoundError('Bank account not found.', 'Il conto bancario non si trova.')
 }
 
 /**
@@ -168,7 +168,7 @@ const notFound = (accountId: string): void => {
 async function seenAccount(caller: CommandCaller, partyId: string, accountId: string, allowed: readonly BankAccountStatus[]): Promise<AccountRow> {
   notFound(accountId)
   const row = await caller.withClient((client) => readAccount(client, accountId))
-  if (!row || row.partyId !== partyId) throw new NotFoundError('Bank account not found.')
+  if (!row || row.partyId !== partyId) throw new NotFoundError('Bank account not found.', 'Il conto bancario non si trova.')
   if (!allowed.includes(row.status as BankAccountStatus)) {
     const words = allowed.length === 1 && allowed[0] === 'ACTIVE' ? BANK_REFUSALS.notActive : BANK_REFUSALS.notOpen
     throw new DomainError('conflict', words, [{ path: 'accountId', message: words }])
@@ -249,7 +249,7 @@ export async function callBack(caller: CommandCaller, partyId: string, accountId
   const supplier = await bankSupplier(caller, partyId)
   assertMayWrite(context, PURCHASING_BANK_CALL_BACK, supplier)
   await seenAccount(caller, supplier.id, accountId, ['PROPOSED'])
-  if ((body.contactId === undefined) === (body.addressId === undefined)) throw new ValidationError('Name the contact or the address whose number on file was dialled: one of them.', [{ path: 'body/contactId', message: 'Exactly one of contactId and addressId.' }])
+  if ((body.contactId === undefined) === (body.addressId === undefined)) throw new ValidationError('Name the contact or the address whose number on file was dialled: one of them.', [{ path: 'body/contactId', ...inWords('Exactly one of contactId and addressId.', 'Il contatto o l’indirizzo: uno dei due.') }], 'Scegli il contatto o l’indirizzo di cui hai chiamato il numero: uno dei due.')
   await command(caller, { name: 'purchasing.bank.callBack', idempotencyKey, input: { partyId, accountId, ...body }, record: { type: 'SupplierBankAccount', id: accountId, expectedVersion: body.version } }, async (tools) => {
     const account = await accountIn(tools, supplier.id, accountId)
     const onFile = (await onFileOf(tools.tx, supplier.id)).find((row) => row.id === (body.contactId ?? body.addressId) && row.kind === (body.contactId ? 'CONTACT' : 'ADDRESS')) ?? null
@@ -343,15 +343,15 @@ export async function reveal(caller: CommandCaller, partyId: string, accountId: 
   notFound(accountId)
   const context = officeContextOf(caller)
   const supplier = await bankSupplier(caller, partyId)
-  if (!can(actorOf(context), PURCHASING_BANK_REVEAL, { companyId: supplier.companyId, partyId: supplier.id })) throw new ForbiddenError('Reading a full IBAN needs the right to reveal full IBANs.')
+  if (!can(actorOf(context), PURCHASING_BANK_REVEAL, { companyId: supplier.companyId, partyId: supplier.id })) throw new ForbiddenError('Reading a full IBAN needs the right to reveal full IBANs.', 'Per leggere un IBAN intero ti serve il permesso di vedere gli IBAN interi.')
   stepUp()
   await command(caller, { name: 'purchasing.bank.reveal', input: { partyId, accountId } }, async (tools) => {
     const account = await readAccount(tools.tx, accountId)
-    if (!account || account.partyId !== supplier.id) throw new NotFoundError('Bank account not found.')
+    if (!account || account.partyId !== supplier.id) throw new NotFoundError('Bank account not found.', 'Il conto bancario non si trova.')
     tools.audit({ action: 'purchasing.bank.reveal', recordType: 'SupplierBankAccount', recordId: account.id, companyId: supplier.companyId, after: { masked: maskedIban(account.ibanCountry, account.ibanLast4) } })
     return { accountId: account.id }
   })
   const row = await caller.withClient((client) => client.supplierBankAccount.findUnique({ where: { id: accountId }, select: { id: true, iban: true } }))
-  if (!row) throw new NotFoundError('Bank account not found.')
+  if (!row) throw new NotFoundError('Bank account not found.', 'Il conto bancario non si trova.')
   return { accountId: row.id, iban: row.iban, grouped: groupedIban(row.iban) }
 }

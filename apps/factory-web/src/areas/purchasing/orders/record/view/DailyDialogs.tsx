@@ -127,7 +127,7 @@ function ReachTable({ order, model, reach, action }: { order: PurchaseOrder; mod
         const line = order.lines.find((candidate) => candidate.id === entry.lineId)
         const unit = tb(`uom.${entry.baseUom}`)
         const supplies = [...new Set(entry.pegged.map((peg) => peg.workOrder?.number ?? peg.salesOrder?.number ?? t(`reach.demand.${peg.kind === 'SAFETY_STOCK' || peg.kind === 'REORDER' ? peg.kind : 'OTHER'}`)))]
-        const held = line && action !== 'CANCEL_ORDER' ? say(reachLineHeld(order, action, line, reach.status, added)) : null
+        const held = line && action !== 'CANCEL_ORDER' ? say(reachLineHeld(order, action, line, reach, added)) : null
         return {
           id: entry.lineId,
           cells: [

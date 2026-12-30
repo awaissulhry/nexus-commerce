@@ -1,5 +1,6 @@
+import { purchaseOrderIs } from '@nexus/factory-domain/core/italian-states'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -49,7 +50,7 @@ async function visibleUnplanned(caller: CommandCaller, receiptId: string) {
 }
 
 function deciding(context: OfficeContext, receipt: Pick<UnplannedRow, 'companyId' | 'siteId'>) {
-  if (!can(actorOf(context), INVENTORY_UNPLANNED_DECIDE, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Deciding on goods without a PO needs the right to decide them over the company.')
+  if (!can(actorOf(context), INVENTORY_UNPLANNED_DECIDE, { companyId: receipt.companyId, siteId: receipt.siteId })) throw new ForbiddenError('Deciding on goods without a PO needs the right to decide them over the company.', 'Per decidere sulla merce senza ordine di acquisto serve questo diritto per l’azienda.')
 }
 
 /** The supplier's orders at the site that take goods now, with their open lines. */
@@ -180,13 +181,13 @@ export async function nameOrder(caller: CommandCaller, receiptId: string, body: 
     const { tx } = tools
     const receipt = await lockUnplanned(tx, receiptId)
     if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
-    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already: it waits for no order.`)
+    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already: it waits for no order.`, `${receipt.number} è già ${receipt.status === 'CANCELLED' ? 'rimandato indietro' : 'registrato'}: non aspetta nessun ordine.`)
     if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
     const order = isUuid(body.purchaseOrderId) ? await tx.purchaseOrder.findUnique({ where: { id: body.purchaseOrderId }, select: { id: true, number: true, siteId: true, partyId: true, status: true, revision: true } }) : null
-    if (!order || order.siteId !== receipt.siteId) throw new ValidationError('Not a purchase order delivered to this site.', [{ path: 'body/purchaseOrderId', message: 'An order of this site.' }])
-    if (order.partyId !== receipt.supplierId) throw new ValidationError(`${order.number} is another supplier's order: the goods came from the receipt's supplier.`, [{ path: 'body/purchaseOrderId', message: "The supplier's order." }])
-    if (!receivesGoods(order)) throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase().replace(/_/g, ' ')}: goods are received against a sent, confirmed or partly received order (send it first).`)
-    if ((await tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them on the receipt's Discrepancies tab, or send the goods back.`)
+    if (!order || order.siteId !== receipt.siteId) throw new ValidationError('Not a purchase order delivered to this site.', [{ path: 'body/purchaseOrderId', ...inWords('An order of this site.', 'Un ordine di questo stabilimento.') }], 'Non è un ordine di acquisto da consegnare in questo stabilimento.')
+    if (order.partyId !== receipt.supplierId) throw new ValidationError(`${order.number} is another supplier's order: the goods came from the receipt's supplier.`, [{ path: 'body/purchaseOrderId', ...inWords("The supplier's order.", 'Un ordine di questo fornitore.') }], `${order.number} è di un altro fornitore: questa merce viene dal fornitore del ricevimento.`)
+    if (!receivesGoods(order)) throw new InvalidStateError(`${order.number} is ${order.status.toLowerCase().replace(/_/g, ' ')}: goods are received against a sent, confirmed or partly received order (send it first).`, `${order.number} è ${purchaseOrderIs(order.status)}: la merce si riceve su un ordine inviato, confermato o ricevuto in parte (prima invialo).`)
+    if ((await tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them on the receipt's Discrepancies tab, or send the goods back.`, `${receipt.number} ha delle differenze registrate: risolvile nella scheda Differenze del ricevimento, o rimanda indietro la merce.`)
 
     const waitingRows = await readUnplannedLines(tx, receipt.id)
     const items = byId(await tx.item.findMany({ where: { id: { in: ids(waitingRows.map((line) => line.itemId)) } }, select: UNPLANNED_ITEM_COLUMNS }))
@@ -195,17 +196,17 @@ export async function nameOrder(caller: CommandCaller, receiptId: string, body: 
     const { lines: orderLines } = await readOrderLines(tx, order.id)
     const facts = orderLines.map((line) => ({ id: line.id, seq: line.seq, itemId: line.itemId, itemColourId: line.itemColourId, ended: line.cancelledAt !== null || line.closedShortAt !== null }))
     const naming = namingProblems(waiting, facts, body.lines)
-    if (naming.length > 0) throw new ValidationError(naming.length === 1 ? naming[0]!.message : 'The lines cannot go to this order as they are.', naming.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })))
+    if (naming.length > 0) throw new ValidationError(naming.length === 1 ? naming[0]!.message : 'The lines cannot go to this order as they are.', naming.map((issue) => ({ path: `body/${issue.path}`, message: issue.message })), naming.length === 1 ? undefined : 'Così le righe non possono andare su questo ordine.')
 
     // The waiting lines as W1 receipt lines, in the body's order (the posting's issue paths body/lines/<i> stay the body's).
     const problems: Issue[] = []
     const lines: LineBody[] = body.lines.map((named, index) => {
       const row = waitingRows.find((line) => line.id === named.receiptLineId)!
       const { body: line, problem } = lineBodyOf(row, named, items.get(row.itemId)!.tracking)
-      if (problem) problems.push({ path: `body/lines/${index}/${problem.path}`, message: `${waiting.find((entry) => entry.id === row.id)!.label}: ${problem.message}` })
+      if (problem) problems.push({ path: `body/lines/${index}/${problem.path}`, ...inWords(`${waiting.find((entry) => entry.id === row.id)!.label}: ${problem.message}`, `${waiting.find((entry) => entry.id === row.id)!.label}: ${problem.words?.it ?? problem.message}`) })
       return line
     })
-    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The lines cannot be posted as they are.', problems)
+    if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The lines cannot be posted as they are.', problems, problems.length === 1 ? undefined : 'Così le righe non si possono registrare.')
 
     const name = async (inner: CommandTools, named: OrderForReceipt) => {
       // The order on the receipt first (the line guard checks each new line against it), then the waiting lines go: the
@@ -252,9 +253,9 @@ export async function keep(caller: CommandCaller, receiptId: string, body: KeepB
   const { result } = await command(caller, { name: 'inventory.keepUnplanned', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = await lockUnplanned(tools.tx, receiptId)
     if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
-    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already.`)
+    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already.`, `${receipt.number} è già ${receipt.status === 'CANCELLED' ? 'rimandato indietro' : 'registrato'}.`)
     if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
-    if ((await tools.tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them first, or send the goods back.`)
+    if ((await tools.tx.receiptDiscrepancy.count({ where: { receiptId: receipt.id } })) > 0) throw new ConflictError(`${receipt.number} has discrepancies recorded: settle them first, or send the goods back.`, `${receipt.number} ha delle differenze registrate: prima risolvile, o rimanda indietro la merce.`)
     const lines = await readUnplannedLines(tools.tx, receipt.id)
     const done = await putOwnInStock(
       tools,
@@ -291,7 +292,7 @@ export async function sendBack(caller: CommandCaller, receiptId: string, body: {
     const { tx, now } = tools
     const receipt = await lockUnplanned(tx, receiptId)
     if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
-    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already.`)
+    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} is ${receipt.status === 'CANCELLED' ? 'sent back' : 'posted'} already.`, `${receipt.number} è già ${receipt.status === 'CANCELLED' ? 'rimandato indietro' : 'registrato'}.`)
     if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
     const note = [receipt.note, sentBackNote(body.reason)].filter(Boolean).join('\n')
     await tx.goodsReceipt.update({ where: { id: receipt.id }, data: { status: 'CANCELLED', cancelledAt: now, note, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
@@ -312,9 +313,9 @@ export async function askBuyerAgain(caller: CommandCaller, receiptId: string, bo
   const { result } = await command(caller, { name: 'inventory.askBuyer', idempotencyKey, input: { receiptId, ...body } }, async (tools) => {
     const receipt = await lockUnplanned(tools.tx, receiptId)
     if (!receipt) throw new NotFoundError('Goods without a purchase order not found.')
-    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} waits for no buyer any more.`)
+    if (receipt.status !== 'OPEN') throw new InvalidStateError(`${receipt.number} waits for no buyer any more.`, `${receipt.number} non aspetta più nessun compratore.`)
     if (receipt.version !== body.version) throw new StaleVersionError('GoodsReceipt', receipt.id, receipt.version, body.version)
-    if (receipt.buyerTaskId) throw new ConflictError(`${receipt.number} has its buyer's task already: reassign it on the task.`)
+    if (receipt.buyerTaskId) throw new ConflictError(`${receipt.number} has its buyer's task already: reassign it on the task.`, `${receipt.number} ha già il compito per il compratore: assegnalo a un altro dal compito.`)
     return { buyerTaskId: await askBuyerInCommand(tools, receipt.id, context.actorId) }
   })
   return result

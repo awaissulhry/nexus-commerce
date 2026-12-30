@@ -51,7 +51,7 @@ export async function finalWorkOrder(caller: CommandCaller, workOrderId: string,
   const context = inspectorOf(caller)
   const header = isUuid(workOrderId) ? await caller.withClient(async (client) => withOwnLabel(client, await client.workOrder.findUnique({ where: { id: workOrderId }, select: { ...LABEL_HEADER, partyId: true } }))) : null
   if (!header || !(mayOnWorkOrder(context, QUALITY_INSPECTIONS_VIEW, header) || mayOnWorkOrder(context, permission, header))) throw new NotFoundError(missing)
-  if (!mayOnWorkOrder(context, permission, header)) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.", 'Per questo serve un permesso che il tuo ruolo non ha per la società e lo stabilimento di questo ordine di lavoro.')
+  if (!mayOnWorkOrder(context, permission, header)) throw new ForbiddenError("This needs a right your role does not hold over the work order's company and site.", 'Il tuo ruolo non ha questo diritto per l’azienda e lo stabilimento dell’ordine di lavoro.')
   if (context.audience === 'floor' && (await closedWorkOrders(caller, context, [header.id])).size > 0) throw closed === 'UNKNOWN' ? new NotFoundError(missing) : new NamedOnlyError()
   return header
 }

@@ -1,5 +1,5 @@
 import type { UnmappedKey } from '@nexus/factory-domain/accounting/checks'
-import { balances, costEntry, entryDocument, moneyEntry, purchaseEntry, salesEntry, unmappedOf, type JournalEntry } from '@nexus/factory-domain/accounting/journals/entries'
+import { balances, costEntry, entryDocument, moneyEntry, ownDocumentEntry, purchaseEntry, salesEntry, unmappedOf, type JournalEntry } from '@nexus/factory-domain/accounting/journals/entries'
 import type { DocumentRows } from '@nexus/factory-domain/accounting/journals'
 import type { AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import type { PeriodFacts } from '../facts'
@@ -51,6 +51,8 @@ export function journalEntriesOf(facts: PeriodFacts, packages: readonly Accounti
   if (wanted.has('PURCHASES_JOURNAL')) {
     for (const invoice of facts.purchases ?? []) {
       out.push(purchaseEntry({ ...invoice, lines: bridge.purchaseLines.get(invoice.id) ?? [], supplierCountry: country(invoice.supplierCode) }))
+      const own = facts.own.find((entry) => entry.supplierInvoiceId === invoice.id)?.document
+      if (own) out.push(ownDocumentEntry({ ...own, receivedOn: invoice.receivedOn, supplierCode: invoice.supplierCode, supplierName: invoice.supplierName }, bridge.codes))
     }
   }
   if (wanted.has('PAYMENTS')) {

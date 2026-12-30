@@ -71,7 +71,7 @@ describe('SCR-008 Companies & sites', () => {
   })
 
   it('a new site: an address is all or nothing', () => {
-    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', postalCode: '', city: '', province: '', country: 'IT', companyToo: true }
+    const draft = { companyId: COMPANIES[0]!.id, name: 'Nuovo', kind: 'PLANT' as const, code: 'NN1', timezone: 'Europe/Rome', line1: 'Via 1', line2: '', postalCode: '', city: '', province: '', country: 'IT', companyToo: true }
     expect(newSiteProblems(draft, [])).toEqual({ postalCode: 'form.required', city: 'form.required' })
     expect(newSiteProblems({ ...draft, line1: '' }, ['NN1'])).toEqual({ code: 'form.codeTaken' })
     expect(siteAddress({ line1: '', postalCode: '', city: '', province: '', country: 'IT' })).toBeNull()

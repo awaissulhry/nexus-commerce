@@ -151,7 +151,8 @@
     "wordsFix": "Cambia le parole…",
     "words": "Aggiungi parole…",
     "wrong": "C’è qualcosa di sbagliato?",
-    "writtenOff": "Abbuonato: nessuno lo chiede"
+    "writtenOff": "Abbuonato: nessuno lo chiede",
+    "ownPaper": "L’Agenzia delle Entrate riceve questo documento come file. Il fornitore non lo vede mai."
   },
   "go": {
     "credit": "Fai e invia",
@@ -243,7 +244,8 @@
       "NO_PAPER": "Non inviata: il PDF non è ancora pronto.",
       "NO_PRICES": "Non inviata: l’accesso di questa persona non mostra i prezzi.",
       "NO_RIGHT": "Il tuo ruolo non invia e-mail.",
-      "REFUSED": "Non inviata: l’e-mail non è stata accettata."
+      "REFUSED": "Non inviata: l’e-mail non è stata accettata.",
+      "OUR_OWN": "È un documento nostro sulla fattura di questo fornitore: va all’Agenzia delle Entrate, mai a loro."
     },
     "withPdf": "con il PDF"
   },

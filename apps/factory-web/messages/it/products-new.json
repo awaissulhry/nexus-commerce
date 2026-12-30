@@ -113,7 +113,7 @@
     "letters": "Dagli un nome con lettere o numeri.",
     "kind": "Prima scegli il suo tipo.",
     "protects": "Prima di’ se protegge chi lo indossa.",
-    "scale": "Non c’è ancora una lista di taglie: creane una in Taglie.",
+    "scale": "Non c’è ancora una lista di taglie: creane una in Prodotti › Impostazione prodotti › Taglie e misure.",
     "design": "Prima scegli il disegno.",
     "like": "Prima scegli il prodotto a cui assomiglia."
   },
@@ -165,6 +165,8 @@
       "CERTIFICATE": "Certificato",
       "RELEASE": "Mettere in uso",
       "LABEL": "Etichetta",
+      "DECLARATION": "Dichiarazione di conformità",
+      "LEAFLET": "Nota informativa",
       "PICTURE": "Immagine e pagina del disegno",
       "PRICE": "Prezzo",
       "MATERIALS": "Materiali",
@@ -182,6 +184,8 @@
       "CERTIFICATE": "Abbigliamento protettivo: senza non si stampa",
       "RELEASE": "È una bozza. Qualcuno la guarda e la mette in uso",
       "LABEL": "Non ha ancora un’etichetta del capo",
+      "DECLARATION": "Ogni capo che protegge parte con la sua dichiarazione UE.",
+      "LEAFLET": "Il foglio che va nella scatola, nella lingua di chi compra.",
       "PICTURE": "Il cartellino del cesto non ha ancora un’immagine",
       "PRICE": "Nessuno ha ancora scritto un prezzo",
       "MATERIALS": "L’app non può dire che cosa comprare né quanto costa",
@@ -196,7 +200,8 @@
       "NOTHING": "non ferma niente",
       "ASKS": "la stampa prima chiede",
       "RELEASE": "fino ad allora resta una bozza",
-      "LAW": "ferma la prima stampa (legge)"
+      "LAW": "ferma la prima stampa (legge)",
+      "LEAVES": "si fa, ma non parte finché manca"
     },
     "act": {
       "CLASS": "Scegli…",
@@ -205,6 +210,8 @@
       "CERTIFICATE": "Mettilo sotto uno…",
       "RELEASE": "Mettilo in uso…",
       "LABEL": "Creala…",
+      "DECLARATION": "Aggiungila…",
+      "LEAFLET": "Aggiungila…",
       "PICTURE": "Aggiungi…",
       "PRICE": "Scrivilo…",
       "MATERIALS": "Aggiungi…",
@@ -230,9 +237,9 @@
   "coloursPlaceholder": "Per esempio: Nero, Rosso",
   "usual": {
     "none": "Non c’è ancora una lista di taglie",
-    "note": "Le due di sempre: da 44 a 60 e da S a XXL. Si cambiano anche dopo, in Prodotti › Taglie.",
+    "note": "Le due di sempre: da 44 a 60 e da S a XXL. Si cambiano anche dopo, in Prodotti › Impostazione prodotti › Taglie e misure.",
     "make": "Metti le taglie di sempre",
-    "who": "Le mette chi gestisce i prodotti di tutte le aziende, in Prodotti › Taglie.",
+    "who": "Le mette chi gestisce i prodotti di tutte le aziende, in Prodotti › Impostazione prodotti › Taglie e misure.",
     "failed": "Le taglie non ci sono ancora. Riprova."
   }
 }

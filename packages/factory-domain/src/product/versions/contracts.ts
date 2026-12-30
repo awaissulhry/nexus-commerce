@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { businessDate, id, input, instant, output } from '../../core/contracts'
+import { bothWords, businessDate, id, input, instant, output } from '../../core/contracts'
 import { money, notMoney } from '../../money/marked'
 import { REVISION_STATUSES } from '../styles/revisions'
 import { SECTION_IDS } from './compare'
@@ -63,7 +63,7 @@ export const costSection = output({
   on: businessDate(),
   computedAt: instant(),
   complete: output({ before: z.boolean(), after: z.boolean() }),
-  missing: z.array(output({ code: z.string(), message: z.string() })),
+  missing: z.array(output({ code: z.string(), message: z.string(), words: bothWords().optional() })),
 })
 export type CostSectionView = z.infer<typeof costSection>
 
@@ -171,6 +171,7 @@ export const newerSpecView = output({
   banner: z.boolean(),
   newPages: z.boolean(),
   message: z.string(),
+  words: bothWords().optional(),
   /** The newer released revision (a banner's), with its release day. */
   newer: output({ id: id(), revision: z.number().int(), releasedOn: businessDate().nullable() }).nullable(),
   decision: decisionView.nullable(),

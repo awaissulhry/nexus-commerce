@@ -5,7 +5,7 @@
 const EVERY_DOOR = ['ds-words', 'window-shell', 'undo', 'typed-cell', 'scroll-hint', 'records', 'record-frame', 'record-picture', 'record-overview', 'department', 'order-life', 'order-waits', 'order-lines', 'chat-panel'] as const
 
 /** A conversation opens on every record page of the office, and a file of a page opens in its viewer (record-thread/parts/ThreadMessages.tsx). */
-const THREAD_LISTS = ['record-thread', 'record-thread-feed', 'record-thread-card', 'record-thread-composer', 'record-thread-attach', 'record-thread-send', 'record-files', 'record-thread-helpers', 'search', 'designer-contact'] as const
+const THREAD_LISTS = ['record-thread', 'record-thread-feed', 'record-thread-card', 'record-thread-composer', 'record-thread-attach', 'record-thread-send', 'record-thread-mail', 'record-files', 'record-thread-helpers', 'search', 'designer-contact'] as const
 
 export const OFFICE_SHARED_LISTS: readonly string[] = [...EVERY_DOOR, ...THREAD_LISTS]
 export const OUTSIDE_SHARED_LISTS: readonly string[] = [...EVERY_DOOR, 'outside-words']

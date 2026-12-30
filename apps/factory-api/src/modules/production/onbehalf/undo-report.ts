@@ -31,7 +31,7 @@ export async function undoDoneFor(caller: CommandCaller, doneId: string, input: 
     const entry = await db.basketTrack.findFirst({ where: { act: 'DONE_FOR', sourceType: scan ? 'OperationScan' : 'BasketMove', sourceId: done.id }, select: { byUserId: true, reason: true } })
     return { moved: scan === null, bundleId: done.bundleId, header: await readHeader(db, done.workOrderId), entry }
   })
-  if (!found?.header || !mayScan(context, PRODUCTION_SCAN_BEHALF, found.header)) throw new NotFoundError('Done not found.')
+  if (!found?.header || !mayScan(context, PRODUCTION_SCAN_BEHALF, found.header)) throw new NotFoundError('Done not found.', 'Fatto non trovato.')
   const enteredById = found.entry && isOfficeDoneFor(found.entry.reason) ? found.entry.byUserId : null
   if (found.moved) {
     const { groupId, replayed } = await undoMoves(caller, doneId, { clientEventId: input.clientScanId, occurredAt: input.occurredAt }, undefined, { enteredById })

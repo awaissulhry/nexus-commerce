@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import { PACKAGING_PER, PACKAGING_RULE_KEY, type PackagingPer } from '../../compliance/label-artwork/rules'
 
 /**
@@ -76,22 +76,22 @@ export function storedRule(rule: PackagingRuleDraft): StoredPackagingRule {
 /** Why the packaging rules cannot be kept (at `at`/<index>/<field>): at most 50, each key once, words, all three or none. */
 export function packagingRuleProblems(rules: readonly StoredPackagingRule[], at = 'body/packagingRules'): Issue[] {
   const issues: Issue[] = []
-  if (rules.length > BRANDING_LIMITS.rules) issues.push({ path: at, message: `A set holds at most ${BRANDING_LIMITS.rules} packaging rules.` })
+  if (rules.length > BRANDING_LIMITS.rules) issues.push({ path: at, ...inWords(`A set holds at most ${BRANDING_LIMITS.rules} packaging rules.`, `Un kit ha al massimo ${BRANDING_LIMITS.rules} regole di imballo.`) })
   const seen = new Set<string>()
   rules.forEach((rule, index) => {
     const path = `${at}/${index}`
-    if (!PACKAGING_RULE_KEY.test(rule.key)) issues.push({ path: `${path}/key`, message: 'A key is 1 to 40 lower-case letters, digits and dashes (for example hang-tag).' })
-    else if (seen.has(rule.key)) issues.push({ path: `${path}/key`, message: `The key ${rule.key} is used once in a set.` })
+    if (!PACKAGING_RULE_KEY.test(rule.key)) issues.push({ path: `${path}/key`, ...inWords('A key is 1 to 40 lower-case letters, digits and dashes (for example hang-tag).', 'Una chiave ha da 1 a 40 lettere minuscole, cifre e trattini (per esempio hang-tag).') })
+    else if (seen.has(rule.key)) issues.push({ path: `${path}/key`, ...inWords(`The key ${rule.key} is used once in a set.`, `La chiave ${rule.key} si usa una volta sola in un kit.`) })
     seen.add(rule.key)
-    if (!textOk(rule.text, BRANDING_LIMITS.ruleText)) issues.push({ path: `${path}/text`, message: `Say the rule in 1 to ${BRANDING_LIMITS.ruleText} characters on one line.` })
+    if (!textOk(rule.text, BRANDING_LIMITS.ruleText)) issues.push({ path: `${path}/text`, ...inWords(`Say the rule in 1 to ${BRANDING_LIMITS.ruleText} characters on one line.`, `Scrivi la regola in una riga, da 1 a ${BRANDING_LIMITS.ruleText} caratteri.`) })
     const parts = [rule.itemId, rule.quantity, rule.per].filter((part) => part !== undefined).length
     if (parts !== 0 && parts !== 3) {
       const missing = rule.itemId === undefined ? 'itemId' : rule.quantity === undefined ? 'quantity' : 'per'
-      issues.push({ path: `${path}/${missing}`, message: 'A rule with a material names the material, the quantity and what it is per (garment, pack or carton) — all three, or none for a rule in words.' })
+      issues.push({ path: `${path}/${missing}`, ...inWords('A rule with a material names the material, the quantity and what it is per (garment, pack or carton) — all three, or none for a rule in words.', 'Una regola con un materiale dice il materiale, la quantità e per che cosa (capo, confezione o cartone): tutti e tre, oppure nessuno se è solo a parole.') })
     }
-    if (rule.itemId !== undefined && !UUID.test(rule.itemId)) issues.push({ path: `${path}/itemId`, message: 'Pick a material of the library.' })
-    if (rule.quantity !== undefined && !quantityOk(rule.quantity)) issues.push({ path: `${path}/quantity`, message: 'A quantity above 0 with at most 4 decimals.' })
-    if (rule.per !== undefined && !(PACKAGING_PER as readonly string[]).includes(rule.per)) issues.push({ path: `${path}/per`, message: 'Per garment, pack or carton.' })
+    if (rule.itemId !== undefined && !UUID.test(rule.itemId)) issues.push({ path: `${path}/itemId`, ...inWords('Pick a material of the library.', 'Scegli un materiale della libreria.') })
+    if (rule.quantity !== undefined && !quantityOk(rule.quantity)) issues.push({ path: `${path}/quantity`, ...inWords('A quantity above 0 with at most 4 decimals.', 'Una quantità sopra 0, con al massimo 4 decimali.') })
+    if (rule.per !== undefined && !(PACKAGING_PER as readonly string[]).includes(rule.per)) issues.push({ path: `${path}/per`, ...inWords('Per garment, pack or carton.', 'Per capo, confezione o cartone.') })
   })
   return issues
 }
@@ -108,16 +108,16 @@ export const normaliseSetCode = (value: string): string => value.trim().toUpperC
 /** Why a set's code, name or note cannot be kept (the database's words first). */
 export function setProblems(set: SetFields, at = 'body/'): Issue[] {
   const issues: Issue[] = []
-  if (!textOk(set.code, BRANDING_LIMITS.code) || /\s/.test(set.code)) issues.push({ path: `${at}code`, message: `A code is 1 to ${BRANDING_LIMITS.code} characters without spaces.` })
-  if (!textOk(set.name, BRANDING_LIMITS.name)) issues.push({ path: `${at}name`, message: `Name the set (1 to ${BRANDING_LIMITS.name} characters on one line).` })
-  if (set.note !== null && (set.note.trim() === '' || set.note.length > BRANDING_LIMITS.note)) issues.push({ path: `${at}note`, message: `A note is up to ${BRANDING_LIMITS.note} characters.` })
+  if (!textOk(set.code, BRANDING_LIMITS.code) || /\s/.test(set.code)) issues.push({ path: `${at}code`, ...inWords(`A code is 1 to ${BRANDING_LIMITS.code} characters without spaces.`, `Un codice ha da 1 a ${BRANDING_LIMITS.code} caratteri, senza spazi.`) })
+  if (!textOk(set.name, BRANDING_LIMITS.name)) issues.push({ path: `${at}name`, ...inWords(`Name the set (1 to ${BRANDING_LIMITS.name} characters on one line).`, `Dai un nome al kit (da 1 a ${BRANDING_LIMITS.name} caratteri in una riga).`) })
+  if (set.note !== null && (set.note.trim() === '' || set.note.length > BRANDING_LIMITS.note)) issues.push({ path: `${at}note`, ...inWords(`A note is up to ${BRANDING_LIMITS.note} characters.`, `Una nota ha al massimo ${BRANDING_LIMITS.note} caratteri.`) })
   return issues
 }
 
 /** Why a list of ids cannot be kept: each once, at most `max`. */
 export function idListProblems(ids: readonly string[], path: string, max: number): Issue[] {
-  if (ids.length > max) return [{ path, message: `At most ${max}.` }]
-  if (new Set(ids).size !== ids.length) return [{ path, message: 'Each is named once.' }]
+  if (ids.length > max) return [{ path, ...inWords(`At most ${max}.`, `Al massimo ${max}.`) }]
+  if (new Set(ids).size !== ids.length) return [{ path, ...inWords('Each is named once.', 'Ogni voce una volta sola.') }]
   return []
 }
 
@@ -131,7 +131,7 @@ export function unknownFiles(next: readonly string[], held: readonly string[]): 
 }
 
 /** Why a set cannot change now (archived), or null. */
-export const archivedSetRefusal = (code: string): string => `Branding set ${code} is archived: restore it before changing it.`
+export const archivedSetRefusal = (code: string): string => said(`Branding set ${code} is archived: restore it before changing it.`, `Il kit di marca ${code} è archiviato: prima ripristinalo, poi cambialo.`)
 
 /** What restoring a set does when its brand has another active set: refused, naming it (archive that one first). */
-export const otherActiveRefusal = (code: string, other: string): string => `Branding set ${code} cannot be in use beside ${other}: a brand has one set in use per company. Archive ${other} first.`
+export const otherActiveRefusal = (code: string, other: string): string => said(`Branding set ${code} cannot be in use beside ${other}: a brand has one set in use per company. Archive ${other} first.`, `Il kit di marca ${code} non può essere in uso insieme a ${other}: un marchio ne ha uno per società. Prima archivia ${other}.`)

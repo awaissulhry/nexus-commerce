@@ -1,4 +1,11 @@
 {
+  "beside": {
+    "OTHER_SUM": "It is here already from a file, but with another sum: {here} here, {now} from the tax office.",
+    "OTHER_SUM_NO_SUMS": "It is here already from a file, but with another sum.",
+    "OTHER_ACCOUNT": "It is here already from a file, but with another bank account. Call the supplier before you pay.",
+    "what": "The one of the tax office counts. Cancel the one from the file, then get the new ones again.",
+    "open": "Open the one from the file"
+  },
   "col": {
     "actions": "Actions",
     "file": "File",

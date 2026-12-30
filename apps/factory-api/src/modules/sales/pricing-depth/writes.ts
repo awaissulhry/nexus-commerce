@@ -221,7 +221,7 @@ export async function setStyleSurcharges(caller: CommandCaller, styleId: string,
   if (!mayWrite(actorOf(officeContextOf(caller)), PRICE_LISTS_MANAGE, style.companyId)) throw new ForbiddenError(style.companyId === null ? "A style of every company's surcharges are changed only by a role over every company." : undefined)
   // They count in every list: a product of no customer is priced for everybody, one customer's own for that one alone.
   const actor = actorOf(officeContextOf(caller))
-  if (brandPartyId === null ? !keepsEveryList(actor, style.companyId) : !can(actor, PRICE_LISTS_MANAGE, { ...(style.companyId === null ? {} : { companyId: style.companyId }), partyId: brandPartyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en)
+  if (brandPartyId === null ? !keepsEveryList(actor, style.companyId) : !can(actor, PRICE_LISTS_MANAGE, { ...(style.companyId === null ? {} : { companyId: style.companyId }), partyId: brandPartyId })) throw new ForbiddenError(EVERY_PARTY_WORDS.en, EVERY_PARTY_WORDS.it)
   const rows = body.surcharges.map((row) => ({ ...row, styleId }))
   const problems = surchargeProblems(rows, true)
   for (const [index, row] of rows.entries()) {

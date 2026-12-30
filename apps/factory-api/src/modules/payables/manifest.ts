@@ -47,6 +47,11 @@ export const manifest = defineManifest({
   'PUT /payables/settings': { audiences: ['office'], permission: 'payables.settings', scope: 'record' },
   'GET /payables/new-suppliers': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/new-suppliers/:itemId/add': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'GET /payables/goods-here': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  // Suppliers' e-invoices from their files (./from-file); a sender nobody typed in yet asks parties.manage too, inside.
+  'POST /payables/invoice-files/look': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'POST /payables/invoice-files': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
+  'POST /payables/invoice-files/back': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'GET /payables/sdi/inbox': { audiences: ['office'], permission: 'payables.view', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/dismiss': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },
   'POST /payables/sdi/inbox/:itemId/reopen': { audiences: ['office'], permission: 'payables.manage', scope: 'record' },

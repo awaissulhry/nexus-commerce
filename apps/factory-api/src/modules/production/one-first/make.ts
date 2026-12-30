@@ -47,7 +47,7 @@ export interface OneFirstBody {
 }
 
 function refuse(code: FirstRefusal): never {
-  throw new DomainError('conflict', FIRST_REFUSALS[code].en, [{ path: `refusal/${code}`, message: FIRST_REFUSALS[code].en, words: FIRST_REFUSALS[code] }])
+  throw new DomainError('conflict', FIRST_REFUSALS[code].en, [{ path: `refusal/${code}`, message: FIRST_REFUSALS[code].en, words: FIRST_REFUSALS[code] }], { en: FIRST_REFUSALS[code].en, it: FIRST_REFUSALS[code].it })
 }
 
 const MATERIAL = 'MATERIAL'
@@ -84,7 +84,7 @@ export async function makeOneFirst(caller: CommandCaller, orderId: string, body:
         const mine = checks.filter((check) => check.workOrderNumber !== null && numbers.has(check.workOrderNumber))
         const answer = printProblems(mine, [...refusals, ...(await customerAsksProblems(tx, current.id)), ...(await priceYesProblems(tx, current.id)), ...(await untoldOf(tx, context, current, [line])), ...(await sheetsKeptBack(tx, context, current, [line], true))], releaseRightsOf(context, current.companyId))
         const names = await stopNames(tx, mine, [line.styleId])
-        if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })))
+        if (answer.refused || own.length !== 1) throw new DomainError('conflict', PRINT_REFUSED_WORDS.en, answer.problems.map((problem): Issue => ({ path: `problem/${problem.code}`, message: problem.words, ...wordsOf(stopSaid(problem, names)) })), { en: PRINT_REFUSED_WORDS.en, it: PRINT_REFUSED_WORDS.it })
         const problemOf = (code: string) => answer.problems.find((problem) => problem.code === code)
         const warnings: CheckResult[] = [...(answer.needsMaterialReason ? [MATERIAL] : []), ...answer.overrideCodes].map((code) => ({ code, words: problemOf(code)?.words ?? code, said: stopSaid(problemOf(code) ?? { code }, names) ?? undefined, overridable: true }))
         await passChecks(tools, warnings, body.override)
@@ -123,7 +123,7 @@ async function makeRoom(tools: CommandTools, context: OfficeContext, live: Piece
   const out = another.old === 'OUT' && counts === null && live.workOrder.status !== 'CANCELLED'
   if (another.old === 'OUT' && counts !== null) {
     const words = COUNTS_WORDS[counts]
-    throw new DomainError('conflict', words.en, [{ path: `refusal/${counts}`, message: words.en, words }])
+    throw new DomainError('conflict', words.en, [{ path: `refusal/${counts}`, message: words.en, words }], { en: words.en, it: words.it })
   }
   if (out) {
     await lockWorkOrderIssues(tools.tx, context.tenantId, live.workOrderId)

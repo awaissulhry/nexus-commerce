@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { overrideOutcome, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { can, holds } from '@nexus/factory-domain/core/permissions'
@@ -168,7 +168,7 @@ async function tickInCommand(tools: CommandTools, context: FloorContext, input: 
   const workOrder = (await readHeader(tx, workOrderId))!
   const operations = await readOperations(tx, workOrder.id)
   const operation = operations.find((entry) => entry.id === input.workOrderOperationId)
-  if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', message: `This is not an operation of work order ${workOrder.number}.`, fix: 'Scan the bundle again and pick one of its operations.', final: true })
+  if (!operation) refuseScan({ code: 'NOT_AN_OPERATION', ...inWords(`This is not an operation of work order ${workOrder.number}.`, `Questa non è una fase dell’ordine di lavoro ${workOrder.number}.`), fix: 'Scan the bundle again and pick one of its operations.', final: true })
   const moves = (await readMoves(tx, [locked.bundle.id])).get(locked.bundle.id) ?? []
   const route = basketRoute(operations, (await readEdits(tx, [locked.bundle.id])).get(locked.bundle.id) ?? [])
   const at = await basketStepsAt(tx, { workOrder, route, operationId: operation!.id, bundleId: locked.bundle.id, moves })

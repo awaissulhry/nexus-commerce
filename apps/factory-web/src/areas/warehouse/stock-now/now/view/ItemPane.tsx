@@ -8,8 +8,9 @@ import { formatDate } from '../../../../../lib/i18n/format'
 import { writtenOrderOf } from '../../../../_shared/buying/cover'
 import { dayAt } from '../../../../_shared/buying/model'
 import { KindTile } from '../../view/KindTile'
-import type { StockItem } from '../api'
-import { actSaid, awayOf, coverWords, holdsOf, sameRef, sourcesOf, stillToAsk, thingName, usableOf } from '../model'
+import type { Hold, StockItem } from '../api'
+import { actSaid, awayOf, coverWords, holdDoorOf, holdsOf, sameRef, sourcesOf, stillToAsk, thingName, usableOf } from '../model'
+import { useStockWords } from '../../words'
 import type { Say } from '../say'
 import { ActBackButton, actUnder } from './Acts'
 import type { NowAct, NowModel } from './NowView'
@@ -79,6 +80,7 @@ export function ItemPane({ model, say, onAction }: { readonly model: NowModel; r
                 <Link className="fw-bn-link" href={`${model.prefix}/warehouse/lots/${hold.lot.id}`}>
                   {t('now.lot', { code: hold.lot.code })}
                 </Link>
+                <HoldAnswer why={hold.why} lot={hold.lot} model={model} />
               </>
             ) : null}
           </span>
@@ -173,5 +175,21 @@ function ShortNote({ item, say, prefix, orders }: { readonly item: StockItem; re
         ) : null}
       </span>
     </Banner>
+  )
+}
+
+/** The next step for what is on hold: the result of its test, or its release. */
+function HoldAnswer({ why, lot, model }: { readonly why: Hold['why']; readonly lot: { readonly id: string }; readonly model: Pick<NowModel, 'prefix' | 'permissions'> }) {
+  const t = useStockWords()
+  const door = holdDoorOf(why, lot, 1, model.prefix, model.permissions)
+  // The lot itself stands beside it already.
+  if (!door || (door.key !== 'result' && door.key !== 'release')) return null
+  return (
+    <>
+      {' · '}
+      <Link className="fw-bn-link" href={door.href}>
+        {t(`waits.door.${door.key}`)}
+      </Link>
+    </>
   )
 }
