@@ -229,3 +229,21 @@ test('`on` with tools that do not arrive changes nothing', { skip: !canOn }, () 
   assert.equal(read('auto', 'auto.sh'), stood)
   writeFileSync(at('auto', 'auto.sh'), REAL)
 })
+
+test('a build that a person went back from is not put in again: the next look waits for a newer one', () => {
+  start()
+  const text = readFileSync(fileURLToPath(new URL('../../infra/factory/server/update.sh', import.meta.url)), 'utf8')
+  const noMore = text.match(/^no_more\(\) \{[^]*?^\}$/m)?.[0]
+  assert.ok(noMore)
+  // After the settings name the old build again, and before it starts: a start that needs help changes nothing about it.
+  assert.match(text, /mv "\$settings\.new" "\$settings"[^]*\[ "\$left" = "\$old" \] \|\| no_more "\$left"[^]*start_build "\$from"/)
+  const wentBack = () => spawnSync('bash', ['-c', `home="${home}"; say() { echo "$*"; }\n${noMore}\nno_more sha-${NEW.slice(0, 10)}`], { encoding: 'utf8' })
+  assert.match(wentBack().stdout, /does not go in again by itself/)
+  wentBack()
+  assert.equal(read('auto', 'failed'), `sha-${NEW.slice(0, 10)}\n`) // once, however often
+  const note = look('well')
+  assert.deepEqual([wrong(note)?.[0], note.build], ['STOPPED', `sha-${OLD.slice(0, 10)}`])
+  // A machine that puts nothing in by itself has no such folder: nothing is made there.
+  const bare = spawnSync('bash', ['-c', `home="${at('nowhere')}"; say() { echo "$*"; }\n${noMore}\nno_more sha-${NEW.slice(0, 10)}`], { encoding: 'utf8' })
+  assert.deepEqual([bare.status, bare.stdout], [0, ''])
+})
