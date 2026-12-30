@@ -580,9 +580,9 @@ describe('a bill from abroad without its Italian document is said where people l
     const day = TODAY()
     const theirs = await system().withClient((db) => invoicesBetween(db, c1(), day, day))
     expect(theirs.filter((row) => row.number === issued.number)).toMatchObject([{ docType: 'TD18' }])
-    // The month's own page says that VAT too, as a sum of its own.
+    // The month's own page says that VAT too, as a sum of its own: these 440 and the 220 of the German service.
     const page = await as('GET', `/accounting/periods/${month()}?companyId=${c1()}&packages=VAT_REGISTERS`)
-    expect(JSON.stringify(page)).toContain('"key":"OWN_VAT","currency":"EUR","amount":44000')
+    expect(JSON.stringify(page)).toContain('"key":"OWN_VAT","currency":"EUR","amount":66000')
     // The purchases journal alone, without the registers, books the VAT owed and taken back too.
     const entries = await system().withClient(async (db) => journalEntriesOf(await readPeriodFacts(db, company, periodOfMonth(month() as never), ['PURCHASES_JOURNAL'], { entries: true }), ['PURCHASES_JOURNAL']))
     expect(entries.filter((entry) => entry.recordId === issued.id).map((entry) => entry.lines.map((line) => [line.side, line.amount]))).toEqual([[['DEBIT', 44000], ['CREDIT', 44000]]])
