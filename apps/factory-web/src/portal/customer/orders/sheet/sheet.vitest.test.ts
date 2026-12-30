@@ -11,7 +11,8 @@ import { nextOffsetOf } from '../list-view-model' // PR-16
 import { CATALOGUE, createTranslator } from '../../../../lib/i18n/messages'
 import { designScreen } from './fixtures'
 import { workNowOf } from '../../../../lib/orders-sheet/rows' // owr-s2-21
-import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentLineOf, waitChipsOf, withdrawnCount } from './model'
+import { draftRecord } from '../../neworder/design-data'
+import { bulkOf, detailsOf, draftsOf, lifeOf, pageOf, pictureDoorOf, sentElsewhere, sentLineOf, sentRowOf, waitChipsOf, withdrawnCount } from './model'
 import { PictureButton, SentLine, WaitsChips, WithdrawnChip } from './view/SheetParts'
 
 /**
@@ -112,6 +113,18 @@ describe('owb-po7.2: drafts and Send', () => {
     expect(sentLineOf([sent], [sent.id])?.takeBack).toEqual([sent.id])
     expect(sentLineOf([row('ORDER', { id: sent.id })], [sent.id])?.takeBack).toEqual([])
     expect(sentLineOf([sent], [])).toBeNull()
+  })
+
+  it('an order just sent that the list does not hold keeps its name, its number, its page and the way back: it is read by itself', () => {
+    const own = { seq: 7, words: { it: 'Il vostro ordine 7', en: 'Your order 7' } }
+    const sent = draftRecord({ request: { id: 'r-9', status: 'SENT', subject: 'Test suits', yourNumber: own, may: { send: false, withdraw: true, discard: false, takeBack: true } } }).request
+    expect(sentElsewhere([row('DRAFT')], ['r-9'])).toEqual(['r-9'])
+    expect(sentElsewhere([row('REQUEST', { id: 'r-9' })], ['r-9'])).toEqual([])
+    expect(sentLineOf([sentRowOf(sent)!], ['r-9'])).toMatchObject({ titles: ['Test suits'], numbers: ['Your order 7'], takeBack: ['r-9'], page: { kind: 'request', id: 'r-9' } })
+    // Confirmed meanwhile: its page is the order's, and nothing goes back.
+    const confirmed = sentRowOf({ ...sent, status: 'ACCEPTED', salesOrder: { id: 'o-9', number: 'x' }, may: { send: false, withdraw: false, discard: false, takeBack: false } })
+    expect(sentLineOf([confirmed!], ['r-9'])).toMatchObject({ titles: ['Test suits'], takeBack: [], page: { kind: 'order', id: 'o-9' } })
+    expect([sentRowOf({ ...sent, status: 'DRAFT' }), sentRowOf({ ...sent, status: 'WITHDRAWN' })]).toEqual([null, null])
   })
 
   // owr-s2-6 (P16; prototype portal.js `sentBanner`; moved on purpose — was "Take it back + OK"): the green line after Send says "Open the

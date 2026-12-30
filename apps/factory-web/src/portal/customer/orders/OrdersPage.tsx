@@ -58,7 +58,7 @@ import { announceOrderFile, completeOrderFile } from './api'
 import { portalDraftPort } from '../neworder/api'
 import { draftPictureUpload, type PictureUpload } from '../../../lib/record-picture/upload-ports'
 import { putToStore, sha256Hex } from '../../../record-panels/store'
-import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentIdsOfAddress, sentLineOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage } from './sheet/model'
+import { draftsOf, pageOf, pictureDoorOf, rowTitleOf, SENT_TERM, sentElsewhere, sentIdsOfAddress, sentLineOf, sentRowOf, takeBackOutcomeOf, takeBackRefusalOf, waitChipsOf, withdrawnCount, type RowPage, type SentRow } from './sheet/model'
 import { SentLine, SHEET_NS, WithdrawnChip } from './sheet/view/SheetParts'
 import { bookOrdersOf, fetchForOrder, linkMany, useBookChoices } from './book-doors' // owr-s2-7 step 1; owr-portal-fa (L6): For your customer
 import { BookBulkSelect } from './view/BookBulk' // owr-s2-7 step 1
@@ -480,7 +480,7 @@ function ListContainer() {
         answers.push({ id, refused: takeBackRefusalOf(error, locale === 'it' ? 'it' : 'en') ?? refusalWords(error) })
       }
     }
-    const outcome = takeBackOutcomeOf(answers, rows, locale === 'it' ? 'it' : 'en')
+    const outcome = takeBackOutcomeOf(answers, [...rows, ...sentAlone], locale === 'it' ? 'it' : 'en')
     setSentState({ busy: false, refused: outcome.why === null ? null : ts('ordersSheet.notTakenBack', { count: outcome.refused, why: outcome.why }) })
     if (outcome.wentBack.length > 0) {
       // the line keeps naming every order still with the factory (refused, or one that could not be taken back); none left: it closes
@@ -531,7 +531,21 @@ function ListContainer() {
     }
   }
   const pageHref = (page: RowPage | null): string | null => (page ? (page.kind === 'order' ? `${frame.prefix}/orders/${encodeURIComponent(page.id)}` : `${frame.prefix}/orders/requests/${encodeURIComponent(page.id)}`) : null)
-  const sentLine = sentLineOf(rows, sentIds, locale === 'it' ? 'it' : 'en')
+  // The list may not hold an order that was just sent (a filter, more orders than one page): it is read by itself, again with every read of the list.
+  const [sentAlone, setSentAlone] = useState<readonly SentRow[]>([])
+  useEffect(() => {
+    const missing = sentElsewhere(rows, sentIds)
+    if (missing.length === 0) return setSentAlone((now) => (now.length === 0 ? now : []))
+    let live = true
+    void Promise.all(missing.map((id) => fetchDraft(api, id).then((record) => sentRowOf(record.request), () => undefined))).then((read) => {
+      // A read that failed says nothing: what is known stays.
+      if (live) setSentAlone((now) => read.flatMap((row, index) => (row === undefined ? now.filter((known) => known.id === missing[index]) : row ? [row] : [])))
+    })
+    return () => {
+      live = false
+    }
+  }, [api, rows, sentIds])
+  const sentLine = sentLineOf([...rows, ...sentAlone], sentIds, locale === 'it' ? 'it' : 'en')
   // owr-s2-7 step 2 (prototype portal.js:128-133): "It is on your Prices page too" + Open Prices — a price holder only (My access's grain).
   const sentPrices = frame.access?.role?.seesPrices === true && seesRequests ? `${frame.prefix}/prices` : null
 
