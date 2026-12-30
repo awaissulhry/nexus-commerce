@@ -235,6 +235,7 @@
     "previewPdf": "Preview PDF (new tab)",
     "reopen": "Reopen to edit",
     "newLink": "Send a new link",
+    "newLinkEnded": "The offer is over: make a new version and send it.",
     "cancel": "Cancel quote…",
     "copyNumber": "Copy number",
     "duplicate": "Duplicate"

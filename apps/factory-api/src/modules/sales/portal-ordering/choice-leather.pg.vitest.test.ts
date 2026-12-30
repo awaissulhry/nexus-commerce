@@ -301,6 +301,17 @@ describe('owr-b-78: a catalogue line\'s leather follows its material choice, to 
     expect(line.note ?? '').not.toContain('Cowhide')
   })
 
+  it('made an offer: only the leather that is the option leaves the words; a second material stays in them', async () => {
+    const draft = await draftWith('buyer', 'Made-up jacket in cowhide with a stretch', [{ styleId: S.jkt01, colourwayId: S.blk01, size: S.size01 }])
+    const picked = await ok('buyer', 'PUT', `${base(draft.id)}/lines/${draft.lineIds[0]!}`, { version: draft.version, choices: [...leatherChoice('Cowhide', ['Cowhide', 'Kangaroo']), { topic: 'Fabric', options: ['Made-up stretch', 'Made-up mesh'], picked: 'Made-up stretch' }] })
+    const version = await sendAsBuyer(draft.id, picked.request.version)
+    await ok('owner', 'POST', `${door(draft.id)}/accept`, { version, as: 'QUOTE' })
+    const line = await offeredLine(draft.id)
+    expect(line.leather).toBe(seeded.leather.cow)
+    expect(line.note).toContain('Made-up stretch')
+    expect(line.note).not.toContain('Cowhide')
+  })
+
   it('made an offer: a product that wants another choice first takes no option, so the words keep the leather, and it is said at the line', async () => {
     await admin('UPDATE "StyleOptionGroup" SET "minPicks" = 1 WHERE id = $1', [HIDES.offer])
     try {

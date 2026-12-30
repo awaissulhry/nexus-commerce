@@ -528,7 +528,7 @@ export async function sendNewLink(request: FastifyRequest, quoteId: string, body
   let plan: { link: MintedLink; terms: AcceptLinkTerms; mail: ReturnType<typeof quoteMail>; pdf: Buffer; to: string; fileId: string; fileName: string } | null = null
   if (plannable) {
     const validUntil = dayOf(version.validUntil)!
-    if (validUntil < today) refused = new InvalidStateError(`The offer ended on ${validUntil}: make a new version and send it.`)
+    if (validUntil < today) refused = new InvalidStateError(`The offer ended on ${validUntil}: make a new version and send it.`, `L’offerta valeva fino al ${validUntil.split('-').reverse().join('/')}: fai una nuova versione e inviala.`)
     else if (!contact?.email) refused = new DomainError('conflict', 'Choose a contact with an email: the link goes to them.', [{ path: 'contactId', message: 'No email.' }])
     else if (!file) refused = new InvalidStateError("The sent version's PDF is not available: it cannot be sent again.")
     else {

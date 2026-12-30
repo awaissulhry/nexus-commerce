@@ -9,7 +9,7 @@ import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import type { QuoteDetail } from '../../api'
-import { linkSummary, money, percent } from '../../model'
+import { linkSummary, money, percent, offerEnded } from '../../model'
 import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
 
 const LINK_TONE = { LIVE: 'success', REVOKED: 'neutral', USED_UP: 'info', EXPIRED: 'warning' } as const
@@ -103,7 +103,7 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
               {/* F-CQ-204 (Q1-B2): not drawn without the right to send AND the price grain (a new link mails the priced PDF). */}
               {quote.current.status === 'SENT' && model.can.send && model.grains.price && (
                 <div>
-                  <Button size="sm" onClick={() => actions?.onDialog?.('newLink')}>
+                  <Button size="sm" heldReason={offerEnded(quote, model.today) ? t('action.newLinkEnded') : null} onClick={() => actions?.onDialog?.('newLink')}>
                     {t('action.newLink')}
                   </Button>
                 </div>

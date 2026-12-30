@@ -939,3 +939,6 @@ export function warningWords(warning: string): { key: string } {
 /** The New quote dialog's "Start from" (design pop:quotes.new): Blank, or a past quote (Template, Inquiry: W2b). */
 export const START_FROM = ['blank', 'past'] as const
 export type StartFrom = (typeof START_FROM)[number]
+
+/** A sent offer whose last day is over: its link takes no yes any more, a new version does. */
+export const offerEnded = (quote: Pick<QuoteDetail, 'current'>, today: string): boolean => quote.current.status === 'SENT' && quote.current.validUntil !== null && quote.current.validUntil < today
