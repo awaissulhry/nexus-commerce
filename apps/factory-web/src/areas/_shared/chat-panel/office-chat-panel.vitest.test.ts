@@ -213,6 +213,14 @@ describe('owr-b-33 — two companies: a chat row opens in ITS company, never the
   })
 })
 
+describe('the place of the open panel while its program comes', () => {
+  it('stands where the panel will stand: the same frame, the same room in the page (it stood under the page, off the screen)', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+    for (const file of ['./PanelComes.tsx', '../../../lib/chat-panel/view/ChatPanel.tsx']) expect(read(file), file).toMatch(/usePanelRoom\((?:panel, core\.layout|aside, layout)\)/)
+    expect(read('./PanelComes.tsx')).toContain('className={`fw-cp is-office is-${core.layout}`}')
+  })
+})
+
 describe('big: the office alone has it, and it makes room for a page', () => {
   it('the office offers it; another page, and "Open the order" also of the page under it, put the chat beside the page', () => {
     // The host and the open panel (the whole file's `source`).

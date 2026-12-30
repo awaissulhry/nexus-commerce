@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 import { useLocale, useT } from '../../i18n/provider'
 import { createTranslator, messagesFor } from '../../i18n/messages' // owr-s1-c4b
 import { MessageSquare } from 'lucide-react'
@@ -22,6 +22,7 @@ import { chatKeyOf, keyOf, listRowsOf, sameTarget, subOf, titleOf, type ChatTab,
 import { ChatNavContext, type ChatNav } from '../nav'
 import { ChatInfo, ChatSearch, PersonProfile, PROFILE_BUILT, SEARCH_BUILT } from '../slots'
 import type { ChatView } from '../state'
+import { usePanelRoom } from '../room'
 import type { ChatLayout } from '../width'
 import { ChatList } from './ChatList'
 import { ChatPicture } from './ChatPicture'
@@ -148,29 +149,7 @@ function Panel({ door, ns = CHAT_PANEL_NS, id, view, nav, width, layout, list, t
   }, [target, raw, door, t, life, read, nav, floor, openHrefOf, onNavigate, narrow, view.kind, bridge, bridgeT, phone, roomy, wide])
   useEffect(() => onPlace?.(place), [onPlace, place])
 
-  // Over the page and on a phone: from under the top bar (measured as RecordFrame measures its dock) to the bottom edge — owr-s1-10
-  // (item 2): on a phone the open chat covers the bottom bar, its composer at the screen's bottom (chat-panel.css).
-  useLayoutEffect(() => {
-    const element = aside.current
-    if (!element || layout === 'beside' || layout === 'big') return
-    const measure = () => {
-      const bar = document.querySelector<HTMLElement>('header[role="banner"]')
-      element.style.setProperty('--fw-cp-top', `${Math.round(bar?.getBoundingClientRect().bottom ?? 0)}px`)
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    return () => window.removeEventListener('resize', measure)
-  }, [layout])
-
-  // Beside: the office's body draws the page and the panel side by side (chat-panel.css). A mark, not `:has()`: see lib/door-mark.
-  useLayoutEffect(() => {
-    const body = aside.current?.parentElement
-    if (layout !== 'beside' || !body) return
-    body.dataset.chat = 'beside'
-    return () => {
-      delete body.dataset.chat
-    }
-  }, [layout])
+  usePanelRoom(aside, layout)
 
   // Big: it stands in the page's place. The page keeps its state under it, and nobody tabs or reads into what they do not see.
   useEffect(() => {
