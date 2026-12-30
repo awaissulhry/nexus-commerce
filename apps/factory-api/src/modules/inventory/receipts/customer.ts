@@ -169,7 +169,7 @@ export async function receiveFromCustomerInCommand(
   const lineIssues: Issue[] = []
   body.lines.forEach((line, index) => {
     const item = items.find((entry) => entry.id === line.itemId)
-    if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, ...inWords('Material not found.', 'Materiale non trovato.') })
+    if (!item) lineIssues.push({ path: `body/lines/${index}/itemId`, ...inWords('Material not found.', 'Il materiale non si trova.') })
     else if (item.tracking !== 'LOT' && item.tracking !== 'NONE') lineIssues.push({ path: `body/lines/${index}/itemId`, ...inWords(`${item.code} is ${item.tracking === 'HIDE' ? 'tracked hide by hide' : 'tracked piece by piece'}: a customer's own material is received as lots (the lot carries its owner).`, `${item.code} si tiene ${item.tracking === 'HIDE' ? 'pelle per pelle' : 'pezzo per pezzo'}: il materiale di un cliente si riceve a lotti (il lotto dice di chi è).`) })
   })
   if (lineIssues.length > 0) throw invalid(lineIssues)

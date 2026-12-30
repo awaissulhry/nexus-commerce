@@ -26,7 +26,7 @@ export async function reviewRuleFor(db: Client, companyId: string): Promise<Revi
 
 const answerOf = (companyId: string, version: number | null, rule: ReviewRule, canManage: boolean) => ({ companyId, version, ...rule, windowDays: STANDARD_REVIEW.windowDays, canManage, words: [reviewRuleWords(rule)] })
 
-const manageWords = saidAlways('The standard review limits are set by a role with the right to decide the standard review over every site of the company.', 'I limiti generali della revisione dei tempi li imposta chi ha il permesso di decidere la revisione in ogni stabilimento della società.')
+const manageWords = saidAlways('The standard review limits are set by a role with the right to decide the standard review over every site of the company.', 'I limiti generali della revisione dello standard li imposta chi ha il permesso di decidere la revisione in ogni stabilimento della società.')
 
 /** GET /people/efficiency/review/rule. */
 export async function readReviewRule(caller: CommandCaller, query: { readonly companyId: string }) {
