@@ -82,6 +82,10 @@ export const lotDetailSchema = z.object({
   checklist: checklistSchema,
   leatherMissing: z.array(z.string()).optional(),
   onlyReleaser: z.boolean().optional(),
+  /** They took it in and nobody else may release it: MAY, they do; SWITCH, the Owner may switch that on (lib/alone). */
+  alone: z.enum(['MAY', 'SWITCH']).nullish(),
+  /** A part that protects its rider: always a second person's. */
+  protects: z.boolean().optional(),
   // TH-6 part B (B-TH-267): the lot's supplier by name — its Lot thread's party. Optional: an older API answer has none (notes only).
   supplier: z.object({ id: z.string(), name: z.string() }).nullable().optional(),
 })

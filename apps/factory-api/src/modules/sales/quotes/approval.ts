@@ -17,7 +17,7 @@ import { askedCostOf, costHeldFor, marginApproversOf, withHandCosts } from './as
  * nothing blocks the quote (every line priced and costed, the customer quotable). Asking freezes the lines (the version
  * leaves DRAFT; the …_sales_guards triggers refuse any line change) and records exactly what is asked, with the
  * fingerprint of the priced content. An approver (quotes.approve over the quote's company and customer) decides it:
- * never the person who asked, and a request about the margin floor only with the margin grain (the decision rests on
+ * never the person who asked (but one who is alone in a company that switched that on: ./approval-guard), and a request about the margin floor only with the margin grain (the decision rests on
  * the numbers). Approve → APPROVED (B-W1-24 sends it); reject (with a reason) → DRAFT. The office may reopen a waiting
  * or approved version (the request is withdrawn; a change asks again when a rule still breaks).
  */
@@ -93,7 +93,7 @@ async function decidable(tools: CommandTools, quote: QuoteRow, version: VersionR
   if (version.status !== 'PENDING_APPROVAL') throw new InvalidStateError(`The quote is ${STATUS_WORDS[version.status]}: no approval request is waiting.`, 'Nessuna richiesta di approvazione è in attesa per questa offerta.')
   const pending = await tools.tx.quoteApproval.findFirst({ where: { versionId: version.id, status: 'PENDING' }, select: { id: true, reasons: true, details: true, createdById: true } })
   if (!pending) throw new InvalidStateError('No approval request is waiting.', 'Nessuna richiesta di approvazione è in attesa.')
-  assertNotOwnQuoteApproval(pending, context.actorId)
+  const alone = await assertNotOwnQuoteApproval(tools.tx, pending, context.actorId, quote.companyId)
   // A cost by hand is looked at by somebody else than who wrote it, while there is somebody else.
   if ((await costHeldFor(tools.tx, pending, quote, tools.now)).includes(context.actorId)) throw new ForbiddenError(...OWN_COST_WORDS)
   if (pending.reasons.includes('MARGIN_FLOOR') && !grainsOf(context).has('margin')) throw new ForbiddenError('This request is about the margin floor: deciding it needs a role that sees margins.', 'Questa richiesta riguarda il margine: può decidere solo chi vede i margini.')
@@ -102,7 +102,7 @@ async function decidable(tools: CommandTools, quote: QuoteRow, version: VersionR
     throw new DomainError('conflict', 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', undefined, { en: 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', it: 'L’offerta è cambiata dopo la richiesta, e si decide solo com’era stata chiesta. Riaprila e chiedi di nuovo.' })
   }
   const mine = (askedCostOf(pending.details) ?? []).filter((line) => line.by === context.actorId).map((line) => line.seq)
-  return { ...pending, /** For the history: who decides wrote these costs, and nobody who wrote less of it may decide. */ said: mine.length > 0 ? { costByHand: { lines: mine, said: 'Written by hand by who decides: nobody else may approve a margin.' } } : {} }
+  return { ...pending, /** For the history: who decides wrote these costs, and nobody who wrote less of it may decide. */ said: { ...(alone ? { alone: true } : {}), ...(mine.length > 0 ? { costByHand: { lines: mine, said: 'Written by hand by who decides: nobody else may approve a margin.' } } : {}) } }
 }
 
 /** quotes.approve: approves the waiting request (another person than the one who asked) → APPROVED. */

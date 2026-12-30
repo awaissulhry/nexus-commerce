@@ -253,7 +253,9 @@ export function UsersPage() {
       setReveal({ kind: 'pin', value: pin, owner })
       return false
     }
-    setNotice({ key: `users.worker.canSignIn.${reveal?.kind === 'pin' ? 'told' : 'chooses'}`, tone: 'success', params: { name: owner } })
+    // "Can start" is said only when it is true: without a role the tablet has nothing for them.
+    if (workerMade && workerMade.roles.length === 0) setNotice({ key: 'users.worker.canSignIn.noRole', tone: 'warning', params: { name: owner } })
+    else setNotice({ key: `users.worker.canSignIn.${reveal?.kind === 'pin' ? 'told' : 'chooses'}`, tone: 'success', params: { name: owner } })
     setReveal(null)
     void load()
     return true

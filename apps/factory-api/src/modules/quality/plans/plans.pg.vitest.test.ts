@@ -20,6 +20,7 @@ import { inspectionPlans } from '../../../platform/exports/sources/inspection-pl
 import { systemContext } from '../../../platform/outbox/system'
 import planIndexer from '../../../platform/search/indexers/inspection-plan'
 import { rebuildIndex } from '../../../platform/search/indexing'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Inspection plans (B-W2b-92; QHS-008 templates, QHS-009 check types, QHS-016 versions approved by a second person and
@@ -302,6 +303,10 @@ describe('approval by a second person (QHS-016)', () => {
     const planId = made.plan.id
     const draftId = made.current.id
     expect(made.may.approveHeld).toBe('You wrote version 1: a second person approves it.')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = () => companyOfOne(admin, { tenantId: A.tenant, companyId: A.companyA, personId: qa1.id })
+    expect(await howItOpens(await world(), async () => (await as(qa1, 'GET', `/quality/plans/${planId}`)).may.approve)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /the author of plan version/, `UPDATE "InspectionPlanVersion" SET status = 'APPROVED', "approvedById" = $2, "approvedAt" = now(), "approvalSha256" = repeat('a', 64), version = version + 1 WHERE id = $1`, [draftId, qa1.id]))).toEqual(OPENS_ONLY_ALONE)
     // Without a fresh code: the step-up first.
     const noCode = await qa1.browser.send('POST', `/quality/plans/${planId}/versions/${draftId}/approve`, { version: made.current.version }, { headers: { 'idempotency-key': freshKey() } })
     expect(noCode.status).toBe(403)

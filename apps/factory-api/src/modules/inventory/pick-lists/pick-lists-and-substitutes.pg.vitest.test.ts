@@ -18,6 +18,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applyQueued } from '../../../platform/floor-sync/kinds'
 import { systemContext } from '../../../platform/outbox/system'
 import { warehouseTaskHandlers } from '../tasks/handlers'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, keptStyle, saidToProtect, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Pick lists by bin and substitutes with a yes on the local stack (B-W2b-298; SCM-212, MES-139; follow-up PK1:01), through the
@@ -310,6 +311,16 @@ describe('use a substitute (MES-139; PK1:01)', () => {
     const task = (await ok('picker', 'GET', `/approvals/tasks/${taskId}`)).task
     expect(task).toMatchObject({ kind: 'MATERIAL_SUBSTITUTION', record: { type: 'MaterialSubstitution', id: protectorSub.id }, requester: { kind: 'PERSON', id: PEOPLE.picker } })
     expect(paths(await no('picker', 'POST', `/approvals/tasks/${taskId}/approve`, { version: task.version }, 403))).toContain('refusal/OWN_REQUEST')
+    // One person alone (platform/approvals/alone): the database, both ways; never for what protects its rider.
+    const [asked] = await admin<{ companyId: string; tenantId: string; styleId: string; by: string }>('SELECT o."companyId", o."tenantId", o."styleId", m."requestedById" AS by FROM "MaterialSubstitution" m JOIN "WorkOrder" o ON o.id = m."workOrderId" WHERE m.id = $1', [protectorSub.id])
+    const world = () => companyOfOne(admin, { tenantId: asked!.tenantId, companyId: asked!.companyId, personId: asked!.by })
+    const decided = () => tried(admin, /nobody decides their own request/, `UPDATE "MaterialSubstitution" SET status = 'APPROVED', "decidedAt" = now(), "decidedById" = $2 WHERE id = $1`, [protectorSub.id, asked!.by])
+    const kept = await keptStyle(admin, asked!.styleId)
+    await saidToProtect(admin, asked!.styleId, true)
+    expect(await howItOpens(await world(), decided)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await saidToProtect(admin, asked!.styleId, false)
+    expect(await howItOpens(await world(), decided)).toEqual(OPENS_ONLY_ALONE)
+    await kept.back()
     // Not issued while it waits.
     expect(paths(await no('picker', 'POST', `/inventory/substitutions/${protectorSub.id}/issue`, {}, 409))).toEqual(['refusal/NOT_APPROVED'])
     await ok('approver', 'POST', `/approvals/tasks/${taskId}/approve`, { version: task.version, comment: 'Made-up: same protection class' })

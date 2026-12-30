@@ -52,6 +52,7 @@ import {
 import { groupToday, type GroupToday } from '../../../core/today'
 import { serverClock } from '../../../core/time'
 import { expectedOf, hidesExpected } from './store'
+import { ownLotsWaiting } from '../../quality/lab/own'
 
 /**
  * The goods receipts' reads (B-W1-32; A2 SCR-063 Receipts, SCR-061 Lots, SCR-062 Hides): the list, the record (its lines
@@ -339,6 +340,7 @@ export async function receiptDetail(db: Reader, context: RequestContext, receipt
     lines: viewLines,
     ddtPhotos,
     discrepancies,
+    ownLots: receipt.status === 'POSTED' && context.audience === 'office' ? await ownLotsWaiting(db, context, receipt, lots.map((lot) => lot.id)) : null,
     reversal: blockers ? { possible: blockers.blockers.length === 0, location: blockers.receiptLocation || null, blockers: blockers.blockers } : null,
     ...(withCost ? { value: asMoney('cost', total(moves.map((move) => values.get(move.id)))) } : {}),
   }

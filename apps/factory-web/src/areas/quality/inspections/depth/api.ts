@@ -259,6 +259,8 @@ export const amendmentsSchema = z.object({
   fields: z.array(fieldSchema),
   waiting: z.number(),
   may: z.object({ request: z.boolean(), sign: z.boolean() }),
+  /** Their own correction waits and nobody else could sign it: what they may do about it (lib/alone). */
+  alone: z.enum(['MAY', 'SWITCH', 'PROTECTS']).nullish(),
 })
 export type Amendments = z.infer<typeof amendmentsSchema>
 

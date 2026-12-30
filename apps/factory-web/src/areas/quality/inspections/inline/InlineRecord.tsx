@@ -13,6 +13,7 @@ import { depthCan } from '../depth/model'
 import { DepthMessages } from '../depth/parts'
 import { useAmendments } from '../depth/use-amendments'
 import { INLINE_TABS, InlineRecordView } from './view/InlineRecordView'
+import { Alone } from '../../../../lib/alone/Alone'
 
 const EVENTS = ['in_process_check.', 'inspection_amendment.'] as const
 
@@ -72,6 +73,7 @@ function Container({ checkId }: { checkId: string }) {
 
   return (
     <InlineRecordView
+      alone={amendments.state.read?.value?.alone ? <Alone says={amendments.state.read.value.alone} companyId={amendments.state.read.value.record.companyId} onSwitched={() => void amendments.load()} /> : undefined}
       model={{ prefix, tab, read: read.value, depth, workOrdersView: can.workOrdersView, amendments: amendments.state }}
       stepUp={stepUp}
       actions={{

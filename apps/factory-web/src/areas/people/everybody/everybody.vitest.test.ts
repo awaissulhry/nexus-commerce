@@ -7,7 +7,7 @@ import { LOCALES } from '../../../lib/i18n/locales'
 import { createTranslator, messagesFor } from '../../../lib/i18n/messages'
 import { I18nProvider } from '../../../lib/i18n/provider'
 import { designScreen, everybody, OPTIONS, PEOPLE, person } from './fixtures'
-import { addedGroups, asksRegister, badgeless, newDraft, NS, paperLocale, problemOf, readNames, REFUSALS, shownPeople, staysAdded } from './model'
+import { addedGroups, asksRegister, badgeless, newDraft, newPersonHref, NS, paperLocale, problemOf, readNames, REFUSALS, shownPeople, staysAdded } from './model'
 import { PAPER_WORDS } from './paper-words'
 import { PersonSide } from './view/PersonSide'
 
@@ -65,7 +65,7 @@ describe('a pasted list of names', () => {
 
 it('an old address with a question of the staff register still opens the register', () => {
   for (const text of ['?tile=LEAVING', '?rows=ALL', '?view=teams&team=1', '?import=1', '?new=1', '?f=x']) expect(asksRegister(new URLSearchParams(text)), text).toBe(true)
-  for (const text of ['', '?show=left', '?who=carla', '?print=a,b']) expect(asksRegister(new URLSearchParams(text)), text).toBe(false)
+  for (const text of ['', '?show=left', '?who=carla', '?print=a,b', '?add=1', newPersonHref('', 'team-1').split('?')[1]!]) expect(asksRegister(new URLSearchParams(text)), text).toBe(false)
 })
 
 it('the paper speaks the language of the worker where the house has it', () => {

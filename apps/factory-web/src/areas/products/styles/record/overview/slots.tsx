@@ -18,6 +18,8 @@ export interface StyleDepthSlots {
   identity: ReactNode
   /** Overview, Product facts: the tick "For every customer"; null: it is made for one brand, or not read yet. */
   everyCustomer?: ReactNode
+  /** Overview, Product facts, beside a "no" that has no reason: the button that asks once more if it protects. */
+  lookAgain?: ReactNode
   /** Overview, the side panel's first card: the lifecycle and what it allows. */
   sideTop: ReactNode
   /** Overview, the side panel after the certificate coverage: where the style is used. */

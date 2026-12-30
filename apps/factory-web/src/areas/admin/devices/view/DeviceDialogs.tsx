@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { Banner, Disclosure, Field, Stepper } from '@nexus/ui/components'
 import { phraseMatches } from '@nexus/ui/components'
@@ -22,6 +23,7 @@ import { AT_WAREHOUSE, enrolProblems, nextPrinter, printerDraft, printerProblems
 const STEPS = ['where', 'scan', 'ready'] as const
 
 export function EnrolWizard({
+  prefix,
   model,
   sites,
   busy,
@@ -33,6 +35,8 @@ export function EnrolWizard({
   peopleHeld,
   onPeople,
 }: {
+  /** Where the office's pages stand (`/w/<company>`), for the way out of a warning. */
+  prefix?: string
   model: EnrolModel | null | undefined
   sites: readonly SiteChoice[]
   busy: boolean
@@ -164,7 +168,20 @@ export function EnrolWizard({
                 </Select>
               </Field>
             )}
-            {site?.stationOnly && (draft.mode === 'PHONE' || draft.mode === 'LINE') ? <Banner tone="warning" title={t(`devices.stationOnly.${draft.mode}`)} /> : null}
+            {site?.stationOnly && (draft.mode === 'PHONE' || draft.mode === 'LINE') ? (
+              <Banner
+                tone="warning"
+                title={t(`devices.stationOnly.${draft.mode}`)}
+                // Whoever sees this reads the floor's rules, so the way there is theirs.
+                action={
+                  draft.mode === 'PHONE' && prefix ? (
+                    <Button size="sm" asChild>
+                      <Link href={`${prefix}/production/settings?site=${encodeURIComponent(site.id)}&card=names`}>{t('devices.stationOnly.names')}</Link>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : null}
             {showsLine(draft.mode) && (
               <Field label={t('devices.field.line')} required error={tried && problems.lineId ? t(problems.lineId) : undefined} hint={(site?.lines ?? []).length === 0 ? t('devices.noLines') : undefined}>
                 <Select

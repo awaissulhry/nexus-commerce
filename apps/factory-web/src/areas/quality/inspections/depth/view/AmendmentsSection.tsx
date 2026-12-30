@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Banner, EmptyState, Field, SummaryTable } from '@nexus/ui/components'
 import { SignOffPanel, type SignOffStep } from '@nexus/ui/components/SignOffPanel/index'
 import { Button, Input, Select, Skeleton, Tag } from '@nexus/ui/primitives'
@@ -50,7 +51,7 @@ function Change({ correction }: { correction: Pick<Correction, 'beforeWords' | '
  * "You asked for this correction" for who asked) and Refuse with a reason. "Amend signed result" opens pop:ins-amend.
  * A correction never changes a verdict: the API refuses one in words. What stands is the record with its signed corrections.
  */
-export function AmendmentsSection({ state, can, causes, actions }: { state: AmendmentsState; can: Pick<DepthCan, 'amendRequest'>; causes?: Read<readonly Cause[]> | null; actions?: AmendmentsActions }) {
+export function AmendmentsSection({ state, can, causes, actions, alone }: { /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode; state: AmendmentsState; can: Pick<DepthCan, 'amendRequest'>; causes?: Read<readonly Cause[]> | null; actions?: AmendmentsActions }) {
   const td = useDepthT()
   const t = useT('quality')
   const locale = useLocale()
@@ -71,8 +72,8 @@ export function AmendmentsSection({ state, can, causes, actions }: { state: Amen
               role: td('amend.step.secondRole'),
               state: 'waiting',
               whoMay: td('amend.whoMay'),
-              heldReason: answerHeld(correction, value?.may ?? { sign: false }) ? td(answerHeld(correction, value?.may ?? { sign: false })!) : null,
-              rules: [{ id: 'author', kind: 'authorNotApprover', state: correction.mine ? 'broken' : 'met', text: correction.mine ? td('amend.rule.mine') : td('amend.rule.other', { name: correction.askedBy.name ?? td('amend.someone') }) }],
+              heldReason: answerHeld(correction, value?.may ?? { sign: false }, value?.alone === 'MAY') ? td(answerHeld(correction, value?.may ?? { sign: false }, value?.alone === 'MAY')!) : null,
+              rules: [{ id: 'author', kind: 'authorNotApprover', state: correction.mine && value?.alone !== 'MAY' ? 'broken' : 'met', text: correction.mine ? td(value?.alone === 'MAY' ? 'amend.rule.alone' : 'amend.rule.mine') : td('amend.rule.other', { name: correction.askedBy.name ?? td('amend.someone') }) }],
               action: { label: td('amend.sign'), onClick: () => actions?.onSign?.(correction.id), busy: state.busy, busyLabel: t('common.working') },
             }
     return [{ id: 'asked', label: td('amend.step.asked'), state: 'signed', signer: correction.askedBy.name ?? td('amend.someone'), methodDetail: td('amend.method.session'), signedAt: when(correction.askedAt), fingerprint: correction.signatureSha256, note: td('amend.reasonWas', { reason: correction.reason }) }, second]
@@ -118,6 +119,7 @@ export function AmendmentsSection({ state, can, causes, actions }: { state: Amen
       ) : (
         <>
           <p className="fw-q-hint">{td('amend.locked')}</p>
+          {alone}
           {value.corrections.length === 0 ? (
             <p className="fw-q-hint">{td('amend.none')}</p>
           ) : (
@@ -157,7 +159,7 @@ export function AmendmentsSection({ state, can, causes, actions }: { state: Amen
             />
           )}
           {waiting.map((correction) => {
-            const refuseHeld = answerHeld(correction, value.may)
+            const refuseHeld = answerHeld(correction, value.may, value.alone === 'MAY')
             return (
               <div key={correction.id} className="fw-qd-signoff">
                 <SignOffPanel title={td('amend.signOff', { field: correction.fieldWords })} headingLevel={4} steps={steps(correction)} labels={ds.signOffPanel} />

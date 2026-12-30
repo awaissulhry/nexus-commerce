@@ -1,7 +1,8 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { ALONE_DOORS, ALONE_LIST, doorsAfter, doorsUpTo } from '@nexus/factory-domain/approvals/alone'
 import { describe, expect, it } from 'vitest'
-import { messagesFor } from '../i18n/messages'
+import { CATALOGUE, messagesFor } from '../i18n/messages'
 import { I18nProvider } from '../i18n/provider'
 import { AloneSettingView, type AloneSettingModel } from './view/AloneSettingView'
 import { AloneView, type AloneModel } from './view/AloneView'
@@ -34,6 +35,21 @@ describe('a person who is alone, stopped by their own ask', () => {
     expect(shown).toContain('Are you this worker too?')
     expect(shown).toContain('Yes, it is me')
     expect(shown).not.toContain('Switch on')
+  })
+  it('says by name what it opens, before the press: every door, the bank account among them; and only the new ones when the list grew', () => {
+    for (const locale of ['en', 'it'] as const) {
+      const words = CATALOGUE[locale].alone!
+      const all = card(locale, { opens: doorsUpTo(ALONE_LIST) })
+      for (const door of Object.keys(ALONE_DOORS)) {
+        expect(words[`door.${door}`], `${locale} ${door}`).toBeTruthy()
+        expect(all, `${locale} ${door}`).toContain(words[`door.${door}`]!)
+      }
+    }
+    const grown = card('en', { on: true, opens: doorsAfter(1) })
+    expect(grown).toContain('It opens more now')
+    expect(grown).toContain('Yes, these too')
+    expect(grown).toContain('new bank account')
+    expect(grown).not.toContain('the last check and the release')
   })
   it('protective clothing: says that a second person is needed all the same, and offers no press', () => {
     expect(card('en', { says: 'PROTECTS' })).toContain('A second person is needed here, also when you are alone')

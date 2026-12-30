@@ -16,6 +16,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { startHarness, type Harness } from '../../../platform/auth/sessions/testing/harness'
 import { SLOW_TEST_TIMEOUT_MS } from '../../../testing/timeouts'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * The made-to-measure office (B-W2b-358; B-W1-17, B-W1-18; SAL-276, SAL-291, SAL-292, SAL-300, SAL-303; MM1:01) on the local
@@ -211,6 +212,13 @@ describe('the factory review (SAL-292)', { timeout: SLOW_TEST_TIMEOUT_MS }, () =
     rev2 = recorded.profile.id
     expect(recorded.profile).toMatchObject({ revision: 2, supersedesId: rev1, privacyNoticeRef: 'Made-up notice v1', review: { status: 'WAITING' } })
     expect((await no('admin', 'POST', `/sales/mtm/profiles/${rev2}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('You measured this version: someone else confirms it (nobody confirms their own measures).')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    // A rider of the whole group: the Owner says yes in each company, and is alone in each.
+    expect((await ok('admin', 'GET', `/sales/mtm/profiles/${rev2}`)).profile.companyId).toBeNull()
+    expect(await howItOpens(await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: PEOPLE.admin }), async () => (await ok('admin', 'GET', `/sales/mtm/profiles/${rev2}`)).profile.review.may.confirm)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: PEOPLE.admin, everywhere: true })
+    expect(await howItOpens(await world(), async () => (await ok('admin', 'GET', `/sales/mtm/profiles/${rev2}`)).profile.review.may.confirm)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /was measured by the person confirming it/, `UPDATE "MeasurementProfile" SET "reviewStatus" = 'CONFIRMED', "reviewedAt" = now(), "reviewedById" = $2 WHERE id = $1`, [rev2, PEOPLE.admin]))).toEqual(OPENS_ONLY_ALONE)
     expect((await no('pm', 'POST', `/sales/mtm/profiles/${rev1}/review`, { decision: 'CONFIRM' }, 409)).message).toBe('Version 1 is not the newest (version 2 is): review the newest.')
     const record = (await ok('admin', 'GET', `/sales/mtm/profiles/${rev2}`)).profile
     expect(record.review).toMatchObject({ may: { confirm: false, askMore: true } })

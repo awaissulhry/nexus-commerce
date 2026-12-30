@@ -16,6 +16,7 @@ import { buildApp } from '../../../core/app'
 import { testAuthenticator, type SessionContext } from '../../../core/context'
 import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { lookedAndGood } from '../checklists/testing/looked'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Scrap, rework, split and yield (B-W2a-13; MES-071, MES-126, MES-129, MES-130, MES-057) on the local stack with the
@@ -477,6 +478,10 @@ describe('replace scrapped quantity (MES-130): a recut, or a lower order quantit
     const own = await post('approver', `/production/replacements/${reduce.id}/approve`, { version: 1 })
     expect(own.statusCode, own.body).toBe(409)
     expect(refusalOf(own.json().error)).toBe('refusal/SELF_DECISION')
+    // One person alone (platform/approvals/alone): the page asks for which rights they are alone, both ways.
+    const [asker] = await admin<{ id: string; companyId: string }>('SELECT r."createdById" AS id, o."companyId" FROM "ReplacementRequest" r JOIN "WorkOrder" o ON o.id = r."workOrderId" WHERE r.id = $1', [reduce.id])
+    const world = () => companyOfOne(admin, { tenantId: A.tenant, companyId: asker!.companyId, personId: asker!.id })
+    expect(await howItOpens(await world(), () => tried(admin, /is decided by another person than the one who asked for it/, `UPDATE "ReplacementRequest" SET status = 'APPROVED', "decidedAt" = now(), "decidedById" = $2, version = version + 1 WHERE id = $1`, [reduce.id, asker!.id]))).toEqual(OPENS_ONLY_ALONE)
     const unexplained = await post('approver2', `/production/replacements/${reduce.id}/refuse`, { version: 1 })
     expect(unexplained.statusCode).toBe(400)
     const approved = await post('approver2', `/production/replacements/${reduce.id}/approve`, { version: 1, note: 'Agreed with sales' })

@@ -190,6 +190,8 @@ const correctionSchema = z.object({
   workOrder: z.object({ id: z.string(), number: z.string() }),
   recorded: z.object({ goodQuantity: z.number(), scrapQuantity: z.number(), reworkQuantity: z.number(), serverTime: z.string() }).nullable(),
   askedAt: place.nullable(),
+  /** They took the scan or asked for it themselves: another person decides it, or they do while they are alone (lib/alone). */
+  own: z.boolean().optional(),
 })
 export type CorrectionRequest = z.infer<typeof correctionSchema>
 

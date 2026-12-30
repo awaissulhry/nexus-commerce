@@ -37,6 +37,8 @@ export const auditEntrySchema = z.object({
   idempotencyKey: z.string().nullable(),
   actorName: z.string().nullable(),
   deviceName: z.string().nullable(),
+  /** What the record is called, where its line does not carry it (the view of what was said yes to alone). */
+  recordName: z.string().optional(),
 })
 export type AuditEntry = z.infer<typeof auditEntrySchema>
 

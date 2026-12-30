@@ -68,6 +68,7 @@ import { useNewProduct } from '../../../products/styles/new/use-new-product'
 import { useQuoteDepth } from './lines-depth/use-depth'
 // B-W2b-343: prices on screen (Pricing by line, a block's discount and price by size; the drawer's waterfall is a drawer section).
 import { usePriceDepth } from './price-depth/use-price-depth'
+import { Alone } from '../../../../lib/alone/Alone'
 
 const SAVE_DELAY_MS = 700
 const NO_COMPOSER: ComposerState = { query: '', results: null, problem: null, chosen: null, picked: [] }
@@ -681,6 +682,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
       model={model}
       depth={{ ...depth, ...priceDepth }}
       mailState={value ? <PaperMailState record={{ type: 'Quote', id: value.id }} /> : null}
+      alone={value?.approval.alone ? <Alone says={value.approval.alone} companyId={value.companyId} onSwitched={() => void loadQuote()} /> : null}
       proofs={value ? <QuoteProofs api={api} quoteId={value.id} /> : null}
       // B-TH-257: the docked thread (Head with Activity's doors, files line, Files view, feed, box) of THIS quote and its customer only.
       // owr-s2-25 (the Owner 2026-11-30; research A6): no print address, no print form — the thread's "Print or save as PDF" goes everywhere.

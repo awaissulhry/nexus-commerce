@@ -643,7 +643,8 @@
     "ruleBroken": "Version {number} is your own draft: another person approves it.",
     "do": "Approve v{number}",
     "supersedes": "v{number} in force is replaced in the same moment.",
-    "first": "The first version to reach the floor."
+    "first": "The first version to reach the floor.",
+    "ruleAlone": "You wrote it, and nobody else here could approve it: this yes is yours."
   },
   "newVersion": {
     "title": "Start version {number}",

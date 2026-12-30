@@ -256,14 +256,14 @@ describe('ready-made structures (org.js ORG_TPL)', () => {
     const closedTop = facts([unit('top', { code: 'RM-TOP', name: 'Our plant', closed: true }), unit('t1')])
     expect(summary(readyMadePreview('OWNER_TEAMS', closedTop))).toEqual(['REOPEN RM-TOP → top', 'MOVE T1 → RM-TOP'])
     const busy = facts([unit('top', { code: 'RM-TOP', takesOrders: false }), unit('gm', { code: 'RM-GM', parentId: 'top', openOrders: 2 })])
-    expect(readyMadePreview('OWNER_TEAMS', busy).blockers).toEqual([{ name: 'Unit gm', code: 'READY_MADE_BLOCKED', words: 'Unit gm has 2 open orders: give them to another team first.' }])
-    expect(readyMadeRows(readyMadePreview('OWNER_TEAMS', busy))).toEqual([{ name: 'Unit gm', words: 'Unit gm has 2 open orders: give them to another team first.' }])
+    expect(readyMadePreview('OWNER_TEAMS', busy).blockers).toMatchObject([{ name: 'Unit gm', code: 'READY_MADE_BLOCKED', words: 'Unit gm has 2 open orders: give them to another team first.' }])
+    expect(readyMadeRows(readyMadePreview('OWNER_TEAMS', busy))).toEqual([{ name: 'Unit gm', words: 'Unit gm has 2 open orders: give them to another team first.', wordsIt: 'Unit gm ha 2 ordini aperti: prima dalli a un’altra squadra.' }])
   })
 
   it('the preview says one line a unit, in words: made, opened again, moved, closed with its people out', () => {
     expect(readyMadeRows(readyMadePreview('OWNER_TEAMS', fresh)).slice(0, 2)).toEqual([
-      { name: 'Made-up Plant A1', words: 'Is made, at the top' },
-      { name: 'Unit t1', words: 'Moves under Made-up Plant A1 (was at the top)' },
+      { name: 'Made-up Plant A1', words: 'Is made, at the top', wordsIt: 'viene creata, in cima' },
+      { name: 'Unit t1', words: 'Moves under Made-up Plant A1 (was at the top)', wordsIt: 'va sotto Made-up Plant A1 (prima in cima)' },
     ])
     const applied = facts([
       unit('top', { code: 'RM-TOP', name: 'Made-up Plant A1', takesOrders: false }),
@@ -271,8 +271,8 @@ describe('ready-made structures (org.js ORG_TPL)', () => {
       unit('quality', { takesOrders: false, parentId: 'gm' }),
     ])
     expect(readyMadeRows(readyMadePreview('OWNER_TEAMS', applied))).toEqual([
-      { name: 'Unit quality', words: 'Moves under Made-up Plant A1 (was under General management)' },
-      { name: 'General management', words: 'Leaves the chart (closed); Gina General-manager waits in “In no unit yet”' },
+      { name: 'Unit quality', words: 'Moves under Made-up Plant A1 (was under General management)', wordsIt: 'va sotto Made-up Plant A1 (prima sotto General management)' },
+      { name: 'General management', words: 'Leaves the chart (closed); Gina General-manager waits in “In no unit yet”', wordsIt: 'esce dall’organigramma (chiusa); Gina General-manager aspetta in «Ancora in nessuna unità»' },
     ])
     expect(readyMadeRows(readyMadePreview('GENERAL_MANAGER', applied))).toEqual([])
   })
@@ -309,6 +309,14 @@ describe('the History tab (design § 5zb "Control")', () => {
       ['Leader: nobody → Tariq Leader', 'crown', 'Otto Owner (made up)'],
       ['Closed', 'archive', 'System'],
     ])
+    // The same in Italian, for who reads the office in Italian.
+    expect(rows.map((row) => [row.wordsIt, row.whoIt])).toEqual([
+      ['Team Tariq: ora è una cosa sola con questa. Arrivano qui: 3 persone, 2 ordini aperti, 0 unità', 'Otto Owner (made up)'],
+      ['Profilo cambiato: i clienti per cui lavora, cesti insieme', 'Otto Owner (made up)'],
+      ['Spostata sotto Floor A (prima in cima)', 'Otto Owner (made up)'],
+      ['Chi guida: nessuno → Tariq Leader', 'Otto Owner (made up)'],
+      ['Chiusa', 'Sistema'],
+    ])
     expect(JSON.stringify(rows)).not.toContain('party-1')
   })
 
@@ -331,6 +339,13 @@ describe('the History tab (design § 5zb "Control")', () => {
       'Lent to another line until 2026-12-03',
       'Moved from team T2 to team T1',
       'Leads Team Noor',
+    ])
+    expect(rows.map((row) => row.wordsIt)).toEqual([
+      'Spostata in Team Noor (le unità sono diventate una; prima in Team Tariq)',
+      'Ruolo: Worker → Team leader · Legge e parla: it → ur',
+      'Prestata a un’altra linea fino al 2026-12-03',
+      'Passa dalla squadra T2 alla squadra T1',
+      'Guida Team Noor',
     ])
   })
 })

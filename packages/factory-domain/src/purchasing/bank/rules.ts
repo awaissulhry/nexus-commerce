@@ -232,11 +232,11 @@ export const BANK_REFUSALS = Object.freeze({
 })
 
 /** The call-back's problems (who, where, what was dialled), before the database says the same. */
-export function callBackProblems(input: { readonly account: AccountFacts; readonly byId: string; readonly candidate: OnFile | null; readonly phone: string }): Issue[] {
+export function callBackProblems(input: { readonly account: AccountFacts; readonly byId: string; readonly candidate: OnFile | null; readonly phone: string; /** They are alone, and may do both (approvals/alone, door BANK_ACCOUNTS). */ readonly alone?: boolean }): Issue[] {
   const { account } = input
   if (account.status !== 'PROPOSED') return [{ path: 'accountId', message: BANK_REFUSALS.notOpen }]
   if (account.callBackAt !== null) return [{ path: 'accountId', message: BANK_REFUSALS.calledBack }]
-  if (askersOfAccount(account).includes(input.byId)) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCallBack }]
+  if (!input.alone && askersOfAccount(account).includes(input.byId)) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCallBack }]
   if (input.candidate === null) return [{ path: 'body/onFile', message: BANK_REFUSALS.notOnFile }]
   const { usable } = callBackCandidates([input.candidate], account.proposedAt)
   if (usable.length === 0) return [{ path: 'body/onFile', message: BANK_REFUSALS.notOnFile }]
@@ -246,10 +246,10 @@ export function callBackProblems(input: { readonly account: AccountFacts; readon
 }
 
 /** The second check's problems: called back, still open, never by who proposed or wrote it. */
-export function checkProblems(account: AccountFacts, byId: string): Issue[] {
+export function checkProblems(account: AccountFacts, byId: string, alone = false): Issue[] {
   if (!isOpen(account.status)) return [{ path: 'accountId', message: BANK_REFUSALS.notOpen }]
   if (account.callBackAt === null) return [{ path: 'refusal/NOT_CALLED_BACK', message: BANK_REFUSALS.notCalledBack }]
-  if (askersOfAccount(account).includes(byId)) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCheck }]
+  if (!alone && askersOfAccount(account).includes(byId)) return [{ path: 'refusal/OWN_CHANGE', message: BANK_REFUSALS.ownCheck }]
   return []
 }
 

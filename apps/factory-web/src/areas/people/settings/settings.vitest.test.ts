@@ -269,3 +269,14 @@ describe('every design case draws in both languages with no key left on screen',
     }
   })
 })
+
+describe('before the first site', () => {
+  it('the cards that wait for a site say so, with the way to add it, and never that the server does not answer', () => {
+    const model = settingsScreen.cases.find((one) => one.id === 'no-site')!.model
+    const it_ = render(settingsScreen as DesignScreen<unknown>, model, 'it')
+    expect(it_.match(/Prima serve uno stabilimento/g)).toHaveLength(2)
+    expect(it_).toContain('/admin/companies?new=site')
+    expect(it_).not.toContain('Riprova')
+    expect(render(settingsScreen as DesignScreen<unknown>, model, 'en')).toContain('A site is needed first')
+  })
+})

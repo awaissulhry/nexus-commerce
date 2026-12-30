@@ -238,6 +238,8 @@ export const receiptView = output({
   ddtPhotos: z.array(output({ id: id(), originalName: z.string(), contentType: z.string(), sizeBytes: z.number().int(), status: z.string(), createdAt: instant() })),
   /** B-W2a-31 (SCM-118): its discrepancies — every one, not closed yet, not reported yet. */
   discrepancies: output({ count: z.number().int(), open: z.number().int(), unsent: z.number().int() }),
+  /** Lots the reader took in that wait for a release while nobody else may give it; `alone`: MAY, they do; SWITCH, the Owner may switch that on (platform/approvals/alone); null: a second person does. */
+  ownLots: output({ alone: z.enum(['MAY', 'SWITCH']).nullable(), lots: z.array(output({ id: id(), code: z.string(), protects: z.boolean() })) }).nullable(),
   /** POSTED: may it be reversed now, and if not what used its stock (in words). */
   reversal: output({ possible: z.boolean(), /** The goods-in location the stock must lie at (its code). */ location: z.string().nullable(), blockers: z.array(blockerView) }).nullable(),
   value,

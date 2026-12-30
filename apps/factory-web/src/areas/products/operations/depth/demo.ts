@@ -73,7 +73,7 @@ export function demoMinutes(options: { pending?: boolean; governed?: boolean; ma
         ],
       },
     },
-    may: options.may ?? { propose: true, decide: true },
+    may: { propose: true, decide: true, decideOwn: false, ...options.may },
   }
 }
 

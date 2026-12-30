@@ -16,6 +16,7 @@ import { LOCAL_COOKIE_SECRET } from '../../../env'
 import { applySystemRoleChanges, systemRoleChanges } from '../../../platform/auth/roles/system-roles'
 import { addUser, Browser, startHarness, type Harness, type TestTenant } from '../../../platform/auth/sessions/testing/harness'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * A team leader decides a correction on the tablet (B-W2b-83; MES-096; design floor.supervisor "Waiting for you", floor.operation
@@ -203,6 +204,10 @@ describe('four eyes: the lead cannot decide their own (MES-096)', () => {
     expect(refusal.statusCode, refusal.body).toBe(409)
     expect(refusalOf(refusal.json().error)).toBe('refusal/SELF_APPROVAL')
     expect(await requestOf(requestId)).toMatchObject({ status: 'PENDING', version: 1 })
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: operator })
+    expect(await howItOpens(await world(), async () => (await ok('operatorAsLead', 'GET', LIST)).rows.find((row: Json) => row.id === requestId).own === false)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /is decided by another person than the one who took the scan or asked/, `UPDATE "ScanCorrectionRequest" SET status = 'REFUSED', "decidedAt" = now(), "decidedById" = $2, "decisionNote" = 'x', version = version + 1 WHERE id = $1`, [requestId, operator]))).toEqual(OPENS_ONLY_ALONE)
   })
 
   it('reads the office account in the system scope: a lead whose account wrote the scan is held, though the database compares ids only', async () => {

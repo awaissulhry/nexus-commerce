@@ -36,6 +36,7 @@ import type { CalculatorDialog, HistoryPopover, Loaded, PromiseModel, PromiseNot
 import { PromiseView } from './view/PromiseView'
 import { CustomerOverrideProvider } from '../../_shared/customer-override/CustomerOverride' // F-PR-09
 import { useUpdates } from '../../../shell/live/use-updates'
+import { AloneBeside } from '../../../lib/alone/AloneBeside'
 
 /** What moves a promise, a planned finish or a re-promise: read the lines again ("N updates · Show"). */
 const PROMISE_EVENTS = ['order_promise.', 'backlog.ranked', 'supply_late.checked', 'planning.schedule_changed', 'planning.capacity_changed', 'workorder.', 'sales_order.', 'purchase_order.', 'certificate.']
@@ -414,9 +415,13 @@ function PromiseContainer() {
   // ---- end F-PR-09
   const model: PromiseModel = { prefix, can, me, sites, siteId, controls, list, history, styles, atp, repromise: repromiseView, calculator, live, updates, notice, dialog, built: OFFICE_PAGES }
 
+  // A day they proposed waits for sales: another person says yes, or they do while they are alone.
+  const waiting = can.decide && repromise?.draft.status === 'ready' ? repromise.draft.value.waiting : null
+  const ownProposal = waiting?.state === 'WAITING' && waiting.proposedBy?.id === me ? waiting : null
   const page = (
     <PromiseView
       model={model}
+      alone={<AloneBeside right="orders.manage" of={ownProposal ? session.company?.id : null} version={ownProposal?.id} onSwitched={rereadDraft} />}
       actions={{
         onSite: (next) => setControls({ site: next, style: null, week: null, repromise: null }),
         onTile: (tile) => setControls({ tile }),

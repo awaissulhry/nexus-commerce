@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Hand } from 'lucide-react'
 import { Banner, SummaryTable } from '@nexus/ui/components'
@@ -56,15 +57,15 @@ const AREA_TONE = { WITHIN: 'success', SHORT: 'danger', OVER: 'info' } as const
  * · at most 2 flags (owr-b-22b: amended) · no main (Place hold stays in the body) · ⋯
  * the shell's Print and the Keyboard line.
  */
-export function IncomingRecordView({ model, actions, stepUp }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState }) {
+export function IncomingRecordView({ model, actions, stepUp, alone }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState; /** Their own correction that nobody else could sign: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <DepthMessages>
-      <Record model={model} actions={actions} stepUp={stepUp} />
+      <Record model={model} actions={actions} stepUp={stepUp} alone={alone} />
     </DepthMessages>
   )
 }
 
-function Record({ model, actions, stepUp }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState }) {
+function Record({ model, actions, stepUp, alone }: { model: IncomingRecordModel; actions?: IncomingRecordActions; stepUp?: StepUpState; alone?: ReactNode }) {
   const td = useDepthT()
   const t = useT('quality')
   const say = useSay()
@@ -263,7 +264,7 @@ function Record({ model, actions, stepUp }: { model: IncomingRecordModel; action
             </Section>
           </div>
           {inspection.status === 'DECIDED' ? (
-            <AmendmentsSection state={model.amendments} can={model.depth} actions={actions} />
+            <AmendmentsSection state={model.amendments} can={model.depth} actions={actions} alone={alone} />
           ) : (
             <Section id="amendments" title={td('amend.heading')}>
               <p className="fw-q-hint">{td('amend.notSigned')}</p>

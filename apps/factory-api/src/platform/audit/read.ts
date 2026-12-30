@@ -16,6 +16,7 @@ import { BUSINESS_TIME_ZONE, businessDate, toUtcIso } from '@nexus/factory-domai
 import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import type { AuditEntryView, AuditListEntryView, AuditTileName, AuditViewName } from './contract'
+import { recordNames } from './names'
 
 /**
  * Reads the audit log (a read, so no command()). Row-level security keeps it to the tenant; scopeWhere keeps it to the
@@ -319,6 +320,8 @@ function instantOf(value: string | undefined, path: string): Date | undefined {
  * The audit log across records (GET /audit): the caller's audit.read scope, the filters, newest first, `limit` a page.
  * A read, so no command(). The time window bounds the counts of the saved views too.
  */
+const named = (name: string | undefined): { recordName?: string } => (name === undefined ? {} : { recordName: name })
+
 export async function listAudit(
   client: FactoryClient,
   actor: Actor,
@@ -364,12 +367,14 @@ export async function listAudit(
   ])
   const personName = new Map(people.map((person) => [person.id, person.displayName]))
   const deviceName = new Map(devices.map((device) => [device.id, device.name]))
+  const called = query.view === 'alone' ? await recordNames(client, shown) : null
   const entries = shown.map((row) => ({
     ...row,
     at: toUtcIso(row.at),
     deviceTime: row.deviceTime ? toUtcIso(row.deviceTime) : null,
     actorName: row.audience === 'OFFICE' && row.actorId ? (personName.get(row.actorId) ?? null) : null,
     deviceName: row.deviceId ? (deviceName.get(row.deviceId) ?? null) : null,
+    ...named(called?.get(`${row.recordType}:${row.recordId}`)),
   }))
   let counts: Record<AuditTileName, number> | null = null
   if (query.withCounts) {

@@ -59,7 +59,7 @@ const CHANGED: VersionDraft = {
   ...BASE,
   checks: [...BASE.checks.slice(0, 3), { ...BASE.checks[3]!, choices: ['Clean', 'clean'] }, BASE.checks[4]!, BASE.checks[5]!, { ...newCheck(BASE.checks, 1, 'MEASUREMENT'), labelIt: 'Lunghezza manica', labelEn: '', nominal: '64', tolerance: '' }],
 }
-const AUTHOR_RECORD = { ...RECORD, current: { ...VERSION_V2, author: { id: ME, name: 'Alex Demo' } } }
+const AUTHOR_RECORD = { ...RECORD, current: { ...VERSION_V2, author: { id: ME, name: 'Alex Demo' } }, may: { ...RECORD.may, approve: false, approveHeld: 'You wrote version 2: a second person approves it.' } }
 const SAMPLED_FIXED: VersionDraft = { ...BASE, sampling: { method: 'FIXED', profileId: null, fixedSize: 5, frequency: 'EVERY_NTH_BUNDLE', frequencyValue: 4, stop: 'FINISH' } }
 const SAMPLED_NAMED: VersionDraft = { ...BASE, sampling: { ...BASE.sampling, profileId: PROFILES.profiles[1]!.id } }
 

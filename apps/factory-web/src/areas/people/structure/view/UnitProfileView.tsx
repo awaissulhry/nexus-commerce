@@ -21,7 +21,7 @@ import { PeoplePicture } from '../../../../lib/people-picture/view/PeoplePicture
 import { Quiet, Section } from '../../../../lib/record-sections/Kit'
 import { chipClassOf, flagClassOf } from '../../../_shared/record-frame/band-chip' // owr-s3-14: the ONE band chip way (D12)
 import type { HistoryRow, UnitRecord, UnitRow } from '../api'
-import { openOrdersOf, STRUCTURE_NS, structureHref, unitNamedIn, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
+import { openOrdersOf, STRUCTURE_NS, roleShown, structureHref, unitNamedIn, unitTabsOf, type UnitNode, type UnitTab, type Words } from '../model'
 import { RecordBackLink } from '../../../../lib/record-frame/BackLink'
 import { PageBand } from '../parts/PageBand'
 import '../structure.css'
@@ -285,7 +285,7 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
           answer={
             record.leader ? (
               <>
-                <b>{record.leader.name}</b> {leader?.role ? t('overview.leadsItRole', { role: leader.role }) : t('overview.leadsIt')}
+                <b>{record.leader.name}</b> {leader && roleShown(leader, locale) ? t('overview.leadsItRole', { role: roleShown(leader, locale)! }) : t('overview.leadsIt')}
               </>
             ) : (
               <>
@@ -320,7 +320,7 @@ function Overview({ model, record, actions }: { model: UnitProfileModel; record:
                 <Link className="fw-fs-person-l is-full" href={structureHref(model.path, { person: row.employeeId })}>
                   <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="sm" nameBeside />
                   <span className="fw-fs-person-n">{row.name}</span>
-                  {row.role ? <span className="fw-fs-ptag">{row.role}</span> : null}
+                  {roleShown(row, locale) ? <span className="fw-fs-ptag">{roleShown(row, locale)}</span> : null}
                 </Link>
               </li>
             ))}
@@ -434,7 +434,7 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
                   <b>{row.name}</b>
                 </Link>
                 <span className="fw-fs-prow-r">
-                  {row.role ?? '—'}
+                  {roleShown(row, locale) ?? '—'}
                   {row.isLeader ? <span className="fw-fs-ptag">{t('unit.leadsThis')}</span> : null}
                 </span>
                 <span className="fw-fs-prow-r" data-l={t('person.canWorkIn')}>
@@ -480,7 +480,7 @@ function PeopleTab({ model, record, actions }: { model: UnitProfileModel; record
                 </span>
                 <span className="fw-fs-faces">
                   {kid.here.slice(0, 6).map((row) => (
-                    <Link key={row.employeeId} className="fw-fs-person-l" href={structureHref(model.path, { person: row.employeeId })} title={[row.name, row.role].filter(Boolean).join(' · ')} aria-label={[row.name, row.role].filter(Boolean).join(' · ')}>
+                    <Link key={row.employeeId} className="fw-fs-person-l" href={structureHref(model.path, { person: row.employeeId })} title={[row.name, roleShown(row, locale)].filter(Boolean).join(' · ')} aria-label={[row.name, roleShown(row, locale)].filter(Boolean).join(' · ')}>
                       <PeoplePicture source={sourceOfPicture(row.name, row.picture, 'person')} size="sm" nameBeside />
                     </Link>
                   ))}
@@ -572,8 +572,8 @@ export function HistoryList({ history }: { history: UnitProfileModel['history'] 
           {history.rows.map((row, index) => (
             <li key={`${row.at}-${index}`} className="fw-fs-hist-row">
               <History size={16} aria-hidden className="fw-fs-hist-i" />
-              <span className="fw-fs-hist-w">{row.words}</span>
-              <span className="fw-fs-card-sub">{[row.who, formatDateTime(row.at, { locale })].join(' · ')}</span>
+              <span className="fw-fs-hist-w">{(locale === 'it' && row.wordsIt) || row.words}</span>
+              <span className="fw-fs-card-sub">{[(locale === 'it' && row.whoIt) || row.who, formatDateTime(row.at, { locale })].join(' · ')}</span>
             </li>
           ))}
         </ul>

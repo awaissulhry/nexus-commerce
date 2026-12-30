@@ -36,6 +36,8 @@ export const personRowSchema = z.object({
   unitId: z.string().nullable(),
   isLeader: z.boolean(),
   role: z.string().nullable(),
+  /** The names of their floor roles, for who may read the workers there. */
+  floorRoles: z.array(z.string()).optional(),
   picture: pictureSchema,
 })
 export type PersonRow = z.infer<typeof personRowSchema>
@@ -80,7 +82,7 @@ const seg = (value: string): string => encodeURIComponent(value)
 
 export const getUnit = (api: ApiClient, unitId: string, signal?: AbortSignal) => api.get(`/people/units/${seg(unitId)}`, { schema: unitRecordSchema, signal })
 
-const historySchema = z.object({ rows: z.array(z.object({ at: z.string(), who: z.string(), words: z.string(), icon: z.string() })) })
+const historySchema = z.object({ rows: z.array(z.object({ at: z.string(), who: z.string(), whoIt: z.string().optional(), words: z.string(), wordsIt: z.string().optional(), icon: z.string() })) })
 export type HistoryRow = z.infer<typeof historySchema>['rows'][number]
 
 export const unitHistory = (api: ApiClient, unitId: string, signal?: AbortSignal) => api.get(`/people/units/${seg(unitId)}/history`, { schema: historySchema, signal }).then((answer) => answer.rows)
@@ -130,7 +132,7 @@ export const READY_MADE = ['OWNER_TEAMS', 'SUPERVISORS', 'GENERAL_MANAGER'] as c
 export type ReadyMade = (typeof READY_MADE)[number]
 
 /** The preview's rows are the API's words for each change (through the base's faces), drawn as they come; no row: nothing changes. */
-const previewSchema = z.object({ rows: z.array(z.object({ name: z.string(), words: z.string() })).catch([]) }).passthrough()
+const previewSchema = z.object({ rows: z.array(z.object({ name: z.string(), words: z.string(), wordsIt: z.string().optional() })).catch([]) }).passthrough()
 export type ReadyMadePreview = z.infer<typeof previewSchema>
 
 export const previewReadyMade = (api: ApiClient, kind: ReadyMade, siteId: string) => api.post('/people/units/ready-made/preview', { body: { kind, siteId }, schema: previewSchema })

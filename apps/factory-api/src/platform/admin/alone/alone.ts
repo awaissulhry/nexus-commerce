@@ -1,11 +1,11 @@
-import { sameName } from '@nexus/factory-domain/approvals/alone'
+import { ALONE_DOORS, ALONE_RIGHTS, doorsUpTo, sameName, type AloneRight } from '@nexus/factory-domain/approvals/alone'
 import { APPROVALS_DECIDE } from '@nexus/factory-domain/approvals/permissions'
 import { ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import { command, type CommandCaller, type CommandTx } from '../../../core/command'
 import { actorOf, type OfficeContext } from '../../../core/context'
-import { aloneFacts, maySwitchOn, ownerAlone } from '../../approvals/alone'
+import { aloneFacts, aloneSays, maySwitchOn, ownerAlone } from '../../approvals/alone'
 import { joinSelfInCommand } from '../../auth/floor/workers'
 import { peopleNames } from '../../approvals/store'
 import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
@@ -15,7 +15,7 @@ import { ifNothingChanged, NothingChanged } from '../../../core/nothing-changed'
  * The Owner presses it, with a fresh code, and nobody else; who keeps the company's settings may switch it off. Who and when stay on the company and in its history. The press
  * opens nothing by itself: every yes asks again, in its own command and in the database, whether nobody else could.
  */
-const COLUMNS = { id: true, legalName: true, aloneYesAt: true, aloneYesById: true, aloneYesOffAt: true } as const
+const COLUMNS = { id: true, legalName: true, aloneYesAt: true, aloneYesById: true, aloneYesList: true, aloneYesOffAt: true } as const
 const WORKERS_MANAGE: Permission = 'workers.manage'
 
 function officeOf(caller: CommandCaller): OfficeContext {
@@ -36,6 +36,7 @@ async function viewOf(db: Db, context: OfficeContext, companyId: string) {
     companyId: row.id,
     company: row.legalName,
     on: row.aloneYesAt ? { at: toUtcIso(row.aloneYesAt), by: names.get(row.aloneYesById!) ?? null } : null,
+    list: row.aloneYesAt ? (row.aloneYesList ?? 1) : null,
     offAt: row.aloneYesOffAt ? toUtcIso(row.aloneYesOffAt) : null,
     others,
     maySwitchOn: may,
@@ -63,9 +64,11 @@ export async function getAlone(caller: CommandCaller, companyId: string) {
   return caller.withClient((db) => viewOf(db, context, companyId))
 }
 
-export async function setAlone(caller: CommandCaller, companyId: string, asked: { readonly on: boolean; readonly workerIds?: readonly string[] | undefined }, stepUp: () => void, idempotencyKey: string | undefined) {
+export async function setAlone(caller: CommandCaller, companyId: string, asked: { readonly on: boolean; readonly list?: number | undefined; readonly workerIds?: readonly string[] | undefined }, stepUp: () => void, idempotencyKey: string | undefined) {
   const context = officeOf(caller)
   const { on } = asked
+  // What a page that names no list has shown is the first one.
+  const list = on ? (asked.list ?? 1) : null
   const workerIds = on ? [...new Set(asked.workerIds ?? [])].sort() : []
   await reached(caller, context, companyId)
   if (!can(actorOf(context), 'companies.manage', { companyId })) throw new ForbiddenError()
@@ -73,14 +76,21 @@ export async function setAlone(caller: CommandCaller, companyId: string, asked: 
     if (!(await caller.withClient((db) => maySwitchOn(db, context, companyId)))) throw new ForbiddenError('Only the Owner switches this on.', 'Lo attiva solo il titolare.')
     stepUp()
   }
-  return command(caller, { name: 'org.aloneYes', idempotencyKey, input: { companyId, on, workerIds } }, async ({ tx, audit, now }) => {
+  return command(caller, { name: 'org.aloneYes', idempotencyKey, input: { companyId, on, list, workerIds } }, async ({ tx, audit, now }) => {
     // One press at a time for this company: the second one finds it done.
     await tx.$queryRaw`SELECT id FROM "Company" WHERE id = ${companyId}::uuid FOR UPDATE`
     const before = await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: COLUMNS })
-    if ((before.aloneYesAt !== null) === on && workerIds.length === 0) throw new NothingChanged()
+    const was = before.aloneYesAt ? (before.aloneYesList ?? 1) : null
+    // A list only grows while it is on: a page that shows an older one takes nothing away.
+    const next = list === null ? null : Math.max(list, was ?? 1)
+    if (next === was && workerIds.length === 0) throw new NothingChanged()
     if ((before.aloneYesAt !== null) !== on) {
-      await tx.company.update({ where: { id: companyId }, data: on ? { aloneYesAt: now, aloneYesById: context.actorId, aloneYesOffAt: null } : { aloneYesAt: null, aloneYesById: null, aloneYesOffAt: now }, select: { id: true } })
-      audit({ recordType: 'Company', recordId: companyId, companyId, before: { aloneYes: before.aloneYesAt !== null }, after: { aloneYes: on } })
+      await tx.company.update({ where: { id: companyId }, data: on ? { aloneYesAt: now, aloneYesById: context.actorId, aloneYesList: next, aloneYesOffAt: null } : { aloneYesAt: null, aloneYesById: null, aloneYesList: null, aloneYesOffAt: now }, select: { id: true } })
+      audit({ recordType: 'Company', recordId: companyId, companyId, before: { aloneYes: before.aloneYesAt !== null }, after: { aloneYes: on, ...(next === null ? {} : { list: next, opens: doorsUpTo(next) }) } })
+    } else if (next !== null && was !== null && next > was) {
+      // The list grew since: their yes is to what is really there, so they say it once more, by name.
+      await tx.company.update({ where: { id: companyId }, data: { aloneYesList: next }, select: { id: true } })
+      audit({ recordType: 'Company', recordId: companyId, companyId, before: { list: was }, after: { list: next, opens: doorsUpTo(next).filter((door) => ALONE_DOORS[door] > was) } })
     }
     if (workerIds.length > 0) await joinSelfInCommand({ tx, audit, now }, context, companyId, workerIds)
     return viewOf(tx, context, companyId)
@@ -110,4 +120,30 @@ export async function lookedAtAlone(caller: CommandCaller, companyId: string, id
   })
     .then(({ result }) => result)
     .catch(ifNothingChanged(() => ({ looked: false })))
+}
+
+/**
+ * GET …/alone/mine: the rights the reader holds here and is alone for, in a company that said yes to a list with that door (`rights`); and those they
+ * would be alone for once the Owner, who is this reader, switches it on (`offers`, with the company to switch it on for). `everywhere`: for a thing of
+ * the whole group (a supplier, a customer, an operation of every company): alone in each of them, and each said yes. Their own facts only.
+ */
+export async function aloneMine(caller: CommandCaller, companyId: string, everywhere = false): Promise<{ rights: AloneRight[]; offers: { right: AloneRight; companyId: string }[] }> {
+  const context = officeOf(caller)
+  const actor = actorOf(context)
+  if (!can(actor, 'home.view', { companyId })) throw new NotFoundError('Company not found.')
+  const held = (Object.keys(ALONE_RIGHTS) as AloneRight[]).filter((right) => can(actor, right, { companyId }))
+  return caller.withClient(async (db) => {
+    const others = everywhere ? (await db.company.findMany({ where: { status: 'ACTIVE', id: { not: companyId } }, select: { id: true }, orderBy: { code: 'asc' } })).map((row) => row.id) : []
+    const rights: AloneRight[] = []
+    const offers: { right: AloneRight; companyId: string }[] = []
+    for (const right of held) {
+      const asked = [companyId, ...others].flatMap((company) => ([right, ...ALONE_RIGHTS[right].also] as Permission[]).map((permission) => ({ companyId: company, permission, door: ALONE_RIGHTS[right].door })))
+      const says = await Promise.all(asked.map((one) => aloneSays(db, context, one)))
+      const first = says.indexOf('SWITCH')
+      if (says.includes(null)) continue
+      if (first === -1) rights.push(right)
+      else offers.push({ right, companyId: asked[first]!.companyId })
+    }
+    return { rights, offers }
+  })
 }

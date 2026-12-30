@@ -170,6 +170,12 @@ model ApprovalRequest {
   /// set; set only with decidedForPartyById and with the answer, never after (an answered request never changes). Optional,
   /// never a new stop. Hidden from the party (the office's evidence, as who decided for it).
   evidenceFileId        String?   @db.Uuid
+  /// Who at the party gave the answer that the office wrote down, on which day, and how (PHONE, MAIL, IN_PERSON): all three or
+  /// none, only with decidedForPartyById. Asked of who asked the party and writes the answer down alone, because nobody else in
+  /// the company could (approvals/alone). Hidden from the party, as who decided for it.
+  heardFrom             String?
+  heardOn               DateTime? @db.Date
+  heardHow              String?
   /// Reversed (undone) after it was answered: when, by whom (an office person) and why; set once, all or none. The answer
   /// itself never changes; each record's adapter undoes its effect. Never on a CONCESSION, REVISED_ORDER, SIGNATURE or PROOF.
   reversedAt            DateTime? @db.Timestamptz(3)

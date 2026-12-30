@@ -120,7 +120,8 @@ export function rowVerbOf(line: Pick<PromiseLine, 'waiting' | 'may'>, can: Pick<
 export type DecisionHold = string | null
 
 /**
- * Sales' word on a waiting proposal, held with the reason in words: nobody decides their own proposal (the Owner included),
+ * Sales' word on a waiting proposal, held with the reason in words: nobody decides their own proposal (the Owner included; only who is alone, and the
+ * server says so: `may`),
  * accepting and declining are sales' (orders.manage), telling the customer needs the right to send mail, taking it back is
  * only the proposer's.
  */
@@ -128,8 +129,8 @@ export function decisionHolds(proposal: Pick<Proposal, 'state' | 'proposedBy' | 
   const waiting = proposal.state === 'WAITING'
   const own = proposal.proposedBy?.id === me
   const notWaiting = waiting ? null : 'held.notWaiting'
-  const accept = notWaiting ?? (own ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.accept ? 'held.mayNotDecide' : null)
-  const decline = notWaiting ?? (own ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.decline ? 'held.mayNotDecide' : null)
+  const accept = notWaiting ?? (own && !proposal.may.accept ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.accept ? 'held.mayNotDecide' : null)
+  const decline = notWaiting ?? (own && !proposal.may.decline ? 'held.ownProposal' : !can.decide ? 'held.noDecide' : !proposal.may.decline ? 'held.mayNotDecide' : null)
   // gh-s4 (glitch hunt PL-6): no mail can go out (an own server with mail off): said as such, never as a missing right.
   const tell = accept ?? (!can.tell ? 'held.noTell' : proposal.mailReady === false ? 'held.noMail' : proposal.recipients.length === 0 ? 'held.noRecipient' : !proposal.may.tell ? 'held.noTell' : null)
   const withdraw = notWaiting ?? (!own ? 'held.notProposer' : !can.manage || !proposal.may.withdraw ? 'held.noManage' : null)

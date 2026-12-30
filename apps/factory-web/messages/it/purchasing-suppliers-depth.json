@@ -636,6 +636,8 @@
     "notCalled": "Non ancora",
     "waitingYes": "Una seconda approvazione attende in Oggi › Approvazioni (entro il {date}).",
     "nextCall": "Poi: qualcuno diverso da chi l’ha proposto chiama il fornitore su un numero che avevamo prima del cambio.",
+    "nextCallYou": "Poi: chiama il fornitore su un numero che avevamo prima del cambio.",
+    "nextCheckYou": "Poi: controllalo ancora una volta; solo allora i pagamenti lo usano.",
     "nextCheck": "Poi: una seconda persona lo controlla; solo allora i pagamenti lo usano.",
     "pill": {
       "WAITING_CALL_BACK": "In attesa di richiamata",

@@ -91,6 +91,8 @@ describe('promise dates: who may do what', () => {
     expect(decisionHolds(PROPOSAL, SALES_CAN, SALES.id)).toEqual({ accept: null, decline: null, tell: null, withdraw: 'held.notProposer' })
     const own = decisionHolds({ ...PROPOSAL, may: { accept: false, tell: false, decline: false, withdraw: true } }, OWNER_CAN, PLANNER.id)
     expect(own).toEqual({ accept: 'held.ownProposal', decline: 'held.ownProposal', tell: 'held.ownProposal', withdraw: null })
+    // Alone, nobody else could: the server lets them, and the page follows.
+    expect(decisionHolds({ ...PROPOSAL, may: { accept: true, tell: true, decline: true, withdraw: true } }, OWNER_CAN, PLANNER.id)).toEqual({ accept: null, decline: null, tell: null, withdraw: null })
     expect(decisionHolds(PROPOSAL, PLANNER_CAN, 'someone-else').accept).toBe('held.noDecide')
     expect(decisionHolds({ ...PROPOSAL, recipients: [] }, SALES_CAN, SALES.id).tell).toBe('held.noRecipient')
     expect(decisionHolds(PROPOSAL, promiseCan(['planning.promise.view', 'orders.manage']), SALES.id).tell).toBe('held.noTell')

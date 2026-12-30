@@ -26,9 +26,10 @@ import '../depth.css'
  * (`typed`) shows only while the operation is not governed, not built from allowances and no proposal waits; else it says
  * why. It fetches nothing.
  */
-export function MinutesSection({ model, actions, typed, routings }: { model: MinutesModel; actions?: MinutesActions; typed?: ReactNode; routings?: ReactNode }) {
+export function MinutesSection({ model, actions, typed, routings, alone }: { model: MinutesModel; actions?: MinutesActions; typed?: ReactNode; routings?: ReactNode; /** A version they proposed that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={['products-operations-depth']}>
+      {alone}
       <Body model={model} actions={actions} typed={typed} routings={routings} />
     </WithMessages>
   )

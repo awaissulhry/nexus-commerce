@@ -84,6 +84,11 @@ export interface ApprovalKindDefinition {
    * check → its order, a bank account → its supplier, a return line → its return, a receipt line → its receipt).
    */
   parent?(client: Reader, recordId: string): Promise<{ readonly type: string; readonly id: string } | null>
+  /**
+   * This asks a second person also of who is alone (platform/approvals/alone): it is about what protects its rider, or the act behind the yes has a
+   * right of its own that somebody else holds. Left out: never.
+   */
+  neverAlone?(client: Reader, recordId: string, personId: string): Promise<boolean>
   /** Why this person may not say yes to it although it waits for them, in words; null: they may. A no stays possible. */
   approveHeld?(client: Reader, recordId: string, actor: Actor, now: Date): Promise<Words | null>
   /** Of the people it waits for, only these say yes to it; null: every one of them. */

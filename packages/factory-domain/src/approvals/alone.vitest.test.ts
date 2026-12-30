@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ALONE_KINDS, ALONE_WORDS, mayAlone, mayBeAlone, sameName } from './alone'
+import { ALONE_DOORS, ALONE_KINDS, ALONE_LIST, ALONE_WORDS, doorsAfter, doorsUpTo, mayAlone, mayBeAlone, sameName } from './alone'
 import { APPROVAL_TASK_KINDS, isOwnRequest } from './rules'
 
 describe('one person alone', () => {
@@ -17,8 +17,18 @@ describe('one person alone', () => {
 
   it('leaves the rule of the house as it is, and never opens what two people were promised for', () => {
     expect(isOwnRequest(['u-1'], 'u-1')).toBe(true)
-    for (const kind of ['SUPPLIER_BANK_CHANGE', 'BRAND_OVERRIDE', 'CREDIT_OVERRIDE', 'MATERIAL_SUBSTITUTION', 'PURCHASE_ORDER_COMPLIANCE', 'NOT_A_KIND']) expect(mayBeAlone(kind), kind).toBe(false)
-    for (const kind of ALONE_KINDS) expect(APPROVAL_TASK_KINDS).toContain(kind)
+    for (const kind of ['BRAND_OVERRIDE', 'CREDIT_OVERRIDE', 'CREDIT_WITHOUT_RETURN', 'PURCHASE_ORDER_COMPLIANCE', 'NOT_A_KIND']) expect(mayBeAlone(kind), kind).toBe(false)
+    for (const kind of Object.keys(ALONE_KINDS)) expect(APPROVAL_TASK_KINDS).toContain(kind)
+  })
+
+  it('the yes is to the list that was shown: a door of a later list stays shut until they said yes to that one too', () => {
+    expect(mayBeAlone('PURCHASE_ORDER', 1)).toBe(true)
+    for (const kind of ['SUPPLIER_BANK_CHANGE', 'MATERIAL_SUBSTITUTION', 'COUNT_VARIANCE']) expect([mayBeAlone(kind, 1), mayBeAlone(kind, 2)], kind).toEqual([false, true])
+    expect(mayBeAlone('PURCHASE_ORDER', 0)).toBe(false)
+    expect(doorsUpTo(1)).not.toContain('BANK_ACCOUNTS')
+    expect(doorsAfter(1)).toContain('BANK_ACCOUNTS')
+    expect([...doorsUpTo(1), ...doorsAfter(1)].sort()).toEqual(Object.keys(ALONE_DOORS).sort())
+    expect(doorsAfter(ALONE_LIST)).toEqual([])
   })
 
   it('the words of the record say that one person did both, and never that somebody else looked', () => {

@@ -17,7 +17,7 @@ import { keepStandardsInCommand, keptSheetOf } from '../keep/standards'
 import { refused, versionRefusalOf } from './refusals'
 import { leftOutOf, linesOf, lockSeries, readSheetFor, SHEET_COLUMNS, type SheetRow } from './store'
 import { assertDraft, emitChanged, versionRowOf } from './versions'
-import { isAloneFor } from '../../../platform/approvals/alone'
+import { isAloneFor, theirsAlone } from '../../../platform/approvals/alone'
 
 /**
  * A cost sheet version's approval and lock (B-W2b-420; FIN-015; Rule 1: prices are released from an approved sheet), through
@@ -149,7 +149,8 @@ export async function approvedInCommand(tools: CommandTools, task: TaskRef): Pro
     assertDraft(sheet)
     // Its maker only while they are alone in the company, which the request says then too (platform/approvals/alone); the database asks it again.
     const own = sheet.createdById !== null && sheet.createdById === task.decidedById
-    if (own && !(await isAloneFor(tools.tx, { companyId: task.companyId, personId: task.decidedById, permission: APPROVALS_DECIDE }))) throw refused('OWN_SHEET')
+    const alone = own && (await isAloneFor(tools.tx, { companyId: task.companyId, personId: task.decidedById, permission: APPROVALS_DECIDE })) && (await theirsAlone(tools.tx, { companyId: sheet.companyId, personId: task.decidedById, permission: COSTING_SHEETS_APPROVE }))
+    if (own && !alone) throw refused('OWN_SHEET')
     if (!(await seasonOpen(tools, sheet.seasonId))) throw refused('SEASON_CLOSED')
     await lockSeries(tools.tx, tenantOf(tools), sheet.key)
     const supersededId = await freezeInForce(tools, sheet, task.decidedById)

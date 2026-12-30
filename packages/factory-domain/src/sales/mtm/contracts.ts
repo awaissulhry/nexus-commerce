@@ -194,6 +194,8 @@ export const profileRecordView = output({
   riderName: z.string(),
   garmentType: z.string(),
   latestId: id(),
+  /** The customer's company; null: every company of the group. */
+  companyId: id().nullable(),
   /** Newest first. */
   revisions: z.array(revisionView),
   template: output({

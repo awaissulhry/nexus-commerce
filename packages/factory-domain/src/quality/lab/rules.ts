@@ -400,6 +400,8 @@ export interface ReleaseFacts {
   readonly today: BusinessDate
   /** The person who would release it (the viewer; null: no one in particular). */
   readonly releaserId: string | null
+  /** They received it, it is no part that protects, and nobody else could release it (approvals/alone, door LOTS). */
+  readonly alone?: boolean
   /** B-W2b-GF5 (G369): the lot's incoming inspection in force (its open one, else its newest decided); null: none recorded. */
   readonly incoming: IncomingReleaseFacts | null
   /** Leather made where it arrived: what nobody wrote about it yet (product/materials/rules leatherFactsMissing); empty or left out: whole. */
@@ -650,7 +652,8 @@ function holdCheck(lot: LotFacts, mode: ChecklistMode): Check {
   return open('HOLD', say(`Held at receipt: ${lot.holdNote}`, `Bloccato al ricevimento: ${lot.holdNote}`), say('Check what the receiver held it for, then clear the hold with what you found.', 'Guarda perché chi l’ha ricevuto l’ha bloccato, poi togli il blocco e scrivi che cosa hai trovato.'))
 }
 
-function releaserCheck(lot: LotFacts, releaserId: string | null): Check {
+function releaserCheck(lot: LotFacts, releaserId: string | null, alone: boolean): Check {
+  if (alone && releaserId !== null && releaserId === lot.receivedById) return ok('RELEASER', say('Received and released by the same person: nobody else in the company could.', 'Ricevuto e rilasciato dalla stessa persona: nell’azienda nessun altro poteva.'))
   if (releaserId !== null && lot.receivedById !== null && releaserId === lot.receivedById) {
     return open('RELEASER', say('You received this lot: another person with the quality role releases it (four eyes).', 'Hai ricevuto tu questo lotto: lo rilascia un’altra persona della qualità (quattro occhi).'), null)
   }
@@ -673,7 +676,7 @@ export function releaseChecklist(facts: ReleaseFacts, mode: ChecklistMode = 'REL
     holdCheck(facts.lot, mode),
     // B-W2b-GF5 (G369): quality releases only what passed its incoming inspection.
     incomingCheck(facts.incoming, mode),
-    releaserCheck(facts.lot, facts.releaserId),
+    releaserCheck(facts.lot, facts.releaserId, facts.alone === true && !facts.lot.isPpeComponent),
   ]
   const opened = checks.filter((check) => check.state === 'OPEN')
   const verb = mode === 'RELEASE' ? 'Release' : 'Unblock'
@@ -751,10 +754,10 @@ export function blockProblem(lot: Pick<LotFacts, 'code' | 'qualityStatus'>): str
 }
 
 /** Why the receiver's hold cannot be cleared now (null: it can): a lot in quarantine with a hold, by another person. */
-export function clearHoldProblem(lot: Pick<LotFacts, 'code' | 'qualityStatus' | 'holdNote' | 'receivedById'>, personId: string | null): string | null {
+export function clearHoldProblem(lot: Pick<LotFacts, 'code' | 'qualityStatus' | 'holdNote' | 'receivedById'>, personId: string | null, alone = false): string | null {
   if (lot.qualityStatus !== 'QUARANTINE') return `Lot ${lot.code} is not in quarantine: it has no hold from the receipt.`
   if (lot.holdNote === null) return `Lot ${lot.code} has no hold from the receipt.`
-  if (personId !== null && personId === lot.receivedById) return 'You received this lot and held it: another person with the quality role checks it and clears the hold (four eyes).'
+  if (!alone && personId !== null && personId === lot.receivedById) return 'You received this lot and held it: another person with the quality role checks it and clears the hold (four eyes).'
   return null
 }
 

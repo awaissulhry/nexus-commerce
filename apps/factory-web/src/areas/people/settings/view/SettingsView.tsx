@@ -24,7 +24,7 @@ import { MultiSelect } from '../../../../lib/i18n/ds-parts' // B-W2b-F41: the DS
 import '../settings.css'
 
 /** A section's read: its own loading and its own failure (the other sections keep working). */
-export type Section<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string }
+export type Section<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'error'; problem: string; /** The company has no site yet, so there is nothing to set: where one is added. */ addSite?: string }
 
 /** A failed save, in the words of whichever catalogue owns them. */
 export type SettingsProblem = { ns: 'settings' | 'people'; words: { key: string; params?: Readonly<Record<string, string | number>> } }
@@ -104,6 +104,19 @@ export function SectionState<T>({ read, title, onRetry, lines = 5, children }: {
           <Skeleton key={index} height={22} />
         ))}
       </div>
+    )
+  }
+  if (read.addSite) {
+    return (
+      <EmptyState
+        title={t('section.noSite')}
+        description={t('section.noSiteBody', { section: title })}
+        action={
+          <Button size="sm" asChild>
+            <Link href={read.addSite}>{t('section.addSite')}</Link>
+          </Button>
+        }
+      />
     )
   }
   return (

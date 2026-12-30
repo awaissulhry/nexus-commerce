@@ -18,6 +18,7 @@ import { StatusDialog } from './view/StatusDialog'
 import './depth.css'
 import { useOfficeApi, useOfficeSession } from '../../../../lib/session/context'
 import { useDocType } from './doc-type/use-doc-type'
+import { AloneBeside } from '../../../../lib/alone/AloneBeside'
 
 /** The catalogues every part of the supplier's depth reads. */
 export const DEPTH_NAMESPACES = [NS, CALENDAR_KIT_NAMESPACE]
@@ -136,5 +137,10 @@ function QualityPart() {
 
 function BankPart() {
   const state = useDepth()
-  return <BankTab model={{ read: state.bank.read, can: state.can, me: state.me, notice: state.bank.notice, dialog: state.bank.dialog, stepUp: state.bank.stepUp }} actions={state.bank} />
+  const session = useOfficeSession()
+  // A change they proposed waits for the call back or the check of another person; alone, they do both (lib/alone).
+  const own = (state.can.bankCallBack || state.can.bankVerify) && state.bank.read.status === 'ready' && state.bank.read.value.accounts.some((account) => account.status === 'PROPOSED' && account.proposedBy?.id === state.me)
+  // A supplier of the whole group: the Owner says yes for each company.
+  const bankOf = state.bank.read.status === 'ready' ? state.bank.read.value.supplier.companyId : null
+  return <BankTab alone={<AloneBeside right="purchasing.bank.callBack" of={own ? (bankOf ?? session.company?.id) : null} everywhere={bankOf === null} onSwitched={() => void state.bank.onRetry()} />} model={{ read: state.bank.read, can: state.can, me: state.me, notice: state.bank.notice, dialog: state.bank.dialog, stepUp: state.bank.stepUp }} actions={state.bank} />
 }

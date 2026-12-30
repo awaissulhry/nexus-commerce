@@ -431,7 +431,8 @@ function blockHeld(block: BlockRecord | null, can: Pick<LabourCan, 'approveBlock
   if (!can.approveBlocks) return 'held.noApprove'
   if (!block) return null
   if (block.status !== 'PENDING') return 'held.decided'
-  if (block.own) return 'held.ownBlock'
+  // Their own only while nobody else could decide it: the server says so (lib/alone).
+  if (block.own && !block.canDecide) return 'held.ownBlock'
   return block.canDecide ? null : 'held.noApprove'
 }
 

@@ -206,6 +206,8 @@ export interface WriteOptions {
   /** The audit action; default the command's name. */
   readonly action?: string
   readonly reason?: string
+  /** Their own, said alone (platform/approvals/alone): the history says so. */
+  readonly alone?: boolean
 }
 
 type Tools = Pick<CommandTools, 'tx' | 'audit' | 'now'>
@@ -267,7 +269,7 @@ export async function updateCount(tools: Tools, before: CountRow, changes: Count
     companyId: before.companyId,
     siteId: before.siteId,
     before: audited(before),
-    after: audited(row),
+    after: options.alone ? { ...audited(row), alone: true } : audited(row),
     ...(options.reason ? { reason: options.reason } : {}),
   })
   return row

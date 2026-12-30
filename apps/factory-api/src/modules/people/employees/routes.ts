@@ -16,6 +16,8 @@ import {
   unlinkWorkerContract,
   updateEmployeeContract,
 } from './contract'
+import { requireStepUp } from '../../../platform/auth/office/account'
+import { officeAuthOf } from '../../../platform/auth/sessions/office-auth'
 import { employeeDepartments, setEmployeeDepartments } from './departments'
 import { employeeCounts, employeeRecord, importMissing, listEmployees, unlinkedWorkers } from './employees'
 import { manifest } from './manifest'
@@ -23,6 +25,8 @@ import { createEmployee, employeeFromUser, employeeFromWorker, linkWorker, setAc
 
 /** The employee record (B-W2b-26; ./employees.ts reads, ./writes.ts writes). Each write is one command with an Idempotency-Key. */
 export default defineRoutes('people.employees', manifest, async (app) => {
+  const stepUpOf = (request: Parameters<typeof requireStepUp>[1]) => () => requireStepUp(officeAuthOf(app), request)
+
   app.get('/people/employees', { schema: listEmployeesContract }, async (request) => listEmployees(request, request.query))
 
   app.get('/people/employees/counts', { schema: employeeCountsContract }, async (request) => employeeCounts(request, request.query))
@@ -56,11 +60,11 @@ export default defineRoutes('people.employees', manifest, async (app) => {
 
   app.patch('/people/employees/:employeeId', { schema: updateEmployeeContract }, async (request) => updateEmployee(request, request.params.employeeId, request.body, idempotencyKeyFrom(request)))
 
-  app.post('/people/employees/:employeeId/workers', { schema: linkWorkerContract }, async (request) => linkWorker(request, request.params.employeeId, request.body, idempotencyKeyFrom(request)))
+  app.post('/people/employees/:employeeId/workers', { schema: linkWorkerContract }, async (request) => linkWorker(request, request.params.employeeId, request.body, idempotencyKeyFrom(request), stepUpOf(request)))
 
   app.post('/people/employees/:employeeId/workers/:workerId/unlink', { schema: unlinkWorkerContract }, async (request) =>
     unlinkWorker(request, request.params.employeeId, request.params.workerId, request.body, idempotencyKeyFrom(request)),
   )
 
-  app.put('/people/employees/:employeeId/user', { schema: setAccountContract }, async (request) => setAccount(request, request.params.employeeId, request.body, idempotencyKeyFrom(request)))
+  app.put('/people/employees/:employeeId/user', { schema: setAccountContract }, async (request) => setAccount(request, request.params.employeeId, request.body, idempotencyKeyFrom(request), stepUpOf(request)))
 })

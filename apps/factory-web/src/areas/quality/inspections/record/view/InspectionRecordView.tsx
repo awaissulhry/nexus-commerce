@@ -126,15 +126,15 @@ const DEPTH_TABS: ReadonlySet<RecordTab> = new Set(['aql', 'measurements'])
  * releases). Fetches nothing: InspectionRecord.tsx reads and writes. Activity is absent: an inspection has no record
  * thread yet (the API's thread resolvers do not name it).
  */
-export function InspectionRecordView({ model, actions, stepUp, alone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; /** Beside one's own garments that nobody else could check (lib/alone/Alone). */ alone?: ReactNode }) {
+export function InspectionRecordView({ model, actions, stepUp, alone, amendAlone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; /** Beside one's own garments that nobody else could check (lib/alone/Alone). */ alone?: ReactNode; /** Their own correction that nobody else could sign (lib/alone). */ amendAlone?: ReactNode }) {
   return (
     <DepthMessages>
-      <Record model={model} actions={actions} stepUp={stepUp} alone={alone} />
+      <Record model={model} actions={actions} stepUp={stepUp} alone={alone} amendAlone={amendAlone} />
     </DepthMessages>
   )
 }
 
-function Record({ model, actions, stepUp, alone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; alone?: ReactNode }) {
+function Record({ model, actions, stepUp, alone, amendAlone }: { model: InspectionRecordModel; actions?: InspectionRecordActions; stepUp?: StepUpState; alone?: ReactNode; amendAlone?: ReactNode }) {
   const t = useT('quality')
   const td = useDepthT()
   const say = useSay()
@@ -334,7 +334,7 @@ function Record({ model, actions, stepUp, alone }: { model: InspectionRecordMode
           }}
         />
       ) : (
-        <DecisionTab model={model} actions={actions} signHeld={signHeldWords} alone={alone} />
+        <DecisionTab model={model} actions={actions} signHeld={signHeldWords} alone={alone} amendAlone={amendAlone} />
       )}
       {model.tab === 'defects' && <PhotoSet sheet={onPlan ? sheet : null} photoSrc={depth?.final.photoSrc ?? {}} />}
 
@@ -621,7 +621,7 @@ function CertificateLine({ cells }: { cells: readonly FinalCell[] }) {
 
 // ---- Decision & signature ----------------------------------------------------------------------------------------------------------
 
-function DecisionTab({ model, actions, signHeld, alone }: { alone: ReactNode; model: InspectionRecordModel; actions?: InspectionRecordActions; signHeld: string | null }) {
+function DecisionTab({ model, actions, signHeld, alone, amendAlone }: { alone: ReactNode; amendAlone?: ReactNode; model: InspectionRecordModel; actions?: InspectionRecordActions; signHeld: string | null }) {
   const t = useT('quality')
   const td = useDepthT()
   const ds = useDsWords()
@@ -822,7 +822,7 @@ function DecisionTab({ model, actions, signHeld, alone }: { alone: ReactNode; mo
 
       {/* B-W2b-127 (design dec-amend): corrections after signing, each with its second signature. */}
       {model.depth && (inspection.status === 'PASSED' || inspection.status === 'FAILED') && (
-        <AmendmentsSection state={model.depth.amendments} can={model.depth.can} causes={model.depth.final.causes} actions={actions?.depth} />
+        <AmendmentsSection state={model.depth.amendments} can={model.depth.can} causes={model.depth.final.causes} actions={actions?.depth} alone={amendAlone} />
       )}
       {model.depth && inspection.status === 'OPEN' && (
         <Section id="amendments" title={td('amend.heading')}>

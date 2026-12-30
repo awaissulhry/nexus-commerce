@@ -23,6 +23,7 @@ import { holdsCostGrain, labCostBody } from '../lab-cost/lab-cost'
 // ---- B-TH-267: the lot on RecordFrame (its ONE thread docked beside both tabs — the same as Warehouse › Lots'; Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
 import { pageDayOf } from '../../../../lib/i18n/clock'
+import { Alone } from '../../../../lib/alone/Alone'
 
 /**
  * The lot record container (`/w/<company>/compliance/tests/<lotId>?tab=results|release`, SCR-054; B-TH-267: an old `?tab=documents`
@@ -313,6 +314,7 @@ function LotRecordContainer({ lotId }: { lotId: string }) {
           costGrain: holdsCostGrain(session.permissions),
         }}
         thread={thread}
+        alone={detail.value?.alone ? <Alone says={detail.value.alone} companyId={detail.value.lot.companyId} onSwitched={() => void load()} /> : undefined}
         asks={detail.value && (detail.value.leatherMissing ?? []).length > 0 ? <WhatLeather key={detail.value.leatherMissing!.join()} materialId={detail.value.lot.item.id} onSaved={() => void load()} /> : null}
         actions={{
           onDialog: openDialog,

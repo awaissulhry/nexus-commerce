@@ -292,6 +292,7 @@
     "takeOut": "Take the person out…",
     "canWorkIn": "Can work in",
     "canWorkInNone": "No department is chosen yet.",
+    "giveBadge": "Make the badge…",
     "notOnFloor": "This person does not work on the floor.",
     "canWorkInInfo": "The departments this person can work in. It shows who can stand in for a person who is away. It is not a mark for speed or quality.",
     "whereInfo": "The home unit, and the line up to the top. A person has ONE home unit.",
@@ -418,7 +419,9 @@
       "name": "Type the first name and the family name.",
       "unit": "Choose the unit."
     },
-    "ownRole": "Or your own role (not needed)"
+    "ownRole": "Or their role in your own words (not needed)",
+    "floor": "They work on the floor?",
+    "floorGo": "Add them with the badge…"
   },
   "held": {
     "long": "At most {count} characters."

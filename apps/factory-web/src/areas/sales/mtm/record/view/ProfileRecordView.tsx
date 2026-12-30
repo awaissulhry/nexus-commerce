@@ -44,15 +44,15 @@ export type { ProfileRecordActions, ProfileRecordModel } from '../view-model'
  * Proofs · Orders. ONE notice in the body column (the write's result, offline, changed meanwhile, made-to-measure off for this garment
  * type — GATE-MTM, said with the way to start it), the rest behind "N more notices".
  */
-export function ProfileRecordView({ model, actions }: { model: ProfileRecordModel; actions?: ProfileRecordActions }) {
+export function ProfileRecordView({ model, actions, alone }: { model: ProfileRecordModel; actions?: ProfileRecordActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <MtmMessages>
-      <Body model={model} actions={actions} />
+      <Body model={model} actions={actions} alone={alone} />
     </MtmMessages>
   )
 }
 
-function Body({ model, actions }: { model: ProfileRecordModel; actions?: ProfileRecordActions }) {
+function Body({ model, actions, alone }: { model: ProfileRecordModel; actions?: ProfileRecordActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   const { t, say } = useWords()
   const back = (
     <Link className="fw-mtm-link" href={listHref(model.prefix)}>
@@ -196,6 +196,7 @@ function Body({ model, actions }: { model: ProfileRecordModel; actions?: Profile
               </Banner>
             )}
           </RecordNotices>
+          {alone}
           {model.tab === 'measurements' && <MeasurementsTab model={model} record={record} actions={actions} />}
           {model.tab === 'photos' && <PhotosTab model={model} record={record} actions={actions} />}
           {model.tab === 'fittings' && <FittingsTab model={model} record={record} actions={actions} />}

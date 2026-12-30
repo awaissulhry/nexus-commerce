@@ -16,6 +16,7 @@ import { STEP_UP_VALID_MS } from '../auth/sessions/session-store'
 import { storeGeneratedFile } from '../files/files'
 import { systemContext } from '../outbox/system'
 import { tellReversal } from './tell-reversal'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../approvals/testing/alone'
 
 /**
  * B-PR-30a decide for a customer, B-PR-30b put its answer back (production plan §3 "Decide for a brand, undo —
@@ -147,6 +148,35 @@ let decidedRequest = ''
 let decidedGate = '' // B-PR-40
 let lining = { itemId: '', colourId: '' } // B-PR-40
 
+describe('who asked the customer writes its answer down, alone (door CUSTOMERS_YES)', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
+  it('with who answered, when and how, and a fresh code; the history says it was one person; the customer reads why and never who said it', async () => {
+    const request = await ask('SAMPLE', 'SampleRound', (await roundOf('PRE_PRODUCTION', world.ids.a)).id)
+    const url = `/approvals-out/${request.id}/decide-for-party`
+    const body = { version: request.version, decision: 'APPROVED', typedName: 'Olga Owner', reason: REASON }
+    const heard = { from: 'Made-up Buyer', on: today, how: 'PHONE' }
+    const solo = await companyOfOne(admin, { tenantId: world.ids.tenantId, companyId: world.w.companyId, personId: owner.id })
+    try {
+      expect((await as(owner.browser, 'GET', `/approvals-out/${request.id}`)).request).toMatchObject({ alone: 'SWITCH', may: { decideForParty: false } })
+      expect(pathOf(await stepped(owner, url, { ...body, heard }, 403))).toBe('refusal/OWN_ASK')
+      await solo.switched(true)
+      expect((await as(owner.browser, 'GET', `/approvals-out/${request.id}`)).request).toMatchObject({ alone: 'MAY', may: { decideForParty: true } })
+      expect(pathOf(await stepped(owner, url, body, 400))).toBe('body/heard')
+      expect(pathOf(await stepped(owner, url, { ...body, heard: { ...heard, on: '2099-01-01' } }, 400))).toBe('body/heard/on')
+      expect(pathOf(await stepped(owner, url, { ...body, heard: { ...heard, from: ' ' } }, 400))).toBe('body/heard/from')
+      const done = await stepped(owner, url, { ...body, heard })
+      expect(done.request).toMatchObject({ status: 'APPROVED', decidedForParty: { reason: REASON, heard } })
+      expect(await solo.lastSaidBy()).toBe(owner.id)
+      expect((await admin<{ after: Json }>(`SELECT after FROM "AuditLog" WHERE action = 'approvalsOut.decideForParty' AND "recordId" = $1`, [request.id])).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: owner.id, alone: true, heardFrom: 'Made-up Buyer', heardHow: 'PHONE' })])
+      expect(await outbox('approval_request.decided_for_party')).not.toContainEqual(expect.objectContaining({ payload: expect.objectContaining({ heardFrom: expect.anything() }) }))
+    } finally {
+      await solo.back()
+    }
+    // The customer reads that it was decided and why, never who of theirs said it.
+    const theirs = JSON.stringify(await as(alpha.browser, 'GET', '/portal/approvals?state=DONE'))
+    expect(theirs).not.toContain('Made-up Buyer')
+  })
+})
+
 describe('B-PR-30a decide for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, () => {
   it("a production manager decides brand A's PP round for it: the round decided as ours, its gate passes, A reads why and never who", async () => {
     const order = await world.addOrder(world.ids.a, 'DF1', '2026-11-02')
@@ -162,6 +192,18 @@ describe('B-PR-30a decide for the customer', { timeout: SLOW_TEST_TIMEOUT_MS }, 
     expect(unstepped.error.issues).toMatchObject([{ path: 'stepUp', message: 'Required.' }])
     // Never the person who asked it (Owner answer 11-10 Q3).
     expect(pathOf(await stepped(owner, url, body, 403))).toBe('refusal/OWN_ASK')
+    // One person alone (platform/approvals/alone): the page and the database, both ways; and never for a customer who wants two people.
+    const alone = () => companyOfOne(admin, { tenantId: world.ids.tenantId, companyId: world.w.companyId, personId: owner.id })
+    const mine = async () => (await as(owner.browser, 'GET', `/approvals-out/${request.id}`)).request.may.decideForParty
+    const written = (heard: string) => () =>
+      tried(admin, /decided for its party only by someone who did not ask it/, `UPDATE "ApprovalRequest" SET status = 'APPROVED', "typedName" = 'Olga Owner', "answeredAt" = now(), "answerRequestId" = 'x', "decidedForPartyById" = $2, "decidedForPartyReason" = 'x', "heardFrom" = ${heard}, "heardOn" = CASE WHEN ${heard} IS NULL THEN NULL ELSE current_date END, "heardHow" = CASE WHEN ${heard} IS NULL THEN NULL ELSE 'PHONE' END, version = version + 1 WHERE id = $1`, [request.id, owner.id])
+    expect(await howItOpens(await alone(), mine)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await alone(), written("'Made-up Buyer'"))).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await alone(), written('NULL::text'))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await fourEyes(true)
+    expect(await howItOpens(await alone(), mine)).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    expect(await howItOpens(await alone(), written("'Made-up Buyer'"))).toEqual({ ...OPENS_ONLY_ALONE, alone: false })
+    await fourEyes(false)
     // Wall: an office person limited to brand B never reaches A's approval (404, the words of an unknown id).
     const hidden = await stepped(managerB, url, body, 404)
     expect(hidden.error.message).toBe('Approval request not found.')
@@ -693,7 +735,7 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     const mail = await mailOf(proof.id)
     const done = await stepped(manager, url, { ...body, evidenceFileId: mail })
     expect(done.override).toEqual({ outcome: 'DONE', taskId: null, words: null })
-    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, evidence: { fileId: mail, name: NAME, locked: false } })
+    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, heard: null, evidence: { fileId: mail, name: NAME, locked: false } })
     expect(await evidenceOf(proof.id)).toBe(mail)
     expect((await audits(proof.id)).map((row) => row.after)).toEqual([expect.objectContaining({ decidedForPartyById: manager.id, evidenceFileId: mail })])
     // The office reads it again with the request; the customer's page never names it (hidden from the party).
@@ -706,7 +748,7 @@ describe("owr-buildc-ns9f: the customer's mail or PDF kept with the yes we recor
     const order = await world.addOrder(world.ids.a, 'EV2', '2026-11-10')
     const proof = await proofOf(order.lineId)
     const done = await stepped(manager, `/approvals-out/${proof.id}/decide-for-party`, { version: proof.version, decision: 'APPROVED', typedName: 'Marco Manager', reason: REASON, override: OWN })
-    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, evidence: null })
+    expect(done.request.decidedForParty).toEqual({ byName: expect.any(String), reason: REASON, heard: null, evidence: null })
     expect(await evidenceOf(proof.id)).toBeNull()
   })
 

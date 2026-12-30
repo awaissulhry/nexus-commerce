@@ -28,6 +28,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { switchOnPerformance } from '../../people/privacy/testing/performance-gate'
 import { madeUpJpeg } from '../../../testing/pictures'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 
 /**
  * Work instructions (B-W2b-214; PRD-117 per operation with versions approved by a second person, PRD-258 the frozen spec on
@@ -221,6 +222,10 @@ describe('the office: instructions per operation, versions approved by a second 
     const draft = record.versions[0]
     expect(record.rights.approveHeld).toMatch(/your own draft/)
     expect(refusalOf(await no('writer', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version }, 409))).toBe('refusal/OWN_DRAFT')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: writer })
+    expect(await howItOpens(await world(), async () => (await ok('writer', 'GET', `/production/instructions/${packId}`)).rights.approveHeld === null)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /is approved by someone who did not write it/, `UPDATE "WorkInstructionVersion" SET status = 'PUBLISHED', "approvedById" = $2, "publishedAt" = now(), version = version + 1 WHERE id = $1`, [draft.id, writer]))).toEqual(OPENS_ONLY_ALONE)
     const published = await ok('approver', 'POST', `/production/instructions/${packId}/versions/${draft.id}/publish`, { version: draft.version })
     expect(published.version).toMatchObject({ number: 1, status: 'PUBLISHED', approvedBy: { id: approver, name: 'Made-up Approver' } })
     expect(published.superseded).toBeNull()

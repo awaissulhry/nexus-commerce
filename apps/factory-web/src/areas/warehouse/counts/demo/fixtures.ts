@@ -218,7 +218,7 @@ export function countRecord(row: CountRow, over: Partial<CountRecord> = {}): Cou
     ...row,
     people: { createdBy: PEOPLE.anna, submittedBy: row.submittedAt ? PEOPLE.anna : null, approvedBy: row.approvedAt ? PEOPLE.marco : null, rejectedBy: null, appliedBy: row.appliedAt ? PEOPLE.marco : null, signedOffBy: row.signedOffAt ? PEOPLE.lucia : null },
     summary: { lines: 8, counted: 7, uncounted: 1, recountsDue: 1, differing: 5, unreasoned: 2, recountSuggested: 4, movedSinceSnapshot: 1, differenceAmount: 62_288, unvalued: 1 },
-    approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'The count is approved once it is submitted.' },
+    approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'The count is approved once it is submitted.', alone: null },
     actions: {
       edit: yes,
       start: no('Only a DRAFT count is started.'),
@@ -237,11 +237,11 @@ export function countRecord(row: CountRow, over: Partial<CountRecord> = {}): Cou
 export const COUNTING = countRecord(countRow(1, { lines: { all: 8, counted: 7, differing: 5 } }))
 export const SUBMITTED = countRecord(countRow(1, { status: 'SUBMITTED', submittedAt: at(30, 11), approvalRequired: true, differenceAmount: 62_288, lines: { all: 8, counted: 8, differing: 5 } }), {
   summary: { lines: 8, counted: 8, uncounted: 0, recountsDue: 0, differing: 5, unreasoned: 0, recountSuggested: 4, movedSinceSnapshot: 1, differenceAmount: 62_288, unvalued: 1 },
-  approval: { required: true, limitAmount: 50_000, mayApprove: true, held: null, heldReason: null },
+  approval: { required: true, limitAmount: 50_000, mayApprove: true, held: null, heldReason: null, alone: null },
   actions: { ...COUNTING.actions, edit: no('x'), record: no('x'), submit: no('x'), approve: yes, sendBack: yes, apply: no('The differences wait for their approval.') },
 })
 export const OWN_VARIANCE = countRecord(SUBMITTED, {
-  approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'OWN_VARIANCE', heldReason: 'You counted lines that differ.' },
+  approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'OWN_VARIANCE', heldReason: 'You counted lines that differ.', alone: null },
   summary: SUBMITTED.summary,
   actions: { ...SUBMITTED.actions, approve: no('own') },
 })
@@ -268,7 +268,7 @@ export const YEAR_END_ROW = countRow(9, {
 })
 export const YEAR_END_APPLIED = countRecord(YEAR_END_ROW, {
   summary: { ...SUBMITTED.summary, differing: 4 },
-  approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'x' },
+  approval: { required: true, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'x', alone: null },
   actions: { ...SUBMITTED.actions, approve: no('x'), sendBack: no('x'), apply: no('x'), cancel: no('x'), signOff: yes },
 })
 export const YEAR_END_SIGNED = countRecord(
@@ -277,7 +277,7 @@ export const YEAR_END_SIGNED = countRecord(
 )
 export const YEAR_END_DRAFT = countRecord(countRow(5, COUNT_ROWS[4]), {
   summary: { lines: 0, counted: 0, uncounted: 0, recountsDue: 0, differing: 0, unreasoned: 0, recountSuggested: 0, movedSinceSnapshot: 0, differenceAmount: 0, unvalued: 0 },
-  approval: { required: false, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'x' },
+  approval: { required: false, limitAmount: 50_000, mayApprove: false, held: 'NOT_SUBMITTED', heldReason: 'x', alone: null },
   actions: { ...COUNTING.actions, record: no('x'), start: no('A year-end inventory starts on its inventory date (2026-12-31) or after it.') },
 })
 export const CYCLE_DRAFT = countRecord(COUNT_ROWS[3]!, {

@@ -42,6 +42,7 @@ import {
   type VersionRow,
 } from './store'
 import { groupToday, onItsClock } from '../../../core/today'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * The work instructions as the office reads them (B-W2b-214; PRD-117; design production.instructions SCR-141):
@@ -301,13 +302,16 @@ export async function recordIn(db: Db, context: OfficeContext, instructionId: st
   const current = versions.find((row) => row.status === 'PUBLISHED') ?? null
   const draft = versions.find((row) => row.status === 'DRAFT') ?? null
   const canApprove = may(context, PRODUCTION_INSTRUCTIONS_APPROVE, instruction.companyId)
+  const editors = draft ? ((await editorsOf(db, [draft.id])).get(draft.id) ?? []) : []
+  const alone = draft !== null && canApprove && (draft.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(db, { companyId: instruction.companyId, personId: context.actorId, permission: PRODUCTION_INSTRUCTIONS_APPROVE, door: 'VERSIONS' }))
   const draftRefusal = draft
     ? publishRefusal({
         number: draft.number,
         status: statusOf(draft),
         authorId: draft.authorId,
-        editorIds: (await editorsOf(db, [draft.id])).get(draft.id) ?? [],
+        editorIds: editors,
         approverId: context.actorId,
+        alone,
         instructionNumber: instruction.number,
         instructionActive: instruction.status === 'ACTIVE',
         changeNote: draft.changeNote,

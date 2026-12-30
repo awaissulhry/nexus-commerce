@@ -101,6 +101,9 @@ model Company {
   /// switched it on, and who (null: off, nobody approves their own ask). It stops by itself while a second person holds the right.
   aloneYesAt           DateTime?    @db.Timestamptz(3)
   aloneYesById         String?      @db.Uuid
+  /// The number of the list of doors the Owner said yes to (factory-domain approvals/alone ALONE_DOORS); null: off, or the first list. A door
+  /// of a later list stays shut until they said yes to that one too.
+  aloneYesList         Int?
   /// When it was last switched off again; null: never on, or on now.
   aloneYesOffAt        DateTime?    @db.Timestamptz(3)
   /// When the last yes was said alone and by whom (the guards write it). `aloneUntold`: who said one that no other person has looked at yet, and when

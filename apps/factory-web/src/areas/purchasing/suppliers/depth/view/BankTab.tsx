@@ -1,12 +1,13 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Banner, EmptyState, KeyValue } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
 import { StepUpModal, Timeline } from '../../../../../lib/i18n/ds-parts'
 import { formatDate, formatDateTime } from '../../../../../lib/i18n/format'
 import { useLocale } from '../../../../../lib/i18n/provider'
 import type { BankAccount, BankView } from '../api'
-import { callBackHeld, newestFirst, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
+import { callBackHeld, newestFirst, nextStep, openChanges, PILL_TONE, verifyHeld, type DepthCan, type Read, type Words } from '../model'
 import { BankDialogs, type BankDialog, type BankDialogActions } from './BankDialogs'
 import { DepthCard, ReadOr, useSay } from './parts'
 import { ActLine } from '../../../../../lib/undo/ActLine'
@@ -55,7 +56,7 @@ export interface BankTabActions {
  * second person's check — never the one who proposed it —, then payments use it and the old one retires. The history of
  * changes as a timeline. Hidden for roles without the bank's read right (the tab is not offered).
  */
-export function BankTab({ model, actions }: { model: BankTabModel; actions?: BankTabActions }) {
+export function BankTab({ model, actions, alone }: { model: BankTabModel; actions?: BankTabActions; /** Their own that nobody else could decide: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   const { t, say } = useSay()
   const title = t('bank.title')
   const view = model.read.status === 'ready' ? model.read.value : null
@@ -78,6 +79,7 @@ export function BankTab({ model, actions }: { model: BankTabModel; actions?: Ban
           />
         </div>
       ) : null}
+      {alone}
       <DepthCard
         title={title}
         hint={t('bank.hint')}
@@ -209,7 +211,7 @@ function WaitingChange({ account, replaces, model, actions }: { account: BankAcc
         ]}
       />
       {account.approval && account.approval.status === 'PENDING' ? <Banner tone="info" title={t('bank.waitingYes', { date: account.approval.dueAt ? formatDate(account.approval.dueAt, { locale }) : '—' })} /> : null}
-      <p className="fw-spd-hint">{t(account.callBack ? 'bank.nextCheck' : 'bank.nextCall')}</p>
+      <p className="fw-spd-hint">{t(nextStep(account, model.me))}</p>
     </div>
   )
 }

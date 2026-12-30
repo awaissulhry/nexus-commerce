@@ -29,6 +29,7 @@ import { ActLine } from '../../../../../lib/undo/ActLine'
 import { staysOpen } from '../../../../../lib/undo/stays'
 import { counted } from '@nexus/factory-domain/product/units/words'
 import '../../../../_shared/buying/buying.css'
+import { OwnLots } from './OwnLots'
 
 /** What was done and asks something more, or cannot be taken back: it stays until the person closes it. */
 const STAYS = ['rc.notice.reversed']
@@ -51,15 +52,15 @@ const CR_VI_TONE = { NOT_REQUIRED: 'neutral', PENDING: 'warning', PASS: 'success
  * first, the rest behind "N more notices". Reverse: only while its stock is untouched — else held with what used it, in words — with
  * the reason; nothing is deleted.
  */
-export function ReceiptRecordView({ model, actions, thread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
+export function ReceiptRecordView({ model, actions, thread, depth, alone }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot; /** What they may do about their own goods that nobody else may release (lib/alone). */ alone?: ReactNode }) {
   return (
     <WithMessages namespaces={['buying', 'lists', 'records', DAILY, 'photo-kit', /* B-W2b-300 */ DEPTH]}>
-      <ReceiptRecord model={model} actions={actions} thread={thread} depth={depth} />
+      <ReceiptRecord model={model} actions={actions} thread={thread} depth={depth} alone={alone} />
     </WithMessages>
   )
 }
 
-function ReceiptRecord({ model, actions, thread, depth }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
+function ReceiptRecord({ model, actions, thread, depth, alone }: { model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot; /** What they may do about their own goods that nobody else may release (lib/alone). */ alone?: ReactNode }) {
   const t = useT('buying')
   const listHref = `${model.prefix}/warehouse/receipts`
   const loaded = model.receipt
@@ -107,10 +108,10 @@ function ReceiptRecord({ model, actions, thread, depth }: { model: ReceiptRecord
       </RecordFrame>
     )
   }
-  return <ReadyReceipt receipt={loaded.value} model={model} actions={actions} thread={thread} depth={depth} />
+  return <ReadyReceipt receipt={loaded.value} model={model} actions={actions} thread={thread} depth={depth} alone={alone} />
 }
 
-function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Receipt; model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot }) {
+function ReadyReceipt({ receipt, model, actions, thread, depth, alone }: { receipt: Receipt; model: ReceiptRecordModel; actions?: ReceiptRecordActions; thread?: ReactNode; depth?: ReceiptDepthSlot; alone?: ReactNode }) {
   const t = useT('buying')
   const td = useT(DAILY)
   const daily = model.daily ?? null
@@ -214,6 +215,7 @@ function ReadyReceipt({ receipt, model, actions, thread, depth }: { receipt: Rec
         )}
         {receipt.status === 'POSTED' && <Banner tone="info" title={t('rc.record.posted', { time: receipt.postedAt ? formatDateTime(receipt.postedAt, place) : '—' })} />}
       </RecordNotices>
+      {receipt.ownLots && <OwnLots own={receipt.ownLots} prefix={model.prefix} alone={alone} />}
 
       <div className="fw-by-main">
         {model.tab === 'lines' && <LinesTab receipt={receipt} model={model} actions={actions} />}

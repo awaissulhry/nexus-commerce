@@ -4,7 +4,7 @@ import { INVENTORY_COUNTS_APPROVE, INVENTORY_COUNTS_VIEW } from '@nexus/factory-
 import { INVENTORY_ADJUST } from '@nexus/factory-domain/inventory/permissions'
 import type { Draft, FanOutRule, Reader, RuleContext } from '../../../platform/notifications/fan-out'
 import { openNoticesOn } from '../../../platform/notifications/store'
-import { ownVarianceRefusals, varianceRequestOf } from '../counts-depth/reads'
+import { ownVarianceNow, varianceRequestOf } from '../counts-depth/reads'
 import { reachesWholeWarehouse } from '../ledger/access'
 import { readCount, readLines, type CountRow } from './store'
 import { takenBackOf } from './views'
@@ -89,7 +89,7 @@ export const COUNT_NOTICE_RULES: readonly FanOutRule[] = Object.freeze([
         if (userId === count.submittedById) continue
         const reader = await context.reader(userId)
         if (!reader || !holds(reader.actor, HOME_VIEW) || !mayHere(reader, INVENTORY_COUNTS_VIEW) || !mayHere(reader, right)) continue
-        if (count.approvalRequired && (await ownVarianceRefusals(context.tx, context.tenantId, count, lines, userId, true)).length > 0) continue
+        if (count.approvalRequired && (await ownVarianceNow(context.tx, context.tenantId, count, lines, userId, true)).refusals.length > 0) continue
         drafts.push({
           userId,
           category: 'APPROVAL',

@@ -683,7 +683,12 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
     if (open) setDraft((current) => workerDraftWithSites(current, model.sites))
   }, [open, model.sites])
   const floorRoles = (model.roles ?? []).filter((role) => role.audience === 'floor')
-  const problems = workerProblems(draft)
+  // The plain role is picked at first, as People › Everybody does: a name and one press make somebody who can work.
+  const plain = model.can.workerRoles ? (floorRoles.find((role) => role.key === 'operator')?.id ?? null) : null
+  useEffect(() => {
+    if (open && plain) setDraft((current) => (current.roleIds.length === 0 ? { ...current, roleIds: [plain] } : current))
+  }, [open, plain])
+  const problems = workerProblems(draft, model.can.workerRoles === true && floorRoles.length > 0)
   const ready = Object.keys(problems).length === 0
   const made = model.workerMade ?? null
   // Who may give codes makes the badge here. Who signs with the PIN hears one with it; the others choose theirs at the tablet.
@@ -829,6 +834,7 @@ function AddWorkerModal({ model, open, onClose, actions }: { model: UsersViewMod
           ) : (
             floorRoles.map((role) => <RoleCard key={role.id} role={role} checked={draft.roleIds.includes(role.id)} onChange={(on) => setDraft({ ...draft, roleIds: on ? [...draft.roleIds, role.id] : draft.roleIds.filter((id) => id !== role.id) })} />)
           )}
+          {shown('roles') ? <p role="alert" className="fw-adm-hint">{shown('roles')}</p> : null}
           {draft.roleIds.length > 0 && <p className="fw-adm-hint">{t('users.worker.rolesStepUp')}</p>}
         </fieldset>
       </form>

@@ -72,6 +72,7 @@ import { ProfileRecordView } from './view/ProfileRecordView'
 import { useOfficePhotos } from '../photos/use-photos'
 // ---- B-TH-258: the rider's thread docked on RecordFrame (Activity's tools in its "⋯") ----
 import { OfficeRecordThread } from '../../../_shared/record-thread/OfficeRecordThread'
+import { AloneBeside } from '../../../../lib/alone/AloneBeside'
 
 /**
  * `/w/<company>/sales/made-to-measure/<profileId>` (SCR-036-record; `?tab=`, `&do=revision|review|fitting|link|quote|repeat|compare`
@@ -557,9 +558,12 @@ function Container({ profileId }: { profileId: string }) {
     threadRecordId: firstId, // owr-b-5b (R8): the frame names the thread's record
   }
 
+  // Measures they took themselves wait for a confirmation: another person gives it, or they do while they are alone.
+  const ownMeasures = can.review && record?.revisions[0]?.measuredBy?.id === me.id && record.revisions[0].review.status !== 'CONFIRMED'
   return (
     <ProfileRecordView
       model={model}
+      alone={<AloneBeside right="sales.mtm.review" of={ownMeasures ? (record?.companyId ?? companyId) : null} everywhere={record?.companyId === null} version={record?.latestId} onSwitched={() => void load()} />}
       actions={{
         onRetry: () => {
           void load()

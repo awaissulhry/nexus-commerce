@@ -79,9 +79,9 @@ export const hrefs = (prefix: string) => ({
   letter: `${prefix}/admin/privacy`,
 })
 
-/** The page's own address opens Everybody; a question of the register (a filter, a view, an import) still opens the register. */
+/** The page's own address opens Everybody, also with its window asked for (`?add=1`, for one team too); a question of the register (a filter, a view, an import) still opens the register. */
 const REGISTER_ASKS = ['tile', 'rows', 'q', 'view', 'line', 'team', 'new', 'import', 'f', 'f2', 'f3', 'open', 'cols', 'savedView', 'sort']
-export const asksRegister = (params: { has(name: string): boolean } | null | undefined): boolean => REGISTER_ASKS.some((name) => params?.has(name) === true)
+export const asksRegister = (params: { has(name: string): boolean } | null | undefined): boolean => params?.has('add') !== true && REGISTER_ASKS.some((name) => params?.has(name) === true)
 
 export const nameIn = (row: { readonly name: string; readonly nameI18n: Readonly<Record<string, string>> }, locale: string): string => row.nameI18n[locale] ?? row.name
 
@@ -101,14 +101,19 @@ export interface AddDraft {
   readonly roleId: string
 }
 
-export function newDraft(options: AddOptions, siteId: string | null, office: boolean): AddDraft {
-  const site = options.sites.find((one) => one.id === siteId) ?? options.sites[0] ?? null
+/** Another page's "Add somebody new…": this page with its window open, for one team when it is known. */
+export const newPersonHref = (prefix: string, teamId: string | null = null): string => `${prefix}/people/employees?add=1${teamId ? `&team=${encodeURIComponent(teamId)}` : ''}`
+
+/** `teamId`: the window was asked for from a team; the site is the team's then. */
+export function newDraft(options: AddOptions, siteId: string | null, office: boolean, teamId: string | null = null): AddDraft {
+  const ofTeam = teamId ? options.sites.find((one) => one.teams.some((team) => team.id === teamId)) : undefined
+  const site = ofTeam ?? options.sites.find((one) => one.id === siteId) ?? options.sites[0] ?? null
   return {
     place: options.sites.length === 0 && office ? 'office' : 'floor',
     names: '',
     siteId: site?.id ?? '',
     departmentId: '',
-    teamId: '',
+    teamId: ofTeam ? teamId! : '',
     floorRoleId: options.floorRoles.find((role) => role.key === 'operator')?.id ?? options.floorRoles[0]?.id ?? '',
     // The language of the site, not of the office: the first one its tablets offer.
     locale: site?.languages[0] ?? 'en',

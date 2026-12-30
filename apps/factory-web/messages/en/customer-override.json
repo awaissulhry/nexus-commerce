@@ -44,7 +44,8 @@
     },
     "openTask": "Open in Approvals",
     "evidence": "Their mail: {name}",
-    "evidenceLocked": "Their mail: a priced document — you cannot open it"
+    "evidenceLocked": "Their mail: a priced document — you cannot open it",
+    "heard": "Said by {name} · {how} · {on}"
   },
   "row": {
     "decidedFor": "Decided by us",
@@ -92,12 +93,28 @@
       "changes": "Say what should change.",
       "answerLong": "At most {max} characters.",
       "typedName": "Type your full name to sign.",
-      "typedNameLong": "At most {max} characters."
+      "typedNameLong": "At most {max} characters.",
+      "heardHow": "Say how they answered.",
+      "heardFrom": "Write the name of who answered.",
+      "heardOn": "Say on which day they answered.",
+      "heardLater": "This day has not come yet.",
+      "switchFirst": "First switch it on, above."
     },
     "evidence": "Their mail or PDF (optional)",
     "evidenceHint": "The answer {customer} gave you. Only the office sees it; it stays with this answer.",
     "evidencePick": "Choose their mail or PDF",
-    "evidencePriced": "This file has prices"
+    "evidencePriced": "This file has prices",
+    "heard": {
+      "how": "How did {customer} answer?",
+      "from": "Who answered",
+      "fromHint": "The name of the person at the customer. Only the office sees it.",
+      "on": "On which day",
+      "reason": {
+        "PHONE": "You told us by phone.",
+        "MAIL": "You wrote it to us by mail.",
+        "IN_PERSON": "You told us in person."
+      }
+    }
   },
   "anyway": {
     "ownWord": "A {kind} is the customer’s own word: record only the answer {customer} gave you (by mail, on a PDF), and say why."
@@ -198,7 +215,12 @@
     "decision": "Pick a decision this kind allows.",
     "answer": "Say what should change, or why it is refused.",
     "reason": "Say why, in words the customer reads.",
-    "typedName": "Type your full name to sign."
+    "typedName": "Type your full name to sign.",
+    "heard": {
+      "how": "Say how they answered.",
+      "from": "Write the name of who answered.",
+      "on": "Choose a day up to today."
+    }
   },
   "stepUp": {
     "title": "Confirm with your authenticator app",
@@ -217,5 +239,10 @@
     "refused": "“{name}” cannot be kept: use a PDF, a picture or an office document, within the size limit.",
     "held": "“{name}” is added and is being checked for viruses. Send again in a moment.",
     "failed": "“{name}” could not be added. Try again, or send without it."
+  },
+  "heard": {
+    "PHONE": "by phone",
+    "MAIL": "by mail",
+    "IN_PERSON": "in person"
   }
 }

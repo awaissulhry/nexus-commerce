@@ -34,6 +34,7 @@ import { dayColumn, isoDay, rowFactsOf, rowOf } from './views'
 import { blockableWorkOrder } from './work-order'
 import { endBlock, insertBlock } from './writes'
 import { assertEveryParty, everyPartyActor } from '../work-orders/scope' // B-PR-07
+import { isAloneForAll } from '../../../platform/approvals/alone'
 
 /**
  * The office's side of off-standard time (B-W2b-29; MES-156, MES-157; design production.labour "Off-standard blocks to
@@ -156,7 +157,8 @@ export async function recordOf(db: Reader, block: BlockRow, viewer: { readonly a
   const edits = await editsOf(db, block.id)
   const names = await peopleNames(db, [block.workerId, block.approvedById, block.rejectedById, ...edits.map((edit) => edit.createdById)])
   const someone = (id: string | null) => (id ? { id, name: names.get(id) ?? '' } : null)
-  const own = (await involvedOf(db, block)).has(viewer.actorId)
+  const involved = await involvedOf(db, block)
+  const own = involved.has(viewer.actorId) && !(await decidesAlone(db, block, involved, viewer.actorId))
   // One person's record of work: their name only where the site's PERFORMANCE gate is on (art. 4 c.1; GATE-LABOUR).
   const gate = await workerGateFor(db as GateReader, block.siteId)
   const shown = block.workerId !== null && gate.open
@@ -198,9 +200,17 @@ async function answer(tools: CommandTools, blockId: string, actorId: string) {
 
 // ---- decisions ---------------------------------------------------------------------------------------------------------
 
+/**
+ * Their own time, and nobody else could decide it: they are alone for the office's right and for a team leader's, in a company that switched that on
+ * (platform/approvals/alone, door LOST_TIME).
+ */
+const decidesAlone = async (db: Reader, block: Pick<BlockRow, 'companyId'>, involved: ReadonlySet<string>, actorId: string): Promise<boolean> =>
+  involved.has(actorId) && (await isAloneForAll(db, { companyId: block.companyId, personId: actorId, door: 'LOST_TIME' }, ['production.offstandard.approve', 'floor.lead']))
+
 /** Approve or reject one waiting block, inside its command (the office's and the floor team leader's). */
 export async function decideInCommand(tools: CommandTools, block: BlockRow, decision: { readonly status: 'APPROVED' | 'REJECTED'; readonly actorId: string; readonly involved: Set<string>; readonly reason?: string; readonly on: 'OFFICE' | 'FLOOR'; readonly bump: boolean; readonly bulk: boolean }): Promise<BlockRow> {
-  const refusal = decisionRefusal({ status: block.status, involved: decision.involved.has(decision.actorId) })
+  const alone = await decidesAlone(tools.tx, block, decision.involved, decision.actorId)
+  const refusal = decisionRefusal({ status: block.status, involved: decision.involved.has(decision.actorId) && !alone })
   if (refusal) refuse(refusal)
   await refuseClosedDay(tools.tx, block)
   const approved = decision.status === 'APPROVED'
@@ -218,7 +228,7 @@ export async function decideInCommand(tools: CommandTools, block: BlockRow, deci
     companyId: block.companyId,
     siteId: block.siteId,
     before: { status: block.status },
-    after: approved ? { status: 'APPROVED', approvedAt: toUtcIso(tools.now) } : { status: 'REJECTED', rejectedAt: toUtcIso(tools.now) },
+    after: approved ? { status: 'APPROVED', approvedAt: toUtcIso(tools.now), ...(alone ? { alone: true } : {}) } : { status: 'REJECTED', rejectedAt: toUtcIso(tools.now), ...(alone ? { alone: true } : {}) },
     ...(decision.reason ? { reason: decision.reason.trim() } : {}),
   })
   tools.emit({
@@ -285,7 +295,8 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
         skip(sent.id, { code: 'UNUSUAL', ...inWords('Decided one by one, not with others.', 'Si decide da solo, non insieme ad altri.') }, unusual)
         continue
       }
-      const refusal = decisionRefusal({ status: block.status, involved: (await involvedOf(tools.tx, block)).has(context.actorId) })
+      const involved = await involvedOf(tools.tx, block)
+      const refusal = decisionRefusal({ status: block.status, involved: involved.has(context.actorId) && !(await decidesAlone(tools.tx, block, involved, context.actorId)) })
       if (refusal) {
         skip(sent.id, refusal)
         continue
@@ -301,7 +312,7 @@ export async function approveMany(caller: CommandCaller, body: { readonly blocks
         skip(sent.id, { code: 'CHANGED', ...inWords('This block changed since it was read: reload it.', 'Questo periodo è cambiato dopo che l’hai letto: ricaricalo.') })
         continue
       }
-      await decideInCommand(tools, block, { status: 'APPROVED', actorId: context.actorId, involved: new Set(), on: 'OFFICE', bump: false, bulk: true })
+      await decideInCommand(tools, block, { status: 'APPROVED', actorId: context.actorId, involved, on: 'OFFICE', bump: false, bulk: true })
       approved.push(block.id)
     }
     if (approved.length === 0) tools.audit({ recordType: 'OffStandardEntry', recordId: ids[0]!, after: { approved: 0, skipped: skipped.length } })

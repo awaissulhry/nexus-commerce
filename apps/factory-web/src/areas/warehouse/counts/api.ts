@@ -90,6 +90,8 @@ const countRecordSchema = countSchema.extend({
     mayApprove: z.boolean(),
     held: z.enum(HELD_CODES).nullable(),
     heldReason: z.string().nullable(),
+    /** They counted it, and nobody else could approve it: MAY, the yes is theirs; SWITCH, the Owner may switch that on. */
+    alone: z.enum(['MAY', 'SWITCH']).nullable(),
   }),
   actions: z.object({ edit: action, start: action, record: action, submit: action, approve: action, sendBack: action, apply: action, signOff: action, cancel: action }),
 })

@@ -41,6 +41,7 @@ import {
   type StepRow,
   type VersionRow,
 } from './store'
+import { isAloneForParty } from '../../../platform/approvals/alone'
 
 /**
  * The work instructions' writes (B-W2b-214; PRD-117; design production.instructions SCR-141): one command() each, with an
@@ -379,12 +380,15 @@ export async function publishVersion(caller: CommandCaller, instructionId: strin
       const steps = await stepsOf(tx, [current.id])
       const media = await mediaOf(tx, [current.id])
       const notReady = media.length === 0 ? 0 : await tx.storedFile.count({ where: { id: { in: [...new Set(media.map((medium) => medium.fileId))] }, NOT: { status: 'AVAILABLE' } } })
+      const editors = (await editorsOf(tx, [current.id])).get(current.id) ?? []
+      const alone = (current.authorId === context.actorId || editors.includes(context.actorId)) && (await isAloneForParty(tx, { companyId: fresh.companyId, personId: context.actorId, permission: PRODUCTION_INSTRUCTIONS_APPROVE, door: 'VERSIONS' }))
       const refusal = publishRefusal({
         number: current.number,
         status: statusOf(current),
         authorId: current.authorId,
-        editorIds: (await editorsOf(tx, [current.id])).get(current.id) ?? [],
+        editorIds: editors,
         approverId: context.actorId,
+        alone,
         instructionNumber: fresh.number,
         instructionActive: fresh.status === 'ACTIVE',
         changeNote: current.changeNote,
@@ -398,7 +402,7 @@ export async function publishVersion(caller: CommandCaller, instructionId: strin
         tools.audit({ action: 'production.supersedeInstructionVersion', recordType: VERSION_RECORD, recordId: old.id, companyId: fresh.companyId, before: { number: old.number, status: old.status }, after: { number: old.number, status: 'SUPERSEDED', replacedBy: current.number }, reason: `Version ${current.number} approved.` })
       }
       const after = await tx.workInstructionVersion.update({ where: { id: current.id }, data: { status: 'PUBLISHED', approvedById: context.actorId, publishedAt: now, version: { increment: 1 }, updatedAt: now }, select: VERSION })
-      tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: fresh.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, approvedById: context.actorId, steps: steps.map((step) => step.code), media: media.length, superseded: old?.number ?? null } })
+      tools.audit({ recordType: VERSION_RECORD, recordId: after.id, companyId: fresh.companyId, before: { number: current.number, status: current.status }, after: { number: after.number, status: after.status, ...(alone ? { alone: true } : {}), approvedById: context.actorId, steps: steps.map((step) => step.code), media: media.length, superseded: old?.number ?? null } })
       tools.emit({
         type: 'production.instruction_published',
         subject: fresh.id,

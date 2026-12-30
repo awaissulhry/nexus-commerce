@@ -185,6 +185,8 @@ export const quoteSchema = z.object({
     discountLimitPct: z.string(),
     rules: z.array(z.object({ reason: z.enum(APPROVAL_REASONS), known: z.boolean(), broken: z.boolean(), message: z.string(), lines: z.array(z.number()), ownCost: z.boolean().optional(), alsoUnder: z.boolean().optional() })),
     requests: z.array(approvalRequestSchema),
+    /** The reader's own ask, and nobody else could decide it: MAY, the yes is theirs; SWITCH, the Owner may switch that on. */
+    alone: z.enum(['MAY', 'SWITCH']).nullable(),
   }),
   issues: z.array(issueSchema),
   canAskApproval: z.boolean(),

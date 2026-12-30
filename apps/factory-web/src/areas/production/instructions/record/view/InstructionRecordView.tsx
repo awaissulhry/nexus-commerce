@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Banner, Tabs, type MenuItemDef } from '@nexus/ui/components'
 import { Button, Pill, Tag } from '@nexus/ui/primitives'
@@ -97,15 +98,15 @@ export interface RecordActions extends StepsActions, MediaActions, VersionsActio
  * EditModeBar, ⌘S), Versions (what changed, the routing revision, compare two) and Acknowledgements (a training record: counts
  * per site; names only for HR). No thread. Fetches nothing.
  */
-export function InstructionRecordView({ model, actions }: { model: RecordModel; actions?: RecordActions }) {
+export function InstructionRecordView({ model, actions, alone }: { model: RecordModel; actions?: RecordActions; /** Their own draft that nobody else could approve: what they may do about it (lib/alone). */ alone?: ReactNode }) {
   return (
     <InstructionsMessages>
-      <Record model={model} actions={actions} />
+      <Record model={model} actions={actions} alone={alone} />
     </InstructionsMessages>
   )
 }
 
-function Record({ model, actions }: { model: RecordModel; actions?: RecordActions }) {
+function Record({ model, actions, alone }: { model: RecordModel; actions?: RecordActions; alone?: ReactNode }) {
   const t = useT(NS)
   const say = useSay()
   const locale = useLocale()
@@ -218,6 +219,7 @@ function Record({ model, actions }: { model: RecordModel; actions?: RecordAction
           overflow="scroll"
         />
         <NoticeBanner notice={model.notice} onDismiss={actions?.onDismissNotice} />
+        {alone}
         {model.changedElsewhere && (
           <Banner
             tone="warning"

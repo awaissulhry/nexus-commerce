@@ -314,11 +314,13 @@ export function workerDraftWithSites(draft: WorkerDraft, sites: readonly { id: s
 }
 // ── end W1-BGF ──
 
-export function workerProblems(draft: WorkerDraft): Record<string, string> {
+/** `givesRoles`: the reader may give floor roles. Then one is asked for: without a role the tablet lets nobody work. */
+export function workerProblems(draft: WorkerDraft, givesRoles = false): Record<string, string> {
   const out: Record<string, string> = {}
   if (draft.displayName.trim() === '') out.displayName = 'form.required'
   if (!draft.siteId) out.siteId = 'form.required'
   if (draft.employeeCode.trim().length > 32) out.employeeCode = 'form.tooLong'
+  if (givesRoles && draft.roleIds.length === 0) out.roles = 'users.worker.roleNeeded'
   return out
 }
 

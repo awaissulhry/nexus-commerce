@@ -167,6 +167,8 @@ describe('the factory review', () => {
     expect(reviewHeld(RECORD, 'CONFIRM', ME, mtmCan(['sales.measurements.view']), false)?.params).toEqual({ right: 'right.review' })
     expect(reviewHeld(RECORD_CONFIRMED, 'NEED_MORE', ME, can, false)?.key).toBe('held.review.confirmed')
     expect(reviewHeld(RECORD_OWN, 'CONFIRM', ME, can, false)?.key).toBe('held.review.ownMeasures')
+    // Alone the server lets them; the page follows.
+    expect(reviewHeld({ ...RECORD_OWN, review: { ...RECORD_OWN.review, may: { ...RECORD_OWN.review.may, confirm: true } } }, 'CONFIRM', ME, can, false)).toBeNull()
     expect(reviewHeld(RECORD_OWN, 'NEED_MORE', ME, can, false)).toBeNull()
     expect(reviewHeld(RECORD, 'CONFIRM', ME, can, false)).toBeNull()
   })

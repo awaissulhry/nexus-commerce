@@ -47,7 +47,7 @@ export async function detailInCommand(tools: CommandTools, quoteId: string): Pro
   const quote = (await readQuote(tools.tx, quoteId))!
   const context = tools.context
   if (context.audience !== 'office') throw new InvalidStateError('Quotes are written by the office.', 'Le offerte le scrive l’ufficio.')
-  return { quote: await quoteDetail(tools.tx, quote, tools.now, actorOf(context) /* B-CQ-031 */) }
+  return { quote: await quoteDetail(tools.tx, quote, tools.now, actorOf(context) /* B-CQ-031 */, context) }
 }
 
 /**
@@ -374,7 +374,7 @@ export async function withdrawPending(tools: CommandTools, versionId: string): P
 export async function getQuote(caller: CommandCaller, quoteId: string): Promise<{ quote: QuoteDetail }> {
   const context = officeContextOf(caller)
   const quote = await officeQuote(caller, quoteId)
-  return forCaller({ quote: await caller.withClient((client) => quoteDetail(client, quote, serverClock.now(), actorOf(context) /* B-CQ-031 */)) }, grainsOf(context))
+  return forCaller({ quote: await caller.withClient((client) => quoteDetail(client, quote, serverClock.now(), actorOf(context) /* B-CQ-031 */, context)) }, grainsOf(context))
 }
 
 export interface ListQuotesQuery {

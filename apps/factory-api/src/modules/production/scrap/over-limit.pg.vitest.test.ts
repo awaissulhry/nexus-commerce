@@ -18,6 +18,7 @@ import { addUser, Browser, startHarness, type Harness, type TestTenant } from '.
 import { scrapApprovalStatesOf, scrapWaitsAt } from './over-limit'
 import { readWorkOrders } from '../../costing/actual/store'
 import { planCosts } from '../../costing/actual/post'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -229,6 +230,10 @@ describe("the team leader's decision on the tablet and the office's (four eyes)"
   it('the person who took the scan never decides it: not as the lead on a tablet, not as their office account', async () => {
     expect(refusalOf(await no('operatorAsLead', 'POST', `/production/scrap/floor/waiting/${waiting}/refuse`, { reason: 'WRONG_COUNT' }, 409))).toBe('refusal/SELF_DECISION')
     expect(refusalOf(await no('operatorUser', 'POST', `/production/scrap/over-limit/${waiting}/approve`, {}, 409))).toBe('refusal/SELF_DECISION')
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = () => companyOfOne(admin, { tenantId: T, companyId: companyA, personId: operator })
+    expect(await howItOpens(await world(), async () => (await ok('operatorAsLead', 'GET', '/production/scrap/floor/waiting')).rows.find((row: Json) => row.scanId === waiting).own === false)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /is decided by another person than the one who took it/, `INSERT INTO "ScrapApproval" (id, "tenantId", "siteId", "scanId", "limitPieces", status, "decidedOn", "decidedAt", "decidedById", key, "updatedAt") VALUES (gen_random_uuid(), $3, $4, $1::uuid, 1, 'APPROVED', 'FLOOR', now(), $2, 'scrap:' || ($1::uuid)::text, now())`, [waiting, operator, T, siteA1]))).toEqual(OPENS_ONLY_ALONE)
     await no('operator', 'GET', '/production/scrap/floor/waiting', undefined, 403)
     await no('viewer', 'POST', `/production/scrap/over-limit/${waiting}/approve`, {}, 403)
     await no('companyB', 'POST', `/production/scrap/over-limit/${waiting}/approve`, {}, 404)

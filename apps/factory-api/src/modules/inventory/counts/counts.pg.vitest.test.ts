@@ -28,6 +28,7 @@ import { createSecretsService } from '../../../platform/secrets/envelope'
 import { localKeyProvider } from '../../../platform/secrets/local'
 import { postMoves } from '../ledger/post-moves'
 import { useCountsClock } from './counts'
+import { companyOfOne, howItOpens, OPENS_ONLY_ALONE, tried } from '../../../platform/approvals/testing/alone'
 // ---- B-W2b-F53: this file fixes its clock on a day of the seeds' story, so it runs the seeds as written (seed-calendar)
 await vi.hoisted(async () => (await import('@nexus/factory-db/testing')).seedsAsWritten())
 
@@ -276,6 +277,10 @@ describe('a cycle count (SCM-224)', () => {
     const own = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/approve`, { version: record.count.version })
     expect(own.statusCode).toBe(409)
     expect(own.json().error.issues).toMatchObject([{ path: 'problem/OWN_VARIANCE', message: expect.stringContaining('(10, 20, 30)') }])
+    // One person alone (platform/approvals/alone): the page's flag and the database, both ways.
+    const world = () => companyOfOne(admin, { tenantId: ids.tenant, companyId: ids.companyA, personId: ids.counter })
+    expect(await howItOpens(await world(), async () => (await ok(call('counter', 'GET', `/inventory/stock-counts/${cycle.id}`))).count.approval.mayApprove)).toEqual(OPENS_ONLY_ALONE)
+    expect(await howItOpens(await world(), () => tried(admin, /never approves their own variance/, `UPDATE "StockCount" SET status = 'APPROVED', "approvedAt" = now(), "approvedById" = $2, version = version + 1 WHERE id = $1`, [cycle.id, ids.counter]))).toEqual(OPENS_ONLY_ALONE)
     const early = await call('counter', 'POST', `/inventory/stock-counts/${cycle.id}/apply`, { version: record.count.version })
     expect(early.json().error.issues[0].path).toBe('problem/NOT_APPROVED')
     expect((await call('finance', 'POST', `/inventory/stock-counts/${cycle.id}/approve`, { version: record.count.version })).statusCode).toBe(403)
