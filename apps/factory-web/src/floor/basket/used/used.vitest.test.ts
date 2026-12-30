@@ -182,7 +182,7 @@ describe('the card', () => {
   it('says the basket, each material with its number, and one Yes', () => {
     const words = drawn(state(), 'it')
     expect(words).toContain('Tutto usato?')
-    expect(words).toContain('2 pelli intere, HIDE-0001, HIDE-0002: 63,5 ft² (in piano 60,28 ft²)')
+    expect(words).toContain('2 pelli intere, HIDE-0001, HIDE-0002: 63,5 ft² (previsto: 60,28 ft²)')
     expect(words).toContain('5 m')
     expect(words).toMatch(/Altro… .*Sì/)
     expect(drawn(state(), 'en')).toContain('2 whole hides, HIDE-0001, HIDE-0002: 63.5 ft² (planned 60.28 ft²)')
@@ -207,7 +207,7 @@ describe('which hide', () => {
   const ASKED = { ...LEATHER, quantity: '0.0000', hideIds: [] }
   it('of several lots nobody guesses: the card asks which hide, and offers no yes', () => {
     const words = drawn(state({ materials: [ASKED, LINING] }), 'it')
-    expect(words).toContain('quale pelle? (in piano 60,28 ft²)')
+    expect(words).toContain('quale pelle? (previsto: 60,28 ft²)')
     expect(words).toContain('Quale pelle…')
     expect(words).not.toContain('Sì')
   })
