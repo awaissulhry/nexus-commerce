@@ -25,7 +25,7 @@ import { mailInvitation, settingsEventFields, type HeldToken } from '../../../pl
 import { WELCOME_PATH } from '../../../platform/auth/portal/welcome-link'
 import { holdsOwnerRole } from '../../../platform/auth/roles/assignments'
 import { portalRulesState } from '../../../platform/auth/portal/rules-state'
-import { changeInCommand, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult } from '../../../platform/auth/partners/people'
+import { changeInCommand, adviserThere, inviteInCommand, revokeInCommand, statusInCommand, STATUS_TARGET, type InvitedResult } from '../../../platform/auth/partners/people'
 import { lockParty, partyById, peopleOf, personOf, settingsOf, type PartnerParty } from '../../../platform/auth/partners/store'
 import { officeAuthOf, type OfficeAuth } from '../../../platform/auth/sessions/office-auth'
 import { adminFacts, userStatus } from '../../../platform/auth/users/status'
@@ -190,7 +190,12 @@ async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Prom
     client.party.findMany({ where: { status: { not: 'ARCHIVED' }, AND: [{ OR: [{ companyId: body.companyId }, { companyId: null }] }, { OR: [{ legalName: same }, { tradeName: same }] }] }, orderBy: { createdAt: 'asc' }, select: { id: true, companyId: true, code: true, roles: true } }),
   )
   // Our customer or our supplier of that name stays what it is, with its own record and its own talk with us: the accountant gets a firm of its own.
-  const own = named.filter((party) => adviserAlone(party.roles))
+  // One where an accountant is already stays theirs, also when it sent us its own bill since.
+  const own = await request.withClient(async (client) => {
+    const list: typeof named = []
+    for (const party of named) if (adviserAlone(party.roles) || (party.roles.includes(ADVISER) && (await adviserThere(client, party.id)))) list.push(party)
+    return list
+  })
   const found = own.find((party) => party.roles.includes(ADVISER)) ?? own[0]
   if (found) {
     if (found.roles.includes(ADVISER)) {
