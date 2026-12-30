@@ -458,7 +458,8 @@ describe('the anomaly breaker', () => {
     const liftedHourAgo = () => inside(() => db().campaign.update({ where: { id: 'c' }, data: { bidsGiveBackAt: new Date(Date.now() - 3_600_000) } }))
     await liftedHourAgo(); await wrote('automation:low-bid-finish', half('low-bid-finish') - 1)
     expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 2, writes: 1 }])
-    await liftedHourAgo()
+    // The first way back of a bid does not fill the hour (stop-writes-count.ts); any other write does.
+    await liftedHourAgo(); await wrote('automation:low-bid-finish', 1)
     expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', bids: 1, writes: 0, waits: expect.stringContaining('next runs') }])
     await inside(() => db().advertisingActionLog.updateMany({ data: { createdAt: new Date(Date.now() - 2 * 3_600_000) } }))
     expect((await watch()).findings).toMatchObject([{ outcome: 'asked-again', writes: 1 }])
