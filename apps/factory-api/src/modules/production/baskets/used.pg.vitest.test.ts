@@ -102,7 +102,7 @@ const line = (answer: Json, list: 'given' | 'leftOut', itemId: string, colourId:
 /** A made-up second lot of the lining, or a hide of the black leather, found in the store. */
 async function lotOfLining(code: string, quantity: string): Promise<string> {
   const id = newId()
-  await past(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', $2::text, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l."itemId" = $3 AND l."itemColourId" = $4 LIMIT 1`, [id, code, A.lining, A.grey])
+  await past(`INSERT INTO "Lot" SELECT (jsonb_populate_record(NULL::"Lot", to_jsonb(l) || jsonb_build_object('id', $1::text, 'code', $2::text, 'receiptLineId', NULL))).* FROM "Lot" l WHERE l."itemId" = $3 AND l."itemColourId" = $4 AND l.code = 'SEED-LOT-LIN-01'`, [id, code, A.lining, A.grey])
   await ok('warehouse', 'POST', '/inventory/adjustments', { siteId: A.siteA1, itemId: A.lining, itemColourId: A.grey, lotId: id, locationId: A.bin, direction: 'IN', quantity, note: 'Made-up stock.' })
   return id
 }
