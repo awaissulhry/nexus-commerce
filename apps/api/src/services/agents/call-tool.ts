@@ -33,6 +33,7 @@ import {
   workspaceContext,
   type WorkspaceContext,
 } from '../../lib/workspace-context.js'
+import { alsoNeeds, messageDoorRefusal } from './meta-message-door.js'
 import { getTool, listTools } from './tool-registry.js'
 import { callBusinessId, openSecretArgs } from './secret-args.js'
 import { takeToolCall } from './tool-rate.js'
@@ -165,13 +166,14 @@ export async function requestPrincipal(
 /** The permissions this principal lacks for the tool, `ai.run` first. Empty means allowed. */
 export function missingPermissions(
   principal: ToolPrincipal,
-  tool: Pick<AgentTool, 'requires'>,
+  tool: Pick<AgentTool, 'requires'> & { name?: string },
 ): string[] {
   if (principal.kind === 'system' || principal.permissions.isOwner) return []
   const held = principal.permissions.permissions
   const missing: string[] = []
   if (!held.has(TOOL_BASE_PERMISSION)) missing.push(TOOL_BASE_PERMISSION)
-  for (const permission of tool.requires) if (!held.has(permission)) missing.push(permission)
+  // Round 36 — and what the door asks for a tool of another team that writes to a buyer (meta-message-door.ts).
+  for (const permission of [...tool.requires, ...alsoNeeds(tool.name)]) if (!held.has(permission)) missing.push(permission)
   return missing
 }
 
@@ -344,6 +346,8 @@ export async function callTool(
     ...(options.approvalId ? { approvalId: options.approvalId } : {}),
   }
   const raw = await asPrincipal(principal, async () => {
+    const held = await messageDoorRefusal(name, input)
+    if (held) return { ok: false, error: `${held} Nothing was queued.` }
     await withinHourlyLimit(name, options.hourlyLimit)
     return tool.handler(input, context)
   })
@@ -362,8 +366,8 @@ export async function executeTool(
   options: ExecuteOptions = {},
 ): Promise<ToolCall> {
   const tool = allowedTool(principal, name)
-  const execute = tool.execute
-  if (!execute) throw new ToolAccessError('unknown_tool', `${name} is preview-only and cannot run`, 400)
+  const own = tool.execute
+  if (!own) throw new ToolAccessError('unknown_tool', `${name} is preview-only and cannot run`, 400)
   // Stored arguments are parsed again: what runs is exactly what the schema allows today. Item 7 — secret ones opened first.
   const input = parsedArgs(tool, await openSecretArgs(tool, args, callBusinessId(principal)))
   const context: ToolContext = {
@@ -377,6 +381,11 @@ export async function executeTool(
     // 4A — only for a person principal: a system or rule run is never a person's click.
     ...(options.approvedByPerson === true && principal.kind === 'user' ? { approvedByPerson: true } : {}),
     ...(options.decidedVia ? { decidedVia: options.decidedVia } : {}),
+  }
+  // Round 36 — "Answers from Nexus go out" once more, right before it writes to a person: it can have gone off since the yes.
+  const execute = async (args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> => {
+    const held = await messageDoorRefusal(name, args)
+    return held ? { ok: false, error: `${held} Nothing was sent.` } : own(args, ctx)
   }
   // 4A — an approved run no person approved is judged as the machine's write (see runAsRuleApproved). Owner 2026-10-12 —
   // a run a person approved is marked as his (runAsPersonApproved): its Amazon ad writes go at once, with no cancel window.

@@ -112,6 +112,20 @@ export interface MailerTickResult {
   waitingForChat?: number
 }
 
+/**
+ * A run takes a request before it writes to the buyer: the request's day moves this far ahead, only as the run read it. A second run that
+ * read the same request finds nothing to take, and one that starts now does not find it due. When the run dies in between, the request is
+ * due again after this time: Amazon answers "already asked", and our mail carries the same key, so the mail service sends it once.
+ */
+const TAKEN_MS = 30 * 60_000
+async function takeRequest(req: { id: string; scheduledFor: Date | null }): Promise<boolean> {
+  const taken = await prisma.reviewRequest.updateMany({
+    where: { id: req.id, status: 'SCHEDULED', scheduledFor: req.scheduledFor },
+    data: { scheduledFor: new Date(Date.now() + TAKEN_MS) },
+  })
+  return taken.count === 1
+}
+
 /** The answer of a mail that was not sent because nobody pressed for it: the same as when sending is off. */
 const NOT_BY_ITSELF: SendResult & { suppressed?: boolean } = { ok: true, provider: 'mock', dryRun: true }
 
@@ -343,6 +357,9 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
       }
     }
 
+    // From here on the buyer may be written to: only the run that takes the request goes on.
+    if (!(await takeRequest(req))) continue
+
     // RV.6.4 — sentiment diversion branch. Fires BEFORE any Solicitations
     // call. State machine:
     //   - response=NONE + email never sent  → send "How was it?", defer 5d
@@ -384,6 +401,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
               channelOrderId: await readNumberForBuyer(order),
               // The same rule as the page behind its links (services/outside/buyer-language.ts).
               locale: buyerLanguageOf(order),
+              onceKey: `review-check-${sentimentCheck.id}`,
             })
             // Email sending switched off answers ok + dryRun: nothing went out, so it never counts as sent. Our own request
             // ends here like every other mail then (it does not wait and pile up); Amazon's waits until its day 30.
@@ -595,6 +613,7 @@ export async function runReviewMailerOnce(opts: MailerRunOptions = {}): Promise<
           reviewUrl: await reviewLink(order.channel),
           locale,
           ruleText: ruleTextFor(req.rule?.emailText, locale),
+          onceKey: `review-request-${req.id}`,
         })
         if (result.dryRun) {
           // Email sending switched off answers ok + dryRun: nothing went out, so the request is not marked sent.

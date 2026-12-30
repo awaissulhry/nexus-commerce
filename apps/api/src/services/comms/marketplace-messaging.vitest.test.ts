@@ -97,6 +97,7 @@ beforeAll(async () => {
   ids.amazonNotAllowed = await order(LEGACY_WORKSPACE_ID, {})
   ids.amazonUs = await order(LEGACY_WORKSPACE_ID, { marketplace: 'US' })
   ids.amazonLost = await order(LEGACY_WORKSPACE_ID, {})
+  ids.amazonDown = await order(LEGACY_WORKSPACE_ID, {})
   // What the eBay import really stores as the market of every order.
   ids.ebayGlobal = await order(LEGACY_WORKSPACE_ID, {
     channel: 'EBAY', marketplace: 'EBAY-GLOBAL', shippingAddress: { city: 'Teststadt', countryCode: 'DE' }, ebayMetadata: { buyer: { username: 'test_buyer_2' } },
@@ -174,10 +175,14 @@ describe('Amazon Buyer-Seller Messaging (07 O15)', () => {
     const done = await run({ orderId: ids.amazonLost, template: 'address-check' })
     expect(done.ok).toBe(false)
     expect(done.error).toMatch(/not sure/i)
+    // The same words again: they may have arrived, so they do not go a second time.
+    const again = await run({ orderId: ids.amazonLost, template: 'address-check' })
+    expect(again).toMatchObject({ ok: false, error: expect.stringContaining('These words went to this buyer already') })
+    expect((await rowsOf(ids.amazonLost)).map((r) => r.status)).toEqual(['UNKNOWN'])
     gw.amazonPost = () => new Response('', { status: 503 })
-    expect((await run({ orderId: ids.amazonLost, template: 'address-check' })).ok).toBe(false)
+    expect((await run({ orderId: ids.amazonDown, template: 'address-check' })).ok).toBe(false)
     gw.amazonPost = null
-    expect((await rowsOf(ids.amazonLost)).map((r) => r.status)).toEqual(['UNKNOWN', 'UNKNOWN'])
+    expect((await rowsOf(ids.amazonDown)).map((r) => r.status)).toEqual(['UNKNOWN'])
     expect(gw.amazon.filter((c) => c.method === 'POST')).toHaveLength(2)
     vi.unstubAllEnvs()
   })

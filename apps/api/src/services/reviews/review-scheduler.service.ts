@@ -172,23 +172,19 @@ function buyerIn(set: BuyerSet, b: { customerId: string | null; customerEmail: s
   return (!!b.customerId && set.ids.has(b.customerId)) || (!!emailKey(b.customerEmail) && set.emails.has(emailKey(b.customerEmail)))
 }
 
-/**
- * The buyers among `orders` who were asked for a review for another order since `since` (a request SENT then), or
- * who have one queued now (scheduled, or failed with a try left). One read for the whole batch.
- */
-export async function buyersAskedSince(
+/** The requests of these buyers that were SENT since `since`, or that wait now (scheduled, or failed with a try left): which order each is of. */
+export async function requestsOfBuyers(
   orders: Array<{ customerId: string | null; customerEmail: string | null }>,
   since: Date,
-): Promise<BuyerSet> {
+): Promise<Array<{ orderId: string; status: string; order: { customerId: string | null; customerEmail: string | null } }>> {
   const ids = [...new Set(orders.map((o) => o.customerId).filter((v): v is string => !!v))]
   const emails = [...new Set(orders.flatMap((o) => (emailKey(o.customerEmail) ? [(o.customerEmail ?? '').trim(), emailKey(o.customerEmail)] : [])))]
-  const found = emptyBuyerSet()
-  if (ids.length === 0 && emails.length === 0) return found
+  if (ids.length === 0 && emails.length === 0) return []
   const whose = [
     ...(ids.length ? [{ customerId: { in: ids } }] : []),
     ...(emails.length ? [{ customerEmail: { in: emails } }] : []),
   ]
-  const rows = await prisma.reviewRequest.findMany({
+  return prisma.reviewRequest.findMany({
     where: {
       OR: [
         { status: 'SENT', sentAt: { gte: since } },
@@ -197,10 +193,26 @@ export async function buyersAskedSince(
       ],
       order: { OR: whose },
     },
-    select: { order: { select: { customerId: true, customerEmail: true } } },
+    select: { orderId: true, status: true, order: { select: { customerId: true, customerEmail: true } } },
     take: 5000,
   })
-  for (const r of rows) addBuyer(found, r.order)
+}
+
+/** Are these two orders of one buyer: the same customer, or the same e-mail address? */
+export function sameBuyer(a: { customerId: string | null; customerEmail: string | null }, b: { customerId: string | null; customerEmail: string | null }): boolean {
+  return (!!a.customerId && a.customerId === b.customerId) || (!!emailKey(a.customerEmail) && emailKey(a.customerEmail) === emailKey(b.customerEmail))
+}
+
+/**
+ * The buyers among `orders` who were asked for a review for another order since `since` (a request SENT then), or
+ * who have one queued now (scheduled, or failed with a try left). One read for the whole batch.
+ */
+export async function buyersAskedSince(
+  orders: Array<{ customerId: string | null; customerEmail: string | null }>,
+  since: Date,
+): Promise<BuyerSet> {
+  const found = emptyBuyerSet()
+  for (const r of await requestsOfBuyers(orders, since)) addBuyer(found, r.order)
   return found
 }
 
