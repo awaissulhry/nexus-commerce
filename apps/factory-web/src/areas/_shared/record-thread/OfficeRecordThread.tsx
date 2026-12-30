@@ -75,7 +75,7 @@ function Thread(host: OfficeThreadHost) {
   })
   // A mail that the customer wrote to a mailbox the app does not read: put in by hand, by whoever may answer them here.
   const party = host.party ?? null
-  const brought = useBroughtMail({ api, record: base.key, party, partyHref: party && base.held.has('parties.view') ? `${base.prefix}/${/^(Purchase|Supplier)/.test(base.key.type) ? 'purchasing/suppliers' : 'sales/customers'}/${encodeURIComponent(party.id)}` : null, onDone: () => void base.loadThread() })
+  const brought = useBroughtMail({ api, record: base.key, party, partyHref: party && base.held.has('parties.view') ? `${base.prefix}/${/^(Purchase|Supplier)/.test(base.key.type) ? 'purchasing/suppliers' : 'sales/customers'}/${encodeURIComponent(party.id)}` : null, companyId: host.record.companyId ?? session.company?.id ?? null, onDone: () => void base.loadThread() })
   const bringsMail = party !== null && base.can.post && base.closed === null && base.offline === null && !base.server.now && !NOT_SHAREABLE_TYPES.has(base.key.type) && (!isDesigner(session.permissions) || base.server.contact === 'WRITE')
   const told = useMemo(() => withWords(shown, wall.wordsOf), [shown, wall.wordsOf])
   const withDelete = { ...actions, onDelete: removal.onDelete, onWhatItSaid: removal.onWhatItSaid, ...(bringsMail ? { onTheirMail: brought.open } : {}), ...(wall.moreOf && !base.server.now ? { moreOf: wall.moreOf } : {}), ...(wall.noteOf && !base.server.now ? { noteOf: wall.noteOf } : {}) }

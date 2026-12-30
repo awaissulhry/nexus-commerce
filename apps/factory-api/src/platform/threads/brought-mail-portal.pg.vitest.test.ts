@@ -3,6 +3,7 @@ import { newId } from '@nexus/factory-domain/core/ids'
 import type { Permission } from '@nexus/factory-domain/core/permissions'
 import { seedUuid } from '../../../../../packages/factory-db/src/seeding'
 import { callerFor } from '../../core/command'
+import { ourEmptyDrafts } from '../../modules/sales/portal-ordering/empty-drafts'
 import { SLOW_TEST_TIMEOUT_MS } from '../../testing/timeouts'
 import { useAbuseGuard } from '../abuse/guard'
 import { usePortalOptions } from '../auth/portal/service'
@@ -111,5 +112,19 @@ describe('a mail put in by hand, on the customer’s side', { timeout: SLOW_TEST
     expect(await lastLine(buyer)).not.toContain(seeded.message)
     const office = await readThread(asSales(), { type: 'SalesOrder', id: seeded.so1 }, { limit: 50 })
     expect(office.messages.find((one) => one.id === seeded.message)).toMatchObject({ body: '', deleted: { at: expect.any(String) } })
+  })
+
+  it('a draft that the office began and that held only such a mail is empty again once it is taken out: the customer reads nothing of it', async () => {
+    const companyId = (await admin<{ companyId: string }>(`SELECT "companyId" FROM "SalesOrder" WHERE id = $1`, [seeded.so1]))[0]!.companyId
+    const maker = office(PEOPLE.sales, [...READER, 'orders.view', 'orders.manage'])
+    const draft = newId()
+    await inTenant(h, world, async (client) => client.portalOrderRequest.create({ data: { id: draft, companyId, partyId: world.p1, source: 'PICKER', currency: 'EUR', createdAt: h.clock.now(), updatedAt: h.clock.now(), createdById: PEOPLE.sales, lastEditedById: PEOPLE.sales, lastEditedAt: h.clock.now() }, select: { id: true } }))
+    const reads = async () => JSON.stringify((await buyer.get('/portal/chat/conversations?tab=ALL&limit=50')).body).includes(draft)
+    const hidden = () => inTenant(h, world, async (client) => (await ourEmptyDrafts(client, world.p1, [draft])).has(draft))
+    expect([await hidden(), await reads()]).toEqual([true, false])
+    const put = await putWordsIn(maker, { type: 'PortalOrderRequest', id: draft }, { text: 'Made-up: twenty vests before Easter.', contactId: seeded.contact, at: new Date().toISOString() })
+    expect([await hidden(), await reads()]).toEqual([false, true])
+    await deleteOfficeMessage(maker, put.messageId, 'EVERYONE')
+    expect([await hidden(), await reads()]).toEqual([true, false])
   })
 })

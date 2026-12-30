@@ -24,7 +24,7 @@ const tooLarge = (file: File): FileRow => ({ key: `${file.name}/${file.size}`, n
  * "From a file…": the files are chosen (or dropped anywhere on the page), each one is said for what it is, and one press brings in those that can
  * come. `pick` opens the computer's own window for files at once; `open` this one, to drop them there.
  */
-export function useFromFile({ api, companyId, today, may, onTaken }: { readonly api: ApiClient; readonly companyId: string | null; readonly today: string; readonly may: boolean; readonly onTaken: () => void }) {
+export function useFromFile({ api, companyId, today, may, onTaken }: { readonly api: ApiClient; readonly companyId: string | null; readonly today: string; readonly may: boolean; /** An invoice is in; `out`: its Undo was answered. */ readonly onTaken: (out?: boolean) => void }) {
   const t = useT('finance-money')
   const { toast } = useToast()
   const { doneWithUndo } = useUndo()
@@ -125,7 +125,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
         },
         undone: t(suppliers > 0 ? 'file.undoneNew' : 'file.undone'),
         refusal: () => t('file.noBack'),
-        onAnswer: onTaken,
+        onAnswer: () => onTaken(true),
       })
     }
     // All that was to come in is in: the list behind the window says the rest. What stays out was read before the press.
@@ -182,5 +182,5 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
       ) : null}
     </>
   ) : null
-  return { element, pick: () => input.current?.click(), open, drop, over }
+  return { element, pick: () => input.current?.click(), open, /** Files that were chosen somewhere else (the e-invoice of a mail). */ read, drop, over }
 }
