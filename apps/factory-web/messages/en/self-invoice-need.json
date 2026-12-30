@@ -27,6 +27,7 @@
     "said": "The goods of this bill came through customs: the customs bill is their document.",
     "not": "They did not",
     "done": "Noted: the customs bill is the document of these goods.",
-    "back": "Noted: these goods did not come through customs."
+    "back": "Noted: these goods did not come through customs.",
+    "ask": "A service from abroad, or goods? A service needs an Italian document of ours at the tax office by {day}."
   }
 }

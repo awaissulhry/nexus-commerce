@@ -51,7 +51,7 @@ export function BillNeedView({ model, onMake, onSay, onCustoms }: { readonly mod
     )
   const kinds: readonly SelfInvoiceKind[] = need.kind ? [need.kind] : need.eu ? ['TD18', 'TD17'] : ['TD17']
   return (
-    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.state === 'LATE' ? 'late' : 'title', { day })}>
+    <Banner tone={need.state === 'LATE' ? 'danger' : need.state === 'DUE_SOON' ? 'warning' : 'info'} title={t(need.stands === 'NONE' && !need.kind && !need.eu ? 'customs.ask' : need.state === 'LATE' ? 'late' : 'title', { day })}>
       <p>{t(`stands.${need.stands}`)}</p>
       {need.stands === 'NONE' && !need.kind && !need.eu && <p>{t('customs.why')}</p>}
       {model.problem && <p role="alert">{said(model.problem)}</p>}

@@ -1,3 +1,4 @@
+import { PARTNER_WORDS } from '@nexus/factory-domain/auth/partners/rules'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -73,6 +74,8 @@ describe('who has access', () => {
     // Invited already: that is not somebody else's address. The way is a new link, in the row of who never came in.
     expect(writeProblemKey({ issues: [{ path: 'refusal/STILL_INVITED' }, { path: 'email' }] })).toBe('office.problem.stillInvited')
     expect(writeProblemKey({ issues: [{ path: 'email' }] })).toBe('office.problem.email')
+    expect(writeProblemKey({ issues: [{ path: 'email', message: PARTNER_WORDS.alreadyIn }] })).toBe('office.problem.alreadyIn')
+    expect(writeProblemKey({ issues: [{ path: 'email', message: PARTNER_WORDS.otherOrganisation }] })).toBe('office.problem.elsewhere')
     const row = (status: string) => ({ status }) as never
     expect([againHeld(row('INVITED'), true, true), againHeld(row('ACTIVE'), true, true), againHeld(row('INVITED'), true, false)]).toEqual([null, 'office.held.cameIn', OWNER_GIVES])
     expect(inviteHeld({ ...ANSWER, may: OWNER_MAY })).toBeNull()

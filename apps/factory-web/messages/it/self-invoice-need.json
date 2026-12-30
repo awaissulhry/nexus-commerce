@@ -27,6 +27,7 @@
     "said": "La merce di questa fattura è passata dalla dogana: il suo documento è la bolletta doganale.",
     "not": "Non è così",
     "done": "Segnato: il documento di questa merce è la bolletta doganale.",
-    "back": "Segnato: questa merce non è passata dalla dogana."
+    "back": "Segnato: questa merce non è passata dalla dogana.",
+    "ask": "Un servizio dall’estero, o merce? Per un servizio serve una nostra integrazione all’Agenzia delle Entrate entro il {day}."
   }
 }
