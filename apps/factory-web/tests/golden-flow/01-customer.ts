@@ -242,6 +242,7 @@ export default defineStage({
       // F-CA-W1 (ca-w1, Z22): with no address yet, the Addresses head says "Add the registered office" (the Owner's picture).
       await press(page.getByRole('button', { name: 'Add the registered office', exact: true }).first())
       let form = dialog(page)
+      await expect(form.getByRole('textbox', { name: 'Street and number', exact: true }), 'the window of the address opens').toBeVisible()
       await form.getByRole('checkbox', { name: 'Deliveries', exact: true }).uncheck()
       await form.getByRole('checkbox', { name: 'Default delivery address' }).uncheck()
       await form.getByRole('textbox', { name: 'Street and number', exact: true }).fill('Via del Marchio 5')
