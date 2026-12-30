@@ -364,28 +364,28 @@ export function lineShipToOf(address: { readonly [K in 'name' | 'line2' | 'provi
 export const GRID_ROW_CODES = ['SIZE_NEEDS_PIECES', 'PIECES_NEED_SIZE', 'NOT_FROM_CATALOGUE', 'MTM_PIECES', 'NOT_MTM', 'NAME_THE_SIZE', 'LINE_NOT_FOUND', 'LINE_TAKEN_OUT', 'KEY_REPEATED', 'INVALID', 'MTM_CLOSED', 'LINES_FULL', 'ADDRESS_NOT_FOUND', 'COLUMN_NOT_FOUND', 'KIND_CHANGE', 'SIZE_TWICE', 'PEOPLE_NAMED', 'PEOPLE_NAMED_SENT', 'PEOPLE_FULL'] as const
 export type GridRowCode = (typeof GRID_ROW_CODES)[number]
 
-/** The words of a row the write did not save (the others were saved); `{size}`: the size asked; `{who}`: the people it names. */
+/** The words of a row the write did not save (the others were saved), said so that the customer (voi) and the office (tu) both read them right; `{size}`: the size asked; `{who}`: the people it names. */
 const GRID_ROW_WORDS: Readonly<Record<GridRowCode, Words>> = Object.freeze({
-  SIZE_NEEDS_PIECES: { it: 'Scrivete quanti pezzi di questa taglia.', en: 'Type how many pieces of this size.' },
-  PIECES_NEED_SIZE: { it: 'Una riga del catalogo ha la sua taglia: sceglietela, o scrivete la vostra.', en: 'A catalogue row has its size: pick it, or type your own.' },
-  NOT_FROM_CATALOGUE: { it: 'Non è un prodotto, un colore o una taglia del vostro catalogo: scrivetelo con parole vostre.', en: 'Not a product, colour or size of your catalogue: write it in your own words.' },
+  SIZE_NEEDS_PIECES: { it: 'Mancano i pezzi di questa taglia.', en: 'Type how many pieces of this size.' },
+  PIECES_NEED_SIZE: { it: 'Una riga del catalogo ha la sua taglia: va scelta, o scritta a parole.', en: 'A catalogue row has its size: pick it, or type your own.' },
+  NOT_FROM_CATALOGUE: { it: 'Non è un prodotto, un colore o una taglia di questo catalogo: qui va scritto a parole.', en: 'Not a product, colour or size of your catalogue: write it in your own words.' },
   MTM_PIECES: { it: 'Una riga su misura non ha una taglia: ogni persona ha le sue misure.', en: 'A made-to-measure row has no size: each person has their own measures.' },
   NOT_MTM: { it: 'Una riga è su misura esattamente quando la sua taglia dice "Su misura".', en: 'A row is made to measure exactly when its size says "Made to measure".' },
-  NAME_THE_SIZE: { it: 'Questa riga ha più taglie: dite quale taglia cambia.', en: 'This line has several sizes: say which size changes.' },
+  NAME_THE_SIZE: { it: 'Questa riga ha più taglie: manca quale cambia.', en: 'This line has several sizes: say which size changes.' },
   LINE_NOT_FOUND: { it: 'Riga o linea non trovata.', en: 'Line not found.' },
-  LINE_TAKEN_OUT: { it: 'Questa riga è stata tolta: rimettetela prima di cambiarla.', en: 'This line was taken out: put it back before changing it.' },
+  LINE_TAKEN_OUT: { it: 'Questa riga è stata tolta: va rimessa prima di cambiarla.', en: 'This line was taken out: put it back before changing it.' },
   KEY_REPEATED: { it: 'La stessa riga compare due volte in questo salvataggio.', en: 'The same row is twice in this save.' },
   INVALID: { it: 'Questa riga non è valida.', en: 'This row is not valid.' },
   MTM_CLOSED: { it: 'Il su misura non è aperto per voi: chiedete alla fabbrica.', en: 'Made to measure is not open for you: ask the factory.' },
   LINES_FULL: { it: 'L’ordine ha già il massimo di righe.', en: 'The order has the most lines it keeps.' },
-  ADDRESS_NOT_FOUND: { it: 'Scegliete uno dei vostri indirizzi di consegna attivi, o scrivetene uno per questa riga.', en: 'Choose one of your active delivery addresses, or type one for this line.' },
+  ADDRESS_NOT_FOUND: { it: 'Qui va un indirizzo di consegna attivo, o uno scritto per questa riga.', en: 'Choose one of your active delivery addresses, or type one for this line.' },
   COLUMN_NOT_FOUND: { it: 'Colonna non trovata in questo ordine.', en: 'Column not found on this order.' },
-  KIND_CHANGE: { it: 'Questa riga non cambia così: toglietela e aggiungetene una nuova.', en: 'This row does not change that way: take it out and add a new one.' },
-  SIZE_TWICE: { it: 'Questa riga ha già la taglia {size}: cambiate lì i suoi pezzi.', en: 'This line already has size {size}: change its pieces there.' },
+  KIND_CHANGE: { it: 'Questa riga non cambia così: va tolta, e ne va aggiunta una nuova.', en: 'This row does not change that way: take it out and add a new one.' },
+  SIZE_TWICE: { it: 'Questa riga ha già la taglia {size}: i suoi pezzi si cambiano lì.', en: 'This line already has size {size}: change its pieces there.' },
   // Session 2 PR 4: the number typed on a made-to-measure row (./people rosterChange).
-  PEOPLE_NAMED: { it: 'Queste persone sono già compilate: {who}. Togliete quelle che non servono nella finestra delle persone, poi scrivete il numero.', en: 'These people are already filled in: {who}. Take off the ones you do not need in the people window, then type the number.' },
+  PEOPLE_NAMED: { it: 'Queste persone sono già compilate: {who}. Quelle che non servono si tolgono nella finestra delle persone; poi si scrive il numero.', en: 'These people are already filled in: {who}. Take off the ones you do not need in the people window, then type the number.' },
   PEOPLE_NAMED_SENT: { it: 'Queste persone sono già compilate e restano su un ordine inviato: {who}. Il cliente può riprendere l’ordine e cambiarle.', en: 'These people are already filled in and stay on a sent order: {who}. The customer can take the order back and change them.' },
-  PEOPLE_FULL: { it: `Al massimo ${PEOPLE_LIMITS.perLine} persone su una riga: aggiungete un’altra riga per le altre.`, en: `At most ${PEOPLE_LIMITS.perLine} people on a row: add another row for the others.` },
+  PEOPLE_FULL: { it: `Al massimo ${PEOPLE_LIMITS.perLine} persone su una riga: per le altre serve un’altra riga.`, en: `At most ${PEOPLE_LIMITS.perLine} people on a row: add another row for the others.` },
 })
 
 /** Why a row was not saved, in words (SIZE_TWICE names its size, PEOPLE_NAMED the people: `who`). */
