@@ -468,7 +468,7 @@
     "title": "Il tuo primo cesto",
     "count": "{done} di {total} fatti",
     "two": "Servono almeno due persone: chi riceve la pelle non la rilascia, chi cuce non controlla.",
-    "twoAlone": "Qui ci sei solo tu, ed è acceso: puoi dire sì al tuo stesso lavoro. Per un capo che protegge chi guida serve ancora una seconda persona.",
+    "twoAlone": "Qui ci sei solo tu, e «Quando ci sei solo tu» è attivo: puoi dire sì al tuo stesso lavoro. Per un capo che protegge chi guida, o di cui nessuno ha ancora detto se protegge, serve ancora una seconda persona.",
     "twoAdd": "Aggiungi una persona…",
     "step": {
       "site": "Il tuo stabilimento",

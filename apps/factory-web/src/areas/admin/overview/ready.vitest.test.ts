@@ -520,7 +520,7 @@ describe('the short road to the first basket', () => {
     expect(two(ok([]), { firstBasket: PRINTED })).toBeUndefined()
     // "When you are alone" is switched on: what is still true is said, and the press stays.
     expect(two(ok([]), { firstBasket: { printed: false, alone: true, may: true, order: null } })).toEqual({ href: `${PREFIX}/admin/users?audience=floor&new=worker`, alone: true })
-    expect(draw('en', 'road-alone')).toMatch(/you may say yes to your own work\. A garment that protects its rider still needs a second person\./)
+    expect(draw('en', 'road-alone')).toMatch(/you may say yes to your own work\. A garment that protects its rider, or of which nobody said yet if it does, still needs a second person\./)
     expect(draw('it', 'road-alone')).toContain('Qui ci sei solo tu')
     // Who may not see how many there are is not told that somebody is missing.
     expect(two({ state: 'no-right', need: 'workers.view' })).toBeUndefined()
