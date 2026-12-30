@@ -18,10 +18,10 @@ import { whoMay } from '../../../platform/auth/roles/who'
 import { ApiError } from '../../../core/errors'
 import { readStoredFile } from '../../../platform/files/files'
 import { processFiles } from '../../../platform/files/service'
-import { insertParty, lockParty } from '../../parties/store'
+import { insertParty, lockParty, lockTaxNumbers, tenantOf } from '../../parties/store'
 import { recordDelivery } from '../sdi'
 import { asSystem, officeOf, type Reader } from '../store'
-import { giveNumbers, maybeOurs, type Given, type MaybeOurs } from './is-it-yours'
+import { giveNumbers, maybeOurs, notYours, type Given, type MaybeOurs } from './is-it-yours'
 import { companyDay } from '../../../core/zones'
 
 /**
@@ -119,8 +119,9 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
   if (!tax.ok) throw refused('TAX_NUMBERS', 'The tax numbers in the file are not right: add the supplier by hand.', 'I numeri fiscali nel file non sono giusti: aggiungi il fornitore a mano.')
   const country = sender.country ?? 'IT'
   const address = sender.address ? checkAddress({ kinds: ['BILL_TO'], ...sender.address }) : null
-  // Held first: two people who say yes to the same one write the numbers once.
+  // Held first: two people who say yes to the same one write the numbers once; and of two who bring the same new one, the second finds them here.
   if (input.ours) await lockParty(tx, input.ours)
+  await lockTaxNumbers(tx, tenantOf(tools.context), tax.identity)
   const known = await knownAs(tx, companyId, sender)
   if (known) {
     if (known.status === 'BLOCKED' || known.status === 'ARCHIVED') throw refused('KNOWN_CLOSED', `${known.name} is ${known.status.toLowerCase()} in our records: open them first.`, `${known.name} è bloccato o chiuso da noi: prima riapri la sua scheda.`)
@@ -135,6 +136,8 @@ export async function senderAsSupplier(tools: CommandTools, input: { readonly co
     return { id: known.id, name: known.name, created: false, given: null }
   }
   const maybe = await maybeOurs(tx, actorOf(tools.context), companyId, sender, input.documents)
+  // The yes is somebody else's, and nobody said no: it waits for them, and no second one is made.
+  if (maybe && !maybe.may && input.ours === undefined) throw notYours(maybe.name)
   if ((maybe && input.ours !== null && input.ours !== maybe.id) || (!maybe && input.ours)) throw refused('MAYBE_OURS', `${maybe?.name ?? sender.name} may be a supplier of yours already: look again, and say whether it is them.`, `${maybe?.name ?? sender.name} è forse già un nostro fornitore: guarda di nuovo, e di’ se è lui.`)
   if (maybe && input.ours) {
     const given = await giveNumbers(tools, maybe, tax.identity, address?.ok ? address.address : null)

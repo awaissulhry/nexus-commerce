@@ -17,6 +17,7 @@ import { claimWords } from '../../../payables/claims/words'
 import type { PayablesCan } from '../../../payables/model'
 import { TakeBackWindow } from '../../came-in/view/TakeBackWindow'
 import type { KeptRow, NewSupplierRow, NewSuppliers, PaidRow, ToPay, ToPayRow } from '../api'
+import { oursWhy } from '../../from-file/model'
 import { actOf, bankAsks, isLate, keptAsks, nothingThisWeek, partsOf, payable, refusedKey, STATE_TONE } from '../model'
 import '../../../_shared/finance.css'
 import '../to-pay.css'
@@ -222,7 +223,7 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
               {row.known && <span className="fw-fin-hint">{t('new.known', { name: row.known.name })}</span>}
               {row.maybe && (
                 <span className="fw-fin-hint">
-                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(`ours.${row.maybe.by}`, { order: row.maybe.order ?? '' })} {row.maybe.may ? t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' }) : t('ours.notYou')}
+                  <b>{t('ours.ask', { name: row.maybe.name })}</b> {t(oursWhy(row, row.maybe).key, oursWhy(row, row.maybe).params)} {row.maybe.may ? t('ours.thenForGood', { number: row.sender?.taxNumber ?? '' }) : t('ours.notYou')}
                 </span>
               )}
               {row.sender && !of.may && <span className="fw-fin-hint">{of.who.length > 0 ? t('new.ask', { names: new Intl.ListFormat(locale, { type: 'disjunction' }).format(of.who.slice(0, 3)) }) : t('new.askNobody')}</span>}
@@ -237,11 +238,11 @@ function Newcomers({ of, model, actions }: { readonly of: NewSuppliers; readonly
                 of.may && (
                   <>
                     {row.maybe?.may && (
-                      <Button size="sm" variant={row.maybe.by === 'ORDER' ? 'primary' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
+                      <Button size="sm" variant={row.maybe.sure ? 'primary' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={model.busy === `new:${row.itemId}` || undefined} onClick={() => actions?.onAddSupplier?.(row, row.maybe!.id)}>
                         {t('ours.yes')}
                       </Button>
                     )}
-                    <Button size="sm" heldReason={model.busy ? t('pay.busy') : null} aria-busy={(!row.maybe && model.busy === `new:${row.itemId}`) || undefined} onClick={() => (row.maybe ? actions?.onAddSupplier?.(row, null) : actions?.onAddSupplier?.(row))}>
+                    <Button size="sm" variant={row.maybe && !row.maybe.may ? 'quiet' : undefined} heldReason={model.busy ? t('pay.busy') : null} aria-busy={(!row.maybe && model.busy === `new:${row.itemId}`) || undefined} onClick={() => (row.maybe ? actions?.onAddSupplier?.(row, null) : actions?.onAddSupplier?.(row))}>
                       {row.maybe ? t('ours.no') : <><UserPlus size={14} aria-hidden /> {t(row.known ? 'new.addKnown' : 'new.add')}</>}
                     </Button>
                   </>

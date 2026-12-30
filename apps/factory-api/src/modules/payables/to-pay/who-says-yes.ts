@@ -81,13 +81,20 @@ const rolesOf = (value: unknown): string[] => {
 
 /**
  * Who added the supplier of an invoice that is its first: nothing of it was ever paid. The one who made somebody we knew already a supplier too,
- * else the one who wrote it down. Null: a supplier we paid before, or nobody of the office added it.
+ * or the one who said that the sender of an e-invoice is this supplier and so wrote their tax number (from then on the bills of that sender hang on
+ * them), whoever of the two was later; else the one who wrote it down. Null: a supplier we paid before, or nobody of the office added it.
  */
 export async function addedFirstSupplier(db: Reader, invoice: Pick<InvoiceRow, 'partyId'>): Promise<string | null> {
   if ((await db.supplierInvoice.count({ where: { partyId: invoice.partyId, kind: 'INVOICE', status: 'PAID' } })) > 0) return null
-  const changes = await db.auditLog.findMany({ where: { recordType: 'Party', recordId: invoice.partyId, action: 'parties.update' }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { actorId: true, before: true, after: true } })
-  const made = changes.find((row) => rolesOf(row.after).some((role) => SUPPLYING.includes(role)) && rolesOf(row.before).length > 0 && !rolesOf(row.before).some((role) => SUPPLYING.includes(role)))
-  if (made) return made.actorId
+  const changes = await db.auditLog.findMany({ where: { recordType: 'Party', recordId: invoice.partyId, action: { in: ['parties.update', 'payables.addNewSupplier', 'payables.takeNumbersBack'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, actorId: true, before: true, after: true } })
+  // A yes that was taken back with its number says nothing any more.
+  let gone = false
+  for (const row of changes) {
+    if (row.action === 'payables.takeNumbersBack') gone ||= row.before !== null
+    else if (row.action === 'payables.addNewSupplier') {
+      if (!gone && (row.after as { taxIdentity?: unknown } | null)?.taxIdentity) return row.actorId
+    } else if (rolesOf(row.after).some((role) => SUPPLYING.includes(role)) && rolesOf(row.before).length > 0 && !rolesOf(row.before).some((role) => SUPPLYING.includes(role))) return row.actorId
+  }
   return (await db.party.findUnique({ where: { id: invoice.partyId }, select: { createdById: true } }))?.createdById ?? null
 }
 

@@ -18,6 +18,7 @@ import { MoneyTop } from '../top/MoneyTop'
 import { addNewSupplier, getNewSuppliers, getToPay, payFromBank, sayPaid, takeBackPaid, wholeAccount, type NewSupplierRow, type NewSuppliers, type PaidRow, type ToPay, type ToPayRow, sayKeptDone, type KeptRow } from './api'
 import { bankAsks, bankWords, keepsOf, creditsAsk, creditsWaiting, goesOut, payable, refusalCode, refusedOf, sumsOf } from './model'
 import { ToPayPanel } from './view/ToPayPanel'
+import { Alone } from '../../../../lib/alone/Alone'
 import { ToPayView, type ToPayModel } from './view/ToPayView'
 
 /** No link to the tax office, in whatever way that is said. */
@@ -370,6 +371,7 @@ function Container() {
             problem={detailProblem}
             busy={busy}
             me={session.user.id}
+            alone={detail?.id === pick && detail.value?.approval.alone ? <Alone says={detail.value.approval.alone} companyId={detail.value.company.id} onSwitched={() => void Promise.all([readDetail(pick), read()])} /> : null}
             actions={{
               onClose: () => go(null),
               onRetry: () => void readDetail(pick),

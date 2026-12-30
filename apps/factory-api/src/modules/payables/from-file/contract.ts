@@ -12,9 +12,9 @@ const file = input({ name: z.string().trim().min(1).max(255), /** Base64. */ con
 const files = { companyId: id(), files: z.array(file).min(1).max(100) }
 
 /** A supplier of ours without a tax number who may be the sender, and why we think so (the order the file names, the same name): the page asks. */
-export const maybeOurs = output({ id: id(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable(), /** This person may write on them. */ may: z.boolean() }).nullable()
+export const maybeOurs = output({ id: id(), code: z.string(), name: z.string(), by: z.enum(OURS_BY), order: z.string().nullable(), /** Yes may stand there before anybody answers. */ sure: z.boolean(), /** This person may write on them. */ may: z.boolean() }).nullable()
 
-const given = { partyId: id(), taxIdentityId: id(), version: z.number().int().min(1), addressId: id().nullable() }
+const given = { partyId: id(), taxIdentityId: id(), version: z.number().int().min(1) }
 
 const row = output({
   /** Its content: the same file twice is one. */
@@ -58,6 +58,6 @@ export const takeFilesContract = defineContract({
   response: { 200: answer },
 })
 export const takeBackFilesContract = defineContract({
-  body: input({ invoiceIds: z.array(id()).min(1).max(300), given: z.array(input(given)).max(100).optional(), /** Kept with each one, as the page says it. */ reason: z.string().trim().min(1).max(PAYABLES_LIMITS.reason) }),
+  body: input({ /** Asked for when only numbers go back: no invoice came in with them. */ companyId: id().optional(), invoiceIds: z.array(id()).max(300), given: z.array(input(given)).max(100).optional(), /** Kept with each one, as the page says it. */ reason: z.string().trim().min(1).max(PAYABLES_LIMITS.reason) }),
   response: { 200: output({ back: z.number().int(), /** Not taken back: somebody went on with them meanwhile. */ stay: z.array(z.string()), /** Who keeps the tax number that came with them. */ numbersStay: z.array(z.string()) }) },
 })

@@ -6,8 +6,8 @@ import { codeKey, nameKey, nameScore, SIMILAR_NAME_SCORE } from '../../imports/d
  */
 
 /**
- * How we think so: the file names an order of ours to them (the surest sign), they have the same name, or nearly the same one. A name alone decides
- * nothing: there a person says yes or no, and no answer stands there before.
+ * How we think so: the file names an order of ours to them, they have the same name, or nearly the same one (a letter, or we wrote it short). Only an order
+ * together with the name is a sign to go by; either one alone decides nothing: there a person says yes or no, and no answer stands there before.
  */
 export const OURS_BY = ['ORDER', 'NAME', 'LIKE'] as const
 export type OursBy = (typeof OURS_BY)[number]
@@ -20,20 +20,35 @@ export interface Numberless {
   readonly orders: readonly string[]
 }
 
-/** Who of them it may be, and why we think so; null: nobody. Orders of two of them in one file say nothing. */
-export function mayBeOurs(sender: { readonly name: string | null }, named: readonly (string | null)[], ours: readonly Numberless[]): { readonly id: string; readonly by: OursBy; readonly order: string | null } | null {
+/** Every word of our name stands in theirs: we wrote it short ("Demo Leather" for "Demo Leather of Demo Mario & C."). Not the other way round. */
+const shortFor = (ours: string, sender: string): boolean => ours !== '' && ours.split(' ').every((word) => sender.split(' ').includes(word))
+
+export interface Maybe {
+  readonly id: string
+  readonly by: OursBy
+  readonly order: string | null
+  /** Yes may stand there before anybody answers: the file names our order to them, and the name agrees. A carrier or a laboratory names it too. */
+  readonly sure: boolean
+}
+
+/** Who of them it may be, and why we think so; null: nobody. An order and the name together, then the name, then the order alone; orders of two of them say nothing. */
+export function mayBeOurs(sender: { readonly name: string | null }, named: readonly (string | null)[], ours: readonly Numberless[]): Maybe | null {
   const asked = new Set(named.map(codeKey).filter((key) => key !== ''))
+  const key = nameKey(sender.name)
+  const alike = (key === '' ? [] : ours)
+    .flatMap((one) => [one.legalName, one.tradeName].map((name) => ({ one, name: nameKey(name), score: nameScore(nameKey(name), key) })))
+    .filter((of) => of.name === key || of.score >= SIMILAR_NAME_SCORE || shortFor(of.name, key))
+  const same = alike.find((of) => of.name === key)
   const byOrder = ours.flatMap((one) => {
     const order = one.orders.find((number) => asked.has(codeKey(number)))
-    return order === undefined ? [] : [{ id: one.id, by: 'ORDER' as const, order }]
+    return order === undefined ? [] : [{ one, order }]
   })
-  if (byOrder.length === 1) return byOrder[0]!
-  const key = nameKey(sender.name)
-  const same = key === '' ? undefined : ours.find((one) => nameKey(one.legalName) === key || nameKey(one.tradeName) === key)
-  if (same || key === '') return same ? { id: same.id, by: 'NAME', order: null } : null
-  const like = ours
-    .map((one) => ({ id: one.id, score: Math.max(nameScore(nameKey(one.legalName), key), nameScore(nameKey(one.tradeName), key)) }))
-    .filter((one) => one.score >= SIMILAR_NAME_SCORE)
-    .sort((a, b) => b.score - a.score)[0]
-  return like ? { id: like.id, by: 'LIKE', order: null } : null
+  const only = byOrder.length === 1 ? byOrder[0]! : null
+  // Another of ours with the sender's very name says more than a name that is only near.
+  if (only && alike.some((of) => of.one.id === only.one.id && (of.name === key || !same))) return { id: only.one.id, by: 'ORDER', order: only.order, sure: true }
+  if (same) return { id: same.one.id, by: 'NAME', order: null, sure: false }
+  // The nearest; of two short names the one that says more.
+  const near = [...alike].sort((a, b) => b.score - a.score || b.name.length - a.name.length)[0]
+  if (near) return { id: near.one.id, by: 'LIKE', order: null, sure: false }
+  return only ? { id: only.one.id, by: 'ORDER', order: only.order, sure: false } : null
 }

@@ -245,7 +245,7 @@ export async function takeFiles(caller: CommandCaller, input: TakeInput, idempot
       }
       if (!isDomainError(error)) throw error
       const refusal = error.issues?.map((issue) => /^refusal\/(.+)$/.exec(issue.path)?.[1]).find(Boolean)
-      out.push({ ...look, given, state: 'NO', why: error instanceof SoftLockedError ? 'SOFT_LOCKED' : error instanceof PeriodLockedError ? 'PERIOD_LOCKED' : (refusal ?? 'OTHER'), who: sender.name })
+      out.push({ ...look, given, state: 'NO', why: error instanceof SoftLockedError ? 'SOFT_LOCKED' : error instanceof PeriodLockedError ? 'PERIOD_LOCKED' : (refusal ?? 'OTHER'), who: refusal === 'OURS_NOT_YOU' ? (look.maybe?.name ?? sender.name) : sender.name })
     }
   }
   return answerOf(caller, input.companyId, out, rights)
@@ -311,11 +311,12 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
 }
 
 /** POST /payables/invoice-files/back (payables.manage): what one press brought in is cancelled again; what somebody went on with stays. */
-export async function takeBackFiles(caller: CommandCaller, input: { readonly invoiceIds: readonly string[]; readonly given?: readonly Given[] | undefined; readonly reason: string }, idempotencyKey: string): Promise<{ back: number; stay: string[]; /** Who keeps the tax number that came with them. */ numbersStay: string[] }> {
+export async function takeBackFiles(caller: CommandCaller, input: { readonly companyId?: string | undefined; readonly invoiceIds: readonly string[]; readonly given?: readonly Given[] | undefined; readonly reason: string }, idempotencyKey: string): Promise<{ back: number; stay: string[]; /** Who keeps the tax number that came with them. */ numbersStay: string[] }> {
   // The numbers that a yes wrote on a supplier of ours go with them. That asks for the right to change that supplier, as the yes did, before anything is done.
   if (input.given?.length) {
-    const { invoice } = await officeInvoice(caller, input.invoiceIds[0]!, PAYABLES_MANAGE)
-    if (!rightsAt(caller, invoice.companyId).addsSuppliers) throw new ForbiddenError()
+    // Of no invoice (the number was written, and then the bill was refused): of the company that the page says.
+    const companyId = input.invoiceIds[0] ? (await officeInvoice(caller, input.invoiceIds[0], PAYABLES_MANAGE)).invoice.companyId : input.companyId
+    if (!companyId || !rightsAt(caller, companyId).addsSuppliers) throw new ForbiddenError()
     for (const given of input.given) await mayTakeBack(caller, given)
   }
   let back = 0
