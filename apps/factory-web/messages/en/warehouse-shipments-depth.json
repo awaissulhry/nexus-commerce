@@ -26,7 +26,7 @@
       "forbidden": "Your role does not let you do this.",
       "not_found": "It is no longer there.",
       "rate_limited": "Too many requests: wait a moment.",
-      "unavailable": "The server cannot be reached: nothing was changed.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "step_up": "This needs a fresh code from your authenticator."
     }
   },

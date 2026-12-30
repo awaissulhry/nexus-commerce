@@ -238,7 +238,7 @@
     },
     "refused": {
       "failed": "It could not be sent. Try again in a moment.",
-      "network": "No connection: nothing was sent. Try again when you are back online."
+      "network": "The server did not answer. Check the connection and try again."
     },
     "scan": {
       "intro": "Point the camera at the code on the label: the serial fills in by itself.",
@@ -252,7 +252,7 @@
   },
   "lines-grid": {
     "save": {
-      "failed": "Not saved: the connection failed. Try again.",
+      "failed": "No answer: perhaps it is not saved. Try again.",
       "refusedRows_one": "{count} row not saved: point at its cell to see why",
       "refusedRows_other": "{count} rows not saved: point at their cells to see why",
       "again": "Try again",

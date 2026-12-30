@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { SAFETY_ORGANISATION_MANAGE, SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
@@ -20,7 +20,7 @@ import { placeDay } from '../clock'
  *   POST /safety/rls-notices/:id/cancel   not needed after all (the RLS was not confirmed), with the reason
  */
 
-const MANAGE_WORDS = 'RLS notices of this company are kept by a role that keeps the safety organisation.'
+const MANAGE_WORDS = saidAlways('RLS notices of this company are kept by a role that keeps the safety organisation.', 'Le comunicazioni RLS di questa società le tiene chi gestisce l’organizzazione della sicurezza.')
 
 async function writable(caller: CommandCaller, noticeId: string): Promise<NoticeRow> {
   const context = officeOf(caller)
@@ -40,7 +40,7 @@ async function locked(tools: CommandTools, noticeId: string, version: number): P
 }
 
 const pendingOnly = (row: NoticeRow): void => {
-  if (row.status !== 'PENDING') refuse('NOTICE_NOT_PENDING', `This notice is ${row.status === 'FILED' ? 'filed' : 'cancelled'} already.`)
+  if (row.status !== 'PENDING') refuse('NOTICE_NOT_PENDING', said(`This notice is ${row.status === 'FILED' ? 'filed' : 'cancelled'} already.`, `Questa comunicazione è già ${row.status === 'FILED' ? 'inviata' : 'annullata'}.`))
 }
 
 async function answer(tools: CommandTools, noticeId: string) {

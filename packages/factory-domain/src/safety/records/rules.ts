@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { said, saidAlways, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 import { addDays, addMonths } from '../calendar/rules'
 import { holdingKey } from '../rolesheets/rules'
@@ -63,31 +63,31 @@ export const SIGN_METHODS = ['OFFICE', 'FLOOR_PIN', 'PAPER'] as const
 export type SignMethod = (typeof SIGN_METHODS)[number]
 
 export const RECORDS_REFUSALS = {
-  COURSE_NOT_AVAILABLE: 'The course is archived or of another company: pick an active course of the whole group or of this company.',
-  TRAINER_NOT_AVAILABLE: 'The trainer is not a person who works for this company (active).',
-  SESSION_STOPPED: 'This session is closed or cancelled: signing has stopped.',
-  SESSION_NOT_HELD: 'The session is held on a later day: it is closed once it was held.',
-  SIGNED_ALREADY: 'People signed this session already: its day, hours, language and trainer stay as they signed them.',
-  NOT_COUNTERSIGNED: 'Some attendances wait for the trainer’s countersignature: countersign or void them first.',
-  NO_ATTENDANCE: 'Nobody’s attendance is countersigned: cancel the session instead.',
-  HAS_RECORDS: 'Training records came from this session: it is closed, not cancelled.',
-  ATTENDED_ALREADY: 'This person signed this session already.',
-  PERSON_NOT_ACTIVE: 'The person does not work for the company any more.',
-  PERSON_OTHER_COMPANY: 'The person works for another company than the session’s.',
-  NO_EMPLOYEE: 'This worker has no employee record: the office links one before they sign.',
-  NOT_THE_TRAINER: 'Only the session’s trainer countersigns, with their own badge and PIN.',
-  NO_TRAINER_WORKER: 'The trainer is not a person of the company with a floor sign-in: the office countersigns from the paper sheet.',
-  COUNTERSIGNED_ALREADY: 'This attendance is countersigned already.',
-  ATTENDANCE_VOIDED: 'This attendance was voided.',
-  NOT_OF_SESSION: 'This attendance is not of this session.',
-  LANGUAGE_NOT_UNDERSTOOD: 'The trainer found this person did not understand the session’s language: their training is not passed (art. 37 c.13).',
-  CORRECTED_ALREADY: 'This record was corrected already: correct the newest one.',
-  NOTHING_CHANGES: 'The correction says what the record says: nothing to correct.',
-  IN_FUTURE: 'The day is later than today.',
-  INSTRUCTOR_IS_PERSON: 'The instructor is not the person instructed.',
-  MACHINE_NOT_OF_CLASS: 'The machine is not of the type of machine named.',
-  ENTRY_SIGNED: 'This entry is signed already: it is only voided now.',
-  ENTRY_VOIDED: 'This entry was voided.',
+  COURSE_NOT_AVAILABLE: saidAlways('The course is archived or of another company: pick an active course of the whole group or of this company.', 'Il corso è archiviato o di un’altra società: scegli un corso attivo del gruppo o di questa società.'),
+  TRAINER_NOT_AVAILABLE: saidAlways('The trainer is not a person who works for this company (active).', 'Il docente non è una persona che lavora per questa società (attiva).'),
+  SESSION_STOPPED: saidAlways('This session is closed or cancelled: signing has stopped.', 'Questa sessione è chiusa o annullata: non si firma più.'),
+  SESSION_NOT_HELD: saidAlways('The session is held on a later day: it is closed once it was held.', 'La sessione è in un giorno futuro: si chiude quando si è tenuta.'),
+  SIGNED_ALREADY: saidAlways('People signed this session already: its day, hours, language and trainer stay as they signed them.', 'Qualcuno ha già firmato questa sessione: giorno, ore, lingua e docente restano come firmati.'),
+  NOT_COUNTERSIGNED: saidAlways('Some attendances wait for the trainer’s countersignature: countersign or void them first.', 'Alcune presenze aspettano la controfirma del docente: prima controfirmale o annullale.'),
+  NO_ATTENDANCE: saidAlways('Nobody’s attendance is countersigned: cancel the session instead.', 'Nessuna presenza è controfirmata: annulla invece la sessione.'),
+  HAS_RECORDS: saidAlways('Training records came from this session: it is closed, not cancelled.', 'Da questa sessione sono nate registrazioni della formazione: si chiude, non si annulla.'),
+  ATTENDED_ALREADY: saidAlways('This person signed this session already.', 'Questa persona ha già firmato questa sessione.'),
+  PERSON_NOT_ACTIVE: saidAlways('The person does not work for the company any more.', 'La persona non lavora più per la società.'),
+  PERSON_OTHER_COMPANY: saidAlways('The person works for another company than the session’s.', 'La persona lavora per un’altra società, non per quella della sessione.'),
+  NO_EMPLOYEE: saidAlways('This worker has no employee record: the office links one before they sign.', 'Questa persona non ha una scheda del personale: l’ufficio la collega prima che firmi.'),
+  NOT_THE_TRAINER: saidAlways('Only the session’s trainer countersigns, with their own badge and PIN.', 'Controfirma solo il docente della sessione, con il suo badge e il suo PIN.'),
+  NO_TRAINER_WORKER: saidAlways('The trainer is not a person of the company with a floor sign-in: the office countersigns from the paper sheet.', 'Il docente non è una persona della società con un accesso al reparto: l’ufficio controfirma dal foglio di carta.'),
+  COUNTERSIGNED_ALREADY: saidAlways('This attendance is countersigned already.', 'Questa presenza è già controfirmata.'),
+  ATTENDANCE_VOIDED: saidAlways('This attendance was voided.', 'Questa presenza è annullata.'),
+  NOT_OF_SESSION: saidAlways('This attendance is not of this session.', 'Questa presenza non è di questa sessione.'),
+  LANGUAGE_NOT_UNDERSTOOD: saidAlways('The trainer found this person did not understand the session’s language: their training is not passed (art. 37 c.13).', 'Il docente ha visto che questa persona non capiva la lingua della sessione: la sua formazione non è superata (art. 37 c.13).'),
+  CORRECTED_ALREADY: saidAlways('This record was corrected already: correct the newest one.', 'Questa registrazione è già stata corretta: correggi la più nuova.'),
+  NOTHING_CHANGES: saidAlways('The correction says what the record says: nothing to correct.', 'La correzione dice la stessa cosa della registrazione: non c’è niente da correggere.'),
+  IN_FUTURE: saidAlways('The day is later than today.', 'Il giorno è dopo oggi.'),
+  INSTRUCTOR_IS_PERSON: saidAlways('The instructor is not the person instructed.', 'L’istruttore non è la persona istruita.'),
+  MACHINE_NOT_OF_CLASS: saidAlways('The machine is not of the type of machine named.', 'La macchina non è del tipo indicato.'),
+  ENTRY_SIGNED: saidAlways('This entry is signed already: it is only voided now.', 'Questa riga è già firmata: ora si può solo annullare.'),
+  ENTRY_VOIDED: saidAlways('This entry was voided.', 'Questa riga è annullata.'),
 } as const
 export type RecordsRefusalCode = keyof typeof RECORDS_REFUSALS
 export const RECORDS_REFUSAL_CODES = Object.keys(RECORDS_REFUSALS) as RecordsRefusalCode[]
@@ -278,12 +278,12 @@ export interface SessionDraft {
 export function sessionProblems(draft: SessionDraft, prefix = ''): Issue[] {
   const L = RECORD_LIMITS
   const problems: Issue[] = []
-  if (!hoursIn(draft.hours, L.sessionHours)) problems.push({ path: `${prefix}hours`, message: `Above 0 and at most ${L.sessionHours} hours, two decimals at most ("4", "1.5").` })
-  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, message: 'The language it is given in, as two letters ("it", "en").' })
-  if (draft.trainerEmployeeId === null && blank(draft.trainerName)) problems.push({ path: `${prefix}trainerName`, message: 'Name the trainer: a person of the company, or an outside trainer by name.' })
-  if ((draft.trainerName?.trim().length ?? 0) > L.trainerName) problems.push({ path: `${prefix}trainerName`, message: `At most ${L.trainerName} characters.` })
-  if ((draft.location?.trim().length ?? 0) > L.location) problems.push({ path: `${prefix}location`, message: `At most ${L.location} characters.` })
-  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, message: `At most ${L.note} characters.` })
+  if (!hoursIn(draft.hours, L.sessionHours)) problems.push({ path: `${prefix}hours`, ...inWords(`Above 0 and at most ${L.sessionHours} hours, two decimals at most ("4", "1.5").`, `Sopra 0 e al massimo ${L.sessionHours} ore, con al massimo due decimali ("4", "1.5").`) })
+  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, ...inWords('The language it is given in, as two letters ("it", "en").', 'La lingua in cui si tiene, in due lettere ("it", "en").') })
+  if (draft.trainerEmployeeId === null && blank(draft.trainerName)) problems.push({ path: `${prefix}trainerName`, ...inWords('Name the trainer: a person of the company, or an outside trainer by name.', 'Indica il docente: una persona della società, o un docente esterno per nome.') })
+  if ((draft.trainerName?.trim().length ?? 0) > L.trainerName) problems.push({ path: `${prefix}trainerName`, ...inWords(`At most ${L.trainerName} characters.`, `Al massimo ${L.trainerName} caratteri.`) })
+  if ((draft.location?.trim().length ?? 0) > L.location) problems.push({ path: `${prefix}location`, ...inWords(`At most ${L.location} characters.`, `Al massimo ${L.location} caratteri.`) })
+  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, ...inWords(`At most ${L.note} characters.`, `Al massimo ${L.note} caratteri.`) })
   return problems
 }
 
@@ -302,24 +302,24 @@ export interface RecordDraft {
 export function recordProblems(draft: RecordDraft, refresherMonths: number | null, today: BusinessDate, prefix = ''): Issue[] {
   const L = RECORD_LIMITS
   const problems: Issue[] = []
-  if (draft.completedOn > today) problems.push({ path: `${prefix}completedOn`, message: 'The day it was completed: today at the latest.' })
+  if (draft.completedOn > today) problems.push({ path: `${prefix}completedOn`, ...inWords('The day it was completed: today at the latest.', 'Il giorno in cui è finita: al più tardi oggi.') })
   if (draft.result === 'VOID' ? !(draft.hours === '0' || hoursIn(draft.hours, L.recordHours)) : !hoursIn(draft.hours, L.recordHours))
-    problems.push({ path: `${prefix}hours`, message: `Above 0 and at most ${L.recordHours} hours, two decimals at most.` })
-  if (blank(draft.trainerName) || draft.trainerName.trim().length > L.trainerName) problems.push({ path: `${prefix}trainerName`, message: `The trainer or the provider, at most ${L.trainerName} characters.` })
-  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, message: 'The language it was given in, as two letters ("it", "en").' })
-  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, message: `At most ${L.note} characters.` })
+    problems.push({ path: `${prefix}hours`, ...inWords(`Above 0 and at most ${L.recordHours} hours, two decimals at most.`, `Sopra 0 e al massimo ${L.recordHours} ore, con al massimo due decimali.`) })
+  if (blank(draft.trainerName) || draft.trainerName.trim().length > L.trainerName) problems.push({ path: `${prefix}trainerName`, ...inWords(`The trainer or the provider, at most ${L.trainerName} characters.`, `Il docente o l’ente, al massimo ${L.trainerName} caratteri.`) })
+  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, ...inWords('The language it was given in, as two letters ("it", "en").', 'La lingua in cui si è tenuta, in due lettere ("it", "en").') })
+  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, ...inWords(`At most ${L.note} characters.`, `Al massimo ${L.note} caratteri.`) })
   if (draft.result !== 'PASSED') {
-    if (draft.validUntil) problems.push({ path: `${prefix}validUntil`, message: 'A training not passed is valid for nothing.' })
-    if (!blank(draft.validUntilReason)) problems.push({ path: `${prefix}validUntilReason`, message: 'A training not passed is valid for nothing.' })
+    if (draft.validUntil) problems.push({ path: `${prefix}validUntil`, ...inWords('A training not passed is valid for nothing.', 'Una formazione non superata non vale.') })
+    if (!blank(draft.validUntilReason)) problems.push({ path: `${prefix}validUntilReason`, ...inWords('A training not passed is valid for nothing.', 'Una formazione non superata non vale.') })
     return problems
   }
   const expected = expectedValidUntil(draft.completedOn, refresherMonths)
   const given = draft.validUntil === undefined ? expected : draft.validUntil
-  if (given !== null && given <= draft.completedOn) problems.push({ path: `${prefix}validUntil`, message: 'Valid until a day after it was completed.' })
+  if (given !== null && given <= draft.completedOn) problems.push({ path: `${prefix}validUntil`, ...inWords('Valid until a day after it was completed.', 'Vale fino a un giorno dopo quello in cui è finita.') })
   if (given !== expected && blank(draft.validUntilReason))
-    problems.push({ path: `${prefix}validUntilReason`, message: `The course's refresher period gives ${expected ?? 'no expiry'}: say why this record is valid until another day.` })
-  if (given === expected && !blank(draft.validUntilReason)) problems.push({ path: `${prefix}validUntilReason`, message: 'A reason only when the day is not the one the refresher period gives.' })
-  if ((draft.validUntilReason?.trim().length ?? 0) > L.reason) problems.push({ path: `${prefix}validUntilReason`, message: `At most ${L.reason} characters.` })
+    problems.push({ path: `${prefix}validUntilReason`, ...inWords(`The course's refresher period gives ${expected ?? 'no expiry'}: say why this record is valid until another day.`, `Con il periodo di aggiornamento del corso: ${expected ?? 'nessuna scadenza'}. Scrivi perché questa vale fino a un altro giorno.`) })
+  if (given === expected && !blank(draft.validUntilReason)) problems.push({ path: `${prefix}validUntilReason`, ...inWords('A reason only when the day is not the one the refresher period gives.', 'Il motivo serve solo quando il giorno non è quello del periodo di aggiornamento.') })
+  if ((draft.validUntilReason?.trim().length ?? 0) > L.reason) problems.push({ path: `${prefix}validUntilReason`, ...inWords(`At most ${L.reason} characters.`, `Al massimo ${L.reason} caratteri.`) })
   return problems
 }
 
@@ -340,14 +340,14 @@ export interface InstructionDraft {
 export function instructionProblems(draft: InstructionDraft, employeeId: string, today: BusinessDate, prefix = ''): Issue[] {
   const L = RECORD_LIMITS
   const problems: Issue[] = []
-  if (draft.instructedOn > today) problems.push({ path: `${prefix}instructedOn`, message: 'The day it was given: today at the latest.' })
-  if (blank(draft.task) || draft.task.trim().length > L.task) problems.push({ path: `${prefix}task`, message: `The task in words, at most ${L.task} characters ("change the press die safely").` })
-  if (!Number.isInteger(draft.minutes) || draft.minutes < 1 || draft.minutes > L.minutes) problems.push({ path: `${prefix}minutes`, message: `From 1 to ${L.minutes} minutes.` })
-  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, message: 'The language it was given in, as two letters ("it", "en").' })
-  if (draft.instructorEmployeeId === null && blank(draft.instructorName)) problems.push({ path: `${prefix}instructorName`, message: 'Name the instructor: a person of the company, or by name.' })
-  if ((draft.instructorName?.trim().length ?? 0) > L.trainerName) problems.push({ path: `${prefix}instructorName`, message: `At most ${L.trainerName} characters.` })
+  if (draft.instructedOn > today) problems.push({ path: `${prefix}instructedOn`, ...inWords('The day it was given: today at the latest.', 'Il giorno in cui è stato dato: al più tardi oggi.') })
+  if (blank(draft.task) || draft.task.trim().length > L.task) problems.push({ path: `${prefix}task`, ...inWords(`The task in words, at most ${L.task} characters ("change the press die safely").`, `Il compito in parole, al massimo ${L.task} caratteri («cambiare la fustella in sicurezza»).`) })
+  if (!Number.isInteger(draft.minutes) || draft.minutes < 1 || draft.minutes > L.minutes) problems.push({ path: `${prefix}minutes`, ...inWords(`From 1 to ${L.minutes} minutes.`, `Da 1 a ${L.minutes} minuti.`) })
+  if (!LANGUAGE.test(languageOf(draft.language))) problems.push({ path: `${prefix}language`, ...inWords('The language it was given in, as two letters ("it", "en").', 'La lingua in cui si è tenuta, in due lettere ("it", "en").') })
+  if (draft.instructorEmployeeId === null && blank(draft.instructorName)) problems.push({ path: `${prefix}instructorName`, ...inWords('Name the instructor: a person of the company, or by name.', 'Indica l’istruttore: una persona della società, o per nome.') })
+  if ((draft.instructorName?.trim().length ?? 0) > L.trainerName) problems.push({ path: `${prefix}instructorName`, ...inWords(`At most ${L.trainerName} characters.`, `Al massimo ${L.trainerName} caratteri.`) })
   if (draft.instructorEmployeeId !== null && draft.instructorEmployeeId === employeeId) problems.push({ path: `${prefix}instructorEmployeeId`, message: RECORDS_REFUSALS.INSTRUCTOR_IS_PERSON })
-  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, message: `At most ${L.note} characters.` })
+  if ((draft.note?.trim().length ?? 0) > L.note) problems.push({ path: `${prefix}note`, ...inWords(`At most ${L.note} characters.`, `Al massimo ${L.note} caratteri.`) })
   return problems
 }
 
@@ -486,7 +486,7 @@ export const signedInstructionText = (signed: SignedInstruction): string =>
 
 /** The tablet's words when a session no longer takes signatures (design floor.training: "signing stops with the reason"). */
 export function stoppedWords(status: SessionStatus, cancelReason: string | null): string | null {
-  if (status === 'CLOSED') return 'This session was closed in the office: signing has stopped.'
-  if (status === 'CANCELLED') return `This session was cancelled${cancelReason ? `: ${cancelReason}` : ''}. Signing has stopped.`
+  if (status === 'CLOSED') return said('This session was closed in the office: signing has stopped.', 'Questa sessione è stata chiusa in ufficio: non si firma più.')
+  if (status === 'CANCELLED') return said(`This session was cancelled${cancelReason ? `: ${cancelReason}` : ''}. Signing has stopped.`, `Questa sessione è stata annullata${cancelReason ? `: ${cancelReason}` : ''}. Non si firma più.`)
   return null
 }

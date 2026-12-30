@@ -3,7 +3,7 @@ import { asMoney } from '@nexus/factory-domain/money/marked'
 import { PEOPLE_PIECERATES_VIEW } from '@nexus/factory-domain/people/piecerates/permissions'
 import { averagePerMinuteOf, defectPayOf, paidTimeOf, periodPayOf, SchemePayError, teamSplitOf, type DefectKind } from '@nexus/factory-domain/people/schemes/pay'
 import { guaranteeRefusal, PAID_TIME_WORDS, SPLIT_WORDS } from '@nexus/factory-domain/people/schemes/rules'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { CommandCaller } from '../../../core/command'
 import { refuseScheme } from './access'
 import { schemeOf, schemeRowOf } from './store'
@@ -42,15 +42,15 @@ export async function example(caller: CommandCaller, schemeId: string, body: Exa
   refuseScheme(guaranteeRefusal(scheme))
   const offMinutes = (body.waitingMinutes ?? 0) + (body.rework?.othersMinutes ?? 0) + (body.scrap?.othersMinutes ?? 0)
   const problems = [
-    ...(body.pieceEarnings === undefined ? [{ path: 'pieceEarnings', message: 'Give what the good pieces paid at their rates.' }] : []),
-    ...(body.team && body.team.teamEarnings === undefined ? [{ path: 'team/teamEarnings', message: "Give the team's pay to split." }] : []),
-    ...((body.traineeMinutes ?? 0) > body.minutesPresent ? [{ path: 'traineeMinutes', message: "A trainee's minutes are part of the minutes present." }] : []),
-    ...(offMinutes > body.minutesPresent ? [{ path: 'waitingMinutes', message: 'Waiting and the minutes of rework and scrap caused by others are part of the minutes present.' }] : []),
-    ...(scheme.kind === 'STANDARD_MINUTE_BONUS' && (body.earnedStandardMinutes === undefined || !/^\d{1,9}(\.\d{1,3})?$/.test(body.earnedStandardMinutes)) ? [{ path: 'earnedStandardMinutes', message: 'A standard-minute bonus needs the standard minutes the pieces earned (at most 3 decimals).' }] : []),
-    ...(['rework', 'scrap'] as const).flatMap((what) => ((body[what]?.ownPieces ?? 0) > 0 && body[what]?.ratePerPiece === undefined ? [{ path: `${what}/ratePerPiece`, message: 'Pieces of the worker\'s own fault need their rate per piece.' }] : [])),
-    ...(body.team && scheme.kind !== 'TEAM_INCENTIVE' ? [{ path: 'team', message: 'Only a team incentive splits a team\'s pay.' }] : []),
+    ...(body.pieceEarnings === undefined ? [{ path: 'pieceEarnings', ...inWords('Give what the good pieces paid at their rates.', 'Scrivi quanto hanno pagato i pezzi buoni con le loro tariffe.') }] : []),
+    ...(body.team && body.team.teamEarnings === undefined ? [{ path: 'team/teamEarnings', ...inWords("Give the team's pay to split.", 'Scrivi la paga della squadra da dividere.') }] : []),
+    ...((body.traineeMinutes ?? 0) > body.minutesPresent ? [{ path: 'traineeMinutes', ...inWords("A trainee's minutes are part of the minutes present.", 'I minuti di un apprendista fanno parte dei minuti presenti.') }] : []),
+    ...(offMinutes > body.minutesPresent ? [{ path: 'waitingMinutes', ...inWords('Waiting and the minutes of rework and scrap caused by others are part of the minutes present.', 'L’attesa e i minuti di rilavorazione e scarto causati da altri fanno parte dei minuti presenti.') }] : []),
+    ...(scheme.kind === 'STANDARD_MINUTE_BONUS' && (body.earnedStandardMinutes === undefined || !/^\d{1,9}(\.\d{1,3})?$/.test(body.earnedStandardMinutes)) ? [{ path: 'earnedStandardMinutes', ...inWords('A standard-minute bonus needs the standard minutes the pieces earned (at most 3 decimals).', 'Per un premio a minuti standard servono i minuti standard maturati dai pezzi (al massimo 3 decimali).') }] : []),
+    ...(['rework', 'scrap'] as const).flatMap((what) => ((body[what]?.ownPieces ?? 0) > 0 && body[what]?.ratePerPiece === undefined ? [{ path: `${what}/ratePerPiece`, ...inWords('Pieces of the worker\'s own fault need their rate per piece.', 'Per i pezzi con un difetto del lavoratore serve la loro tariffa a pezzo.') }] : [])),
+    ...(body.team && scheme.kind !== 'TEAM_INCENTIVE' ? [{ path: 'team', ...inWords('Only a team incentive splits a team\'s pay.', 'Solo un incentivo di squadra divide la paga di una squadra.') }] : []),
   ]
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This example is not complete.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This example is not complete.', problems, problems.length === 1 ? undefined : 'Questo esempio non è completo.')
 
   const currency = scheme.currency
   const pieces = toMinorUnits(body.pieceEarnings!, currency)
@@ -120,7 +120,7 @@ export async function example(caller: CommandCaller, schemeId: string, body: Exa
       }).map((share) => ({ label: share.key, sharePct: share.sharePct, amount: share.amount }))
       words.push(`${SPLIT_WORDS[scheme.teamSplit!]} The shares add up to the team's pay exactly.`)
     } catch (error) {
-      if (error instanceof SchemePayError) throw new ValidationError(`The team cannot be split: ${error.message}.`, [{ path: 'team/members', message: error.message }])
+      if (error instanceof SchemePayError) throw new ValidationError(`The team cannot be split: ${error.message}.`, [{ path: 'team/members', message: error.message }], 'La squadra non si può dividere con questi dati.')
       throw error
     }
   }

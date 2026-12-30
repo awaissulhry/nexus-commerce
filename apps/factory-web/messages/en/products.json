@@ -177,7 +177,7 @@
       "forbidden": "Your role does not allow this change.",
       "not_found": "It is no longer there: the page was read again.",
       "rate_limited": "Too many changes at once: wait a moment and do it again.",
-      "unavailable": "The factory server did not answer: nothing was saved, try again.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "internal": "Something went wrong: nothing was saved, try again.",
       "piecesUse": "Pattern pieces are cut from this line: change them in Patterns first.",
       "bomRule": "The materials list refused this: the Materials tab says why. Nothing was saved.",

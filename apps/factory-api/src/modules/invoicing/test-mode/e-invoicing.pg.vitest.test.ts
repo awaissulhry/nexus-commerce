@@ -528,6 +528,8 @@ describe('a bill from abroad without its Italian document is said where people l
     }
     S.bill = await bill('L-2026-001')
     expect(await need(S.bill.id)).toMatchObject({ need: { kind: 'TD18', stands: 'NONE', invoiceId: null }, madeBy: null, may: { make: true, say: true } })
+    // The services from the USA were typed in: nobody said that they are services, so the bill asks.
+    expect((await need((await admin(`SELECT i.id FROM "SupplierInvoice" i JOIN "Party" p ON p.id = i."partyId" WHERE p.country = 'US' AND i.source = 'MANUAL' LIMIT 1`))[0]!.id)).need).toMatchObject({ kind: null, eu: false })
     // Beside it: the services from the USA have none, and those from Germany have theirs, with a number, and it is not at the tax office.
     expect(await check()).toMatchObject({ passed: false, count: 3 })
     expect((await check()).fixes.map((fix: Json) => fix.number)).toContain('L-2026-001')

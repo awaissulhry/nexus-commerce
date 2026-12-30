@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { said, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { businessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import { monthOf, type StatementStatus } from '@nexus/factory-domain/people/earnings/rules'
@@ -32,7 +32,7 @@ export async function floorMine(caller: CommandCaller, query: { readonly month?:
     const empty = { subject: 'WORKER' as const, today, month, status: null, currency: 'EUR', todayPieces: 0, todayEarnings: asMoney('pay', 0), periodPieces: 0, periodEarnings: asMoney('pay', 0), held: 0, statement: null, words: [] as string[] }
     if ((await scanSubjectFor(db, context.siteId)) === 'STATION') return { ...empty, subject: 'STATION' as const, words: [STATION_SITE.message] }
     const worker = await db.worker.findUnique({ where: { id: context.actorId }, select: { employeeId: true } })
-    if (!worker?.employeeId) return { ...empty, words: ['Your floor sign-in is not linked to your employee record yet: ask the office.'] }
+    if (!worker?.employeeId) return { ...empty, words: [said('Your floor sign-in is not linked to your employee record yet: ask the office.', 'Il tuo accesso in reparto non è ancora collegato alla tua scheda del personale: chiedi all’ufficio.')] }
     const period = await periodOfMonth(db, site.companyId, month)
     if (!period) return empty
     const entries = await db.earningsEntry.findMany({ where: { payPeriodId: period.id, employeeId: worker.employeeId }, select: { kind: true, workDate: true, pieces: true, sharePct: true, amount: true, currency: true } })

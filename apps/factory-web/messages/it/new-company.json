@@ -61,6 +61,8 @@
     "name": "Scrivi il nome.",
     "street": "Scrivi la via.",
     "city": "Scrivi la città.",
+    "cap": "Un CAP ha 5 cifre.",
+    "province": "La sigla della provincia, 2 lettere: per esempio MI.",
     "postalCode": "Un indirizzo in Italia ha bisogno del CAP.",
     "taxIt": "Non è giusta: IT e 11 cifre. Guardala di nuovo.",
     "tax": "Questo numero non va bene per questo Paese. Guardalo di nuovo.",

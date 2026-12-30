@@ -74,7 +74,7 @@
     "conflict": "Qualcuno l'ha cambiato nel frattempo: è stato riletto, riprova.",
     "invalid": "Non salvato: controlla i valori.",
     "notFound": "Non si trova più.",
-    "failed": "Non salvato: il server non ha risposto. Riprova."
+    "failed": "Nexus Factory non ha risposto. Controlla la connessione e riprova."
   },
   "body": {
     "title": "Organismo notificato",

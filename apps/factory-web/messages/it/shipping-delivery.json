@@ -56,7 +56,7 @@
       "read": "Impossibile leggere le etichette di reso.",
       "forbidden": "Non puoi creare o ritirare etichette di reso per questo reso.",
       "refused": "L’etichetta di reso è stata rifiutata così com’è: rileggi il reso.",
-      "offline": "La fabbrica non è raggiungibile: nulla è stato prenotato.",
+      "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
       "error": "Qualcosa è andato storto: nulla è stato prenotato."
     },
     "held": {

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ValidationError } from '@nexus/factory-domain/core/errors'
 import type { DocumentLanguage } from '@nexus/factory-domain/documents/model'
 import { SAFETY_VIEW } from '@nexus/factory-domain/safety/organisation/permissions'
 import { dueListDocument } from '@nexus/factory-domain/safety/records/documents'
@@ -127,7 +127,7 @@ export async function dueListPdf(caller: CommandCaller, query: DueQuery & { read
   const companyIds = [...new Set(shown.map((cell) => byPerson.get(cell.employeeId)!.companyId))]
   // The letterhead: the company asked, the screen's, or the only one in the list.
   const companyId = query.companyId ?? context.companyId ?? (companyIds.length === 1 ? companyIds[0]! : null)
-  if (!companyId) throw new ValidationError('Pick the company whose letterhead the list is printed on.', [{ path: 'querystring/companyId', message: 'The list spans several companies (or none): name one.' }])
+  if (!companyId) throw new ValidationError('Pick the company whose letterhead the list is printed on.', [{ path: 'querystring/companyId', ...inWords('The list spans several companies (or none): name one.', 'L’elenco riguarda più società (o nessuna): scegline una.') }], 'Scegli la società della carta intestata su cui si stampa l’elenco.')
   const courseOf = new Map(courses.map((course) => [course.id, course]))
   const scope = [query.siteId ? sites.find((site) => site.id === query.siteId)?.name : null, query.courseId ? courseOf.get(query.courseId)?.name : null].filter(Boolean).join(' · ') || (language === 'it' ? 'Tutte le persone in vista' : 'Everyone in view')
   const composed = dueListDocument({

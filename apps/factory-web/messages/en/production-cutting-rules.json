@@ -62,7 +62,7 @@
       "forbidden": "Your role may not change this.",
       "gone": "This site or company is no longer there.",
       "invalid": "The change is not valid: check the values.",
-      "offline": "No connection: nothing was saved. Try again when you are back online."
+      "offline": "Nexus Factory did not answer. Check the connection and try again."
     },
     "tolerance": {
       "title": "How much the leather may differ from the paper",

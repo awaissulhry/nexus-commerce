@@ -96,7 +96,7 @@ function EntryContainer({ entryId }: { entryId: string }) {
   useLive(
     (change) => {
       if (!liveMatches(change, ['compliance.register_entry_']) || change.fields.entryId !== entryId) return
-      if (dialogRef.current) setChangedAt(new Date().toISOString())
+      if (dialogRef.current) void (change.own || setChangedAt(new Date().toISOString()))
       else void load()
     },
     () => void load(),

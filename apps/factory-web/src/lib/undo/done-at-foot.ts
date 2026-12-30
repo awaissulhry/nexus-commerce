@@ -215,7 +215,8 @@ export function doneAtFoot(page: Document = document): () => void {
 
   /** `with_`: what React put into the page together with the bar (the bar itself, or what holds it). */
   const take = (bar: HTMLElement, with_: HTMLElement) => {
-    if (held.some((one) => one.bar === bar) || !closerOf(bar)) return
+    // One that is gone again before its turn has nothing to say.
+    if (!bar.isConnected || held.some((one) => one.bar === bar) || !closerOf(bar)) return
     const heard = new MutationObserver(() => {
       // The same bar says something new: its time begins again.
       const words = wordsOf(bar)

@@ -248,7 +248,7 @@
         "LOCATION": "The workshop needs one active stock location on this site for the order: archived, missing or more than one.",
         "REASON": "Say why it comes back in-house (at least 3 characters).",
         "NOT_FOUND": "The operation is no longer on this work order: it was read again.",
-        "OFFLINE": "No connection to the server: nothing was changed.",
+        "OFFLINE": "Nexus Factory did not answer. Check the connection and try again.",
         "FAILED": "The server did not change it. Try again."
       }
     },
@@ -295,7 +295,7 @@
       "failed": {
         "FAILED": "The orders could not be made. Try again.",
         "FORBIDDEN": "You may not make subcontract orders at this site.",
-        "OFFLINE": "No connection to the server: nothing was made.",
+        "OFFLINE": "Nexus Factory did not answer. Check the connection and try again.",
         "NOT_FOUND": "The site is no longer there: the board was read again."
       }
     },

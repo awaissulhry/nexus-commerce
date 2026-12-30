@@ -112,7 +112,7 @@ function Container({ claimId }: { claimId: string }) {
   const live = useLive(
     (change) => {
       if (!change.type.startsWith('supplier_claim.') || change.fields.supplierClaimId !== claimId) return
-      if (open.current.dialog || open.current.form) setChanged({ at: new Date().toISOString() })
+      if (open.current.dialog || open.current.form) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

@@ -86,7 +86,7 @@ export function SalesSettingsPage() {
   const live = useLive(
     (change) => {
       if (!liveMatches(change, LIVE_TYPES) || saving.current) return
-      if (editing.current) setChangedAt(new Date().toISOString())
+      if (editing.current) void (change.own || setChangedAt(new Date().toISOString()))
       else void load()
     },
     () => void load(),

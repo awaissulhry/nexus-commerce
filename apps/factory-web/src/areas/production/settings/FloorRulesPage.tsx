@@ -163,7 +163,7 @@ function Container() {
       const watched = change.type === 'production.monitoring_changed' || change.type === 'production.floor_rules_changed' || change.type === 'production.bundle_rules_changed' || change.type === 'production.cutting_rules_changed'
       if (!watched || change.fields.siteId !== siteId) return
       if (Date.now() < ownChangeUntil.current) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => {
       if (siteId) void loadSite(siteId)

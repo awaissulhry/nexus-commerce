@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import type { Permission } from '../../core/permissions'
 import type { BusinessDate } from '../../core/time'
 import { addDays } from '../calendar/rules'
@@ -131,29 +131,29 @@ export function cleanContent(content: SheetContent): SheetContent {
 export function contentProblems(content: SheetContent, needed?: boolean | undefined): Issue[] {
   const problems: Issue[] = []
   const L = ROLE_SHEET_LIMITS
-  if (content.items.length > L.items) problems.push({ path: 'content/items', message: `A sheet lists at most ${L.items} risks and surveillance needs.` })
+  if (content.items.length > L.items) problems.push({ path: 'content/items', ...inWords(`A sheet lists at most ${L.items} risks and surveillance needs.`, `Una scheda elenca al massimo ${L.items} rischi ed esigenze di sorveglianza.`) })
   content.items.forEach((item, index) => {
-    if (item.title.trim() === '') problems.push({ path: `content/items/${index}/title`, message: 'Say the risk or the surveillance need in words.' })
-    if (item.title.trim().length > L.title) problems.push({ path: `content/items/${index}/title`, message: `At most ${L.title} characters.` })
+    if (item.title.trim() === '') problems.push({ path: `content/items/${index}/title`, ...inWords('Say the risk or the surveillance need in words.', 'Scrivi in parole il rischio o l’esigenza di sorveglianza.') })
+    if (item.title.trim().length > L.title) problems.push({ path: `content/items/${index}/title`, ...inWords(`At most ${L.title} characters.`, `Al massimo ${L.title} caratteri.`) })
   })
-  if (content.kit.length > L.kit) problems.push({ path: 'content/kit', message: `A kit holds at most ${L.kit} items.` })
+  if (content.kit.length > L.kit) problems.push({ path: 'content/kit', ...inWords(`A kit holds at most ${L.kit} items.`, `Un kit ha al massimo ${L.kit} articoli.`) })
   const items = new Set<string>()
   content.kit.forEach((line, index) => {
-    if (items.has(line.ppeItemId)) problems.push({ path: `content/kit/${index}/ppeItemId`, message: 'This item is in the kit already: one line per item.' })
+    if (items.has(line.ppeItemId)) problems.push({ path: `content/kit/${index}/ppeItemId`, ...inWords('This item is in the kit already: one line per item.', 'Questo articolo è già nel kit: una riga per articolo.') })
     items.add(line.ppeItemId)
-    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > L.quantity) problems.push({ path: `content/kit/${index}/quantity`, message: `From 1 to ${L.quantity}.` })
-    if (line.whenToWear.trim() === '') problems.push({ path: `content/kit/${index}/whenToWear`, message: 'Say when to wear it ("at the clicking press", "always on the floor").' })
+    if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > L.quantity) problems.push({ path: `content/kit/${index}/quantity`, ...inWords(`From 1 to ${L.quantity}.`, `Da 1 a ${L.quantity}.`) })
+    if (line.whenToWear.trim() === '') problems.push({ path: `content/kit/${index}/whenToWear`, ...inWords('Say when to wear it ("at the clicking press", "always on the floor").', 'Scrivi quando si indossa («alla fustellatrice», «sempre in reparto»).') })
   })
-  if (content.requirements.length > L.requirements) problems.push({ path: 'content/requirements', message: `A role asks at most ${L.requirements} courses.` })
+  if (content.requirements.length > L.requirements) problems.push({ path: 'content/requirements', ...inWords(`A role asks at most ${L.requirements} courses.`, `Una mansione chiede al massimo ${L.requirements} corsi.`) })
   const courses = new Set<string>()
   content.requirements.forEach((requirement, index) => {
-    if (courses.has(requirement.courseId)) problems.push({ path: `content/requirements/${index}/courseId`, message: 'The role asks this course already: one line per course.' })
+    if (courses.has(requirement.courseId)) problems.push({ path: `content/requirements/${index}/courseId`, ...inWords('The role asks this course already: one line per course.', 'La mansione chiede già questo corso: una riga per corso.') })
     courses.add(requirement.courseId)
     if (requirement.withinDays !== null && (!Number.isInteger(requirement.withinDays) || requirement.withinDays < 0 || requirement.withinDays > L.withinDays))
-      problems.push({ path: `content/requirements/${index}/withinDays`, message: `From 0 to ${L.withinDays} days, or none: before starting.` })
+      problems.push({ path: `content/requirements/${index}/withinDays`, ...inWords(`From 0 to ${L.withinDays} days, or none: before starting.`, `Da 0 a ${L.withinDays} giorni, o niente: prima di iniziare.`) })
   })
   if (needed === true && !content.items.some((item) => item.kind === 'SURVEILLANCE'))
-    problems.push({ path: 'surveillance/needed', message: 'Name the surveillance need first (the risk that asks for visits, "noise exposure"): the health page shows it as the reason.' })
+    problems.push({ path: 'surveillance/needed', ...inWords('Name the surveillance need first (the risk that asks for visits, "noise exposure"): the health page shows it as the reason.', 'Prima scrivi l’esigenza di sorveglianza (il rischio che chiede le visite, «esposizione al rumore»): la pagina della salute la mostra come motivo.') })
   return problems
 }
 

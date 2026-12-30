@@ -84,7 +84,7 @@
     "read": "Non riesco a leggere le carte. Riprova.",
     "forbidden": "Il tuo ruolo non vede queste carte.",
     "failed": "Non ha funzionato. Non è cambiato niente. Riprova.",
-    "offline": "Nessuna connessione. Non è stato inviato niente.",
+    "offline": "Nexus Factory non ha risposto. Controlla la connessione e riprova.",
     "mayNot": "Il tuo ruolo non può farlo.",
     "nobody": "Nessuno può aggiungere questa carta: il titolare deve prima dare il ruolo a qualcuno.",
     "NO_CERTIFICATE": "Prima serve il certificato: aggiungilo, poi prepara questa carta.",

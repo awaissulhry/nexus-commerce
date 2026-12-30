@@ -198,7 +198,7 @@
     "declineReason": "Say why the new date is declined.",
     "forbidden": "Your role does not allow this.",
     "gone": "This line or proposal is no longer there.",
-    "offline": "No connection: nothing was sent. Try again.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "failed": "It could not be done. Try again in a moment."
   },
   "notice": {

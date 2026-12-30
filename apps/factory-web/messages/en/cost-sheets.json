@@ -265,7 +265,7 @@
       "rateLimited": "Too many requests: wait a moment, then try again."
     },
     "write": {
-      "unavailable": "Not saved: the factory can't be reached. Try again in a moment.",
+      "unavailable": "Nexus Factory did not answer. Check the connection and try again.",
       "moved": "Someone changed it meanwhile: it was read again. Look and try again.",
       "forbidden": "Not saved: not in your role.",
       "stepUp": "Not saved: a fresh authenticator code is needed.",

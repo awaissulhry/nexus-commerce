@@ -1,5 +1,5 @@
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { holds, can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -52,7 +52,7 @@ import { ASSESSMENT_SELECT, assessmentViews, organisationOf, readAssessment, VER
  * calendar reads it already (modules/safety/calendar/sources/risk-assessment.ts, DVR_REVIEW).
  */
 
-const MANAGE_WORDS = 'The risk assessments of this site are kept by a role that keeps them.'
+const MANAGE_WORDS = saidAlways('The risk assessments of this site are kept by a role that keeps them.', 'Le valutazioni dei rischi di questo stabilimento le tiene chi le gestisce.')
 
 const refuseWith = (refusal: RiskRefusal | null): void => {
   if (refusal) refuse(refusal.code, refusal.message, refusal.field)
@@ -172,7 +172,7 @@ async function viewOf(tools: Pick<CommandTools, 'tx' | 'context' | 'now'>, id: s
 /** A name not taken by another assessment of the site (case aside). */
 async function checkName(tools: Pick<CommandTools, 'tx'>, siteId: string, name: string, except: string | null): Promise<void> {
   const taken = await tools.tx.riskAssessment.findFirst({ where: { siteId, name: { equals: name, mode: 'insensitive' }, ...(except ? { id: { not: except } } : {}) }, select: { id: true } })
-  if (taken) refuse('NAME_TAKEN', 'This site has an assessment of that name already: one per site or production unit.', 'name')
+  if (taken) refuse('NAME_TAKEN', said('This site has an assessment of that name already: one per site or production unit.', 'Questo stabilimento ha già una valutazione con quel nome: una per stabilimento o unità produttiva.'), 'name')
 }
 
 export interface AssessmentBody {
@@ -191,7 +191,7 @@ export async function addAssessment(caller: CommandCaller, body: AssessmentBody,
   const { result, replayed } = await command(caller, { name: 'safety.addAssessment', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const site = await tx.site.findUnique({ where: { id: body.siteId }, select: { companyId: true } })
-    if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites.', 'siteId')
+    if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', said('The site is one of the company’s sites.', 'Lo stabilimento è uno di quelli della società.'), 'siteId')
     refuseWith(farRefusal(body.nextReviewOn, await placeDay(tx, body, now), 'nextReviewOn'))
     const name = body.name.trim()
     await checkName(tools, body.siteId, name, null)

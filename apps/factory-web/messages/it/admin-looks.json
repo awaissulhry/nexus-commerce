@@ -213,7 +213,7 @@
   "kept": {
     "at": "Salvato {time}",
     "going": "Salvataggio…",
-    "failed": "Non salvato: nessuna risposta",
+    "failed": "Nessuna risposta: forse non è salvato",
     "stale": "Non salvato: modificato in un’altra finestra",
     "refused": "Non salvato: il documento non può essere così",
     "words": "Le parole sulle righe non sono salvate",

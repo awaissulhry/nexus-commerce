@@ -101,7 +101,7 @@ export async function layoutOf(db: Client, companyId: string, layoutId: string):
 
 export function periodDaysOf(month: string): { readonly from: string; readonly to: string } {
   const period = monthPeriod(month)
-  if (!period) throw new InvalidStateError('A month is written YYYY-MM.')
+  if (!period) throw new InvalidStateError('A month is written YYYY-MM.', 'Un mese si scrive AAAA-MM.')
   return { from: period.periodStart, to: period.periodEnd }
 }
 

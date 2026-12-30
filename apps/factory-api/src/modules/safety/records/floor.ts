@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify'
 import type { Prisma } from '@nexus/factory-db'
 import { badgeCodeHash, normalizeBadgeCode } from '@nexus/factory-domain/auth/floor/badge'
-import { ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, NotFoundError, UnauthenticatedError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import {
@@ -69,11 +69,11 @@ function floorContextOf(request: FastifyRequest): FloorContext {
 }
 
 const oneOf = (body: Credentials, who: string): void => {
-  if ((body.badgeCode === undefined) === (body.workerId === undefined)) throw new ValidationError(`Scan the badge of ${who}, or pick their name.`, [{ path: 'badgeCode', message: 'Send a badge code or a worker id, not both.' }])
+  if ((body.badgeCode === undefined) === (body.workerId === undefined)) throw new ValidationError(`Scan the badge of ${who}, or pick their name.`, [{ path: 'badgeCode', ...inWords('Send a badge code or a worker id, not both.', 'Manda il codice di un badge o una persona, non tutti e due.') }], `Scansiona il badge di ${who}, o scegli il nome.`)
 }
 
 const keyRequired = (idempotencyKey: string | undefined): string => {
-  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }])
+  if (idempotencyKey === undefined) throw new ValidationError('An Idempotency-Key is required for floor writes.', [{ path: 'headers/idempotency-key', message: 'Required.' }], 'Per scrivere dal reparto serve una Idempotency-Key.')
   return idempotencyKey
 }
 
@@ -187,7 +187,7 @@ async function provedOnFloor(auth: OfficeAuth, request: FastifyRequest, body: Cr
   refuseByMode(place, null)
   // The person's own badge (or name) and PIN, by the floor sign-in's own rules: a wrong PIN counts towards their lockout.
   const proved = await provedWorker(auth, request, place, { badgeCode: body.badgeCode, workerId: body.workerId, pin: body.pin }, session.workerId)
-  if (!proved.pinVerified) throw new ValidationError('A signature asks the person’s PIN.', [{ path: 'pin', message: 'Required.' }])
+  if (!proved.pinVerified) throw new ValidationError('A signature asks the person’s PIN.', [{ path: 'pin', message: 'Required.' }], 'Per firmare serve il PIN della persona.')
   refuseByMode(place, proved.candidate.worker.id)
   return { place, proved }
 }

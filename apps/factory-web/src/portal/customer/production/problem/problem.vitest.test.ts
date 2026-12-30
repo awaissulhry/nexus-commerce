@@ -252,7 +252,7 @@ describe('the Report a problem dialog (it and en)', () => {
   it('sending; not sent + Retry with the text kept; a refusal keeps the text without Retry', () => {
     expect(textOf(drawDialog({ text: 'Wrong zips.', phase: 'sending', held: en.t('problem.held.sending') }))).toContain('Sending…')
     const failed = drawDialog({ text: 'Wrong zips.', phase: 'failed', failure: { key: 'problem.failed.unavailable', retry: true }, held: null })
-    expect(textOf(failed)).toContain('The message was not sent: we could not be reached.')
+    expect(textOf(failed)).toContain('The server did not answer. Check the connection and try again.')
     expect(textOf(failed)).toContain('Your text is kept: nothing was lost.')
     expect(textOf(failed)).toContain('Try again')
     expect(failed).toContain('Wrong zips.')

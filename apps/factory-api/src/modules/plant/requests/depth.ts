@@ -201,7 +201,7 @@ export async function mergeMany(caller: CommandCaller, body: MergeBody, idempote
     const target = body.intoId ? await lockRequest(tx, body.intoId) : null
     const job = body.intoJobId ? await lockJob(tx, body.intoJobId) : null
     if (body.intoId && !target) throw new ValidationError('Not a request of the group.', [{ path: 'body/intoId', ...inWords('Not a request of the group.', 'Non è una richiesta del gruppo.') }])
-    if (body.intoJobId && !job) throw new ValidationError('Not a maintenance job of the group.', [{ path: 'body/intoJobId', ...inWords('Not a maintenance job of the group.', 'Non è un lavoro di manutenzione del gruppo.') }])
+    if (body.intoJobId && !job) throw new ValidationError('Not a maintenance job of the group.', [{ path: 'body/intoJobId', ...inWords('Not a maintenance job of the group.', 'Non è un intervento del gruppo.') }])
     if (job) {
       const refusal = joinJobRefusal({ machineId, job: { machineId: job.machineId, status: job.status as JobStatus, number: job.number } })
       if (refusal) refused(refusal)

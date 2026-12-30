@@ -7,7 +7,7 @@ export const MADE_BY = ['US', 'ACCOUNTANT'] as const
 export type MadeBy = (typeof MADE_BY)[number]
 const billNeedSchema = z.object({
   need: z
-    .object({ kind: z.enum(SELF_INVOICE_KINDS).nullable(), stands: z.enum(['NONE', 'DRAFT', 'NOT_SENT']), invoiceId: z.string().nullable(), deadline: z.string(), state: z.enum(['OPEN', 'DUE_SOON', 'LATE', 'DONE']), daysLeft: z.number().int() })
+    .object({ kind: z.enum(SELF_INVOICE_KINDS).nullable(), eu: z.boolean(), stands: z.enum(['NONE', 'DRAFT', 'NOT_SENT']), invoiceId: z.string().nullable(), deadline: z.string(), state: z.enum(['OPEN', 'DUE_SOON', 'LATE', 'DONE']), daysLeft: z.number().int() })
     .nullable(),
   madeBy: z.enum(MADE_BY).nullable(),
   may: z.object({ make: z.boolean(), say: z.boolean() }),

@@ -4,7 +4,7 @@
  * listens — before this, the bell and each page opened their own EventSource (B-W2a-40 note).
  *
  * The stream sends a small "record changed" hint per event the viewer may see (`event: change`, `data: {type, subject,
- * companyId, siteId, occurredAt, fields}`), a `ready` when the subscription is live, and pings. A hint is never data: a
+ * companyId, siteId, occurredAt, act, fields}`), a `ready` when the subscription is live, and pings. A hint is never data: a
  * screen reads the part again. Nothing is replayed, so after a break every listener is told to read everything again
  * (`resync`), and while the stream stays down the bus keeps ONE fallback poll for the whole tab: every `pollMs` it tells
  * every listener to read again (design 00 §1.6: "No page polls; the shell keeps one fallback poll while the channel is
@@ -29,10 +29,14 @@
  *   - a stream the browser closed for good (an HTTP error answer, e.g. the web's 502 while the API restarts: EventSource
  *     never retries those) is opened again after `reopenMs`; its `ready` tells every listener to read again.
  *
+ * A hint about what this page did itself says so (`own`): a page never tells a person that somebody else changed what they changed. While an answer of this page is
+ * awaited the hints wait for it, in their order (lib/api/own-acts.ts); a call for help never waits.
+ *
  * Where a browser has few lines (plain HTTP/1.1: six for all tabs together) at most four hold one, and always one of the office (places.ts); the others poll.
  */
 
 import { forgetAsked } from '../../lib/api/asked-once'
+import { isOwn, onceAnswered } from '../../lib/api/own-acts'
 import { openLine, staffKind } from './places'
 
 /** What a listener receives: one hint. `companyId` and `siteId` are the record's, when it has them. */
@@ -41,6 +45,8 @@ export interface LiveChange {
   fields: Record<string, unknown>
   companyId?: string | null
   siteId?: string | null
+  /** This page did it itself, or may have done it. A page that warns of a change by somebody else asks this first. */
+  own?: boolean
 }
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -106,17 +112,18 @@ export interface LiveBus {
 }
 
 /** A `change` message's data, or null when it is not one. */
-export function parseLiveData(text: string): LiveChange | null {
+export function parseLiveData(text: string): (LiveChange & { readonly act?: string }) | null {
   try {
     const value = JSON.parse(text) as unknown
     if (typeof value !== 'object' || value === null) return null
-    const { type, fields, companyId, siteId } = value as { type?: unknown; fields?: unknown; companyId?: unknown; siteId?: unknown }
+    const { type, fields, companyId, siteId, act } = value as { type?: unknown; fields?: unknown; companyId?: unknown; siteId?: unknown; act?: unknown }
     if (typeof type !== 'string') return null
     return {
       type,
       fields: typeof fields === 'object' && fields !== null ? (fields as Record<string, unknown>) : {},
       companyId: typeof companyId === 'string' ? companyId : null,
       siteId: typeof siteId === 'string' ? siteId : null,
+      ...(typeof act === 'string' ? { act } : {}),
     }
   } catch {
     return null
@@ -272,11 +279,31 @@ export function createLiveBus(options: LiveBusOptions): LiveBus {
     setState('live')
     if (again) readAgain()
   }
+  const held: NonNullable<ReturnType<typeof parseLiveData>>[] = []
+  const tell = ({ act, ...change }: (typeof held)[number]) => {
+    forgetAsked() // the listeners' questions are about after this change
+    const said = isOwn(act) ? { ...change, own: true } : change
+    for (const listener of [...listeners]) listener.onChange?.(said)
+  }
+  /** Each on its own, as when each came as an event of its own: a page that falls over takes nobody else's hint with it, and its fault is still seen. */
+  const tellHeld = () => {
+    for (const change of held.splice(0)) {
+      try {
+        tell(change)
+      } catch (error) {
+        setTimeout(() => {
+          throw error
+        }, 0)
+      }
+    }
+  }
   const onChange = (event: MessageEvent<string>) => {
     const change = parseLiveData(event.data)
     if (!change) return
-    forgetAsked() // the listeners' questions are about after this change
-    for (const listener of [...listeners]) listener.onChange?.(change)
+    if (change.type.startsWith('help_call.')) return tell(change)
+    held.push(change)
+    // The first of them waits for all: they are told in their order.
+    if (held.length === 1) onceAnswered(tellHeld)
   }
   // The browser reconnects by itself (`retry: 5000`); until `ready` comes again the fallback poll keeps the screens fresh.
   const onError = () => {

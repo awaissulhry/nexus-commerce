@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { PLANT_JOBS_MANAGE, PLANT_REPORT, PLANT_REQUESTS_TRIAGE, PLANT_SIGN_SAFE } from '@nexus/factory-domain/plant/permissions'
 import { callWords, doneWords, NOTHING_FOUND_CODE, openAgainRefusal, REPAIR_LIMITS, repairRefusal, repairStateOf, takeBackRefusal, type RepairFound } from '@nexus/factory-domain/plant/repairs/rules'
 import { defaultJobType, defaultPriority, jobMoveRefusal, OPEN_JOB_STATUSES, OPEN_REQUEST_STATUSES, problemOf, triageRefusal, type JobStatus, type MachineStatus, type RequestStatus } from '@nexus/factory-domain/plant/rules'
@@ -58,7 +58,7 @@ const goingOf = (requests: readonly RequestRow[]): RequestRow | null => requests
 export const stateOf = (held: Pick<Held, 'job' | 'requests'>) => repairStateOf({ request: goingOf(held.requests), job: held.job })
 const answer = (held: Pick<Held, 'job' | 'requests' | 'machine'>) => ({ repairId: held.job?.id ?? held.requests[0]!.id, machineId: held.machine.id, jobNumber: held.job?.number ?? null })
 
-const NOT_NOW = (what: string) => repairRefusal('REPAIR_NOT_NOW', what, 'Read it again.')
+const NOT_NOW = (what: string) => repairRefusal('REPAIR_NOT_NOW', what, said('Read it again.', 'Leggi di nuovo.'))
 
 /** What a repair's own audit rows are called; the job's earlier state is kept there for the way back. */
 const GO = 'plant.goToRepair' as const
@@ -88,7 +88,7 @@ export async function go(caller: CommandCaller, repairId: string, body: { readon
   if (known.call) return goToCall(caller, context, known.call, body, idempotencyKey)
   const { result, replayed } = await command(caller, { name: GO, idempotencyKey, input: { repairId } }, async (tools) => {
     const held = await hold(tools, context, known)
-    if (stateOf(held) !== 'REPORTED') refused(NOT_NOW(`Somebody answers machine ${held.machine.assetNumber} already.`))
+    if (stateOf(held) !== 'REPORTED') refused(NOT_NOW(said(`Somebody answers machine ${held.machine.assetNumber} already.`, `Alla macchina ${held.machine.assetNumber} risponde già qualcuno.`)))
     await goInCommand(tools, context, held)
     return answer(held)
   })
@@ -103,14 +103,14 @@ export async function machinesAtBench(client: Pick<CommandTools['tx'], 'machine'
 
 /** "I go" on a call for help: the machine's report (or the repair it has already), the call answered and somebody on the way, together. */
 async function goToCall(caller: CommandCaller, context: OfficeContext, call: CallRow, body: { readonly machineId?: string | undefined }, idempotencyKey?: string) {
-  if (!mayCall(context, PRODUCTION_CALLS_ANSWER, call)) throw new ForbiddenError('Calls for help are answered by who may answer them.')
+  if (!mayCall(context, PRODUCTION_CALLS_ANSWER, call)) throw new ForbiddenError('Calls for help are answered by who may answer them.', 'Alle chiamate risponde chi può rispondere.')
   const place = scopeOfCall(call)
-  if (!may(context, PLANT_REPORT, place)) throw new ForbiddenError('A machine is reported by who may report it.')
+  if (!may(context, PLANT_REPORT, place)) throw new ForbiddenError('A machine is reported by who may report it.', 'Una macchina la segnala chi può segnalarla.')
   const standing = await caller.withClient((client) => machinesAtBench(client, call.standsElsewhere ? [] : [call.stationId]))
   const picked = body.machineId ? await caller.withClient((client) => client.machine.findUnique({ where: { id: body.machineId! }, select: { id: true, siteId: true, status: true } })) : null
-  if (body.machineId && (!picked || picked.siteId !== call.siteId || picked.status === 'RETIRED')) throw bodyIssue('machineId', 'Not a machine in use at the place of the call.')
+  if (body.machineId && (!picked || picked.siteId !== call.siteId || picked.status === 'RETIRED')) throw bodyIssue('machineId', said('Not a machine in use at the place of the call.', 'Non è una macchina in uso nel posto della chiamata.'))
   const machineId = picked?.id ?? (standing.length === 1 ? standing[0]!.id : null)
-  if (!machineId) return refused(repairRefusal('REPAIR_WHICH_MACHINE', standing.length === 0 ? 'No machine is registered at this bench.' : 'More than one machine stands at this bench.', 'Pick the machine the call is about.'))
+  if (!machineId) return refused(repairRefusal('REPAIR_WHICH_MACHINE', standing.length === 0 ? 'No machine is registered at this bench.' : 'More than one machine stands at this bench.', said('Pick the machine the call is about.', 'Scegli la macchina di cui parla la chiamata.')))
   const { result, replayed } = await command(caller, { name: 'plant.goToMachineCall', idempotencyKey, input: { callId: call.id, ...body } }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, machineId))!
@@ -132,7 +132,7 @@ async function goToCall(caller: CommandCaller, context: OfficeContext, call: Cal
     const held = await hold(tools, context, (await findRepair(tx, reported))!)
     if (stateOf(held) === 'REPORTED') await goInCommand(tools, context, held)
     const locked = (await lockCall(tx, call.id))!
-    if (locked.outcomeRecordType) throw new ConflictError('This call was answered meanwhile: read it again.')
+    if (locked.outcomeRecordType) throw new ConflictError('This call was answered meanwhile: read it again.', 'A questa chiamata ha già risposto qualcuno: leggila di nuovo.')
     const [recordType, recordId] = openJob ? (['MaintenanceJob', openJob.id] as const) : (['MaintenanceRequest', reported] as const)
     await tx.helpCall.update({ where: { id: call.id }, data: { outcomeRecordType: recordType, outcomeRecordId: recordId, version: { increment: 1 }, updatedAt: now }, select: { id: true } })
     tools.audit({ action: 'production.nameCallOutcome', recordType: 'HelpCall', recordId: call.id, ...place, before: { outcomeRecordType: null, outcomeRecordId: null }, after: { outcomeRecordType: recordType, outcomeRecordId: recordId } })
@@ -147,7 +147,7 @@ async function goToCall(caller: CommandCaller, context: OfficeContext, call: Cal
 export async function notGoing(caller: CommandCaller, repairId: string, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await repairToWork(caller, context, repairId)
-  if (known.call) refused(NOT_NOW('Nobody is on the way to this machine now.'))
+  if (known.call) refused(NOT_NOW(said('Nobody is on the way to this machine now.', 'Ora nessuno sta andando a questa macchina.')))
   const { result, replayed } = await command(caller, { name: 'plant.notGoing', idempotencyKey, input: { repairId } }, async (tools) => {
     const { tx, now } = tools
     const held = await hold(tools, context, known)
@@ -229,24 +229,24 @@ async function inWork(tools: CommandTools, context: OfficeContext, machine: Mach
 }
 
 function assertMayMake(context: OfficeContext, known: KnownRepair): void {
-  if (!known.job && !may(context, PLANT_REQUESTS_TRIAGE, known)) throw new ForbiddenError('A repair is made of a report by who may answer the reports.')
+  if (!known.job && !may(context, PLANT_REQUESTS_TRIAGE, known)) throw new ForbiddenError('A repair is made of a report by who may answer the reports.', 'Da una segnalazione fa una riparazione chi può rispondere alle segnalazioni.')
 }
 
 /** POST /plant/repairs/:repairId/wait. */
 export async function wait(caller: CommandCaller, repairId: string, body: { readonly part: string; readonly partRequestId?: string | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await repairToWork(caller, context, repairId)
-  if (known.call) refused(NOT_NOW('Say first that you go: the call becomes the repair of its machine.'))
+  if (known.call) refused(NOT_NOW(said('Say first that you go: the call becomes the repair of its machine.', 'Prima di’ che vai tu: la chiamata diventa la riparazione della sua macchina.')))
   assertMayMake(context, known)
   if (body.partRequestId) {
     const asked = await caller.withClient((client) => client.purchaseRequest.findUnique({ where: { id: body.partRequestId! }, select: { companyId: true, siteId: true } }))
-    if (!asked || asked.companyId !== known.companyId || asked.siteId !== known.siteId) throw bodyIssue('partRequestId', 'Not a request to buy for this place.')
+    if (!asked || asked.companyId !== known.companyId || asked.siteId !== known.siteId) throw bodyIssue('partRequestId', said('Not a request to buy for this place.', 'Non è una richiesta di acquisto per questo posto.'))
   }
   const { result, replayed } = await command(caller, { name: 'plant.repairWaits', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const held = await hold(tools, context, known)
     const state = stateOf(held)
-    if (state === 'WORKS' || state === 'STOPPED') refused(NOT_NOW('This repair is finished.'))
+    if (state === 'WORKS' || state === 'STOPPED') refused(NOT_NOW(said('This repair is finished.', 'Questa riparazione è finita.')))
     let job = await jobOf(tools, context, held)
     // One that waits already keeps waiting: only the part, and the request to buy it, are written.
     if (state !== 'WAITS') {
@@ -265,9 +265,9 @@ export async function partHere(caller: CommandCaller, repairId: string, idempote
   const context = officeOf(caller)
   const known = await repairToWork(caller, context, repairId)
   const { result, replayed } = await command(caller, { name: 'plant.partHere', idempotencyKey, input: { repairId } }, async (tools) => {
-    if (!known.job) return refused(NOT_NOW('This repair waits for no part.'))
+    if (!known.job) return refused(NOT_NOW(said('This repair waits for no part.', 'Questa riparazione non aspetta nessun pezzo.')))
     const held = await hold(tools, context, known)
-    if (stateOf(held) !== 'WAITS') refused(NOT_NOW('This repair waits for no part.'))
+    if (stateOf(held) !== 'WAITS') refused(NOT_NOW(said('This repair waits for no part.', 'Questa riparazione non aspetta nessun pezzo.')))
     await moveJobInCommand(tools, context, held.machine, held.job!, 'start', {})
     return answer(held)
   })
@@ -285,22 +285,22 @@ export interface WorksBody {
 export async function worksAgain(caller: CommandCaller, repairId: string, body: WorksBody, sign: () => void | Promise<void>, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await repairToWork(caller, context, repairId)
-  if (known.call) refused(NOT_NOW('Say first that you go: the call becomes the repair of its machine.'))
+  if (known.call) refused(NOT_NOW(said('Say first that you go: the call becomes the repair of its machine.', 'Prima di’ che vai tu: la chiamata diventa la riparazione della sua macchina.')))
   assertMayMake(context, known)
   const toSign = known.requests.filter((row) => row.unsafe && row.signedSafeAt === null)
   const signs = toSign.length > 0
   if (signs) {
-    if (!may(context, PLANT_SIGN_SAFE, known)) throw new ForbiddenError('Only a technician signs a machine safe again.')
-    if ((body.checked?.trim().length ?? 0) < REPAIR_LIMITS.checkedMin) throw bodyIssue('checked', 'This machine was marked unsafe: write what you checked before you sign.')
+    if (!may(context, PLANT_SIGN_SAFE, known)) throw new ForbiddenError('Only a technician signs a machine safe again.', 'Solo un tecnico firma che una macchina è di nuovo sicura.')
+    if ((body.checked?.trim().length ?? 0) < REPAIR_LIMITS.checkedMin) throw bodyIssue('checked', said('This machine was marked unsafe: write what you checked before you sign.', 'Questa macchina è segnata come non sicura: scrivi che cosa hai controllato prima di firmare.'))
     await sign()
   }
   const { result, replayed } = await command(caller, { name: 'plant.repairWorks', idempotencyKey, input: { repairId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const held = await hold(tools, context, known)
     const state = stateOf(held)
-    if (state === 'WORKS' || state === 'STOPPED') refused(NOT_NOW('This repair is finished already.'))
+    if (state === 'WORKS' || state === 'STOPPED') refused(NOT_NOW(said('This repair is finished already.', 'Questa riparazione è già finita.')))
     const unsafeNow = held.requests.filter((row) => row.unsafe && row.signedSafeAt === null)
-    if (unsafeNow.some((row) => !toSign.some((one) => one.id === row.id))) refused(NOT_NOW(`Machine ${held.machine.assetNumber} was marked unsafe a moment ago.`))
+    if (unsafeNow.some((row) => !toSign.some((one) => one.id === row.id))) refused(NOT_NOW(said(`Machine ${held.machine.assetNumber} was marked unsafe a moment ago.`, `La macchina ${held.machine.assetNumber} è stata segnata come non sicura un momento fa.`)))
     let job = await jobOf(tools, context, held)
     job = await inWork(tools, context, held.machine, job, held.requests)
     for (const request of unsafeNow) await signSafeInCommand(tools, context, (await lockMachine(tx, context, held.machine.id))!, (await readRequest(tx, request.id))!, { note: body.checked!.trim() })
@@ -333,12 +333,12 @@ export async function openAgain(caller: CommandCaller, repairId: string, idempot
   const context = officeOf(caller)
   const known = await repairToWork(caller, context, repairId)
   const { result, replayed } = await command(caller, { name: 'plant.openRepairAgain', idempotencyKey, input: { repairId } }, async (tools) => {
-    if (known.call) return refused(NOT_NOW('This call is still open.'))
+    if (known.call) return refused(NOT_NOW(said('This call is still open.', 'Questa chiamata è ancora aperta.')))
     const held = await hold(tools, context, known)
     const { machine, job } = held
     const refusal = openAgainRefusal({ state: stateOf(held), hasJob: job !== null, doneAt: job?.closedAt ?? job?.handedBackAt ?? held.requests[0]?.closedAt ?? null }, tools.now)
     if (refusal) refused(refusal)
-    if (machine.status === 'RETIRED') refused(NOT_NOW(`Machine ${machine.assetNumber} is out of use: take it back in use first.`))
+    if (machine.status === 'RETIRED') refused(NOT_NOW(said(`Machine ${machine.assetNumber} is out of use: take it back in use first.`, `La macchina ${machine.assetNumber} è fuori uso: prima rimettila in uso.`)))
     await moveJobInCommand(tools, context, machine, job!, 'reopen', {}, { closedToo: true })
     return answer(held)
   })

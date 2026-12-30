@@ -58,7 +58,8 @@ export function installOnlyTell(app: FastifyInstance, clock: Clock, senderOf: (r
     if (!now) return payload
     const says = now.refused ? { status: NOT_KNOWN, body: notKnown } : now.done?.exactly && !now.toldAgain && saidNoByState(request, reply) ? { status: STATUS_OF.invalid_state, body: arrived } : null
     if (!says) return payload
-    void reply.code(says.status).type('application/json; charset=utf-8').header(REQUEST_ID_HEADER, String(request.id)).removeHeader('content-length')
+    // "It arrived" keeps the number of the request that did it: the page knows by it that a change was its own (factory-web lib/api/own-acts.ts).
+    void reply.code(says.status).type('application/json; charset=utf-8').header(REQUEST_ID_HEADER, now.refused || !now.done ? String(request.id) : now.done.requestId).removeHeader('content-length')
     return says.body(request)
   })
 }

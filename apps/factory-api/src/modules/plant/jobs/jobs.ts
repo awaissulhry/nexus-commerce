@@ -1,5 +1,5 @@
 import type { MachineStatus as DbMachineStatus, MaintenanceJobType, MaintenancePriority, Prisma } from '@nexus/factory-db'
-import { inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { said, inWords, ConflictError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { PLANT_JOBS_MANAGE, PLANT_JOBS_WORK, PLANT_REQUESTS_TRIAGE, PLANT_SIGN_SAFE, PLANT_VIEW } from '@nexus/factory-domain/plant/permissions'
 import {
@@ -222,17 +222,17 @@ export interface CreateBody {
 export async function createJob(caller: CommandCaller, body: CreateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await caller.withClient((client) => readMachine(client, context, body.machineId))
-  if (!known) throw bodyIssue('machineId', 'Not a machine of the group.')
+  if (!known) throw bodyIssue('machineId', said('Not a machine of the group.', 'Non è una macchina del gruppo.'))
   assertMay(context, PLANT_VIEW, known, 'Machine')
-  assertMayWrite(context, PLANT_JOBS_MANAGE, known, 'Maintenance jobs of this site are made by a role that plans them.')
+  assertMayWrite(context, PLANT_JOBS_MANAGE, known, said('Maintenance jobs of this site are made by a role that plans them.', 'Gli interventi di questo stabilimento li crea chi li pianifica.'))
   const { result, replayed } = await command(caller, { name: 'plant.createJob', idempotencyKey, input: body }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, known.id))!
     if (machine.status === 'RETIRED') throw new ConflictError(`Machine ${machine.assetNumber} is retired: it takes no more jobs.`, `La macchina ${machine.assetNumber} è dismessa: non prende altri lavori.`)
     if (body.symptomId) {
       const symptom = await tx.machineSymptom.findUnique({ where: { id: body.symptomId }, select: { classId: true, active: true } })
-      if (!symptom || !symptom.active) throw bodyIssue('symptomId', 'Not an active symptom of the group.')
-      if (symptom.classId !== null && symptom.classId !== machine.classId) throw bodyIssue('symptomId', 'This symptom is for another kind of machine.')
+      if (!symptom || !symptom.active) throw bodyIssue('symptomId', said('Not an active symptom of the group.', 'Non è un sintomo attivo del gruppo.'))
+      if (symptom.classId !== null && symptom.classId !== machine.classId) throw bodyIssue('symptomId', said('This symptom is for another kind of machine.', 'Questo sintomo è per un altro tipo di macchina.'))
     }
     const assignee = await checkAssignee(tx, context.tenantId, machine, body, now)
     const made = await makeJobInCommand(tools, {
@@ -277,7 +277,7 @@ async function knownJob(caller: CommandCaller, context: PlantContext, jobId: str
 export async function updateJob(caller: CommandCaller, jobId: string, body: UpdateBody, idempotencyKey?: string) {
   const context = officeOf(caller)
   const known = await knownJob(caller, context, jobId)
-  assertMayWrite(context, PLANT_JOBS_MANAGE, known, 'Maintenance jobs of this site are changed by a role that plans them.')
+  assertMayWrite(context, PLANT_JOBS_MANAGE, known, said('Maintenance jobs of this site are changed by a role that plans them.', 'Gli interventi di questo stabilimento li cambia chi li pianifica.'))
   const { result, replayed } = await command(caller, { name: 'plant.updateJob', idempotencyKey, input: { jobId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, known.machineId))!
@@ -324,7 +324,7 @@ export async function updateJob(caller: CommandCaller, jobId: string, body: Upda
 export async function assignJobs(caller: CommandCaller, body: { readonly jobs: readonly { readonly id: string; readonly version: number }[]; readonly assigneeId?: string | null | undefined; readonly assigneeWorkerId?: string | null | undefined }, idempotencyKey?: string) {
   const context = officeOf(caller)
   const ids = body.jobs.map((entry) => entry.id)
-  if (new Set(ids).size !== ids.length) throw bodyIssue('jobs', 'A job is named twice.')
+  if (new Set(ids).size !== ids.length) throw bodyIssue('jobs', said('A job is named twice.', 'Un intervento è indicato due volte.'))
   const known = await caller.withClient((client) => client.maintenanceJob.findMany({ where: { id: { in: ids } }, select: { id: true, companyId: true, siteId: true, machineId: true } }))
   body.jobs.forEach((entry, index) => {
     const job = known.find((row) => row.id === entry.id)
@@ -343,7 +343,7 @@ export async function assignJobs(caller: CommandCaller, body: { readonly jobs: r
       const job = locked.get(entry.id)!
       const at = (message: string) => new ValidationError(message, [{ path: `body/jobs/${index}`, message }])
       if (job.version !== entry.version) throw new ConflictError(`Job ${job.number} changed since you read it (version ${job.version}, not ${entry.version}): read it again.`, `Il lavoro ${job.number} è cambiato da quando lo hai letto (versione ${job.version}, non ${entry.version}): rileggilo.`)
-      if (!isOpenJob(job.status)) throw at(`Job ${job.number} is ${job.status === 'CLOSED' ? 'closed' : 'cancelled'}.`)
+      if (!isOpenJob(job.status)) throw at(said(`Job ${job.number} is ${job.status === 'CLOSED' ? 'closed' : 'cancelled'}.`, `L’intervento ${job.number} è ${job.status === 'CLOSED' ? 'chiuso' : 'annullato'}.`))
       const next = await checkAssignee(tx, context.tenantId, machines.get(job.machineId)!, body, now)
       answers.push(job.id)
       if (sameAssignee(job, next)) continue
@@ -446,7 +446,7 @@ export async function moveJob(caller: CommandCaller, jobId: string, move: JobMov
     if (problems.length > 0) throw problemsError(problems, 'The hand-back is not complete.')
   }
   const permission = rule.by === 'office' ? PLANT_JOBS_MANAGE : PLANT_JOBS_WORK
-  assertMayWrite(context, permission, known, rule.by === 'office' ? 'Maintenance jobs of this site are planned, closed and cancelled by a role that plans them.' : 'Maintenance jobs are worked by a technician.')
+  assertMayWrite(context, permission, known, rule.by === 'office' ? said('Maintenance jobs of this site are planned, closed and cancelled by a role that plans them.', 'Gli interventi di questo stabilimento li pianifica, chiude e annulla chi li pianifica.') : said('Maintenance jobs are worked by a technician.', 'Gli interventi li fa un tecnico.'))
   const { result, replayed } = await command(caller, { name: `plant.${move}Job`, idempotencyKey, input: { jobId, move, ...body } }, async (tools) => {
     const { tx, now } = tools
     const machine = (await lockMachine(tx, context, known.machineId))!

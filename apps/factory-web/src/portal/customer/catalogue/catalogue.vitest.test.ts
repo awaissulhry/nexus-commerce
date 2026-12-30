@@ -14,6 +14,8 @@ import { cardFaceOf, cardStyleIds, edgeOf, NEW_DESIGN_KINDS, NS, orderHeld, pict
 import { NewDesignBody, newDesignHeld, type NewDesignModel } from './view/NewDesignWindow'
 import { productHref } from './product/product-model'
 import { StyleCardView } from './view/StyleCards'
+import { ProductGroups } from './view/ProductGroups'
+import { render as drawn, textOf } from '../../../lib/record-thread/parts/testing'
 import { BRAND_ALPHA, BRAND_BETA } from '../../../lib/testing/two-brands'
 import { PORTAL_ORDERING_ADDS } from '@nexus/factory-domain/sales/portal-ordering/permissions'
 
@@ -256,7 +258,12 @@ describe('owr-s4-6b P8 — "A new design…" opens the design\'s window and send
   it('a design the factory works on says what it waits for, and goes on a new order all the same', () => {
     expect(read('./view/ProductGroups.tsx')).toContain("t(style.waitsFor === 'PRICE' ? 'list.waitsPrice' : 'list.worksOnIt')")
     const order = read('./use-order-again.ts')
-    expect(order).toContain('if (style.worksOnIt) return onLine()')
+    // Who fills drafts and may not order starts one with the product: copying an order is not theirs.
+    expect(order).toContain('if (style.worksOnIt || !mayCopy) return onLine()')
+    const groups = (copies: boolean) => textOf(drawn(createElement(ProductGroups, { styles: [{ ...catalogueRead().styles[0]!, worksOnIt: false, last: { orderId: 'o-1', lineIds: ['l-1'], pieces: 4, day: '2026-12-01', yourNumber: null } }], pictures: {}, currency: 'EUR', seesPrices: false, addHeld: 'no', draftHeld: null, copies, prefix: '/p/X' }), 'en'))
+    expect(groups(true)).toContain('Order again')
+    expect(groups(false)).not.toContain('Order again')
+    expect(groups(false)).toContain('Order it…')
     expect(order).toContain('orderAgain(api, { orderId: last.orderId, lineIds: last.lineIds })')
   })
   it('the search: every word in the name, the code, the kind or a colour; the kinds only when there are two', () => {

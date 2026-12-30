@@ -30,8 +30,12 @@ describe('before the press', () => {
 
   it('says what is wrong at its field; a tax number may come later, a wrong one never', () => {
     expect(draftProblems(DRAFT, FACTS)).toEqual({})
-    expect(Object.keys(draftProblems(blankDraft(), FACTS)).sort()).toEqual(['city', 'name', 'postalCode', 'street'])
-    expect(draftProblems({ ...DRAFT, country: 'IT', taxNumber: '123' }, FACTS)).toEqual({ taxNumber: 'wrong.taxIt' })
+    expect(Object.keys(draftProblems(blankDraft(), FACTS)).sort()).toEqual(['city', 'name', 'postalCode', 'province', 'street'])
+    const italy = { ...DRAFT, country: 'IT', province: 'MI', taxNumber: '' }
+    expect(draftProblems({ ...italy, taxNumber: '123' }, FACTS)).toEqual({ taxNumber: 'wrong.taxIt' })
+    // What the first invoice asks of its seller is asked here: a CAP of five digits and the province. Abroad neither.
+    expect(draftProblems({ ...italy, postalCode: '0000' }, FACTS)).toEqual({ postalCode: 'wrong.cap' })
+    expect(['', 'M', 'M1', 'mi'].map((province) => draftProblems({ ...italy, province }, FACTS).province)).toEqual(['wrong.province', 'wrong.province', 'wrong.province', undefined])
     expect(draftProblems({ ...DRAFT, invoice: '0', ddt: 'x' }, FACTS)).toEqual({ invoice: 'wrong.start', ddt: 'wrong.start' })
     expect(draftProblems({ ...DRAFT, invoice: '' }, ADMINISTRATOR), 'numbers that are not theirs are not asked').toEqual({})
     expect(draftProblems({ ...DRAFT, code: 'sa' }, FACTS)).toEqual({ code: 'wrong.codeTaken' })

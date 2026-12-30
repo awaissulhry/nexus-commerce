@@ -285,7 +285,7 @@ function QuoteRecordContainer({ quoteId }: { quoteId: string }) {
     onChange: (change) => {
       if (change.fields.quoteId !== quoteId) return
       if (inFlight.current > 0) return
-      if (unsaved) setChanged({ at: new Date().toISOString() })
+      if (unsaved) void (change.own || setChanged({ at: new Date().toISOString() }))
       else loadAll()
     },
     onReconnect: () => {

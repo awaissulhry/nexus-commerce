@@ -229,7 +229,7 @@
       "conflict": "Nel frattempo la scrittura qui è stata chiusa: il messaggio non è stato inviato. Il testo è ancora qui.",
       "forbidden": "Il vostro accesso non vi permette di scrivere qui. Il testo è ancora qui.",
       "invalid": "Il messaggio non può essere inviato così. Controllatelo e inviatelo di nuovo.",
-      "unavailable": "Nessuna connessione: il messaggio non è stato inviato. Il testo è ancora qui; inviatelo di nuovo.",
+      "unavailable": "Nessuna risposta. Il testo è ancora qui: inviatelo di nuovo.",
       "other": "Il messaggio non è stato inviato. Il testo è ancora qui; inviatelo di nuovo.",
       "more": "Non è stato possibile leggere i messaggi precedenti."
     },

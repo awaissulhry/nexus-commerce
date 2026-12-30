@@ -1,7 +1,7 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
 import { sessionGrants } from '@nexus/factory-domain/auth/roles/roles'
 import { FILES_UPLOAD } from '@nexus/factory-domain/auth/permissions/catalogue'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -35,7 +35,7 @@ import { actorIdOf, assertMayAt, assertMayWriteAt, assertVersion, dateOf, dayOf,
 
 type Client = FactoryClient | CommandTx
 
-const MANAGE_WORDS = 'The deadlines of this company are kept by a role that keeps the safety calendar.'
+const MANAGE_WORDS = saidAlways('The deadlines of this company are kept by a role that keeps the safety calendar.', 'Le scadenze di questa società le tiene chi gestisce lo scadenzario sicurezza.')
 
 const DEADLINE_SELECT = {
   id: true,
@@ -158,11 +158,11 @@ export async function deadlineOwners(caller: CommandCaller, query: { readonly co
 
 async function checkOwner(tx: CommandTx, context: OfficeContext, companyId: string, ownerId: string, now: Date): Promise<void> {
   const owners = await ownersAt(tx, context, companyId, now)
-  if (!owners.some((owner) => owner.id === ownerId)) refuse('OWNER_NOT_ALLOWED', 'The owner is an active office person who reads the safety calendar of this company.', 'ownerId')
+  if (!owners.some((owner) => owner.id === ownerId)) refuse('OWNER_NOT_ALLOWED', said('The owner is an active office person who reads the safety calendar of this company.', 'Il responsabile è una persona attiva dell’ufficio che legge lo scadenzario sicurezza di questa società.'), 'ownerId')
 }
 
 const checkDue = (dueOn: BusinessDate, today: BusinessDate): void => {
-  if (dueOn > addDays(today, DEADLINE_LIMITS.daysAhead)) refuse('DUE_TOO_FAR', `A deadline is due at most ${DEADLINE_LIMITS.daysAhead} days ahead.`, 'dueOn')
+  if (dueOn > addDays(today, DEADLINE_LIMITS.daysAhead)) refuse('DUE_TOO_FAR', said(`A deadline is due at most ${DEADLINE_LIMITS.daysAhead} days ahead.`, `Una scadenza cade al massimo tra ${DEADLINE_LIMITS.daysAhead} giorni.`), 'dueOn')
 }
 
 export interface DeadlineBody {
@@ -192,7 +192,7 @@ export async function addDeadline(caller: CommandCaller, body: DeadlineBody, ide
     checkDue(body.dueOn, dayAt(clock, place))
     if (place.siteId) {
       const site = await tx.site.findUnique({ where: { id: place.siteId }, select: { companyId: true } })
-      if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', 'The site is one of the company’s sites (or the whole company).', 'siteId')
+      if (!site || site.companyId !== body.companyId) refuse('SITE_OTHER_COMPANY', said('The site is one of the company’s sites (or the whole company).', 'Lo stabilimento è uno di quelli della società (o tutta la società).'), 'siteId')
     }
     if (body.ownerId) await checkOwner(tx, tools.context as OfficeContext, body.companyId, body.ownerId, now)
     const actorId = actorIdOf(tools.context)

@@ -362,7 +362,7 @@
     "notFound": "Not found: it was removed meanwhile.",
     "reason": "Say why it starts before the gate.",
     "invalid": "Something in the form is not valid: check it and try again.",
-    "offline": "The connection is gone: nothing was saved. Try again once you are back online.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "failed": "It could not be saved: try again."
   },
   "error": {

@@ -199,7 +199,7 @@ export function useDepth(extraSaving = false): { depth: DepthModel; actions: Dep
     (change) => {
       if (!LIVE_TYPES.has(change.type) || Date.now() < ownUntil.current) return
       if (change.type === 'plant_settings.changed' && String(change.fields.siteId ?? '') !== siteId) return
-      setChangedElsewhere(true)
+      if (!change.own) setChangedElsewhere(true)
     },
     () => {
       void readRoutingNow()

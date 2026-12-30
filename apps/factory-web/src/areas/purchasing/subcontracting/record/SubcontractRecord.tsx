@@ -174,7 +174,7 @@ function RecordContainer({ orderId }: { orderId: string }) {
     (change) => {
       const mine = (change.type.startsWith('subcontract_order.') && change.fields.subcontractOrderId === orderId) || (change.type.startsWith('ddt.source_') && change.fields.sourceId === orderId)
       if (!mine) return
-      if (dialogRef.current) setChanged({ at: new Date().toISOString() })
+      if (dialogRef.current) void (change.own || setChanged({ at: new Date().toISOString() }))
       else reread()
     },
     () => void load(),

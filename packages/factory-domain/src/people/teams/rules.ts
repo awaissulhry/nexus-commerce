@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, inWords, type Issue } from '../../core/errors'
 import type { BusinessDate } from '../../core/time'
 
 /**
@@ -33,8 +33,8 @@ export const cleanStructureCode = (value: string): string => value.trim().toUppe
 function codeProblems(code: string | undefined, max: number): Issue[] {
   if (code === undefined) return []
   if (code.length === 0) return [{ path: 'code', message: 'Required.' }]
-  if (code.length > max) return [{ path: 'code', message: `At most ${max} characters.` }]
-  if (!STRUCTURE_CODE.test(code)) return [{ path: 'code', message: 'Capitals, digits and . _ - only, no spaces.' }]
+  if (code.length > max) return [{ path: 'code', ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) }]
+  if (!STRUCTURE_CODE.test(code)) return [{ path: 'code', ...inWords('Capitals, digits and . _ - only, no spaces.', 'Solo maiuscole, cifre e . _ - senza spazi.') }]
   return []
 }
 
@@ -42,7 +42,7 @@ function nameProblems(name: string | undefined, max: number): Issue[] {
   if (name === undefined) return []
   const trimmed = name.trim()
   if (trimmed.length === 0) return [{ path: 'name', message: 'Required.' }]
-  if (trimmed.length > max) return [{ path: 'name', message: `At most ${max} characters.` }]
+  if (trimmed.length > max) return [{ path: 'name', ...inWords(`At most ${max} characters.`, `Al massimo ${max} caratteri.`) }]
   return []
 }
 
@@ -53,7 +53,7 @@ export const teamProblems = (draft: { readonly code?: string; readonly name?: st
 export function areaProblems(draft: { readonly code?: string; readonly name?: string; readonly sortOrder?: number }): Issue[] {
   const problems = [...codeProblems(draft.code === undefined ? undefined : cleanStructureCode(draft.code), AREA_LIMITS.code), ...nameProblems(draft.name, AREA_LIMITS.name)]
   if (draft.sortOrder !== undefined && (!Number.isInteger(draft.sortOrder) || draft.sortOrder < AREA_LIMITS.sortOrder.min || draft.sortOrder > AREA_LIMITS.sortOrder.max)) {
-    problems.push({ path: 'sortOrder', message: `A whole number from ${AREA_LIMITS.sortOrder.min} to ${AREA_LIMITS.sortOrder.max}.` })
+    problems.push({ path: 'sortOrder', ...inWords(`A whole number from ${AREA_LIMITS.sortOrder.min} to ${AREA_LIMITS.sortOrder.max}.`, `Un numero intero da ${AREA_LIMITS.sortOrder.min} a ${AREA_LIMITS.sortOrder.max}.`) })
   }
   return problems
 }
@@ -122,13 +122,13 @@ export const loanReasonOf = (typed: string | null | undefined): string => (typed
 /** What is wrong with a loan as it would be stored. */
 export function loanProblems(draft: LoanDraft): Issue[] {
   const problems: Issue[] = []
-  if (draft.endsAt.getTime() <= draft.startsAt.getTime()) problems.push({ path: 'endsAt', message: 'The loan ends after it starts.' })
-  else if (draft.endsAt.getTime() - draft.startsAt.getTime() > LOAN_LIMITS.maxDays * 86_400_000) problems.push({ path: 'endsAt', message: `A loan lasts at most ${LOAN_LIMITS.maxDays} days: a longer move is a change of home line or team.` })
+  if (draft.endsAt.getTime() <= draft.startsAt.getTime()) problems.push({ path: 'endsAt', ...inWords('The loan ends after it starts.', 'Il prestito finisce dopo l’inizio.') })
+  else if (draft.endsAt.getTime() - draft.startsAt.getTime() > LOAN_LIMITS.maxDays * 86_400_000) problems.push({ path: 'endsAt', ...inWords(`A loan lasts at most ${LOAN_LIMITS.maxDays} days: a longer move is a change of home line or team.`, `Un prestito dura al massimo ${LOAN_LIMITS.maxDays} giorni: uno spostamento più lungo è un cambio di linea abituale o di squadra.`) })
   // owr-s3-4 (R6 B5; design teams.js "Why (not needed)"): a loan needs no reason — the API stores NO_REASON_GIVEN for an empty one,
   // so the history stays honest and the database's guard (a reason never blank) stays true.
   const reason = draft.reason.trim()
-  if (reason.length > LOAN_LIMITS.reason) problems.push({ path: 'reason', message: `At most ${LOAN_LIMITS.reason} characters.` })
-  if (draft.fromLineId !== null && draft.fromLineId === draft.toLineId) problems.push({ path: 'toLineId', message: 'This is already the person\'s home line: lend them to another line.' })
+  if (reason.length > LOAN_LIMITS.reason) problems.push({ path: 'reason', ...inWords(`At most ${LOAN_LIMITS.reason} characters.`, `Al massimo ${LOAN_LIMITS.reason} caratteri.`) })
+  if (draft.fromLineId !== null && draft.fromLineId === draft.toLineId) problems.push({ path: 'toLineId', ...inWords('This is already the person\'s home line: lend them to another line.', 'Questa è già la linea abituale della persona: prestala a un’altra linea.') })
   return problems
 }
 
@@ -149,10 +149,10 @@ export const loansOverlap = (a: { readonly startsAt: Date; readonly endsAt: Date
  */
 export function endLoanRefusal(loan: { readonly startsAt: Date; readonly endsAt: Date }, at: Date, now: Date): string | null {
   const state = loanStateOf(loan, now)
-  if (state === 'PLANNED') return 'The loan has not begun: remove it instead.'
-  if (state === 'ENDED') return 'The loan has ended already.'
-  if (at.getTime() <= loan.startsAt.getTime()) return 'A loan ends after it starts.'
-  if (at.getTime() >= loan.endsAt.getTime()) return 'Ending early means before the planned end: change nothing, or make a new loan for more time.'
+  if (state === 'PLANNED') return said('The loan has not begun: remove it instead.', 'Il prestito non è cominciato: toglilo.')
+  if (state === 'ENDED') return said('The loan has ended already.', 'Il prestito è già finito.')
+  if (at.getTime() <= loan.startsAt.getTime()) return said('A loan ends after it starts.', 'Un prestito finisce dopo l’inizio.')
+  if (at.getTime() >= loan.endsAt.getTime()) return said('Ending early means before the planned end: change nothing, or make a new loan for more time.', 'Chiudere prima vuol dire prima della fine prevista: non cambiare niente, o fai un nuovo prestito per più tempo.')
   return null
 }
 

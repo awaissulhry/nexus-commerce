@@ -1,5 +1,5 @@
 import { localInstant, plusDays } from '../../calendars/dates'
-import type { Issue } from '../../core/errors'
+import { saidAlways, inWords, type Issue } from '../../core/errors'
 import { businessDate, businessDayStart, type BusinessDate } from '../../core/time'
 import { countedEvents, CLOCK_RULES, durationText, FLAG_WORDS, shiftForClockIn, timeText, type ClockFact, type ClockFlag, type ShiftWindow } from '../clock/rules'
 
@@ -95,16 +95,16 @@ export function settingsProblems(input: Partial<Record<keyof AttendanceSettings,
   const problems: Issue[] = []
   const path = (field: string) => `${at}${field}`
   if (input.lateGraceMinutes !== undefined && (!whole(input.lateGraceMinutes) || input.lateGraceMinutes < 0 || input.lateGraceMinutes > 60)) {
-    problems.push({ path: path('lateGraceMinutes'), message: 'Give the lateness grace as 0 to 60 minutes.' })
+    problems.push({ path: path('lateGraceMinutes'), ...inWords('Give the lateness grace as 0 to 60 minutes.', 'Scrivi la tolleranza sul ritardo, da 0 a 60 minuti.') })
   }
   if (input.overtimeUnitMinutes !== undefined && (!whole(input.overtimeUnitMinutes) || input.overtimeUnitMinutes < 1 || input.overtimeUnitMinutes > 60)) {
-    problems.push({ path: path('overtimeUnitMinutes'), message: 'Count overtime in units of 1 to 60 minutes.' })
+    problems.push({ path: path('overtimeUnitMinutes'), ...inWords('Count overtime in units of 1 to 60 minutes.', 'Conta lo straordinario in unità da 1 a 60 minuti.') })
   }
   if (input.roundingMinutes !== undefined && !(ROUNDING_CHOICES as readonly unknown[]).includes(input.roundingMinutes)) {
-    problems.push({ path: path('roundingMinutes'), message: 'Round clock events to none, 5 or 15 minutes.' })
+    problems.push({ path: path('roundingMinutes'), ...inWords('Round clock events to none, 5 or 15 minutes.', 'Arrotonda le timbrature a niente, 5 o 15 minuti.') })
   }
   if (input.autoClockOutAfterMinutes !== undefined && input.autoClockOutAfterMinutes !== null && (!whole(input.autoClockOutAfterMinutes) || input.autoClockOutAfterMinutes < 0 || input.autoClockOutAfterMinutes > 720)) {
-    problems.push({ path: path('autoClockOutAfterMinutes'), message: 'Close an open clock-in 0 to 720 minutes after the shift ends, or never.' })
+    problems.push({ path: path('autoClockOutAfterMinutes'), ...inWords('Close an open clock-in 0 to 720 minutes after the shift ends, or never.', 'Chiudi un’entrata aperta da 0 a 720 minuti dopo la fine del turno, o mai.') })
   }
   return problems
 }
@@ -642,13 +642,13 @@ export interface ApprovalFacts {
 }
 
 export const HOLD_WORDS: Readonly<Record<ApprovalHold, string>> = Object.freeze({
-  ALREADY_APPROVED: 'This day is approved already.',
-  CLOSED: "This day's month is closed: it changes only by a correction.",
-  NOT_OVER: 'This day is not over yet: approve it from tomorrow.',
-  RUNNING: 'Someone is still clocked in on this day.',
-  ANOMALIES_OPEN: 'This day has anomalies open: fix them or accept them with a note first.',
-  NO_ABSENCE_CODE: 'A shift was planned and nobody clocked in: set the absence code first.',
-  OWN_DAY: 'Nobody approves their own attendance day: another person does (D.Lgs. 152/1997 art. 1-bis).',
+  ALREADY_APPROVED: saidAlways('This day is approved already.', 'Questa giornata è già approvata.'),
+  CLOSED: saidAlways("This day's month is closed: it changes only by a correction.", 'Il mese di questa giornata è chiuso: cambia solo con una correzione.'),
+  NOT_OVER: saidAlways('This day is not over yet: approve it from tomorrow.', 'Questa giornata non è ancora finita: approvala da domani.'),
+  RUNNING: saidAlways('Someone is still clocked in on this day.', 'In questa giornata qualcuno risulta ancora presente.'),
+  ANOMALIES_OPEN: saidAlways('This day has anomalies open: fix them or accept them with a note first.', 'Questa giornata ha anomalie aperte: prima sistemale o accettale con una nota.'),
+  NO_ABSENCE_CODE: saidAlways('A shift was planned and nobody clocked in: set the absence code first.', 'Era previsto un turno e nessuno ha timbrato: prima metti il codice di assenza.'),
+  OWN_DAY: saidAlways('Nobody approves their own attendance day: another person does (D.Lgs. 152/1997 art. 1-bis).', 'Nessuno approva la propria giornata: lo fa un’altra persona (D.Lgs. 152/1997 art. 1-bis).'),
 })
 
 /** Why a day cannot be approved now (empty: it may). */
@@ -676,8 +676,8 @@ export type ManualReason = (typeof MANUAL_REASONS)[number]
 
 /** The reason as stored on the clock event: never health details (a sickness is a code and a certificate number). */
 export function reasonProblems(reason: unknown, at = 'reason'): Issue[] {
-  if (typeof reason !== 'string' || reason.trim().length < ATTENDANCE_RULES.reasonMin) return [{ path: at, message: 'Say why: a manual entry always carries its reason (it is marked in the LUL calendar).' }]
-  if (reason.trim().length > ATTENDANCE_RULES.reasonMax) return [{ path: at, message: `Keep the reason to ${ATTENDANCE_RULES.reasonMax} characters.` }]
+  if (typeof reason !== 'string' || reason.trim().length < ATTENDANCE_RULES.reasonMin) return [{ path: at, ...inWords('Say why: a manual entry always carries its reason (it is marked in the LUL calendar).', 'Scrivi perché: un inserimento a mano ha sempre il suo motivo (è segnato nel calendario LUL).') }]
+  if (reason.trim().length > ATTENDANCE_RULES.reasonMax) return [{ path: at, ...inWords(`Keep the reason to ${ATTENDANCE_RULES.reasonMax} characters.`, `Il motivo ha al massimo ${ATTENDANCE_RULES.reasonMax} caratteri.`) }]
   return []
 }
 
@@ -685,6 +685,6 @@ export const MANUAL_WORDS = 'Manual entries are marked in the LUL calendar.'
 
 /** A day in the future cannot take a clock event (the database never dates one ahead); the window to enter one. */
 export function manualTimeProblems(at: Date, now: Date, path = 'at'): Issue[] {
-  if (at.getTime() > now.getTime() + CLOCK_RULES.aheadGraceSeconds * 1000) return [{ path, message: 'A clock event is never entered ahead of time: enter it once it has happened.' }]
+  if (at.getTime() > now.getTime() + CLOCK_RULES.aheadGraceSeconds * 1000) return [{ path, ...inWords('A clock event is never entered ahead of time: enter it once it has happened.', 'Una timbratura non si inserisce mai in anticipo: inseriscila quando è avvenuta.') }]
   return []
 }

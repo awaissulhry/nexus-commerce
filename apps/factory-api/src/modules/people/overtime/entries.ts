@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_ATTENDANCE_VIEW } from '@nexus/factory-domain/people/clock/permissions'
@@ -80,7 +80,7 @@ export async function listEntries(caller: CommandCaller, query: EntriesQuery) {
       ...(query.planned ? { requestId: query.planned === 'true' ? { not: null } : null } : {}),
     }
     const cursor = query.cursor ? /^(\d{4}-\d{2}-\d{2})\|([0-9a-f-]{36})$/.exec(query.cursor) : null
-    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', message: 'Use nextCursor as given.' }])
+    if (query.cursor && !cursor) throw new ValidationError('The cursor is not one this list gave.', [{ path: 'querystring/cursor', ...inWords('Use nextCursor as given.', 'Usa nextCursor così com’è.') }], 'Il segnalibro non è uno di quelli dati da questo elenco.')
     const after: Prisma.OvertimeEntryWhereInput = cursor ? { OR: [{ date: { lt: dateOf(cursor[1]!) } }, { date: dateOf(cursor[1]!), id: { lt: cursor[2]! } }] } : {}
     const rows = await db.overtimeEntry.findMany({ where: { AND: [where, overtimeBar(context, query.f, range.today).where, after] }, select: ENTRY_SELECT, orderBy: [{ date: 'desc' }, { id: 'desc' }], take: limit + 1 })
     const page = rows.slice(0, limit)
@@ -230,7 +230,7 @@ export async function entryDetail(caller: CommandCaller, entryId: string) {
 async function entryForDecision(db: Client, context: OfficeContext, entryId: string): Promise<EntryRow> {
   const head = await entryHead(db, entryId)
   if (!head || !may(context, PEOPLE_ATTENDANCE_VIEW, { companyId: head.companyId, siteId: head.siteId })) throw new NotFoundError('Overtime not found.')
-  if (!may(context, PEOPLE_OVERTIME_REVIEW, { companyId: head.companyId, siteId: head.siteId })) throw new DomainError('forbidden', 'Overtime is approved or rejected by a role with the right to review worked overtime.')
+  if (!may(context, PEOPLE_OVERTIME_REVIEW, { companyId: head.companyId, siteId: head.siteId })) throw new DomainError('forbidden', 'Overtime is approved or rejected by a role with the right to review worked overtime.', undefined, { en: 'Overtime is approved or rejected by a role with the right to review worked overtime.', it: 'Lo straordinario lo approva o lo rifiuta chi ha il permesso di rivedere lo straordinario fatto.' })
   await requireAttendance(db, head.siteId)
   return head
 }
@@ -332,10 +332,10 @@ export async function reopenEntry(caller: CommandCaller, entryId: string, body: 
     assertPersonDecides(tools.context, 'OVERTIME_DECISION')
     const row = await entryInCommand(tools, context, head, body.version)
     const date = dayOf(row.date)
-    if (row.status === 'PENDING') refuse('NOT_DECIDED', 'This overtime has not been decided: there is nothing to take back.')
+    if (row.status === 'PENDING') refuse('NOT_DECIDED', said('This overtime has not been decided: there is nothing to take back.', 'Questo straordinario non è ancora deciso: non c’è niente da annullare.'))
     if ((await ownEmployeeId(tx, context)) === row.employeeId) refuse('OWN_OVERTIME', ENTRY_HOLD_WORDS.OWN_OVERTIME)
     if (await monthClosed(tx, row.companyId, date)) refuse('MONTH_CLOSED', ENTRY_HOLD_WORDS.MONTH_CLOSED)
-    if ((await timesheetCovering(tx, row.employeeId, date)) !== null) refuse('TIMESHEET_APPROVED', 'A timesheet approved by the lead or HR covers this day: send it back first.')
+    if ((await timesheetCovering(tx, row.employeeId, date)) !== null) refuse('TIMESHEET_APPROVED', said('A timesheet approved by the lead or HR covers this day: send it back first.', 'Un foglio ore approvato dal capo o dal personale copre questo giorno: prima rimandalo indietro.'))
     const reason = body.reason.trim()
     await tx.overtimeEntry.update({ where: { id: row.id }, data: { status: 'PENDING', approvedAt: null, approvedById: null, rejectedAt: null, rejectedById: null, rejectReason: null, version: { increment: 1 } }, select: { id: true } })
     tools.audit({ recordType: 'OvertimeEntry', recordId: row.id, companyId: row.companyId, siteId: row.siteId, before: { status: row.status }, after: { status: 'PENDING', employeeId: row.employeeId, date }, reason })

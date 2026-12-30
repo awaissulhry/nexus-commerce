@@ -20,5 +20,6 @@
     "accountant": "Noted for all bills from abroad: the accountant makes their document.",
     "us": "Noted: you make these documents yourselves.",
     "undone": "It is as before."
-  }
+  },
+  "customs": "Goods that came through customs need no document of ours: the customs bill has their VAT."
 }

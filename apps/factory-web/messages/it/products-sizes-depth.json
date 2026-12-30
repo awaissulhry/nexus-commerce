@@ -97,7 +97,7 @@
       "signed_out": "La sessione è scaduta: accedi di nuovo.",
       "not_found": "Non esiste più.",
       "rate_limited": "Troppe richieste: attendi un momento.",
-      "unavailable": "Il server non è raggiungibile: non è stato salvato nulla."
+      "unavailable": "Nexus Factory non ha risposto. Controlla la connessione e riprova."
     }
   },
   "poms": {

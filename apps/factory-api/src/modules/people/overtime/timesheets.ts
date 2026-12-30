@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, ValidationError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { PEOPLE_ATTENDANCE_VIEW } from '@nexus/factory-domain/people/clock/permissions'
@@ -124,7 +124,7 @@ export async function listTimesheets(caller: CommandCaller, query: TimesheetsQue
     const today = businessDate(serverClock.now(), site.timezone)
     const month = query.month ?? today.slice(0, 7)
     const period = monthPeriod(month)
-    if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path: 'querystring/month', message: 'YYYY-MM.' }])
+    if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path: 'querystring/month', message: 'YYYY-MM.' }], 'Un mese si scrive AAAA-MM.')
     const range = { from: period.periodStart, to: period.periodEnd }
     const place = { companyId: site.companyId, siteId: site.id }
     const everyone = FULL_READERS.some((permission) => may(context, permission, place))
@@ -173,13 +173,13 @@ export async function listTimesheets(caller: CommandCaller, query: TimesheetsQue
 export async function prepareMonth(caller: CommandCaller, body: { readonly siteId: string; readonly month: string }, key?: string) {
   const context = officeOf(caller)
   const period = monthPeriod(body.month)
-  if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path: 'body/month', message: 'YYYY-MM.' }])
+  if (!period) throw new ValidationError('A month is written YYYY-MM.', [{ path: 'body/month', message: 'YYYY-MM.' }], 'Un mese si scrive AAAA-MM.')
   const site = await caller.withClient(async (db) => {
     const found = await siteFor(db, context, body.siteId, [...FULL_READERS, PEOPLE_TIMESHEETS_HR])
     await requireAttendance(db, found.id)
     return found
   })
-  if (!may(context, PEOPLE_TIMESHEETS_HR, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A month's timesheets are prepared by a role with the right to prepare timesheets for HR.")
+  if (!may(context, PEOPLE_TIMESHEETS_HR, { companyId: site.companyId, siteId: site.id })) throw new ForbiddenError("A month's timesheets are prepared by a role with the right to prepare timesheets for HR.", 'I fogli ore di un mese li prepara chi ha il permesso di prepararli per il personale.')
   const { result } = await command(caller, { name: 'people.prepareTimesheets', idempotencyKey: key, input: body }, async (tools) => {
     const { tx } = tools
     await requireAttendance(tx, site.id)
@@ -318,7 +318,7 @@ const emitChange = (tools: CommandTools, row: Row, person: PersonRow, status: Ti
 export async function approveAsLead(caller: CommandCaller, timesheetId: string, body: { readonly version: number }, key?: string) {
   const context = officeOf(caller)
   const { person, reach } = await caller.withClient((db) => headOf(db, context, timesheetId))
-  if (!reach.asLead) throw new DomainError('forbidden', "A timesheet's first approval is the lead's: the right to approve, as their lead, the timesheets of the teams you lead, or any timesheet of the site.")
+  if (!reach.asLead) throw new DomainError('forbidden', "A timesheet's first approval is the lead's: the right to approve, as their lead, the timesheets of the teams you lead, or any timesheet of the site.", undefined, { en: "A timesheet's first approval is the lead's: the right to approve, as their lead, the timesheets of the teams you lead, or any timesheet of the site.", it: 'La prima approvazione di un foglio ore è del capo: serve il permesso di approvare, come capo, i fogli ore delle tue squadre, o quelli di tutto lo stabilimento.' })
   await command(caller, { name: 'people.approveTimesheetAsLead', idempotencyKey: key, input: { timesheetId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const actorId = assertPersonDecides(tools.context, 'TIMESHEET_APPROVAL')
@@ -336,7 +336,7 @@ export async function approveAsLead(caller: CommandCaller, timesheetId: string, 
 export async function approveAsHr(caller: CommandCaller, timesheetId: string, body: { readonly version: number }, key?: string) {
   const context = officeOf(caller)
   const { person, reach } = await caller.withClient((db) => headOf(db, context, timesheetId))
-  if (!reach.asHr) throw new DomainError('forbidden', "A timesheet's second approval is HR's: the right to approve timesheets after the lead.")
+  if (!reach.asHr) throw new DomainError('forbidden', "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", undefined, { en: "A timesheet's second approval is HR's: the right to approve timesheets after the lead.", it: 'La seconda approvazione di un foglio ore è del personale: serve il permesso di approvare i fogli ore dopo il capo.' })
   await command(caller, { name: 'people.approveTimesheetAsHr', idempotencyKey: key, input: { timesheetId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const actorId = assertPersonDecides(tools.context, 'TIMESHEET_APPROVAL')
@@ -354,14 +354,14 @@ export async function approveAsHr(caller: CommandCaller, timesheetId: string, bo
 export async function sendBack(caller: CommandCaller, timesheetId: string, body: { readonly version: number; readonly reason: string }, key?: string) {
   const context = officeOf(caller)
   const { person, reach } = await caller.withClient((db) => headOf(db, context, timesheetId))
-  if (!reach.sendBack) throw new DomainError('forbidden', 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.')
+  if (!reach.sendBack) throw new DomainError('forbidden', 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', undefined, { en: 'A timesheet is sent back by a role with the right to prepare timesheets for HR or to approve them as the lead.', it: 'Un foglio ore lo rimanda indietro chi ha il permesso di prepararli per il personale o di approvarli come capo.' })
   const problems = overtimeReasonProblems(body.reason, 'reason')
   if (problems.length > 0) throw problemsError(problems, 'Say why it goes back.')
   await command(caller, { name: 'people.sendBackTimesheet', idempotencyKey: key, input: { timesheetId, ...body } }, async (tools) => {
     const { tx, now } = tools
     const actorId = assertPersonDecides(tools.context, 'TIMESHEET_APPROVAL')
     const row = await rowInCommand(tools, context, person, timesheetId, body.version)
-    if (row.status === 'PENDING') refuse('NOT_APPROVED', 'This timesheet has not been approved: there is nothing to send back.')
+    if (row.status === 'PENDING') refuse('NOT_APPROVED', said('This timesheet has not been approved: there is nothing to send back.', 'Questo foglio ore non è approvato: non c’è niente da rimandare indietro.'))
     if (await isOwnTimesheet(tx, person.id, context.actorId)) refuse('OWN_TIMESHEET', TIMESHEET_HOLD_WORDS.OWN_TIMESHEET)
     if (await monthClosed(tx, row.companyId, periodOf(row).from)) refuse('MONTH_CLOSED', TIMESHEET_HOLD_WORDS.MONTH_CLOSED)
     const reason = body.reason.trim()

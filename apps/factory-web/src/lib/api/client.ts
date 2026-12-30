@@ -1,5 +1,6 @@
 import type { ZodType } from 'zod'
 import { ApiError, apiErrorFrom, networkError } from './errors'
+import { actGoesOut, noteLost, noteOwn } from './own-acts'
 import { rememberAct } from './recent-acts'
 import { ASKED_AGAIN_HEADER, askDone, isOurs, tellArrived } from './ask-done'
 import { isBusy, readAgain } from './read-again'
@@ -168,6 +169,8 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     }
     let answer: Awaited<ReturnType<typeof ask>> | null = null
     let cause: unknown = null
+    // What the live line says meanwhile waits: it may be about this very act.
+    const answered = options.samePress && UNSAFE.has(method) && !request.reread ? actGoesOut() : null
     try {
       answer = await (options.readAgain && (method === 'GET' || request.reread) ? readAgain(ask, request.signal) : ask())
     } catch (error) {
@@ -179,12 +182,22 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     // Remembered at once: a press in the next second is the same press.
     if (unsure) press?.lost()
     else press?.answered(answer!.status)
+    let lost = unsure
     if (options.askDone && press && unsure && !(answer && isBusy(answer)) && !request.reread && !request.keepalive && !SIGNS.test(path)) {
       const done = await askDone(() => ask(true), request.signal)
-      if (done) answer = done
+      if (done) {
+        answer = done
+        lost = false
+      }
       if (done?.response.ok) press.answered(done.status)
       // "It arrived" is no answer to it: pressed once more it stays the same press.
       else press.stillLost()
+    }
+    if (answered) {
+      // Before the live line goes on: the number of what this page did.
+      if (lost) noteLost()
+      else noteOwn(answer?.response.headers.get('x-request-id') ?? null)
+      answered()
     }
     if (answer === null) {
       if (leaves) throw cause

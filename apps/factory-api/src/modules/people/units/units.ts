@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
@@ -31,7 +31,7 @@ import { lockStructure, lockUnit, readUnit, unitRecordView, type UnitRow } from 
  *   POST  /people/units/:unitId/close   today's archive, refused while people, units or orders still in work are on it
  */
 
-export const MANAGE_WORDS = 'The factory structure of this site is kept by a role that keeps it.'
+export const MANAGE_WORDS = saidAlways('The factory structure of this site is kept by a role that keeps it.', 'La struttura della fabbrica di questo stabilimento la tiene chi la gestisce.')
 
 /** Refuses with every problem: the first as `refusal/<CODE>` (and its field), the others as more issues. */
 export function refuseAll(problems: readonly UnitRefusal[]): never {
@@ -141,7 +141,7 @@ export async function createUnit(caller: CommandCaller, body: CreateUnitBody, id
   const siteId = body.siteId ?? parent?.siteId
   if (!siteId) return refuse('SITE_NEEDED', UNIT_REFUSALS.SITE_NEEDED, 'siteId')
   const site = await caller.withClient((client) => client.site.findUnique({ where: { id: siteId }, select: { id: true, companyId: true, status: true, name: true } }))
-  if (!site) throw bodyIssue('siteId', 'Not a site of the group.')
+  if (!site) throw bodyIssue('siteId', said('Not a site of the group.', 'Non è uno stabilimento del gruppo.'))
   assertMayWrite(context, PEOPLE_STRUCTURE_MANAGE, { companyId: site.companyId, siteId: site.id }, MANAGE_WORDS)
   if (parent && parent.companyId !== site.companyId) refuse('PARENT_OTHER_COMPANY', UNIT_REFUSALS.PARENT_OTHER_COMPANY, 'parentId')
   const id = newId()
@@ -152,7 +152,7 @@ export async function createUnit(caller: CommandCaller, body: CreateUnitBody, id
     if (site.status !== 'ACTIVE') refuse('SITE_ARCHIVED', UNIT_REFUSALS.SITE_ARCHIVED, 'siteId')
     if (body.lineId) {
       const line = await tx.line.findUnique({ where: { id: body.lineId }, select: { siteId: true, status: true } })
-      if (!line || line.siteId !== site.id || line.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', "A unit's line is an active line of its site.", 'lineId')
+      if (!line || line.siteId !== site.id || line.status !== 'ACTIVE') refuse('LINE_NOT_OF_SITE', said("A unit's line is an active line of its site.", 'La linea di un’unità è una linea attiva del suo stabilimento.'), 'lineId')
     }
     const taken = new Set((await tx.team.findMany({ where: { siteId: site.id }, select: { code: true } })).map((row) => row.code))
     const code = body.code !== undefined ? cleanStructureCode(body.code) : codeFromName(name, taken)

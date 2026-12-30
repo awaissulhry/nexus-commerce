@@ -184,6 +184,9 @@ export function refusalOf(kind: string | null): string {
 /** What the reader may do beside filling the draft (B-CP-070); an older answer without `may`: as before (the Buyer's page). */
 export const mayOf = (request: Pick<DraftRequest, 'may'>): { send: boolean; withdraw: boolean; discard: boolean } => request.may ?? { send: true, withdraw: false, discard: true }
 
+/** The draft a product goes into when it is ordered from another page: the newest one this person BEGAN (never a colleague's, also not one they corrected a word in); none: a new one. */
+export const ownNewestDraft = <T extends Pick<DraftRow, 'draft'>>(drafts: readonly T[]): T | undefined => drafts.find((row) => row.draft?.startedBy?.who === 'YOU')
+
 /** The people who may send orders, for the held Send's words: ACTIVE buyers and admins (never the reader); else the admins. */
 export function whoMayOrder(people: readonly { readonly id: string; readonly displayName: string; readonly status: string; readonly roleKey: string | null; readonly admin: boolean }[] | null, me: string, admins: readonly string[]): string[] {
   const named = (people ?? []).filter((person) => person.id !== me && person.status === 'ACTIVE' && (person.admin || person.roleKey === 'customer-buyer')).map((person) => person.displayName)

@@ -218,7 +218,7 @@
     "conflict": "Someone changed this meanwhile: it was read again, check it and try once more.",
     "invalid": "Something typed is not accepted: check the fields.",
     "signedOut": "You were signed out: sign in again.",
-    "offline": "The factory server is not answering: nothing was changed.",
+    "offline": "Nexus Factory did not answer. Check the connection and try again.",
     "unavailable": "Something went wrong on the server: nothing was changed.",
     "noColourway": "Nothing to cost yet: this product has no colourway. Add one on Overview & variants.",
     "rateLimited": "Too many requests: wait a moment, then try again."

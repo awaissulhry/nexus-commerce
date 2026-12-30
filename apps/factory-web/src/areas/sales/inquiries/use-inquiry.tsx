@@ -189,7 +189,7 @@ export function useInquiry(options: UseInquiryOptions): { model: InquiryRecordMo
         if (!change.type.startsWith(LIVE) || !inquiryId || change.fields.inquiryId !== inquiryId) return
         const someoneElse = Date.now() - ownWrite.current > 4000
         if (someoneElse) setHandled(formatTime(new Date().toISOString(), { locale }))
-        if (draftRef.current || saving || busy || dialog?.busy) setStale(formatTime(new Date().toISOString(), { locale }))
+        if (draftRef.current || saving || busy || dialog?.busy) void (change.own || setStale(formatTime(new Date().toISOString(), { locale })))
         else void load(true)
       },
       onReconnect: () => {

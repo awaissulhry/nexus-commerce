@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { FactoryClient } from '@nexus/factory-db'
 import { UNLOCKED } from '@nexus/factory-domain/auth/lockout/lockout'
-import { kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
+import { ACCOUNTANT_ROLE_KEY } from '@nexus/factory-domain/accounting/guest/permissions'
+import { adviserAlone, kindFits, type Capability } from '@nexus/factory-domain/auth/partners/kinds'
 import { choiceProblems, PARTNER_PEOPLE, PARTNER_WORDS, roleKeysOf, seatProblem, type AccessChoice } from '@nexus/factory-domain/auth/partners/rules'
 import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
@@ -102,6 +103,7 @@ export async function inviteInCommand({ tx, now, audit, emit, context }: Command
   if (!party) throw new NotFoundError('Organisation not found.', 'L’azienda non si trova.')
   if (party.status === 'BLOCKED' || party.status === 'ARCHIVED') throw new ConflictError(PARTNER_WORDS.blocked)
   if (!kindFits(work.choice.kind, party.roles)) throw new DomainError('conflict', PARTNER_WORDS.kindDoesNotFit(work.choice.kind), [{ path: 'kind', message: PARTNER_WORDS.kindDoesNotFit(work.choice.kind) }])
+  if (work.choice.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone(party.roles)) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
   const settings = await settingsOf(tx, party.id)
   const issues = choiceProblems(work.choice, settings, now)
   if (issues.length > 0) throw new ValidationError('The access is not valid.', issues, 'L’accesso così non si può dare.')
@@ -216,6 +218,7 @@ export async function changeInCommand({ tx, now, audit, emit }: CommandTools, wo
     (issue) => work.accessUntil !== undefined || issue.path !== 'accessUntil',
   )
   if (issues.length > 0) throw new ValidationError('The access is not valid.', issues, 'L’accesso così non si può dare.')
+  if (roleChanged && next.roleKey === ACCOUNTANT_ROLE_KEY && !adviserAlone((await partyById(tx, work.partyId))?.roles ?? [])) throw new DomainError('conflict', PARTNER_WORDS.accountantAlone, [{ path: 'roleKey', message: PARTNER_WORDS.accountantAlone }])
   const changes: ('ROLE' | 'ACCESS_UNTIL')[] = []
   const before = roleKeysOf(person.roleKey, person.capabilities)
   const after = roleKeysOf(next.roleKey, next.capabilities)

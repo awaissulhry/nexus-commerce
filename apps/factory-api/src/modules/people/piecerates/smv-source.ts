@@ -1,4 +1,4 @@
-import type { Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, type Issue } from '@nexus/factory-domain/core/errors'
 import type { BusinessDate } from '@nexus/factory-domain/core/time'
 import { isGoverned } from '@nexus/factory-domain/product/minutes/rules'
 import { ratePerPieceOf, type Rate, type RateInput } from '@nexus/factory-domain/people/piecerates/rates'
@@ -62,11 +62,11 @@ export async function withSmvOfDay(db: Db, inputs: readonly RateInput[], day: Bu
     if (!/^\d+(?:\.\d+)?$/.test(input.standardMinutes.trim()) || !decimalOf(input.standardMinutes.trim()).eq(decimalOf(of.standardMinutes))) {
       problems.push({
         path: `rates/${index}/standardMinutes`,
-        message: `The operation's approved SMV on ${day} is ${of.standardMinutes}${of.versionNumber === null ? '' : ` (version ${of.versionNumber})`}: leave the SMV empty to take it, or propose an SMV change in Products › Operations.`,
+        ...inWords(`The operation's approved SMV on ${day} is ${of.standardMinutes}${of.versionNumber === null ? '' : ` (version ${of.versionNumber})`}: leave the SMV empty to take it, or propose an SMV change in Products › Operations.`, `Il tempo standard approvato dell’operazione il ${day} è ${of.standardMinutes}${of.versionNumber === null ? '' : ` (versione ${of.versionNumber})`}: lascia vuoto il tempo standard per usarlo, o proponi una modifica in Prodotti.`),
       })
     }
   })
-  refuseProblems(problems, 'Some rates type an SMV that is not the approved one.')
+  refuseProblems(problems, said('Some rates type an SMV that is not the approved one.', 'Alcune tariffe hanno scritto un tempo standard che non è quello approvato.'))
   return inputs.map((input) => (input.basis === 'SMV_RATE' && !typed(input.standardMinutes) ? { ...input, standardMinutes: smv.get(input.operationId)?.standardMinutes ?? null } : input))
 }
 

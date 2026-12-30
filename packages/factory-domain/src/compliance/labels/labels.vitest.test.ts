@@ -340,6 +340,9 @@ describe('the rendered label of a cell, with the source of each value', () => {
     expect(roomWarning(inUse, STYLE, '2026-12-29')).toMatchObject({ path: 'heightMm', message: expect.stringContaining('at least'), words: { it: expect.stringMatching(/^Questa etichetta è troppo bassa .* alta almeno \d+\.\d{2} mm\.$/) } })
     expect(roomWarning({ ...inUse, heightMm: '120.00' }, STYLE, '2026-12-29')).toBeNull()
     expect(roomWarning({ ...inUse, status: 'DRAFT' }, STYLE, '2026-12-29')).toBeNull()
+    // One that has no room for its old words prints nothing: its problem says it, never "as before".
+    expect(activationProblems({ ...inUse, heightMm: '40.00' }, STYLE, '2026-12-29').map(({ path }) => path)).toContain('heightMm')
+    expect(roomWarning({ ...inUse, heightMm: '40.00' }, STYLE, '2026-12-29')).toBeNull()
     // Too short also for what it said before: it is refused, as it was.
     expect(renderLabel({ ...inUse, heightMm: '50.00' }, garment).printable).toBe(false)
   })

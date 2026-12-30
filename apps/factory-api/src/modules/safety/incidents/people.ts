@@ -1,4 +1,4 @@
-import { NotFoundError } from '@nexus/factory-domain/core/errors'
+import { saidAlways, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { SAFETY_INCIDENTS_PEOPLE, SAFETY_INCIDENTS_VIEW } from '@nexus/factory-domain/safety/incidents/permissions'
 import { INCIDENT_LIMITS, personProblems, refusalOf, type BodyPart, type BodySide, type InjuryNature, type Involvement } from '@nexus/factory-domain/safety/incidents/rules'
@@ -21,7 +21,7 @@ import { isOurs, keepFatalBell } from './owed'
  * fields that changed, never their values. Reading them is ./protected.ts (each view recorded).
  */
 
-const PEOPLE_WORDS = 'The people involved in an incident are kept by the safety roles and HR.'
+const PEOPLE_WORDS = saidAlways('The people involved in an incident are kept by the safety roles and HR.', 'Le persone coinvolte in un infortunio le tengono i ruoli della sicurezza e il personale.')
 
 export interface PersonFields {
   readonly involvement: Involvement
