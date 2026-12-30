@@ -64,8 +64,9 @@ export function figuresOf(input: MoneyTabInput): CurrencyFigures[] {
   return currenciesOf(found, input.party.currency).map((currency) => {
     const rows = (ageing ?? []).filter((row) => row.currency === currency)
     const lateRows = rows.filter((row) => (row.daysLate ?? 0) > 0 || (row.overdue ?? 0) > 0)
-    const invoicesHere = (items ?? []).filter((item) => item.target === 'INVOICE' && item.currency === currency)
-    const requestsHere = (items ?? []).filter((item) => item.target === 'DEPOSIT_REQUEST' && item.currency === currency)
+    const invoicesHere = (items ?? []).filter((item) => (item.target === 'INVOICE' || item.fromBefore) && item.currency === currency)
+    // An invoice of the program before stands with the invoices (the ageing counts it): it is no deposit.
+    const requestsHere = (items ?? []).filter((item) => item.target === 'DEPOSIT_REQUEST' && !item.fromBefore && item.currency === currency)
     const late = requestsHere.filter((item) => daysLateOf(item.dueDate, input.today) > 0).sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
     // The late-invoice COUNT: the server's (S7) when every row has it, else the open items' own due days (an invoice's first instalment).
     const counted = rows.length > 0 && rows.every((row) => typeof row.lateInvoices === 'number') ? sum(rows.map((row) => row.lateInvoices)) : items ? invoicesHere.filter((item) => daysLateOf(item.dueDate, input.today) > 0).length : null

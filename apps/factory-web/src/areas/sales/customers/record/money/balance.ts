@@ -140,7 +140,7 @@ export function needsOf(input: MoneyTabInput, figures: readonly CurrencyFigures[
   const finance: BalanceDoor = { kind: 'href', href: receivablesHref(prefix, input.party.id), label: word('cm.door.finance') }
   // 1 a late deposit (open items): the oldest first, with its order.
   const lateRequests = input.can.payments
-    ? (input.openItems?.value?.items ?? []).filter((item) => item.target === 'DEPOSIT_REQUEST' && daysLateOf(item.dueDate, input.today) > 0).sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+    ? (input.openItems?.value?.items ?? []).filter((item) => item.target === 'DEPOSIT_REQUEST' && !item.fromBefore && daysLateOf(item.dueDate, input.today) > 0).sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
     : []
   const oldestLate = lateRequests[0]
   if (oldestLate?.dueDate)

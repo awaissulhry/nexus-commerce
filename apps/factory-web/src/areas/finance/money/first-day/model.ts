@@ -1,3 +1,4 @@
+import { OFFERED_CURRENCIES } from '@nexus/factory-domain/money/currency/currencies'
 import { dayTyped, FROM_BEFORE_LIMITS, fromBeforeProblems, rowsPasted, type FromBeforeProblem } from '@nexus/factory-domain/payments/from-before/rules'
 import { parseAmount } from '../../_shared/model'
 import type { Known, OldAsk, OldList, Side } from './api'
@@ -53,24 +54,39 @@ export interface Read {
   readonly known: Known | null
   /** Nobody of this name yet: it is added with the same press. */
   readonly isNew: boolean
+  /** The sum is not in the company's money, or this customer or supplier is kept in another: it is said before the press. */
+  readonly sayCurrency: string | null
   readonly ask: OldAsk | null
 }
 const CELL_OF: Readonly<Record<FromBeforeProblem, Cell>> = { who: 'who', number: 'number', day: 'day', dayLater: 'day', due: 'due', amount: 'amount' }
 /** "2.440": in money three digits after a dot are thousands (a sheet without its cents writes it so); never 2,44. */
 const wholeThousands = (text: string): string => (/^\D*\d{1,3}(\.\d{3})+\D*$/.test(text) ? text.replace(/\./g, '') : text)
 
-export function readRow(row: Typed, list: Pick<OldList, 'known'>, today: string): Read {
+const SIGN: Readonly<Record<string, string>> = { '€': 'EUR', $: 'USD', '£': 'GBP' }
+const inCents = (code: string): boolean => new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits === 2
+/** "1.000,00 USD", "$ 1,000.00": the sum without its currency, and the currency that is written; null: none is. One we do not know stays in the text, and is no sum. */
+export function currencyTyped(text: string): { readonly text: string; readonly currency: string | null } {
+  const word = /(?<![A-Za-z])[A-Za-z]{3}(?![A-Za-z])/.exec(text)?.[0].toUpperCase() ?? null
+  if (word !== null && OFFERED_CURRENCIES.includes(word) && inCents(word)) return { text: text.replace(/[A-Za-z]{3}/, '').trim(), currency: word }
+  const sign = /[€$£]/.exec(text)?.[0]
+  return sign && word === null ? { text: text.replace(sign, '').trim(), currency: SIGN[sign]! } : { text, currency: null }
+}
+
+export function readRow(row: Typed, list: Pick<OldList, 'known' | 'currency'>, today: string): Read {
   const known = knownAs(list.known, row.who)
   const day = dayTyped(row.day)
   const due = row.due.trim() === '' ? undefined : dayTyped(row.due)
-  const amount = parseAmount(wholeThousands(row.amount.replace(/\bEUR\b/i, '').trim()))
+  const typed = currencyTyped(row.amount)
+  const amount = parseAmount(wholeThousands(typed.text))
+  const currency = typed.currency ?? list.currency
   const code = fromBeforeProblems({ who: row.who, number: row.number, day, due, amount }, today)[0] ?? null
   return {
     // A day is written, and there is no such day: that is another word than "write the day".
     problem: code === null ? null : { cell: CELL_OF[code], code: code === 'day' && row.day.trim() !== '' ? 'dayNone' : code },
     known,
     isNew: row.who.trim() !== '' && known === null,
-    ask: code !== null ? null : { ...(known ? { partyId: known.id } : { name: row.who.trim().slice(0, FROM_BEFORE_LIMITS.name) }), number: row.number.trim(), day: day!, ...(due ? { due } : {}), amount: amount! },
+    sayCurrency: amount !== null && (currency !== list.currency || (known !== null && known.currency !== currency)) ? currency : null,
+    ask: code !== null ? null : { ...(known ? { partyId: known.id } : { name: row.who.trim().slice(0, FROM_BEFORE_LIMITS.name) }), number: row.number.trim(), day: day!, ...(due ? { due } : {}), currency, amount: amount! },
   }
 }
 

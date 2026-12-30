@@ -30,6 +30,17 @@ describe('what was open on the first day: the lines', () => {
     for (const amount of ['2.44.0', '2.4400', '0,00', '-5']) expect(readRow(line({ amount }), LIST, TODAY).problem?.code, amount).toBe('amount')
   })
 
+  it('the sum is in the company’s money, or in the one that is written; it is said when it could be another', () => {
+    const us = 'Demo Motorcycle Outfitters Inc.'
+    for (const [who, amount, currency, said] of [
+      ['Demo Racing', '1.000,00', 'EUR', null], ['Demo Racing', '1.000,00 EUR', 'EUR', null], ['Demo Racing', '€ 1.000', 'EUR', null], ['Demo Racing', '1.000,00 usd', 'USD', 'USD'], ['Demo Racing', '£ 1,000.00', 'GBP', 'GBP'],
+      // Kept in dollars, and nothing is written: euro, and the line says so.
+      [us, '1.000,00', 'EUR', 'EUR'], [us, '1.000,00 EUR', 'EUR', 'EUR'], [us, '$ 1,000.00', 'USD', 'USD'],
+    ] as const) expect(readRow(line({ who, amount }), LIST, TODAY), `${who} ${amount}`).toMatchObject({ ask: { amount: 100_000, currency }, sayCurrency: said })
+    // Letters that are no money we know: no sum, and never one in euro.
+    for (const amount of ['1.000,00 XXX', '1.000,00 JPY', 'circa 1.000']) expect(readRow(line({ amount }), LIST, TODAY).problem?.code, amount).toBe('amount')
+  })
+
   it('lines that were written and undone come back before what is typed now, once', () => {
     const [one, two, now] = [line({ number: 'A-1' }), line({ number: 'A-2' }), line({ number: 'B-1' })]
     expect(backAgain([two, now, emptyRow()], [{ ...one, said: 'OTHER' }, two]).map((row) => [row.number, row.said])).toEqual([['A-1', null], ['A-2', null], ['B-1', null]])
@@ -68,7 +79,8 @@ describe('what was open on the first day: the page', () => {
   })
 
   it('says who is new, what each line needs, and never a key instead of words', () => {
-    expect(draw('typed')).toContain('Metti 2 fatture')
+    expect(draw('typed')).toContain('Metti 3 fatture')
+    expect(draw('typed')).toMatch(/Viene scritta come [^<]*1\.?000,00[^<]*\(USD\)\./)
     expect(draw('typed')).toContain('Il cliente nuovo viene aggiunto')
     expect(draw('wrong')).toContain('Scrivi quanto è ancora aperto')
     for (const { id } of designScreen.cases) for (const locale of ['it', 'en'] as const) expect(draw(id, locale), id).not.toMatch(/>(why|back|side|cell|said|problem|new|after|write|none)\.[A-Za-z]/)
@@ -85,6 +97,6 @@ describe('what was open on the first day: the page', () => {
     const page = draw('read-only')
     expect(page).not.toMatch(/Togli|Metti|Ancora aperto/)
     expect(page).not.toMatch(/\d,\d\d/)
-    expect(ROWS).toHaveLength(3)
+    expect(ROWS).toHaveLength(4)
   })
 })

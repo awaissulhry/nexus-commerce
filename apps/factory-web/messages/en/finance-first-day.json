@@ -28,6 +28,7 @@
   },
   "dayLike": "dd/mm/yyyy",
   "cellOf": "{cell}, line {line}",
+  "inCurrency": "It is written as {sum} ({code}).",
   "clear": "Empty line {line}",
   "new": {
     "CUSTOMER": "new customer",
@@ -41,7 +42,7 @@
     "SUPPLIER_other": "The {count} new suppliers are added with the same press."
   },
   "after": {
-    "CUSTOMER": "Then the bank finds them by itself when the money comes.",
+    "CUSTOMER": "Without a due day, the terms agreed with the customer count, or 30 days. Then the bank finds them by itself when the money comes.",
     "SUPPLIER": "Then the invoices are in “We must pay”. As for every invoice, somebody else says yes."
   },
   "write_one": "Put in {count} invoice",

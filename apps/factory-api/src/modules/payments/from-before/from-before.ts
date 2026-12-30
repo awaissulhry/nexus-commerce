@@ -20,6 +20,8 @@ import { paidOnDeposits } from '../paid-on-deposit'
 import { oldInvoicesOf } from './owed'
 import { lockMoney } from '../locks'
 import { assertMay, officeContextOf } from '../store'
+import { orderTermsSource, termsJsonOf } from '../../invoicing/terms'
+import { addDays } from '@nexus/factory-domain/money/currency/rates'
 
 /**
  * WHAT WAS OPEN ON THE FIRST DAY (domain payments/from-before): the invoices of the old program that customers still pay, and those we still pay.
@@ -92,11 +94,12 @@ async function listOf<S extends FromBeforeSide>(caller: CommandCaller, side: S, 
       .sort((a, b) => (a.state === b.state ? 0 : a.state === 'OPEN' ? -1 : 1) || a.party.name.localeCompare(b.party.name) || a.day.localeCompare(b.day) || a.number.localeCompare(b.number))
     const write = can(actor, WRITE[side], { companyId })
     const known = write
-      ? (await db.party.findMany({ where: { OR: [{ companyId: null }, { companyId }], roles: { hasSome: [...ROLES[side]] }, status: { not: 'ARCHIVED' } }, select: { id: true, legalName: true, tradeName: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }], take: KNOWN_MOST }))
+      ? (await db.party.findMany({ where: { OR: [{ companyId: null }, { companyId }], roles: { hasSome: [...ROLES[side]] }, status: { not: 'ARCHIVED' } }, select: { id: true, legalName: true, tradeName: true, currency: true }, orderBy: [{ legalName: 'asc' }, { id: 'asc' }], take: KNOWN_MOST }))
           .filter((party) => can(actor, WRITE[side], { companyId, partyId: party.id }))
-          .map((party) => ({ id: party.id, name: party.legalName, called: party.tradeName }))
+          .map((party) => ({ id: party.id, name: party.legalName, called: party.tradeName, currency: party.currency }))
       : []
-    return { items, known, may: { write, newOnes: write && can(actor, PARTIES_MANAGE, { companyId }) } }
+    const { currency } = await db.company.findUniqueOrThrow({ where: { id: companyId }, select: { currency: true } })
+    return { items, currency, known, may: { write, newOnes: write && can(actor, PARTIES_MANAGE, { companyId }) } }
   })
 }
 /** GET /payments/from-before?companyId */
@@ -147,6 +150,13 @@ async function partyOf(tools: CommandTools, side: FromBeforeSide, companyId: str
   return { id: await insertParty(tools, { companyId, status: 'PROSPECT', fields: party.party, identity: null, addresses: [], contacts: [] }, PARTIES_MANAGE), currency: party.party.currency, made: true }
 }
 
+/** Nobody wrote when it is due: by the terms agreed with this customer, else 30 days after its date, the law's own term between firms. Never late on its first day. */
+async function dueByTerms(tx: CommandTools['tx'], companyId: string, partyId: string, day: string, amount: number): Promise<string> {
+  const terms = (await termsJsonOf(tx, companyId, await orderTermsSource(tx, { salesOrderId: null, partyId }), amount, day)) as { readonly installments?: readonly { readonly dueDate?: string }[] } | null
+  const days = (terms?.installments ?? []).flatMap((item) => (item.dueDate ? [item.dueDate] : [])).sort()
+  return days.at(-1) ?? addDays(day, 30)
+}
+
 async function writeOne(tools: CommandTools, side: FromBeforeSide, companyId: string, row: Row & { readonly amount: number }): Promise<{ state: 'IN' | 'HERE'; id: string; madeParty: boolean }> {
   const { tx } = tools
   const by = 'actorId' in tools.context ? tools.context.actorId : null
@@ -154,7 +164,8 @@ async function writeOne(tools: CommandTools, side: FromBeforeSide, companyId: st
   // Two sheets at the same moment: the second one finds what the first one wrote.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(concat_ws('|', 'factory.payments.from-before', ${companyId}::text), 0))`
   const party = await partyOf(tools, side, companyId, row)
-  const currency = row.currency ?? party.currency
+  // Nothing was said: the company's money. Never silently the one this customer is kept in.
+  const currency = row.currency ?? (await tx.company.findUniqueOrThrow({ where: { id: companyId }, select: { currency: true } })).currency
   const here = (id: string) => {
     tools.audit({ action: 'payments.fromBeforeHere', recordType: 'Company', recordId: companyId, companyId, after: { side, number, changed: false } })
     return { state: 'HERE' as const, id, madeParty: party.made }
@@ -163,11 +174,12 @@ async function writeOne(tools: CommandTools, side: FromBeforeSide, companyId: st
   if (side === 'CUSTOMER') {
     const known = await tx.depositRequest.findFirst({ where: { companyId, partyId: party.id, oldNumber: number, oldDate: at(row.day), status: { in: ['OPEN', 'PAID'] } }, select: { id: true } })
     if (known) return here(known.id)
+    const due = row.due ?? (await dueByTerms(tx, companyId, party.id, row.day, row.amount))
     await tx.depositRequest.create({
-      data: { id, companyId, partyId: party.id, kind: 'ACCONTO', currency, amount: row.amount, dueDate: at(row.due ?? row.day), fiscalDocument: 'NONE', fiscalRule: FROM_BEFORE_RULE, oldNumber: number, oldDate: at(row.day), createdAt: tools.now, updatedAt: tools.now, createdById: by },
+      data: { id, companyId, partyId: party.id, kind: 'ACCONTO', currency, amount: row.amount, dueDate: at(due), fiscalDocument: 'NONE', fiscalRule: FROM_BEFORE_RULE, oldNumber: number, oldDate: at(row.day), createdAt: tools.now, updatedAt: tools.now, createdById: by },
       select: { id: true },
     })
-    tools.audit({ action: 'payments.fromBefore', recordType: 'DepositRequest', recordId: id, companyId, after: { number, day: row.day, due: row.due ?? null, currency, open: markMoney('price', row.amount) } })
+    tools.audit({ action: 'payments.fromBefore', recordType: 'DepositRequest', recordId: id, companyId, after: { number, day: row.day, due, dueTyped: row.due !== undefined, currency, open: markMoney('price', row.amount) } })
     tools.emit({ type: 'old_invoice.written', subject: id, companyId, payload: { depositRequestId: id, partyId: party.id, state: 'OPEN' } })
     return { state: 'IN', id, madeParty: party.made }
   }

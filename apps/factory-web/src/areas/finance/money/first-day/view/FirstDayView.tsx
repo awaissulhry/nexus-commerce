@@ -74,6 +74,7 @@ function Body({ model, actions }: { readonly model: FirstDayModel; readonly acti
 
 function Lines({ model, list, actions }: { readonly model: FirstDayModel; readonly list: OldList; readonly actions?: FirstDayActions | undefined }) {
   const t = useT(FIRST_DAY_NAMESPACE)
+  const locale = useLocale()
   const { side, rows, busy } = model
   const full = rows.filter((row) => !isEmpty(row))
   const read = new Map(full.map((row) => [row.key, readRow(row, list, model.today)]))
@@ -132,10 +133,11 @@ function Lines({ model, list, actions }: { readonly model: FirstDayModel; readon
                     </Button>
                   )}
                 </span>
-                {(why !== null || now?.isNew) && (
+                {(why !== null || now?.isNew || now?.sayCurrency) && (
                   <p className="fw-fd-word">
                     {why !== null && <span className="fw-fd-why" role="alert">{t(whyKey(why))}</span>}
-                    {now?.isNew && <Pill tone={list.may.newOnes ? 'info' : 'warning'}>{t(list.may.newOnes ? `new.${side}` : 'newNotYou')}</Pill>}
+                    {now?.sayCurrency && now.ask && <span>{t('inCurrency', { sum: money(now.ask.amount, now.sayCurrency, locale), code: now.sayCurrency })}</span>}
+                    {now?.isNew && row.said !== 'OTHER_ROLE' && <Pill tone={list.may.newOnes ? 'info' : 'warning'}>{t(list.may.newOnes ? `new.${side}` : 'newNotYou')}</Pill>}
                   </p>
                 )}
               </li>

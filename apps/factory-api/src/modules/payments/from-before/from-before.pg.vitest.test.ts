@@ -139,9 +139,34 @@ describe('what customers owed on the first day here', () => {
     expect(await find('payments', row!.id)).toMatchObject({ state: 'DONE', openAmount: 0, mayGoOut: false })
     expect((await open(customer.id)).some((item) => item.id === row!.id)).toBe(false)
     expect(await out('payments', [row!.id])).toEqual({ out: 0, stay: ['FT-9981'] })
+    // The accountant reads which old invoice was paid, and no deposit: the VAT of a deposit is due when it is paid.
+    const [paid] = await admin<{ id: string; day: string }>(`SELECT p.id, to_char(p."receivedOn", 'YYYY-MM-DD') AS day FROM "Payment" p JOIN "PaymentAllocation" a ON a."paymentId" = p.id WHERE a."depositRequestId" = $1`, [row!.id])
+    const books = await h.database.withScope({ audience: 'office', tenantId, actorId: franco }, async (client) => readPeriodFacts(client, await client.company.findUniqueOrThrow({ where: { id: companyId } }), periodOfMonth(paid!.day.slice(0, 7)), ['PAYMENTS']))
+    expect((books.payments ?? []).find((payment) => payment.id === paid!.id)).toMatchObject({ paysInvoices: ['FT-9981 (before the first day)'], paysDeposits: 0 })
     const accepted = (await ok('franco', 'GET', `/payments/bank/lines/${line.id}`)).line.accepted
     await ok('franco', 'POST', `/payments/bank/matches/${accepted.id}/reverse`, { version: accepted.version, reason: 'Made up: another customer' })
     expect(await find('payments', row!.id)).toMatchObject({ state: 'OPEN', openAmount: 41_250, mayGoOut: true })
+  })
+
+  it('without a due day the customer’s own terms count, else 30 days: never late on its first day', async () => {
+    const [plain] = await write('payments', [{ name: 'Made-up Terms', number: 'TE-1', day: back(9), amount: 100 }])
+    const { party, due } = (await find('payments', plain!.id))!
+    expect(due).toBe(back(-21))
+    const [terms] = await admin<{ id: string }>(`SELECT id FROM "PaymentTerms" WHERE "tenantId" = $1 AND ("companyId" IS NULL OR "companyId" = $2) AND NOT "fromEndOfMonth" AND "skipMonths" = '{}' ORDER BY code LIMIT 1`, [tenantId, companyId])
+    await admin(`UPDATE "PaymentTerms" SET instalments = '[{"sharePct":"50.0000","from":"INVOICE","days":10,"endOfMonth":false},{"sharePct":"50.0000","from":"INVOICE","days":60,"endOfMonth":false}]' WHERE id = $1`, [terms!.id])
+    await admin(`UPDATE "Party" SET "paymentTermsId" = $2 WHERE id = $1`, [party.id, terms!.id])
+    const [agreed, typed] = await write('payments', [{ partyId: party.id, number: 'TE-2', day: back(9), amount: 100 }, { partyId: party.id, number: 'TE-3', day: back(9), due: back(9), amount: 100 }])
+    expect([(await find('payments', agreed!.id))!.due, (await find('payments', typed!.id))!.due]).toEqual([back(-51), back(9)])
+  })
+
+  it('a sum without a currency is the company’s money, whatever the customer is kept in; the list says both', async () => {
+    const [made] = await write('payments', [{ name: 'Made-up Outfitters', number: 'US-0', day: back(9), amount: 100 }])
+    const { party } = (await find('payments', made!.id))!
+    await admin(`UPDATE "Party" SET currency = 'USD' WHERE id = $1`, [party.id])
+    const rows = await write('payments', [{ partyId: party.id, number: 'US-1', day: back(8), amount: 100_000 }, { partyId: party.id, number: 'US-2', day: back(7), amount: 100_000, currency: 'USD' }])
+    expect([(await find('payments', rows[0]!.id))!.currency, (await find('payments', rows[1]!.id))!.currency]).toEqual(['EUR', 'USD'])
+    const list = await ok('franco', 'GET', `/payments/from-before?companyId=${companyId}`)
+    expect([list.currency, (list.known as Json[]).find((one) => one.id === party.id)!.currency]).toEqual(['EUR', 'USD'])
   })
 
   it('taken out, it is gone everywhere, and may be written again', async () => {

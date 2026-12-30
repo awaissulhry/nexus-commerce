@@ -28,6 +28,7 @@
   },
   "dayLike": "gg/mm/aaaa",
   "cellOf": "{cell}, riga {line}",
+  "inCurrency": "Viene scritta come {sum} ({code}).",
   "clear": "Svuota la riga {line}",
   "new": {
     "CUSTOMER": "cliente nuovo",
@@ -41,7 +42,7 @@
     "SUPPLIER_other": "I {count} fornitori nuovi vengono aggiunti con lo stesso clic."
   },
   "after": {
-    "CUSTOMER": "Poi la banca le trova da sola quando arrivano i soldi.",
+    "CUSTOMER": "Senza scadenza contano i giorni accordati con il cliente, o 30 giorni. Poi la banca le trova da sola quando arrivano i soldi.",
     "SUPPLIER": "Poi le fatture stanno in “Dobbiamo pagare”. Come per ogni fattura, dice di sì un’altra persona."
   },
   "write_one": "Metti {count} fattura",

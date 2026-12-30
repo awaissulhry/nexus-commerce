@@ -22,7 +22,9 @@ const listSchema = z.object({
       openAmount: z.number().int().nullable().optional(),
     }),
   ),
-  known: z.array(z.object({ id: z.string(), name: z.string(), called: z.string().nullable() })),
+  known: z.array(z.object({ id: z.string(), name: z.string(), called: z.string().nullable(), currency: z.string() })),
+  /** The company's own: what a sum without a currency is in. */
+  currency: z.string(),
   may: z.object({ write: z.boolean(), newOnes: z.boolean() }),
 })
 export type OldList = z.infer<typeof listSchema>

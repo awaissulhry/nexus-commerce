@@ -217,7 +217,7 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
       currency: true,
       amount: true,
       party: { select: { code: true, legalName: true } },
-      allocations: { select: { amount: true, invoiceId: true, depositRequestId: true, invoice: { select: { number: true } } } },
+      allocations: { select: { amount: true, invoiceId: true, depositRequestId: true, invoice: { select: { number: true } }, depositRequest: { select: { oldNumber: true } } } },
       refunds: { where: { status: { in: ['DUE', 'PAID'] } }, select: { amount: true } },
     },
     orderBy: [{ receivedOn: 'asc' }, { externalRef: 'asc' }],
@@ -230,6 +230,11 @@ export async function readPeriodFacts(db: Reader, company: CompanyRow, period: P
         const entry = perInvoice.get(allocation.invoiceId) ?? { number: allocation.invoice?.number ?? allocation.invoiceId, net: 0 }
         entry.net += allocation.amount
         perInvoice.set(allocation.invoiceId, entry)
+      } else if (allocation.depositRequest?.oldNumber) {
+        // An invoice of the program before this one: its VAT was accounted for there. Never called a deposit, whose VAT is due when it is paid.
+        const entry = perInvoice.get(allocation.depositRequestId!) ?? { number: `${allocation.depositRequest.oldNumber} (before the first day)`, net: 0 }
+        entry.net += allocation.amount
+        perInvoice.set(allocation.depositRequestId!, entry)
       } else if (allocation.depositRequestId) {
         perDeposit.set(allocation.depositRequestId, (perDeposit.get(allocation.depositRequestId) ?? 0) + allocation.amount)
       }

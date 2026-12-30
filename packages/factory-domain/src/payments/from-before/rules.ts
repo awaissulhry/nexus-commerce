@@ -39,6 +39,7 @@ export function fromBeforeProblems(row: FromBeforeRow, today: string): FromBefor
 }
 
 const pad = (value: number): string => String(value).padStart(2, '0')
+const MONTH_OF: Readonly<Record<string, number>> = { gen: 1, jan: 1, feb: 2, mar: 3, apr: 4, mag: 5, may: 5, giu: 6, jun: 6, lug: 7, jul: 7, ago: 8, aug: 8, set: 9, sep: 9, ott: 10, oct: 10, nov: 11, dic: 12, dec: 12 }
 /**
  * A day as people and sheets write it: 3/12/2026, 03.12.26, 2026-12-03, or the number a sheet keeps for it (46359); null: no day. Italy's order: the
  * day first.
@@ -54,6 +55,11 @@ export function dayTyped(text: string): string | null {
   if (iso) return made(Number(iso[1]), Number(iso[2]), Number(iso[3]))
   const usual = /^(\d{1,2})[/.\- ](\d{1,2})[/.\- ](\d{2}|\d{4})$/.exec(typed)
   if (usual) return made(Number(usual[3]), Number(usual[2]), Number(usual[1]))
+  // "7-nov-26", as a sheet likes to show it, and "31122026".
+  const named = /^(\d{1,2})[/.\- ]*([a-z]{3})[a-z]*\.?[/.\- ]*(\d{2}|\d{4})$/i.exec(typed)
+  if (named) return made(Number(named[3]), MONTH_OF[named[2]!.toLowerCase()] ?? 0, Number(named[1]))
+  const solid = /^(\d{2})(\d{2})(\d{4})$/.exec(typed)
+  if (solid) return made(Number(solid[3]), Number(solid[2]), Number(solid[1]))
   if (/^\d{5}$/.test(typed)) {
     const date = new Date(Date.UTC(1899, 11, 30) + Number(typed) * 86_400_000)
     return made(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())

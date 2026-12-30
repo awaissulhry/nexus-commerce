@@ -4,6 +4,8 @@ import { dayTyped, fromBeforeProblems, rowsPasted } from './rules'
 describe('what was open on the first day', () => {
   it('reads a day as people and sheets write it, the day first; never guesses one', () => {
     expect(['3/12/2026', '03.12.26', '3-12-2026', '2026-12-03', '46359', '03/12/2026 00:00:00'].map(dayTyped)).toEqual(Array(6).fill('2026-12-03'))
+    expect(['3-dic-26', '3 dicembre 2026', '03-Dec-2026', '3-dic.-26', '03122026'].map(dayTyped)).toEqual(Array(5).fill('2026-12-03'))
+    expect(['31-feb-26', '3-xyz-26', '99122026'].map(dayTyped)).toEqual(Array(3).fill(null))
     expect(['', '31/2/2026', '12/31/2026', 'ieri', '3/12', '1/1/1999', '463590'].map(dayTyped)).toEqual(Array(7).fill(null))
   })
 

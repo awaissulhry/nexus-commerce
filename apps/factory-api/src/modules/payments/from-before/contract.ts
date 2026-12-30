@@ -21,17 +21,17 @@ const kept = {
   mayGoOut: z.boolean(),
 }
 /** Who is known on this side already, for the page that helps while a name is typed; empty for who may not write here. */
-const known = z.array(output({ id: id(), name: z.string(), called: z.string().nullable() }))
+const known = z.array(output({ id: id(), name: z.string(), called: z.string().nullable(), currency: z.string() }))
 /** What this person may: write here, and name somebody nobody typed in yet. */
 const may = output({ write: z.boolean(), newOnes: z.boolean() })
 const ofCompany = input({ companyId: id() })
 export const listOwedBeforeContract = defineContract({
   querystring: ofCompany,
-  response: { 200: output({ items: z.array(output({ ...kept, amount: money.price(z.number().int()), openAmount: money.price(z.number().int()) })), known, may }) },
+  response: { 200: output({ items: z.array(output({ ...kept, amount: money.price(z.number().int()), openAmount: money.price(z.number().int()) })), currency: z.string(), known, may }) },
 })
 export const listToPayBeforeContract = defineContract({
   querystring: ofCompany,
-  response: { 200: output({ items: z.array(output({ ...kept, amount: money.cost(z.number().int()), openAmount: money.cost(z.number().int()) })), known, may }) },
+  response: { 200: output({ items: z.array(output({ ...kept, amount: money.cost(z.number().int()), openAmount: money.cost(z.number().int()) })), currency: z.string(), known, may }) },
 })
 
 const typed = {
@@ -41,6 +41,7 @@ const typed = {
   number: z.string().trim().min(1).max(FROM_BEFORE_LIMITS.number),
   day: businessDate(),
   due: businessDate().optional(),
+  /** Left out: the company's own, whatever this customer or supplier is kept in. */
   currency: z.string().regex(/^[A-Z]{3}$/).optional(),
 }
 const many = <T extends z.ZodType>(row: T) => input({ companyId: id(), rows: z.array(row).min(1).max(FROM_BEFORE_LIMITS.rows) })
