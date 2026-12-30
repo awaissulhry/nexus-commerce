@@ -119,7 +119,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
     if (came.length === 0 && given.length > 0) {
       // The number was written, and then the bill was refused: that alone goes back too.
       const names = [...new Set(asked.rows.flatMap((row) => (row.maybe && given.some((one) => one.partyId === row.maybe!.id) ? [row.maybe.name] : [])))].join(', ')
-      onTaken()
+      onTaken(inBooks(rows))
       doneWithUndo({
         message: t('file.onlyNumbers', { names }),
         undo: async (undoKey) => {
@@ -127,7 +127,7 @@ export function useFromFile({ api, companyId, today, may, onTaken }: { readonly 
         },
         undone: t('file.undoneOnlyNumbers', { names }),
         refusal: () => t('file.numbersStay', { names }),
-        onAnswer: onTaken,
+        onAnswer: () => onTaken(inBooks(rows)),
       })
     }
     if (came.length > 0) {
