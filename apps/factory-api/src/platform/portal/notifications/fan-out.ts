@@ -198,8 +198,10 @@ export async function mailParcelNewsAfterAll(caller: CommandCaller, outboundId: 
     if (mail?.recordType !== 'Shipment' || !mail.recordId || !TOLD_NOTHING.some((status) => status === mail.status)) return null
     const shipment = await client.shipment.findUnique({ where: { id: mail.recordId }, select: { id: true, status: true, packageId: true } })
     if (!shipment || shipment.status === 'DRAFT' || shipment.status === 'PACKED') return null
-    const others = await client.emailOutbound.findMany({ where: { recordId: shipment.id, status: { notIn: [...TOLD_NOTHING] }, to: { hasSome: mail.to }, createdAt: { gte: mail.createdAt } }, select: { to: true } })
-    return { shipment, to: mail.to.filter((address) => !others.some((other) => other.to.includes(address))) }
+    // The page and the papers may go in two mails, seconds apart: one that arrived told them.
+    const from = new Date(mail.createdAt.getTime() - ALREADY_MAILED_MS)
+    const others = await client.emailOutbound.findMany({ where: { recordId: shipment.id, status: { notIn: [...TOLD_NOTHING] }, to: { hasSome: mail.to }, createdAt: { gte: from } }, select: { to: true } })
+    return { shipment, from, until: new Date(mail.createdAt.getTime() + ALREADY_MAILED_MS), to: mail.to.filter((address) => !others.some((other) => other.to.includes(address))) }
   })
   if (!lost || lost.to.length === 0) return 0
   const { shipment } = lost
@@ -208,6 +210,8 @@ export async function mailParcelNewsAfterAll(caller: CommandCaller, outboundId: 
     tenantId,
     {
       OR: [{ recordType: 'Shipment', recordId: shipment.id, messageKey: 'portal.shipment.shipped' }, ...(shipment.packageId ? [{ recordType: 'Package', recordId: shipment.packageId, messageKey: { in: [...LEAVING_PACKAGE_KEYS] } }] : [])],
+      // Only the news that stood back for THIS mail: a message about the same parcel that fails days later brings no old news.
+      createdAt: { gte: lost.from, lte: lost.until },
       partyId: { not: null },
       readAt: null,
       doneAt: null,

@@ -484,9 +484,25 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
       const back = as({ id: newId(), type: 'email.status_changed', payload: { outboundId, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'BOUNCED' } })
       await paperMailNotGoneHandler(options).handle(back, tools())
       expect(theirs(), 'nothing came back yet').toHaveLength(status === 'SENT' ? 0 : 1)
-      await admin('SET session_replication_role = replica')
-      await admin(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [outboundId])
-      await admin('SET session_replication_role = DEFAULT')
+      const forced = async (sql: string, values: unknown[]) => {
+        await admin('SET session_replication_role = replica')
+        await admin(sql, values)
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      if (status === 'SENT') {
+        // A message about the parcel that fails eight days later is no reason to tell old news.
+        const [message, papers] = [newId(), newId()]
+        const mailed = { recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer] }
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: message, status: 'FAILED', emailMessageId: `<${newId()}@example.com>`, sesMessageId: null, createdAt: new Date(Date.now() + 8 * 86_400_000) })
+        await paperMailNotGoneHandler(options).handle(as({ id: newId(), type: 'email.status_changed', payload: { outboundId: message, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'FAILED' } }), tools())
+        expect(theirs(), 'eight days later').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [outboundId])
+        // The papers went in a mail of their own, five seconds before: that one told them.
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: papers, status: 'SENT', emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date(Date.now() - 5_000) })
+        await paperMailNotGoneHandler(options).handle(back, tools())
+        expect(theirs(), 'the papers arrived').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [papers])
+      }
       for (let again = 0; again < 2; again++) await paperMailNotGoneHandler(options).handle(back, tools())
       expect(theirs()).toHaveLength(1)
     }
