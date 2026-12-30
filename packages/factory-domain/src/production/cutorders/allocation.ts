@@ -1,3 +1,5 @@
+import { rollIs } from '../../core/italian-states'
+import { inWords } from '../../core/errors'
 import { isInStock, lengthText, type Language, type LengthUom, type RollState } from '../../inventory/rolls/rolls'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
 import { perPlyLength } from './rules'
@@ -85,20 +87,20 @@ export function pliesFrom(roll: Pick<AllocRoll, 'lengthLeft' | 'plannedElsewhere
 /** Why the roll cannot be allocated at all (null: it can), and what to look at. */
 export function rollCheck(roll: AllocRoll, marker: AllocMarker, allowanceCm = 0, language: Language = 'en', /** owr-ov-c6: refusals passed with a reason */ skip: readonly AllocationRefusalCode[] = []): { readonly refusal: AllocationRefusal | null; readonly warnings: AllocationWarning[] } {
   const warnings: AllocationWarning[] = []
-  if (roll.widthCm === null) warnings.push({ code: 'WIDTH_UNKNOWN', message: `Roll ${roll.code} has no width measured: check it against the marker.` })
-  if (roll.shrinkageGroup === null) warnings.push({ code: 'SHRINKAGE_UNKNOWN', message: `Roll ${roll.code} has no shrinkage group.` })
-  if (roll.shadeGroupId === null && roll.shade === null) warnings.push({ code: 'SHADE_UNKNOWN', message: `Roll ${roll.code} has no shade sorted.` })
-  if (roll.lotQuality === 'QUARANTINE') warnings.push({ code: 'LOT_NOT_RELEASED', message: `Lot ${roll.lotCode} of roll ${roll.code} is not released by quality yet.` })
+  if (roll.widthCm === null) warnings.push({ code: 'WIDTH_UNKNOWN', ...inWords(`Roll ${roll.code} has no width measured: check it against the marker.`, `L’altezza del rotolo ${roll.code} non è misurata: controlla che basti per il piazzamento.`) })
+  if (roll.shrinkageGroup === null) warnings.push({ code: 'SHRINKAGE_UNKNOWN', ...inWords(`Roll ${roll.code} has no shrinkage group.`, `Il rotolo ${roll.code} non ha un gruppo di restringimento.`) })
+  if (roll.shadeGroupId === null && roll.shade === null) warnings.push({ code: 'SHADE_UNKNOWN', ...inWords(`Roll ${roll.code} has no shade sorted.`, `Il rotolo ${roll.code} non ha ancora una tonalità.`) })
+  if (roll.lotQuality === 'QUARANTINE') warnings.push({ code: 'LOT_NOT_RELEASED', ...inWords(`Lot ${roll.lotCode} of roll ${roll.code} is not released by quality yet.`, `Il lotto ${roll.lotCode} del rotolo ${roll.code} non è ancora rilasciato dalla qualità.`) })
   const refuse = (code: AllocationRefusalCode, message: string, it?: string) => ({ refusal: { code, message, ...(it ? { it } : {}) }, warnings })
-  if (!isInStock(roll.state)) return refuse('ROLL_NOT_IN_STOCK', `Roll ${roll.code} is ${roll.state.toLowerCase()}: only a roll in stock is allocated.`)
+  if (!isInStock(roll.state)) return refuse('ROLL_NOT_IN_STOCK', `Roll ${roll.code} is ${roll.state.toLowerCase()}: only a roll in stock is allocated.`, `Il rotolo ${roll.code} è ${rollIs(roll.state)}: si assegna solo un rotolo che è in magazzino.`)
   if (roll.rejected && !skip.includes('ROLL_REJECTED')) return refuse('ROLL_REJECTED', `Roll ${roll.code} failed its 4-point inspection (rejected): it is not cut.`, `Il rotolo ${roll.code} non ha superato il controllo a 4 punti (respinto): non si taglia.`)
   if (roll.lotHeld && !skip.includes('LOT_HELD')) return refuse('LOT_HELD', `Lot ${roll.lotCode} of roll ${roll.code} is on hold: it is not cut.`, `Il lotto ${roll.lotCode} del rotolo ${roll.code} è fermo: non si taglia.`)
   if ((roll.lotQuality === 'REJECTED' || roll.lotQuality === 'BLOCKED') && !skip.includes('LOT_NOT_USABLE')) return refuse('LOT_NOT_USABLE', `Lot ${roll.lotCode} of roll ${roll.code} is ${roll.lotQuality.toLowerCase()}: it is not cut.`, `Il lotto ${roll.lotCode} del rotolo ${roll.code} è ${roll.lotQuality === 'REJECTED' ? 'respinto' : 'bloccato'}: non si taglia.`)
   if (marker.widthCm !== null && roll.widthCm !== null && roll.widthCm.lessThan(marker.widthCm)) {
-    return refuse('ROLL_TOO_NARROW', `Roll ${roll.code} is ${roll.widthCm.toString()} cm wide; the marker needs ${marker.widthCm.toString()} cm.`)
+    return refuse('ROLL_TOO_NARROW', `Roll ${roll.code} is ${roll.widthCm.toString()} cm wide; the marker needs ${marker.widthCm.toString()} cm.`, `Il rotolo ${roll.code} è alto ${roll.widthCm.toString()} cm: al piazzamento ne servono ${marker.widthCm.toString()}.`)
   }
   if (pliesFrom(roll, marker, allowanceCm) === 0) {
-    return refuse('ROLL_SHORT', `Roll ${roll.code} has ${lengthText(freeLength(roll), roll.uom, language)} free: not one ply of ${lengthText(perPlyLength(marker, roll.uom, allowanceCm), roll.uom, language)}.`)
+    return refuse('ROLL_SHORT', `Roll ${roll.code} has ${lengthText(freeLength(roll), roll.uom, language)} free: not one ply of ${lengthText(perPlyLength(marker, roll.uom, allowanceCm), roll.uom, language)}.`, `Del rotolo ${roll.code} sono liberi ${lengthText(freeLength(roll), roll.uom, language)}: non bastano per uno strato di ${lengthText(perPlyLength(marker, roll.uom, allowanceCm), roll.uom, language)}.`)
   }
   return { refusal: null, warnings }
 }
@@ -140,8 +142,8 @@ export function acrossLaysWarnings(lays: readonly (readonly Pick<AllocRoll, 'sha
   const shades = new Set(rolls.map(shadeKeyOf))
   const groups = new Set(rolls.map(shrinkageOf).filter((group): group is string => group !== null))
   const warnings: AllocationWarning[] = []
-  if (shades.size > 1) warnings.push({ code: 'SHADES_ACROSS_LAYS', message: `The lays are spread from ${shades.size} shades: keep each garment's parts in one ply (ply stickers) and its bundles by shade.` })
-  if (groups.size > 1) warnings.push({ code: 'SHRINKAGE_ACROSS_LAYS', message: `The lays take ${groups.size} shrinkage groups (${[...groups].join(', ')}) with one marker.` })
+  if (shades.size > 1) warnings.push({ code: 'SHADES_ACROSS_LAYS', ...inWords(`The lays are spread from ${shades.size} shades: keep each garment's parts in one ply (ply stickers) and its bundles by shade.`, `I materassi si stendono con ${shades.size} tonalità: tieni le parti di ogni capo in uno strato (etichette strato) e i suoi fasci per tonalità.`) })
+  if (groups.size > 1) warnings.push({ code: 'SHRINKAGE_ACROSS_LAYS', ...inWords(`The lays take ${groups.size} shrinkage groups (${[...groups].join(', ')}) with one marker.`, `I materassi prendono ${groups.size} gruppi di restringimento (${[...groups].join(', ')}) con un solo piazzamento.`) })
   return warnings
 }
 

@@ -1,6 +1,6 @@
 import { dueAtFor } from '@nexus/factory-domain/approvals-out/rules'
 import { heldGrains } from '@nexus/factory-domain/auth/grains/grains'
-import { saidOf, wordsOfRefusal, DomainError, ForbiddenError, isDomainError /* B-PR-46a */, NotFoundError /* B-PR-46a */, ValidationError, type Issue /* B-PR-46a */ } from '@nexus/factory-domain/core/errors'
+import { inWords, saidOf, wordsOfRefusal, DomainError, ForbiddenError, isDomainError /* B-PR-46a */, NotFoundError /* B-PR-46a */, ValidationError, type Issue /* B-PR-46a */ } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, type Actor } from '@nexus/factory-domain/core/permissions'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -47,7 +47,7 @@ export function assertAnswers(actor: Actor, row: Pick<OfficeRequestRow, 'kind' |
   const kind = row.kind as OrderRequestKind
   const permission = ASK_RULES[kind].answeredWith
   if (!can(actor, permission, { companyId: row.companyId, partyId: row.partyId })) {
-    throw new ForbiddenError(`Answering a customer's "${ORDER_REQUEST_KIND_WORDS[kind].en}" needs ${permission} over this customer's orders.`)
+    throw new ForbiddenError(`Answering a customer's "${ORDER_REQUEST_KIND_WORDS[kind].en}" needs ${permission} over this customer's orders.`, `Per rispondere a «${ORDER_REQUEST_KIND_WORDS[kind].it}» di un cliente serve il permesso sugli ordini di questo cliente.`)
   }
 }
 
@@ -107,13 +107,13 @@ export async function counterBrandRequest(caller: CommandCaller, requestId: stri
   const status = found.status as RequestStatus
   const draft = { date: body.date ?? null, fee: body.fee ?? null, note: blank(body.note) }
   // A price is set only by a person who sees prices (the fee is a price: money.price).
-  if (draft.fee !== null && !heldGrains(actor).has('price')) throw new ForbiddenError('A counter-offer with a price needs the right to see prices.')
+  if (draft.fee !== null && !heldGrains(actor).has('price')) throw new ForbiddenError('A counter-offer with a price needs the right to see prices.', 'Per una controproposta con un prezzo serve il permesso di vedere i prezzi.')
   // Where the request stands first (it waits for the customer, is answered, or was countered once already), then the offer.
   const now = clock.now()
   const stands = officeAnswerProblem('COUNTERED', { kind, status }, await caller.withClient((client) => counterStateIn(client, found)))
   if (stands) throw new DomainError('invalid_state', stands.message, [stands])
   const problems = counterProblems({ kind, status }, draft, await caller.withClient((client) => companyDay(client, found.companyId, now)))
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The counter-offer is not complete.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'The counter-offer is not complete.', problems, problems.length === 1 ? undefined : 'La controproposta non è completa.')
   const counter = counterOf(draft)
   // The approval's id, its link's token and its due time made outside the command (the engine's own ask does the same). The
   // question is in the customer's language: the person who asked, else the customer's.
@@ -175,7 +175,7 @@ function twiceProblems(items: readonly BatchItem[]): Issue[] {
   return items.flatMap((item, index) => {
     const twice = seen.has(item.requestId)
     seen.add(item.requestId)
-    return twice ? [{ path: `body/items/${index}`, message: 'This request is named twice.' }] : []
+    return twice ? [{ path: `body/items/${index}`, ...inWords('This request is named twice.', 'Questa richiesta è indicata due volte.') }] : []
   })
 }
 
@@ -191,7 +191,7 @@ export async function answerEach(caller: CommandCaller, input: { readonly batchI
   const context = officeContextOf(caller)
   const actor = actorOf(context)
   const twice = twiceProblems(input.items)
-  if (twice.length > 0) throw new ValidationError('Name each request once.', twice)
+  if (twice.length > 0) throw new ValidationError('Name each request once.', twice, 'Indica ogni richiesta una volta sola.')
   const byId = new Map(input.rows.map((row) => [row.id, row]))
   const named = input.items.flatMap((item, index) => {
     const row = byId.get(item.requestId)
@@ -214,7 +214,7 @@ export async function answerEach(caller: CommandCaller, input: { readonly batchI
       issues.push({ path: `body/items/${index}/${code}`, ...saidOf({ message: error.message, words: wordsOfRefusal(error.message, error.words, error.issues) }) })
     }
   }
-  if (!results.some((result) => result.done)) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Nothing was answered: see each request.', issues)
+  if (!results.some((result) => result.done)) throw new DomainError('conflict', issues.length === 1 ? issues[0]!.message : 'Nothing was answered: see each request.', issues, issues.length === 1 ? undefined : { en: 'Nothing was answered: see each request.', it: 'Non è stata data nessuna risposta: guarda ogni richiesta.' })
   const requests = await caller.withClient(async (client) => brandRequestViews(client, context, await readableBatch(client, actor, input.batchId)))
   return { batchId: input.batchId, results, notFound: input.items.length - named.length, requests }
 }

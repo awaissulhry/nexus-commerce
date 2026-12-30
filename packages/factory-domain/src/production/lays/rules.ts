@@ -1,4 +1,5 @@
-import type { Issue } from '../../core/errors'
+import { cutOrderIs, layIs } from '../../core/italian-states'
+import { inWords, type Issue } from '../../core/errors'
 import { lengthIn, lengthText, type Language, type LengthUom } from '../../inventory/rolls/rolls'
 import { CUT_ORDER_LIMITS } from '../cutorders/rules'
 import { Dec, ZERO, type Decimal } from '../../tax/decimal'
@@ -78,14 +79,14 @@ export interface TableFacts {
 
 /** Why the table may not spread or count this lay now (null: it may). */
 export function atTableRefusal(facts: TableFacts): LayRefusal | null {
-  if (facts.kind !== 'FABRIC') return { code: 'NOT_FABRIC', message: `Cut order ${facts.cutOrderNumber} cuts leather hide by hide: it has no lays to spread.` }
+  if (facts.kind !== 'FABRIC') return { code: 'NOT_FABRIC', ...inWords(`Cut order ${facts.cutOrderNumber} cuts leather hide by hide: it has no lays to spread.`, `L’ordine di taglio ${facts.cutOrderNumber} taglia la pelle pelle per pelle: non ha materassi da stendere.`) }
   if (facts.cutOrderStatus !== 'RELEASED' && facts.cutOrderStatus !== 'IN_PROGRESS') {
-    return { code: 'CUT_ORDER_NOT_AT_TABLE', message: `Cut order ${facts.cutOrderNumber} is ${words(facts.cutOrderStatus)}: its lays are spread and counted while it is released or cutting.` }
+    return { code: 'CUT_ORDER_NOT_AT_TABLE', ...inWords(`Cut order ${facts.cutOrderNumber} is ${words(facts.cutOrderStatus)}: its lays are spread and counted while it is released or cutting.`, `L’ordine di taglio ${facts.cutOrderNumber} è ${cutOrderIs(facts.cutOrderStatus)}: i suoi materassi si stendono e si contano mentre è rilasciato o in taglio.`) }
   }
-  if (facts.layStatus === 'CUT' || facts.layStatus === 'CANCELLED') return { code: 'LAY_NOT_OPEN', message: `Lay ${facts.laySeq} is ${words(facts.layStatus)}: its report no longer changes.` }
+  if (facts.layStatus === 'CUT' || facts.layStatus === 'CANCELLED') return { code: 'LAY_NOT_OPEN', ...inWords(`Lay ${facts.laySeq} is ${words(facts.layStatus)}: its report no longer changes.`, `Il materasso ${facts.laySeq} è ${layIs(facts.layStatus)}: il suo rapporto non cambia più.`) }
   if (!facts.ticket || facts.ticket.status !== 'STARTED') {
     const which = facts.ticket ? `ticket ${facts.ticket.number}` : 'its ticket'
-    return { code: 'TICKET_NOT_STARTED', message: `Scan ${which} at the start first: lay ${facts.laySeq} is spread from its started ticket.` }
+    return { code: 'TICKET_NOT_STARTED', ...inWords(`Scan ${which} at the start first: lay ${facts.laySeq} is spread from its started ticket.`, `Prima scansiona all’inizio ${facts.ticket ? `il buono ${facts.ticket.number}` : 'il buono'}: il materasso ${facts.laySeq} si stende dal suo buono iniziato.`) }
   }
   return null
 }
@@ -105,13 +106,13 @@ export interface SpreadDraft {
 /** The row's own problems (paths relative to the body); lengths in the roll's unit, at most its length. */
 export function spreadProblems(draft: SpreadDraft, rollLength: Decimal): Issue[] {
   const problems: Issue[] = []
-  if (draft.plies !== undefined && !whole(draft.plies, 1, CUT_ORDER_LIMITS.pliesPerLay)) problems.push({ path: 'plies', message: `The plies from this roll, from 1 to ${CUT_ORDER_LIMITS.pliesPerLay}.` })
-  if (draft.splices !== undefined && !whole(draft.splices, 0, LAY_LIMITS.splices)) problems.push({ path: 'splices', message: `Splices in this roll, from 0 to ${LAY_LIMITS.splices}.` })
+  if (draft.plies !== undefined && !whole(draft.plies, 1, CUT_ORDER_LIMITS.pliesPerLay)) problems.push({ path: 'plies', ...inWords(`The plies from this roll, from 1 to ${CUT_ORDER_LIMITS.pliesPerLay}.`, `Gli strati da questo rotolo, da 1 a ${CUT_ORDER_LIMITS.pliesPerLay}.`) })
+  if (draft.splices !== undefined && !whole(draft.splices, 0, LAY_LIMITS.splices)) problems.push({ path: 'splices', ...inWords(`Splices in this roll, from 0 to ${LAY_LIMITS.splices}.`, `Le giunte in questo rotolo, da 0 a ${LAY_LIMITS.splices}.`) })
   for (const field of ['endLoss', 'endReturned'] as const) {
     const value = draft[field]?.trim()
     if (value === undefined) continue
-    if (!DECIMAL.test(value)) problems.push({ path: field, message: 'A length of 0 or more, at most four decimals.' })
-    else if (new Dec(value).greaterThan(rollLength)) problems.push({ path: field, message: `At most the roll's length (${rollLength.toFixed(4)}).` })
+    if (!DECIMAL.test(value)) problems.push({ path: field, ...inWords('A length of 0 or more, at most four decimals.', 'Una lunghezza da 0 in su, al massimo quattro decimali.') })
+    else if (new Dec(value).greaterThan(rollLength)) problems.push({ path: field, ...inWords(`At most the roll's length (${rollLength.toFixed(4)}).`, `Al massimo la lunghezza del rotolo (${rollLength.toFixed(4)}).`) })
   }
   return problems
 }
@@ -126,9 +127,9 @@ export function layLengthRefusal(marker: { readonly length: string; readonly uom
   const asked = lengthIn(lay.length, lay.uom, 'M')
   const markerM = lengthIn(marker.length, marker.uom, 'M')
   if (asked.lessThan(markerM)) {
-    return { code: 'PLY_TOO_SHORT', message: `Lay ${laySeq}: a ply of ${lengthText(lay.length, lay.uom, language)} is shorter than the marker (${lengthText(marker.length, marker.uom, language)}).` }
+    return { code: 'PLY_TOO_SHORT', ...inWords(`Lay ${laySeq}: a ply of ${lengthText(lay.length, lay.uom, language)} is shorter than the marker (${lengthText(marker.length, marker.uom, language)}).`, `Materasso ${laySeq}: uno strato di ${lengthText(lay.length, lay.uom, language)} è più corto del piazzamento (${lengthText(marker.length, marker.uom, language)}).`) }
   }
-  if (asked.greaterThan(LAY_LIMITS.plyMetres)) return { code: 'PLY_TOO_SHORT', message: `Lay ${laySeq}: a ply is at most ${LAY_LIMITS.plyMetres} m long.` }
+  if (asked.greaterThan(LAY_LIMITS.plyMetres)) return { code: 'PLY_TOO_SHORT', ...inWords(`Lay ${laySeq}: a ply is at most ${LAY_LIMITS.plyMetres} m long.`, `Materasso ${laySeq}: uno strato è lungo al massimo ${LAY_LIMITS.plyMetres} m.`) }
   return null
 }
 
@@ -157,13 +158,13 @@ export function pliesRefusal(asked: { readonly plies: number; readonly endLoss: 
   readonly uom: LengthUom
 }, language: Language = 'en'): LayRefusal | null {
   const after = facts.others + asked.plies
-  if (after > facts.planned) return { code: 'LAY_FULL', message: `Lay ${facts.laySeq} plans ${facts.planned} plies; with these it would have ${after}.` }
+  if (after > facts.planned) return { code: 'LAY_FULL', ...inWords(`Lay ${facts.laySeq} plans ${facts.planned} plies; with these it would have ${after}.`, `Per il materasso ${facts.laySeq} sono previsti ${facts.planned} strati: con questi sarebbero ${after}.`) }
   const use = rollUse(asked.plies, facts.ply, asked.endLoss)
   if (use.greaterThan(facts.available)) {
     const gives = pliesFromLength(facts.available.minus(asked.endLoss), facts.ply)
     return {
       code: 'ROLL_SHORT',
-      message: `Roll ${facts.rollCode} has ${lengthText(facts.available, facts.uom, language)} for this lay: ${gives} ${gives === 1 ? 'ply' : 'plies'} of ${lengthText(facts.ply, facts.uom, language)}, not ${asked.plies}. If it is longer, the warehouse measures it again.`,
+      ...inWords(`Roll ${facts.rollCode} has ${lengthText(facts.available, facts.uom, language)} for this lay: ${gives} ${gives === 1 ? 'ply' : 'plies'} of ${lengthText(facts.ply, facts.uom, language)}, not ${asked.plies}. If it is longer, the warehouse measures it again.`, `Il rotolo ${facts.rollCode} ha ${lengthText(facts.available, facts.uom, language)} per questo materasso: ${gives} ${gives === 1 ? 'strato' : 'strati'} di ${lengthText(facts.ply, facts.uom, language)}, non ${asked.plies}. Se è più lungo, il magazzino lo misura di nuovo.`),
     }
   }
   return null
@@ -176,7 +177,7 @@ export function endWarning(roll: { readonly code: string; readonly length: Decim
   if (endReturned.minus(left).abs().lessThanOrEqualTo(tolerance)) return null
   return {
     code: 'END_DIFFERS',
-    message: `Roll ${roll.code}: the end back measures ${lengthText(endReturned, roll.uom, language)}, the lay report leaves ${lengthText(Dec.max(ZERO, left), roll.uom, language)} on it. The warehouse measures the roll again (correct the roll).`,
+    ...inWords(`Roll ${roll.code}: the end back measures ${lengthText(endReturned, roll.uom, language)}, the lay report leaves ${lengthText(Dec.max(ZERO, left), roll.uom, language)} on it. The warehouse measures the roll again (correct the roll).`, `Rotolo ${roll.code}: lo scampolo che torna misura ${lengthText(endReturned, roll.uom, language)}, ma secondo il rapporto di stesura ne restano ${lengthText(Dec.max(ZERO, left), roll.uom, language)}. Il magazzino misura di nuovo il rotolo (correggi il rotolo).`),
   }
 }
 
@@ -184,9 +185,9 @@ export function endWarning(roll: { readonly code: string; readonly length: Decim
 
 /** Why both ends' counts do not check the lay (null: CHECKED). Neither count is stored when refused. */
 export function countRefusal(count: { readonly left: number; readonly right: number }, spread: number, laySeq: number): LayRefusal | null {
-  if (spread === 0) return { code: 'NOTHING_SPREAD', message: `Nothing is spread on lay ${laySeq} yet: add its rolls first.` }
-  if (count.left !== count.right) return { code: 'PLIES_DIFFER', message: `Left ${count.left}, right ${count.right}. Recount before cutting.` }
-  if (count.left !== spread) return { code: 'COUNT_NOT_SPREAD', message: `Both ends say ${count.left}; the rolls gave ${spread} ${spread === 1 ? 'ply' : 'plies'}. Recount, or correct the rolls.` }
+  if (spread === 0) return { code: 'NOTHING_SPREAD', ...inWords(`Nothing is spread on lay ${laySeq} yet: add its rolls first.`, `Sul materasso ${laySeq} non è ancora steso nulla: aggiungi prima i suoi rotoli.`) }
+  if (count.left !== count.right) return { code: 'PLIES_DIFFER', ...inWords(`Left ${count.left}, right ${count.right}. Recount before cutting.`, `Sinistra ${count.left}, destra ${count.right}. Conta di nuovo prima di tagliare.`) }
+  if (count.left !== spread) return { code: 'COUNT_NOT_SPREAD', ...inWords(`Both ends say ${count.left}; the rolls gave ${spread} ${spread === 1 ? 'ply' : 'plies'}. Recount, or correct the rolls.`, `Ai due capi ci sono ${count.left} strati, ma i rotoli ne hanno dati ${spread}. Conta di nuovo, o correggi i rotoli.`) }
   return null
 }
 

@@ -1,6 +1,7 @@
-import type { Issue } from '../../core/errors'
+import { inWords, said, type Issue } from '../../core/errors'
 import type { ReasonList } from '../../reasons/lists'
 import type { WorkOrderStatus } from '../work-orders/machine'
+import { workOrderIs } from '../work-orders/status-words'
 import { HOLD_BRAND_WORDS_MAX, HOLD_LIFT_REASON_MAX, HOLD_NOTE_MAX, PRODUCTION_HOLD_LIST } from './kinds'
 
 /**
@@ -55,9 +56,9 @@ export interface PlaceDraft {
 /** What is wrong with a hold before it is placed (paths are the body's fields). The reason's list is the API's to check. */
 export function placeProblems(draft: PlaceDraft): Issue[] {
   const problems: Issue[] = []
-  if (!HOLD_REASON_CODE.test(draft.reasonCode)) problems.push({ path: 'reasonCode', message: 'Pick a reason of the production hold list.' })
+  if (!HOLD_REASON_CODE.test(draft.reasonCode)) problems.push({ path: 'reasonCode', ...inWords('Pick a reason of the production hold list.', 'Scegli un motivo dall’elenco dei blocchi di produzione.') })
   const note = draft.note ?? null
-  if (note !== null && note.trim() !== '' && note.length > HOLD_NOTE_MAX) problems.push({ path: 'note', message: `At most ${HOLD_NOTE_MAX} characters.` })
+  if (note !== null && note.trim() !== '' && note.length > HOLD_NOTE_MAX) problems.push({ path: 'note', ...inWords(`At most ${HOLD_NOTE_MAX} characters.`, `Al massimo ${HOLD_NOTE_MAX} caratteri.`) })
   const words = draft.brandWords ?? null
   if (words !== null && words.trim() !== '') {
     const problem = lineProblem(words, HOLD_BRAND_WORDS_MAX)
@@ -69,7 +70,7 @@ export function placeProblems(draft: PlaceDraft): Issue[] {
 /** What is wrong with a lift's reason (one line, at most 500; it is required). */
 export function liftProblems(draft: { readonly reason?: string | null | undefined }): Issue[] {
   const reason = draft.reason ?? ''
-  if (reason.trim() === '') return [{ path: 'reason', message: 'Say why the hold is lifted.' }]
+  if (reason.trim() === '') return [{ path: 'reason', ...inWords('Say why the hold is lifted.', 'Scrivi perché togli il blocco.') }]
   const problem = lineProblem(reason.trim(), HOLD_LIFT_REASON_MAX)
   return problem ? [{ path: 'reason', message: problem }] : []
 }
@@ -89,8 +90,8 @@ export function productionHoldMove(status: WorkOrderStatus): ProductionHoldMove 
 /** Why a work order of this status takes no production hold, in words (null: it takes one). */
 export function unholdableWords(number: string, status: WorkOrderStatus): string | null {
   if (productionHoldMove(status) !== 'REFUSED') return null
-  if (status === 'COMPLETED') return `Work order ${number} is completed: no work is left to stop. Hold its garments with a quality hold instead.`
-  return `Work order ${number} is ${status.toLowerCase()}: nothing is left to hold.`
+  if (status === 'COMPLETED') return said(`Work order ${number} is completed: no work is left to stop. Hold its garments with a quality hold instead.`, `L’ordine di lavoro ${number} è completato: non c’è più lavoro da fermare. Blocca invece i suoi capi con un blocco qualità.`)
+  return said(`Work order ${number} is ${status.toLowerCase()}: nothing is left to hold.`, `L’ordine di lavoro ${number} è ${workOrderIs(status)}: non c’è più nulla da mettere in sospeso.`)
 }
 
 /** The words a customer reads beside "On hold": the words meant for it, else the reason's words. Never the office's note. */

@@ -1,3 +1,4 @@
+import { bothOf, said } from '@nexus/factory-domain/core/errors'
 import { OverrideNeededError } from '@nexus/factory-domain/core/overrides'
 import { parseInstant } from '@nexus/factory-domain/core/time'
 import { badEventRefusal, moduleRefusal } from '@nexus/factory-domain/floor-sync/rules'
@@ -29,14 +30,14 @@ export async function applyShareOut(caller: CommandCaller, event: QueuedEvent, k
   const pressedAt = event.occurredAt ? parseInstant(event.occurredAt) : null
   if (pressedAt) {
     const { start } = await workDayNow(caller, floorOf(caller), serverClock.now())
-    if (pressedAt < start) return refused('GIVE_OF_ANOTHER_DAY', 'These baskets were shared out on another day: they are not given today.')
+    if (pressedAt < start) return refused('GIVE_OF_ANOTHER_DAY', said('These baskets were shared out on another day: they are not given today.', 'Questi cesti sono stati distribuiti in un altro giorno: oggi non si danno.'))
   }
   try {
     const { groupId } = await giveBaskets(caller, parsed.data, key)
     return { status: 'accepted', result: { type: 'GiveGroup', id: groupId } }
   } catch (error) {
-    if (error instanceof SharedOutStoppedError) return refused('SHARE_STOPPED', `Nothing was given. ${(error.issues ?? []).map((issue) => issue.message).join(' ')}`)
-    if (error instanceof OverrideNeededError) return refused('SHARE_ASKS', `Nothing was given. ${(error.issues ?? []).map((issue) => (issue.label ? `${issue.label}: ${issue.message}` : issue.message)).join(' ')}`)
+    if (error instanceof SharedOutStoppedError) return refused('SHARE_STOPPED', said(`Nothing was given. ${(error.issues ?? []).map((issue) => issue.message).join(' ')}`, `Non è stato dato nulla. ${(error.issues ?? []).map((issue) => issue.words?.it ?? bothOf(issue.message)?.it ?? issue.message).join(' ')}`))
+    if (error instanceof OverrideNeededError) return refused('SHARE_ASKS', said(`Nothing was given. ${(error.issues ?? []).map((issue) => (issue.label ? `${issue.label}: ${issue.message}` : issue.message)).join(' ')}`, `Non è stato dato nulla. ${(error.issues ?? []).map((issue) => { const it = issue.words?.it ?? bothOf(issue.message)?.it ?? issue.message; return issue.label ? `${issue.label}: ${it}` : it }).join(' ')}`))
     throw error
   }
 }

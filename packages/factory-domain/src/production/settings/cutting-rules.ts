@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { Dec, type Decimal } from '../../tax/decimal'
 import { areaIn, AREA_UOMS, isAreaUom, type AreaUom } from '../../inventory/hides/area'
 import { MINIMUM_REMNANT } from '../../inventory/remnants/rules'
@@ -87,20 +87,20 @@ const AREA_TEXT = /^\d{1,7}(\.\d{1,4})?$/
 /** Every reason a change of the cutting rules cannot be applied, at body/<field> (empty when it can). */
 export function cuttingRulesChangeProblems(body: CuttingRulesChange): Issue[] {
   const problems: Issue[] = []
-  if (body.shadeRule !== undefined && !isShadeRule(body.shadeRule)) problems.push({ path: 'body/shadeRule', message: `The shade rule is one of ${SHADE_RULES.join(', ')}.` })
-  if (body.hidePhotoRequired !== undefined && typeof body.hidePhotoRequired !== 'boolean') problems.push({ path: 'body/hidePhotoRequired', message: 'Say true or false.' })
+  if (body.shadeRule !== undefined && !isShadeRule(body.shadeRule)) problems.push({ path: 'body/shadeRule', ...inWords(`The shade rule is one of ${SHADE_RULES.join(', ')}.`, `Scegli la regola della tonalità dall’elenco: ${SHADE_RULES.join(', ')}.`) })
+  if (body.hidePhotoRequired !== undefined && typeof body.hidePhotoRequired !== 'boolean') problems.push({ path: 'body/hidePhotoRequired', ...inWords('Say true or false.', 'Scegli sì o no.') })
   const hasArea = body.minimumRemnantArea !== undefined
   const hasUom = body.minimumRemnantUom !== undefined
-  if (hasArea !== hasUom) problems.push({ path: hasArea ? 'body/minimumRemnantUom' : 'body/minimumRemnantArea', message: 'Give the smallest remnant with its unit.' })
-  if (hasUom && (typeof body.minimumRemnantUom !== 'string' || !isAreaUom(body.minimumRemnantUom))) problems.push({ path: 'body/minimumRemnantUom', message: `The unit is one of ${unitList(AREA_UOMS, 'en')}.` })
+  if (hasArea !== hasUom) problems.push({ path: hasArea ? 'body/minimumRemnantUom' : 'body/minimumRemnantArea', ...inWords('Give the smallest remnant with its unit.', 'Indica il ritaglio più piccolo con la sua unità.') })
+  if (hasUom && (typeof body.minimumRemnantUom !== 'string' || !isAreaUom(body.minimumRemnantUom))) problems.push({ path: 'body/minimumRemnantUom', ...inWords(`The unit is one of ${unitList(AREA_UOMS, 'en')}.`, `Scegli l’unità dall’elenco: ${unitList(AREA_UOMS, 'it')}.`) })
   if (hasArea) {
     const text = typeof body.minimumRemnantArea === 'string' ? body.minimumRemnantArea.trim() : typeof body.minimumRemnantArea === 'number' ? String(body.minimumRemnantArea) : ''
-    if (!AREA_TEXT.test(text) || new Dec(text).lte(0)) problems.push({ path: 'body/minimumRemnantArea', message: 'The smallest remnant is an area above 0, with up to four decimals.' })
+    if (!AREA_TEXT.test(text) || new Dec(text).lte(0)) problems.push({ path: 'body/minimumRemnantArea', ...inWords('The smallest remnant is an area above 0, with up to four decimals.', 'Il ritaglio più piccolo è un’area più grande di 0, con al massimo quattro decimali.') })
     else if (typeof body.minimumRemnantUom === 'string' && isAreaUom(body.minimumRemnantUom) && minimumInM2({ area: text, uom: body.minimumRemnantUom }).gt(MAX_MINIMUM_REMNANT_M2)) {
-      problems.push({ path: 'body/minimumRemnantArea', message: 'The smallest remnant is at most 10 m² (a whole hide is 4–6 m²).' })
+      problems.push({ path: 'body/minimumRemnantArea', ...inWords('The smallest remnant is at most 10 m² (a whole hide is 4–6 m²).', 'Il ritaglio più piccolo è al massimo di 10 m² (una pelle intera è di 4–6 m²).') })
     }
   }
-  if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.trim().length > CUTTING_REASON_MAX)) problems.push({ path: 'body/reason', message: `A reason of at most ${CUTTING_REASON_MAX} characters.` })
+  if (body.reason !== undefined && body.reason !== null && (typeof body.reason !== 'string' || body.reason.trim().length > CUTTING_REASON_MAX)) problems.push({ path: 'body/reason', ...inWords(`A reason of at most ${CUTTING_REASON_MAX} characters.`, `Un motivo di al massimo ${CUTTING_REASON_MAX} caratteri.`) })
   return problems
 }
 

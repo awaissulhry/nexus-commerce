@@ -1,3 +1,5 @@
+import { cutOrderIs, layIs } from '../../core/italian-states'
+import { inWords } from '../../core/errors'
 import type { Language } from '../../inventory/rolls/rolls'
 import { dotsOf, fitText, LABEL_LAYOUT, MAX_LABEL_COPIES, stockProblems, zplText, type LabelStock } from '../../labels/zpl'
 import type { CutOrderKind, CutOrderStatus, CutTicketKind, CutTicketStatus, LayStatus } from './rules'
@@ -38,9 +40,9 @@ export interface TicketOrderFacts {
 export const scanCodeOf = (code: string): string => code.trim().toUpperCase()
 
 function goneRefusal(ticket: TicketFacts): TicketRefusal | null {
-  if (ticket.kind === 'RECUT') return { code: 'TICKET_IS_RECUT', message: `Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.` }
-  if (ticket.status === 'VOID') return { code: 'TICKET_VOID', message: `Ticket ${ticket.number} was voided${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: take the new ticket from the office.` }
-  if (ticket.status === 'DONE') return { code: 'TICKET_DONE', message: `Ticket ${ticket.number} is done: its cut is finished.` }
+  if (ticket.kind === 'RECUT') return { code: 'TICKET_IS_RECUT', ...inWords(`Ticket ${ticket.number} is a recut ticket: it is cut from the recut list.`, `Il buono ${ticket.number} è un buono di ritaglio: si taglia dall’elenco dei ritagli.`) }
+  if (ticket.status === 'VOID') return { code: 'TICKET_VOID', ...inWords(`Ticket ${ticket.number} was voided${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: take the new ticket from the office.`, `Il buono ${ticket.number} è stato annullato${ticket.voidReason ? ` (${ticket.voidReason})` : ''}: chiedi il nuovo buono all’ufficio.`) }
+  if (ticket.status === 'DONE') return { code: 'TICKET_DONE', ...inWords(`Ticket ${ticket.number} is done: its cut is finished.`, `Il buono ${ticket.number} è finito: il suo taglio è concluso.`) }
   return null
 }
 
@@ -48,10 +50,10 @@ function goneRefusal(ticket: TicketFacts): TicketRefusal | null {
 export function startRefusal(ticket: TicketFacts, order: TicketOrderFacts): TicketRefusal | null {
   const gone = goneRefusal(ticket)
   if (gone) return gone
-  if (ticket.status === 'STARTED') return { code: 'TICKET_STARTED', message: `Ticket ${ticket.number} was started already: scan it again when the cut is done.` }
+  if (ticket.status === 'STARTED') return { code: 'TICKET_STARTED', ...inWords(`Ticket ${ticket.number} was started already: scan it again when the cut is done.`, `Il buono ${ticket.number} è già iniziato: scansionalo di nuovo a taglio finito.`) }
   if (order.status !== 'RELEASED' && order.status !== 'IN_PROGRESS') {
     const why = order.status === 'PLANNED' ? 'is back in planning' : order.status === 'CANCELLED' ? 'was cancelled' : `is ${order.status.toLowerCase()}`
-    return { code: 'CUT_ORDER_NOT_RELEASED', message: `Cut order ${order.number} ${why}: its tickets are not cut now.` }
+    return { code: 'CUT_ORDER_NOT_RELEASED', ...inWords(`Cut order ${order.number} ${why}: its tickets are not cut now.`, `L’ordine di taglio ${order.number} ${order.status === 'PLANNED' ? 'è di nuovo in pianificazione' : order.status === 'CANCELLED' ? 'è stato annullato' : `è ${cutOrderIs(order.status)}`}: ora i suoi buoni non si tagliano.`) }
   }
   return null
 }
@@ -60,9 +62,9 @@ export function startRefusal(ticket: TicketFacts, order: TicketOrderFacts): Tick
 export function finishRefusal(ticket: TicketFacts, layStatus: LayStatus | null, laySeq: number | null): TicketRefusal | null {
   const gone = goneRefusal(ticket)
   if (gone) return gone
-  if (ticket.status === 'OPEN') return { code: 'TICKET_NOT_STARTED', message: `Ticket ${ticket.number} was not started: scan it at the start of cutting first.` }
+  if (ticket.status === 'OPEN') return { code: 'TICKET_NOT_STARTED', ...inWords(`Ticket ${ticket.number} was not started: scan it at the start of cutting first.`, `Il buono ${ticket.number} non è ancora iniziato: scansionalo prima all’inizio del taglio.`) }
   if (layStatus !== null && layStatus !== 'CHECKED' && layStatus !== 'CUT') {
-    return { code: 'PLIES_NOT_COUNTED', message: `${laySeq !== null ? `Lay ${laySeq}` : 'The lay'} is ${layStatus.toLowerCase()}: count its plies at both ends before the cut is done.` }
+    return { code: 'PLIES_NOT_COUNTED', ...inWords(`${laySeq !== null ? `Lay ${laySeq}` : 'The lay'} is ${layStatus.toLowerCase()}: count its plies at both ends before the cut is done.`, `${laySeq !== null ? `Il materasso ${laySeq}` : 'Il materasso'} è ${layIs(layStatus)}: conta i suoi strati ai due capi prima di finire il taglio.`) }
   }
   return null
 }

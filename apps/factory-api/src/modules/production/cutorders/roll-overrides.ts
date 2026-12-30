@@ -1,7 +1,7 @@
 import { inBoth, OverrideNeededError, type CheckResult, type OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { ALLOCATION_PASSABLE, layMixRefusal, rollCheck, type AllocationRefusal, type AllocationRefusalCode } from '@nexus/factory-domain/production/cutorders/allocation'
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { leadPinWrong } from '@nexus/factory-domain/production/cutting/checks'
 import { PRODUCTION_CUT_OVERRIDE } from '@nexus/factory-domain/production/cutting/permissions'
@@ -79,10 +79,10 @@ export function mayOfRolls(context: OfficeContext | FloorContext, order: { reado
 /** The table's lead, proved before the command (modules/production/guards proveLead); a wrong badge or PIN refuses in words. */
 export async function proveTableLead(caller: CommandCaller, lead: LeadInput): Promise<{ readonly workerId: string; readonly may: boolean }> {
   if ((lead.badgeCode === undefined) === (lead.workerId === undefined)) {
-    throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', message: 'Send a badge code or a worker id, not both.' }])
+    throw new ValidationError('The lead scans their badge or picks their name, then enters their PIN.', [{ path: 'body/lead', ...inWords('Send a badge code or a worker id, not both.', 'Manda il codice del badge o il nome, non tutti e due.') }], 'Il capo squadra scansiona il suo badge o sceglie il suo nome, poi inserisce il suo PIN.')
   }
   const context = workerOf(caller)
-  if (context.audience !== 'floor') throw new ValidationError('A lead signs at the table only.', [{ path: 'body/lead', message: 'The office passes with its own right.' }])
+  if (context.audience !== 'floor') throw new ValidationError('A lead signs at the table only.', [{ path: 'body/lead', ...inWords('The office passes with its own right.', 'L’ufficio passa con il suo permesso.') }], 'Un capo squadra firma solo al tavolo.')
   const proved = await proveLead(caller as unknown as FastifyRequest, context, lead, PRODUCTION_CUT_OVERRIDE)
   if (!proved) refuseLead()
   return proved!

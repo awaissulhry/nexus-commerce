@@ -1,4 +1,4 @@
-import { ForbiddenError } from '@nexus/factory-domain/core/errors'
+import { said, ForbiddenError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
 import type { LengthUom } from '@nexus/factory-domain/inventory/rolls/rolls'
@@ -165,7 +165,7 @@ export interface ReconcileBody {
 /** POST /production/cut-orders/:cutOrderId/reconcile: each line still open reconciled, the cut order RECONCILED. */
 export async function reconcileCutOrder(caller: CommandCaller, cutOrderId: string, body: ReconcileBody, idempotencyKey?: string) {
   const { context, order } = await seenOrder(caller, cutOrderId)
-  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, order, partiesOf(order))) throw new ForbiddenError('A cut order is reconciled with the right to plan cut orders at its site.')
+  if (!may(context, PRODUCTION_CUTORDERS_MANAGE, order, partiesOf(order))) throw new ForbiddenError('A cut order is reconciled with the right to plan cut orders at its site.', 'Un ordine di taglio si riconcilia con il permesso di pianificare gli ordini di taglio nel suo stabilimento.')
   const { result } = await command(caller, { name: 'production.reconcileCutOrder', idempotencyKey, input: { cutOrderId, ...body }, record: { type: 'CutOrder', id: cutOrderId, expectedVersion: body.version } }, async (tools) => {
     const { tx, now } = tools
     const current = (await readCutOrder(tx, cutOrderId))!
@@ -173,7 +173,7 @@ export async function reconcileCutOrder(caller: CommandCaller, cutOrderId: strin
     if (view.refusal) refuse(view.refusal)
     const open = view.lines.filter((line) => line.reconciled === null)
     const problems = reasonProblems(open.map((line) => ({ id: line.id, seq: line.seq, figures: line })), body.lines ?? [])
-    if (problems.length > 0) invalid(problems, 'The variance reasons are not complete.')
+    if (problems.length > 0) invalid(problems, said('The variance reasons are not complete.', 'I motivi della differenza non sono completi.'))
     const given = new Map((body.lines ?? []).map((entry) => [entry.lineId, entry]))
     for (const line of open) {
       const reason = given.get(line.id)

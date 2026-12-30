@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, businessDayRange, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { daysFrom } from '@nexus/factory-domain/calendars/dates'
 import { differencePct } from '@nexus/factory-domain/production/cutboard/board'
@@ -42,8 +42,8 @@ export interface YieldQuery {
 function periodOf(query: YieldQuery, today: BusinessDate): { from: BusinessDate; to: BusinessDate } {
   const to = query.to ?? today
   const from = query.from ?? periodFrom(to, DEFAULT_YIELD_PERIOD)
-  if (from > to) throw new ValidationError('The period starts after it ends.', [{ path: 'querystring/from', message: 'The first day comes on or before the last day.' }])
-  if (daysFrom(from, to) + 1 > MAX_YIELD_DAYS) throw new ValidationError('A period of at most a year.', [{ path: 'querystring/from', message: `At most ${MAX_YIELD_DAYS} days.` }])
+  if (from > to) throw new ValidationError('The period starts after it ends.', [{ path: 'querystring/from', ...inWords('The first day comes on or before the last day.', 'Il primo giorno viene prima dell’ultimo, o è lo stesso.') }], 'Il periodo comincia dopo la sua fine.')
+  if (daysFrom(from, to) + 1 > MAX_YIELD_DAYS) throw new ValidationError('A period of at most a year.', [{ path: 'querystring/from', ...inWords(`At most ${MAX_YIELD_DAYS} days.`, `Al massimo ${MAX_YIELD_DAYS} giorni.`) }], 'Un periodo di un anno al massimo.')
   return { from, to }
 }
 

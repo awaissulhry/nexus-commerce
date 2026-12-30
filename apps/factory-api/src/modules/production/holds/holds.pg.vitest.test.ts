@@ -164,7 +164,7 @@ describe('B-PR-21 a plain production hold: placed with a reason and the words th
     const check = await ok('office.p2', 'GET', `/production/work-orders/${w.b.workOrderId}/release-check`)
     const holds = (check.checks as Json[]).find((entry) => entry.code === 'HOLDS')!
     expect(holds.state).toBe('BLOCKED')
-    expect(holds.problems).toEqual([{ path: 'checks/HOLDS', message: expect.stringMatching(/^On hold since \d{4}-\d{2}-\d{2}: Material missing\. Lift the production hold first\.$/) }])
+    expect(holds.problems).toMatchObject([{ path: 'checks/HOLDS', message: expect.stringMatching(/^On hold since \d{4}-\d{2}-\d{2}: Material missing\. Lift the production hold first\.$/) }])
   })
 
   it('a customer without its own words reads the reason’s words', async () => {
