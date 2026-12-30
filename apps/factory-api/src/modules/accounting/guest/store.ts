@@ -103,6 +103,8 @@ export interface InvoiceRow {
   readonly kind: string | null
   readonly number: string
   readonly date: string
+  /** The day whose month it comes with: its own; of our own document about a supplier's bill, the day of that bill. */
+  readonly comesWith: string
   readonly party: string
   readonly state: string
   readonly xml: StoredFileRow | null
@@ -126,7 +128,7 @@ export async function invoicesBetween(client: Reader, companyId: string, start: 
       },
       orderBy: [{ issueDate: 'asc' }, { number: 'asc' }],
       take: 5000,
-      select: { id: true, docType: true, number: true, issueDate: true, status: true, buyer: { select: { legalName: true, tradeName: true } }, xmlFile: { select: FILE_SELECT }, pdfFile: { select: FILE_SELECT } },
+      select: { id: true, docType: true, number: true, issueDate: true, status: true, selfInvoices: { where: { supplierInvoice: { receivedOn: between } }, select: { supplierInvoice: { select: { receivedOn: true } } }, take: 1 }, buyer: { select: { legalName: true, tradeName: true } }, xmlFile: { select: FILE_SELECT }, pdfFile: { select: FILE_SELECT } },
     }),
     client.supplierInvoice.findMany({
       where: { companyId, status: { not: 'VOIDED' }, receivedOn: between },
@@ -136,8 +138,8 @@ export async function invoicesBetween(client: Reader, companyId: string, start: 
     }),
   ])
   return [
-    ...sales.map((row) => ({ id: row.id, side: 'SALES' as const, docType: row.docType, kind: null, number: row.number!, date: dayOf(row.issueDate!), party: partyName(row.buyer), state: row.status, xml: row.xmlFile, pdf: row.pdfFile })),
-    ...purchases.map((row) => ({ id: row.id, side: 'PURCHASE' as const, docType: row.docType, kind: row.kind, number: row.number, date: dayOf(row.receivedOn), party: partyName(row.party), state: row.source, xml: row.xmlFile, pdf: row.pdfFile })),
+    ...sales.map((row) => ({ id: row.id, side: 'SALES' as const, docType: row.docType, kind: null, number: row.number!, date: dayOf(row.issueDate!), comesWith: dayOf(row.selfInvoices[0]?.supplierInvoice?.receivedOn ?? row.issueDate!), party: partyName(row.buyer), state: row.status, xml: row.xmlFile, pdf: row.pdfFile })),
+    ...purchases.map((row) => ({ id: row.id, side: 'PURCHASE' as const, docType: row.docType, kind: row.kind, number: row.number, date: dayOf(row.receivedOn), comesWith: dayOf(row.receivedOn), party: partyName(row.party), state: row.source, xml: row.xmlFile, pdf: row.pdfFile })),
   ]
 }
 

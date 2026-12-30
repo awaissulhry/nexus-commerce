@@ -135,7 +135,7 @@ async function materialOf(reader: GuestReader, grant: GuestGrant): Promise<Mater
 
   const rows = await reader.system.withClient((client) => invoicesBetween(client, reader.companyId, grant.period.start, grant.period.end))
   const invoices: GuestInvoiceView[] = rows
-    .filter((row) => dayShared(row.date, grant.share))
+    .filter((row) => dayShared(row.comesWith, grant.share))
     .map((row) => {
       const xml = fileView(row.xml)
       const pdf = fileView(row.pdf)
