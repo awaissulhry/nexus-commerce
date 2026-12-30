@@ -59,7 +59,7 @@ export async function madeByOf(db: Pick<Reader, 'auditLog'>, companyIds: readonl
 /** What of these bills still needs its document (`where`: which the reader may see), the soonest day first. Read only. */
 export async function selfInvoiceNeeds(db: Reader, where: Prisma.SupplierInvoiceWhereInput): Promise<SelfInvoiceNeed[]> {
   const rows = await db.supplierInvoice.findMany({
-    where: { AND: [where, { kind: 'INVOICE', status: { not: 'VOIDED' }, OR: [{ party: { country: { not: 'IT' } } }, { lines: { some: { vatNature: { startsWith: 'N6' } } } }] }] },
+    where: { AND: [where, { kind: 'INVOICE', status: { not: 'VOIDED' }, fromBefore: false /* of the old program: its books are closed there */, OR: [{ party: { country: { not: 'IT' } } }, { lines: { some: { vatNature: { startsWith: 'N6' } } } }] }] },
     select: {
       id: true,
       companyId: true,
