@@ -301,6 +301,9 @@ export function askOf(draft: Draft, picked: Picked, to: Address | null, shownPri
   }
 }
 
+/** Who may send a package (the server's own rule, for the page's button before it answers): they ask about orders and see prices; never in a preview. */
+export const sendsPackages = (me: { readonly permissions: readonly string[]; readonly preview: boolean }): boolean => !me.preview && me.permissions.includes('portal.salesOrders.ask') && me.permissions.includes('money.price')
+
 /** What stops the Send, as a key of `held.*`; null: nothing. */
 export const sendHeld = (input: { readonly preview: boolean; readonly maySend: boolean; readonly offline: boolean; readonly busy: boolean; readonly picked: Picked; readonly to: Address | null; readonly draft: Draft }): 'preview' | 'right' | 'offline' | 'busy' | 'pick' | 'place' | null => {
   if (input.preview) return 'preview'

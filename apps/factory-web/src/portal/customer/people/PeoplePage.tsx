@@ -64,7 +64,8 @@ export function PeoplePage() {
     title: t('people.title'),
     // owr-s1-11 (look r34; portal.js:146 the page's big primary): the design's big band button, and on a phone under the title in the band —
     // never the bar at the bottom.
-    actions: [{ id: 'invite', label: t('people.invite'), variant: 'primary', icon: <Plus size={16} aria-hidden />, onClick: people.openInvite, heldReason: people.inviteHeld, size: 'lg', phone: 'band' }],
+    // Who may never invite is not shown it (the page says who does); it waits, with its reason, only for who may.
+    actions: !frame.me.permissions.includes('portal.colleagues.manage') && !frame.me.preview ? [] : [{ id: 'invite', label: t('people.invite'), variant: 'primary', icon: <Plus size={16} aria-hidden />, onClick: people.openInvite, heldReason: people.inviteHeld, size: 'lg', phone: 'band' }],
   })
 
   return (
