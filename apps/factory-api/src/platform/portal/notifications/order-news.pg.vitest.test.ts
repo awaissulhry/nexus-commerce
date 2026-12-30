@@ -22,7 +22,7 @@ import { freshGuard, mailedCode, portalBrowser } from '../../auth/portal/testing
 import { applySystemRoleChanges, systemRoleChanges } from '../../auth/roles/system-roles'
 import { startHarness, type Browser, type Harness } from '../../auth/sessions/testing/harness'
 import { systemContext } from '../../outbox/system'
-import { partnerFanOut, partnerFanOutEvents, partnerInstantMailHandler, partnerNotificationsHandler } from './fan-out'
+import { paperMailNotGoneHandler, partnerFanOut, partnerFanOutEvents, partnerInstantMailHandler, partnerNotificationsHandler } from './fan-out'
 import { unsubscribeKeyOf } from './mail'
 // th3b follow-up 5: a task opened as the office's ask opens it, and the office's own view of it.
 import { command } from '../../../core/command'
@@ -471,13 +471,40 @@ describe('th3b follow-up 5: the customer reads its own order number in shipment 
       // The bell first, in its own queue; our mail with the parcel's page and papers a moment later; then the mails of the bell, which waited for it.
       await partnerNotificationsHandler(options).handle(as({ id: eventId, type: 'shipment.status_changed', payload: { shipmentId, number: `${SHIP_NO}-${index}`, from: 'PACKED', to: 'SHIPPED' } }), tools())
       expect((await admin('SELECT "userId" FROM "Notification" WHERE "recordId" = $1', [shipmentId])).map((row) => row.userId)).toContain(ids.aBuyer)
-      await copyRow('EmailOutbound', anyMail.id, { id: newId(), recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer], status, emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date() })
+      const outboundId = newId()
+      await copyRow('EmailOutbound', anyMail.id, { id: outboundId, recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer], status, emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date() })
       const told = (await outbox('partner_notification.created')).find((row) => row.payload.sourceEventId === eventId)!
       const mailer = partnerInstantMailHandler(options)
       expect(mailer.delayMs!(as(told), h.clock.now())).toBe(60_000)
       const before = h.ses.mails.length
       await mailer.handle(as(told), tools())
-      expect(h.ses.mails.slice(before).filter((mail) => mail.to[0] === brandA.buyer)).toHaveLength(status === 'SENT' ? 0 : 1)
+      const theirs = () => h.ses.mails.slice(before).filter((mail) => mail.to[0] === brandA.buyer)
+      expect(theirs()).toHaveLength(status === 'SENT' ? 0 : 1)
+      // It came back later: then they had no mail at all, so the news goes by mail after all, once.
+      const back = as({ id: newId(), type: 'email.status_changed', payload: { outboundId, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'BOUNCED' } })
+      await paperMailNotGoneHandler(options).handle(back, tools())
+      expect(theirs(), 'nothing came back yet').toHaveLength(status === 'SENT' ? 0 : 1)
+      const forced = async (sql: string, values: unknown[]) => {
+        await admin('SET session_replication_role = replica')
+        await admin(sql, values)
+        await admin('SET session_replication_role = DEFAULT')
+      }
+      if (status === 'SENT') {
+        // A message about the parcel that fails eight days later is no reason to tell old news.
+        const [message, papers] = [newId(), newId()]
+        const mailed = { recordType: 'Shipment', recordId: shipmentId, to: [brandA.buyer] }
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: message, status: 'FAILED', emailMessageId: `<${newId()}@example.com>`, sesMessageId: null, createdAt: new Date(Date.now() + 8 * 86_400_000) })
+        await paperMailNotGoneHandler(options).handle(as({ id: newId(), type: 'email.status_changed', payload: { outboundId: message, threadId: null, recordType: 'Shipment', recordId: shipmentId, status: 'FAILED' } }), tools())
+        expect(theirs(), 'eight days later').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [outboundId])
+        // The papers went in a mail of their own, five seconds before: that one told them.
+        await copyRow('EmailOutbound', anyMail.id, { ...mailed, id: papers, status: 'SENT', emailMessageId: `<${newId()}@example.com>`, sesMessageId: newId(), createdAt: new Date(Date.now() - 5_000) })
+        await paperMailNotGoneHandler(options).handle(back, tools())
+        expect(theirs(), 'the papers arrived').toHaveLength(0)
+        await forced(`UPDATE "EmailOutbound" SET status = 'BOUNCED' WHERE id = $1`, [papers])
+      }
+      for (let again = 0; again < 2; again++) await paperMailNotGoneHandler(options).handle(back, tools())
+      expect(theirs()).toHaveLength(1)
     }
     const other = (await outbox('partner_notification.created')).find((row) => row.payload.sourceType !== 'shipment.status_changed')!
     expect(partnerInstantMailHandler(options).delayMs!(as(other), h.clock.now())).toBe(0)
