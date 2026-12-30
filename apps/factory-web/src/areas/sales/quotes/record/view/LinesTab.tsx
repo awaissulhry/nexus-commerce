@@ -78,8 +78,11 @@ function Composer({ model, actions, extra }: { model: QuoteRecordViewModel; acti
   const typed = useRef(false)
   // A style was added (the container cleared the composer): the box empties for the next one.
   const cleared = composer.query === '' && composer.results === null && !composer.chosen
+  // The machine empties it, so nothing is looked for: the list would come back and push the new line under the edge.
   useEffect(() => {
-    if (cleared) setQuery('')
+    if (!cleared) return
+    typed.current = false
+    setQuery('')
   }, [cleared])
   const search = useRef(actions?.onComposerQuery)
   search.current = actions?.onComposerQuery

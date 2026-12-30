@@ -88,6 +88,11 @@
 }
 
 .fw-quo-h2,
+/* The green line leads here: the heading stands free under the page's head. */
+.fw-quo-proof {
+  scroll-margin-top: calc(var(--fw-head-room, 0px) + var(--nds-space-16));
+}
+
 .fw-quo-h3 {
   margin: 0;
   display: flex;

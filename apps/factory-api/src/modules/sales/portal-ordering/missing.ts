@@ -25,14 +25,14 @@ export interface MissingOnLine {
 
 /**
  * Why a customer does not find a product of our range that the office wrote on their order (the line's STYLE_NOT_SOLD): it is not in use yet, no
- * colour of it has a size in use, or it has no price for them. Each with who can put it right: the person who reads it (`may`), or somebody by
+ * colour of it has a size in use, or it has no price for them and we typed none on its lines. Each with who can put it right: the person who reads it (`may`), or somebody by
  * name. The office's read alone; the customer's own page never says it. Facts only: whether there is a price, never an amount.
  */
 export async function missingOf(
   caller: CommandCaller,
   actor: Actor,
   row: { readonly companyId: string; readonly partyId: string },
-  lines: readonly { readonly id: string; readonly styleId: string | null }[],
+  lines: readonly { readonly id: string; readonly styleId: string | null; /** our own price of the line */ readonly handUnitPrice: unknown }[],
   catalogue: CustomerCatalogue,
 ): Promise<MissingOnLine[]> {
   const named = [...new Set(lines.flatMap((line) => (line.styleId && catalogue.factoryRange?.has(line.styleId) ? [line.styleId] : [])))]
@@ -42,7 +42,7 @@ export async function missingOf(
     const out: { readonly style: MissingOnLine['style']; readonly what: MissingThing }[] = []
     for (const { id, code, name, ...facts } of styles) {
       const today = await foundBy(db, { id, ...facts })
-      const what: MissingThing[] = [...(today === 'DRAFT' ? (['NOT_IN_USE'] as const) : today === 'NO_SIZES' ? (['NO_SIZES'] as const) : []), ...(catalogue.priced.has(id) ? [] : (['NO_PRICE'] as const))]
+      const what: MissingThing[] = [...(today === 'DRAFT' ? (['NOT_IN_USE'] as const) : today === 'NO_SIZES' ? (['NO_SIZES'] as const) : []), ...(catalogue.priced.has(id) || lines.every((line) => line.styleId !== id || line.handUnitPrice !== null) ? [] : (['NO_PRICE'] as const))]
       out.push(...what.map((thing) => ({ style: { id, code, name }, what: thing })))
     }
     return out
@@ -58,5 +58,5 @@ export async function missingOf(
     const may = rights.every((right) => can(actor, right, { companyId }))
     who.set(what, { may, who: may ? null : await holderNamed(caller, { permission: SOLVERS[what], also: [PRODUCT_STYLES_VIEW], roleFirst: 'production_manager', companyId, partyId, everyCustomerFirst: true }) })
   }
-  return found.map(({ style, what }) => ({ style, lineIds: lines.flatMap((line) => (line.styleId === style.id ? [line.id] : [])), what, ...who.get(what)! }))
+  return found.map(({ style, what }) => ({ style, lineIds: lines.flatMap((line) => (line.styleId === style.id && (what !== 'NO_PRICE' || line.handUnitPrice === null) ? [line.id] : [])), what, ...who.get(what)! }))
 }
