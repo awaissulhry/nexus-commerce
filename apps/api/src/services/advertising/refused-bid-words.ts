@@ -26,7 +26,12 @@ export const LOW_LIST = '/marketing/ads/rules-automation/bid?view=keywords&show=
 export interface RefusedLine extends RefusedBid { campaignId: string; campaign: string; /** Of the campaign's day budget; null: euros. */ currency?: string | null; /** Sponsored Display. */ display?: boolean }
 
 const MOST = 10
-export const cash = (cents: number, currency: string | null | undefined) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency ?? 'EUR' }).format(cents / 100)
+const CURRENCIES: ReadonlySet<string> = new Set((Intl as typeof Intl & { supportedValuesOf(key: 'currency'): string[] }).supportedValuesOf('currency'))
+/** A code that is no currency reads as euro: `Intl` throws for some of them, and that ended the whole look. */
+export const cash = (cents: number, currency: string | null | undefined) => {
+  const code = currency?.trim().toUpperCase() ?? ''
+  return new Intl.NumberFormat('en-GB', { style: 'currency', currency: CURRENCIES.has(code) ? code : 'EUR' }).format(cents / 100)
+}
 /** Amazon's reason out of its raw answer: the message it carries, else the answer itself, short. */
 export const amazonSays = (error: string): string => (/"message"\s*:\s*"([^"]+)"/.exec(error)?.[1] ?? error.replace(/^amazon_rejected:\s*/, '')).slice(0, 160)
 
@@ -43,10 +48,11 @@ function toDo(list: readonly RefusedLine[], oneCampaign: boolean): string {
     here.length < left.length ? `Nexus cannot change ${it(left.length - here.length)} of ${left.length - here.length === 1 ? 'a Display ad' : 'Display ads'} by hand: set ${left.length - here.length === 1 ? 'it' : 'them'} at Amazon.` : '',
   ].filter(Boolean).join(' ')
 }
-export function refusedNotice(list: readonly RefusedLine[]): { title: string; body: string; href: string } {
+/** `hide`: for a person who may not see what the ads cost. No bid stands in it then, and Amazon's reason comes back from it without its amounts. */
+export function refusedNotice(list: readonly RefusedLine[], hide?: (reason: string) => string): { title: string; body: string; href: string } {
   const n = list.length, display = list.filter((r) => r.display).length, oneCampaign = new Set(list.map((r) => r.campaignId)).size === 1
-  const line = (r: RefusedLine) => `${[r.campaign, ...(r.display && r.group ? [r.group] : []), r.name].join(' · ')}: ${cash(r.bidCents, r.currency)} now, ${
-    r.unknown ? `Amazon refuses ${cash(r.wantCents, r.currency)}, and nobody knows an older bid: set the bid${r.display ? ' at Amazon' : ' by hand'}` : `${cash(r.wantCents, r.currency)} before`}. Amazon says: ${amazonSays(r.why)}`
+  const bids = (r: RefusedLine) => { const own = `nobody knows an older bid: set the bid${r.display ? ' at Amazon' : ' by hand'}`; return hide ? `very low now${r.unknown ? `, and ${own}` : ''}` : `${cash(r.bidCents, r.currency)} now, ${r.unknown ? `Amazon refuses ${cash(r.wantCents, r.currency)}, and ${own}` : `${cash(r.wantCents, r.currency)} before`}` }
+  const line = (r: RefusedLine) => `${[r.campaign, ...(r.display && r.group ? [r.group] : []), r.name].join(' · ')}: ${bids(r)}. Amazon says: ${hide ? hide(amazonSays(r.why)) : amazonSays(r.why)}`
   return {
     title: `Amazon refuses the old bid of ${n} ${display === n ? 'Display ad' : display ? 'ad' : 'keyword'}${n === 1 ? '' : 's'}: ${n === 1 ? 'it stays' : 'they stay'} low`,
     body: [...list.slice(0, MOST).map(line), ...(n > MOST ? [`and ${n - MOST} more`] : []), toDo(list, oneCampaign)].join('\n'),

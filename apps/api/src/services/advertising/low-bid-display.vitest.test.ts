@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { amazonMock, closeWorld, db, dbMock, gateMock, hoursPass, inside, openWorld, queueMock, resetWorld, world } from '../../test-support/low-bid-world.js'
 
-const seen = vi.hoisted(() => ({ refuses: null as string | null, notices: [] as Array<{ type: string; title: string; body?: string; href?: string }> }))
+const seen = vi.hoisted(() => ({ refuses: null as string | null, notices: [] as Array<{ type: string; title: string; body?: string; bodyWithoutMoney?: string; href?: string }> }))
 vi.mock('../../db.js', () => dbMock())
 vi.mock('../../lib/queue.js', async () => ({ ...(await queueMock()), redis: { connection: { get: async () => null, set: async () => 'OK', scan: async () => ['0', []], del: async () => 0 } } }))
 vi.mock('./ads-write-gate.js', (original) => gateMock(original as never))
@@ -14,7 +14,7 @@ vi.mock('./ads-api-client.js', async (original) => ({
   ...(await amazonMock(original as never)),
   sendSbSdUpdate: async (_ctx: unknown, request: unknown) => {
     const said = JSON.stringify(request), id = /"(?:adGroupId|targetId)":"?(\d+)/.exec(said)![1]!, cents = Math.round(Number(/"(?:bid|defaultBid)":"?([\d.]+)/.exec(said)![1]) * 100)
-    if (id === seen.refuses && cents > 2) return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT {"message":"Bid is over the budget"}' }
+    if (id === seen.refuses && cents > 2) return { ok: false, mode: 'live', rawResponse: null, error: 'HTTP 400 INVALID_ARGUMENT {"message":"Bid 0.70 is over the budget 20.00"}' }
     world.amazon.set(id, cents); return { ok: true, mode: 'live', rawResponse: {}, error: null }
   },
 }))
@@ -34,7 +34,7 @@ const refusedTwice = async () => {
 }
 
 /** The targets of the campaign as the Ad Manager lists them: the status, and what it says of a low bid. */
-const listed = async (low?: 'yes') => (await inside(() => managerLines({ from: '2026-03-11', to: '2026-03-20', level: 'keywords', page: 1, size: 50, sets: [], filters: { ranges: {}, ...(low ? { low } : {}) } } as never, { adSpend: true, revenue: true, margins: true }))).lines.map((l) => { const x = l as unknown as { id: string; bid: object; low: { refused?: string } | null }; return [x.id, x.bid, x.low?.refused ?? (x.low ? 'low' : null)] }).filter(([id]) => String(id).startsWith('d')).sort()
+const listed = async (low?: 'yes', adSpend = true) => (await inside(() => managerLines({ from: '2026-03-11', to: '2026-03-20', level: 'keywords', page: 1, size: 50, sets: [], filters: { ranges: {}, ...(low ? { low } : {}) } } as never, { adSpend, revenue: true, margins: true }))).lines.map((l) => { const x = l as unknown as { id: string; bid: object; low: { refused?: string } | null }; return [x.id, x.bid, x.low?.refused ?? (x.low ? 'low' : null)] }).filter(([id]) => String(id).startsWith('d')).sort()
 
 vi.setConfig({ testTimeout: 90_000 })
 beforeAll(openWorld, 180_000)
@@ -56,14 +56,21 @@ it('🔴 refused twice: told once which ad it is, by campaign, ad group and aim 
   await refusedTwice()
   expect(seen.notices.filter((n) => n.type === 'ads_low_bids_refused')).toEqual([expect.objectContaining({
     title: 'Amazon refuses the old bid of 1 Display ad: it stays low', href: '/marketing/ads/campaigns/d?tab=keywords&low=yes',
-    body: 'Test display · Test buyers · people who viewed the advertised products in the last 30 days: £0.02 now, £0.70 before. Amazon says: Bid is over the budget\nIt stays low until a person sets a bid that Amazon takes. Nexus cannot change the bid of a Display ad by hand: set it at Amazon.',
+    body: 'Test display · Test buyers · people who viewed the advertised products in the last 30 days: £0.02 now, £0.70 before. Amazon says: Bid 0.70 is over the budget 20.00\nIt stays low until a person sets a bid that Amazon takes. Nexus cannot change the bid of a Display ad by hand: set it at Amazon.',
+    // Everybody in the business gets it; who may not see what the ads cost gets this one.
+    bodyWithoutMoney: 'Test display · Test buyers · people who viewed the advertised products in the last 30 days: very low now. Amazon says: Bid … is over the budget …\nIt stays low until a person sets a bid that Amazon takes. Nexus cannot change the bid of a Display ad by hand: set it at Amazon.',
   })])
   expect(there()).toEqual([80, 2, 90])
   // The page that the notice opens lists it, and does not promise that the old bid comes back.
-  const D1 = ['d1', { bidCents: 70, lowNowCents: 2 }, 'Bid is over the budget']; expect(await listed('yes')).toEqual([D1]); expect(await listed()).toEqual([D1, ['d2', { bidCents: 90 }, null]])
+  const D1 = ['d1', { bidCents: 70, lowNowCents: 2 }, 'Bid 0.70 is over the budget 20.00']; expect(await listed('yes')).toEqual([D1]); expect(await listed()).toEqual([D1, ['d2', { bidCents: 90 }, null]])
+  expect((await listed('yes', false)).map(([, , why]) => why)).toEqual(['Bid … is over the budget …'])
 })
 it('the notice is right that nobody can set it on a page: Nexus refuses a person there, and changes nothing', async () => {
   await refusedTwice(); seen.refuses = null
   expect(await inside(() => updateAdTargetWithSync({ adTargetId: 'd1', patch: { bidCents: 55 }, actor: 'user:kim', reason: 'test', applyImmediately: true } as never))).toMatchObject({ ok: false, error: expect.stringMatching(/Sponsored Display/) }); await drain()
   expect(there()).toEqual([80, 2, 90])
+})
+it('🔴 a campaign with a currency that is no real code: the person is told all the same, in euro', async () => {
+  await inside(() => db().campaign.update({ where: { id: 'd' }, data: { dailyBudgetCurrency: 'EURO' } })); await refusedTwice()
+  expect(seen.notices.filter((n) => n.type === 'ads_low_bids_refused').map((n) => n.body)).toEqual([expect.stringContaining('€0.02 now, €0.70 before')])
 })
