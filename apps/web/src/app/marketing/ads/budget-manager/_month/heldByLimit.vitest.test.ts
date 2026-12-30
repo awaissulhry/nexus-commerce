@@ -52,3 +52,10 @@ it('🔴 the window of a market names what somebody keeps off, and opens the lis
   const amazon: Partial<AdsMonthRow> = { id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', standing: false, plan: { ...plan, pace: false }, brands: { on: true, campaigns: 0, paused: null, keptOff: [{ id: 'a', name: 'Lamp', since: '2031-12-27T10:00:00.000Z' }] } }
   for (const stopped of [null, { since: '2031-12-27T10:00:00.000Z', campaigns: 3 }]) { const html = window_(null, { ...amazon, stopped }).replace(/<!-- -->/g, ''); expect(html).toContain('“Lamp” stays off: somebody chose that. To switch it on again, go to Amazon.'); expect(html).toMatch(/<button[^>]*>See it…<\/button>/); expect(html).not.toContain('Nothing is paused') }
 })
+it('🔴 “Raise to” is always more than the limit of now, on eBay and on Amazon: at the end of a month the speed of today can end under it', () => {
+  const since = '2031-12-27T10:00:00.000Z', amazon = { id: 'amazon-IT', place: 'amazon-IT', channel: 'AMAZON', standing: false, heldSince: null, stopped: { since, campaigns: 3 } } as const
+  // 30 days of €22.50: the month ends at about €697.50, so the round number above it is €700.
+  const at = (budgetCents: number, more: Partial<AdsMonthRow> = {}) => { const r = row(since, { plan: { ...plan, budgetCents }, spendCents: 67_500, dailySpendCents: Array(30).fill(2_250), ...more }); return renderToStaticMarkup(createElement(MonthWindow, { m: { ...month(r), done: 30 }, row: r, ids: [r.id], tab: null, held: null, onGo: no, onClose: no, onSaved: no, onTab: no })).replace(/<!-- -->/g, '') }
+  expect(at(65_000)).toContain('>Raise to €700 for every month<'); expect(at(65_000, amazon)).toContain('>Raise to €700<')
+  for (const limit of [70_000, 71_000]) for (const html of [at(limit), at(limit, amazon)]) { expect(html).toMatch(/is stopped by its month limit|Nexus stopped it/); expect(html).not.toContain('Raise to €') }
+})

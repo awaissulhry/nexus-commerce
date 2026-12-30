@@ -40,7 +40,8 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
   const [days, setDays] = useState<DaysValue | null>(null), [day, setDay] = useState(Math.min(m.days, m.done + 2)), [lim, setLim] = useState<Record<string, Limits>>({}), [find, setFind] = useState(''), [status, setStatus] = useState('ENABLED'), [busy, setBusy] = useState(false), [bad, setBad] = useState<string | null>(null)
   const typed = centsOf(budget), typedNext = centsOf(nextText), wrong = monthFault(typed), wrongNext = monthFault(typedNext)
   const draft: MonthDraft = { [draftKey(r.id, 'budget')]: typed, [draftKey(r.id, 'pace')]: r.plan.pace === null ? null : pace, [draftKey(r.id, 'stop')]: stop }, l = lineOf(r, draft, m), was = lineOf(r, {}, m), cap = l.cap ?? 0, line = was.look.lineCents, over = was.look.overCents, slow = was.look.leftPerDayCents
-  const more = line == null || typed == null || Number.isNaN(typed) ? null : Math.ceil(line / 5000) * 5000, seven = endAt([was], m.days, m.done, 7)
+  // The round number over the end of the month. At the end of a month that can be the limit of now or less: then there is nothing to raise.
+  const round = line == null || typed == null || Number.isNaN(typed) ? null : Math.ceil(line / 5000) * 5000, more = round != null && round > (r.plan.budgetCents ?? 0) ? round : null, seven = endAt([was], m.days, m.done, 7)
 
   // ── its campaigns, only while they are looked at ──
   const from = `${m.month}-01`, to = `${m.month}-${String(Math.max(1, m.done)).padStart(2, '0')}`, looks = tab === 'camps'
