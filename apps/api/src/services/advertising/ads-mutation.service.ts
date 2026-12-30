@@ -39,6 +39,7 @@ import { bidCostType, marketLimitsOf, marketLimitsRefusal } from '@nexus/shared/
 import { normalizeMarketplaceCode } from '../../utils/marketplace-code.js'
 import { BRAIN_STATE_ACTOR, checkAdsWriteGate, entityBoundsDenial, logGateDeny, ownLimitsSentence, sentPastSentence, type EntityBoundsCampaign, type OwnLimit, type OwnLimitKind } from './ads-write-gate.js'
 import { brainLiveCeiling, brainOwnedCampaignIds } from './bid-brain/live.js'
+import { isLimitPause, limitPausePatchRefusal } from './limit-pause.js'
 import { STOP_IS_ON_WORDS, endsBrainFloor, isHeldLow, normalBidCents, type StopMark } from './normal-bid.js'
 import { queuedWriteLever } from './ads-authority-pins.js'
 import { JOB_AFTER_HOLD_MS, PERSON_STOP_WINDOW_MS, type StopWindow } from './stop-window.js'
@@ -160,7 +161,8 @@ export function isSchedulingEngineActor(actor: string): boolean {
  * campaign and ad-group write passes, so a pause added to a handler next year is refused here too.
  *
  * Refused: `status: 'PAUSED'` on a CAMPAIGN or AD_GROUP from any `automation:*` actor.
- * Not refused: a person (`user:*`) — the Pause button keeps working; a rule's ENABLED; and target
+ * Not refused: the two named writers below (the brain's stop of several days, the month limit's pause of what very low
+ * bids cannot stop); a person (`user:*`) — the Pause button keeps working; a rule's ENABLED; and target
  * level (`pause_target` stays a Bid rule action, capped below AUTO by the graduation ceiling).
  */
 export function isAutomatedPause(actor: string, status: string | null | undefined): boolean {
@@ -812,6 +814,11 @@ interface EnqueueArgs {
   act?: object
   /** The kept-paused hold this turn-on releases (waste/hold.ts). Kept the same way: stopped in time, it holds again. */
   releasedHold?: HoldColumns | null
+  /**
+   * Asked on what Amazon said just before (the pause at the month limit and its way back, limit-pause.service.ts): sent once, and not when it waited too long.
+   * The queue never repeats it by itself: Nexus reads Amazon again first. On the queue row's JSON, like `force`; the worker tells the gate when it was asked.
+   */
+  oneTry?: boolean
 }
 /** A queued write: its row, until when it can be stopped (null: it went at once), and when its job comes (null: its press asks for it). */
 interface Queued { id: string; stopUntil: string | null; jobDelayMs: number | null }
@@ -981,6 +988,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
         ...(args.remembered ? { remembered: args.remembered } : {}),
         ...(args.releasedHold ? { releasedHold: args.releasedHold } : {}),
         ...(args.act ? { act: args.act } : {}),
+        ...(args.oneTry ? { oneTry: true } : {}),
         // The press it belongs to, and who pressed: they may stop it (stop-writes.ts).
         ...(press ? { pressId: press.id } : {}),
         ...(personsWindow()?.press.by ? { pressedBy: personsWindow()!.press.by } : {}),
@@ -989,6 +997,7 @@ async function createQueueRow(tx: Tx, args: EnqueueArgs, holdUntil: Date, press:
       } as object,
       holdUntil,
       externalListingId: args.externalId,
+      ...(args.oneTry ? { maxRetries: 1 } : {}),
     },
     select: { id: true },
   })
@@ -1753,6 +1762,8 @@ export async function updateCampaignWithSync(args: {
    * campaign's name, start and end date, portfolio and archive.
    */
   allowSbSd?: boolean
+  /** The pause at the month limit and its way back: one try, no repeat by the queue (EnqueueArgs.oneTry). */
+  oneTry?: boolean
   /**
    * Editing correctness (group 3) — the values the caller judged this write against: the Ad Manager's bulk budget sends
    * the daily budget it showed (read through a cache up to 5 minutes old); a person's Undo the values the change it puts
@@ -1781,6 +1792,7 @@ export async function updateCampaignWithSync(args: {
       startDate: true, // P2b
       adProduct: true, // 6a
       type: true,
+      costType: true, // how a Display campaign pays (limit-pause.ts)
       budgetJson: true, // W4-11 — an SB lifetime budget is not set from Nexus
     },
   })
@@ -1824,9 +1836,16 @@ export async function updateCampaignWithSync(args: {
     logger.warn('[ads-mutation] refused a brain state write that is not a pause or a resume', { campaignId: args.campaignId, actor: args.actor, patch: Object.keys(args.patch) })
     return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: brainPatch }
   }
+  // The writer of the month limit's pause asks for on or off, and for nothing else (limit-pause.ts).
+  const limitPatch = limitPausePatchRefusal(args.actor, args.patch)
+  if (limitPatch) {
+    logger.warn('[ads-mutation] refused a write of the month limit that is not a pause or its way back', { campaignId: args.campaignId, patch: Object.keys(args.patch) })
+    return { ok: false, outboundQueueId: null, bidHistoryIds: [], actionLogId: null, error: limitPatch }
+  }
   // 1f — see isAutomatedPause. Same placement and reasoning as SYNC.1: before the diff, and loud. AB-12 — except the brain's
   // own pause for a stop of several days (isBrainStatePause), which the gate is asked about below before anything is written.
-  if (isAutomatedPause(args.actor, args.patch.status) && !isBrainStatePause(args)) {
+  // And except the pause at the month limit of a campaign that very low bids cannot stop (isLimitPause), asked the same way.
+  if (isAutomatedPause(args.actor, args.patch.status) && !isBrainStatePause(args) && !isLimitPause(args, existing)) {
     logger.warn('[ads-mutation] refused automated campaign pause', {
       campaignId: args.campaignId, actor: args.actor, from: existing.status, reason: args.reason ?? null,
     })
@@ -1968,6 +1987,7 @@ export async function updateCampaignWithSync(args: {
     letsGo: args.letsGo,
     transfer: args.transfer,
     sbSd: sbSdWrite != null && isSbSdCampaign(existing),
+    ...(args.oneTry ? { oneTry: true } : {}),
   }, local)
   if (notQueued(queued)) return queued.refused
   if (queued == null) {

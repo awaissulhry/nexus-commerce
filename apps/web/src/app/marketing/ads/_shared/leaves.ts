@@ -4,7 +4,7 @@
  *
  *   "A sale leaves 52% for ads. Without the tax: 42%."     a sentence: `leavesWords`
  *   "Loses money over 52%. Without the tax: 42%."          the same from the other side: `losesWords`
- *   "52%" over "no tax 42%"                                a cell or a tile: `percent(first)` and `besideWords`
+ *   "52%" over "without tax 42%"                                a cell or a tile: `percent(first)` and `besideWords`
  */
 import type { AdsPieceLimit } from '@nexus/shared/ads-left'
 import type { AdsTaxPair } from '@nexus/shared/ads-places'
@@ -57,10 +57,10 @@ export const leavesWords = (l: Limits): string => `A sale leaves ${percent(l.fir
 export const losesWords = (l: Limits, start = 'Loses money over'): string => `${start} ${percent(l.first, 0)}${named(l)}.${other(l)}`
 /** The second number alone, in a sentence: "without the tax 42%". */
 export const secondWords = (l: Limits): string | null => (l.second === null ? null : `${l.firstIs === 'with_tax' ? 'without' : 'with'} the tax ${percent(l.second, 0)}`)
-/** The second line of a cell or a tile, short enough for a narrow column: "no tax 42%", "with tax 52%"; "tax not known" when there is none. */
-export const besideWords = (l: Limits): string | null => (l.second !== null ? `${l.firstIs === 'with_tax' ? 'no tax' : 'with tax'} ${percent(l.second, 0)}` : l.held === 'no_rate' ? 'tax not known' : null)
+/** The second line of a cell or a tile, short enough for a narrow column: "without tax 42%", "with tax 52%"; "tax not known" when there is none. */
+export const besideWords = (l: Limits): string | null => (l.second !== null ? `${l.firstIs === 'with_tax' ? 'without tax' : 'with tax'} ${percent(l.second, 0)}` : l.held === 'no_rate' ? 'tax not known' : null)
 
-/** Beside an ACoS, in the second line of a list: "limit 52%, no tax 42%". */
+/** Beside an ACoS, in the second line of a list: "limit 52%, without tax 42%". */
 export const limitSaid = (l: Limits): string => `limit ${percent(l.first, 0)}${besideWords(l) ? `, ${besideWords(l)}` : ''}`
 
 /** Each ad sale may cost more than it leaves, on the lower number; while the tax is not known, for sure over the higher one. */

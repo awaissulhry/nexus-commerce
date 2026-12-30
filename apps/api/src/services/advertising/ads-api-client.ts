@@ -180,6 +180,11 @@ interface LiveCallOptions {
    * retried: Amazon refused those before doing anything.
    */
   noServerErrorRetry?: boolean
+  /**
+   * For a caller that has to know if the write may be there (the pause at the month limit and its way back). A 5xx is no answer: Amazon may have taken the
+   * write all the same. When a repeat then hears a no, the fault is given back, not the no; and the repeat comes within seconds, or not at all.
+   */
+  keepFault?: boolean
 }
 
 /**
@@ -378,16 +383,19 @@ async function reserveAmazon(region: string, isWrite: boolean): Promise<void> {
  *     budget issued one final UNCOUNTED request.
  */
 const RETRYABLE_STATUS = new Set([429, 423])
+/** The longest wait before a repeat after a fault that has to be known (LiveCallOptions.keepFault). */
+const KEEP_FAULT_MS = 10_000
 
 async function fetchWithRetry(
   url: string,
   opts: RequestInit,
-  ctx: { region: string; isWrite: boolean; connectionId: string | null; /** CC-25 — see LiveCallOptions.noServerErrorRetry. */ noServerErrorRetry?: boolean },
+  ctx: { region: string; isWrite: boolean; connectionId: string | null; /** CC-25 — see LiveCallOptions.noServerErrorRetry. */ noServerErrorRetry?: boolean; /** See LiveCallOptions.keepFault. */ keepFault?: boolean },
   maxAttempts = 3,
   maxLockAttempts = 5,
 ): Promise<Response> {
   let rateAttempts = 0
   let lockAttempts = 0
+  let fault: Response | null = null
   // P1.2 — each attempt goes through the channel gateway (account state, call ledger); this loop keeps
   // the retry policy and the quota reservation, so the gateway does not retry again. No account (legacy
   // env credentials, profiles OFF) → an app-level call.
@@ -395,20 +403,28 @@ async function fetchWithRetry(
   const send = adsTransport(ctx.connectionId, { appLevel: !ctx.connectionId, maxTransientRetries: 0, max429Retries: 0 })
 
   for (;;) {
-    await reserveAmazon(ctx.region, ctx.isWrite)
-    const res = await send(url, opts)
+    let res: Response
+    try {
+      await reserveAmazon(ctx.region, ctx.isWrite)
+      res = await send(url, opts)
+    } catch (err) {
+      // The repeat did not leave: that says nothing about the first one.
+      if (fault) return fault
+      throw err
+    }
     if (res.ok) return res
+    if (ctx.keepFault && res.status >= 500) fault ??= res
 
     const retryable = RETRYABLE_STATUS.has(res.status) || (res.status >= 500 && !ctx.noServerErrorRetry)
-    if (!retryable) return res
+    if (!retryable) return fault ?? res
 
     // 423 gets its own budget — see (3) above.
     if (res.status === 423) {
       lockAttempts++
-      if (lockAttempts >= maxLockAttempts) return res
+      if (lockAttempts >= maxLockAttempts) return fault ?? res
     } else {
       rateAttempts++
-      if (rateAttempts >= maxAttempts) return res
+      if (rateAttempts >= maxAttempts) return fault ?? res
     }
 
     const attempt = res.status === 423 ? lockAttempts : rateAttempts
@@ -419,6 +435,7 @@ async function fetchWithRetry(
     // concurrent callers collide again at exactly the same moment.
     const base = advised ?? backoff
     const delayMs = Math.round(base / 2 + Math.random() * (base / 2))
+    if (fault && delayMs > KEEP_FAULT_MS) return fault
 
     logger.warn('[ADS-LIVE] retrying', {
       status: res.status, attempt, delayMs, retryAfterHeader: header ?? null, url,
@@ -657,7 +674,7 @@ export async function liveCall<T>(opts: LiveCallOptions): Promise<T> {
       method: opts.method,
       headers,
       body: opts.body != null ? JSON.stringify(opts.body) : undefined,
-    }, { region: opts.region, isWrite: isMutatingCall(opts.method, opts.path), connectionId, noServerErrorRetry: opts.noServerErrorRetry })
+    }, { region: opts.region, isWrite: isMutatingCall(opts.method, opts.path), connectionId, noServerErrorRetry: opts.noServerErrorRetry, keepFault: opts.keepFault })
     if (!res.ok) {
       const text = await res.text()
       // ACR.0.6 — carry the status and body ON the error, not only inside the
@@ -1147,7 +1164,7 @@ export async function listSdTargets(ctx: ClientContext, opts: { externalCampaign
  * All of `/sd/*` uses GET with comma-separated query filters (the older style), unlike the v3
  * POST `/list` endpoints. Same shape as listSdTargets, which is proven live.
  */
-async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignIds: string[]): Promise<T[]> {
+async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignIds: string[], allStates = false): Promise<T[]> {
   if (adsMode() === 'sandbox') return []
   if (!externalCampaignIds.length) return []
   const out: T[] = []
@@ -1155,7 +1172,7 @@ async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignId
     const chunk = externalCampaignIds.slice(i, i + 50)
     const res = await liveCall<T[]>({
       profileId: ctx.profileId, region: ctx.region, method: 'GET',
-      path: `/sd/${resource}?campaignIdFilter=${encodeURIComponent(chunk.join(','))}`,
+      path: `/sd/${resource}?campaignIdFilter=${encodeURIComponent(chunk.join(','))}${allStates ? `&stateFilter=${encodeURIComponent('enabled,paused,archived')}` : ''}`,
       contentType: 'application/json', acceptHeader: 'application/json',
     })
     for (const r of res ?? []) out.push(r)
@@ -1163,8 +1180,9 @@ async function sdGet<T>(ctx: ClientContext, resource: string, externalCampaignId
   return out
 }
 
-export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[] }): Promise<V3CampaignSettings[]> {
-  const raw = await sdGet<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; tactic?: string; budget?: number; costType?: string }>(ctx, 'campaigns', opts.externalCampaignIds ?? [])
+/** `allStates`: names every state in the call, for a caller that has to see the paused ones too (Amazon's page does not say what it leaves out by itself). */
+export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[]; allStates?: boolean }): Promise<V3CampaignSettings[]> {
+  const raw = await sdGet<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; tactic?: string; budget?: number; costType?: string }>(ctx, 'campaigns', opts.externalCampaignIds ?? [], opts.allStates)
   // Normalised onto the same DTO the SP path produces so the comparison layer stays one shape.
   // SD reports `budget` as a bare number and has no targetingType or dynamicBidding.
   return raw.map((c) => ({
@@ -1183,7 +1201,7 @@ export async function listSdCampaigns(ctx: ClientContext, opts: { externalCampai
  * false MISSING_ON_AMAZON storm that SD did (4 campaigns, all of them). Caught before it shipped
  * only because the SD investigation made the pattern obvious.
  */
-export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[] }): Promise<V3CampaignSettings[]> {
+export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampaignIds?: string[]; /** As for listSdCampaigns. */ allStates?: boolean }): Promise<V3CampaignSettings[]> {
   if (adsMode() === 'sandbox') return []
   const ids = opts.externalCampaignIds ?? []
   if (!ids.length) return []
@@ -1194,6 +1212,7 @@ export async function listSbCampaigns(ctx: ClientContext, opts: { externalCampai
     const body: Record<string, unknown> = {
       maxResults: 100,
       campaignIdFilter: { include: ids },
+      ...(opts.allStates ? { stateFilter: { include: ['ENABLED', 'PAUSED', 'ARCHIVED'] } } : {}),
       ...(nextToken ? { nextToken } : {}),
     }
     const res = await liveCall<{ campaigns?: Array<{ campaignId?: number | string; name?: string; state?: string; portfolioId?: number | string | null; budget?: number; budgetType?: string }>; nextToken?: string }>({
@@ -2284,6 +2303,7 @@ export async function sendSbSdUpdate(
   ctx: ClientContext,
   request: SbSdRequest,
   label: string,
+  opts: Pick<LiveCallOptions, 'keepFault'> = {},
 ): Promise<{ ok: boolean; mode: AdsMode; rawResponse: unknown; error?: string | null }> {
   if (adsMode() === 'sandbox') {
     logger.info(`[ADS-SANDBOX] ${label}`, { profileId: ctx.profileId, method: request.method, route: request.path, body: request.body })
@@ -2295,6 +2315,7 @@ export async function sendSbSdUpdate(
     path: request.path,
     ...(request.body !== undefined ? { body: request.body, contentType: request.contentType } : {}),
     acceptHeader: request.acceptHeader,
+    ...opts,
   })
   const parsed = request.answer === 'v4' ? sbV4CampaignsResult(response) : request.answer === 'sbTargets' ? sbTargetsResult(response) : sbSdItemsResult(response)
   return { ok: parsed.ok, mode: 'live', rawResponse: response, error: parsed.error }

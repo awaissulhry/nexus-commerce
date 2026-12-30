@@ -5,7 +5,7 @@ const off = { withTax: 52.3, withoutTax: 41.8, held: 'off' as const }, on = { ..
 describe('two numbers with their names: the one in force first, the other one beside it', () => {
   it('the switch is off: the number with the tax first', () => {
     const l = limitsFrom(52.3, off)!
-    expect([leavesWords(l), losesWords(l), secondWords(l), besideWords(l)]).toEqual(['A sale leaves 52% for ads. Without the tax: 42%.', 'Loses money over 52%. Without the tax: 42%.', 'without the tax 42%', 'no tax 42%'])
+    expect([leavesWords(l), losesWords(l), secondWords(l), besideWords(l)]).toEqual(['A sale leaves 52% for ads. Without the tax: 42%.', 'Loses money over 52%. Without the tax: 42%.', 'without the tax 42%', 'without tax 42%'])
   })
   it('it is on: the number without the tax first', () => {
     const l = limitsFrom(41.8, on)!

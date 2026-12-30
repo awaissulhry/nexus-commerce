@@ -1,5 +1,6 @@
 import { workspaceKey } from '@nexus/database/workspace-context'
-import { ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
+import { ebayLimitStoppedWords, ebayMarketStoppedWords, ebayStoppedWords } from '@nexus/shared/ads-ebay-stop'
+import { heldByLimit } from './ebay-month-limit.js'
 /**
  * E4 (eBay Ads) — THE audited write layer. Every mutation flows through
  * executeOp(): validate → guardrails → gate (checkMarketingWriteGate) →
@@ -141,13 +142,15 @@ export async function loadBreakEvens(marketplaceShort: string, listingIds: strin
 export class EbayAdsStoppedError extends Error {
   constructor(message: string, readonly says: string) { super(message); this.name = 'EbayAdsStoppedError' }
 }
-/** Why every eBay ad write in this market is halted right now (the kill switch, or the halted state); null when not. */
+/** Why every eBay ad write in this market is halted right now (its own switch, the stop of all eBay, or its month limit); null when not. */
 export const ebayWritesHalted = async (marketplace: string): Promise<string | null> => (await haltOf(marketplace))?.message ?? null
 async function haltOf(marketplace: string): Promise<{ message: string; says: string } | null> {
   const ceiling = await prisma.marketingSpendCeiling.findFirst({ where: { channel: 'EBAY', marketplace, killSwitch: true } })
   if (ceiling) return { message: `kill switch is ON for EBAY/${marketplace} — all ad writes are halted`, says: ebayMarketStoppedWords(marketplace) }
   const state = await prisma.marketingAutomationState.findUnique({ where: { workspace_channel: workspaceKey({ channel: 'EBAY' }) } })
   if (state?.halted) return { message: `eBay ads automation state is HALTED (${state.haltReason ?? 'no reason recorded'}) — writes blocked`, says: ebayStoppedWords(state.haltReason) }
+  const limit = await heldByLimit(marketplace)
+  if (limit) return { message: `month limit is reached for EBAY/${marketplace} — ad writes in this market are halted until the 1st or a higher limit`, says: ebayLimitStoppedWords(marketplace, limit.rose) }
   return null
 }
 

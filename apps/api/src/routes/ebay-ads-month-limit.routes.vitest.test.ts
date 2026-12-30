@@ -1,5 +1,5 @@
 /**
- * The month limit of eBay ads: opening a page only reads it. What stops eBay is the check, and it runs where the answer can
+ * The month limit of eBay ads: opening a page only reads it. What stops a market is the check, and it runs where the answer can
  * change: new spend (ebay-ads-report-markets.vitest.test.ts), a limit that is saved, eBay started again, and every hour. The
  * real routes on PGlite. Every name is made up.
  */
@@ -42,25 +42,25 @@ describe('the month limit of eBay ads', () => {
     expect(await halt()).toMatchObject({ halted: false })
   })
 
-  it('the hourly check stops eBay, also when nobody opens a page; then the page says so', async () => {
+  it('the hourly check stops the market, also when nobody opens a page; then the page says so, and eBay itself goes on', async () => {
     await inside(() => db().marketingSpendCeiling.create({ data: { channel: 'EBAY', marketplace: 'EBAY_IT', monthlyCapCents: 4_000 } as never }))
     const { checkSpendCeilings } = await import('../services/marketing/ebay-ads-automation.service.js')
     await inside(() => checkSpendCeilings())
-    expect(await halt()).toMatchObject({ halted: true, haltedBy: 'auto:spend-ceiling' })
-    expect((await call('GET', '/automation/state')).body.ceilings).toMatchObject([{ halted: true }])
+    expect(await halt()).toMatchObject({ halted: false, haltedBy: null })
+    expect((await call('GET', '/automation/state')).body.ceilings).toMatchObject([{ marketplace: 'EBAY_IT', halted: true, since: expect.any(String) }])
   })
 
-  it('a limit saved below what is spent stops eBay now; one above it does not', async () => {
-    await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 9_000 }); expect(await halt()).toMatchObject({ halted: false })
+  const held = async () => (await call('GET', '/automation/state')).body.ceilings.map((c: { halted: boolean }) => c.halted)
+  it('a limit saved below what is spent stops the market now; one above it does not, and one raised over it starts it', async () => {
+    await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 9_000 }); expect(await held()).toEqual([false])
     const { body } = await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 4_000 })
-    expect(body).toMatchObject({ marketplace: 'EBAY_IT', monthlyCapCents: 4_000 }); expect(await halt()).toMatchObject({ halted: true })
+    expect(body).toMatchObject({ marketplace: 'EBAY_IT', monthlyCapCents: 4_000 }); expect(body).not.toHaveProperty('spentAt'); expect([await held(), (await halt())?.halted]).toEqual([[true], false])
+    await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 9_000 }); expect(await held()).toEqual([false])
   })
 
-  it('eBay started again while the limit is still used up: it stops again, and the answer says why', async () => {
+  it('eBay started again while the limit of a market is used up: eBay runs, and that market still waits', async () => {
     await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 4_000 })
-    expect((await call('POST', '/automation/state', { halted: false })).body).toMatchObject({ halted: true, haltReason: expect.stringContaining('EBAY_IT') })
-    await call('POST', '/automation/ceilings', { marketplace: 'EBAY_IT', monthlyCapCents: 9_000 })
-    expect((await call('POST', '/automation/state', { halted: false })).body).toMatchObject({ halted: false, globalMode: 'AUTO' })
+    expect((await call('POST', '/automation/state', { halted: false })).body).toMatchObject({ halted: false, globalMode: 'AUTO' }); expect(await held()).toEqual([true])
   })
 })
 

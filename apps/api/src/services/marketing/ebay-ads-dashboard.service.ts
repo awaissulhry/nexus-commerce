@@ -34,7 +34,7 @@ export function cpcPlaces(campaigns: readonly CpcCampaign[]): CpcPlace[] {
 }
 
 export interface PacingPayload {
-  ceilings: Array<{ marketplace: string; mtdCents: number; capCents: number; pct: number; projectedCents: number }>
+  ceilings: Array<{ marketplace: string; mtdCents: number; capCents: number; pct: number; projectedCents: number; /** The limit holds this market since then. */ since: string | null }>
   /** All markets as one number, as before; `places`: each market with its own money, so that a page can show only the chosen ones and never adds two currencies. */
   cpc: { campaigns: number; dailyBudgetCents: number; ydayFeesCents: number; utilizationPct: number | null; limitedCount: number; places: CpcPlace[] }
   asOf: string
@@ -162,7 +162,7 @@ export async function getEbayAdsDashboard(): Promise<{ recommendations: Recommen
   return {
     recommendations,
     pacing: {
-      ceilings: ceilings.map((cl) => ({ marketplace: cl.marketplace, mtdCents: cl.mtdCents, capCents: cl.capCents, pct: cl.pct, projectedCents: projectMonthEnd(cl.mtdCents) })),
+      ceilings: ceilings.map((cl) => ({ marketplace: cl.marketplace, mtdCents: cl.mtdCents, capCents: cl.capCents, pct: cl.pct, projectedCents: projectMonthEnd(cl.mtdCents), since: cl.since })),
       cpc: { campaigns: cpcRunning.length, dailyBudgetCents: sum('dailyBudgetCents'), ydayFeesCents: sum('ydayFeesCents'), utilizationPct: budgetUtilizationPct(sum('ydayFeesCents'), sum('dailyBudgetCents')), limitedCount: sum('limitedCount'), places },
       asOf: new Date().toISOString(),
     },

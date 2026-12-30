@@ -3,7 +3,7 @@
  * that two campaigns bid on, a size without a cost, a budget plan for a day, and a rule with limits of its own. Made up; no amount of it
  * stands anywhere else.
  */
-import { ago } from './ads-money-rights.js'
+import { ago, NOW } from './ads-money-rights.js'
 
 const day = (n: number) => new Date(`${ago(n).toISOString().slice(0, 10)}T00:00:00Z`)
 export async function fillMorePages(c: any): Promise<void> {
@@ -29,6 +29,10 @@ export async function fillMorePages(c: any): Promise<void> {
   for (const n of [2, 3, 4, 5]) for (const [entityType, id, local] of [['CAMPAIGN', 'X-again', 'again'], ['AD_TARGET', 'X-t-again', 't-again'], ['PRODUCT_AD', 'X-a-again', 'a-again']] as const) {
     await c.amazonAdsDailyPerformance.create({ data: { profileId: 'P-IT', marketplace: 'IT', adProduct: 'SPONSORED_PRODUCTS', date: day(n), entityType, entityId: id, localEntityId: local, impressions: 500, clicks: 10, costMicros: BigInt(11_287) * 10_000n, currencyCode: currency, sales7dCents: 25_717, orders7d: 1, units7d: 1, reportedAt: ago(1) } })
   }
+
+  // A keyword that a stop had put low: Amazon refused its old bid twice in the last day, and writes the bid and the budget into its reason.
+  await c.adTarget.create({ data: { id: 't-refused', adGroupId: 'g-again', externalTargetId: 'X-t-refused', kind: 'KEYWORD', expressionType: 'EXACT', expressionValue: 'dim lamp', bidCents: 2, suppressedFromBidCents: 2_683, status: 'ENABLED' } })
+  for (const hours of [2, 9]) await c.adMutation.create({ data: { entityType: 'AD_TARGET', entityId: 't-refused', field: 'bid', intendedValue: '2683', previousValue: '2', state: 'FAILED', lastError: 'amazon_rejected: [{"message":"Bid 26.83 is over the budget 291.89"}]', actor: 'automation:low-bid-finish', settledAt: new Date(NOW.getTime() - hours * 3_600_000), createdAt: new Date(NOW.getTime() - hours * 3_600_000) } })
 
   // A goal with its plan, its limits and the budget of its product.
   const plan = await c.autopilotPlan.create({ data: { id: 'goal-plan', name: 'Test goal of lamps', marketplace: 'IT', goal: 'BALANCED', autonomy: 'SUGGEST', campaignIds: ['words'], guardrails: { targetAcosPct: 29, maxBidCents: 5_417, bidMinCents: 1_213, bidMaxCents: 6_427, dailyBudgetCents: 23_801 } } })

@@ -113,4 +113,20 @@ describe('ads automation notices reach this business’s people, and only them',
     expect(await count(A, inA)).toBe(2)
     expect(await count(A, inBoth)).toBe(1)
   })
+
+  it('🔴 a notice with a text of its own for who may not see what the ads cost: each member reads theirs, once', async () => {
+    const C = 'ws_ads_c', q = database.db, people: Record<string, string> = {}
+    await q.query(`INSERT INTO "Workspace" (id,name,status,"createdByUserId","creationKey","updatedAt") VALUES ($1,'Business C','active','t',$1,CURRENT_TIMESTAMP)`, [C])
+    const owner = (await q.query<{ id: string }>(`SELECT id FROM "Role" WHERE key = 'OWNER'`)).rows[0]!.id
+    for (const [who, permissions] of [['owner', null], ['spend', ['financials.adspend.view']], ['all', ['financials.view']], ['none', ['pages.advertising']], ['noRole', null]] as const) {
+      const id = people[who] = randomUUID(), m = randomUUID(), role = who === 'owner' ? owner : randomUUID()
+      await q.query(`INSERT INTO "UserProfile" (id,email,status,"updatedAt") VALUES ($1,$2,'active',CURRENT_TIMESTAMP)`, [id, `${id}@example.test`]); await q.query(`INSERT INTO "WorkspaceMembership" (id,"workspaceId","userId",status,"updatedAt") VALUES ($1,$2,$3,'active',CURRENT_TIMESTAMP)`, [m, C, id])
+      if (permissions) await q.query(`INSERT INTO "Role" (id,key,name,permissions,"updatedAt") VALUES ($1,$2,$2,$3,CURRENT_TIMESTAMP)`, [role, `TEST_${who}`, permissions])
+      if (who !== 'noRole') await q.query(`INSERT INTO "WorkspaceMemberRole" ("membershipId","roleId") VALUES ($1,$2)`, [m, role])
+    }
+    const tell = () => withWorkspace({ workspaceId: C, actorUserId: null, membershipId: null, roleKeys: [] }, () => notify.notifyAutomationDetailed({ type: 'ads-test-amounts', severity: 'warn', title: 'Refused', body: 'Bid €0.60', bodyWithoutMoney: 'Bid …' }))
+    expect(await tell()).toEqual({ created: 5, deduped: false, wouldHaveReached: 5 }); expect(await tell()).toEqual({ created: 0, deduped: true, wouldHaveReached: 5 })
+    const read = async (who: string) => (await withWorkspace({ workspaceId: C, actorUserId: people[who]!, membershipId: null, roleKeys: [] }, () => database.client.notification.findMany({ where: { userId: people[who]!, type: 'ads-test-amounts' }, select: { body: true } }))).map((x) => x.body)
+    expect(Object.fromEntries(await Promise.all(Object.keys(people).map(async (w) => [w, await read(w)])))).toEqual({ owner: ['Bid €0.60'], spend: ['Bid €0.60'], all: ['Bid €0.60'], none: ['Bid …'], noRole: ['Bid …'] })
+  })
 })

@@ -435,6 +435,24 @@ describe('W4-2 — enable-ads lifts a pause no Claude request made only when ask
     expect(engine).not.toMatch(/ask again/)
   })
 
+  it('🔴 what the month limit paused: held by it, "Bring back"; waiting for a person, both buttons; kept off by somebody, at Amazon and never "Bring back"', async () => {
+    const actor = 'automation:budget-manager-pause', args = (id: string) => ({ campaignIds: [id], includePeoplesPauses: true }), said = async (id: string) => (await preview('enable-ads', args(id))).error as string
+    const limit = (id: string, to: 'PAUSED' | 'ENABLED', note: Record<string, unknown>) => inside(async () => {
+      await campaign(id, { type: 'SB', adProduct: 'SPONSORED_BRANDS', status: 'PAUSED' })
+      await database.client.adsLimitPause.create({ data: { campaignId: id, marketplace: 'IT', month: '2031-03', capCents: 1_000, by: actor, reason: 'test', arrivedAt: new Date(), ...note } })
+      for (const s of ['PAUSED', ...(to === 'ENABLED' ? ['ENABLED'] : [])]) await database.client.advertisingActionLog.create({ data: { userId: actor, actionType: 'pause_campaign', entityType: 'CAMPAIGN', entityId: id, payloadBefore: { status: s === 'PAUSED' ? 'ENABLED' : 'PAUSED' }, payloadAfter: { status: s }, createdAt: new Date(Date.now() - (s === 'PAUSED' ? 60_000 : 30_000)) } })
+    })
+    await limit('c-lp1', 'PAUSED', {}); await limit('c-lp2', 'PAUSED', { backWhy: 'not_sure' }); await limit('c-lp3', 'ENABLED', { backWhy: 'not_sure' })
+    expect(await said('c-lp1')).toMatch(/Nexus paused it at the month limit of its market .* switches it on again on the 1st.*a person brings it back for the rest of the month with "Bring back" in the Budget Manager\.$/)
+    const waits = await said('c-lp2'); expect(waits).toMatch(/Nexus does not know who switched it off\..*it waits for a person's choice in the Budget Manager, "Switch it on" or "Leave it off"\.$/); expect(waits).not.toMatch(/Bring back|on the 1st/)
+    // Amazon gave no answer to the way back: the last thing on record is "on". A person may still approve it here; without that wish, the two buttons are named.
+    expect((await preview('enable-ads', { campaignIds: ['c-lp3'] })).error).toMatch(/after the month limit: it waits for a person's choice in the Budget Manager, "Switch it on" or "Leave it off"/)
+    // The real press of a person lets go of it.
+    const { keepOff } = await import('../../advertising/limit-pause.service.js'); expect(await inside(() => keepOff({ campaignIds: ['c-lp1'], actor: 'user:u-person' }))).toMatchObject([{ ok: true }])
+    for (const left of [await said('c-lp1'), (await preview('enable-ads', { campaignIds: ['c-lp1'] })).error as string]) { expect(left).toMatch(/Nexus paused it at the month limit of its market .*, and somebody keeps it off since.*Nexus does not switch it on again: switch it on at Amazon\.$/); expect(left).not.toMatch(/Bring back|on the 1st|ask again/) }
+    expect(await statusOf('Campaign', 'c-lp1')).toBe('PAUSED')
+  })
+
   it('a plain approve does not run it; approved with the code it runs as the approver; undo asks pause-ads', async () => {
     const asked = await ask('enable-ads', { campaignIds: ['c-w1'], includePeoplesPauses: true })
     expect(asked.approvalId).toBeTruthy()

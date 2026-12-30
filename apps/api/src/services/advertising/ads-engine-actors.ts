@@ -85,7 +85,7 @@ export const ENGINE_ACTORS: readonly EngineActorDef[] = [
     exclude: ['automation:dayparting-disable', 'automation:dayparting-delete'],
   },
   { key: 'budget-schedules', label: 'Budget schedules', prefixes: ['automation:budget-schedule-'] },
-  { key: 'budget-enforce', label: 'Budget enforcement', actors: ['automation:budget-manager-cron', 'automation:budget-manager'] },
+  { key: 'budget-enforce', label: 'Budget enforcement', actors: ['automation:budget-manager-cron', 'automation:budget-manager', 'automation:budget-manager-pause'] },
   { key: 'budget-pools', label: 'Budget pools', actors: ['automation:budget-pool-rebalance'] },
   { key: 'auto-bid', label: 'Bid optimiser', actors: ['automation:auto-bid'] },
   { key: 'tos-defense', label: 'Top-of-Search defense', actors: ['automation:tos-optimizer'] },

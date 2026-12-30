@@ -8863,6 +8863,7 @@ CREATE TABLE "MarketingSpendCeiling" (
     "monthlyCapCents" INTEGER NOT NULL,
     "currency" TEXT NOT NULL DEFAULT 'EUR',
     "killSwitch" BOOLEAN NOT NULL DEFAULT false,
+    "spentAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -10606,6 +10607,7 @@ CREATE TABLE "AdsAutomationState" (
     "taxOutBy" TEXT,
     "taxOutMarkets" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "taxOutRates" JSONB,
+    "goOnAtLimitMarkets" TEXT[] DEFAULT ARRAY[]::TEXT[],
     "lastCheckedAt" TIMESTAMP(3),
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -11991,6 +11993,31 @@ CREATE TABLE "AdsBrainNegative" (
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "AdsBrainNegative_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "AdsLimitPause" (
+    "workspaceId" TEXT NOT NULL DEFAULT NULLIF(current_setting('nexus.workspace_id', true), ''),
+    "id" TEXT NOT NULL,
+    "campaignId" TEXT NOT NULL,
+    "marketplace" TEXT NOT NULL,
+    "month" TEXT NOT NULL,
+    "capCents" INTEGER NOT NULL,
+    "by" TEXT NOT NULL,
+    "reason" TEXT NOT NULL,
+    "pausedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "arrivedAt" TIMESTAMP(3),
+    "backAt" TIMESTAMP(3),
+    "backWhy" TEXT,
+    "backBy" TEXT,
+    "askedAt" TIMESTAMP(3),
+    "tries" INTEGER NOT NULL DEFAULT 0,
+    "lastError" TEXT,
+    "endedAt" TIMESTAMP(3),
+    "endedWhy" TEXT,
+    "endedBy" TEXT,
+
+    CONSTRAINT "AdsLimitPause_pkey" PRIMARY KEY ("id")
 );
 
 -- CreateTable
@@ -19601,6 +19628,15 @@ CREATE INDEX "AdsBrainNegative_workspaceId_idx" ON "AdsBrainNegative"("workspace
 
 -- CreateIndex
 CREATE UNIQUE INDEX "AdsBrainNegative_workspaceId_productId_marketplace_key_key" ON "AdsBrainNegative"("workspaceId", "productId", "marketplace", "key");
+
+-- CreateIndex
+CREATE INDEX "AdsLimitPause_campaignId_endedAt_idx" ON "AdsLimitPause"("campaignId", "endedAt");
+
+-- CreateIndex
+CREATE INDEX "AdsLimitPause_marketplace_month_idx" ON "AdsLimitPause"("marketplace", "month");
+
+-- CreateIndex
+CREATE INDEX "AdsLimitPause_workspaceId_idx" ON "AdsLimitPause"("workspaceId");
 
 -- CreateIndex
 CREATE INDEX "AdsBrainStateDecision_campaignId_createdAt_idx" ON "AdsBrainStateDecision"("campaignId", "createdAt" DESC);

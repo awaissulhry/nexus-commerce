@@ -29,6 +29,7 @@
 import prisma from '../../db.js'
 import { logger } from '../../utils/logger.js'
 import { workspaceContext } from '../../lib/workspace-context.js'
+import { FIELDS, OWNER_ROLE_KEY, expandPermissions } from '@nexus/shared/permissions'
 
 /**
  * Ads fix 7d (review 8.8) — where an automation notice links: the Control Room, where Resume and the dial live. The old
@@ -41,6 +42,8 @@ export interface AutomationNotice {
   severity?: 'info' | 'success' | 'warn' | 'danger'
   title: string
   body?: string
+  /** The same without amounts, for the people who may not see what the ads cost. Everybody gets `body` when it is not there. */
+  bodyWithoutMoney?: string
   href?: string
   meta?: Record<string, unknown>
 }
@@ -103,6 +106,22 @@ async function recipients(): Promise<string[] | null> {
   return users.map((u) => u.id)
 }
 
+/** Of these people, the ones who may not see what the ads cost: the same rule as for an answer of the server (lib/auth/sees-money.ts). Not readable: nobody sees it. */
+async function seeNoSpend(ids: readonly string[]): Promise<Set<string>> {
+  const profiles = process.env.NEXUS_WORKSPACES_ENABLED === '1', id = { in: [...ids] }, roles = { select: { role: { select: { key: true, permissions: true } } } } as const
+  if (!profiles && process.env.NEXUS_RBAC_MODE !== 'enforce') return new Set()
+  try {
+    const people = profiles
+      ? (await prisma.workspaceMembership.findMany({ where: { workspaceId: workspaceContext()!.workspaceId, status: 'active', userId: id }, select: { userId: true, roles } })).map((m) => ({ id: m.userId, roles: m.roles }))
+      : (await prisma.userProfile.findMany({ where: { id }, select: { id: true, roleAssignments: roles } })).map((u) => ({ id: u.id, roles: u.roleAssignments }))
+    const sees = people.filter((p) => { const all = expandPermissions(p.roles.flatMap((r) => r.role.permissions)); return p.roles.some((r) => r.role.key === OWNER_ROLE_KEY) || all.has(FIELDS.financialsView) || all.has(FIELDS.financialsAdspendView) })
+    return new Set(ids.filter((x) => !sees.some((p) => p.id === x)))
+  } catch (e) {
+    logger.warn('[ads-automation-notify] who may see the money could not be read: the notice goes without its amounts', { error: String(e).slice(0, 140) })
+    return new Set(ids)
+  }
+}
+
 export async function notifyAutomationDetailed(n: AutomationNotice): Promise<NotifyResult> {
   try {
     const everyone = await recipients()
@@ -122,7 +141,7 @@ export async function notifyAutomationDetailed(n: AutomationNotice): Promise<Not
         where: {
           type: n.type,
           title: n.title,
-          body: n.body ?? null,
+          body: n.bodyWithoutMoney == null ? n.body ?? null : { in: [n.body ?? '', n.bodyWithoutMoney] },
           readAt: null,
           createdAt: { gte: since },
           userId: { in: everyone },
@@ -136,13 +155,14 @@ export async function notifyAutomationDetailed(n: AutomationNotice): Promise<Not
       }
     }
 
+    const hidden = n.bodyWithoutMoney == null ? new Set<string>() : await seeNoSpend(targets)
     await prisma.notification.createMany({
       data: targets.map((userId) => ({
         userId,
         type: n.type,
         severity,
         title: n.title,
-        body: n.body ?? null,
+        body: (hidden.has(userId) ? n.bodyWithoutMoney : n.body) ?? null,
         href: n.href ?? AUTOMATION_HREF,
         meta: (n.meta ?? undefined) as never,
       })),

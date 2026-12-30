@@ -8067,6 +8067,10 @@
       "fields": []
     },
     {
+      "name": "AdsLimitPause",
+      "fields": []
+    },
+    {
       "name": "AdsBrainStateDecision",
       "fields": []
     },

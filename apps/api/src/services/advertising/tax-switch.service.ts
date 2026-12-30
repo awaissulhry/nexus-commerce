@@ -32,6 +32,7 @@ import { moveTaxRates } from '../ads-core/tax-rate-moves.js'
 import { AUTOMATION_ACTOR, stepForTax } from '../marketing/ebay-ads-automation.service.js'
 import { flushAdsCache } from './ads-cache.js'
 import { getAutomationState } from './ads-automation-state.service.js'
+import { marketsHeld } from '../marketing/ebay-month-limit.js'
 import { personOf } from './ads-control-changes.service.js'
 import { adsMarketLists } from './ads-markets.service.js'
 import { breakevenByProduct, type ProductBreakeven } from './ads-target-acos.service.js'
@@ -188,18 +189,18 @@ const canLift = (action: unknown) => { const a = action as { type?: unknown; del
 // The ads are the ones that the rules change (ebay-ads-automation.service.ts): also those of a paused campaign.
 async function ebayFound(tax: TaxView, markets: readonly AdsTaxMarket[], to: To, since: Date | null): Promise<Found> {
   const stateOf = new Map(markets.map((m) => [m.market, m.state]))
-  const [state, rules, searches, rows, ads, lowered] = await Promise.all([
-    prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true } }),
-    prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { id: true, name: true, mode: true, action: true }, orderBy: { name: 'asc' } }),
-    prisma.ebayRateDiscoveryPlan.findMany({ where: { status: 'ACTIVE' }, select: { id: true, campaign: { select: { name: true } } } }),
+  const [state, held, rules, searches, rows, ads, lowered] = await Promise.all([
+    prisma.marketingAutomationState.findFirst({ where: { channel: 'EBAY' }, select: { globalMode: true, halted: true } }), marketsHeld(),
+    prisma.ebayAdsRule.findMany({ where: { enabled: true }, select: { id: true, name: true, mode: true, action: true, marketplace: true }, orderBy: { name: 'asc' } }),
+    prisma.ebayRateDiscoveryPlan.findMany({ where: { status: 'ACTIVE' }, select: { id: true, campaign: { select: { name: true, marketplace: true } } } }),
     prisma.ebayListingEconomics.findMany({ where: { priceCents: { gt: 0 }, cogsCents: { gt: 0 } }, select: { itemId: true, marketplace: true, priceCents: true, cogsCents: true, ebayFeesCents: true, shippingCostCents: true } }),
     prisma.ebayAd.findMany({ where: { listingId: { not: null }, status: 'ACTIVE', campaign: { fundingModel: 'COST_PER_SALE', status: { in: [...EBAY_MANAGED_STATUSES] } } }, select: { listingId: true, bidPercentage: true, campaign: { select: { marketplace: true, bidPercentage: true } } } }),
     since ? loweredSince(since) : null,
   ])
   const stopped = !state || state.halted || state.globalMode === 'OFF'
   const movers: AdsTaxMover[] = [
-    ...rules.filter((r) => EBAY_TAKES.has(String((r.action as { type?: unknown } | null)?.type))).map((r): AdsTaxMover => ({ kind: 'rule', id: r.id, name: r.name, mode: stopped ? 'stopped' : state.globalMode === 'AUTO' && r.mode === 'AUTOPILOT' ? 'auto' : 'ask', ...(to === 'off' && canLift(r.action) ? { lifts: true } : {}) })),
-    ...searches.map((s): AdsTaxMover => ({ kind: 'rate_search', id: s.id, name: s.campaign.name, mode: stopped ? 'stopped' : 'ask' })),
+    ...rules.filter((r) => EBAY_TAKES.has(String((r.action as { type?: unknown } | null)?.type))).map((r): AdsTaxMover => ({ kind: 'rule', id: r.id, name: r.name, mode: stopped || (r.marketplace && held.has(r.marketplace)) ? 'stopped' : state.globalMode === 'AUTO' && r.mode === 'AUTOPILOT' ? 'auto' : 'ask', ...(to === 'off' && canLift(r.action) ? { lifts: true } : {}) })),
+    ...searches.map((s): AdsTaxMover => ({ kind: 'rate_search', id: s.id, name: s.campaign.name, mode: stopped || held.has(s.campaign.marketplace) ? 'stopped' : 'ask' })),
   ]
   const at = (market: string, item: string) => `${taxMarket('EBAY', market)}|${item}`, rate = new Map<string, number>()
   for (const a of ads) { const r = asText(a.bidPercentage ?? a.campaign.bidPercentage), key = at(a.campaign.marketplace, a.listingId!); if (r != null) rate.set(key, Math.max(rate.get(key) ?? 0, r)) }

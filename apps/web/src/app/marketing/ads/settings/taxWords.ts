@@ -1,6 +1,6 @@
 /** The switches "take the tax out of what ads may cost" as a page draws them: rows and words, no reading and no press. Pure (`taxSwitch.vitest.test.ts`). */
 import { adsMarketName } from '@nexus/shared/ads-places'
-import { taxStands, type AdsTaxLine, type AdsTaxLook, type AdsTaxLoss, type AdsTaxMarketLook, type AdsTaxMover, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
+import { taxSaysNow, taxStands, type AdsTaxLine, type AdsTaxLook, type AdsTaxLoss, type AdsTaxMarketLook, type AdsTaxMover, type AdsTaxPressed, type AdsTaxShop, type AdsTaxSwitch } from '@nexus/shared/ads-tax-switch'
 import { count, percent, whenCap } from '../campaigns/_manager/format'
 
 export const shopName = (s: AdsTaxShop) => (s === 'EBAY' ? 'eBay' : 'Amazon')
@@ -11,6 +11,8 @@ export function sinceWords(s: AdsTaxSwitch): string {
 }
 /** The line after a press. On, but no market is ready: it must not say that Nexus counts without the tax now, nor that nothing changes while the profit does. */
 export const doneTitle = (s: Pick<AdsTaxSwitch, 'shop' | 'on' | 'markets'>): string => `${shopName(s.shop)}: ${!s.on ? 'counts with the tax again' : s.markets.some((m) => m.state === 'works') ? 'counts without the tax now' : `switched on, but ${taxStands(s)}`}`
+/** Under that line: only what the row beside the switch does not say already. */
+export const doneSays = (p: Pick<AdsTaxPressed, 'says' | 'switch'>): string[] => taxSaysNow(p.says, p.switch.markets).filter((w) => !p.switch.says.includes(w))
 /** What holds in a market once the switch is on. */
 export function marketHolds(m: AdsTaxMarketLook, to: 'on' | 'off'): string {
   if (m.already) return 'Counts without the tax already'

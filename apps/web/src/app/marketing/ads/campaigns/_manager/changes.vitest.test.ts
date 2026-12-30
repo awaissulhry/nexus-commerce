@@ -3,13 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AdsManagerKeywordLine } from '@nexus/shared/ads-manager'
 import { marketLimitsRefusal } from '@nexus/shared/ads-market-limits'
 import { adsSwitchedOff } from '@nexus/shared/ads-places'
-import { backSteps, budgetPast, heldWhy, isTest, jobsOf, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
+import { backSteps, budgetPast, heldWhy, isTest, jobsOf, nowWords, planOf, shopHeldWhy, type Asked, type Kind, type Line, type Step } from './changes'
 import { serverWords } from '../../_shared/serverWords'
 import { HELD } from '../../_parts/stopTime'
 import { setSendAnywayAsker, type SendAnywayAsk } from '../../_shared/sendAnyway'
 import { bundlesOf, canStop, canTakeBack, readAnswer, sendSteps, stopWaiting, takeBack, type Outcome, type Post } from './send'
-import { isGoingBack, lowShort } from './levels'
+import { isGoingBack, lowShort, refusedLow, refusedSays } from './levels'
 import { outsideShop } from './lowest'
+import { goesSays } from './wait'
 import { bidPlan, bidsWait, isProductNumber, nextBid, runPlan } from './small'
 
 const line = (over: Partial<Line> = {}): Line => ({
@@ -75,6 +76,13 @@ describe('on, sleep, pause, archive', () => {
     const s = step(line(), 'onoff', { onoff: 'sleep' })
     expect(JSON.stringify(s.req.body)).not.toMatch(/PAUSED/)
     expect(s).toMatchObject({ stops: true, many: 'suppress', req: { path: '/api/advertising/budget-manager/scenario/commit', body: { changes: [{ entityType: 'campaign', entityId: 'c1', kind: 'suppress' }] } } })
+  })
+  it('a Brands campaign that Nexus paused at the month limit: it can be turned on here, for the rest of the month; nothing else of it can be changed', () => {
+    const l = line({ kind: 'sb', status: 'paused', limitPause: { since: '2026-12-29T09:00:00Z', backOn: '2027-01-01' } }), on = step(l, 'onoff', { onoff: 'on' })
+    expect([on.now, on.next, on.to, on.req]).toEqual(['Paused by Nexus until 1 Jan', 'On for the rest of the month', 'shop', { method: 'POST', path: '/api/advertising/money-pages/month/bring-back', body: { campaignIds: ['c1'] } }])
+    // It goes at once, and the window says so before the press too.
+    expect([on.atOnce, goesSays([on])]).toEqual([true, 'It goes at once.']); expect(nowWords({ ...l, limitPause: { ...l.limitPause!, coming: true } }, 'onoff')).toBe('Nexus brings it back')
+    expect([planOf(l, 'onoff', { onoff: 'archive' }).state, planOf(l, 'budget', { budget: { mode: 'set', value: 5 } as never }).state, planOf(line({ kind: 'sb', status: 'paused' }), 'onoff', { onoff: 'on' }).state]).toEqual(['out', 'out', 'out'])
   })
   it('waking up gives the old bids back; turning on a paused one turns it on', () => {
     expect(step(line({ status: 'sleeping' }), 'onoff', { onoff: 'on' }).many).toBe('restore')
@@ -340,6 +348,12 @@ describe('what lies under a campaign', () => {
 describe('the end of a stop', () => {
   it('a stop that is over says that the old bids are coming back', () => {
     expect([lowShort({}), lowShort({ goingBack: true }), isGoingBack(null)]).toEqual(['Bids very low', 'Old bids are coming back', false])
+  })
+  it('🔴 Amazon refuses the old bid: it does not come back by itself, and a new one goes at once', () => {
+    const low = { since: '', by: { kind: 'nobody' as const, name: null }, floorCents: 2 }, bid = { bidCents: 70, lowNowCents: 2 }, k = (over: object) => ({ level: 'keywords', key: 'amazon:t', id: 't', channel: 'AMAZON', market: 'IT', currency: 'EUR', name: 'boots', status: 'sleeping', campaign: { id: 'c', name: 'C' }, group: { id: 'g', name: 'G' }, access: { mayWrite: 'yes', why: null }, bid, low, ...over }) as unknown as AdsManagerKeywordLine
+    const no = k({ low: { ...low, refused: 'Bid is over the budget.' } }), note = (l: AdsManagerKeywordLine) => { const p = bidPlan(l, 40); return p.state === 'change' ? p.step.note : p }
+    expect([refusedLow(no.low), refusedLow(k({}).low), refusedLow(null)]).toEqual(['Bid is over the budget.', null, null]); expect(refusedSays('Bid is over the budget.', 'sp_manual')).toBe('The stop is over, but Amazon refuses the old bid: “Bid is over the budget”. It stays low until you set a bid that Amazon takes'); expect(refusedSays('No', 'sd')).toMatch(/until you set another bid at Amazon$/)
+    expect(note(k({}))).toMatch(/Your new bid waits, and comes when the stop ends/); expect(note(no)).toBe('Low now (€0.02), and no stop is on: your new bid goes at once'); expect([bidsWait([k({})]), bidsWait([no])]).toEqual(['1 bid is held very low now', null])
   })
 })
 

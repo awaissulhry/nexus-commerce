@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { taxLookHead, taxOffSays, taxSwitchSays, type AdsTaxMarket } from './ads-tax-switch.js'
+import { taxLookHead, taxOffSays, taxSaysNow, taxSwitchSays, type AdsTaxMarket } from './ads-tax-switch.js'
 
 const m = (market: string, state: AdsTaxMarket['state']): AdsTaxMarket => ({ market, state, taxPct: state === 'no_rate' ? null : 20 })
 
@@ -45,6 +45,13 @@ describe('off again', () => {
     expect(taxOffSays('EBAY', 1)[2]).toBe('1 rate went down while this was on. It stays down until you take it back.')
     expect(taxOffSays('EBAY')[2]).toBe('No rule has lowered a rate while this was on.')
     expect(taxOffSays('EBAY', null)[2]).toBe('What rules lowered stands in the change log.')
+  })
+  it('no market was ready: no bid went down, so nobody reads that bids climb back', () => {
+    const says = taxOffSays('AMAZON'), none = taxSaysNow(says, [m('IT', 'not_proven'), m('DE', 'waits')])
+    expect(none).toEqual(says.slice(0, 2)); expect(none.join(' ')).not.toMatch(/climb|lower target/)
+    expect(taxSaysNow(says, [m('IT', 'not_proven'), m('DE', 'works')])).toEqual(says)
+    // The markets could not be read: nobody knows, so every word stays.
+    expect(taxSaysNow(says, [])).toEqual(says); expect(taxSaysNow(taxOffSays('EBAY', 3), [m('FR', 'no_rate')])).toEqual(taxOffSays('EBAY', 3))
   })
   it('a rule on Auto that sets rates by the limit raises them at once: then nobody reads that they stay down', () => {
     const says = taxOffSays('EBAY', 3, 1)

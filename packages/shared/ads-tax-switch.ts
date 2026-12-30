@@ -151,12 +151,16 @@ export function taxLookHead(l: Pick<AdsTaxLook, 'shop' | 'to' | 'counts' | 'most
   return n ? `Ads may cost less: ${many(n)} ${things(l.shop, n)} ${n === 1 ? 'gets' : 'get'} a lower number${most}.` : 'No limit goes down now.'
 }
 
+/** Only where a limit moved with the switch: with no market ready nothing went down, so nothing has to climb back (`taxSaysNow`). */
+const BIDS_BACK = ['Bids do not jump back. They climb in steps, at most a quarter at a time, and only where the ads sell well enough.', 'A goal or a playbook that was started while this was on keeps its lower target. Change it on its own page.']
+/** What a page shows of the words for "off again". An answer that could not read the markets keeps all of them. */
+export const taxSaysNow = (says: readonly string[], markets: readonly AdsTaxMarket[]): string[] => (!markets.length || markets.some((m) => m.state === 'works') ? [...says] : says.filter((w) => !BIDS_BACK.includes(w)))
 /**
  * What "off again" does, in true words: the way down is not the way up. `lifts`: the rules on Auto that set or raise a rate up to the
  * limit; they can do it in one look. `lowered` null: how many could not be read. `profit`: on Amazon it moved with the switch (`taxMovesProfit`).
  */
 export function taxOffSays(shop: AdsTaxShop, lowered: number | null = 0, lifts = 0, profit = true): string[] {
-  if (shop === 'AMAZON') return ['Nexus counts with the tax in it again from its next look.', ...(profit ? ['The profit on the pages goes up again at once, by the tax in the prices.'] : []), 'Bids do not jump back. They climb in steps, at most a quarter at a time, and only where the ads sell well enough.', 'A goal or a playbook that was started while this was on keeps its lower target. Change it on its own page.']
+  if (shop === 'AMAZON') return ['Nexus counts with the tax in it again from its next look.', ...(profit ? ['The profit on the pages goes up again at once, by the tax in the prices.'] : []), ...BIDS_BACK]
   const one = lowered === 1, stay = lifts ? 'What no rule raises stays down until you take it back.' : `${one ? 'It stays' : 'They stay'} down until you take ${one ? 'it' : 'them'} back.`
   return [
     'The limits are the ones of today again at once.',

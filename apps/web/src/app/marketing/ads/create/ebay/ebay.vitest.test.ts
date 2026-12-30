@@ -1,6 +1,6 @@
 /** New campaigns at eBay: rates, what holds the start, what is sent, the draft of before. Made-up names. */
 import { describe, expect, it } from 'vitest'
-import { bests, bestOf, ebayBody, ebayMade, ebayStart, ebayStops, families, findTyped, fromOld, ladderOf, marketFrom, nameIdea, noRate, notTaken, rateText, readyOf, sumOf, tplOf, type EbayForm, type Kind, type Listing } from './ebay'
+import { bests, bestOf, ebayBody, ebayMade, ebayStart, ebayStops, families, findTyped, fromOld, ladderOf, marketFrom, mayNeedWhy, nameIdea, noRate, notTaken, rateText, readyOf, sumOf, tplOf, type EbayForm, type Kind, type Listing } from './ebay'
 
 const l = (itemId: string, o: Partial<Listing> = {}): Listing => ({ itemId, title: `Alfa ${itemId}`, priceCents: 5000, quantity: 3, imageUrl: null, productId: 'p1', productName: 'Alfa', breakEvenPct: 40, breakEvenTax: { withTax: 50, withoutTax: 40, held: null }, trailingSales30dCents: 10_000, conflict: null, ...o })
 const IN = { campaignId: 'c', campaignName: 'Old', currentRatePct: 7 }, A = { today: '2026-12-25', account: '', many: false, seen: false }
@@ -46,6 +46,9 @@ describe('what holds the start', () => {
   it('a listing with a cost but without an exchange rate is not told to add a cost', () => {
     const none = l('1', { breakEvenPct: null, economicsStatus: 'MISSING_RATE' }), costless = l('2', { breakEvenPct: null, economicsStatus: 'MISSING_COGS' }), todo = (picked: Listing[]) => readyOf('general', form('general'), picked, 0).todo
     expect([noRate(none), noRate(costless), noRate(l('3', { economicsStatus: 'MISSING_RATE' }))]).toEqual([true, false, false])
+    // The server may ask for a reason: there is a box for it, and what stands in it is sent.
+    const may = (picked: Listing[]) => mayNeedWhy(sumOf(form('general'), picked)); expect([may([none]), may([costless]), may([l('3')])]).toEqual([true, false, false])
+    expect(ebayBody('general', form('general', { why: 'A push' }), [none])).toMatchObject({ override: { reason: 'A push' } }); expect(ebayBody('general', form('general', { why: ' ' }), [none])).not.toHaveProperty('override'); expect(ebayBody('general', form('general', { why: 'A push' }), [costless])).not.toHaveProperty('override')
     expect(todo([none])).toEqual(['An exchange rate is missing']); expect(todo([none, costless])).toEqual(['Add the missing cost'])
   })
   it('how ready it is counts as before', () => { expect(readyOf('general', form('general'), [l('1')], 0)).toEqual({ score: 100, todo: [] }); expect(readyOf('general', form('general', { packs: [], rates: { 1: '90' } }), [l('1'), l('2', { breakEvenPct: null })], 1).score).toBe(100 - 40 - 15 - 15 - 15); expect(readyOf('smart', form('smart', { packs: [] }), [l('1')], 0).score).toBe(100) })

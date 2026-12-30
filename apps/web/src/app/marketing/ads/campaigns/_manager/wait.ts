@@ -6,12 +6,12 @@ import { waitWords } from '../../_parts/stopTime'
 import type { Step } from './changes'
 
 /** Before the click: what waits, and what goes at once. '' when nothing goes to a shop. */
-export function goesSays(steps: ReadonlyArray<Pick<Step, 'to' | 'stops'> & { line: Pick<Step['line'], 'channel'> }>): string {
+export function goesSays(steps: ReadonlyArray<Pick<Step, 'to' | 'stops' | 'atOnce'> & { line: Pick<Step['line'], 'channel'> }>): string {
   const shop = steps.filter((s) => s.to === 'shop'), amazon = shop.filter((s) => s.line.channel !== 'EBAY'), ebay = shop.length > amazon.length
   if (!shop.length) return ''
   if (!amazon.length) return 'eBay gets it at once.'
-  const stops = amazon.some((s) => s.stops), waits = amazon.some((s) => !s.stops)
-  if (!waits) return ebay ? 'It goes at once.' : 'A stop goes at once.'
+  const stops = amazon.some((s) => s.stops), waits = amazon.some((s) => !s.stops && !s.atOnce)
+  if (!waits) return ebay || amazon.some((s) => s.atOnce) ? 'It goes at once.' : 'A stop goes at once.'
   const now = [stops && 'a stop', ebay && 'eBay’s changes'].filter((x): x is string => !!x), list = now.join(' and ')
   return `Amazon gets ${shop.length === 1 ? 'it' : 'them'} after ${waitWords()}, so you can stop ${shop.length === 1 ? 'it' : 'them'}.${list ? ` ${list.charAt(0).toUpperCase()}${list.slice(1)} ${now.length === 1 && stops ? 'goes' : 'go'} at once.` : ''}`
 }

@@ -131,6 +131,8 @@
   .ads-cr-master .now { flex-basis: 100%; }
   .ads-cr-master .dials { width: 100%; flex-direction: column; flex-wrap: nowrap; }
   .ads-cr-master .dials > div { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--nds-space-10); }
+  /* "United Kingdom stopped" beside eBay: under the name, never out of the page. */
+  .ads-cr-master .who { min-width: 0; flex-wrap: wrap; white-space: normal; }
   .ads-cr-master .acts, .ads-cr-master .acts > * { flex: 1 1 100%; }
   .ads-cr-jobs .find { flex: 1 1 160px; }
   .ads-cr-ticked > .nds-toolbar > :first-child { flex: 1 0 100%; flex-wrap: wrap; white-space: normal; row-gap: var(--nds-space-6); }

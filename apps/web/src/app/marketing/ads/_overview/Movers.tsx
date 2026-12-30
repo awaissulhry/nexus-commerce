@@ -25,7 +25,7 @@ export function Movers({ where, go, blind, onProduct }: Pick<PartProps, 'where' 
   return (
     <Card title="Winners and losers" sub={`Sales from ads ${days.length === 1 ? `on ${day(days[0]!)}` : 'on the newest day'}, against a normal day of the 14 before. Each channel on its own.`} right={<SegmentedControl size="sm" ariaLabel="By" value={by} onChange={(v) => setBy(v as AdsOverviewBy)} options={BYS} />}>
       {!can ? <p className="ads-sub">Google and Meta do not tell this by product or keyword.</p> : blind ? <p className="ads-sub">{NEEDS_MONEY}.</p> : read.error && !m ? <NotRead what="Winners and losers" onRetry={() => void read.again()}>The numbers above are fine.</NotRead> : !m ? <Skeleton width="100%" height={210} />
-        : !m.days.length ? <p className="ads-sub">No day of the last days was read here yet.</p> : !m.up.length && !m.down.length ? <p className="ads-sub">No big change here.</p> : <div className="ads-t-updown">{side(true, m.up)}{side(false, m.down)}</div>}
+        : !m.days.length ? <p className="ads-sub">No day of the last days was read here yet.</p> : !m.up.length && !m.down.length ? <p className="ads-sub">No big change here.</p> : <div className="ads-t-updown ads-o-movers">{side(true, m.up)}{side(false, m.down)}</div>}
       <div className="ads-o-foot"><span className="ads-small ads-muted">One day says little.{few ? ' Only some of the 14 days before were read.' : ''}{by === 'products' ? ' Press a name to see its days.' : ''}</span></div>
     </Card>
   )

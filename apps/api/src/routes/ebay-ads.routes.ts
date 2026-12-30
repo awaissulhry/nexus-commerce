@@ -534,19 +534,13 @@ const ebayAdsRoutes: FastifyPluginAsync = async (app) => {
     if ('error' in asked) return reply.code(400).send({ error: asked.error })
     const by = (req as { authUser?: { id?: string } }).authUser?.id ?? null
     if (asked.mode) await setEbayMode(asked.mode, by)
-    // Started again while a market is still over its month limit: it stops again at once, and the answer says why.
+    // Started again while a market is over its month limit: that market still waits, the others go on.
     if (asked.halted !== undefined) await setEbayHalt(asked.halted, asked.reason, by)
     return (await import('../services/marketing/ebay-ads-automation.service.js')).getAutomationState()
   })
   app.post<{ Body: { marketplace: string; monthlyCapCents: number; killSwitch?: boolean } }>('/ebay-ads/automation/ceilings', async (req) => {
-    const saved = await prisma.marketingSpendCeiling.upsert({
-      where: { channel_marketplace: workspaceKey({ channel: 'EBAY', marketplace: req.body.marketplace }) },
-      create: { channel: 'EBAY', marketplace: req.body.marketplace, monthlyCapCents: req.body.monthlyCapCents, killSwitch: req.body.killSwitch ?? false },
-      update: { monthlyCapCents: req.body.monthlyCapCents, ...(req.body.killSwitch !== undefined ? { killSwitch: req.body.killSwitch } : {}) },
-    })
-    // A limit below what is spent already stops eBay now.
-    await (await import('../services/marketing/ebay-ads-automation.service.js')).checkSpendCeilings()
-    return saved
+    // Below what is spent already it stops the market now; over it, the market starts again.
+    return (await import('../services/marketing/ebay-month-limit.js')).saveLimit(req.body)
   })
   app.get('/ebay-ads/automation/rules', async () => ({
     rules: await prisma.ebayAdsRule.findMany({ orderBy: { name: 'asc' }, include: { executions: { orderBy: { createdAt: 'desc' }, take: 1 } } }),

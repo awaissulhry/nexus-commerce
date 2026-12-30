@@ -18344,6 +18344,8 @@ model MarketingSpendCeiling {
   monthlyCapCents Int
   currency        String  @default("EUR")
   killSwitch      Boolean @default(false)
+  // Since when the limit of the month holds this market: Nexus changes nothing there. It counts only in the month (UTC) it lies in.
+  spentAt         DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -21674,6 +21676,10 @@ model AdsAutomationState {
   // The tax rate that each of them counts with, and the one before its last change: { IT: { pct: 22, was: 20 } }.
   taxOutRates   Json?
 
+  // At the month limit Nexus pauses what very low bids cannot stop (Sponsored Brands, Display that pays for views). The markets
+  // where a person switched that off: there these campaigns go on. Empty: on everywhere.
+  goOnAtLimitMarkets String[] @default([])
+
   // Last anomaly-guard evaluation, for observability.
   lastCheckedAt DateTime?
   updatedAt     DateTime  @updatedAt
@@ -24162,6 +24168,54 @@ model AdsBrainNegative {
   @@index([productId, marketplace, actedAt])
   @@index([approvalId])
   @@index([checkedAt])
+  @@index([workspaceId])
+}
+
+/// A campaign that Nexus paused because its market is at its month limit and very low bids cannot stop it (Sponsored Brands,
+/// Display that pays for views; services/advertising/limit-pause*.ts). This note is the only thing that says "Nexus paused
+/// it": Nexus switches on again what has an open note, never what merely reads PAUSED. One open note for a campaign (a
+/// partial unique key, live-locks.sql). No foreign key: the history outlives a removed campaign.
+model AdsLimitPause {
+  // Business ownership comes from verified database context.
+  workspaceId String @default(dbgenerated("NULLIF(current_setting('nexus.workspace_id', true), '')"))
+  id          String @id @default(cuid())
+
+  /// Campaign.id.
+  campaignId  String
+  /// The market as the campaign has it.
+  marketplace String
+  /// The month whose limit it is: 'YYYY-MM'.
+  month       String
+  /// The limit in minor units of the market's currency: only a higher one lets it go on again in the same month.
+  capCents    Int
+  /// Who paused it, and why, in words.
+  by          String
+  reason      String
+
+  /// Since when it shall be off; `arrivedAt`: when Amazon had it off (null: not yet), or the first time that it said so in a later month.
+  pausedAt  DateTime  @default(now())
+  arrivedAt DateTime?
+  /// Since when it shall be on again; null: the limit still holds it. `backWhy`: month_over | limit_raised | no_limit |
+  /// guard_off | switched_off | person. With `backAt` null, `not_sure`: it is off, and nobody knows if Nexus or a person did it
+  /// (Amazon gave no answer); it waits for a person.
+  backAt    DateTime?
+  backWhy   String?
+  backBy    String?
+
+  /// How often Amazon was asked in the direction that counts now, when last, and why the last one did not arrive. What became
+  /// of each write stands in AdMutation.
+  askedAt   DateTime?
+  tries     Int       @default(0)
+  lastError String?
+
+  /// It is over. `endedWhy`: back (Nexus switched it on again) | somebody_on (somebody else did: it stays on for the rest of
+  /// `month`) | stays_paused (a person keeps it off) | archived | gone | never_paused (the pause did not arrive in time).
+  endedAt  DateTime?
+  endedWhy String?
+  endedBy  String?
+
+  @@index([campaignId, endedAt])
+  @@index([marketplace, month])
   @@index([workspaceId])
 }
 

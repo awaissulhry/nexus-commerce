@@ -18,6 +18,11 @@ describe('how far a helper goes now', () => {
     expect(nowOf(rule, 'AUTO', dial('OFF'))).toEqual({ step: 'OFF', held: 'dial_off' })
     expect(nowOf({ ...engine, switchedAt: 'fixed' }, 'AUTO', dial('OFF', { stopped: true }))).toEqual({ step: 'AUTO', held: null })
   })
+  it('the month limit of one eBay market: a rule of only that market stands still, all others go on', () => {
+    const dial = { step: 'AUTO' as const, stopped: false, why: null, by: null, since: null, bySelf: false, markets: [{ market: 'IT', since: '2031-12-28T10:00:00.000Z' }] }, rule = { switchedAt: 'ebay' as const, atMost: null, canAsk: true }
+    expect(nowOf({ ...rule, market: 'IT' }, 'AUTO', dial)).toEqual({ step: 'OFF', held: 'month_limit' })
+    for (const market of ['DE', null]) expect(nowOf({ ...rule, market }, 'AUTO', dial)).toEqual({ step: 'AUTO', held: null })
+  })
   it('one that is off is off by itself, not because of the stop', () => {
     expect(nowOf(rule, 'OFF', dial('AUTO', { stopped: true }))).toEqual({ step: 'OFF', held: null })
   })

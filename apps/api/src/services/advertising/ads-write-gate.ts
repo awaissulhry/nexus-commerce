@@ -21,6 +21,7 @@
 
 import type { Prisma } from '@prisma/client'
 import prisma from '../../db.js'
+import { ASKED_TOO_LONG_AGO, LIMIT_PAUSE_ACTOR, askedTooLongAgo, limitPauseRefusal } from './limit-pause.js'
 import { NOT_STOPPED } from '../ads-core/ad-mutation-state.js'
 import { logger } from '../../utils/logger.js'
 import { adsMode } from './ads-api-client.js'
@@ -92,6 +93,8 @@ export type GateDeniedAt =
   // Negative Targeting (2026-10-11) — a write that would switch a KEPT-PAUSED keyword or target back on (advertising/waste/
   // hold.ts): refused by the mutation layer for every writer but a person who releases it (updateAdTargetWithSync).
   | 'kept_paused'
+  // The pause at the month limit and its way back (limit-pause.ts): its own note says no.
+  | 'limit_pause'
 
 /**
  * 3A (Owner decided 2026-10-06) — the limits that are HIS: his campaign's bid and budget bounds and his bid policies
@@ -240,6 +243,8 @@ export interface GateContext {
   previousValueCents?: number | null
   /** The OutboundSyncQueue row this write is. Its own action-log row is not part of its history (nor of the spend ceiling's ledger). */
   queueId?: string | null
+  /** When a write that is sent once was asked (EnqueueArgs.oneTry): it was judged on what Amazon said then. Absent: every other write. */
+  askedAt?: Date | null
 
   // ── 1e (CM-10) — a person's own edit ──────────────────────────────────────
   /**
@@ -886,6 +891,13 @@ export async function checkAdsWriteGate(ctx: GateContext): Promise<GateDecision>
     if (ctx.actor === BRAIN_STATE_ACTOR) {
       const refusal = await brainStateNotOwnedRefusal({ campaignId: ctx.campaignId, name: campaign.name })
       if (refusal) return refusal
+    }
+    // The pause at the month limit and its way back, whoever asked: too long in the queue, and it stays here. Nexus reads Amazon again first.
+    if (ctx.askedAt && askedTooLongAgo(ctx.askedAt)) return { allowed: false, reason: ASKED_TOO_LONG_AGO, deniedAt: 'limit_pause' }
+    // The writer of the month limit's pause: its own note decides, now and once more as the write leaves the queue. A person's "bring back" is asked as it leaves.
+    if (ctx.actor === LIMIT_PAUSE_ACTOR || ctx.askedAt) {
+      const no = await limitPauseRefusal(ctx.campaignId, ctx.write)
+      if (no) return { allowed: false, reason: no, deniedAt: 'limit_pause' }
     }
     // ONE BRAIN AB-17 — the brain's bidding-strategy writer writes the strategy and nothing else (a budget, a status or a bid
     // under its name is refused whatever lever holds it), and never while a stop holds the campaign: the stop recipe owns

@@ -10,7 +10,7 @@ export const ENGINE: Readonly<Record<AdsMonthEngineState, readonly [string, stri
   ask: ['Waits: you are on Ask me', 'The main switch is on Ask me. The two helpers cannot ask, so they start nothing new. They only give back the bids they had put low.', 'warning'],
   test: ['Only a test', 'The helpers work every 30 minutes, but the changes stay in Nexus. Nothing goes to Amazon.', 'info'],
   watch: ['Only watches', 'It counts and notes, and changes nothing. Set it to Auto in the Control room.', 'info'],
-  stopped: ['Everything is stopped', 'When a limit is reached, bids still go very low. Budgets, and bids that should come back, wait until you press Start.', 'danger'],
+  stopped: ['Everything is stopped', 'When a limit is reached, bids still go very low, and Brands are still paused. Budgets, and what should come back, wait until you press Start.', 'danger'],
   off: ['Off', 'The server does not start the helpers. “Keep the pace” and “Stop at the limit” do nothing now.', 'danger'],
   unknown: ['Not known', 'Nexus could not read if the helpers work. The numbers on this page are good.', 'warning'],
 }
@@ -22,13 +22,19 @@ export function daysWords(m: Pick<AdsMonthAnswer, 'done' | 'days'>, last: string
 export const DOES: Readonly<Record<AdsLookDoes, readonly [string, 'positive' | 'info' | 'danger' | 'neutral' | 'warning']>> = {
   down: ['Down', 'positive'], up: ['Up', 'info'], refused: ['Not sent', 'danger'], closed: ['Closed', 'neutral'], brain: ['Not its turn', 'info'], person: ['Waits for you', 'warning'], same: ['Stays', 'neutral'],
 }
-export interface LookCount { down: number; up: number; refused: number; stops: number; back: number }
+export interface LookCount { down: number; up: number; refused: number; stops: number; back: number; /** Campaigns that are paused at the limit. */ pauses: number }
 /** Of the markets that are looked at. */
 export function countLook(look: AdsNextLook, places: ReadonlySet<string>): LookCount {
   const mine = look.markets.filter((m) => places.has(m.place)), of = (d: AdsLookDoes) => mine.reduce((a, m) => a + m.lines.filter((l) => l.does === d).length, 0)
-  return { down: of('down'), up: of('up'), refused: of('refused'), stops: mine.filter((m) => m.stops > 0).length, back: mine.filter((m) => m.givesBack > 0).length }
+  return { down: of('down'), up: of('up'), refused: of('refused'), stops: mine.filter((m) => m.stops > 0).length, back: mine.filter((m) => m.givesBack > 0).length, pauses: mine.reduce((a, m) => a + (m.pauses ?? 0), 0) }
 }
-export const nothingToDo = (c: LookCount): boolean => !c.down && !c.up && !c.refused && !c.stops && !c.back
+/** The parts of "Next look 14:30: 3 budgets go down, 2 campaigns will be paused": only what there is. */
+export function lookParts(c: LookCount): Array<[number, string]> {
+  const one = (n: number, a: string, b: string): Array<[number, string]> => (n ? [[n, n === 1 ? a : b]] : [])
+  return [...one(c.down, 'budget goes down', 'budgets go down'), ...one(c.up, c.down ? 'goes up' : 'budget goes up', c.down ? 'go up' : 'budgets go up'), ...one(c.refused, 'change is not sent', 'changes are not sent'), ...one(c.stops, 'market stops', 'markets stop'),
+    ...one(c.pauses, 'campaign will be paused', 'campaigns will be paused'), ...one(c.back, 'market gets its bids back', 'markets get their bids back')]
+}
+export const nothingToDo = (c: LookCount): boolean => !c.down && !c.up && !c.refused && !c.stops && !c.back && !c.pauses
 
 /** What the helper does in one market, in one sentence. */
 export function marketSays(m: AdsNextLookMarket | null, name: string, channel: string, over: number | null): string {
