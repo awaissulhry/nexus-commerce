@@ -280,7 +280,8 @@
     "waitingApproval": "Waiting for approval: {reasons}",
     "waitingYours": "You asked: an approver (Finance or the Owner) decides. The lines are frozen meanwhile.",
     "waitingWho": "An approver decides here or from Today › Approvals; the person who asked never decides.",
-    "accepted": "Accepted by the customer. The evidence and the deposit request are on Approval & sending.",
+    "accepted": "Accepted by the customer.",
+    "acceptedProof": "The proof and the deposit request",
     "madeFrom": "Made from {number} — Open",
     "madeFromPlain": "Made from {number}",
     "customerSees": "Customer sees: {state}",
@@ -586,6 +587,7 @@
     "rules": {
       "title": "Rule check",
       "none": "No rule needs an approval. You can send it.",
+      "noneBefore": "No rule needed an approval.",
       "noneNoPrices": "No rule needs an approval. It shows prices: someone who sees prices sends it.",
       "broken": "needs approval",
       "passes": "passes",

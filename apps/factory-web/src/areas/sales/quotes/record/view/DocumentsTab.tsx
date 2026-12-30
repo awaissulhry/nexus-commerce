@@ -10,7 +10,7 @@ import { useLocale, useT } from '../../../../../lib/i18n/provider'
 import { pdfViewerLabels } from '../../../../../lib/pdf/labels'
 import type { QuoteDetail } from '../../api'
 import { linkSummary, money, percent, offerEnded } from '../../model'
-import type { QuoteRecordActions, QuoteRecordViewModel } from '../record-model'
+import { PROOF_ID, type QuoteRecordActions, type QuoteRecordViewModel } from '../record-model'
 
 const LINK_TONE = { LIVE: 'success', REVOKED: 'neutral', USED_UP: 'info', EXPIRED: 'warning' } as const
 const DEPOSIT_TONE = { OPEN: 'warning', PAID: 'success', WAIVED: 'neutral', CANCELLED: 'neutral' } as const
@@ -113,7 +113,7 @@ export function DocumentsTab({ quote, model, actions, proofs, depositActions }: 
         </Card>
 
         <Card padded>
-          <h2 className="fw-quo-h2">{t('docs.evidence.title')}</h2>
+          <h2 id={PROOF_ID} className="fw-quo-h2 fw-quo-proof">{t('docs.evidence.title')}</h2>
           {!accepted?.acceptance ? (
             <p className="fw-quo-hint">{t('docs.evidence.none')}</p>
           ) : (
