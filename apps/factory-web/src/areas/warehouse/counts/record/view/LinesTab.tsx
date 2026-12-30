@@ -287,7 +287,7 @@ export function LinesTab({ value, model, actions }: { value: CountRecord; model:
   const places = model.places && model.places.length > 0 ? model.places.map((place) => ({ ...place.location, lines: place.lines, counted: place.counted })) : seenPlaces.map((place) => ({ ...place, lines: null as number | null, counted: null as number | null }))
 
   if (value.status === 'DRAFT') {
-    const startHeld = say(t, heldPhrase(value, 'start', model.can))
+    const startHeld = say(t, heldPhrase(value, 'start', model.can, value.inventoryDate ? formatDate(value.inventoryDate, place) : null))
     return (
       <div className="fw-cn-stack">
         <CountFacts value={value} timeZone={model.timeZone} />
