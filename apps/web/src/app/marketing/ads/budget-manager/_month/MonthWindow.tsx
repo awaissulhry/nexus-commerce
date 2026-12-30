@@ -23,7 +23,7 @@ import { call, useRead } from '../../rules-automation/dayparting/_data/api'
 import { Curve, Held } from '../_parts'
 import { sendSaves } from '../_data/save'
 import { calendarOf, shapeOf, weightsOf } from '../_model/calendar'
-import { backWords, curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWhy, placeWords, saveBrands, savePlan, storedOf, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
+import { backWords, curveOf, dayWords, draftKey, endAt, goesOnWords, haltOf, haltWords, laneTag, lineOf, monthFault, monthLong, monthName, oldLimits, pausedWhy, placeWords, saveBrands, savePlan, storedOf, willGoOver, type Limits, type MonthDraft, type MonthSave, type OldLimit, type PlanChange } from '../_model/month'
 import { DaysCard, type DaysValue } from './DaysCard'
 import { dayLong, STEPS, type Said } from './MonthTab'
 import { BoxesOf, useBoxes } from '../../_parts/boxes'
@@ -88,7 +88,7 @@ export function MonthWindow({ m, row: r, ids, tab: t0, held, onGo, onClose, onSa
   const footer = past || tab === 'past' || shut ? undefined : <><span className="ads-sub">{now ? 'Saved in Nexus. The helpers act in at most 30 minutes.' : `Saved in Nexus. It starts on ${dayWords(m.month, 1)}.`}</span><span className="ads-grow" /><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => void save()} heldReason={heldSave}>Save</Button></>
 
   return (
-    <BoxesOf boxes={boxes}><DetailModal open onClose={onClose} title={title} subtitle={sub} meta={<>{now ? line != null && over != null && <Tag tone={was.fits ? 'positive' : 'danger'}>{was.fits ? 'Fits' : 'Does not fit'}</Tag> : <Tag tone={past ? 'neutral' : 'info'}>{past ? 'Closed' : 'Not started'}</Tag>}<Tag>{many(r.campaigns, 'campaign')}</Tag></>}
+    <BoxesOf boxes={boxes}><DetailModal open onClose={onClose} title={title} subtitle={sub} meta={<>{now ? line != null && over != null && <Tag tone={was.fits ? 'positive' : willGoOver(was) ? 'danger' : 'warning'}>{was.fits ? 'Fits' : willGoOver(was) ? 'Does not fit' : laneTag(was, m.month)!.word}</Tag> : <Tag tone={past ? 'neutral' : 'info'}>{past ? 'Closed' : 'Not started'}</Tag>}<Tag>{many(r.campaigns, 'campaign')}</Tag></>}
       nav={{ ids: [...ids], current: r.id, onGo, noun: 'budget' }} activeTab={tab} onTabChange={(t) => onTab(t === 'month' ? null : t)} tabs={tabs} footer={footer}>
       <div className="ads-col ads-gap">
         {bad && <Banner tone="danger" title="Not everything is saved">{bad}</Banner>}

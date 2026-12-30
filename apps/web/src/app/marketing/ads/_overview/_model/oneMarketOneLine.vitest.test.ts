@@ -29,6 +29,13 @@ it('🔴 "Look" opens a list that this market is in: low bids, or, when nothing 
   const list = '/marketing/ads/budget-manager?tab=campaigns&f=low'
   expect([low, { ...low, ...paused(false) }, paused(false)].map(look)).toEqual([list, list, '/marketing/ads/budget-manager?win=paused&market=amazon-IT'])
 })
+it('🔴 while a person has stopped everything, nothing comes back by itself on the 1st: only after Start, in the words of the Budget Manager', () => {
+  const text = (x: Partial<AdsMonthRow>, state: string) => needsOf({ month: { month: '2026-03', days: 31, done: 20, engine: { state }, rows: [row(x)] } as unknown as AdsMonthAnswer }, () => true)[0]!.text
+  const start = 'Everything is stopped now, so it comes back only after you press Start, on 1 April or when you raise the budget.'
+  for (const [x, words] of [[low, '9 campaigns have very low bids. Nothing is paused.'], [paused(false), '1 campaign is paused.'], [{ ...low, ...paused(false) }, '9 campaigns have very low bids, and 1 is paused.']] as const) {
+    expect(text(x, 'stopped')).toBe(`${words} ${start}`); expect(text(x, 'on')).toContain('until 1 April'); expect(text(x, 'on')).not.toContain('Start')
+  }
+})
 it('a market that nothing holds yet, or not any more, says once that it goes over', () => {
   for (const x of [{}, paused(true)]) expect(said(row(x))).toMatchObject({ over: true, stops: false, doesNotFit: true, tag: expect.stringMatching(/^Stops/), needs: ['month-amazon-IT'] })
   // On eBay nothing stops the ads, so the word is by how much, never "Stops".

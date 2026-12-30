@@ -228,8 +228,9 @@ export function guardWords(begun: readonly MonthLine[]): string {
     kept.length ? `${bare.length ? names(kept) : kept.length === 1 ? 'It' : 'They'} ${kept.length === 1 ? 'has only its limit' : 'have only their limits'} from Ads settings (${listOf(kept.map((l) => euro0(l.row.settingsLimitCents!, l.row.currency)))}), and no helper.` : '',
   ].filter(Boolean).join(' ')
 }
-/** The markets that WILL go over. One that is stopped already, by a budget or by a month limit, says that itself, and only once. */
-export const notFitting = (lines: readonly MonthLine[]): MonthLine[] => lines.filter((l) => !l.fits && !haltOf(l.row) && !l.row.heldSince)
+/** This market WILL go over. One that is stopped already, by a budget or by a month limit, says that itself, and only once. */
+export const willGoOver = (l: MonthLine): boolean => !l.fits && !haltOf(l.row) && !l.row.heldSince
+export const notFitting = (lines: readonly MonthLine[]): MonthLine[] => lines.filter(willGoOver)
 /** "Amazon Germany: no money left from about 26 December, then very low bids until 1 January". */
 export function troubleWords(l: MonthLine, month: string): string {
   const who = placeWords(l.row), over = l.look.overCents ?? 0, first = dayWords(adsMonthPlus(month, 1), 1)
