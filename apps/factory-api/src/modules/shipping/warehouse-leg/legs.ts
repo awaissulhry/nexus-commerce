@@ -37,7 +37,7 @@ import { goneOf, partRefused, partsStand } from '../warehouse-parts/store'
 import { printNewLabels } from './print-new-labels'
 import { newLabelsOf, newLabelView, printsLabelsAt } from './new-labels'
 import { leavingWarningsOf } from './payment'
-import { customerAddressesOf, customerAddressOf, sentToOf } from './way'
+import { customerAddressesOf, customerAddressOf, goDifferentWays, sentToOf } from './way'
 import { labelFileOf, labelsByCustomer, legOf, legsOf, orderNotFound, refusedLeg, refuseFirst } from './store'
 import { twinNamesOf } from '../twin-names'
 
@@ -122,6 +122,7 @@ export async function sendOn(callers: PackCallers, shipmentId: string, body: For
     await holdPackages(tools, current.partyId)
     const waits = leg.forwardedAt === null ? wholeHeld(await piecesAskedOf(tools.tx, current.id)) : null
     if (waits) partRefused(waits)
+    if (leg.forwardedAt === null && (await goDifferentWays(tools.tx, current))) refusedLeg('SEVERAL_WAYS')
     // The customer fetches the box there: who takes it, as at the factory's own door, with the same words that are allowed.
     const typed = body.collectedBy ? collectionProblems({ collectedByName: body.collectedBy.name || undefined, vehiclePlate: body.collectedBy.plate || undefined }) : []
     if (typed.length > 0) throw new ValidationError(typed[0]!.message, typed.map((problem) => ({ ...problem, path: problem.path.replace('body/', 'body/collectedBy/').replace('collectedByName', 'name').replace('vehiclePlate', 'plate') })))

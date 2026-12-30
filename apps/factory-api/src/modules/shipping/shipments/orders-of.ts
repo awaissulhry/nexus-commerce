@@ -11,6 +11,7 @@ import { assertMay, mayOn, officeContextOf } from '../access'
 import { liveDdts } from '../ddt/live'
 import { readShipment, type ShipmentHeader } from '../store'
 import { legOf } from '../warehouse-leg/store'
+import { customerAddressOf } from '../warehouse-leg/way'
 
 /**
  * B-OP-040 (order page N6, lines-derived; lead pick 2): a shipment's orders are the orders of its lines. Shipment.salesOrderId
@@ -196,8 +197,9 @@ export async function joinShipmentFacts(
   const first = (await joinOrdersOf(db, [shipment.salesOrderId])).get(shipment.salesOrderId)
   if (!first) return null
   const site = await db.site.findUnique({ where: { id: shipment.siteId }, select: { companyId: true } })
-  const behindOurs = shipment.id !== undefined && (await legOf(db, shipment.id)) !== null
-  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(shipment.shipTo === undefined || behindOurs ? {} : { shipTo: shipment.shipTo }) })
+  // Where they go on to: the order's address, or the person the customer named for it.
+  const place = shipment.id !== undefined && (await legOf(db, shipment.id)) !== null ? await customerAddressOf(db, { id: shipment.id, salesOrderId: shipment.salesOrderId }) : shipment.shipTo
+  return joinShipmentOf(joinOrderOf(first), { number: shipment.number, status: shipment.status, siteId: shipment.siteId, siteCompanyId: site?.companyId ?? '', ...(place === undefined ? {} : { shipTo: place }) })
 }
 
 /** The words of joinProblems for each of these orders against the shipment (an order it does not find: none). */

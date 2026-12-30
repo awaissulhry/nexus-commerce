@@ -258,4 +258,39 @@ describe('an order whose delivery address is still to follow', () => {
     const other = await post('/shipping/shipments', await both())
     expect([other.status, other.body.error.message]).toEqual([409, expect.stringContaining('Via Altra 3')])
   })
+  it('a person named for one of two orders never gets the goods of the other: none is put on, and what lies together is not sent on as one', async () => {
+    const theirs = JSON.stringify({ line1: 'Via Sua 9', postalCode: '20100', city: 'Milano', country: 'IT' })
+    await w.force(`UPDATE "SalesOrder" SET "shipTo" = $2::jsonb WHERE id = ANY ($1::uuid[])`, [[w.orders.alpha2, w.orders.so2], theirs])
+    const warehouse = { kind: 'OUR_WAREHOUSE', siteId: WAREHOUSE }
+    // The person was named first: the goods of the other order, of the very same address, are put on neither way.
+    await straight(w.orders.alpha2)
+    for (const destination of [{ kind: 'CUSTOMER' }, warehouse]) {
+      const alone = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, lines: await linesOf([w.lines.alpha2.BLK, 1]), destination })
+      expect(alone.status, alone.text).toBe(201)
+      const more = await post(`/shipping/shipments/${alone.body.shipment.id}/lines`, { lines: await linesOf([w.lines.so2.BLK, 1]) })
+      expect([more.status, more.body.error?.message], destination.kind).toEqual([400, expect.stringContaining('one shipment goes to one address')])
+      const offered = await w.office('warehouse', 'GET', `/shipping/shipments/${alone.body.shipment.id}/orders/candidates`)
+      expect((offered.body.orders as Json[]).find((order) => order.salesOrderId === w.orders.so2)?.joinable, destination.kind).toMatchObject({ allowed: false, code: 'SHIP_TO' })
+    }
+    // Named after both were put together, for the first or for the second: the goods stay on the way they were put together for, and wait at our warehouse.
+    for (const named of [w.orders.alpha2, w.orders.so2]) {
+      await w.force(`DELETE FROM "OrderDeliverTo"`)
+      const made = await post('/shipping/shipments', { salesOrderId: w.orders.alpha2, salesOrderIds: [w.orders.alpha2, w.orders.so2], lines: await linesOf([w.lines.alpha2.BLK, 1], [w.lines.so2.BLK, 1]), destination: warehouse })
+      expect(made.status, made.text).toBe(201)
+      const id = made.body.shipment.id as string
+      await straight(named)
+      for (const [act, body] of [[`/shipping/packing/${id}/finish`, { boxes: [{ grossWeightKg: '3' }], transport: { kind: 'OUR_DRIVER' }, print: false }], [`/shipping/shipments/${id}/ship`], [`/shipping/shipments/${id}/arrived`]] as const) {
+        const done = await post(act, body)
+        expect(done.status, `${act} ${done.text}`).toBeLessThan(300)
+      }
+      expect((await post(`/shipping/shipments/${id}/ddt/preview`, {})).body.draft.destination).toMatchObject({ line1: 'Via Sua 9' })
+      const sent = await post(`/shipping/shipments/${id}/forward`, { carrier: null, trackingNumber: null })
+      expect([sent.status, sent.body.error?.issues]).toEqual([409, [{ path: 'refusal/SEVERAL_WAYS', message: expect.stringContaining('send the pieces one by one'), words: { en: expect.any(String), it: expect.stringContaining('manda i capi uno per uno') } }]])
+      expect((await w.admin<Json>(`SELECT "forwardedAt", "sentTo" FROM "ShipmentWarehouseLeg" WHERE "shipmentId" = $1`, [id]))[0]).toEqual({ forwardedAt: null, sentTo: null })
+      // Piece by piece both places are there to choose.
+      const pieces = await w.office('warehouse', 'GET', `/shipping/shipments/${id}/warehouse-parts`)
+      expect(pieces.status, pieces.text).toBe(200)
+      expect((pieces.body.addresses as Json[]).map((address) => address.line1)).toEqual(expect.arrayContaining(['Via Sua 9', 'Via Privata 77']))
+    }
+  })
 })

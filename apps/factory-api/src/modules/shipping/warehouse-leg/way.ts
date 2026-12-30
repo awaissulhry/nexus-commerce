@@ -3,6 +3,7 @@ import type { CommandTx } from '../../../core/command'
 import { openDeliveriesOfOrders } from '../../brand-book/orders'
 import { shipToOfDelivery } from '../deliver-to'
 import { askedAddressesOf } from '../packages/store'
+import { orderIdsOfShipments } from '../shipments/orders-of'
 import type { ShipmentHeader } from '../store'
 import { partsStand } from '../warehouse-parts/store'
 import { legOf } from './store'
@@ -24,6 +25,8 @@ export interface Way {
 /**
  * Where the customer wants them, behind our warehouse, by shipment: a package the customer asked for says it; then the person the customer named for the
  * order ("Deliver directly"); then the order. EVERY page, paper and press asks it here: goods for that person never go to the customer by one of them.
+ * Several orders in one shipment go to ONE place, the one they were put together for: a person named for one of them since then gets none of the others'
+ * goods, and Send on refuses the whole (goDifferentWays).
  * The office's and the system's read: a tablet of the floor reads neither packages nor such persons.
  */
 export async function customerAddressesOf(db: CommandTx, shipments: readonly Pick<ShipmentHeader, 'id' | 'salesOrderId'>[]): Promise<Map<string, unknown>> {
@@ -32,13 +35,21 @@ export async function customerAddressesOf(db: CommandTx, shipments: readonly Pic
   const orderIds = [...new Set(shipments.filter((shipment) => !asked.get(shipment.id)).map((shipment) => shipment.salesOrderId))]
   const to = await openDeliveriesOfOrders(db, orderIds)
   const orders = new Map((orderIds.length === 0 ? [] : await db.salesOrder.findMany({ where: { id: { in: orderIds } }, select: { id: true, shipTo: true } })).map((order) => [order.id, order.shipTo as unknown]))
-  const straight = (orderId: string) => {
-    const person = to.get(orderId)
-    return person ? shipToOfDelivery(person) : null
+  const together = to.size === 0 ? new Map<string, string[]>() : await orderIdsOfShipments(db, shipments.filter((shipment) => to.has(shipment.salesOrderId)))
+  const straight = (shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>) => {
+    const person = to.get(shipment.salesOrderId)
+    return person && together.get(shipment.id)?.length === 1 ? shipToOfDelivery(person) : null
   }
-  return new Map(shipments.map((shipment) => [shipment.id, asked.get(shipment.id) ?? straight(shipment.salesOrderId) ?? orders.get(shipment.salesOrderId) ?? null]))
+  return new Map(shipments.map((shipment) => [shipment.id, asked.get(shipment.id) ?? straight(shipment) ?? orders.get(shipment.salesOrderId) ?? null]))
 }
 export const customerAddressOf = async (db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>): Promise<unknown> => (await customerAddressesOf(db, [shipment])).get(shipment.id) ?? null
+
+/** The customer named a person for one of the orders of this shipment after they were put together: the goods do not go to one place any more. */
+export async function goDifferentWays(db: CommandTx, shipment: Pick<ShipmentHeader, 'id' | 'salesOrderId'>): Promise<boolean> {
+  const orders = (await orderIdsOfShipments(db, [shipment])).get(shipment.id)!
+  if (orders.length < 2 || (await askedAddressesOf(db, [shipment.id])).get(shipment.id)) return false
+  return (await openDeliveriesOfOrders(db, orders)).size > 0
+}
 
 /** The address of the press that sent them on, by shipment; none for goods that did not go on, or went before it was kept. The office's and the system's read. */
 export const sentToOf = async (db: CommandTx, shipmentIds: readonly string[]): Promise<Map<string, unknown>> =>
