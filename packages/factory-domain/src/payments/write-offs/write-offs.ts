@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { MinorUnits } from '../../core/money'
 
 /**
@@ -37,16 +38,16 @@ export const WRITE_OFF_REFUSALS = ['NO_TOLERANCE', 'OVER_TOLERANCE', 'NOTHING_LE
 export type WriteOffRefusal = (typeof WRITE_OFF_REFUSALS)[number]
 
 export const WRITE_OFF_REFUSAL_WORDS: Readonly<Record<WriteOffRefusal, string>> = Object.freeze({
-  NO_TOLERANCE: "The company has no write-off tolerance set (the accountant's, in the receivables settings): nothing is written off.",
-  OVER_TOLERANCE: "The difference is more than the company's write-off tolerance: place it, refund it or ask the customer.",
-  NOTHING_LEFT: 'There is no difference left to write off.',
-  SHORT_ON_SEVERAL: 'More than one item is left short: a write-off closes what is left on one invoice.',
-  SHORT_ON_DEPOSIT: 'A deposit request is left short: a deposit is paid in full, never written off.',
-  NOTE_NEEDED: "Say in a note why it is written off (needed for 'another reason' and on a reversal).",
-  NOT_RECEIVED: 'The payment is voided: nothing is written off on it.',
-  NOT_AN_INVOICE_ALLOCATION: 'Name an allocation of this payment to an invoice that is not taken back.',
-  REVERSED_ALREADY: 'This write-off is taken back already.',
-  A_REVERSAL: 'This row takes a write-off back itself; it is not taken back.',
+  NO_TOLERANCE: saidAlways("The company has no write-off tolerance set (the accountant's, in the receivables settings): nothing is written off.", 'La società non ha una tolleranza per le piccole differenze (la decide il commercialista, nelle impostazioni): non si chiude niente.'),
+  OVER_TOLERANCE: saidAlways("The difference is more than the company's write-off tolerance: place it, refund it or ask the customer.", 'La differenza è più della tolleranza della società: mettila da qualche parte, rimborsala, o chiedi al cliente.'),
+  NOTHING_LEFT: saidAlways('There is no difference left to write off.', 'Non resta una differenza da chiudere.'),
+  SHORT_ON_SEVERAL: saidAlways('More than one item is left short: a write-off closes what is left on one invoice.', 'Manca qualcosa su più di una fattura: una piccola differenza ne chiude una sola.'),
+  SHORT_ON_DEPOSIT: saidAlways('A deposit request is left short: a deposit is paid in full, never written off.', 'Manca qualcosa su una richiesta di acconto: un acconto si paga intero.'),
+  NOTE_NEEDED: saidAlways("Say in a note why it is written off (needed for 'another reason' and on a reversal).", 'Scrivi in una nota perché chiudi la differenza.'),
+  NOT_RECEIVED: saidAlways('The payment is voided: nothing is written off on it.', 'Il pagamento è annullato: non c’è una differenza da chiudere.'),
+  NOT_AN_INVOICE_ALLOCATION: saidAlways('Name an allocation of this payment to an invoice that is not taken back.', 'Scegli una fattura che questo pagamento paga ancora.'),
+  REVERSED_ALREADY: saidAlways('This write-off is taken back already.', 'Questa differenza è già tolta.'),
+  A_REVERSAL: saidAlways('This row takes a write-off back itself; it is not taken back.', 'Questa riga toglie già una differenza: non si toglie.'),
 })
 
 /** The most a note says. */

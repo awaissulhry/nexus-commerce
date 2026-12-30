@@ -3,7 +3,7 @@ import type { Prisma } from '@nexus/factory-db'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { STOP_FILTERS } from '@nexus/factory-domain/views/filters/lists/finance'
 import { asksOf, dayWhere, filterWhere } from '../../../platform/list-filters/where'
-import { DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -139,7 +139,7 @@ async function lockStop(tx: CommandTx, stopId: string, version: number): Promise
   await tx.$queryRaw`SELECT id FROM "ReminderStop" WHERE id = ${stopId}::uuid FOR UPDATE`
   const row = await tx.reminderStop.findUnique({ where: { id: stopId }, select: STOP_COLUMNS })
   if (!row) throw new NotFoundError('Stop not found.')
-  if (row.version !== version) throw new DomainError('conflict', `This stop changed since it was read (version ${version}); it is now at version ${row.version}. Reload it and try again.`, [{ path: 'body/version', message: `The current version is ${row.version}.` }])
+  if (row.version !== version) throw new DomainError('conflict', `This stop changed since it was read (version ${version}); it is now at version ${row.version}. Reload it and try again.`, [{ path: 'body/version', ...inWords(`The current version is ${row.version}.`, `La versione di adesso è ${row.version}.`) }], { en: `This stop changed since it was read (version ${version}); it is now at version ${row.version}. Reload it and try again.`, it: `Qualcuno ha cambiato questo blocco proprio ora (versione ${version}, adesso ${row.version}): apri di nuovo la pagina e riprova.` })
   return row
 }
 

@@ -81,7 +81,7 @@ export async function createDeferred(caller: CommandCaller, body: DeferredInput,
   // owb- (S3 ss1 step 1.3): + BILLABLE_DDT — never the transfer to our warehouse, nothing not sent on from it.
   const where = { AND: [{ companyId: body.companyId, partyId: body.partyId, documentDate: monthRange(body.month), cancellations: { none: {} } }, noteOfShipments({ status: { in: ['SHIPPED', 'DELIVERED'] } }), BILLABLE_DDT] }
   const ddts = await caller.withClient((client) => readDdts(client, where, 500))
-  if (ddts.length === 0) throw new ConflictError(`No DDT of ${body.month} of this customer waits for an invoice (shipped, not cancelled).`)
+  if (ddts.length === 0) throw new ConflictError(`No DDT of ${body.month} of this customer waits for an invoice (shipped, not cancelled).`, `Per questo cliente non c’è un DDT di ${body.month} che aspetta una fattura (partito e non annullato).`)
   const scope = { companyId: body.companyId, partyId: body.partyId }
   const plan = await draftPlanOf(caller, scope)
   const ids = ddts.map((ddt) => ddt.id)

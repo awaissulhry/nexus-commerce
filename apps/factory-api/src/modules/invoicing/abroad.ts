@@ -1,5 +1,5 @@
 import type { FactoryClient, Prisma } from '@nexus/factory-db'
-import { DomainError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, type Issue } from '@nexus/factory-domain/core/errors'
 import { type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
 import { ISSUE_QUESTIONS, problemSaid } from '@nexus/factory-domain/invoicing/questions'
 import { countryOfCompany, goodsStartMissing, goodsStartProblem, importVatIn, isAbroadCompany, isTaxName } from '@nexus/factory-domain/tax/abroad'
@@ -81,7 +81,7 @@ export async function homeRateProblems(db: Pick<FactoryClient | CommandTx, 'comp
   if (invoice.docType === 'TD04') return []
   const now = (await sellerAbroadOf(db, invoice.companyId))?.homeTaxRatePct ?? null
   const old = lines.find((line) => line.vatLegalRef !== null && isTaxName(line.vatLegalRef) && line.vatRatePct.toFixed(2) !== now)
-  return old ? [{ code: 'LINE', path: HOME_RATE_CHANGED_PATH, message: `This draft counts ${old.vatRatePct.toFixed(2)} % tax; the company's rate is ${now === null ? 'not typed' : `${now} %`} now. Make the draft again.` }] : []
+  return old ? [{ code: 'LINE', path: HOME_RATE_CHANGED_PATH, ...inWords(`This draft counts ${old.vatRatePct.toFixed(2)} % tax; the company's rate is ${now === null ? 'not typed' : `${now} %`} now. Make the draft again.`, `Questa bozza conta il ${old.vatRatePct.toFixed(2)} % di imposta; adesso la società ${now === null ? 'non ha un’aliquota' : `ha il ${now} %`}. Fai di nuovo la bozza.`) }] : []
 }
 
 /** Where the customer of these lines pays import VAT (tax/abroad), by where the goods went; null: nowhere, or the company is in Italy. */

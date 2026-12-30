@@ -7,7 +7,7 @@ import { accessEndsSoon, type AccessChoice } from '@nexus/factory-domain/auth/pa
 import { partnerTemplateOf } from '@nexus/factory-domain/auth/roles/templates'
 // B-CP-011 (follow-up 13): `may.give`, the API's own rule (only the Owner gives a role that sees prices).
 import { seesPrices } from '@nexus/factory-domain/auth/roles/roles'
-import { DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, saidAlways } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { codeChoices } from '@nexus/factory-domain/parties/new-customer'
 import { newParty } from '@nexus/factory-domain/parties/rules'
@@ -69,10 +69,10 @@ const officeOf = (request: FastifyRequest): OfficeContext => {
 
 const ADVISER = 'CONSULTANT'
 const WORDS = Object.freeze({
-  notAdviser: 'This organisation is not an adviser (the Consultant role): it has no accountant portal. Give it the role first.',
-  notGuest: 'This person is not an accountant of this firm.',
-  everyCompany: 'This firm works for every company: only a role over every company gives or changes its access.',
-  otherCompany: "This firm belongs to another company: its access is given from that company's Finance › Close.",
+  notAdviser: saidAlways('This organisation is not an adviser (the Consultant role): it has no accountant portal. Give it the role first.', 'Questa ditta non è un consulente, e non ha la stanza del commercialista: prima dalle quel ruolo.'),
+  notGuest: saidAlways('This person is not an accountant of this firm.', 'Questa persona non è un commercialista di questa ditta.'),
+  everyCompany: saidAlways('This firm works for every company: only a role over every company gives or changes its access.', 'Questa ditta lavora per tutte le società: il suo accesso lo dà o lo cambia solo chi ha il permesso su tutte.'),
+  otherCompany: saidAlways("This firm belongs to another company: its access is given from that company's Finance › Close.", 'Questa ditta è di un’altra società: il suo accesso si dà da lì, in Amministrazione › Chiusura.'),
 })
 
 /** The company as the caller may see it with `permission` (else 403). */
@@ -178,7 +178,7 @@ const settingsChanged = partnerEvents.find((event) => event.type === 'partner_po
 /** The firm of an invitation, made or found inside its command: named by its record, or by its name when nobody wrote it down as an adviser yet. */
 type FirmInCommand = (tools: CommandTools) => Promise<{ readonly id: string; readonly companyId: string | null }>
 async function firmOf(request: FastifyRequest, body: InviteAccountantBody): Promise<FirmInCommand> {
-  if ((body.partyId === undefined) === (body.firmName === undefined)) throw new ValidationError('Name the accounting firm: one that is here, or its name.', [{ path: 'body/firmName', message: 'One of the two.' }], 'Di’ quale studio: uno che c’è già, o il suo nome.')
+  if ((body.partyId === undefined) === (body.firmName === undefined)) throw new ValidationError('Name the accounting firm: one that is here, or its name.', [{ path: 'body/firmName', ...inWords('One of the two.', 'Scegline uno dei due.') }], 'Di’ quale studio: uno che c’è già, o il suo nome.')
   if (body.partyId !== undefined) {
     const party = await reachFirm(request, body.companyId, body.partyId, ACCOUNTING_ACCOUNTANTS_MANAGE)
     return async () => party
@@ -346,10 +346,10 @@ export async function endAccountant(app: FastifyInstance, request: FastifyReques
   const { party, person } = await reachAccountant(app, request, body.companyId, userId)
   const context = officeOf(request)
   requireStepUp(auth, request)
-  if (person.status === 'DEACTIVATED') throw new InvalidStateError('This access has ended already.')
+  if (person.status === 'DEACTIVATED') throw new InvalidStateError('This access has ended already.', 'Questo accesso è già finito.')
   const by = { actorId: context.actorId, byPartner: false }
   if (person.status === 'INVITED') {
-    if (!person.invitation) throw new InvalidStateError('This invitation has expired already: nothing is open.')
+    if (!person.invitation) throw new InvalidStateError('This invitation has expired already: nothing is open.', 'Questo invito è già scaduto: non c’è niente di aperto.')
     const invitationId = person.invitation.id
     const { result } = await auth.command(
       context,

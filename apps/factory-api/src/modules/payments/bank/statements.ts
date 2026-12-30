@@ -1,4 +1,4 @@
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, inWords, NotFoundError, said, saidInOne } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { NumberFormat } from '@nexus/factory-domain/imports/cells'
@@ -60,7 +60,7 @@ export interface StatementUploadBody {
 }
 
 const refused = (code: ImportRefusal, status: 'conflict' | 'bad_request' | 'forbidden' = 'conflict', extra?: string): DomainError =>
-  new DomainError(status, extra ? `${IMPORT_REFUSAL_WORDS[code]} ${extra}` : IMPORT_REFUSAL_WORDS[code], [{ path: `import/${code}`, message: IMPORT_REFUSAL_WORDS[code] }])
+  new DomainError(status, extra ? saidInOne([IMPORT_REFUSAL_WORDS[code], extra]) : IMPORT_REFUSAL_WORDS[code], [{ path: `import/${code}`, message: IMPORT_REFUSAL_WORDS[code] }])
 
 const addYears = (at: Date, years: number): Date => {
   const next = new Date(at.getTime())
@@ -148,7 +148,7 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody): Pr
   const format = body.format ?? formatOfName(row.originalName)
   if (!format) throw refused('FORMAT_UNKNOWN', 'bad_request')
   const accounts: AccountFacts[] = await caller.withClient((client) => client.bankAccount.findMany({ where: { companyId }, select: { id: true, iban: true, currency: true, active: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
-  if (row.sizeBytes > MAX_FILE_BYTES) throw new DomainError('bad_request', 'The file is larger than 10 MiB; download a shorter period.', [{ path: 'file/TOO_MANY_LINES', message: 'Too large.' }])
+  if (row.sizeBytes > MAX_FILE_BYTES) throw new DomainError('bad_request', 'The file is larger than 10 MiB; download a shorter period.', [{ path: 'file/TOO_MANY_LINES', ...inWords('Too large.', 'È troppo grande.') }], { en: 'The file is larger than 10 MiB; download a shorter period.', it: 'Il file è più grande di 10 MiB: scarica un periodo più corto.' })
   const bytes = await storeCall(() => processFiles().storage.read(caller, row.storeAccountId, row.storageKey, row.sizeBytes))
   if (!bytes) throw refused('FILE_NOT_READY')
 
@@ -175,7 +175,7 @@ async function readStatement(caller: CommandCaller, body: StatementReadBody): Pr
       try {
         read = await readSheet(bytes, { contentType: STATEMENT_FILES[format].contentType, sheetName: body.sheetName ?? null, encoding: body.encoding ?? null, maxRows: MAX_STATEMENT_LINES })
       } catch (error) {
-        if (error instanceof SheetError) throw new DomainError('bad_request', `We could not read this sheet: ${error.message}`, error.issues.map((issue) => ({ path: `file/${issue.path}`, message: issue.message })))
+        if (error instanceof SheetError) throw new DomainError('bad_request', `We could not read this sheet: ${error.message}`, error.issues.map((issue) => ({ path: `file/${issue.path}`, message: issue.message })), { en: `We could not read this sheet: ${error.message}`, it: `Questo foglio non si legge: ${error.message}` })
         throw error
       }
       const sheetRead = readStatementSheet({ format, headers: read.headers, rows: read.rows }, { overrides: body.mapping ?? {}, numberFormat: body.numberFormat ?? 'it', accountCurrency: account.currency, today })
@@ -304,7 +304,7 @@ export async function importStatement(caller: CommandCaller, body: StatementImpo
       const plan = planImport(statement, read.account.id, await knownPrints(tx, read.account.id, prints), today)
       const refusal = importRefusal(plan, { skipErrors: body.skipErrors === true })
       if (refusal) throw refused(refusal)
-      if (body.expectNew !== undefined && body.expectNew !== plan.counts.NEW) throw refused('CHANGED_SINCE_DRY_RUN', 'conflict', `The dry run found ${body.expectNew} new lines; now ${plan.counts.NEW}.`)
+      if (body.expectNew !== undefined && body.expectNew !== plan.counts.NEW) throw refused('CHANGED_SINCE_DRY_RUN', 'conflict', said(`The dry run found ${body.expectNew} new lines; now ${plan.counts.NEW}.`, `Prima c’erano ${body.expectNew} righe nuove, adesso ${plan.counts.NEW}.`))
       const period = plan.period!
       await tx.bankStatement.create({
         data: { id: read.statementId, companyId: read.companyId, bankAccountId: read.account.id, fileId: read.file.id, format: read.format, periodStart: new Date(`${period.start}T00:00:00.000Z`), periodEnd: new Date(`${period.end}T00:00:00.000Z`), importedById: actorId, importedAt: tools.now },

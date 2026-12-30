@@ -64,7 +64,7 @@ export async function sdiAccountOf(db: Reader, companyId: string): Promise<{ id:
   const accounts = await db.integrationAccount.findMany({ where: { provider: 'SDI', companyId, status: { not: 'DISABLED' } }, select: { id: true, mode: true, status: true }, orderBy: { id: 'asc' } })
   // owr-gh-s2-sdi-words (glitch hunt I1): each refusal names its path, so the screens say it in their words (never "it moved on").
   if (accounts.length === 0) throw sdiRefusal('NOT_CONNECTED', 'E-invoicing is not set up for this company: it has no SDI connection (Finance settings › E-invoicing).')
-  if (accounts.length > 1) throw new ConflictError('This company has more than one SDI connection; disable the ones not in use.')
+  if (accounts.length > 1) throw new ConflictError('This company has more than one SDI connection; disable the ones not in use.', 'Questa società ha più di un collegamento con l’Agenzia delle Entrate: spegni quelli che non usi.')
   if (accounts[0]!.status === 'PAUSED') throw sdiRefusal('PAUSED', 'The SDI connection of this company is paused: nothing is sent until an admin switches it on again.')
   return { id: accounts[0]!.id, mode: accounts[0]!.mode }
 }

@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { INT_MAX, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { nonTaxable, type VatTreatment } from '../../tax/vat-treatment'
@@ -125,12 +125,12 @@ export function intentIssueProblems(facts: IntentIssueFacts): { code: string; pa
   const n35 = facts.lines.some((line) => line.vatNature === INTENT_NATURA && line.kind !== 'DEPOSIT_DEDUCTION')
   if (declaration === null) {
     if (facts.switchOn && n35 && facts.docType !== 'TD04') {
-      add('INTENT_MISSING', 'declarationOfIntent', "Lines without VAT under a declaration of intent (N3.5) rest on the customer's declaration: name it on the invoice, or give the lines their VAT.")
+      add('INTENT_MISSING', 'declarationOfIntent', said("Lines without VAT under a declaration of intent (N3.5) rest on the customer's declaration: name it on the invoice, or give the lines their VAT.", 'Le righe senza IVA per una dichiarazione d’intento (N3.5) hanno bisogno della dichiarazione del cliente: scrivila sulla fattura, o metti l’IVA.'))
     }
     return problems
   }
   const words = `Declaration of intent ${declaration.protocolNumber}`
-  if (!facts.switchOn) add('INTENT_OFF', 'declarationOfIntent', `Declarations of intent are switched off for this company until the accountant confirms them: let ${declaration.protocolNumber} go from the invoice.`)
+  if (!facts.switchOn) add('INTENT_OFF', 'declarationOfIntent', said(`Declarations of intent are switched off for this company until the accountant confirms them: let ${declaration.protocolNumber} go from the invoice.`, `Le dichiarazioni d’intento di questa società sono spente finché il commercialista non dice di sì: togli ${declaration.protocolNumber} dalla fattura.`))
   if (declaration.revokedAt !== null) add('INTENT_REVOKED', 'declarationOfIntent', `${words} was revoked: no invoice rests on it. Let it go and charge VAT, or name the customer's new declaration.`)
   else {
     if (declaration.checkedAt === null) add('INTENT_UNCHECKED', 'declarationOfIntent', `${words} is not checked on the tax agency's site yet: check it and keep the receipt first.`)

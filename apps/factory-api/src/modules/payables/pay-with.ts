@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { keptOf } from './to-pay/kept-state'
 import type { Prisma } from '@nexus/factory-db'
 import { lineAmounts, payableOf } from '@nexus/factory-domain/payables/proposal/rules'
@@ -104,7 +105,7 @@ export async function refreshDraftLines(tools: CommandTools, credited: { readonl
 export async function keptByApprovedList(db: Reader, credit: Pick<InvoiceRow, 'kind' | 'creditOfId' | 'number'> & { readonly approvedAt: Date | null }): Promise<void> {
   if (credit.kind !== 'CREDIT_NOTE' || !credit.creditOfId || !credit.approvedAt) return
   const line = await db.paymentProposalLine.findFirst({ where: { supplierInvoiceId: credit.creditOfId, proposal: { status: 'APPROVED', approvedAt: { gte: credit.approvedAt } } }, select: { proposal: { select: { weekStart: true } } } })
-  if (line) throw new RefusedError([{ code: 'IN_PAYMENT_LIST', message: `Credit note ${credit.number} is taken off in the payment list of the week of ${line.proposal.weekStart.toISOString().slice(0, 10)}, which has its yes: send that list back first.` }])
+  if (line) throw new RefusedError([{ code: 'IN_PAYMENT_LIST', ...inWords(`Credit note ${credit.number} is taken off in the payment list of the week of ${line.proposal.weekStart.toISOString().slice(0, 10)}, which has its yes: send that list back first.`, `La nota di credito ${credit.number} è già detratta nella lista dei pagamenti della settimana del ${line.proposal.weekStart.toISOString().slice(0, 10)}, che ha il suo sì: prima rimanda indietro la lista.`) }])
 }
 
 /** The credit notes an approved list took off an invoice, settled with it: those that had their yes when the list got its own. */
@@ -132,7 +133,7 @@ export async function outOfDraftLists(tools: CommandTools, invoice: InvoiceRow):
   await lockProposals(tools, invoice.companyId)
   for (const line of await tx.paymentProposalLine.findMany({ where: held, select: { id: true, proposalId: true, proposal: { select: { id: true, companyId: true, weekStart: true, status: true } } }, orderBy: { id: 'asc' } })) {
     if (line.proposal.status === 'APPROVED') {
-      throw new RefusedError([{ code: 'IN_PAYMENT_LIST', message: `Invoice ${invoice.number} is in the payment list of the week of ${line.proposal.weekStart.toISOString().slice(0, 10)}, which has its yes: say it paid there, or send the list back first.` }])
+      throw new RefusedError([{ code: 'IN_PAYMENT_LIST', ...inWords(`Invoice ${invoice.number} is in the payment list of the week of ${line.proposal.weekStart.toISOString().slice(0, 10)}, which has its yes: say it paid there, or send the list back first.`, `La fattura ${invoice.number} è nella lista dei pagamenti della settimana del ${line.proposal.weekStart.toISOString().slice(0, 10)}, che ha il suo sì: di’ lì che è pagata, o prima rimanda indietro la lista.`) }])
     }
     await tx.paymentProposalLine.delete({ where: { id: line.id }, select: { id: true } })
     await tx.paymentProposal.update({ where: { id: line.proposalId }, data: { version: { increment: 1 } }, select: { id: true } })
@@ -163,14 +164,14 @@ export async function takeCreditsOff(tools: CommandTools, invoice: InvoiceRow, p
     return off.map((credit) => credit.id)
   }
   const other = credits.find((credit) => credit.currency !== invoice.currency)
-  if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.` }])
+  if (other) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', ...inWords(`Credit note ${other.number} is in ${other.currency} and invoice ${invoice.number} in ${invoice.currency}: take the invoice off the credit note, or pay the invoice whole.`, `La nota di credito ${other.number} è in ${other.currency} e la fattura ${invoice.number} in ${invoice.currency}: togli la fattura dalla nota di credito, o paga la fattura intera.`) }])
   const waiting = credits.find((credit) => credit.status !== 'APPROVED')
-  if (waiting) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${waiting.number} for invoice ${invoice.number} has no yes yet: say yes to it first, or pay the invoice whole.` }])
+  if (waiting) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', ...inWords(`Credit note ${waiting.number} for invoice ${invoice.number} has no yes yet: say yes to it first, or pay the invoice whole.`, `La nota di credito ${waiting.number} per la fattura ${invoice.number} non ha ancora il sì: prima dille di sì, o paga la fattura intera.`) }])
   const doubt = credits.find((credit) => doubted.has(credit.id))
-  if (doubt) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `The tax office says something else than the file that credit note ${doubt.number} came from: settle that in the inbox first, or pay invoice ${invoice.number} whole.` }])
+  if (doubt) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', ...inWords(`The tax office says something else than the file that credit note ${doubt.number} came from: settle that in the inbox first, or pay invoice ${invoice.number} whole.`, `Della nota di credito ${doubt.number}, venuta da un file, l’Agenzia delle Entrate dice altro: prima sistema questo tra le fatture in arrivo, o paga la fattura ${invoice.number} intera.`) }])
   const [nameless] = (await namelessCreditsOf(tx, [invoice])).get(sideOf(invoice)) ?? []
-  if (nameless) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', message: `Credit note ${nameless.number} of this supplier is open and comes off no invoice: say which one it is for, or pay invoice ${invoice.number} whole.` }])
-  if (credits.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) > payableOf(invoice)) throw new RefusedError([{ code: 'CREDITS_OVER', message: `The credit notes for invoice ${invoice.number} are more than the invoice: settle them with the supplier, or pay the invoice whole.` }])
+  if (nameless) throw new RefusedError([{ code: 'CREDIT_NOTE_WAITS', ...inWords(`Credit note ${nameless.number} of this supplier is open and comes off no invoice: say which one it is for, or pay invoice ${invoice.number} whole.`, `La nota di credito ${nameless.number} di questo fornitore è aperta e non dice per quale fattura è: scrivilo, o paga la fattura ${invoice.number} intera.`) }])
+  if (credits.reduce((sum, credit) => sum + Math.abs(payableOf(credit)), 0) > payableOf(invoice)) throw new RefusedError([{ code: 'CREDITS_OVER', ...inWords(`The credit notes for invoice ${invoice.number} are more than the invoice: settle them with the supplier, or pay the invoice whole.`, `Le note di credito per la fattura ${invoice.number} sono più della fattura: mettiti d’accordo con il fornitore, o paga la fattura intera.`) }])
   for (const credit of credits) await settleCredit(tools, credit, invoice.id, paid)
   return credits.map((credit) => credit.id)
 }
@@ -184,7 +185,7 @@ export async function settleCreditOf(tools: CommandTools, creditId: string, invo
 async function settleCredit(tools: CommandTools, credit: CreditRow, invoiceId: string, paid: { readonly paidOn: string; readonly paymentRef: string }): Promise<void> {
   // Only one that is still open: somebody may have said at this very moment that the supplier sent its money back.
   const { count } = await tools.tx.supplierInvoice.updateMany({ where: { id: credit.id, status: 'APPROVED' }, data: { status: 'PAID', paidOn: new Date(`${paid.paidOn}T00:00:00.000Z`), paymentRef: paid.paymentRef, version: { increment: 1 } } })
-  if (count === 0) throw new RefusedError([{ code: 'CREDIT_CHANGED', message: `Credit note ${credit.number} changed meanwhile: look again.` }])
+  if (count === 0) throw new RefusedError([{ code: 'CREDIT_CHANGED', ...inWords(`Credit note ${credit.number} changed meanwhile: look again.`, `La nota di credito ${credit.number} è cambiata proprio ora: guarda di nuovo.`) }])
   const { version } = await tools.tx.supplierInvoice.findUniqueOrThrow({ where: { id: credit.id }, select: { version: true } })
   tools.audit({ action: 'payables.pay', recordType: RECORD, recordId: credit.id, companyId: credit.companyId, before: { status: 'APPROVED' }, after: { step: version, status: 'PAID', paidOn: paid.paidOn, paymentRef: paid.paymentRef, takenOff: invoiceId } })
   said(tools, credit, { paidOn: paid.paidOn })

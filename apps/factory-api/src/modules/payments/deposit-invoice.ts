@@ -1,6 +1,6 @@
 import { sellerAbroadOf } from '../invoicing/abroad'
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
-import { DomainError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError } from '@nexus/factory-domain/core/errors'
 import { depositFirstWords, depositInvoiceDecision, depositInvoiceWaitMs, depositMoneyParts, ownInvoicesDue, type DepositFirstHeld } from '@nexus/factory-domain/invoicing/deposit'
 import { sameProblems } from '@nexus/factory-domain/invoicing/deposit-waits'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
@@ -320,7 +320,7 @@ export async function depositInvoiceByPerson(files: FilesRuntime, caller: Comman
     const request = (await readDepositRequest(tools.tx, depositRequestId))!
     if ((await tools.tx.invoice.count({ where: { depositRequestId, docType: 'TD02', status: 'DRAFT' } })) > 0) throw firstHeld('DEPOSIT_INVOICE_DRAFT')
     const due = ownInvoicesDue(await depositPlacesOf(tools.tx, depositRequestId))
-    if (due.length === 0) throw new DomainError('conflict', 'No money of this deposit waits for an invoice of its own.', [{ path: 'refusal/NOTHING_WAITS', message: 'No money of this deposit waits for an invoice of its own.' }])
+    if (due.length === 0) throw new DomainError('conflict', 'No money of this deposit waits for an invoice of its own.', [{ path: 'refusal/NOTHING_WAITS', ...inWords('No money of this deposit waits for an invoice of its own.', 'Di questo acconto non ci sono soldi che aspettano una fattura.') }])
     const invoiceIds: string[] = []
     for (const money of due) {
       const invoiceId = await issueDeposit(tools, request, money.amount, money.paidOn, body.periodLockOverride, { reason: 'Invoiced with the VAT of today: the VAT 0 of the order is not proven.', codes: ['VAT_DIFFERS'] })

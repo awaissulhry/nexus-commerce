@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, ForbiddenError, NotFoundError, said, saidInOne } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -120,11 +120,11 @@ export type TaxRefusal = (typeof TAX_REFUSALS)[number]
 /** The issue's 409 with every problem (issue.ts refusal's words), for a check run again inside the issue command. */
 export function issueRefusal(problems: readonly { readonly code: string; readonly path: string; readonly message: string }[]): DomainError {
   const first = problems[0]!
-  return new DomainError('conflict', problems.length === 1 ? first.message : `This invoice cannot be issued yet: ${problems.length} things to fix. ${first.message}`, problems.map((problem) => ({ path: problem.path, message: problem.message })))
+  return new DomainError('conflict', problems.length === 1 ? first.message : saidInOne([said(`This invoice cannot be issued yet: ${problems.length} things to fix.`, `Questa fattura non può ancora partire: ci sono ${problems.length} cose da correggere.`), first.message]), problems.map((problem) => ({ path: problem.path, message: problem.message })))
 }
 
 /** A 409 with its code (`refusal/<CODE>`) and words. */
-export const refused = (code: TaxRefusal, message: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }])
+export const refused = (code: TaxRefusal, message: string, it?: string): DomainError => new DomainError('conflict', message, [{ path: `refusal/${code}`, message }], it === undefined ? undefined : { en: message, it })
 
 const causeOf = (error: unknown) => (error as { meta?: { driverAdapterError?: { cause?: { originalCode?: unknown; originalMessage?: unknown } } } } | null)?.meta?.driverAdapterError?.cause
 
@@ -146,11 +146,11 @@ export function taxRefusal(error: unknown): DomainError | null {
   const target = String((error as { meta?: { target?: unknown } } | null)?.meta?.target ?? '')
   if (cause?.originalCode === '23505' || code === 'P2002') {
     if (/DeclarationOfIntent_one_live/.test(message) || /DeclarationOfIntent_one_live|protocolNumber/.test(target)) {
-      return refused('PROTOCOL_LIVE', 'A declaration of intent with this protocol is recorded already: open it, or revoke it before recording it again.')
+      return refused('PROTOCOL_LIVE', 'A declaration of intent with this protocol is recorded already: open it, or revoke it before recording it again.', 'Una dichiarazione d’intento con questo protocollo c’è già: apri quella, o prima revocala.')
     }
-    if (/InvoiceLine_one_stamp_duty/.test(message) || /InvoiceLine_one_stamp_duty/.test(target)) return refused('DATABASE', 'An invoice charges its stamp duty once.')
-    if (/StampDutyQuarter/.test(message) || /quarterStart/.test(target)) return refused('DATABASE', 'This quarter was counted at the same moment by another request: read it again.')
-    if (/CompanyEInvoiceSettings/.test(message) || /CompanyEInvoiceSettings/.test(target)) return refused('DATABASE', "The company's tax switches were set at the same moment by another request: read them again.")
+    if (/InvoiceLine_one_stamp_duty/.test(message) || /InvoiceLine_one_stamp_duty/.test(target)) return refused('DATABASE', 'An invoice charges its stamp duty once.', 'Una fattura ha l’imposta di bollo una volta sola.')
+    if (/StampDutyQuarter/.test(message) || /quarterStart/.test(target)) return refused('DATABASE', 'This quarter was counted at the same moment by another request: read it again.', 'Qualcun altro ha appena contato questo trimestre: guarda di nuovo.')
+    if (/CompanyEInvoiceSettings/.test(message) || /CompanyEInvoiceSettings/.test(target)) return refused('DATABASE', "The company's tax switches were set at the same moment by another request: read them again.", 'Qualcun altro ha appena cambiato gli interruttori della società: guarda di nuovo.')
   }
   return null
 }

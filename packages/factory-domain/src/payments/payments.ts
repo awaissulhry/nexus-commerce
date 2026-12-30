@@ -1,4 +1,4 @@
-import type { Issue } from '../core/errors'
+import { said, saidAlways, type Issue } from '../core/errors'
 import type { MinorUnits } from '../core/money'
 import { amountText } from '../invoicing/invoices'
 
@@ -32,7 +32,7 @@ export const PROVIDER_PAYMENT_METHODS = ['CARD', 'SEPA_DEBIT'] as const satisfie
 
 /** The refusals of a payment recorded by hand, by code (the API's issue `body/method/<CODE>`; the screens word the code). */
 export const PAYMENT_REFUSALS = {
-  PROVIDER_ONLY: "A card or SEPA debit payment is recorded only from the customer's payment at the provider (a payment intent), never by hand: record the bank transfer, or wait for the provider's payment.",
+  PROVIDER_ONLY: saidAlways("A card or SEPA debit payment is recorded only from the customer's payment at the provider (a payment intent), never by hand: record the bank transfer, or wait for the provider's payment.", 'Un pagamento con carta o addebito SEPA arriva solo da chi fa i pagamenti online, mai a mano: scrivi il bonifico, o aspetta il loro.'),
 } as const
 export type PaymentRefusal = keyof typeof PAYMENT_REFUSALS
 
@@ -56,9 +56,9 @@ export function normaliseBankReference(value: string | null | undefined): string
 
 export function bankReferenceProblem(value: string | null | undefined): string | null {
   const reference = normaliseBankReference(value)
-  if (reference === null) return 'The bank reference (CRO or TRN) of the transfer is required: it makes sure a payment is never counted twice.'
-  if (reference.length > MAX_REFERENCE) return `A bank reference has at most ${MAX_REFERENCE} characters.`
-  if (!/^[A-Z0-9/._:-]+$/.test(reference)) return 'A bank reference holds letters, digits and / . _ : - only.'
+  if (reference === null) return said('The bank reference (CRO or TRN) of the transfer is required: it makes sure a payment is never counted twice.', 'Servono le parole della banca (CRO o TRN) del bonifico: così un pagamento non si conta due volte.')
+  if (reference.length > MAX_REFERENCE) return said(`A bank reference has at most ${MAX_REFERENCE} characters.`, `Le parole della banca hanno al massimo ${MAX_REFERENCE} caratteri.`)
+  if (!/^[A-Z0-9/._:-]+$/.test(reference)) return said('A bank reference holds letters, digits and / . _ : - only.', 'Le parole della banca hanno solo lettere, numeri e / . _ : -')
   return null
 }
 
@@ -139,8 +139,8 @@ export function planAllocations(unallocated: MinorUnits, asks: readonly Allocati
 
 /** Why a payment cannot be voided now (empty: it can). B-W2a-61: a live refund of its unplaced part holds it too. */
 export function voidProblems(payment: { readonly status: PaymentStatus; readonly allocated: MinorUnits; readonly refunded?: MinorUnits | undefined }): string[] {
-  if (payment.status === 'VOIDED') return ['The payment is voided already.']
-  if (payment.allocated !== 0) return ['The payment still pays something: reverse its allocations first, then void it.']
-  if ((payment.refunded ?? 0) > 0) return ['Part of the payment is refunded or due to be: cancel or void the refund first, then void the payment.']
+  if (payment.status === 'VOIDED') return [said('The payment is voided already.', 'Il pagamento è già annullato.')]
+  if (payment.allocated !== 0) return [said('The payment still pays something: reverse its allocations first, then void it.', 'Il pagamento paga ancora qualcosa: prima toglilo da lì, poi annullalo.')]
+  if ((payment.refunded ?? 0) > 0) return [said('Part of the payment is refunded or due to be: cancel or void the refund first, then void the payment.', 'Una parte del pagamento è già rimborsata, o lo sarà: prima annulla il rimborso, poi il pagamento.')]
   return []
 }

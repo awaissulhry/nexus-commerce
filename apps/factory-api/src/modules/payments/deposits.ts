@@ -1,6 +1,6 @@
 import type { PeriodLockOverride } from '@nexus/factory-domain/accounting/contracts'
 import type { OverrideInput } from '@nexus/factory-domain/core/overrides'
-import { DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError } from '@nexus/factory-domain/core/errors'
 import { depositInvoiceDecision, depositRuleNow, type DepositInvoiceDecision } from '@nexus/factory-domain/invoicing/deposit'
 import { INVOICES_ISSUE } from '@nexus/factory-domain/invoicing/permissions'
 import type { PaymentMethod } from '@nexus/factory-domain/payments/payments'
@@ -83,7 +83,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
   const current = seller ? { ...request!, fiscalDocument: 'NONE' as const, fiscalRule: 'COMPANY_OUTSIDE_ITALY' } : request!
   // The same press after a lost answer gets the first answer again, not "it is paid".
   const again = await answeredBefore(caller, 'payments.depositReceived', idempotencyKey)
-  if (current.status !== 'OPEN' && !again) throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`)
+  if (current.status !== 'OPEN' && !again) throw new InvalidStateError(`The deposit request is ${current.status}: a payment goes to an OPEN request.`, 'Questa richiesta di acconto non aspetta più soldi: un pagamento va su una richiesta aperta.')
   const checked = await checkPayment(caller, { companyId: current.companyId, partyId: current.partyId, amount: body.amount, currency: current.currency, receivedOn: body.receivedOn, externalRef: body.externalRef, method: body.method, notTheSame: body.notTheSame, internalNote: body.internalNote }, again)
 
   // The plan, without a lock: what the payment will pay on the request, and whether a TD02 follows.
@@ -96,13 +96,13 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
     const vat = current.orderId ? await orderVatOf(client, current.orderId, serverClock.now(), facts) : null
     return { paidAmount, decision: vatDecision(decision, vat), ruleNow: ruleNow ? `${ruleNow.documentType ?? 'NONE'}${ruleNow.ruleId ? ` (${ruleNow.ruleId})` : ''}: ${ruleNow.reason}` : null }
   })
-  if (plan.paidAmount <= 0 && !again) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.')
+  if (plan.paidAmount <= 0 && !again) throw new DomainError('conflict', 'The deposit request asks for nothing more: its payments cover it.', undefined, { en: 'The deposit request asks for nothing more: its payments cover it.', it: 'L’acconto è già pagato tutto: non aspetta altri soldi.' })
   const issuing = plan.decision.required && plan.decision.held !== true && body.issueDepositInvoice !== false
   if (issuing) {
     if (!mayOn(context, INVOICES_ISSUE, { companyId: current.companyId, partyId: current.partyId })) {
       // B-W2b-F55: without it the TD02 follows by itself right after (deposit-invoice.ts); the words say so.
       // B-W2b-F51: the right in words, never its code.
-      throw new ForbiddenError('Issuing the deposit invoice now needs the right to issue invoices: record the payment without it (issueDepositInvoice: false) and the deposit invoice follows by itself right after.')
+      throw new ForbiddenError('Issuing the deposit invoice now needs the right to issue invoices: record the payment without it (issueDepositInvoice: false) and the deposit invoice follows by itself right after.', 'Per fare ora la fattura di acconto ti serve il permesso di fare fatture. Scrivi il pagamento senza la fattura: arriva da sola subito dopo.')
     }
     stepUp()
   }
@@ -144,7 +144,7 @@ export async function depositReceived(files: FilesRuntime, caller: CommandCaller
 export async function issueDeposit(tools: CommandTools, request: NonNullable<Awaited<ReturnType<typeof readDepositRequest>>>, amount: number, paidOn: string, periodLockOverride?: PeriodLockOverride, override?: OverrideInput): Promise<string> {
   await lockMoney(tools.tx, tools.context, 'deposit', request.id)
   if ((await seriesKindFor(tools.tx, request.companyId, 'TD02')) === null) {
-    throw refusal([{ code: 'SERIES', path: 'numbering', message: 'This company has no active deposit invoice or invoice number series: an admin sets it up under numbering.' }])
+    throw refusal([{ code: 'SERIES', path: 'numbering', ...inWords('This company has no active deposit invoice or invoice number series: an admin sets it up under numbering.', 'Questa società non ha ancora i numeri per le fatture di acconto: li mette chi gestisce Sistema, in Numerazione.') }])
   }
   const invoiceId = await insertDepositDraft(tools, request, amount, paidOn)
   await issueInCommand(tools, invoiceId, periodLockOverride, override)

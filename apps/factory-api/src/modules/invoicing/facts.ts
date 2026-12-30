@@ -1,3 +1,4 @@
+import { inWords } from '@nexus/factory-domain/core/errors'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
 import { issueProblems, type IssueProblem } from '@nexus/factory-domain/invoicing/checks'
@@ -158,8 +159,8 @@ export function linesTotals(invoice: Pick<InvoiceRow, 'priceBasis' | 'currency'>
   const lineIssues: { path: string; message: string }[] = []
   const core = lines.map((line, index) => {
     const value = coreLineOf(line)
-    if (value !== null && (value.vat.kind === 'ABROAD') !== abroad) lineIssues.push({ path: `lines/${index}/vat`, message: `Line ${line.seq} carries the tax of ${abroad ? 'an Italian company' : 'a company outside Italy'}: the company's country changed since. Make the invoice again.` })
-    else if (value === null) lineIssues.push({ path: `lines/${index}/vat`, message: `Line ${line.seq} has a VAT rate the invoice cannot carry: an Italian rate (22, 10, 5, 4), or 0 with its Natura and law.` })
+    if (value !== null && (value.vat.kind === 'ABROAD') !== abroad) lineIssues.push({ path: `lines/${index}/vat`, ...inWords(`Line ${line.seq} carries the tax of ${abroad ? 'an Italian company' : 'a company outside Italy'}: the company's country changed since. Make the invoice again.`, abroad ? `La riga ${line.seq} ha l’imposta di una società italiana: il paese della società è cambiato. Fai di nuovo la fattura.` : `La riga ${line.seq} ha l’imposta di una società fuori dall’Italia: il paese della società è cambiato. Fai di nuovo la fattura.`) })
+    else if (value === null) lineIssues.push({ path: `lines/${index}/vat`, ...inWords(`Line ${line.seq} has a VAT rate the invoice cannot carry: an Italian rate (22, 10, 5, 4), or 0 with its Natura and law.`, `La riga ${line.seq} ha un’IVA che la fattura non può avere: serve 22, 10, 5 o 4, oppure 0 con la sua natura e la sua legge.`) })
     else lineIssues.push(...lineProblems(value, `lines/${index}`))
     return value
   })
@@ -182,8 +183,8 @@ export async function reviewIssue(db: Reader, invoice: InvoiceRow, lines: readon
   const party = await partyFacts(db, invoice.buyerPartyId, date, instant, invoice.companyId)
   const abroad = party?.abroad !== undefined
   const company = await companyFacts(db, invoice.companyId)
-  const seller = company ? sellerOf(company) : { seller: null, issues: [{ path: 'company', message: 'The company is not found.' }] }
-  const buyer: ReturnType<typeof billToOf> = party ? billToFrom(party) : { billTo: null, issues: [{ path: 'party', message: 'The customer is not found.' }] }
+  const seller = company ? sellerOf(company) : { seller: null, issues: [{ path: 'company', ...inWords('The company is not found.', 'Questa società non c’è più.') }] }
+  const buyer: ReturnType<typeof billToOf> = party ? billToFrom(party) : { billTo: null, issues: [{ path: 'party', ...inWords('The customer is not found.', 'Questo cliente non c’è più.') }] }
   const { computed, lineIssues } = linesTotals(invoice, lines, abroad)
   let deposit: { status: string; currency: string; amount: number; invoicedGross: number } | null = null
   if (invoice.docType === 'TD02' && invoice.depositRequestId) {
@@ -360,7 +361,7 @@ async function accountProblems(db: Reader, invoice: InvoiceRow, lines: readonly 
     if (!(await strangeAccountIn(db, invoice.companyId, words))) continue
     known ??= await wordsOfLooksInUse(db, invoice.companyId, invoice.buyerPartyId)
     const strange = await strangeAccountIn(db, invoice.companyId, words, known)
-    if (strange) problems.push({ code: 'WORDS_ACCOUNT', path, message: `Another bank account (${strange}) stands in ${where}: an invoice asks to pay to the company's own.` })
+    if (strange) problems.push({ code: 'WORDS_ACCOUNT', path, ...inWords(`Another bank account (${strange}) stands in ${where}: an invoice asks to pay to the company's own.`, `C’è un altro conto bancario (${strange}): una fattura chiede di pagare solo sul conto della società. Controlla le parole della fattura.`) })
   }
   return problems
 }

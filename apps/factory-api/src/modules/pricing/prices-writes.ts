@@ -96,7 +96,7 @@ async function writeSentOwnPrices(app: FastifyInstance, request: FastifyRequest,
       const { tx } = tools
       // The partner scope: the customer's own request only (another customer's is as unknown as a wrong id).
       const row = await tx.portalOrderRequest.findFirst({ where: { id: requestId, companyId: reader.session.company.id }, select: { id: true, status: true, companyId: true } })
-      if (!row) throw new NotFoundError(locale === 'it' ? 'Richiesta non trovata.' : 'Request not found.')
+      if (!row) throw new NotFoundError(locale === 'it' ? 'Richiesta non trovata.' : 'Request not found.', 'Richiesta non trovata.')
       if (row.status === 'DRAFT') throw new ConflictError(PRICES_WRITE_WORDS.draftHere[locale])
       if (row.status !== 'SENT') throw new ConflictError(PRICES_WRITE_WORDS.notSent[locale])
       let count = 0

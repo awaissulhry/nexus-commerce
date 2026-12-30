@@ -121,7 +121,7 @@ async function customerFor(caller: CommandCaller, actor: Actor, partyId: string,
 export async function readOfficeAgreed(caller: CommandCaller, query: OfficeAgreedQuery): Promise<OfficeAgreedView> {
   const context = officeOf(caller)
   const actor = actorOf(context)
-  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', message: 'A year from 2000 to 2999.' }])
+  if (query.year !== undefined && !isAgreedYear(query.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'querystring/year', ...inWords('A year from 2000 to 2999.', 'Un anno da 2000 a 2999.') }])
   const today = await caller.withClient((client) => todayYear(client, context.companyId))
   const asks = asksOf(actor, AGREED_PRICE_FILTERS, query.f) // N33
   const picked = choiceOf(asks, 'year')?.map(Number).filter(isAgreedYear)
@@ -179,7 +179,7 @@ async function onSheet<Result>(spec: SheetCommand, work: (tools: CommandTools, s
   const context = officeOf(spec.caller)
   const actor = actorOf(context)
   const { party, companyId } = await customerFor(spec.caller, actor, spec.partyId, PRICE_LISTS_MANAGE, context)
-  if (!isAgreedYear(spec.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+  if (!isAgreedYear(spec.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', ...inWords('A year from 2000 to 2999.', 'Un anno da 2000 a 2999.') }])
   const scope: Scope = { party, companyId, actorId: context.actorId, year: spec.year, lost: [] }
   let result: Result | null = null
   try {
@@ -449,7 +449,7 @@ export async function addAgreedRow(caller: CommandCaller, body: AddRowBody): Pro
   const context = officeOf(caller)
   const actor = actorOf(context)
   const { party, companyId } = await customerFor(caller, actor, body.partyId, PRICE_LISTS_MANAGE, context)
-  if (!isAgreedYear(body.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', message: 'A year from 2000 to 2999.' }])
+  if (!isAgreedYear(body.year)) throw new ValidationError('A year from 2000 to 2999.', [{ path: 'body/year', ...inWords('A year from 2000 to 2999.', 'Un anno da 2000 a 2999.') }])
   if (body.ref.materialValueId === null) throw invalid('material', 'body/ref/materialValueId')
   const ok = await caller.withClient((client) => isChoiceOf(client, party, companyId, body.ref))
   if (!ok) throw invalid('notAChoice', 'body/ref')

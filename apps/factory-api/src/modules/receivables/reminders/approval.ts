@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import type { TrustBody } from '@nexus/factory-domain/receivables/notices/contracts'
@@ -69,7 +69,7 @@ export async function putTrust(caller: CommandCaller, partyId: string, body: Tru
   const { result } = await receivablesCommand(caller, { name: 'receivables.trust', idempotencyKey, input: { partyId, ...body } }, async (tools) => {
     await tools.tx.$queryRaw`SELECT id FROM "Party" WHERE id = ${partyId}::uuid FOR UPDATE`
     const party = await tools.tx.party.findUniqueOrThrow({ where: { id: partyId }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, version: true, reminderTrustedLevel: true } })
-    if (party.version !== body.version) throw new DomainError('conflict', `This customer changed since it was read (version ${body.version}); it is now at version ${party.version}. Reload it and try again.`, [{ path: 'body/version', message: `The current version is ${party.version}.` }])
+    if (party.version !== body.version) throw new DomainError('conflict', `This customer changed since it was read (version ${body.version}); it is now at version ${party.version}. Reload it and try again.`, [{ path: 'body/version', ...inWords(`The current version is ${party.version}.`, `La versione di adesso è ${party.version}.`) }], { en: `This customer changed since it was read (version ${body.version}); it is now at version ${party.version}. Reload it and try again.`, it: `Qualcuno ha cambiato questo cliente proprio ora (versione ${body.version}, adesso ${party.version}): apri di nuovo la pagina e riprova.` })
     if (party.reminderTrustedLevel === body.level) return trustAnswer(tools.tx, actor, party)
     const after = await tools.tx.party.update({ where: { id: partyId }, data: { reminderTrustedLevel: body.level, version: party.version + 1, updatedAt: tools.now }, select: { id: true, code: true, legalName: true, tradeName: true, companyId: true, version: true, reminderTrustedLevel: true } })
     tools.audit({ action: 'receivables.trust', recordType: 'Party', recordId: partyId, companyId: party.companyId, before: { reminderTrustedLevel: party.reminderTrustedLevel }, after: { reminderTrustedLevel: body.level } })

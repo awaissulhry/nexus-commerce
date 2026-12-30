@@ -1,3 +1,4 @@
+import { said } from '../../core/errors'
 import { fromMinorUnits, toMinorUnits, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { treatmentKey, type VatTreatment } from '../../tax/vat-treatment'
@@ -106,16 +107,16 @@ export function planDeductions(deposits: readonly DepositInvoiceFacts[], goodsNe
   for (const deposit of ordered) {
     const skip = (reason: string) => skipped.push({ depositInvoiceId: deposit.id, number: deposit.number, reason })
     if (deposit.docType !== 'TD02' || deposit.status === 'DRAFT' || deposit.number === null || deposit.issueDate === null) {
-      skip('Not an issued deposit invoice.')
+      skip(said('Not an issued deposit invoice.', 'Non è una fattura di acconto già fatta.'))
       continue
     }
     if (deposit.status === 'REJECTED') {
-      skip(`Deposit invoice ${deposit.number} was rejected by SDI and counts as not issued: fix and send it again, then deduct it.`)
+      skip(said(`Deposit invoice ${deposit.number} was rejected by SDI and counts as not issued: fix and send it again, then deduct it.`, `L’Agenzia delle Entrate ha scartato la fattura di acconto ${deposit.number}, e vale come mai fatta: correggila e mandala di nuovo, poi si detrae.`))
       continue
     }
     const left = deductibleNet(deposit)
     if (left <= 0) {
-      skip(deposit.deductedBy.length > 0 ? `Deposit invoice ${deposit.number} is deducted already (${deposit.deductedBy.join(', ')}).` : `Deposit invoice ${deposit.number} is credited in full: nothing to deduct.`)
+      skip(deposit.deductedBy.length > 0 ? said(`Deposit invoice ${deposit.number} is deducted already (${deposit.deductedBy.join(', ')}).`, `La fattura di acconto ${deposit.number} è già detratta (${deposit.deductedBy.join(', ')}).`) : said(`Deposit invoice ${deposit.number} is credited in full: nothing to deduct.`, `La fattura di acconto ${deposit.number} è accreditata tutta: non c’è niente da detrarre.`))
       continue
     }
     // ---- B-W2b-GB02 (G149): a TD02 of several VAT treatments: one line per treatment, each from the goods of its treatment
@@ -150,8 +151,8 @@ export function planDeductions(deposits: readonly DepositInvoiceFacts[], goodsNe
       if (made === 0)
         skip(
           anyRoom
-            ? `Nothing is left on this invoice to deduct deposit invoice ${deposit.number} from: it is deducted on the next invoice of the order.`
-            : `Deposit invoice ${deposit.number} was taxed otherwise than the goods of this invoice: deduct it on an invoice with goods of its VAT treatments.`,
+            ? said(`Nothing is left on this invoice to deduct deposit invoice ${deposit.number} from: it is deducted on the next invoice of the order.`, `Su questa fattura non resta niente da cui detrarre la fattura di acconto ${deposit.number}: si detrae nella prossima dell’ordine.`)
+            : said(`Deposit invoice ${deposit.number} was taxed otherwise than the goods of this invoice: deduct it on an invoice with goods of its VAT treatments.`, `La fattura di acconto ${deposit.number} ha un’IVA diversa da questa merce: si detrae da una fattura con la sua stessa IVA.`),
         )
       continue
     }
@@ -160,7 +161,7 @@ export function planDeductions(deposits: readonly DepositInvoiceFacts[], goodsNe
     const key = treatmentKey(entry.treatment)
     const available = room.get(key) ?? 0
     if (available <= 0) {
-      skip(goodsNet.has(key) ? `Nothing is left on this invoice to deduct deposit invoice ${deposit.number} from: it is deducted on the next invoice of the order.` : `Deposit invoice ${deposit.number} was taxed otherwise than the goods of this invoice: deduct it on an invoice with goods of its VAT treatment.`)
+      skip(goodsNet.has(key) ? said(`Nothing is left on this invoice to deduct deposit invoice ${deposit.number} from: it is deducted on the next invoice of the order.`, `Su questa fattura non resta niente da cui detrarre la fattura di acconto ${deposit.number}: si detrae nella prossima dell’ordine.`) : said(`Deposit invoice ${deposit.number} was taxed otherwise than the goods of this invoice: deduct it on an invoice with goods of its VAT treatment.`, `La fattura di acconto ${deposit.number} ha un’IVA diversa da questa merce: si detrae da una fattura con la sua stessa IVA.`))
       continue
     }
     const net = Math.min(left, available)

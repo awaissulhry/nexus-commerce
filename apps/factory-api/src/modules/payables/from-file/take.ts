@@ -289,7 +289,7 @@ async function takeOne(caller: CommandCaller, input: { readonly companyId: strin
     let here: string | null = null
     for (const body of open) {
       const found = await standing(tx, companyId, party.id, body.document)
-      if (found?.other) throw new DomainError('conflict', `Invoice ${body.document.number} is here already and says something else.`, [{ path: `refusal/${found.other}`, message: 'says something else' }])
+      if (found?.other) throw new DomainError('conflict', `Invoice ${body.document.number} is here already and says something else.`, [{ path: `refusal/${found.other}`, message: 'says something else' }], { en: `Invoice ${body.document.number} is here already and says something else.`, it: `La fattura ${body.document.number} è già qui, e dice altro.` })
       if (found) here ??= found.id
       else bodies.push(body)
     }

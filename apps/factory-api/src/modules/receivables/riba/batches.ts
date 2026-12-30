@@ -1,4 +1,4 @@
-import { DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, inWords, DomainError, ForbiddenError, NotFoundError, ValidationError, type Issue, saidWith, bothOf } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso, type BusinessDate } from '@nexus/factory-domain/core/time'
@@ -69,7 +69,7 @@ function assertCompany(context: Office, companyId: string, manage: boolean): voi
 
 /** riba.manage over every customer the batch collects from (a grant limited to some customers does not move the others). */
 function assertCustomers(context: Office, companyId: string, partyIds: Iterable<string>): void {
-  for (const partyId of new Set(partyIds)) if (!mayOnCustomer(context, RECEIVABLES_RIBA_MANAGE, { companyId, partyId })) throw new ForbiddenError('This batch collects from a customer you may not act for.')
+  for (const partyId of new Set(partyIds)) if (!mayOnCustomer(context, RECEIVABLES_RIBA_MANAGE, { companyId, partyId })) throw new ForbiddenError('This batch collects from a customer you may not act for.', 'In questa distinta c’è un cliente che non segui tu.')
 }
 
 async function batchOf(caller: CommandCaller, batchId: string, manage: boolean): Promise<BatchRow> {
@@ -236,7 +236,7 @@ async function writeItems(tools: CommandTools, batch: Pick<BatchRow, 'id' | 'com
     for (const [index, pick] of picks.entries()) {
       const key = `${pick.invoiceId}|${pick.instalment}`
       if (seen.has(key)) {
-        problems.push({ path: `body/items/${index}`, message: 'Each instalment once.' })
+        problems.push({ path: `body/items/${index}`, ...inWords('Each instalment once.', 'Ogni rata una volta sola.') })
         continue
       }
       seen.add(key)
@@ -245,7 +245,7 @@ async function writeItems(tools: CommandTools, batch: Pick<BatchRow, 'id' | 'com
       else rows.push({ invoiceId: found.invoice.id, partyId: found.invoice.partyId, instalment: found.term.instalment, dueDate: found.term.dueDate, amount: found.amount })
     }
   }
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some instalments cannot join the batch.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'Some instalments cannot join the batch.', problems, problems.length === 1 ? undefined : 'Alcune rate non possono entrare nella distinta.')
   assertCustomers(context, batch.companyId, rows.map((row) => row.partyId))
   await tx.ribaItem.deleteMany({ where: { batchId: batch.id } })
   for (const row of rows) {
@@ -353,11 +353,11 @@ async function flowOf(caller: CommandCaller, batch: BatchRow, items: readonly It
     const billTo = (invoice.billTo ?? {}) as { kind?: string; vatNumber?: string; fiscalCode?: string; name?: string; firstName?: string; lastName?: string; address?: { street?: string; streetNumber?: string; postcode?: string; city?: string; province?: string; country?: string } }
     if (invoice.currency !== 'EUR') problems.push({ path: `${at}/CURRENCY`, message: RIBA_REFUSALS.CURRENCY })
     if ((billTo.kind !== 'IT_BUSINESS' && billTo.kind !== 'IT_CONSUMER') || billTo.address?.country !== 'IT') {
-      problems.push({ path: `${at}/DEBTOR_NOT_ITALIAN`, message: `${RIBA_REFUSALS.DEBTOR_NOT_ITALIAN} (${invoice.number ?? item.invoiceId})` })
+      problems.push({ path: `${at}/DEBTOR_NOT_ITALIAN`, ...saidWith({ message: RIBA_REFUSALS.DEBTOR_NOT_ITALIAN, words: bothOf(RIBA_REFUSALS.DEBTOR_NOT_ITALIAN) }, invoice.number ?? item.invoiceId) })
       return
     }
     const bank = bankFor(facts.known, given, item)
-    if (!bank) problems.push({ path: `${at}/NO_DEBTOR_BANK`, message: `${RIBA_REFUSALS.NO_DEBTOR_BANK} (${invoice.number ?? item.invoiceId})` })
+    if (!bank) problems.push({ path: `${at}/NO_DEBTOR_BANK`, ...saidWith({ message: RIBA_REFUSALS.NO_DEBTOR_BANK, words: bothOf(RIBA_REFUSALS.NO_DEBTOR_BANK) }, invoice.number ?? item.invoiceId) })
     receipts.push({
       dueDate: day(item.dueDate),
       amount: item.amount,
@@ -416,7 +416,7 @@ export async function issueBatch(caller: CommandCaller, batchId: string, body: I
   const peek = await batchOf(caller, batchId, true)
   if (peek.status !== 'DRAFT') throw refusedRiba('NOT_DRAFT')
   // A stale version is refused before the file is made (the command checks it again under the lock).
-  if (peek.version !== body.version) throw new DomainError('conflict', `This batch changed since it was read (version ${body.version}); it is now at version ${peek.version}. Reload it and try again.`, [{ path: 'body/version', message: `The current version is ${peek.version}.` }])
+  if (peek.version !== body.version) throw new DomainError('conflict', `This batch changed since it was read (version ${body.version}); it is now at version ${peek.version}. Reload it and try again.`, [{ path: 'body/version', ...inWords(`The current version is ${peek.version}.`, `La versione di adesso è ${peek.version}.`) }], { en: `This batch changed since it was read (version ${body.version}); it is now at version ${peek.version}. Reload it and try again.`, it: `Qualcuno ha cambiato questa distinta proprio ora (versione ${body.version}, adesso ${peek.version}): apri di nuovo la pagina e riprova.` })
   if (!(await caller.withClient((db) => ribaOnFor(db, peek.companyId)))) throw refusedRiba('SWITCHED_OFF')
   assertCustomers(context, peek.companyId, (await caller.withClient((db) => itemsOf(db, peek.id))).map((item) => item.partyId))
   const built = await buildFile(caller, peek, body)
@@ -426,7 +426,7 @@ export async function issueBatch(caller: CommandCaller, batchId: string, body: I
     if (batch.status !== 'DRAFT') throw refusedRiba('NOT_DRAFT')
     if (!(await ribaOnFor(tools.tx, batch.companyId))) throw refusedRiba('SWITCHED_OFF')
     const now = (await itemsOf(tools.tx, batch.id)).map((item) => `${item.id}|${item.amount}`).sort()
-    if (now.join(',') !== built.items.map((item) => `${item.id}|${item.amount}`).sort().join(',')) throw refusedRiba('NOT_DRAFT', 'riba/CHANGED', 'The batch changed while its file was being made: make the file again.')
+    if (now.join(',') !== built.items.map((item) => `${item.id}|${item.amount}`).sort().join(',')) throw refusedRiba('NOT_DRAFT', 'riba/CHANGED', said('The batch changed while its file was being made: make the file again.', 'La distinta è cambiata mentre nasceva il suo file: fai di nuovo il file.'))
     const file = await recordGeneratedFile(tools, built.prepared, { action: 'receivables.ribaFile', details: { layout: 'CBI_RIBA', receipts: built.receipts } })
     await tools.tx.ribaBatch.update({ where: { id: batch.id }, data: { status: 'ISSUED', fileId: file.id, issuedAt: tools.now, issuedById: context.actorId, version: batch.version + 1, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ action: 'receivables.ribaIssue', recordType: 'RibaBatch', recordId: batch.id, companyId: batch.companyId, before: { status: 'DRAFT' }, after: { status: 'ISSUED', fileId: file.id, receipts: built.receipts, total: markMoney('price', built.items.reduce((sum, item) => sum + item.amount, 0)), siaCode: body.siaCode, banksGiven: (body.banks ?? []).length } })

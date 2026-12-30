@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { said, type Issue } from '../../core/errors'
 import { fromMinorUnits, toMinorUnits, type MinorUnits } from '../../core/money'
 import type { BusinessDate } from '../../core/time'
 import { Dec } from '../../tax/decimal'
@@ -132,9 +132,9 @@ export const freightDescription = (freight: Pick<ShipmentFreight, 'ddtNumber' | 
  * decided yet (null: the site's rule sets it when the goods leave), another currency (typed by hand, B-W2a-48).
  */
 export function freightLine(freight: ShipmentFreight, currency: string, vat: VatTreatment): { readonly line: CoreLine } | { readonly skipped: string } {
-  if (freight.amount === null) return { skipped: `The freight of shipment ${freight.shipmentNumber} is not decided yet: set it on the shipment, then add the line.` }
-  if (freight.amount === 0) return { skipped: `Shipment ${freight.shipmentNumber} carries no freight.` }
-  if (freight.currency !== currency) return { skipped: `The freight of shipment ${freight.shipmentNumber} is in ${freight.currency}, the invoice in ${currency}: type the line.` }
+  if (freight.amount === null) return { skipped: said(`The freight of shipment ${freight.shipmentNumber} is not decided yet: set it on the shipment, then add the line.`, `Il trasporto della spedizione ${freight.shipmentNumber} non è ancora deciso: prima scrivilo nella spedizione, poi aggiungi la riga.`) }
+  if (freight.amount === 0) return { skipped: said(`Shipment ${freight.shipmentNumber} carries no freight.`, `La spedizione ${freight.shipmentNumber} non ha un trasporto da pagare.`) }
+  if (freight.currency !== currency) return { skipped: said(`The freight of shipment ${freight.shipmentNumber} is in ${freight.currency}, the invoice in ${currency}: type the line.`, `Il trasporto della spedizione ${freight.shipmentNumber} è in ${freight.currency} e la fattura in ${currency}: scrivi tu la riga.`) }
   const unitPrice = fromMinorUnits(freight.amount, currency).toFixed(6)
   return { line: { kind: 'CHARGE', description: vat.kind === 'ABROAD' ? `${CHARGE_KIND_WORDS.en.FREIGHT}, delivery note ${freight.ddtNumber}` : freightDescription(freight), itemCode: null, quantity: '1.0000', uom: null, unitPrice, discountPct: null, vat } }
 }

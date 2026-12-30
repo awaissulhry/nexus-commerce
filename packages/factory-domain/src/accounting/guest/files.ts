@@ -1,4 +1,5 @@
 import { isSelfInvoiceDocType } from '../../invoicing/self-invoices/self-invoices'
+import { saidAlways } from '../../core/errors'
 import type { AccountingPackage } from '../packages'
 
 /**
@@ -62,14 +63,14 @@ export type ZipFolder = keyof typeof ZIP_FOLDERS
 
 /** Refusals of the accountant's routes (`problem/<CODE>`), English; the screen says them by code. */
 export const GUEST_REFUSALS = Object.freeze({
-  NOT_ACCOUNTANT: "This page is the accountant's: your access does not open it.",
-  PERIOD_NOT_SHARED: 'Finance has not handed this period over to you yet (it has no accounting export). Ask finance.',
-  FILE_NOT_IN_PERIOD: 'This file is not one of the files of the period you chose.',
-  TOO_MANY_FILES: `A zip holds at most ${GUEST_ZIP.maxFiles} files: choose a shorter period or fewer files.`,
-  TOO_LARGE: `A zip holds at most ${Math.round(GUEST_ZIP.maxBytes / (1024 * 1024))} MB: choose a shorter period or fewer files.`,
-  NOTHING_TO_ZIP: 'There is no file to put in the zip for this period.',
+  NOT_ACCOUNTANT: saidAlways("This page is the accountant's: your access does not open it.", 'Questa pagina è del commercialista: il tuo accesso non la apre.'),
+  PERIOD_NOT_SHARED: saidAlways('Finance has not handed this period over to you yet (it has no accounting export). Ask finance.', 'L’amministrazione non vi ha ancora consegnato questo periodo: chiedete a loro.'),
+  FILE_NOT_IN_PERIOD: saidAlways('This file is not one of the files of the period you chose.', 'Questo file non è del periodo che avete scelto.'),
+  TOO_MANY_FILES: saidAlways(`A zip holds at most ${GUEST_ZIP.maxFiles} files: choose a shorter period or fewer files.`, `In uno ZIP stanno al massimo ${GUEST_ZIP.maxFiles} file: scegliete un periodo più corto, o meno file.`),
+  TOO_LARGE: saidAlways(`A zip holds at most ${Math.round(GUEST_ZIP.maxBytes / (1024 * 1024))} MB: choose a shorter period or fewer files.`, `Uno ZIP è di ${Math.round(GUEST_ZIP.maxBytes / (1024 * 1024))} MB al massimo: scegliete un periodo più corto, o meno file.`),
+  NOTHING_TO_ZIP: saidAlways('There is no file to put in the zip for this period.', 'Per questo periodo non c’è un file da mettere nello ZIP.'),
   // B-W2b-F58: answered (409) when the store holds none of the zip's files (B-W2b-F56: missing, not an outage): no "try again later".
-  FILE_UNAVAILABLE: 'None of these files is in the file store any more, so the zip cannot be made. Ask finance.',
+  FILE_UNAVAILABLE: saidAlways('None of these files is in the file store any more, so the zip cannot be made. Ask finance.', 'Nessuno di questi file è ancora nell’archivio, e lo ZIP non si può fare: chiedete all’amministrazione.'),
 })
 export type GuestRefusal = keyof typeof GUEST_REFUSALS
 export const GUEST_PROBLEM = (code: GuestRefusal): string => `problem/${code}`

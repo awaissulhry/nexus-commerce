@@ -2,7 +2,7 @@ import { mayBeOurs, type OursBy } from '@nexus/factory-domain/payables/from-file
 import type { ReceivedDocument, ReceivedParty } from '@nexus/factory-domain/payables/fatturapa'
 import type { AddressFields } from '@nexus/factory-domain/parties/addresses'
 import { checkTaxIdentity, type PartyTaxMode, type TaxIdentityFields } from '@nexus/factory-domain/parties/tax'
-import { DomainError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { DomainError, NotFoundError, said } from '@nexus/factory-domain/core/errors'
 import type { Actor } from '@nexus/factory-domain/core/permissions'
 import { PARTIES_MANAGE } from '@nexus/factory-domain/parties/permissions'
 import { command, type CommandCaller, type CommandTools } from '../../../core/command'
@@ -28,7 +28,7 @@ export interface MaybeOurs {
 }
 
 export const notYours = (name: string): DomainError => {
-  const message = `${name} is a supplier of every company: their tax number is written by who may change them for every company.`
+  const message = said(`${name} is a supplier of every company: their tax number is written by who may change them for every company.`, `${name} è un fornitore di tutte le società: la sua partita IVA la scrive chi lo può cambiare per tutte.`)
   return new DomainError('conflict', message, [{ path: 'refusal/OURS_NOT_YOU', message }])
 }
 

@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { chargeLineProblems, chargeVat, type ChargeKind } from '@nexus/factory-domain/invoicing/charges/charges'
 import { depositInvoiceDraft, depositTreatment } from '@nexus/factory-domain/invoicing/deposit'
@@ -107,18 +107,18 @@ function ownVat(line: LineInput, at: string, profile: CustomerTaxProfile | null)
   if (line.vatRatePct === undefined && line.vatNature === undefined) return undefined
   if (profile?.abroad) return ownAbroad(line, at, profile.abroad)
   const stored = { vatRatePct: line.vatRatePct ?? '0', vatNature: blankToNull(line.vatNature), vatLegalRef: blankToNull(line.vatLegalRef) }
-  return treatmentOf(stored) ?? { path: `${at}/vatRatePct`, message: 'A VAT rate of 22, 10, 5 or 4, or 0 with its Natura (N1 … N7) and the law that says why.' }
+  return treatmentOf(stored) ?? { path: `${at}/vatRatePct`, ...inWords('A VAT rate of 22, 10, 5 or 4, or 0 with its Natura (N1 … N7) and the law that says why.', 'L’IVA è 22, 10, 5 o 4, oppure 0 con la sua natura (da N1 a N7) e la legge che dice perché.') }
 }
 
 /** The tax a line of a company outside Italy states itself: its rate, with the words why there is none; the name of the tax when nothing is said. */
 function ownAbroad(line: LineInput, at: string, sale: SaleAbroad): VatTreatment | Issue | undefined {
   if (line.vatRatePct === undefined || line.vatRatePct === null) return undefined
   const rate = parseDecimal(line.vatRatePct)
-  if (rate === null || rate.lt(0) || rate.gt(100)) return { path: `${at}/vatRatePct`, message: 'A tax rate from 0 to 100 percent.' }
+  if (rate === null || rate.lt(0) || rate.gt(100)) return { path: `${at}/vatRatePct`, ...inWords('A tax rate from 0 to 100 percent.', 'L’imposta va da 0 a 100 per cento.') }
   const reason = blankToNull(line.vatLegalRef)
   if (reason === null && rate.isZero()) {
     if (sale.goodsTo !== sale.sellerCountry) return undefined
-    return { path: `${at}/vatLegalRef`, message: 'Say in words why this line carries no tax.' }
+    return { path: `${at}/vatLegalRef`, ...inWords('Say in words why this line carries no tax.', 'Scrivi perché questa riga è senza imposta.') }
   }
   // A rate typed over an export keeps no "0 %" words beside it.
   return taxedAbroad(rate.toFixed(2), reason !== null && (rate.isZero() || isTaxName(reason)) ? reason : homeTaxName(sale.sellerCountry))
@@ -130,7 +130,7 @@ function ownAbroad(line: LineInput, at: string, sale: SaleAbroad): VatTreatment 
  */
 export function prepareLines(lines: readonly LineInput[], profile: CustomerTaxProfile | null, path = 'body/lines'): PreparedLine[] {
   const issues: Issue[] = []
-  if (lines.length > MAX_INVOICE_LINES) issues.push({ path, message: `At most ${MAX_INVOICE_LINES} lines.` })
+  if (lines.length > MAX_INVOICE_LINES) issues.push({ path, ...inWords(`At most ${MAX_INVOICE_LINES} lines.`, `Al massimo ${MAX_INVOICE_LINES} righe.`) })
   const goodsVat = lines.flatMap((line, index) => {
     if ((line.kind ?? 'GOODS') !== 'GOODS') return []
     const vat = ownVat(line, `${path}/${index}`, profile) ?? decidedVat(profile, 'GOODS', `${path}/${index}/vatRatePct`)
@@ -140,7 +140,7 @@ export function prepareLines(lines: readonly LineInput[], profile: CustomerTaxPr
     const at = `${path}/${index}`
     const kind = line.kind ?? 'GOODS'
     if (line.unitPrice === undefined) {
-      issues.push({ path: `${at}/unitPrice`, message: 'Send the unit price.' })
+      issues.push({ path: `${at}/unitPrice`, ...inWords('Send the unit price.', 'Scrivi il prezzo di un pezzo.') })
       return null
     }
     const charge = { kind, chargeKind: line.chargeKind ?? null, salesOrderLineId: line.salesOrderLineId ?? null, size: blankToNull(line.size) }
@@ -167,7 +167,7 @@ export function prepareLines(lines: readonly LineInput[], profile: CustomerTaxPr
     issues.push(...lineProblems(core, at))
     return { core, salesOrderLineId: line.salesOrderLineId ?? null, size: blankToNull(line.size), ddtId: line.ddtId ?? null, ...(kind === 'CHARGE' ? { chargeKind: line.chargeKind! } : {}) }
   })
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines cannot be saved.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines cannot be saved.', issues, issues.length === 1 ? undefined : 'Queste righe non si possono salvare: correggi i punti segnati.')
   return prepared as PreparedLine[]
 }
 
@@ -181,15 +181,15 @@ export async function checkSources(db: CommandTx, invoice: { companyId: string; 
     if (line.salesOrderLineId) {
       const row = isUuid(line.salesOrderLineId) ? await db.salesOrderLine.findUnique({ where: { id: line.salesOrderLineId }, select: { partyId: true, companyId: true, orderId: true } }) : null
       if (!row || row.partyId !== invoice.buyerPartyId || row.companyId !== invoice.companyId || (invoice.salesOrderId !== null && row.orderId !== invoice.salesOrderId)) {
-        issues.push({ path: `${path}/${index}/salesOrderLineId`, message: "Not a line of this customer's order." })
+        issues.push({ path: `${path}/${index}/salesOrderLineId`, ...inWords("Not a line of this customer's order.", 'Questa riga non è di un ordine di questo cliente.') })
       }
     }
     if (line.ddtId) {
       const row = isUuid(line.ddtId) ? await db.ddt.findUnique({ where: { id: line.ddtId }, select: { partyId: true, companyId: true } }) : null
-      if (!row || row.partyId !== invoice.buyerPartyId || row.companyId !== invoice.companyId) issues.push({ path: `${path}/${index}/ddtId`, message: "Not a DDT of this customer and company." })
+      if (!row || row.partyId !== invoice.buyerPartyId || row.companyId !== invoice.companyId) issues.push({ path: `${path}/${index}/ddtId`, ...inWords("Not a DDT of this customer and company.", 'Questo DDT non è di questo cliente e di questa società.') })
     }
   }
-  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines name documents of another customer.', issues)
+  if (issues.length > 0) throw new ValidationError(issues.length === 1 ? issues[0]!.message : 'These lines name documents of another customer.', issues, issues.length === 1 ? undefined : 'Queste righe hanno documenti di un altro cliente.')
 }
 
 /** The totals columns of an invoice row. */
@@ -255,7 +255,7 @@ const auditedTotals = (totals: Pick<InvoiceTotals, 'netTotal' | 'vatTotal' | 'gr
 /** A deposit deducted never takes a draft below 0 (the …_money_guards trigger refuses it too): 409 in words first. */
 function refuseNegative(totals: Pick<InvoiceTotals, 'netTotal' | 'grossTotal'>): void {
   if (totals.netTotal < 0 || totals.grossTotal < 0) {
-    throw new ConflictError('The deposit deducted is more than the goods of this invoice: remove the deduction first (it is deducted on the next invoice of the order), or keep the goods.')
+    throw new ConflictError('The deposit deducted is more than the goods of this invoice: remove the deduction first (it is deducted on the next invoice of the order), or keep the goods.', 'L’acconto che si detrae è più della merce di questa fattura: prima togli l’acconto (si detrae nella prossima fattura dell’ordine), o lascia la merce.')
   }
 }
 
@@ -374,7 +374,7 @@ export async function createDraft(caller: CommandCaller, body: CreateDraftInput,
     let currency = company.currency
     if (body.salesOrderId) {
       const order = isUuid(body.salesOrderId) ? await client.salesOrder.findUnique({ where: { id: body.salesOrderId }, select: { companyId: true, partyId: true, currency: true } }) : null
-      if (!order || order.companyId !== body.companyId || order.partyId !== body.buyerPartyId) throw new ValidationError('Not an order of this customer and company.', [{ path: 'body/salesOrderId', message: 'Expected an order of this customer and company.' }])
+      if (!order || order.companyId !== body.companyId || order.partyId !== body.buyerPartyId) throw new ValidationError('Not an order of this customer and company.', [{ path: 'body/salesOrderId', ...inWords('Expected an order of this customer and company.', 'Scegli un ordine di questo cliente e di questa società.') }], 'Questo ordine non è di questo cliente e di questa società.')
       currency = order.currency
     }
     const facts = await partyFacts(client, body.buyerPartyId, await companyDay(client, body.companyId, serverClock.now()), serverClock.now(), body.companyId)
@@ -476,17 +476,17 @@ export async function createDepositDraft(caller: CommandCaller, body: { depositR
   const context = officeContextOf(caller)
   const request = await caller.withClient((client) => readDepositRequest(client, body.depositRequestId))
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, request ? { companyId: request.companyId, partyId: request.partyId } : null, 'Deposit request')
-  if (request!.fiscalDocument !== 'TD02') throw new InvalidStateError(`The deposit request needs no deposit invoice (rule ${request!.fiscalRule}).`)
+  if (request!.fiscalDocument !== 'TD02') throw new InvalidStateError(`The deposit request needs no deposit invoice (rule ${request!.fiscalRule}).`, `Questa richiesta di acconto non vuole una fattura di acconto (regola ${request!.fiscalRule}).`)
   const { result } = await command(caller, { name: 'invoices.createDepositDraft', idempotencyKey, input: body }, async (tools) => {
     const current = (await readDepositRequest(tools.tx, body.depositRequestId))!
-    if (current.status !== 'OPEN' && current.status !== 'PAID') throw new InvalidStateError(`The deposit request is ${current.status}; a deposit invoice is for an OPEN or PAID request.`)
+    if (current.status !== 'OPEN' && current.status !== 'PAID') throw new InvalidStateError(`The deposit request is ${current.status}; a deposit invoice is for an OPEN or PAID request.`, 'Questa richiesta di acconto è annullata: la fattura di acconto si fa per una richiesta aperta o pagata.')
     const { paid, invoiced, lastPaidOn } = await depositNotInvoiced(tools.tx, current.id)
     const drafts = await tools.tx.invoice.count({ where: { depositRequestId: current.id, status: 'DRAFT' } })
-    if (drafts > 0) throw new DomainError('conflict', 'This deposit request has a draft deposit invoice already: issue or delete it first.')
-    if (paid - invoiced <= 0 || lastPaidOn === null) throw new DomainError('conflict', 'Nothing paid on this deposit request is waiting for a deposit invoice.')
+    if (drafts > 0) throw new DomainError('conflict', 'This deposit request has a draft deposit invoice already: issue or delete it first.', undefined, { en: 'This deposit request has a draft deposit invoice already: issue or delete it first.', it: 'Per questo acconto c’è già una bozza: prima falla partire o cancellala.' })
+    if (paid - invoiced <= 0 || lastPaidOn === null) throw new DomainError('conflict', 'Nothing paid on this deposit request is waiting for a deposit invoice.', undefined, { en: 'Nothing paid on this deposit request is waiting for a deposit invoice.', it: 'Di questo acconto non ci sono soldi che aspettano una fattura.' })
     // Money that belongs on the goods' invoice gets no invoice of its own: it would be asked for twice.
     const elsewhere = (await depositPlacesOf(tools.tx, current.id)).filter((place) => place.goes !== 'OWN_INVOICE').reduce((sum, place) => sum + place.amount, 0)
-    if (elsewhere >= paid - invoiced) throw new DomainError('conflict', 'The goods left or were invoiced before this money: it goes onto the invoice of the goods, not on an invoice of its own.', [{ path: 'refusal/ON_GOODS_INVOICE', message: 'The money goes onto the invoice of the goods.' }])
+    if (elsewhere >= paid - invoiced) throw new DomainError('conflict', 'The goods left or were invoiced before this money: it goes onto the invoice of the goods, not on an invoice of its own.', [{ path: 'refusal/ON_GOODS_INVOICE', ...inWords('The money goes onto the invoice of the goods.', 'I soldi vanno sulla fattura della merce.') }], { en: 'The goods left or were invoiced before this money: it goes onto the invoice of the goods, not on an invoice of its own.', it: 'La merce è partita, o ha già la fattura, prima di questi soldi: vanno sulla fattura della merce, non su una fattura loro.' })
     const id = await insertDepositDraft(tools, current, paid - invoiced - elsewhere, lastPaidOn)
     return { invoice: await invoiceDetail(tools.tx, (await readInvoice(tools.tx, id))!) }
   })
@@ -499,7 +499,7 @@ export async function createDepositDraft(caller: CommandCaller, body: { depositR
 export async function onDraft<Result>(caller: CommandCaller, invoice: InvoiceRow, spec: { name: `invoices.${string}`; idempotencyKey: string | undefined; input: unknown; version: number | undefined }, work: (tools: CommandTools, current: InvoiceRow) => Promise<Result>): Promise<Result> {
   const { result } = await command(caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input, record: { type: 'Invoice', id: invoice.id, ...(spec.version === undefined ? {} : { expectedVersion: spec.version }) } }, async (tools) => {
     const current = (await readInvoice(tools.tx, invoice.id))!
-    if (current.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${current.status} (number ${current.number}); an issued invoice never changes: a credit note corrects it (DPR 633/1972 art. 26).`)
+    if (current.status !== 'DRAFT') throw new InvalidStateError(`The invoice is ${current.status} (number ${current.number}); an issued invoice never changes: a credit note corrects it (DPR 633/1972 art. 26).`, `La fattura ${current.number} è già fatta, e una fattura fatta non cambia più: si corregge con una nota di credito (DPR 633/1972 art. 26).`)
     return work(tools, current)
   })
   return result
@@ -537,7 +537,7 @@ export async function replaceLines(caller: CommandCaller, invoiceId: string, bod
   return onDraft(caller, invoice, { name: 'invoices.replaceLines', idempotencyKey, input: { invoiceId, ...body }, version: body.version }, async (tools, current) => {
     // B-W2a-61: a credit note from a return credits what the return's decision says; typed lines would lose that link.
     if (current.docType === 'TD04' && (await tools.tx.invoiceLine.count({ where: { invoiceId: current.id, returnLineId: { not: null } } })) > 0) {
-      throw new ConflictError("This credit note credits a customer return: its lines are the return's decided credit. Delete the draft and make it again from the return, or credit the invoice with a credit note of its own.")
+      throw new ConflictError("This credit note credits a customer return: its lines are the return's decided credit. Delete the draft and make it again from the return, or credit the invoice with a credit note of its own.", 'Questa nota di credito è di un reso, e le sue righe vengono da lì. Cancella la bozza e rifalla dal reso, o fai un’altra nota di credito per la fattura.')
     }
     await checkSources(tools.tx, current, lines)
     const deductions = (await storedPrepared(tools.tx, current.id)).filter((line) => line.core.kind === 'DEPOSIT_DEDUCTION')

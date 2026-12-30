@@ -1,5 +1,5 @@
 import type { Prisma } from '@nexus/factory-db'
-import { ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, InvalidStateError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Permission } from '@nexus/factory-domain/core/permissions'
 import { toUtcIso } from '@nexus/factory-domain/core/time'
@@ -65,7 +65,7 @@ const mayCompany = (context: OfficeContext, permission: Permission, companyId: s
 
 function assertCompany(context: OfficeContext, permission: Permission, companyId: string): void {
   if (!mayCompany(context, INVOICES_VIEW, companyId)) throw new NotFoundError('Company not found.')
-  if (!mayCompany(context, permission, companyId)) throw new DomainError('forbidden', 'You may not do this for invoices of this company.')
+  if (!mayCompany(context, permission, companyId)) throw new DomainError('forbidden', 'You may not do this for invoices of this company.', undefined, { en: 'You may not do this for invoices of this company.', it: 'Per le fatture di questa società non hai il permesso.' })
 }
 
 async function readRun(db: Reader, runId: string): Promise<RunRow | null> {
@@ -79,7 +79,7 @@ async function officeRun(caller: CommandCaller, runId: string, permission: Permi
   assertEveryParty(actorOf(context), INVOICES_VIEW)
   const run = await caller.withClient((client) => readRun(client, runId))
   if (!run || !mayCompany(context, INVOICES_VIEW, run.companyId)) throw new NotFoundError('Invoice run not found.')
-  if (!mayCompany(context, permission, run.companyId)) throw new DomainError('forbidden', 'You may not do this for invoices of this company.')
+  if (!mayCompany(context, permission, run.companyId)) throw new DomainError('forbidden', 'You may not do this for invoices of this company.', undefined, { en: 'You may not do this for invoices of this company.', it: 'Per le fatture di questa società non hai il permesso.' })
   return { context, run }
 }
 
@@ -88,8 +88,8 @@ function assertCustomers(context: OfficeContext, companyId: string, partyIds: re
   const issues = pickProblems(partyIds)
   if (issues.length > 0) throw new ValidationError(issues[0]!.message, issues)
   partyIds.forEach((partyId, index) => {
-    if (!mayOn(context, INVOICES_VIEW, { companyId, partyId })) throw new ValidationError('Not a customer of this company you may invoice.', [{ path: `body/partyIds/${index}`, message: 'Not a customer you may invoice.' }])
-    if (!mayOn(context, permission, { companyId, partyId })) throw new DomainError('forbidden', 'You may not invoice one of these customers.', [{ path: `body/partyIds/${index}`, message: 'Not yours to invoice.' }])
+    if (!mayOn(context, INVOICES_VIEW, { companyId, partyId })) throw new ValidationError('Not a customer of this company you may invoice.', [{ path: `body/partyIds/${index}`, ...inWords('Not a customer you may invoice.', 'Di questo cliente non puoi fare le fatture.') }], 'Questo cliente non è di questa società, o non puoi fare le sue fatture.')
+    if (!mayOn(context, permission, { companyId, partyId })) throw new DomainError('forbidden', 'You may not invoice one of these customers.', [{ path: `body/partyIds/${index}`, ...inWords('Not yours to invoice.', 'Non lo segui tu.') }], { en: 'You may not invoice one of these customers.', it: 'Di uno di questi clienti non puoi fare le fatture.' })
   })
 }
 
@@ -244,7 +244,7 @@ async function draftForCustomer(caller: CommandCaller, run: { readonly id: strin
     refusingInWords(() =>
       command(caller, { name, input: { runId: run.id, partyId }, record: { type: 'InvoiceRun', id: run.id } }, async (tools) => {
         const current = (await tools.tx.invoiceRun.findUnique({ where: { id: run.id }, select: { status: true, partyIds: true } }))!
-        if (current.status !== 'PREVIEW' || !current.partyIds.includes(partyId)) throw new ConflictError('The run changed meanwhile: read it again.')
+        if (current.status !== 'PREVIEW' || !current.partyIds.includes(partyId)) throw new ConflictError('The run changed meanwhile: read it again.', 'Il giro è cambiato proprio ora: guarda di nuovo.')
         return { taken: await work(tools) }
       }),
     )
@@ -292,13 +292,13 @@ export async function createRun(caller: CommandCaller, body: { companyId: string
   if (problem) throw new ValidationError(problem.message, [problem])
   assertCustomers(context, body.companyId, body.partyIds, INVOICES_MANAGE)
   const busy = await caller.withClient((client) => pickedElsewhere(client, { id: null, companyId: body.companyId, month: body.month }, body.partyIds))
-  if (busy.length > 0) throw new DomainError('conflict', `${busy.length} of these customers ${busy.length === 1 ? 'is' : 'are'} in another preview of ${body.month} already: issue or change that run first.`, busy.map((partyId) => ({ path: `body/partyIds/${body.partyIds.indexOf(partyId)}`, message: 'In another preview of this month.' })))
+  if (busy.length > 0) throw new DomainError('conflict', `${busy.length} of these customers ${busy.length === 1 ? 'is' : 'are'} in another preview of ${body.month} already: issue or change that run first.`, busy.map((partyId) => ({ path: `body/partyIds/${body.partyIds.indexOf(partyId)}`, ...inWords('In another preview of this month.', 'È già in un altro giro di questo mese.') })), { en: `${busy.length} of these customers ${busy.length === 1 ? 'is' : 'are'} in another preview of ${body.month} already: issue or change that run first.`, it: `Di questi clienti, ${busy.length} sono già in un altro giro di ${body.month}: prima fai partire o cambia quello.` })
   const id = newId()
   await refusingInWords(() =>
     command(caller, { name: 'invoices.createRun', idempotencyKey, input: body }, async (tools) => {
       if (!(await tools.tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
       const found = await tools.tx.party.count({ where: { id: { in: body.partyIds } } })
-      if (found !== body.partyIds.length) throw new ValidationError('Not a customer you may invoice.', [{ path: 'body/partyIds', message: 'Customers of this tenant.' }])
+      if (found !== body.partyIds.length) throw new ValidationError('Not a customer you may invoice.', [{ path: 'body/partyIds', ...inWords('Customers of this tenant.', 'Scegli clienti di questa azienda.') }], 'Di questo cliente non puoi fare le fatture.')
       await tools.tx.invoiceRun.create({ data: { id, companyId: body.companyId, month: new Date(`${monthStartOf(body.month)}T00:00:00.000Z`), partyIds: body.partyIds, status: 'PREVIEW', createdById: context.actorId }, select: { id: true } })
       tools.audit({ action: 'invoices.createRun', recordType: 'InvoiceRun', recordId: id, companyId: body.companyId, after: { month: body.month, partyIds: body.partyIds, status: 'PREVIEW' } })
       return { id }
@@ -332,20 +332,20 @@ async function letGoDrafts(tools: CommandTools, runId: string, partyIds: readonl
 /** PUT /invoicing/runs/:runId/customers (invoices.manage): pick again. */
 export async function pickRun(caller: CommandCaller, runId: string, body: { version: number; partyIds: string[] }, idempotencyKey?: string) {
   const { context, run } = await officeRun(caller, runId, INVOICES_MANAGE)
-  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued: it changes no more.`)
+  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued: it changes no more.`, `Il giro di ${monthOf(run)} è partito: non cambia più.`)
   assertCustomers(context, run.companyId, body.partyIds, INVOICES_MANAGE)
   const removed = run.partyIds.filter((partyId) => !body.partyIds.includes(partyId))
   removed.forEach((partyId) => {
-    if (!mayOn(context, INVOICES_MANAGE, { companyId: run.companyId, partyId })) throw new DomainError('forbidden', 'You may not take out a customer you may not invoice.')
+    if (!mayOn(context, INVOICES_MANAGE, { companyId: run.companyId, partyId })) throw new DomainError('forbidden', 'You may not take out a customer you may not invoice.', undefined, { en: 'You may not take out a customer you may not invoice.', it: 'Non puoi togliere un cliente di cui non fai le fatture.' })
   })
   const busy = await caller.withClient((client) => pickedElsewhere(client, { id: run.id, companyId: run.companyId, month: monthOf(run) }, body.partyIds))
-  if (busy.length > 0) throw new ConflictError(`${busy.length} of these customers ${busy.length === 1 ? 'is' : 'are'} in another preview of ${monthOf(run)} already.`)
+  if (busy.length > 0) throw new ConflictError(`${busy.length} of these customers ${busy.length === 1 ? 'is' : 'are'} in another preview of ${monthOf(run)} already.`, `Di questi clienti, ${busy.length} sono già in un altro giro di ${monthOf(run)}.`)
   await refusingInWords(() =>
     command(caller, { name: 'invoices.pickRun', idempotencyKey, input: { runId, ...body }, record: { type: 'InvoiceRun', id: run.id, expectedVersion: body.version } }, async (tools) => {
       const current = (await tools.tx.invoiceRun.findUnique({ where: { id: run.id }, select: { status: true } }))!
-      if (current.status !== 'PREVIEW') throw new InvalidStateError('The run is issued: it changes no more.')
+      if (current.status !== 'PREVIEW') throw new InvalidStateError('The run is issued: it changes no more.', 'Il giro è partito: non cambia più.')
       const issued = removed.length > 0 ? await tools.tx.invoice.count({ where: { invoiceRunId: run.id, status: { not: 'DRAFT' }, buyerPartyId: { in: removed } } }) : 0
-      if (issued > 0) throw new ConflictError('A customer taken out has an invoice issued in this run already: it stays in the run.')
+      if (issued > 0) throw new ConflictError('A customer taken out has an invoice issued in this run already: it stays in the run.', 'Un cliente che vuoi togliere ha già una fattura in questo giro: resta.')
       const letGo = await letGoDrafts(tools, run.id, removed)
       await tools.tx.invoiceRun.update({ where: { id: run.id }, data: { partyIds: body.partyIds, updatedAt: tools.now }, select: { id: true } })
       tools.audit({ action: 'invoices.pickRun', recordType: 'InvoiceRun', recordId: run.id, companyId: run.companyId, before: { partyIds: run.partyIds }, after: { partyIds: body.partyIds, removed, draftsLetGo: letGo } })
@@ -363,14 +363,14 @@ export async function pickRun(caller: CommandCaller, runId: string, body: { vers
 export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, caller: CommandCaller, runId: string, body: { version?: number | undefined; send?: boolean | undefined }, stepUp: () => void) {
   const { context, run } = await officeRun(caller, runId, INVOICES_ISSUE)
   stepUp()
-  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued already.`)
-  if (body.version !== undefined && body.version !== run.version) throw new DomainError('conflict', `This invoice run changed since it was read (version ${body.version}); it is now at version ${run.version}. Reload it and issue it again.`, [{ path: 'version', message: `The current version is ${run.version}.` }])
+  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued already.`, `Il giro di ${monthOf(run)} è già partito.`)
+  if (body.version !== undefined && body.version !== run.version) throw new DomainError('conflict', `This invoice run changed since it was read (version ${body.version}); it is now at version ${run.version}. Reload it and issue it again.`, [{ path: 'version', ...inWords(`The current version is ${run.version}.`, `La versione di adesso è ${run.version}.`) }], { en: `This invoice run changed since it was read (version ${body.version}); it is now at version ${run.version}. Reload it and issue it again.`, it: `Qualcuno ha cambiato questo giro proprio ora (versione ${body.version}, adesso ${run.version}): apri di nuovo la pagina e fallo partire.` })
   const drafts = await caller.withClient((client) => client.invoice.findMany({ where: { invoiceRunId: run.id, status: 'DRAFT' }, select: { id: true, buyerPartyId: true, status: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }))
   if (drafts.length === 0 && (await caller.withClient((client) => client.invoice.count({ where: { invoiceRunId: run.id } }))) === 0) {
-    throw new ConflictError(`The run of ${monthOf(run)} holds no invoice to issue: pick customers with DDTs to invoice, or delete the preview.`)
+    throw new ConflictError(`The run of ${monthOf(run)} holds no invoice to issue: pick customers with DDTs to invoice, or delete the preview.`, `Nel giro di ${monthOf(run)} non c’è una fattura da fare: scegli clienti con DDT da fatturare, o cancella il giro.`)
   }
   drafts.forEach((draft) => {
-    if (!mayOn(context, INVOICES_ISSUE, { companyId: run.companyId, partyId: draft.buyerPartyId })) throw new DomainError('forbidden', 'The run holds an invoice of a customer you may not issue invoices to.')
+    if (!mayOn(context, INVOICES_ISSUE, { companyId: run.companyId, partyId: draft.buyerPartyId })) throw new DomainError('forbidden', 'The run holds an invoice of a customer you may not issue invoices to.', undefined, { en: 'The run holds an invoice of a customer you may not issue invoices to.', it: 'Nel giro c’è una fattura di un cliente di cui non fai le fatture.' })
   })
   const facts = []
   for (const draft of drafts) facts.push({ invoiceId: draft.id, partyId: draft.buyerPartyId, status: draft.status, problems: (await issueChecks(caller, draft.id)).problems })
@@ -412,7 +412,7 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
       const letGo = held.map((entry) => entry.invoiceId)
       if (letGo.length > 0) await tools.tx.invoice.updateMany({ where: { id: { in: letGo }, invoiceRunId: run.id, status: 'DRAFT' }, data: { invoiceRunId: null } })
       const left = await tools.tx.invoice.count({ where: { invoiceRunId: run.id, status: 'DRAFT' } })
-      if (left > 0) throw new ConflictError('A draft was added to the run meanwhile: read the run and issue it again.')
+      if (left > 0) throw new ConflictError('A draft was added to the run meanwhile: read the run and issue it again.', 'Nel giro è entrata una bozza proprio ora: guarda di nuovo, poi fallo partire.')
       await tools.tx.invoiceRun.update({ where: { id: run.id }, data: { status: 'ISSUED', issuedAt: tools.now, issuedById: context.actorId, updatedAt: tools.now }, select: { id: true } })
       tools.audit({ action: 'invoices.issueRun', recordType: 'InvoiceRun', recordId: run.id, companyId: run.companyId, before: { status: 'PREVIEW' }, after: { status: 'ISSUED', issued: issued.map((entry) => entry.number), letGo, sent: issued.filter((entry) => entry.sent).length } })
       tools.emit({ type: 'invoice_run.changed', subject: run.id, companyId: run.companyId, payload: { invoiceRunId: run.id, companyId: run.companyId, month: monthOf(run), action: 'ISSUED', invoices: await tools.tx.invoice.count({ where: { invoiceRunId: run.id } }) } })
@@ -426,15 +426,15 @@ export async function issueRun(files: FilesRuntime, sdi: () => SdiRuntime, calle
 /** DELETE /invoicing/runs/:runId (invoices.manage): a preview with nothing issued; its drafts are let go (they stay drafts). */
 export async function deleteRun(caller: CommandCaller, runId: string, query: { version?: number | undefined }, idempotencyKey?: string) {
   const { context, run } = await officeRun(caller, runId, INVOICES_MANAGE)
-  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued: it is kept.`)
+  if (run.status !== 'PREVIEW') throw new InvalidStateError(`The run of ${monthOf(run)} is issued: it is kept.`, `Il giro di ${monthOf(run)} è partito: resta.`)
   const holders = await caller.withClient((client) => client.invoice.findMany({ where: { invoiceRunId: run.id }, select: { buyerPartyId: true } }))
   holders.forEach((holder) => {
-    if (!mayOn(context, INVOICES_MANAGE, { companyId: run.companyId, partyId: holder.buyerPartyId })) throw new DomainError('forbidden', 'The run holds a draft of a customer you may not invoice.')
+    if (!mayOn(context, INVOICES_MANAGE, { companyId: run.companyId, partyId: holder.buyerPartyId })) throw new DomainError('forbidden', 'The run holds a draft of a customer you may not invoice.', undefined, { en: 'The run holds a draft of a customer you may not invoice.', it: 'Nel giro c’è una bozza di un cliente di cui non fai le fatture.' })
   })
   const { result } = await refusingInWords(() =>
     command(caller, { name: 'invoices.deleteRun', idempotencyKey, input: { runId, ...query }, record: { type: 'InvoiceRun', id: run.id, ...(query.version === undefined ? {} : { expectedVersion: query.version }) } }, async (tools) => {
       const issued = await tools.tx.invoice.count({ where: { invoiceRunId: run.id, status: { not: 'DRAFT' } } })
-      if (issued > 0) throw new ConflictError(`The run issued ${issued} invoice${issued === 1 ? '' : 's'} already: issue it to finish it instead.`)
+      if (issued > 0) throw new ConflictError(`The run issued ${issued} invoice${issued === 1 ? '' : 's'} already: issue it to finish it instead.`, `Dal giro sono già partite ${issued} fatture: fallo partire di nuovo per finirlo.`)
       const letGo = await letGoDrafts(tools, run.id, null)
       await tools.tx.invoiceRun.delete({ where: { id: run.id }, select: { id: true } })
       tools.audit({ action: 'invoices.deleteRun', recordType: 'InvoiceRun', recordId: run.id, companyId: run.companyId, before: { month: monthOf(run), partyIds: run.partyIds, status: 'PREVIEW' }, after: { draftsLetGo: letGo } })

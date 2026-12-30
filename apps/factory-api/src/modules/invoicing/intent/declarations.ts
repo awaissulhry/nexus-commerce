@@ -152,16 +152,16 @@ export interface CreateDeclarationInput {
 export async function createDeclaration(caller: CommandCaller, body: CreateDeclarationInput, idempotencyKey?: string) {
   const context = officeContextOf(caller)
   assertCompany(context, INVOICES_VIEW, INVOICES_TAX_MANAGE, { companyId: body.companyId, partyId: body.partyId }, 'Customer')
-  if (body.amount === undefined) throw new ValidationError('Send the amount declared for our supplies.', [{ path: 'body/amount', message: 'Required.' }])
+  if (body.amount === undefined) throw new ValidationError('Send the amount declared for our supplies.', [{ path: 'body/amount', message: 'Required.' }], 'Scrivi la somma dichiarata per quello che vendiamo noi.')
   const today = await caller.withClient((client) => companyDay(client, body.companyId, serverClock.now()))
   const input = { protocolNumber: body.protocolNumber.trim(), protocolDate: body.protocolDate, year: body.year ?? Number.parseInt(body.protocolDate.slice(0, 4), 10), amount: body.amount }
   const problems = declarationProblems(input, today)
-  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This declaration of intent cannot be recorded.', problems)
+  if (problems.length > 0) throw new ValidationError(problems.length === 1 ? problems[0]!.message : 'This declaration of intent cannot be recorded.', problems, problems.length === 1 ? undefined : 'Questa dichiarazione d’intento non si può scrivere così: correggi i punti segnati.')
   return refusingInWords(async () => {
     const { result } = await command(caller, { name: 'invoices.createDeclarationOfIntent', idempotencyKey, input: body }, async (tools) => {
       const party = await tools.tx.party.findUnique({ where: { id: body.partyId }, select: { companyId: true, roles: true } })
       if (!party || (party.companyId !== null && party.companyId !== body.companyId)) throw new NotFoundError('Customer not found.')
-      if (!party.roles.includes('CUSTOMER')) throw refused('NOT_CUSTOMER', 'A declaration of intent is a customer\'s: this party is not one of our customers.')
+      if (!party.roles.includes('CUSTOMER')) throw refused('NOT_CUSTOMER', 'A declaration of intent is a customer\'s: this party is not one of our customers.', 'Una dichiarazione d’intento è di un cliente: questo non è un nostro cliente.')
       if (!(await tools.tx.company.findUnique({ where: { id: body.companyId }, select: { id: true } }))) throw new NotFoundError('Company not found.')
       const id = newId()
       const row = await tools.tx.declarationOfIntent.create({
@@ -180,7 +180,7 @@ async function onDeclaration<T>(caller: CommandCaller, row: DeclarationRow, spec
   return refusingInWords(async () => {
     const { result } = await command(caller, { name: spec.name, idempotencyKey: spec.idempotencyKey, input: spec.input, record: { type: 'DeclarationOfIntent', id: row.id, expectedVersion: spec.version } }, async (tools) => {
       const current = (await readDeclaration(tools.tx, row.id))!
-      if (current.revokedAt) throw refused('REVOKED', `Declaration of intent ${current.protocolNumber} was revoked on ${dayOf(current.revokedAt)}: it changes no more.`)
+      if (current.revokedAt) throw refused('REVOKED', `Declaration of intent ${current.protocolNumber} was revoked on ${dayOf(current.revokedAt)}: it changes no more.`, `La dichiarazione d’intento ${current.protocolNumber} è stata revocata il ${dayOf(current.revokedAt)}: non cambia più.`)
       return work(tools, current)
     })
     return result
@@ -194,12 +194,12 @@ async function onDeclaration<T>(caller: CommandCaller, row: DeclarationRow, spec
 export async function checkDeclaration(caller: CommandCaller, declarationId: string, body: { version: number; receiptFileId: string }, idempotencyKey?: string) {
   const row = await officeDeclaration(caller, declarationId, INVOICES_TAX_MANAGE)
   return onDeclaration(caller, row, { name: 'invoices.checkDeclarationOfIntent', idempotencyKey, input: { declarationId, ...body }, version: body.version }, async (tools, current) => {
-    if (current.checkedAt) throw refused('CHECKED', `Declaration of intent ${current.protocolNumber} was checked on ${dayOf(current.checkedAt)}: the check is recorded once.`)
+    if (current.checkedAt) throw refused('CHECKED', `Declaration of intent ${current.protocolNumber} was checked on ${dayOf(current.checkedAt)}: the check is recorded once.`, `La dichiarazione d’intento ${current.protocolNumber} è già controllata il ${dayOf(current.checkedAt)}: il controllo si scrive una volta sola.`)
     const file = await tools.tx.storedFile.findUnique({ where: { id: body.receiptFileId }, select: { recordType: true, recordId: true, companyId: true, status: true } })
     if (!file || file.recordType !== 'DeclarationOfIntent' || file.recordId !== current.id || file.companyId !== current.companyId) {
-      throw refused('RECEIPT', "The receipt is a file uploaded on this declaration (its company's): upload the page the tax agency's site printed, then record the check.")
+      throw refused('RECEIPT', "The receipt is a file uploaded on this declaration (its company's): upload the page the tax agency's site printed, then record the check.", 'La ricevuta è un file di questa dichiarazione: porta qui la pagina stampata dal sito dell’Agenzia delle Entrate, poi scrivi il controllo.')
     }
-    if (file.status !== 'AVAILABLE') throw refused('RECEIPT', 'The receipt is not available yet (its upload is not confirmed, or it is held by the virus check): confirm it first.')
+    if (file.status !== 'AVAILABLE') throw refused('RECEIPT', 'The receipt is not available yet (its upload is not confirmed, or it is held by the virus check): confirm it first.', 'La ricevuta non è ancora pronta (sta arrivando, o la controlla l’antivirus): riprova tra poco.')
     const updated = await tools.tx.declarationOfIntent.update({ where: { id: current.id }, data: { checkedAt: tools.now, checkedById: actorIdOf(tools), receiptFileId: body.receiptFileId }, select: DECLARATION_COLUMNS })
     tools.audit({ recordType: 'DeclarationOfIntent', recordId: current.id, companyId: current.companyId, before: { checkedAt: null }, after: { checkedAt: toUtcIso(tools.now), receiptFileId: body.receiptFileId } })
     tools.emit({ type: 'declaration_of_intent.changed', subject: current.id, companyId: current.companyId, payload: { declarationId: current.id, partyId: current.partyId, action: 'CHECKED', invoiceId: null } })

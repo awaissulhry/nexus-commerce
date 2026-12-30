@@ -1,6 +1,6 @@
 import { isSelfInvoiceDocType } from '@nexus/factory-domain/invoicing/self-invoices/self-invoices'
 import type { FastifyRequest } from 'fastify'
-import { DomainError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, InvalidStateError, isDomainError, NotFoundError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { newId } from '@nexus/factory-domain/core/ids'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
 import { EMAIL_SEND } from '@nexus/factory-domain/auth/permissions/catalogue'
@@ -110,11 +110,11 @@ export interface MailInput {
 export async function mailInvoice(caller: CommandCaller, invoiceId: string, input: MailInput, idempotencyKey?: string): Promise<{ emailId: string; to: string[] }> {
   const context = officeContextOf(caller)
   const invoice = await officeInvoice(caller, invoiceId)
-  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: it goes to the customer once it has its number.')
+  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: it goes to the customer once it has its number.', 'È una bozza: va al cliente quando ha il suo numero.')
   const facts = await caller.withClient(async (db) => {
     const all = await paperContacts(db, invoice)
     const named = input.contactId ? await db.partyContact.findUnique({ where: { id: input.contactId }, select: { id: true, partyId: true, name: true, email: true, status: true } }) : null
-    if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', message: 'Pick a person of the customer.' }])
+    if (input.contactId && (!named || named.partyId !== invoice.buyerPartyId || named.status !== 'ACTIVE' || !named.email?.trim())) throw new ValidationError('This person is no contact of the customer with an e-mail address.', [{ path: 'body/contactId', ...inWords('Pick a person of the customer.', 'Scegli una persona del cliente.') }], 'Questa persona non è del cliente, o non ha un indirizzo e-mail.')
     const to = named ? { id: named.id, name: named.name, email: named.email!.trim().toLowerCase() } : (all[0] ?? null)
     const hindrance = await mailHindrance(db, context, invoice, to ? [to] : [])
     const company = await db.company.findUniqueOrThrow({ where: { id: invoice.companyId }, select: { legalName: true, tradeName: true } })
@@ -171,9 +171,9 @@ export async function paperLink(request: FastifyRequest, invoiceId: string, idem
   const invoice = await officeInvoice(request, invoiceId)
   const scope = { companyId: invoice.companyId, partyId: invoice.buyerPartyId }
   if (!mayOn(context, INVOICES_VIEW, scope) || !mayOn(context, EMAIL_SEND, scope) || !heldGrains(actorOf(context)).has('price')) throw new ForbiddenError()
-  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: there is no paper to show yet.')
+  if (invoice.status === 'DRAFT') throw new InvalidStateError('It is a draft: there is no paper to show yet.', 'È una bozza: non c’è ancora una carta da mostrare.')
   if (isSelfInvoiceDocType(invoice.docType)) throw new MailNotSentError('OUR_OWN')
-  if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.')
+  if (invoice.pdfFileId === null) throw new InvalidStateError('The PDF is not made yet: try again in a minute.', 'Il PDF non è ancora pronto: riprova tra un minuto.')
   const linkId = newId()
   const token = mintLinkToken({ tenantId: context.tenantId, partyId: invoice.buyerPartyId, linkId })
   const { result } = await command(request, { name: 'invoices.paperLink', idempotencyKey, input: { invoiceId } }, async (tools) => {

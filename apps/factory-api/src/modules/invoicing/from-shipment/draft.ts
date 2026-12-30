@@ -1,6 +1,6 @@
 import type { Prisma } from '@nexus/factory-db'
 import { chargeVat, freightLine } from '@nexus/factory-domain/invoicing/charges/charges'
-import { ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, DomainError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { NO_TAX_DETAILS } from '@nexus/factory-domain/invoicing/document'
 import { chooseAbroad, chooseInvoiceType, type ShipInvoiceType, type TypeChoice } from '@nexus/factory-domain/invoicing/from-shipment/deadlines'
@@ -151,12 +151,12 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   const problems: Issue[] = []
   ddts.forEach((ddt) => {
     const at = `body/ddtIds/${ids.indexOf(ddt.id)}`
-    if (ddt.companyId !== scope.companyId || ddt.partyId !== scope.partyId) problems.push({ path: at, message: `DDT ${ddt.number} is of another customer or company.` })
-    else if (ddt.cancelled) problems.push({ path: at, message: `DDT ${ddt.number} was cancelled: invoice the DDT that replaced it.` })
-    else if (!isShippedState(ddt.shipmentStatus)) problems.push({ path: at, message: `The goods of DDT ${ddt.number} have not left yet (shipment ${ddt.shipmentNumber} is ${ddt.shipmentStatus}).` })
+    if (ddt.companyId !== scope.companyId || ddt.partyId !== scope.partyId) problems.push({ path: at, ...inWords(`DDT ${ddt.number} is of another customer or company.`, `Il DDT ${ddt.number} è di un altro cliente o di un’altra società.`) })
+    else if (ddt.cancelled) problems.push({ path: at, ...inWords(`DDT ${ddt.number} was cancelled: invoice the DDT that replaced it.`, `Il DDT ${ddt.number} è annullato: fai la fattura del DDT che lo sostituisce.`) })
+    else if (!isShippedState(ddt.shipmentStatus)) problems.push({ path: at, ...inWords(`The goods of DDT ${ddt.number} have not left yet (shipment ${ddt.shipmentNumber} is ${ddt.shipmentStatus}).`, `La merce del DDT ${ddt.number} non è ancora partita (spedizione ${ddt.shipmentNumber}).`) })
     // owb- (S3 ss1): the transfer to our warehouse sells nothing; goods still at our warehouse are billed once sent on.
-    else if (unbillable.get(ddt.id) === 'TRANSFER') problems.push({ path: at, message: `DDT ${ddt.number} took the goods to our own warehouse (a transfer): nothing is sold with it. Invoice the sale DDT they are sent on with.` })
-    else if (unbillable.has(ddt.id)) problems.push({ path: at, message: `The goods of DDT ${ddt.number} are still at our warehouse (shipment ${ddt.shipmentNumber}): invoice them once they are sent on to the customer.` })
+    else if (unbillable.get(ddt.id) === 'TRANSFER') problems.push({ path: at, ...inWords(`DDT ${ddt.number} took the goods to our own warehouse (a transfer): nothing is sold with it. Invoice the sale DDT they are sent on with.`, `Il DDT ${ddt.number} ha portato la merce in un nostro magazzino: non è una vendita. Fai la fattura del DDT con cui parte per il cliente.`) })
+    else if (unbillable.has(ddt.id)) problems.push({ path: at, ...inWords(`The goods of DDT ${ddt.number} are still at our warehouse (shipment ${ddt.shipmentNumber}): invoice them once they are sent on to the customer.`, `La merce del DDT ${ddt.number} è ancora nel nostro magazzino (spedizione ${ddt.shipmentNumber}): fai la fattura quando parte per il cliente.`) })
   })
   if (problems.length > 0) throw new ConflictError(words(problems, 'These DDTs cannot be invoiced now.'))
 
@@ -181,6 +181,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
         : drafts.length > 0
           ? `The goods of DDT ${named} are in a draft invoice already (${drafts.map((invoice) => invoice.invoiceId).join(', ')}): issue or delete it.`
           : `DDT ${named} carried nothing to invoice.`,
+      issued.length > 0 && drafts.length > 0 ? `Il DDT ${named} ha già la fattura (${issued.join(', ')}), e il resto è già in una bozza: falla partire o cancellala.` : issued.length > 0 ? `Il DDT ${named} ha già la fattura (${issued.join(', ')}): la merce si fattura una volta sola, e si corregge con una nota di credito.` : drafts.length > 0 ? `La merce del DDT ${named} è già in una bozza: falla partire o cancellala.` : `Nel DDT ${named} non c’è niente da fatturare.`,
     )
   }
 
@@ -196,12 +197,12 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
   // invoice is for goods that all went there, or none did (else two invoices, said in words).
   const outside = abroad ? [] : billed.filter((ddt) => outsideVatArea(shipToAddress(ddt.shipTo)))
   if (outside.length > 0 && outside.length < billed.length) {
-    throw new ConflictError(`DDT ${outside.map((ddt) => ddt.number).join(', ')} went to a special fiscal territory outside the EU's VAT area (an export) and the others did not: invoice them apart.`)
+    throw new ConflictError(`DDT ${outside.map((ddt) => ddt.number).join(', ')} went to a special fiscal territory outside the EU's VAT area (an export) and the others did not: invoice them apart.`, `Il DDT ${outside.map((ddt) => ddt.number).join(', ')} è andato in un territorio fuori dall’IVA dell’Unione europea, e gli altri no: fai due fatture.`)
   }
   const leavesVatArea = outside.length > 0
   const countries = [...new Set(billed.map((ddt) => shipToAddress(ddt.shipTo).country))]
   if (abroad && countries.length > 1 && countries.some((country) => country === plan.profile!.abroad!.sellerCountry)) {
-    throw new ConflictError('Some of these goods left the country and some did not: they are taxed differently. Invoice them apart.')
+    throw new ConflictError('Some of these goods left the country and some did not: they are taxed differently. Invoice them apart.', 'Una parte di questa merce è uscita dal paese e una parte no: l’imposta è diversa. Fai due fatture.')
   }
   const profile = goingTo(plan.profile, countries[0] ?? null)
   const prices = await orderPrices(tx, left.map((row) => row.salesOrderLineId))
@@ -268,7 +269,7 @@ export async function draftFromDdtsInCommand(tools: CommandTools, scope: DraftSc
     ...deductions.lines.map((line) => ({ core: line.core, salesOrderLineId: null, size: null, ddtId: null, depositInvoiceId: line.depositInvoiceId })),
   ]
   if (lines.length > MAX_INVOICE_LINES) {
-    throw new ConflictError(`These DDTs make ${lines.length} invoice lines; one invoice holds at most ${MAX_INVOICE_LINES}. Invoice them in parts (choose fewer DDTs or garments).`)
+    throw new ConflictError(`These DDTs make ${lines.length} invoice lines; one invoice holds at most ${MAX_INVOICE_LINES}. Invoice them in parts (choose fewer DDTs or garments).`, `Questi DDT fanno ${lines.length} righe, e una fattura ne tiene al massimo ${MAX_INVOICE_LINES}: fai più fatture, con meno DDT o meno capi.`)
   }
   const refs = [...new Set([...prices.values()].flatMap((price) => (price.customerRef ? [price.customerRef.trim().slice(0, 20)] : [])))].slice(0, 20)
   const id = newId()
@@ -322,7 +323,7 @@ export function scopeOfDdts(ddts: readonly DdtRow[], asked: number): DraftScope 
   const first = ddts[0]
   if (!first || ddts.length !== asked) return null
   if (ddts.some((ddt) => ddt.companyId !== first.companyId || ddt.partyId !== first.partyId)) {
-    throw new ValidationError('One invoice bills one customer of one company: these DDTs are of several.', [{ path: 'body/ddtIds', message: 'DDTs of one customer and company.' }])
+    throw new ValidationError('One invoice bills one customer of one company: these DDTs are of several.', [{ path: 'body/ddtIds', ...inWords('DDTs of one customer and company.', 'DDT di un solo cliente e di una sola società.') }], 'Una fattura è per un solo cliente e una sola società: questi DDT sono di più clienti.')
   }
   return { companyId: first.companyId, partyId: first.partyId }
 }
@@ -331,7 +332,7 @@ export function scopeOfDdts(ddts: readonly DdtRow[], asked: number): DraftScope 
 export async function createFromDdts(caller: CommandCaller, body: FromDdtsInput, idempotencyKey?: string): Promise<FromDdtsAnswer> {
   const context = officeContextOf(caller)
   const ids = [...new Set(body.ddtIds)]
-  if (ids.length === 0 || ids.some((id) => !isUuid(id))) throw new ValidationError('Choose the DDTs to invoice.', [{ path: 'body/ddtIds', message: 'Expected one or more DDT ids.' }])
+  if (ids.length === 0 || ids.some((id) => !isUuid(id))) throw new ValidationError('Choose the DDTs to invoice.', [{ path: 'body/ddtIds', ...inWords('Expected one or more DDT ids.', 'Scegli almeno un DDT.') }], 'Scegli i DDT da fatturare.')
   const first = await caller.withClient((client) => readDdts(client, { id: { in: ids } }))
   const scope = first.length === ids.length && first[0] ? { companyId: first[0].companyId, partyId: first[0].partyId } : null
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, scope, 'DDT')

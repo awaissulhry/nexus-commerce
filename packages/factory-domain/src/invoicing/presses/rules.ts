@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { PaidBefore } from '../../documents/model'
 import type { DocumentLanguage } from '../../documents/model'
 import { formatDate, formatMoney } from '../../documents/format'
@@ -40,14 +41,14 @@ export const pressWaitMs = (goesAt: Date | string, now: Date): number => Math.ma
 
 /** Why the mail with the paper did not go; the screen words them and offers the link, the download and WhatsApp beside it. */
 export const MAIL_NOT_SENT = {
-  NO_MAILBOX: 'No e-mail can go out from this company yet: it has no sending address.',
-  NO_CONTACT: 'No person of the customer has an e-mail address for invoices or orders.',
-  NO_PRICES: 'The login of this person shows no prices, and the invoice shows prices: choose another person.',
-  BOUNCED: 'The address bounced or complained before: correct it at the customer first.',
-  NO_PAPER: 'The PDF is not made yet.',
-  NO_RIGHT: 'The person who pressed may not write e-mails.',
-  REFUSED: 'The e-mail was not taken.',
-  CAME_BACK: 'The e-mail came back: the address does not take it.',
+  NO_MAILBOX: saidAlways('No e-mail can go out from this company yet: it has no sending address.', 'Da questa società non può ancora partire una e-mail: manca il suo indirizzo.'),
+  NO_CONTACT: saidAlways('No person of the customer has an e-mail address for invoices or orders.', 'Nessuna persona del cliente ha un indirizzo e-mail per fatture o ordini.'),
+  NO_PRICES: saidAlways('The login of this person shows no prices, and the invoice shows prices: choose another person.', 'Questa persona non può vedere i prezzi, e la fattura li mostra: scegline un’altra.'),
+  BOUNCED: saidAlways('The address bounced or complained before: correct it at the customer first.', 'A questo indirizzo le e-mail tornano indietro: prima correggilo nella scheda del cliente.'),
+  NO_PAPER: saidAlways('The PDF is not made yet.', 'Il PDF non è ancora pronto.'),
+  NO_RIGHT: saidAlways('The person who pressed may not write e-mails.', 'Chi ha premuto non può scrivere e-mail.'),
+  REFUSED: saidAlways('The e-mail was not taken.', 'L’e-mail non è stata presa.'),
+  CAME_BACK: saidAlways('The e-mail came back: the address does not take it.', 'L’e-mail è tornata indietro: l’indirizzo non la prende.'),
   OUR_OWN: 'It is our own document about the bill of this supplier: it goes to the tax office, never to them.',
 } as const
 export type MailNotSent = keyof typeof MAIL_NOT_SENT
@@ -65,22 +66,22 @@ export interface PressOutcome {
 
 /** Why a press was refused when its time came, beside the checks of the issue itself. */
 export const PRESS_REFUSED = {
-  CHANGED: 'It changed after you pressed: look at it again.',
-  GONE: 'It is not there any more.',
-  ALREADY: 'Somebody else did it already.',
-  NO_RIGHT: 'The person who pressed may not do this any more.',
-  FAILED: 'It could not be done, and nothing went out. Press again.',
-  LINK_PAUSED: 'The link to the tax office is paused. Switch it on, or send this to the customer only.',
-  LINK_SEVERAL: 'The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.',
-  DAY_CHANGED: 'The day changed meanwhile: it would have another date and another number than you saw. Look at it again.',
+  CHANGED: saidAlways('It changed after you pressed: look at it again.', 'È cambiata dopo che hai premuto: guardala di nuovo.'),
+  GONE: saidAlways('It is not there any more.', 'Non c’è più.'),
+  ALREADY: saidAlways('Somebody else did it already.', 'Lo ha già fatto qualcun altro.'),
+  NO_RIGHT: saidAlways('The person who pressed may not do this any more.', 'Chi ha premuto non ha più il permesso.'),
+  FAILED: saidAlways('It could not be done, and nothing went out. Press again.', 'Non è riuscito, e non è partito niente. Premi di nuovo.'),
+  LINK_PAUSED: saidAlways('The link to the tax office is paused. Switch it on, or send this to the customer only.', 'Il collegamento con l’Agenzia delle Entrate è in pausa: riaccendilo, o manda la fattura solo al cliente.'),
+  LINK_SEVERAL: saidAlways('The company has more than one link to the tax office, so nobody can say which to use. Leave one, or send this to the customer only.', 'La società ha più di un collegamento con l’Agenzia delle Entrate, e non si sa quale usare: lasciane uno, o manda la fattura solo al cliente.'),
+  DAY_CHANGED: saidAlways('The day changed meanwhile: it would have another date and another number than you saw. Look at it again.', 'È cambiato il giorno: la fattura avrebbe un’altra data e un altro numero. Guardala di nuovo.'),
 } as const
 export type PressRefused = keyof typeof PRESS_REFUSED
 
 /** The refusals of an Undo. */
 export const PRESS_UNDO_REFUSALS = {
-  ACTED: 'It is done already: an invoice that has its number is repaired only with a credit note, a mail that went cannot come back.',
-  TAKEN_BACK: 'It was taken back already.',
-  REFUSED: 'It was not done, so there is nothing to take back.',
+  ACTED: saidAlways('It is done already: an invoice that has its number is repaired only with a credit note, a mail that went cannot come back.', 'È già fatta: una fattura con il suo numero si corregge solo con una nota di credito, e una e-mail partita non torna.'),
+  TAKEN_BACK: saidAlways('It was taken back already.', 'È già annullata.'),
+  REFUSED: saidAlways('It was not done, so there is nothing to take back.', 'Non è stata fatta: non c’è niente da annullare.'),
 } as const
 export type PressUndoRefusal = keyof typeof PRESS_UNDO_REFUSALS
 export const pressUndoRefusal = (status: PressStatus): PressUndoRefusal | null => (status === 'WAITING' ? null : status === 'DONE' ? 'ACTED' : status)

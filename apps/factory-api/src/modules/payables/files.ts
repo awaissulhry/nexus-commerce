@@ -17,11 +17,11 @@ const MAX_XML_BYTES = 8 * 1_048_576
 
 export async function invoiceXml(caller: CommandCaller, invoiceId: string) {
   const { invoice } = await officeInvoice(caller, invoiceId)
-  if (!invoice.xmlFileId) throw new NotFoundError(invoice.source === 'SDI' ? 'The XML of this invoice is not stored yet.' : 'A typed invoice has no XML: open its PDF.')
+  if (!invoice.xmlFileId) throw new NotFoundError(invoice.source === 'SDI' ? 'The XML of this invoice is not stored yet.' : 'A typed invoice has no XML: open its PDF.', invoice.source === 'SDI' ? 'Il file di questa fattura non è ancora qui.' : 'Questa fattura è stata scritta a mano: guarda il suo PDF.')
   const file = await caller.withClient((client) => client.storedFile.findUnique({ where: { id: invoice.xmlFileId! }, select: { id: true, originalName: true, status: true, storeAccountId: true, storageKey: true } }))
-  if (!file || file.status !== 'AVAILABLE') throw new ConflictError('The XML of this invoice is not available in the file store.')
+  if (!file || file.status !== 'AVAILABLE') throw new ConflictError('The XML of this invoice is not available in the file store.', 'Il file di questa fattura ora non si può aprire: riprova tra poco.')
   const body = await processFiles().storage.read(caller, file.storeAccountId, file.storageKey, MAX_XML_BYTES)
-  if (!body) throw new ConflictError('The XML of this invoice is missing from the file store.')
+  if (!body) throw new ConflictError('The XML of this invoice is missing from the file store.', 'Il file di questa fattura non si trova più nell’archivio: chiedilo al fornitore o al commercialista.')
   const xml = xmlText(body)
   let read = null
   try {

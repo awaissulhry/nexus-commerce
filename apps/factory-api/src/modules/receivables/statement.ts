@@ -2,7 +2,7 @@ import { formatDate } from '@nexus/factory-domain/documents/format'
 import { OLD_INVOICE, oldInvoicesOf } from '../payments/from-before/owed'
 import { inItaly } from '@nexus/factory-domain/documents/legal'
 import type { PostalAddress } from '@nexus/factory-domain/documents/model'
-import { ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
+import { inWords, ForbiddenError, InvalidStateError, ValidationError } from '@nexus/factory-domain/core/errors'
 import { businessDate, type BusinessDate } from '@nexus/factory-domain/core/time'
 import { asMoney } from '@nexus/factory-domain/money/marked'
 import type { SendStatementBody, StatementQuery } from '@nexus/factory-domain/receivables/contracts'
@@ -75,8 +75,8 @@ export interface StatementData {
 function periodOf(query: { from?: BusinessDate | undefined; to?: BusinessDate | undefined }, today: BusinessDate): { from: BusinessDate; to: BusinessDate } {
   const to = query.to ?? today
   const from = query.from ?? defaultStatementFrom(to)
-  if (from > to) throw new ValidationError('The period ends before it starts.', [{ path: 'query/from', message: 'The first day comes before the last.' }])
-  if (daysBetween(from, to) > MAX_STATEMENT_DAYS) throw new ValidationError('The period is too long.', [{ path: 'query/from', message: `A statement covers at most ${MAX_STATEMENT_DAYS} days; ask for it in parts.` }])
+  if (from > to) throw new ValidationError('The period ends before it starts.', [{ path: 'query/from', ...inWords('The first day comes before the last.', 'Il primo giorno viene prima dell’ultimo.') }], 'Il periodo finisce prima di cominciare.')
+  if (daysBetween(from, to) > MAX_STATEMENT_DAYS) throw new ValidationError('The period is too long.', [{ path: 'query/from', ...inWords(`A statement covers at most ${MAX_STATEMENT_DAYS} days; ask for it in parts.`, `Un estratto conto è di ${MAX_STATEMENT_DAYS} giorni al massimo: chiedilo in più parti.`) }], 'Il periodo è troppo lungo.')
   return { from, to }
 }
 
@@ -217,7 +217,7 @@ export async function statementPdf(caller: CommandCaller, partyId: string, query
   const context = officeContextOf(caller)
   const scope = { companyId: query.companyId, partyId }
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_VIEW, scope)
-  if (!holdsPrice(context)) throw new ForbiddenError('A statement shows invoice amounts: printing it needs the price grain.')
+  if (!holdsPrice(context)) throw new ForbiddenError('A statement shows invoice amounts: printing it needs the price grain.', 'Un estratto conto mostra le somme delle fatture: per stamparlo ti serve il permesso di vedere i prezzi.')
   const data = await caller.withClient((db) => statementData(db, scope, query))
   return statementPdfOf(caller, data, query.language ?? reminderLanguageOf(data.customer.language))
 }
@@ -227,10 +227,10 @@ export async function sendStatement(caller: CommandCaller, partyId: string, body
   const context = officeContextOf(caller)
   const scope = { companyId: body.companyId, partyId }
   assertMay(context, RECEIVABLES_VIEW, RECEIVABLES_STATEMENTS_SEND, scope)
-  if (!holdsPrice(context)) throw new ForbiddenError('A statement shows invoice amounts: sending it needs the price grain.')
+  if (!holdsPrice(context)) throw new ForbiddenError('A statement shows invoice amounts: sending it needs the price grain.', 'Un estratto conto mostra le somme delle fatture: per mandarlo ti serve il permesso di vedere i prezzi.')
   const data = await caller.withClient((db) => statementData(db, scope, body))
   const recipients = body.recipients ?? data.recipients.map((contact) => contact.email)
-  if (recipients.length === 0) throw new InvalidStateError('Add an active contact of the customer who receives invoices (role Invoices) with an e-mail address, or name the recipients.')
+  if (recipients.length === 0) throw new InvalidStateError('Add an active contact of the customer who receives invoices (role Invoices) with an e-mail address, or name the recipients.', 'Il cliente non ha una persona attiva che riceve le fatture, con un indirizzo e-mail: aggiungila, o scrivi tu a chi va.')
   const language = body.language ?? reminderLanguageOf(data.customer.language)
   const { pdf, fileName } = await statementPdfOf(caller, data, language, body.message)
   const prepared = await putGeneratedFile(processFiles(), caller, {

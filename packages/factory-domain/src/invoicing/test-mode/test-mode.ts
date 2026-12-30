@@ -1,3 +1,4 @@
+import { saidAlways } from '../../core/errors'
 import type { SdiMessage } from '../../ports/sdi'
 
 /**
@@ -120,11 +121,11 @@ export const GO_LIVE_PROBLEMS = ['ALREADY_LIVE', 'NO_CONNECTION', 'SEVERAL_CONNE
 export type GoLiveProblem = (typeof GO_LIVE_PROBLEMS)[number]
 
 const GO_LIVE_WORDS: Readonly<Record<GoLiveProblem, string>> = Object.freeze({
-  ALREADY_LIVE: 'The company is live already.',
-  NO_CONNECTION: 'The company has no SDI connection: Nexus support connects the intermediary first (then Admin › Connections lists it).',
-  SEVERAL_CONNECTIONS: 'The company has more than one SDI connection: disable the ones not in use first.',
-  CONNECTION_PAUSED: 'The SDI connection is paused: switch it on again first.',
-  PROVIDER_NOT_CHOSEN: 'No SDI intermediary is chosen yet (Owner question Q21): live sending waits for it, so the company stays in test mode.',
+  ALREADY_LIVE: saidAlways('The company is live already.', 'La società manda già fatture vere.'),
+  NO_CONNECTION: saidAlways('The company has no SDI connection: Nexus support connects the intermediary first (then Admin › Connections lists it).', 'La società non ha un collegamento con l’Agenzia delle Entrate: prima lo prepara l’assistenza di Nexus.'),
+  SEVERAL_CONNECTIONS: saidAlways('The company has more than one SDI connection: disable the ones not in use first.', 'La società ha più di un collegamento con l’Agenzia delle Entrate: prima spegni quelli che non usi.'),
+  CONNECTION_PAUSED: saidAlways('The SDI connection is paused: switch it on again first.', 'Il collegamento con l’Agenzia delle Entrate è in pausa: prima riaccendilo.'),
+  PROVIDER_NOT_CHOSEN: saidAlways('No SDI intermediary is chosen yet (Owner question Q21): live sending waits for it, so the company stays in test mode.', 'Non è ancora scelto chi porta le fatture all’Agenzia delle Entrate: fino ad allora la società resta in prova.'),
 })
 
 /** What stops a company from leaving test mode, in words (empty: it may go live). */

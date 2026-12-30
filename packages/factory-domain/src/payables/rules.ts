@@ -1,3 +1,4 @@
+import { saidAlways, said } from '../core/errors'
 import { TAX_OFFICE_OTHER } from './from-file/same'
 import { isMarkedJson } from '../money/marked'
 import { Dec } from '../tax/decimal'
@@ -156,7 +157,7 @@ export function preparersOf(facts: PreparationFacts): { mappedByIds: string[]; a
 }
 
 /** An invoice of the old program stands as it was written: another sum is another one. */
-export const FROM_BEFORE_HELD = 'It is from the old program: only what was still open of it is here. Another sum? Take it out, and write it again.'
+export const FROM_BEFORE_HELD = saidAlways('It is from the old program: only what was still open of it is here. Another sum? Take it out, and write it again.', 'È del vecchio programma: qui c’è solo quanto era ancora aperto. La somma è un’altra? Toglila, e scrivila di nuovo.')
 
 /** What may be done to the invoice now, in words for the held actions (the record's band). */
 export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' | 'source'> & Partial<Pick<InvoiceFacts, 'kind' | 'xmlFileId' | 'fromBefore'>>): Record<'edit' | 'map' | 'dispute' | 'reopen' | 'withdraw' | 'pay' | 'void', string | null> {
@@ -164,13 +165,13 @@ export function actionProblems(invoice: Pick<InvoiceFacts, 'number' | 'status' |
   const typed = isTyped(invoice.source)
   const state = invoice.status.toLowerCase()
   return {
-    edit: !typed ? 'It came through SDI: what it says never changes (the supplier’s credit note corrects it).' : invoice.fromBefore ? FROM_BEFORE_HELD : saysItself(invoice) ? 'It came from the supplier’s own file: what it says never changes. The wrong file? Cancel it and take the right one.' : open ? null : `It is ${state}: a typed invoice is corrected while received or disputed.`,
-    map: invoice.fromBefore ? FROM_BEFORE_HELD : open ? null : `It is ${state}: its lines are mapped while it is received or disputed.`,
-    dispute: invoice.status === 'RECEIVED' ? null : `It is ${state}: only a received invoice is disputed.`,
-    reopen: invoice.status === 'DISPUTED' ? null : 'Only a disputed invoice is reopened.',
-    withdraw: invoice.status === 'APPROVED' ? null : 'Only an approved invoice not paid yet has its approval withdrawn.',
-    pay: invoice.kind === 'CREDIT_NOTE' ? 'A credit note is not paid: it comes off what we pay.' : invoice.status === 'APPROVED' ? null : `It is ${state}: an invoice is paid once approved.`,
-    void: !typed ? 'It came through SDI: a fiscal document is never voided (the supplier’s credit note answers it).' : open ? null : `It is ${state}: only a received or disputed invoice is voided.`,
+    edit: !typed ? said('It came through SDI: what it says never changes (the supplier’s credit note corrects it).', 'Viene dall’Agenzia delle Entrate: quello che dice non cambia mai. La corregge una nota di credito del fornitore.') : invoice.fromBefore ? FROM_BEFORE_HELD : saysItself(invoice) ? said('It came from the supplier’s own file: what it says never changes. The wrong file? Cancel it and take the right one.', 'Viene dal file del fornitore: quello che dice non cambia mai. È il file sbagliato? Annullala, e prendi quello giusto.') : open ? null : said(`It is ${state}: a typed invoice is corrected while received or disputed.`, 'Una fattura scritta a mano si corregge solo prima del sì.'),
+    map: invoice.fromBefore ? FROM_BEFORE_HELD : open ? null : said(`It is ${state}: its lines are mapped while it is received or disputed.`, 'Le righe si mettono sugli ordini solo prima del sì.'),
+    dispute: invoice.status === 'RECEIVED' ? null : said(`It is ${state}: only a received invoice is disputed.`, 'Si dice di no solo a una fattura che aspetta il sì.'),
+    reopen: invoice.status === 'DISPUTED' ? null : said('Only a disputed invoice is reopened.', 'Si riapre solo una fattura a cui avete detto di no.'),
+    withdraw: invoice.status === 'APPROVED' ? null : said('Only an approved invoice not paid yet has its approval withdrawn.', 'Si riprende il sì solo di una fattura che ne ha uno e non è ancora pagata.'),
+    pay: invoice.kind === 'CREDIT_NOTE' ? said('A credit note is not paid: it comes off what we pay.', 'Una nota di credito non si paga: si detrae da quello che paghiamo.') : invoice.status === 'APPROVED' ? null : said(`It is ${state}: an invoice is paid once approved.`, 'Una fattura si paga solo dopo il sì.'),
+    void: !typed ? said('It came through SDI: a fiscal document is never voided (the supplier’s credit note answers it).', 'Viene dall’Agenzia delle Entrate: un documento così non si annulla mai. Risponde una nota di credito del fornitore.') : open ? null : said(`It is ${state}: only a received or disputed invoice is voided.`, 'Si annulla solo una fattura che non ha ancora il sì.'),
   }
 }
 
@@ -185,7 +186,7 @@ export const toApprove = (invoice: { status: InvoiceStatus; matchStatus: MatchSt
  */
 export function typedSupplierProblem(country: string): string | null {
   return country.toUpperCase() === 'IT'
-    ? "An Italian supplier's invoice arrives through SDI (the XML is the legal invoice; a PDF is a courtesy copy): pick it up from SDI instead of typing it."
+    ? said("An Italian supplier's invoice arrives through SDI (the XML is the legal invoice; a PDF is a courtesy copy): pick it up from SDI instead of typing it.", 'La fattura di un fornitore italiano arriva dall’Agenzia delle Entrate, o dal suo file .xml: prendila da lì, senza scriverla a mano. Un PDF è solo una copia.')
     : null
 }
 

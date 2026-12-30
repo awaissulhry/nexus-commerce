@@ -1,7 +1,7 @@
 import { customerOrderCitation } from '@nexus/factory-domain/invoicing/deposit'
 import { customerOrderRefOf } from '@nexus/factory-domain/sales/customer-numbers'
 import { z } from 'zod'
-import { ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { inWords, ConflictError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
 import { defineContract, id, input, output, overrideField } from '@nexus/factory-domain/core/contracts'
 import type { CheckResult, OverrideInput } from '@nexus/factory-domain/core/overrides'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
@@ -177,7 +177,7 @@ export async function chargesBilledTwice(tx: CommandTx, context: RequestContext,
     if (keys.length === 0) continue
     await lockKeys(tx, context, namespace, keys.map((key) => `${invoice.companyId}|${key}`))
     for (const holder of (await chargesBilledOf(tx, invoice.companyId, chargeKind, keys, invoice.id)).filter((row) => !row.draft)) {
-      problems.push({ code: 'CHARGE_INVOICED', path: 'lines', message: `The ${what} ${holder.key} is on invoice ${holder.number} already: it is invoiced once (remove it from this draft).` })
+      problems.push({ code: 'CHARGE_INVOICED', path: 'lines', ...inWords(`The ${what} ${holder.key} is on invoice ${holder.number} already: it is invoiced once (remove it from this draft).`, `${holder.key} è già sulla fattura ${holder.number}: si fattura una volta sola. Toglilo da questa bozza.`) })
     }
   }
   return problems
@@ -230,7 +230,7 @@ export async function invoiceOrderFees(caller: CommandCaller, orderId: string, i
     const lines: PreparedLine[] = [...fees.lines, ...changes.lines]
     if (lines.length === 0) {
       const why = [...fees.left.map((entry) => entry.reason), ...changes.left.map((entry) => entry.reason)]
-      throw new ConflictError(why.length > 0 ? `Nothing of order ${order!.number} waits for an invoice: ${why.join(' ')}` : `Order ${order!.number} has no fee and no accepted change fee to invoice.`)
+      throw new ConflictError(why.length > 0 ? `Nothing of order ${order!.number} waits for an invoice: ${why.join(' ')}` : `Order ${order!.number} has no fee and no accepted change fee to invoice.`, why.length > 0 ? `Dell’ordine ${order!.number} niente aspetta una fattura.` : `L’ordine ${order!.number} non ha un costo o una modifica accettata da fatturare.`)
     }
     const id = newId()
     await insertDraft(
@@ -276,19 +276,19 @@ export async function invoiceSampleRound(caller: CommandCaller, body: { sampleRo
   )
   if (round && round.partyId === null) {
     if (!can(actorOf(context), INVOICES_VIEW, { companyId: round.companyId })) throw new NotFoundError('Sample round not found.')
-    throw new ConflictError(`Sample round ${round.number} is internal: it has no customer to charge.`)
+    throw new ConflictError(`Sample round ${round.number} is internal: it has no customer to charge.`, `Il giro di campioni ${round.number} è interno: non c’è un cliente a cui farlo pagare.`)
   }
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, round ? { companyId: round.companyId, partyId: round.partyId! } : null, 'Sample round')
   const found = round!
-  if (found.chargeAmountMinor === null || found.chargeCurrency === null || found.chargeAmountMinor <= 0) throw new ConflictError(`Sample round ${found.number} charges nothing: give it a charge on the round first.`)
-  if (found.stage === 'CANCELLED') throw new ConflictError(`Sample round ${found.number} was cancelled: its charge is not invoiced.`)
+  if (found.chargeAmountMinor === null || found.chargeCurrency === null || found.chargeAmountMinor <= 0) throw new ConflictError(`Sample round ${found.number} charges nothing: give it a charge on the round first.`, `Il giro di campioni ${found.number} non ha un prezzo: prima scrivi quanto costa.`)
+  if (found.stage === 'CANCELLED') throw new ConflictError(`Sample round ${found.number} was cancelled: its charge is not invoiced.`, `Il giro di campioni ${found.number} è annullato: non si fattura.`)
   const currencyProblem = documentCurrencyProblem(found.chargeCurrency)
   if (currencyProblem) throw new ConflictError(currencyProblem)
   const { result } = await command(caller, { name: 'invoices.fromSampleRound', idempotencyKey, input: body }, async (tools) => {
     const { tx } = tools
     await lockKeys(tx, tools.context, SAMPLE_CHARGE_LOCK, [`${found.companyId}|${found.number}`])
     const holder = (await chargesBilledOf(tx, found.companyId, 'SAMPLES', [found.number]))[0]
-    if (holder) throw new ConflictError(`The charge of sample round ${found.number} is on ${holder.draft ? 'a draft invoice' : `invoice ${holder.number}`} already: it is invoiced once.`)
+    if (holder) throw new ConflictError(`The charge of sample round ${found.number} is on ${holder.draft ? 'a draft invoice' : `invoice ${holder.number}`} already: it is invoiced once.`, holder.draft ? `Il giro di campioni ${found.number} è già in una bozza: si fattura una volta sola.` : `Il giro di campioni ${found.number} è già sulla fattura ${holder.number}: si fattura una volta sola.`)
     const profile = (await partyFacts(tx, found.partyId!, await companyDay(tx, found.companyId, tools.now), tools.now, found.companyId))?.profile ?? null
     const vat = decidedVat(profile, 'GOODS', 'party/taxIdentity')
     if ('path' in vat) throw new ConflictError(vat.message)
@@ -350,20 +350,20 @@ export async function creditFee(caller: CommandCaller, lineId: string, body: { b
     ? await caller.withClient((client) => client.salesOrderLine.findUnique({ where: { id: lineId }, select: { id: true, kind: true, feeKind: true, seq: true, orderId: true, companyId: true, partyId: true, order: { select: { number: true } } } }))
     : null
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, line ? { companyId: line.companyId, partyId: line.partyId } : null, 'Order line')
-  if (line!.kind !== 'FEE') throw new ConflictError(`Line ${line!.seq} of order ${line!.order.number} is not a fee: only a fee is credited against a bulk order.`)
+  if (line!.kind !== 'FEE') throw new ConflictError(`Line ${line!.seq} of order ${line!.order.number} is not a fee: only a fee is credited against a bulk order.`, `La riga ${line!.seq} dell’ordine ${line!.order.number} non è un costo: si restituisce solo un costo, su un ordine di merce.`)
   const { result } = await command(caller, { name: 'invoices.creditFee', idempotencyKey, input: { lineId, ...body } }, async (tools) => {
     const { tx, now } = tools
     await lockFees(tx, tools.context, [line!.id])
     const fresh = (await tx.salesOrderLine.findUnique({ where: { id: line!.id }, select: { feeCreditOrderId: true, feeCreditedAt: true } }))!
-    if (fresh.feeCreditedAt) throw new ConflictError(`The fee of order ${line!.order.number} (line ${line!.seq}) was credited already.`)
+    if (fresh.feeCreditedAt) throw new ConflictError(`The fee of order ${line!.order.number} (line ${line!.seq}) was credited already.`, `Il costo dell’ordine ${line!.order.number} (riga ${line!.seq}) è già restituito.`)
     const bulk = await tx.salesOrder.findUnique({ where: { id: body.bulkOrderId }, select: { id: true, number: true, companyId: true, partyId: true, status: true, lines: { where: { kind: { not: 'FEE' } }, select: { id: true }, take: 1 } } })
-    if (!bulk || bulk.companyId !== line!.companyId || bulk.partyId !== line!.partyId) throw new ValidationError("Not an order of this customer and company.", [{ path: 'body/bulkOrderId', message: "The customer's bulk order, of the same company." }])
-    if (bulk.id === line!.orderId) throw new ValidationError('A fee is credited against another order than its own.', [{ path: 'body/bulkOrderId', message: 'Another order.' }])
-    if (bulk.status === 'CANCELLED' || bulk.lines.length === 0) throw new ConflictError(`Order ${bulk.number} ${bulk.status === 'CANCELLED' ? 'is cancelled' : 'has no goods'}: a fee is credited against a bulk order of goods.`)
+    if (!bulk || bulk.companyId !== line!.companyId || bulk.partyId !== line!.partyId) throw new ValidationError("Not an order of this customer and company.", [{ path: 'body/bulkOrderId', ...inWords("The customer's bulk order, of the same company.", 'Scegli l’ordine di merce del cliente, della stessa società.') }], 'Questo ordine non è di questo cliente e di questa società.')
+    if (bulk.id === line!.orderId) throw new ValidationError('A fee is credited against another order than its own.', [{ path: 'body/bulkOrderId', ...inWords('Another order.', 'Scegli un altro ordine.') }], 'Un costo si restituisce su un altro ordine, non sul suo.')
+    if (bulk.status === 'CANCELLED' || bulk.lines.length === 0) throw new ConflictError(`Order ${bulk.number} ${bulk.status === 'CANCELLED' ? 'is cancelled' : 'has no goods'}: a fee is credited against a bulk order of goods.`, bulk.status === 'CANCELLED' ? `L’ordine ${bulk.number} è annullato: un costo si restituisce su un ordine di merce.` : `L’ordine ${bulk.number} è senza merce: un costo si restituisce su un ordine di merce.`)
     const holders = await feesBilledOf(tx, [line!.id])
-    if (holders.some((holder) => holder.draft)) throw new ConflictError(`The fee of order ${line!.order.number} is on a draft invoice: issue or delete it before crediting it.`)
+    if (holders.some((holder) => holder.draft)) throw new ConflictError(`The fee of order ${line!.order.number} is on a draft invoice: issue or delete it before crediting it.`, `Il costo dell’ordine ${line!.order.number} è in una bozza di fattura: prima falla partire o cancellala.`)
     const pending = await tx.invoiceLine.findFirst({ where: { salesOrderLineId: line!.id, kind: 'SERVICE', invoice: { docType: 'TD04', status: 'DRAFT' } }, select: { invoiceId: true } })
-    if (pending) throw new ConflictError(`A credit note of this fee is a draft already: issue or delete it first.`)
+    if (pending) throw new ConflictError(`A credit note of this fee is a draft already: issue or delete it first.`, 'Per questo costo c’è già una bozza di nota di credito: prima falla partire o cancellala.')
     const issued = holders.find((holder) => !holder.draft)
     const fee = FEE_WORDS[(line!.feeKind ?? 'DEVELOPMENT') as SalesFeeKind].toLowerCase()
     let creditNoteId: string | null = null

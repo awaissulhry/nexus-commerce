@@ -300,11 +300,11 @@ export async function cancelSelfInvoice(caller: CommandCaller, selfInvoiceId: st
   const row = isUuid(selfInvoiceId) ? await caller.withClient((client) => client.selfInvoice.findUnique({ where: { id: selfInvoiceId }, select: SELF_COLUMNS })) : null
   assertMay(context, INVOICES_VIEW, INVOICES_MANAGE, row ? { companyId: row.companyId, partyId: row.partyId } : null, 'Self-invoice')
   if (row!.status === 'ISSUED') throw refusedDepth('SELF_INVOICE_ISSUED', `The self-invoice is issued (${row!.invoice?.number ?? ''}): it is never cancelled; its correction stays with the accountant.`)
-  if (row!.status === 'CANCELLED') throw new InvalidStateError('The self-invoice is cancelled already.')
+  if (row!.status === 'CANCELLED') throw new InvalidStateError('The self-invoice is cancelled already.', 'L’autofattura è già annullata.')
   const { result } = await refusingDepth(() =>
     command(caller, { name: 'invoices.cancelSelfInvoice', idempotencyKey, input: { selfInvoiceId, ...body }, record: { type: 'SelfInvoice', id: selfInvoiceId, expectedVersion: body.version } }, async (tools) => {
       const current = (await tools.tx.selfInvoice.findUniqueOrThrow({ where: { id: selfInvoiceId }, select: SELF_COLUMNS }))
-      if (current.status !== 'PENDING') throw new InvalidStateError(`The self-invoice is ${current.status}.`)
+      if (current.status !== 'PENDING') throw new InvalidStateError(`The self-invoice is ${current.status}.`, 'L’autofattura è già fatta.')
       const draft = current.invoice
       if (draft && draft.status !== 'DRAFT') throw refusedDepth('SELF_INVOICE_ISSUED', `Its invoice ${draft.number ?? ''} is issued: the self-invoice is not cancelled.`)
       await tools.tx.selfInvoice.update({ where: { id: selfInvoiceId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason.trim(), invoiceId: null }, select: { id: true } })

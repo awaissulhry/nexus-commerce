@@ -5,7 +5,7 @@ import { canonicalJson, differenceOf, heldDocuments, parseManifest, type Differe
 import { DEFAULT_LAYOUT, LAYOUT_WORDS, PACKAGE_RULES, packageGrains, packageProblems, sortPackages, type AccountingPackage } from '@nexus/factory-domain/accounting/packages'
 import { ACCOUNTING_EXPORT, ACCOUNTING_LOCK, ACCOUNTING_VIEW } from '@nexus/factory-domain/accounting/permissions'
 import { isYearEndPeriod, monthLabel, periodOfDays, periodOfMonth, type Period } from '@nexus/factory-domain/accounting/periods'
-import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue } from '@nexus/factory-domain/core/errors'
+import { said, ConflictError, ForbiddenError, InvalidStateError, NotFoundError, ValidationError, type Issue, type BothWords, inWords, saidOf, saidTogether } from '@nexus/factory-domain/core/errors'
 import { isUuid, newId } from '@nexus/factory-domain/core/ids'
 import { can, scopeWhere, type Actor } from '@nexus/factory-domain/core/permissions'
 import { businessDate, toUtcIso } from '@nexus/factory-domain/core/time'
@@ -71,12 +71,14 @@ const TEN_YEARS = FISCAL_RETENTION_YEARS
 export class AccountingRefusedError extends InvalidStateError {
   override name = 'AccountingRefusedError'
   override readonly issues: readonly Issue[]
-  constructor(message: string, problems: readonly { readonly code: string; readonly message: string }[]) {
-    super(`${message} ${problems.map((problem) => problem.message).join(' ')}`.trim())
-    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, message: problem.message }))
+  /** What is refused, and each reason: in both languages when both have theirs. */
+  constructor(message: BothWords, problems: readonly { readonly code: string; readonly message: string; readonly words?: BothWords | undefined }[]) {
+    const all = saidTogether([{ message: message.en, words: message }, ...problems])
+    super(all.message, all.words?.it)
+    this.issues = problems.map((problem) => ({ path: `problem/${problem.code}`, ...saidOf(problem) }))
   }
 }
-export const refuse = (message: string, code: string, detail: string): AccountingRefusedError => new AccountingRefusedError(message, [{ code, message: detail }])
+export const refuse = (message: BothWords, code: string, detail: BothWords): AccountingRefusedError => new AccountingRefusedError(message, [{ code, ...inWords(detail.en, detail.it) }])
 
 export const periodView = (period: Period) => ({ month: period.month, start: period.start, end: period.end, label: monthLabel(period.month, 'en'), labelIt: monthLabel(period.month, 'it') })
 const periodOfRow = (row: { readonly periodStart: Date; readonly periodEnd: Date }): Period => periodOfDays(dayOf(row.periodStart), dayOf(row.periodEnd)) ?? { month: dayOf(row.periodStart).slice(0, 7), start: dayOf(row.periodStart), end: dayOf(row.periodEnd) }
@@ -275,7 +277,7 @@ function packagesProblemsOrThrow(context: OfficeContext, company: CompanyRow, pe
   const problems = packageProblems(packages, { yearEndPeriod: isYearEndPeriod(period, company.fiscalYearStartMonth), grains: grainsOf(context) })
   const grain = problems.filter((problem) => problem.code === 'PACKAGE_GRAIN')
   if (grain.length > 0) throw new ForbiddenError(grain.map((problem) => problem.message).join(' '))
-  if (problems.length > 0) throw new AccountingRefusedError(`${monthLabel(period.month)} cannot be exported with these contents.`, problems)
+  if (problems.length > 0) throw new AccountingRefusedError({ en: `${monthLabel(period.month)} cannot be exported with these contents.`, it: `${monthLabel(period.month, 'it')} non si può consegnare così.` }, problems)
 }
 
 /** Step 1's reading and checks: what the batch carries, or why it cannot be made. */
@@ -290,25 +292,25 @@ async function prepare(caller: CommandCaller, body: CreateExportBody): Promise<P
     const state = periodState(await periodExports(db, company.id, period))
     const latest = state.latest
     if (latest && !body.supersedesId) {
-      throw refuse(`${monthLabel(period.month)} is exported already.`, 'ALREADY_EXPORTED', `Batch ${latest.number} carries it: re-export it (only the changes go).`)
+      throw refuse({ en: `${monthLabel(period.month)} is exported already.`, it: `${monthLabel(period.month, 'it')} è già consegnato.` }, 'ALREADY_EXPORTED', { en: `Batch ${latest.number} carries it: re-export it (only the changes go).`, it: `È nella consegna ${latest.number}: fanne una nuova, ci va solo quello che è cambiato.` })
     }
     if (body.supersedesId && (!latest || latest.id !== body.supersedesId)) {
       throw refuse(
-        `This re-export of ${monthLabel(period.month)} names another batch.`,
+        { en: `This re-export of ${monthLabel(period.month)} names another batch.`, it: `Questa nuova consegna di ${monthLabel(period.month, 'it')} parla di un’altra consegna.` },
         latest ? 'NOT_LATEST' : 'NOTHING_EXPORTED',
-        latest ? `A re-export amends the month's latest batch, ${latest.number}.` : 'The month has no exported batch: make its first export.',
+        latest ? { en: `A re-export amends the month's latest batch, ${latest.number}.`, it: `Una nuova consegna corregge l’ultima del mese, ${latest.number}: apri di nuovo la pagina.` } : { en: 'The month has no exported batch: make its first export.', it: 'Il mese non ha ancora una consegna: fai la prima.' },
       )
     }
     const facts = await readPeriodFacts(db, company, period, asked)
     const checks = checksOf(facts, asked, today)
     const missing = explanationProblems(checks, body.explanations)
-    if (missing.length > 0) throw new ValidationError(`${missing.length} failing check(s) of ${monthLabel(period.month)} are not explained.`, missing)
+    if (missing.length > 0) throw new ValidationError(`${missing.length} failing check(s) of ${monthLabel(period.month)} are not explained.`, missing, `${monthLabel(period.month, 'it')}: ${missing.length} controlli non passano e non hanno una spiegazione. Scrivila.`)
     const documents = documentsOf(facts, company, asked)
     const difference = differenceOf(state.held, documents.documents, asked)
     const earlier = state.exported.map((row) => row.number!).filter(Boolean)
     const plan = planFiles({ company, period, packages: asked, facts, documents, reExport: latest ? { entries: difference.entries, packages: difference.packages, earlier } : null, language: body.language })
     if (latest && (difference.changes === 0 || plan.packages.length === 0)) {
-      throw refuse(`Nothing changed in ${monthLabel(period.month)} since ${earlier.join(', ')}.`, 'NOTHING_CHANGED', 'A re-export carries only what changed: there is nothing to send.')
+      throw refuse({ en: `Nothing changed in ${monthLabel(period.month)} since ${earlier.join(', ')}.`, it: `${monthLabel(period.month, 'it')}: dopo ${earlier.join(', ')} non è cambiato niente.` }, 'NOTHING_CHANGED', { en: 'A re-export carries only what changed: there is nothing to send.', it: 'Una nuova consegna porta solo quello che è cambiato: non c’è niente da mandare.' })
     }
     const carried = new Set(plan.packages)
     return {
@@ -352,7 +354,7 @@ export async function createExport(caller: CommandCaller, body: CreateExportBody
     await lockPeriodExports(tools.tx, company.id, period)
     const now = periodState(await periodExports(tools.tx, company.id, period))
     if ((now.latest?.id ?? null) !== (prepared.supersedes?.id ?? null)) {
-      throw refuse(`${monthLabel(period.month)} was exported meanwhile.`, 'EXPORTED_MEANWHILE', `Batch ${now.latest?.number ?? ''} was made while this one was being prepared: look at the month again.`)
+      throw refuse({ en: `${monthLabel(period.month)} was exported meanwhile.`, it: `${monthLabel(period.month, 'it')} è stato consegnato proprio ora.` }, 'EXPORTED_MEANWHILE', { en: `Batch ${now.latest?.number ?? ''} was made while this one was being prepared: look at the month again.`, it: `La consegna ${now.latest?.number ?? ''} è nata mentre preparavi questa: guarda di nuovo il mese.` })
     }
     for (const draft of now.rows.filter((row) => row.status === 'DRAFT')) {
       const reason = `Replaced by a new export of ${monthLabel(period.month)}.`
@@ -383,7 +385,7 @@ export async function createExport(caller: CommandCaller, body: CreateExportBody
     const handed = await writeHandedOver(tools, { companyId: company.id, exportId: draftId, reExport: prepared.supersedes !== null, manifest: prepared.manifest })
     if (handed.elsewhere.length > 0) {
       const names = handed.elsewhere.slice(0, 5).map((entry) => `${entry.number ?? 'a document'} (${entry.batch ?? 'an earlier batch'})`).join(', ')
-      throw refuse(`${monthLabel(period.month)} would hand over again what another month's batch handed over.`, 'HANDED_OVER_ELSEWHERE', `${names}${handed.elsewhere.length > 5 ? ', …' : ''}: its date moved into this month after that batch. A re-export of that month marks it removed; ask the accountant how to carry it.`)
+      throw refuse({ en: `${monthLabel(period.month)} would hand over again what another month's batch handed over.`, it: `${monthLabel(period.month, 'it')} consegnerebbe di nuovo documenti di un altro mese.` }, 'HANDED_OVER_ELSEWHERE', { en: `${names}${handed.elsewhere.length > 5 ? ', …' : ''}: its date moved into this month after that batch. A re-export of that month marks it removed; ask the accountant how to carry it.`, it: `${names}${handed.elsewhere.length > 5 ? ', …' : ''}: la data è passata in questo mese dopo quella consegna. Fai una nuova consegna di quel mese, e chiedi al commercialista come portarlo.` })
     }
     tools.audit({
       recordType: 'AccountingExport',
@@ -397,7 +399,7 @@ export async function createExport(caller: CommandCaller, body: CreateExportBody
 
   const current = await caller.withClient((db) => db.accountingExport.findUnique({ where: { id: exportId }, select: { status: true, version: true } }))
   if (current?.status === 'EXPORTED') return exportRecord(caller, exportId)
-  if (!current || current.status !== 'DRAFT') throw refuse('This export was cancelled before it finished.', 'CANCELLED', 'A newer export of the month replaced it, or a person cancelled it: look at the month again.')
+  if (!current || current.status !== 'DRAFT') throw refuse({ en: 'This export was cancelled before it finished.', it: 'Questa consegna è stata annullata prima di finire.' }, 'CANCELLED', { en: 'A newer export of the month replaced it, or a person cancelled it: look at the month again.', it: 'Ce n’è una più nuova, o qualcuno l’ha annullata: guarda di nuovo il mese.' })
 
   // 2. The files, outside any transaction.
   const runtime = processFiles()
@@ -424,13 +426,13 @@ export async function createExport(caller: CommandCaller, body: CreateExportBody
 async function finishExport(tools: CommandTools, prepared: Prepared, exportId: string, stored: readonly { planned: PlannedFile; prepared: PreparedGeneratedFile }[]) {
   const { company, period } = prepared
   const row = await tools.tx.accountingExport.findUniqueOrThrow({ where: { id: exportId }, select: { status: true, manifest: true, packages: true } })
-  if (row.status !== 'DRAFT') throw refuse(`This export is ${row.status}.`, row.status, 'Only a draft is exported.')
+  if (row.status !== 'DRAFT') throw refuse({ en: `This export is ${row.status}.`, it: 'Questa consegna è già fatta o annullata.' }, row.status, { en: 'Only a draft is exported.', it: 'Si consegna solo una bozza.' })
   // Nothing it carries changed since step 1 (else its files would not be its manifest).
   const state = periodState(await periodExports(tools.tx, company.id, period))
   const facts = await readPeriodFacts(tools.tx, company, period, prepared.packages)
   const again = differenceOf(state.held, documentsOf(facts, company, prepared.packages).documents, prepared.packages).entries
   if (canonicalJson(manifestJson(again)) !== canonicalJson(row.manifest)) {
-    throw new ConflictError(`Documents of ${monthLabel(period.month)} changed while the export was being made: export it again.`)
+    throw new ConflictError(`Documents of ${monthLabel(period.month)} changed while the export was being made: export it again.`, `I documenti di ${monthLabel(period.month, 'it')} sono cambiati mentre nasceva la consegna: falla di nuovo.`)
   }
   const files: { id: string; seq: number; package: AccountingPackage; fileId: string; format: string; rowCount: number }[] = []
   let seq = 0
@@ -467,12 +469,12 @@ export async function cancelExport(caller: CommandCaller, exportId: string, body
   const context = officeOf(caller)
   const row = await visibleExport(caller, exportId)
   if (!can(actorOf(context), ACCOUNTING_EXPORT, { companyId: row.companyId })) throw new ForbiddenError()
-  if (row.status !== 'DRAFT') throw refuse(`Batch ${row.number ?? row.id} is ${row.status}.`, 'NOT_DRAFT', 'Only a draft is cancelled: an exported batch is amended by a re-export.')
+  if (row.status !== 'DRAFT') throw refuse({ en: `Batch ${row.number ?? row.id} is ${row.status}.`, it: `La consegna ${row.number ?? row.id} è già fatta o annullata.` }, 'NOT_DRAFT', { en: 'Only a draft is cancelled: an exported batch is amended by a re-export.', it: 'Si annulla solo una bozza: una consegna già fatta si corregge con una nuova.' })
   if (row.version !== body.version) throw new StaleVersionError('AccountingExport', exportId, row.version, body.version)
   const period = periodOfRow(row)
   await accountingCommand(caller, { name: 'accounting.cancelExport', idempotencyKey, input: { exportId, ...body }, record: { type: 'AccountingExport', id: exportId, expectedVersion: body.version } }, async (tools) => {
     const locked = await tools.tx.accountingExport.findUniqueOrThrow({ where: { id: exportId }, select: { status: true } })
-    if (locked.status !== 'DRAFT') throw refuse(`This export is ${locked.status}.`, 'NOT_DRAFT', 'Only a draft is cancelled.')
+    if (locked.status !== 'DRAFT') throw refuse({ en: `This export is ${locked.status}.`, it: 'Questa consegna è già fatta o annullata.' }, 'NOT_DRAFT', { en: 'Only a draft is cancelled.', it: 'Si annulla solo una bozza.' })
     await tools.tx.accountingExport.update({ where: { id: exportId }, data: { status: 'CANCELLED', cancelledAt: tools.now, cancelReason: body.reason, updatedAt: tools.now }, select: { id: true } })
     tools.audit({ recordType: 'AccountingExport', recordId: exportId, companyId: row.companyId, before: { status: 'DRAFT' }, after: { status: 'CANCELLED', cancelReason: body.reason }, reason: body.reason })
     tools.emit({ type: 'accounting_export.cancelled', subject: exportId, companyId: row.companyId, payload: { exportId, periodStart: period.start, periodEnd: period.end, replacedById: null } })
@@ -489,7 +491,7 @@ export async function downloadExportFile(request: FastifyRequest, exportId: stri
   if (!file) throw new NotFoundError('This batch has no such file.')
   const rule = PACKAGE_RULES[file.package as AccountingPackage]
   const missing = packageGrains(file.package as AccountingPackage).filter((grain) => !grainsOf(context).has(grain))
-  if (missing.length > 0) throw new ForbiddenError(`${rule.words.en} carries ${missing.map((grain) => (grain === 'cost' ? 'costs' : 'prices')).join(' and ')}: downloading it needs the ${missing.join(' and the ')} grain.`)
+  if (missing.length > 0) throw new ForbiddenError(`${rule.words.en} carries ${missing.map((grain) => (grain === 'cost' ? 'costs' : 'prices')).join(' and ')}: downloading it needs the ${missing.join(' and the ')} grain.`, `In ${rule.words.it} ci sono ${missing.map((grain) => (grain === 'cost' ? 'costi' : 'prezzi')).join(' e ')}: per scaricarlo ti serve il permesso di vederli.`)
   return { download: await downloadFile(processFiles(), { caller: request, system: systemCallerOf(request) }, file.file.id, { askedByPage: true }) }
 }
 

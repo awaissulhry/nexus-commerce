@@ -1,5 +1,5 @@
 import { dayWords } from '@nexus/factory-domain/accounting/periods'
-import { DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
+import { inWords, DomainError, ForbiddenError, NotFoundError } from '@nexus/factory-domain/core/errors'
 import { isUuid } from '@nexus/factory-domain/core/ids'
 import { can } from '@nexus/factory-domain/core/permissions'
 import { asMoney, markMoney } from '@nexus/factory-domain/money/marked'
@@ -52,7 +52,7 @@ async function claimToSay(caller: CommandCaller, context: OfficeContext, claimId
 }
 const settles = (claim: { readonly status: string; readonly remedy: string | null }): boolean => claim.remedy === 'CREDIT' && (claim.status === 'ACCEPTED' || claim.status === 'CLOSED')
 const notAccepted = (claim: { readonly number: string; readonly status: string; readonly remedy: string | null }) =>
-  new RefusedError([{ code: 'NOT_ACCEPTED_FOR_CREDIT', message: `Claim ${claim.number} is ${claim.status.toLowerCase()}${claim.remedy ? ` for a ${claim.remedy.toLowerCase()}` : ''}: a credit note settles a claim the supplier accepted for a credit.` }])
+  new RefusedError([{ code: 'NOT_ACCEPTED_FOR_CREDIT', ...inWords(`Claim ${claim.number} is ${claim.status.toLowerCase()}${claim.remedy ? ` for a ${claim.remedy.toLowerCase()}` : ''}: a credit note settles a claim the supplier accepted for a credit.`, `Il reclamo ${claim.number} non aspetta una nota di credito: va bene solo un reclamo che il fornitore ha accettato con un accredito.`) }])
 
 /** Inside the command, the claim's row taken: the credit note names it, and an accepted claim closes. */
 async function tieInCommand(tools: CommandTools, invoice: InvoiceRow, claim: Pick<ClaimFacts, 'id' | 'number' | 'siteId'>, byItself: boolean): Promise<boolean> {
@@ -60,7 +60,7 @@ async function tieInCommand(tools: CommandTools, invoice: InvoiceRow, claim: Pic
   if (!settles(fresh)) throw notAccepted(fresh)
   // One credit note for one claim: with a second one, the first could go and nobody would settle what the second one says.
   const other = await tools.tx.supplierInvoice.findFirst({ where: { claimId: claim.id, id: { not: invoice.id }, status: { not: 'VOIDED' } }, select: { number: true } })
-  if (other) throw new RefusedError([{ code: 'CLAIM_HAS_CREDIT', message: `Credit note ${other.number} settles claim ${claim.number} already: say first that it is not for this claim.` }])
+  if (other) throw new RefusedError([{ code: 'CLAIM_HAS_CREDIT', ...inWords(`Credit note ${other.number} settles claim ${claim.number} already: say first that it is not for this claim.`, `La nota di credito ${other.number} è già per il reclamo ${claim.number}: prima scrivi che non è per questo reclamo.`) }])
   const closes = fresh.status === 'ACCEPTED'
   if (closes) await closeClaimInCommand(tools, claim.id, `Credit note ${invoice.number} of ${dayWords(invoice.issueDate.toISOString().slice(0, 10))} settles it.`, invoice.id)
   await tools.tx.supplierInvoice.update({ where: { id: invoice.id }, data: { claimId: claim.id, claimSiteId: claim.siteId }, select: { id: true } })
@@ -85,11 +85,11 @@ export async function tieByItself(tools: CommandTools, creditId: string): Promis
  */
 export async function settleClaim(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly claimId: string }, idempotencyKey?: string) {
   const { context, invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_MANAGE)
-  if (seen.kind !== 'CREDIT_NOTE') throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: 'A claim is settled by the supplier’s credit note: this is an invoice.' }])
-  if (seen.status === 'VOIDED') throw new RefusedError([{ code: 'VOIDED', message: 'A voided credit note settles nothing.' }])
+  if (seen.kind !== 'CREDIT_NOTE') throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', ...inWords('A claim is settled by the supplier’s credit note: this is an invoice.', 'Un reclamo si chiude con la nota di credito del fornitore: questa è una fattura.') }])
+  if (seen.status === 'VOIDED') throw new RefusedError([{ code: 'VOIDED', ...inWords('A voided credit note settles nothing.', 'Una nota di credito annullata non chiude niente.') }])
   const claim = await claimToSay(caller, context, input.claimId)
-  if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', message: `Claim ${claim.number} is of another supplier or company.` }])
-  const named = (claimId: string) => new RefusedError([{ code: 'CLAIM_NAMED', message: claimId === claim.id ? `This credit note settles claim ${claim.number} already.` : 'This credit note settles another claim already: say first that it is not for that one.' }])
+  if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', ...inWords(`Claim ${claim.number} is of another supplier or company.`, `Il reclamo ${claim.number} è di un altro fornitore o di un’altra società.`) }])
+  const named = (claimId: string) => new RefusedError([{ code: 'CLAIM_NAMED', ...inWords(claimId === claim.id ? `This credit note settles claim ${claim.number} already.` : 'This credit note settles another claim already: say first that it is not for that one.', claimId === claim.id ? `Questa nota di credito è già per il reclamo ${claim.number}.` : 'Questa nota di credito è già per un altro reclamo: prima scrivi che non è per quello.') }])
   if (seen.claimId !== null) throw named(seen.claimId)
   if (!settles(claim)) throw notAccepted(claim)
   const { result } = await command(caller, { name: 'payables.settleClaim', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version, { claimId: input.claimId }) }, async (tools) => {
@@ -123,7 +123,7 @@ export async function untieInCommand(tools: CommandTools, creditId: string, reas
   const claim = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: claimId }, select: { number: true, status: true, closedAt: true } })
   const kept = (await keptOf(tools.tx, [claimId])).get(claimId)
   if (kept?.creditId === credit.id) {
-    if (kept.done) throw new DomainError('conflict', `What was kept back for claim ${claim.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', message: 'What was kept back was said settled.' }])
+    if (kept.done) throw new DomainError('conflict', `What was kept back for claim ${claim.number} was said settled: take that back first.`, [{ path: 'refusal/REST_DONE', ...inWords('What was kept back was said settled.', 'Quello che hai trattenuto è segnato come chiuso.') }], { en: `What was kept back for claim ${claim.number} was said settled: take that back first.`, it: `Quello che hai trattenuto per il reclamo ${claim.number} è segnato come chiuso: prima annulla quello.` })
     const day = dayOf(credit.paidOn)!
     await honourPeriodLocks(tools, [{ companyId: credit.companyId, day, refused: `credit note ${credit.number} of ${dayWords(day)} is not opened again`, path, record: { type: RECORD, id: credit.id } }])
     await tools.tx.supplierInvoice.update({ where: { id: credit.id }, data: { status: 'APPROVED', paidOn: null, paymentRef: null }, select: { id: true } })
@@ -159,18 +159,18 @@ const CLAIM_SCOPE = { id: true, number: true, companyId: true, siteId: true, par
 /** POST /payables/invoices/:invoiceId/not-for-claim: "It is not for this claim": the tie goes, or, before there is one, the question. */
 export async function notForClaim(caller: CommandCaller, invoiceId: string, input: { readonly version: number; readonly claimId: string }, idempotencyKey?: string) {
   const { context, invoice: seen } = await officeInvoice(caller, invoiceId, PAYABLES_VIEW)
-  if (seen.kind !== 'CREDIT_NOTE') throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', message: 'A claim is settled by the supplier’s credit note: this is an invoice.' }])
+  if (seen.kind !== 'CREDIT_NOTE') throw new RefusedError([{ code: 'NOT_A_CREDIT_NOTE', ...inWords('A claim is settled by the supplier’s credit note: this is an invoice.', 'Un reclamo si chiude con la nota di credito del fornitore: questa è una fattura.') }])
   const tied = seen.claimId === input.claimId ? await caller.withClient((client) => client.supplierClaim.findUnique({ where: { id: input.claimId }, select: CLAIM_SCOPE })) : null
   if (tied) {
     if (!(await caller.withClient((client) => mayUntie(client, context, seen, tied)))) throw new ForbiddenError()
   } else {
     if (!can(actorOf(context), PAYABLES_MANAGE, scopeOfInvoice(seen))) throw new ForbiddenError()
     const claim = await claimToSay(caller, context, input.claimId)
-    if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', message: `Claim ${claim.number} is of another supplier or company.` }])
+    if (claim.partyId !== seen.partyId || claim.companyId !== seen.companyId) throw new RefusedError([{ code: 'OTHER_SUPPLIER', ...inWords(`Claim ${claim.number} is of another supplier or company.`, `Il reclamo ${claim.number} è di un altro fornitore o di un’altra società.`) }])
   }
   const { result } = await command(caller, { name: 'payables.notForClaim', idempotencyKey, input: { invoiceId, ...input }, record: invoiceRecord(invoiceId, input.version, { claimId: input.claimId }) }, async (tools) => {
     const invoice = await invoiceInCommand(tools.tx, invoiceId)
-    if (invoice.claimId !== (tied ? tied.id : null)) throw new RefusedError([{ code: 'CLAIM_NAMED', message: 'Somebody said another claim meanwhile: look again.' }])
+    if (invoice.claimId !== (tied ? tied.id : null)) throw new RefusedError([{ code: 'CLAIM_NAMED', ...inWords('Somebody said another claim meanwhile: look again.', 'Qualcuno ha scelto un altro reclamo proprio ora: guarda di nuovo.') }])
     const untied = tied ? await untieInCommand(tools, invoiceId, 'It is not for this claim.', 'body') : null
     if (!untied) {
       const claim = await tools.tx.supplierClaim.findUniqueOrThrow({ where: { id: input.claimId }, select: { number: true } })
