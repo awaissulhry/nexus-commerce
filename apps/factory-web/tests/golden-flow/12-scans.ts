@@ -6,7 +6,7 @@ import { press } from './_harness/ui'
 import { words } from './_harness/words'
 
 export default defineStage({
-  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at sewing, with the network off, then on: all taken, then the first piece approved by the inspector; then the baskets wait for the final inspection',
+  proves: 'worker notice acknowledged; bundles (made with the network off, recorded when it is back); scans per operation at the table and at two sewing stations, one of them with the network off: what it sewed before a first piece was asked is taken, then the inspector approves it; then the baskets wait for the final inspection',
   async run(flow) {
     const workOrder = flow.state.workOrder as { id: string; number: string }
 
@@ -39,81 +39,109 @@ export default defineStage({
     })
     flow.state.bundles = bundles
 
-    // All of it is sewn while the network is away, so nobody could ask for a first piece meanwhile: every basket is taken when the network is back. Only then
-    // the factory asks for the first piece, and holds what would be sewn from there on until the inspector approved it.
-    const sewn = [...bundles].reverse()
-    const stations: [keyof typeof TABLETS, keyof typeof WORKERS, string, boolean, readonly string[]][] = [
-      ['CUT', 'cutter', 'Op 10', false, bundles],
-      ['SEW', 'sewer', 'Op 20', true, sewn],
-    ]
-    for (const [key, who, op, offline, codes] of stations) {
-      await flow.step(`${op} at ${key}: every bundle reported${offline ? ' with the network OFF (two ticks: saved here, then recorded once it is back ON)' : ''}`, async () => {
-        const device = await tablet(flow, key)
-        const { page, context } = device
-        await signIn(flow, device, await worker(flow, who))
-        await tile(page, 'Operation')
-        const finish = page.getByRole('button', { name: /^Finish · \d+ good/ })
-        if (offline) {
-          // Each bundle read online first (its card stays on this tablet for the visit), then reported offline. A read counts
-          // once the card's answer is in and the card is open: the screen names the code while it reads, and a read cut short
-          // by the next scan is not kept.
-          const card = (code: string) => page.getByText(code, { exact: true })
-          for (const code of codes) {
-            const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/production/scans/card' && new URL(response.url()).searchParams.get('code') === code, { timeout: 60_000 })
-            await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
-            expect((await answered).ok(), `the card of ${code}`).toBe(true)
-            await expect(finish).toBeVisible()
-          }
-          await context.setOffline(true)
-          for (const [before, code] of codes.entries()) {
-            if (!(await card(code).isVisible())) await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
-            // A quick hand scans the next ticket while the one before is still being saved: that one is kept, and this card stays open.
-            await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(before)
-            await expect(card(code)).toBeVisible()
-            await expect(page.getByText(new RegExp(`^${op} · `)).first()).toBeVisible()
-            await press(finish)
-          }
-          await expect(page.getByText('Saved on this tablet', { exact: true }).first()).toBeVisible()
-          // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
-          await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(codes.length)
-          // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
-          // FR-4 (fix round 2026-12-21, R3 #11): the line names the device by its own mode and kind — a station tablet (enrolled as a
-          // TABLET) says "saved on this tablet", never "this phone" (lib/floor-offline floorDeviceOf). Read from the catalogue.
-          await expect(page.getByText(words('floor-offline')('line.tablet')).first()).toBeVisible()
-          await flow.shot(page, `scans-offline-${key}`)
-          // The tablet starts anew while no server answers, with these reports still on it: the one page it keeps says the number to call, and
-          // nothing of the factory. The network back, the app opens by itself and sends what waited.
-          await page.reload()
-          await expect(page.getByRole('heading', { name: words('floor-help')('noNetwork.title'), exact: true })).toBeVisible()
-          await expect(page.getByRole('link', { name: words('floor-calls')('heard.shout', { number: '112' }), exact: true })).toHaveAttribute('href', 'tel:112')
-          await expect(page.locator('body')).not.toContainText(new RegExp(`${workOrder.number}|${bundles[0]}`))
-          await flow.shot(page, 'floor-without-a-network')
-          await context.setOffline(false)
-          await expect.poll(() => waiting(page).catch(() => -1), { timeout: 60_000 }).toBe(0)
-          await flow.shot(page, `scans-${key}-after-the-network`)
-          // Sent, and nothing of it came back: the frame has no word of a refused act.
-          await flow.settle()
-          await page.reload()
-          await expect(page.locator('input.nds-floor-scan-input:visible').first()).toBeVisible({ timeout: 60_000 })
-          await quiet(page)
-          await expect(page.getByRole('button', { name: words('floor')('frame.openQueue'), exact: true })).toHaveCount(0)
-          return
-        } else {
-          for (const code of codes) {
-            await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })
-            await press(finish)
-            await drained(page)
-          }
-        }
+    // The rest of the run is sewn at the first sewing station while its network is away; meanwhile the first basket is sewn at the second one, and the factory
+    // asks for its first piece. What was sewn before nobody had asked for one is taken when the network is back; from there on the run waits for the inspector.
+    const [first, ...rest] = [...bundles].reverse() as [string, ...string[]]
+    const operation = async (key: keyof typeof TABLETS, who: keyof typeof WORKERS) => {
+      const device = await tablet(flow, key)
+      await signIn(flow, device, await worker(flow, who))
+      await tile(device.page, 'Operation')
+      return { ...device, finish: device.page.getByRole('button', { name: /^Finish · \d+ good/ }) }
+    }
+    const reported = async (key: keyof typeof TABLETS, who: keyof typeof WORKERS, codes: readonly string[]) => {
+      const { page, finish } = await operation(key, who)
+      for (const code of codes) {
+        await scanUntil(page, code, finish, { field: 'Scan the bundle ticket' })
+        await press(finish)
         await drained(page)
-        await expect(page.getByText('Sent and saved').first()).toBeVisible()
-        await flow.shot(page, `scans-${key}`)
-      })
+      }
+      await expect(page.getByText('Sent and saved').first()).toBeVisible()
+      await flow.shot(page, `scans-${key}`)
     }
 
-    await flow.step('the factory asks for the first piece of what was sewn, and the inspector approves it', async () => {
+    await flow.step('Op 10 at CUT: every bundle reported', () => reported('CUT', 'cutter', bundles))
+
+    await flow.step('at SEW the morning starts with cleaning, said while the network is away for a moment: it is sent when the network is back', async () => {
+      const { page, context } = await operation('SEW', 'sewer')
+      const O = words('floor-scans')
+      await press(page.getByRole('button', { name: O('indirect.open'), exact: true }))
+      const cleaning = page.getByRole('radio', { name: 'Cleaning', exact: true })
+      await expect(cleaning).toBeVisible()
+      await quiet(page, 1_200)
+      await context.setOffline(true)
+      await press(cleaning)
+      await expect(page.getByRole('region', { name: O('indirect.running') })).toBeVisible()
+      await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(1)
+      await flow.shot(page, 'cleaning-SEW')
+      await context.setOffline(false)
+      await expect.poll(() => waiting(page).catch(() => -1), { timeout: 60_000 }).toBe(0)
+      // From now on the office knows how far the clock of this tablet is off: what it says later of a time is believed.
+      await quiet(page, 1_200)
+      await press(page.getByRole('button', { name: O('indirect.done'), exact: true }))
+      await expect(page.getByRole('region', { name: O('indirect.running') })).toHaveCount(0)
+    })
+
+    await flow.step('Op 20 at SEW with the network OFF: two bundles sewn and saved on the tablet, which starts anew without a server', async () => {
+      const { page, context, finish } = await operation('SEW', 'sewer')
+      // Each bundle read online first (its card stays on this tablet for the visit), then reported offline. A read counts
+      // once the card's answer is in and the card is open: the screen names the code while it reads, and a read cut short
+      // by the next scan is not kept.
+      const card = (code: string) => page.getByText(code, { exact: true })
+      for (const code of rest) {
+        const answered = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/production/scans/card' && new URL(response.url()).searchParams.get('code') === code, { timeout: 60_000 })
+        await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
+        expect((await answered).ok(), `the card of ${code}`).toBe(true)
+        await expect(finish).toBeVisible()
+      }
+      await context.setOffline(true)
+      for (const [before, code] of rest.entries()) {
+        if (!(await card(code).isVisible())) await scanUntil(page, code, card(code), { field: 'Scan the bundle ticket', orWedge: true })
+        // A quick hand scans the next ticket while the one before is still being saved: that one is kept, and this card stays open.
+        await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(before)
+        await expect(card(code)).toBeVisible()
+        await expect(page.getByText(new RegExp('^Op 20 · ')).first()).toBeVisible()
+        await press(finish)
+      }
+      await expect(page.getByText('Saved on this tablet', { exact: true }).first()).toBeVisible()
+      // The tablet's queue counts the last one a moment after its "Saved on this tablet" (end check: read until it settles).
+      await expect.poll(() => waiting(page), { timeout: 15_000 }).toBe(rest.length)
+      // owr-s5-34: the floor's offline line as the app says it since owr-s5-16 (#2378; messages/en/floor-offline.json `line`, + the count).
+      // FR-4 (fix round 2026-12-21, R3 #11): the line names the device by its own mode and kind — a station tablet (enrolled as a
+      // TABLET) says "saved on this tablet", never "this phone" (lib/floor-offline floorDeviceOf). Read from the catalogue.
+      await expect(page.getByText(words('floor-offline')('line.tablet')).first()).toBeVisible()
+      await flow.shot(page, 'scans-offline-SEW')
+      // The tablet starts anew while no server answers, with these reports still on it: the one page it keeps says the number to call, and
+      // nothing of the factory. The network back, the app opens by itself and sends what waited.
+      await page.reload()
+      await expect(page.getByRole('heading', { name: words('floor-help')('noNetwork.title'), exact: true })).toBeVisible()
+      await expect(page.getByRole('link', { name: words('floor-calls')('heard.shout', { number: '112' }), exact: true })).toHaveAttribute('href', 'tel:112')
+      await expect(page.locator('body')).not.toContainText(new RegExp(`${workOrder.number}|${bundles[0]}`))
+      await flow.shot(page, 'floor-without-a-network')
+    })
+
+    await flow.step('Op 20 at the second sewing station meanwhile: the first bundle is reported, and the factory asks for its first piece', async () => {
+      await reported('SEW2', 'sewer2', [first])
       await flow.settle()
-      await approveFirstPiece(flow, { workOrder: workOrder.number, bundle: sewn[0]! })
+      const { page } = await flow.desk('manager')
+      const { checks } = await flow.read(page, `/quality/inprocess/checks?workOrderId=${workOrder.id}&kind=FIRST_PIECE&status=OPEN`)
+      expect(checks.length, 'one first piece waits').toBe(1)
+    })
+
+    await flow.step('the network of SEW is back: both bundles are taken, for they were sewn before the first piece was asked', async () => {
+      const { page, context } = await tablet(flow, 'SEW')
+      await context.setOffline(false)
+      await expect.poll(() => waiting(page).catch(() => -1), { timeout: 60_000 }).toBe(0)
+      await flow.shot(page, 'scans-SEW-after-the-network')
+      // Sent, and nothing of it came back: the frame has no word of a refused act.
+      await flow.settle()
+      await page.reload()
+      await expect(page.locator('input.nds-floor-scan-input:visible').first()).toBeVisible({ timeout: 60_000 })
+      await quiet(page)
+      await expect(page.getByRole('button', { name: words('floor')('frame.openQueue'), exact: true })).toHaveCount(0)
+    })
+
+    await flow.step('the inspector approves the first piece, and the run is free', async () => {
+      await approveFirstPiece(flow, { workOrder: workOrder.number, bundle: first })
       await flow.settle()
     })
 
