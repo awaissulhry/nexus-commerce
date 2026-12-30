@@ -38,6 +38,8 @@ export function mayBeOurs(sender: { readonly name: string | null }, named: reado
   const alike = (key === '' ? [] : ours)
     .flatMap((one) => [one.legalName, one.tradeName].map((name) => ({ one, name: nameKey(name), score: nameScore(nameKey(name), key) })))
     .filter((of) => of.name === key || of.score >= SIMILAR_NAME_SCORE || shortFor(of.name, key))
+    // One word that is only part of theirs ("Carriers") agrees with many: enough to ask, not enough to go by.
+    .map((of) => ({ ...of, weak: of.name !== key && of.score < SIMILAR_NAME_SCORE && !of.name.includes(' ') }))
   const same = alike.find((of) => of.name === key)
   const byOrder = ours.flatMap((one) => {
     const order = one.orders.find((number) => asked.has(codeKey(number)))
@@ -45,7 +47,8 @@ export function mayBeOurs(sender: { readonly name: string | null }, named: reado
   })
   const only = byOrder.length === 1 ? byOrder[0]! : null
   // Another of ours with the sender's very name says more than a name that is only near.
-  if (only && alike.some((of) => of.one.id === only.one.id && (of.name === key || !same))) return { id: only.one.id, by: 'ORDER', order: only.order, sure: true }
+  const both = only ? alike.filter((of) => of.one.id === only.one.id && (of.name === key || !same)) : []
+  if (only && both.length > 0) return { id: only.one.id, by: 'ORDER', order: only.order, sure: both.some((of) => !of.weak) }
   if (same) return { id: same.one.id, by: 'NAME', order: null, sure: false }
   // The nearest; of two short names the one that says more.
   const near = [...alike].sort((a, b) => b.score - a.score || b.name.length - a.name.length)[0]

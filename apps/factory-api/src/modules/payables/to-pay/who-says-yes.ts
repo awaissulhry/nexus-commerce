@@ -78,23 +78,52 @@ const rolesOf = (value: unknown): string[] => {
   return Array.isArray(roles) ? roles.filter((role): role is string => typeof role === 'string') : []
 }
 
+interface Numbers {
+  readonly vatNumber?: string | null
+  readonly fiscalCode?: string | null
+}
+const numbered = (line: Numbers | null | undefined): boolean => !!line && (!!line.vatNumber || !!line.fiscalCode)
+const lineOf = (value: unknown): (Numbers & { readonly id?: string }) | null => (value as { taxIdentity?: Numbers & { id?: string } } | null)?.taxIdentity ?? null
+
+const WHO_ADDED = ['parties.update', 'payables.addNewSupplier', 'payables.takeNumbersBack', 'parties.addTaxIdentity', 'parties.updateTaxIdentity']
+
 /**
  * Who added the supplier of an invoice that is its first: nothing of it was ever paid. The one who made somebody we knew already a supplier too,
- * or the one who said that the sender of an e-invoice is this supplier and so wrote their tax number (from then on the bills of that sender hang on
- * them), whoever of the two was later; else the one who wrote it down. Null: a supplier we paid before, or nobody of the office added it.
+ * or the one who wrote the first tax number on a supplier that had none, by saying that the sender of an e-invoice is them or by hand on their page
+ * (from then on the bills of that sender hang on them); whoever was the last of these, else the one who wrote it down. After a first number only what
+ * came in since then counts as paid: older bills were typed by hand, and say nothing of the sender. Null: a supplier we paid before, or nobody of the
+ * office added it.
  */
 export async function addedFirstSupplier(db: Reader, invoice: Pick<InvoiceRow, 'partyId'>): Promise<string | null> {
-  if ((await db.supplierInvoice.count({ where: { partyId: invoice.partyId, kind: 'INVOICE', status: 'PAID' } })) > 0) return null
-  const changes = await db.auditLog.findMany({ where: { recordType: 'Party', recordId: invoice.partyId, action: { in: ['parties.update', 'payables.addNewSupplier', 'payables.takeNumbersBack'] } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, actorId: true, before: true, after: true } })
+  const partyId = invoice.partyId
+  const [changes, lines] = [
+    await db.auditLog.findMany({ where: { recordType: 'Party', recordId: partyId, action: { in: WHO_ADDED } }, orderBy: [{ at: 'desc' }, { id: 'desc' }], select: { action: true, actorId: true, at: true, before: true, after: true } }),
+    await db.partyTaxIdentity.findMany({ where: { partyId }, select: { id: true, createdAt: true, vatNumber: true, fiscalCode: true } }),
+  ]
+  /** A number stood there already when this row was written: on another line, or on this one beside what changed. */
+  const stoodBefore = (row: (typeof changes)[number]): boolean => {
+    const own = lineOf(row.after)?.id
+    const before = lineOf(row.before)
+    if (numbered(before)) return true
+    if (lines.some((line) => line.id !== own && line.createdAt < row.at && numbered(line))) return true
+    const line = lines.find((one) => one.id === own)
+    return row.action === 'parties.updateTaxIdentity' && !!line && (['vatNumber', 'fiscalCode'] as const).some((field) => before?.[field] === undefined && !!line[field])
+  }
+  let added: { readonly actorId: string; readonly since: Date | null } | null = null
   // A yes that was taken back with its number says nothing any more.
   let gone = false
   for (const row of changes) {
     if (row.action === 'payables.takeNumbersBack') gone ||= row.before !== null
-    else if (row.action === 'payables.addNewSupplier') {
-      if (!gone && (row.after as { taxIdentity?: unknown } | null)?.taxIdentity) return row.actorId
-    } else if (rolesOf(row.after).some((role) => SUPPLYING.includes(role)) && rolesOf(row.before).length > 0 && !rolesOf(row.before).some((role) => SUPPLYING.includes(role))) return row.actorId
+    else if (row.action === 'parties.update') {
+      if (rolesOf(row.after).some((role) => SUPPLYING.includes(role)) && rolesOf(row.before).length > 0 && !rolesOf(row.before).some((role) => SUPPLYING.includes(role))) added = { actorId: row.actorId, since: null }
+    } else if (row.action === 'payables.addNewSupplier') {
+      if (!gone && lineOf(row.after)) added = { actorId: row.actorId, since: row.at }
+      gone = false
+    } else if (numbered(lineOf(row.after)) && !stoodBefore(row)) added = { actorId: row.actorId, since: row.at }
+    if (added) break
   }
-  return (await db.party.findUnique({ where: { id: invoice.partyId }, select: { createdById: true } }))?.createdById ?? null
+  if ((await db.supplierInvoice.count({ where: { partyId, kind: 'INVOICE', status: 'PAID', ...(added?.since ? { createdAt: { gt: added.since } } : {}) } })) > 0) return null
+  return added?.actorId ?? (await db.party.findUnique({ where: { id: partyId }, select: { createdById: true } }))?.createdById ?? null
 }
 
 /** The people who may say the yes it waits for, by name (null: it waits for none). Who added a new supplier is asked only when nobody else may. */
