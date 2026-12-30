@@ -51,7 +51,7 @@ export const crewFullCheck = (size: number, lead: boolean): CheckResult => ({
 })
 
 /** The full crew's words where it cannot be passed: they name the way (never a dead end; main's answer 4). */
-export const crewFullWords = (size: number): string => said(`The crew is full (${size}). A team leader adds one more from the crew strip, or one of them signs out first.`, `La squadra è piena (${size}). Un caposquadra ne aggiunge uno dalla striscia della squadra, o prima ne esce uno.`)
+export const crewFullWords = (size: number): string => said(`The crew is full (${size}). A team leader adds one more from the crew strip, or one of them signs out first.`, `La squadra è piena (${size}). Un capo squadra ne aggiunge uno dalla striscia della squadra, o prima ne esce uno.`)
 
 /** Why a member left or a crew ended (factory-db FloorSessionEndReason). */
 export type CrewEndReason = 'SIGNED_OUT' | 'SWITCHED' | 'REPLACED' | 'IDLE' | 'SHIFT_END' | 'DEVICE_REVOKED' | 'BADGE_REVOKED' | 'WORKER_DEACTIVATED' | 'PIN_RESET'
