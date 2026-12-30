@@ -9,7 +9,9 @@
   "make": "Make the document ({kind})…",
   "pick": {
     "TD18": "It is for goods (TD18)…",
-    "TD17": "It is for a service (TD17)…"
+    "TD17": "It is for a service (TD17)…",
+    "TD19": "Goods that were in Italy already (TD19)…",
+    "near": "It is for goods (TD19)…"
   },
   "open": "Open the document",
   "accountant": "Our accountant makes them",
@@ -28,6 +30,6 @@
     "not": "They did not",
     "done": "Noted: the customs bill is the document of these goods.",
     "back": "Noted: these goods did not come through customs.",
-    "ask": "A service from abroad, or goods? A service needs an Italian document of ours at the tax office by {day}."
+    "ask": "A service from abroad, or goods? A service, or goods that were in Italy already, need an Italian document of ours at the tax office by {day}."
   }
 }
