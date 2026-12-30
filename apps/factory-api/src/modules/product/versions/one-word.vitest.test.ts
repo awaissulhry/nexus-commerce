@@ -26,7 +26,7 @@ const FILES_LEFT = [
 ]
 const TEXTS_LEFT = [
   /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b/, // SQL
-  /torna in revisione|^In revisione$|attesa della revisione|Revisione di fabbrica|Note della revisione:|Revisione della valutazione|revisioni con la risposta|revisione dello standard|«revisione 2026»/, // Italian: a review
+  /torna in revisione|^In revisione$|attesa della revisione|Revisione di fabbrica|Note della revisione:|Revisione della valutazione|revisioni con la risposta|revisione dello standard|«revisione 2026»|giorno della revisione/, // Italian: a review
 ]
 
 const parse = (file: string): { line: number; text: string; label: boolean }[] => {
