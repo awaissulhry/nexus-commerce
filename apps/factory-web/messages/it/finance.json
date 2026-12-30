@@ -255,7 +255,9 @@
   "delete": {
     "body": "La bozza per {customer} non ha numero: eliminarla non lascia buchi. La sua merce torna in \"Spedito, da fatturare\".",
     "go": "Elimina la bozza",
-    "title": "Eliminare questa bozza?"
+    "title": "Eliminare questa bozza?",
+    "ownBody": "La bozza sparisce. La fattura del fornitore resta com’è e chiede di nuovo questo documento.",
+    "ownWhy": "La bozza è stata eliminata"
   },
   "depositKind": {
     "ACCONTO": "Acconto",
