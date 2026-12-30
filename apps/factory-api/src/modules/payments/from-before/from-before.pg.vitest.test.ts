@@ -152,9 +152,10 @@ describe('what customers owed on the first day here', () => {
     const [plain] = await write('payments', [{ name: 'Made-up Terms', number: 'TE-1', day: back(9), amount: 100 }])
     const { party, due } = (await find('payments', plain!.id))!
     expect(due).toBe(back(-21))
-    const [terms] = await admin<{ id: string }>(`SELECT id FROM "PaymentTerms" WHERE "tenantId" = $1 AND ("companyId" IS NULL OR "companyId" = $2) AND NOT "fromEndOfMonth" AND "skipMonths" = '{}' ORDER BY code LIMIT 1`, [tenantId, companyId])
-    await admin(`UPDATE "PaymentTerms" SET instalments = '[{"sharePct":"50.0000","from":"INVOICE","days":10,"endOfMonth":false},{"sharePct":"50.0000","from":"INVOICE","days":60,"endOfMonth":false}]' WHERE id = $1`, [terms!.id])
-    await admin(`UPDATE "Party" SET "paymentTermsId" = $2 WHERE id = $1`, [party.id, terms!.id])
+    const terms = newId()
+    const half = (days: number) => ({ sharePct: '50.0000', from: 'INVOICE', days, endOfMonth: false })
+    await admin(`INSERT INTO "PaymentTerms" (id, "tenantId", "companyId", code, name, method, instalments, "updatedAt") VALUES ($1, $2, $3, 'T-HALF', 'Made up: half in 10 days, half in 60', 'MP05', $4, now())`, [terms, tenantId, companyId, JSON.stringify([half(10), half(60)])])
+    await admin(`UPDATE "Party" SET "paymentTermsId" = $2 WHERE id = $1`, [party.id, terms])
     const [agreed, typed] = await write('payments', [{ partyId: party.id, number: 'TE-2', day: back(9), amount: 100 }, { partyId: party.id, number: 'TE-3', day: back(9), due: back(9), amount: 100 }])
     expect([(await find('payments', agreed!.id))!.due, (await find('payments', typed!.id))!.due]).toEqual([back(-51), back(9)])
   })
