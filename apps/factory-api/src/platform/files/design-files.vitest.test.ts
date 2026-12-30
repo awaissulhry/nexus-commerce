@@ -23,14 +23,14 @@ describe('B-TH-084: design files are download-only', () => {
     }
     for (const type of ZIP_TYPES) {
       expect(ok('DOCUMENT', type), type).toEqual([])
-      expect(ok('ATTACHMENT', type), type).toEqual([{ path: 'body/contentType', message: DESIGN_KIND_WORDS }])
+      expect(ok('ATTACHMENT', type), type).toEqual([{ path: 'body/contentType', message: DESIGN_KIND_WORDS, words: { en: 'A design file is download-only: an Illustrator, EPS or Photoshop file goes as a file or a document, a ZIP as a document — never as a photo.', it: 'Un file di progetto si può solo scaricare: un file Illustrator, EPS o Photoshop va come file o documento, uno ZIP come documento, mai come foto.' } }])
     }
     expect(ok('ATTACHMENT', 'Application/Illustrator; version=27')).toEqual([])
   })
 
   it('never as a photo, a certificate, a fiscal copy or a voice note (the database refuses it too)', () => {
     for (const kind of ['PHOTO', 'CERTIFICATE', 'FISCAL_ARCHIVE', 'AUDIO'] as const) {
-      for (const type of DESIGN_TYPES) expect(ok(kind, type), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: DESIGN_KIND_WORDS }])
+      for (const type of DESIGN_TYPES) expect(ok(kind, type), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: DESIGN_KIND_WORDS, words: { en: 'A design file is download-only: an Illustrator, EPS or Photoshop file goes as a file or a document, a ZIP as a document — never as a photo.', it: 'Un file di progetto si può solo scaricare: un file Illustrator, EPS o Photoshop va come file o documento, uno ZIP come documento, mai come foto.' } }])
     }
   })
 
@@ -51,7 +51,7 @@ describe('B-TH-084: design files are download-only', () => {
 
   it('SVG, HTML and scripts: never, for any kind, in words that name the way out', () => {
     for (const kind of FILE_KINDS) {
-      for (const type of [...PAGE_TYPES, 'Image/SVG+XML; charset=utf-8']) expect(ok(kind, type), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: PAGE_TYPE_WORDS }])
+      for (const type of [...PAGE_TYPES, 'Image/SVG+XML; charset=utf-8']) expect(ok(kind, type), `${kind} ${type}`).toEqual([{ path: 'body/contentType', message: PAGE_TYPE_WORDS, words: { en: 'An SVG, HTML or script file is never accepted (a browser would run it): send a PDF or PNG instead.', it: 'Un file SVG, HTML o di script non si accetta mai (un browser lo eseguirebbe): manda invece un PDF o un PNG.' } }])
     }
     expect(PAGE_TYPE_WORDS).toMatch(/send a PDF or PNG/)
     for (const type of PAGE_TYPES) expect(isPageType(type)).toBe(true)
