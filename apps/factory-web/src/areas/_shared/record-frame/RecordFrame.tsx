@@ -864,7 +864,11 @@ function Frame({ recordType, personId, band, thread, threadLabel, defaultWidth /
                   )
                 : pageRecord && <ClosedChatCount record={pageRecord} onCount={setFresh} />
             : null}
-          {filesAsk && toPanel && !panelShowsHere && threadMissed ? <DidNotCome onAgain={threadMissed.again} /> : filesAsk && toPanel && !panelShowsHere && (
+          {filesAsk && toPanel && !panelShowsHere && threadMissed ? (
+            <div className="fw-rcf-opening is-missed">
+              <DidNotCome onAgain={threadMissed.again} onAway={clearFiles} />
+            </div>
+          ) : filesAsk && toPanel && !panelShowsHere && (
             <p className="fw-rcf-opening" role="status">
               <Spinner size={14} /> {t('file.opening')}
             </p>

@@ -78,12 +78,12 @@ const { Part: ReadyNext } = laterPart(() => import('../../areas/admin/overview/n
  * record ("Shipment SH-12 left": its page in this company).
  */
 // The windows an act of the search opens over the page the person is on; loaded at the first press. Every other act opens its own page.
-const always = () => true
+const isOpen = ({ open }: { readonly open: boolean }) => open
 const close = ({ onClose }: { readonly onClose: () => void }) => onClose()
 const ACT_WINDOWS = {
-  newBrand: laterWindows(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => module.NewBrand), always, close).Part,
-  askToBuy: laterWindows(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => module.AskAnywhere), always, close).Part,
-  newCompany: laterWindows(() => import('../../areas/admin/new-company/NewCompany').then((module) => module.NewCompany), always, close).Part,
+  newBrand: laterWindows(() => import('../../areas/sales/customers/new-brand/NewBrand').then((module) => module.NewBrand), isOpen, close).Part,
+  askToBuy: laterWindows(() => import('../../areas/purchasing/requests/ask/AskAnywhere').then((module) => module.AskAnywhere), isOpen, close).Part,
+  newCompany: laterWindows(() => import('../../areas/admin/new-company/NewCompany').then((module) => module.NewCompany), isOpen, close).Part,
 } as const
 type ActWindow = keyof typeof ACT_WINDOWS
 
