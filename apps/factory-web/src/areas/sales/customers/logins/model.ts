@@ -214,6 +214,7 @@ export function linkToGive(
     expiresAt: answer.expiresAt,
     link: answer.link ?? null,
     delivery: answer.delivery,
+    ...(brand.customer ? {} : { supplier: true }),
     first: false,
     ...(way === 'INVITATION' ? {} : { again: true }),
     ...(way === 'SIGN_IN' ? { signIn: true } : {}),

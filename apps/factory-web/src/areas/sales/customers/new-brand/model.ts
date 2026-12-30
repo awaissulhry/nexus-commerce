@@ -187,6 +187,8 @@ export interface LinkToGive {
   /** Null: it was shown before (a repeated press), never again. */
   readonly link: string | null
   readonly delivery: Delivery
+  /** They work for a supplier or a workshop: the words that go with the link are theirs. */
+  readonly supplier?: boolean
   /** Right after "New brand" (its title and words), else a new link for somebody who is there. */
   readonly first: boolean
   /** Their very first link, given from their own page: there was no other link that stops now. */
@@ -204,7 +206,7 @@ export const linkOf = (made: Made, draft: NewBrandDraft): LinkToGive | null =>
 
 /** The message that goes with the link, in the person's language. */
 export const messageOf = (give: LinkToGive, from: string, factory: string): string =>
-  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), timeZone: pageTimeZone(), again: give.again, signIn: give.signIn }) : ''
+  give.link ? welcomeMessage({ locale: give.language, name: give.name, from, factory, link: give.link, expiresAt: new Date(give.expiresAt), timeZone: pageTimeZone(), supplier: give.supplier, again: give.again, signIn: give.signIn }) : ''
 
 /** What became of the mail, as the link's window says it. */
 export const mailWords = (delivery: Delivery): 'mailOff' | 'mailSent' | 'mailFailed' => (delivery === 'sent' || delivery === 'already_sent' ? 'mailSent' : delivery === 'not_sent' ? 'mailFailed' : 'mailOff')

@@ -19,6 +19,8 @@ export interface WelcomeMessage {
   readonly expiresAt: Date
   /** The clock its day is written on: the company's. */
   readonly timeZone?: string | undefined
+  /** The person works for a supplier or a workshop: they read our orders, they do not send us theirs. */
+  readonly supplier?: boolean | undefined
   /** They used the portal before: the link sets a new password, it is no first visit. */
   readonly again?: boolean | undefined
   /** With `again`: a person without a password; the link signs them in and lives 15 minutes. */
@@ -41,9 +43,11 @@ export function welcomeMessage(input: WelcomeMessage): string {
       : `Hello ${name}, this is ${from} ${of('from {factory}.')} With this link you sign in to the portal:\n${input.link}\nIt works once, for 15 minutes. Please do not pass it on.`
   }
   if (input.locale === 'it') {
-    const why = input.again ? 'Con questo link scegliete una nuova password:' : 'Qui ci mandate gli ordini, vedete i vostri modelli e ci scrivete:'
+    const first = input.supplier ? 'Qui leggete i nostri ordini, ci dite quando parte la merce e ci scrivete:' : 'Qui ci mandate gli ordini, vedete i vostri modelli e ci scrivete:'
+    const why = input.again ? 'Con questo link scegliete una nuova password:' : first
     return `Buongiorno ${name}, sono ${from} ${of('di {factory}.')} ${why}\n${input.link}\nFunziona una volta sola, fino al ${until}. Per favore non inoltratelo.`
   }
-  const why = input.again ? 'With this link you choose a new password:' : 'Here you send us orders, see your designs and write to us:'
+  const first = input.supplier ? 'Here you read our orders, tell us when the goods leave and write to us:' : 'Here you send us orders, see your designs and write to us:'
+  const why = input.again ? 'With this link you choose a new password:' : first
   return `Hello ${name}, this is ${from} ${of('from {factory}.')} ${why}\n${input.link}\nIt works once, until ${until}. Please do not pass it on.`
 }
