@@ -24,7 +24,7 @@ import { useLeave } from '../_parts/money/parts'
 import { NotRead, ReadingLines } from '../_parts/states'
 import { emitAdsChange, useAdsSync } from '../rules-automation/_shared/adsBus'
 import { useRead } from '../rules-automation/dayparting/_data/api'
-import { monthLong, monthName, sumWords, withoutMoney } from './_model/month'
+import { hasPaused, monthLong, monthName, sumWords, withoutMoney } from './_model/month'
 import { hourWords } from './_parts'
 import { MonthTab, type Said } from './_month/MonthTab'
 import { WithoutMoney } from './_month/WithoutMoney'
@@ -77,7 +77,7 @@ export function BudgetManager() {
       {q.get('win') === 'help' && <HelpWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'msg' && <EarlyWindow onClose={() => put({ win: null })} />}
       {q.get('win') === 'give' && m && !blind && <GiveBack rows={near.filter((r) => (q.get('market') ?? '').split(',').includes(r.id))} held={heldCamps} onChanged={again} onClose={() => put({ win: null, market: null })} />}
-      {q.get('win') === 'paused' && m && <PausedWindow waits={m.engine.state === 'stopped'} rows={near.filter((r) => r.brands?.paused && (!q.get('market') || (q.get('market') ?? '').split(',').some((x) => x === r.id || x === r.market)))} held={campaigns ? null : LOOK_ONLY} onChanged={again} onClose={() => put({ win: null, market: null })} />}
+      {q.get('win') === 'paused' && m && <PausedWindow waits={m.engine.state === 'stopped'} rows={near.filter((r) => hasPaused(r) && (!q.get('market') || (q.get('market') ?? '').split(',').some((x) => x === r.id || x === r.market)))} held={campaigns ? null : LOOK_ONLY} onChanged={again} onClose={() => put({ win: null, market: null })} />}
       {leave.window}
     </AdsPage>
   )

@@ -84,6 +84,8 @@ export interface AdsMonthBrands {
   campaigns: number
   /** Those that Nexus holds off now, because of the limit. */
   paused: AdsMonthPaused | null
+  /** Paused at a limit, and off still because somebody chose that: Nexus does not switch them on again. `since`: off since. Not there: none. */
+  keptOff?: Array<{ id: string; name: string; since: string }>
 }
 export interface AdsMonthPaused {
   since: string

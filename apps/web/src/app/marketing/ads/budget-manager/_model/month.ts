@@ -59,6 +59,7 @@ export function goesOnWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'goesOn' | 'cu
 }
 /** The campaigns that Nexus holds off now, those that are on their way back, and those that wait for a person. */
 const pausedOf = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>) => { const all = rows.flatMap((r) => r.brands?.paused?.campaigns ?? []); return { off: all.filter((c) => !c.coming && !c.asks).length, coming: all.filter((c) => c.coming).length, asks: all.filter((c) => c.asks).length } }
+const keptOf = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>) => rows.flatMap((r) => r.brands?.keptOff ?? [])
 /** "2 campaigns wait for you: switch them on, or leave them off." Nobody knows who switched them off. '' when there is none. */
 export const asksWords = (rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string => { const n = pausedOf(rows).asks; return n ? `${many(n, 'campaign')} ${n === 1 ? 'waits' : 'wait'} for you: switch ${n === 1 ? 'it' : 'them'} on, or leave ${n === 1 ? 'it' : 'them'} off.` : '' }
 /** "Nexus paused 3 campaigns of Sponsored Brands and Display, because very low bids do not stop them." '' when there is none. */
@@ -79,6 +80,13 @@ export function pausedLine(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>, fir
   if (coming) return `Nexus asks Amazon to switch ${coming === 1 ? 'it' : 'them'} on again.${asks ? ` ${asksWords(rows)}` : ''}`
   return asks ? `${asks === 1 ? 'It stays' : 'They stay'} off until you choose.` : 'Nexus holds no campaign off now.'
 }
+/** Paused at a limit, and off still because somebody chose that: "“Lamp” stays off: somebody chose that. To switch it on again, go to Amazon." '' when there is none. */
+export function keptOffWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'brands'>>): string {
+  const names = keptOf(rows).map((c) => `“${c.name}”`), n = names.length
+  return n ? `${n > 3 ? `${names.slice(0, 2).join(', ')} and ${n - 2} more` : listOf(names)} ${n === 1 ? 'stays' : 'stay'} off: somebody chose that. To switch ${n === 1 ? 'it' : 'them'} on again, go to Amazon.` : ''
+}
+/** The window that lists what is paused has something to show. */
+export const hasPaused = (r: Pick<AdsMonthRow, 'brands'>): boolean => !!r.brands?.paused || keptOf([r]).length > 0
 /** When everything that the limit holds comes back. While everything is stopped nothing goes up by itself. */
 export const backWords = (first: string, engine: AdsMonthEngineState, soon = false): string => engine === 'stopped'
   ? `Everything is stopped now, so it comes back only after you press Start, on ${first} or when you raise the budget.` : `All of it comes back on ${first}, or ${soon ? 'in at most 30 minutes after' : 'when'} you raise the budget.`
@@ -90,11 +98,11 @@ export function haltOf(r: Pick<AdsMonthRow, 'stopped' | 'brands'>): MonthHalt | 
   const off = r.brands?.paused?.campaigns.filter((c) => !c.coming && !c.asks) ?? [], since = [r.stopped?.since, ...off.map((c) => c.since)].filter((x): x is string => !!x).sort()[0] ?? ''
   return r.stopped || off.length ? { since, low: r.stopped?.campaigns ?? 0, paused: off.length } : null
 }
-/** "9 campaigns have very low bids, and 3 are paused", "9 campaigns have very low bids until 1 January. Nothing is paused". */
+/** "9 campaigns have very low bids, and 3 are paused", "9 campaigns have very low bids until 1 January. Nothing is paused". Beside one that somebody keeps off, which `keptOffWords` names, that would not be true. */
 export function haltWords(rows: ReadonlyArray<Pick<AdsMonthRow, 'stopped' | 'brands'>>, until?: string): string {
   const all = rows.flatMap((r) => haltOf(r) ?? []), low = all.reduce((a, h) => a + h.low, 0), off = all.reduce((a, h) => a + h.paused, 0), till = until ? ` until ${until}` : ''
   if (!low) return `${many(off, 'campaign')} ${off === 1 ? 'is' : 'are'} paused${till}`
-  return `${many(low, 'campaign')} ${low === 1 ? 'has' : 'have'} very low bids${off ? `, and ${off} ${off === 1 ? 'is' : 'are'} paused${till}` : `${till}. Nothing is paused`}`
+  return `${many(low, 'campaign')} ${low === 1 ? 'has' : 'have'} very low bids${off ? `, and ${off} ${off === 1 ? 'is' : 'are'} paused${till}` : `${till}${keptOf(rows).length ? '' : '. Nothing is paused'}`}`
 }
 
 /** The amounts were taken out: this person may not see money (WithoutMoney.tsx). */
