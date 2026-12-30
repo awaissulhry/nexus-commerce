@@ -25,6 +25,7 @@ import { effectiveBidBounds, withStrategyBand } from '../ads-write-gate.js'
 import { lowerWithin, takesBid } from '../today/repair-limits.js'
 import { getPlacementGrid } from '../placement-grid.service.js'
 import type { StopWindow } from '../stop-window.js'
+import { placeStopOf } from '../stop-places.js'
 import { lines, type Line } from './budgets.js'
 import { keepBest, LANE_OF, lowerBid, moverOf, planRange, PLACE_KEYS, type MoverKind, type PlaceKey, type PlaceRange } from './pure.js'
 import { justMoved, movedKey, movedPlace, paidLess, payLessReason } from './just-moved.js'
@@ -163,13 +164,15 @@ export async function placeDays(campaignId: string, days: number, now: Date = ne
 
 export type PlaceChange = { id: string; reason?: string } & Partial<Record<PlaceKey, number>>
 type SetPlacement = typeof import('../ads-create.service.js')['updatePlacementBidding']
+/** In the words of the campaigns page (campaigns/_manager/send.ts). */
+const AFTER_STOP = 'It waits: the shop gets it when the stop ends'
 async function setOne(updatePlacementBidding: SetPlacement, c: PlaceChange, o: { actor: AdsActor; reason: string; stopWindow?: StopWindow }, changeSetId?: string): Promise<Line> {
   const adjustments = PLACE_KEYS.flatMap((k) => (typeof c[k] === 'number' ? [{ placement: LANE_OF[k], percentage: c[k]! }] : []))
   if (!adjustments.length) return { id: c.id, ok: false, error: 'No place was given.' }
   const from = new Date(Date.now() - 2_000), r = await updatePlacementBidding({ campaignId: c.id, adjustments, partial: true, actor: o.actor, reason: o.reason, manual: true, stopWindow: o.stopWindow, ...(changeSetId ? { changeSetId } : {}) })
   // The line of this write in the log, so that the page can take it back. Not found, or not read: the write went all the same.
   const log = r.ok ? await prisma.advertisingActionLog.findFirst({ where: { entityId: c.id, actionType: 'update_placement_bidding', userId: o.actor, createdAt: { gte: from } }, orderBy: { createdAt: 'desc' }, select: { id: true } }).catch(() => null) : null
-  return r.ok ? { id: c.id, ok: true, actionLogId: log?.id ?? null, ...(r.outboundQueueId ? { queueId: r.outboundQueueId } : {}), ...(r.stopUntil ? { stopUntil: r.stopUntil } : {}) } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
+  return r.ok ? { id: c.id, ok: true, actionLogId: log?.id ?? null, ...(r.outboundQueueId ? { queueId: r.outboundQueueId } : {}), ...(r.stopUntil ? { stopUntil: r.stopUntil } : {}), ...(r.keptForAfterStop ? { note: AFTER_STOP } : {}) } : { id: c.id, ok: false, error: r.reason ?? r.error ?? 'Amazon did not take it.' }
 }
 export async function setPlaces(items: readonly PlaceChange[], o: { actor: AdsActor; reason: string; stopWindow?: StopWindow }): Promise<Line[]> {
   const { updatePlacementBidding } = await import('../ads-create.service.js')
@@ -189,6 +192,8 @@ export async function payLess(items: ReadonlyArray<{ id: string; best: PlaceKey;
   const one = async (item: (typeof items)[number]): Promise<LessLine> => {
     const [c, coming, middle] = await Promise.all([prisma.campaign.findUnique({ where: { id: item.id }, select: { dynamicBidding: true } }), comingPlaces([item.id]), middleBids(item.id)])
     if (!c) return { id: item.id, ok: false, error: 'This campaign is not there any more.', bids: 0, bidsRefused: 0 }
+    // Its places are at 0 % now, so the % that keeps the price of the best one cannot be counted from them (stop-places.ts).
+    if (await placeStopOf(item.id)) return { id: item.id, ok: false, error: 'A stop is on: its places are at 0% until it ends. Nothing was changed. Do it after the stop.', bids: 0, bidsRefused: 0 }
     const now = pctAt(c.dynamicBidding, item.best)
     // The % of a press before this one waits its 20 seconds: Nexus holds the old one, and the bids are lower already.
     if (PLACE_KEYS.some((k) => coming.has(`${item.id}:${k}`))) return { id: item.id, ok: false, error: BUSY, bids: 0, bidsRefused: 0 }
