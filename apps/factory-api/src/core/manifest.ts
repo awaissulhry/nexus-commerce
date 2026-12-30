@@ -260,7 +260,7 @@ export function enterRoute(entry: RouteManifestEntry, context: RequestContext): 
   if (!(entry.audiences as readonly string[]).includes(context.audience)) throw new ForbiddenError()
   const record = scopedRecord(entry.scope, context)
   if (record && !Object.values(record)[0]) {
-    throw new ForbiddenError(`This route works inside one ${entry.scope}; the request names none.`)
+    throw new ForbiddenError(`This route works inside one ${entry.scope}; the request names none.`, 'Qui si lavora in una società (o uno stabilimento) per volta: prima sceglila in alto.')
   }
   if (entry.permission === SIGNED_IN) return
   const actor = actorOf(context)

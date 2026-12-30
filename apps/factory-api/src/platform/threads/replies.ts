@@ -119,8 +119,8 @@ async function joinReplyBatch(tools: CommandTools, batchId: string, thread: Thre
 
 /** The 409 of a refused reply: the words at `refusal/<code>`. */
 export function replyRefusal(code: ReplyRefusalCode): DomainError {
-  const words = REPLY_REFUSAL_WORDS[code].en
-  return new DomainError('conflict', words, [{ path: `refusal/${code}`, message: words }])
+  const words = REPLY_REFUSAL_WORDS[code]
+  return new DomainError('conflict', words.en, [{ path: `refusal/${code}`, ...inWords(words.en, words.it) }])
 }
 
 /** The most companies of a tenant a company-less thread's portal readers are looked for in (a tenant has a handful). */

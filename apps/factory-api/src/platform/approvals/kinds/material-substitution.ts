@@ -87,7 +87,7 @@ async function readSubject(client: Reader, recordId: string): Promise<ApprovalSu
     }),
     snapshot,
     changes,
-    held: row.status === 'WAITING' ? null : `This substitute is ${row.status.toLowerCase()}: it waits for no yes.`,
+    held: row.status === 'WAITING' ? null : said(`This substitute is ${row.status.toLowerCase()}: it waits for no yes.`, 'Questo sostituto non aspetta un sì.'),
   }
 }
 

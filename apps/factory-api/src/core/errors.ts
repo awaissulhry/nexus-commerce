@@ -1,7 +1,7 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod'
 import { databaseHardLockWords, PERIOD_LOCK_ISSUES } from '@nexus/factory-domain/accounting/periods'
-import { saidAlways, said, inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
+import { bothOf, saidAlways, said, inWords, BUSY_WORDS, DomainError, issuesInBoth, SAID_BY_CODE, wordsOfRefusal, type BothWords, type ErrorCode, type Issue } from '@nexus/factory-domain/core/errors'
 // B-W2b-220 (PRD-167): a write that reached the database's lock of a released revision is a 409 in words.
 import { databaseLockWords, LOCKED_ISSUE } from '@nexus/factory-domain/product/versions/lock'
 // B-W2b-277 (W2b-5 schema wave 36/44): a move that reached the database's warehouse rules is a 409 in words.
@@ -150,7 +150,7 @@ function validationIssues(error: unknown): Issue[] {
   const where = (error as { validationContext?: string }).validationContext
   return error.validation.map((issue) => ({
     path: [where, ...issue.instancePath.split('/').filter(Boolean)].filter(Boolean).join('/'),
-    ...inWords(issue.message ?? 'Invalid value.', shapeInItalian(issue.message ?? '')),
+    ...inWords(issue.message ?? 'Invalid value.', bothOf(issue.message ?? '')?.it ?? shapeInItalian(issue.message ?? '')),
   }))
 }
 

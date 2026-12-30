@@ -96,7 +96,7 @@ async function readSubject(client: Reader, lineId: string): Promise<ApprovalSubj
   const amount = PENDING.get(lineId) ?? (await askedOf(client, lineId)) ?? (line.creditWithoutReturn ? line.creditAmount : value)
   const pieces = line.quantity === 1 ? '1 piece' : `${line.quantity} pieces`
   const held = !CREDIT_WITHOUT_RETURN_STATUSES.includes(rma.status as ReturnStatus)
-    ? `Return ${rma.number} is ${rma.status.toLowerCase()}: nothing more is credited on it.`
+    ? said(`Return ${rma.number} is ${rma.status.toLowerCase()}: nothing more is credited on it.`, `Il reso ${rma.number} è chiuso: non si accredita altro.`)
     : line.removedAt !== null // s4 (N28, review #11): a taken-out row is never credited
       ? said(`Line ${line.seq} of ${rma.number} is taken out.`, `La riga ${line.seq} di ${rma.number} è stata tolta.`)
       : line.kind === 'FREE' // s4 (N29): a FREE row has no price until it is linked to a delivered line

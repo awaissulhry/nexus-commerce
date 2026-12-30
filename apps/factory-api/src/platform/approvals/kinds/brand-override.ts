@@ -63,12 +63,12 @@ const REQUEST_SELECT = {
 /** Why the request takes no override now, in words (null: it may be decided for the customer, or its answer put back). */
 function heldOf(request: { readonly kind: ApprovalKind; readonly status: ApprovalStatus; readonly reversedAt: Date | null }): string | null {
   const name = KIND_RULES[request.kind].name.en.toLowerCase()
-  if (!mayDecideForParty(request.kind)) return `A ${name} is the customer's own word: nobody decides it for them or puts their answer back.`
+  if (!mayDecideForParty(request.kind)) return said(`A ${name} is the customer's own word: nobody decides it for them or puts their answer back.`, 'Questa risposta è del cliente: nessuno la decide al suo posto o la annulla.')
   if (request.status === 'OPEN') return null
   // owr-ov-a39a48 (BLOCKS A48): a revised order's or a proof's answer is recorded past OWN_WORD, but never put back.
-  if (isAnswered(request.status) && !mayReverse(request.kind)) return `A ${name} is the customer's own word: nobody puts their answer back.`
+  if (isAnswered(request.status) && !mayReverse(request.kind)) return said(`A ${name} is the customer's own word: nobody puts their answer back.`, 'Questa risposta è del cliente: nessuno la annulla.')
   if (isAnswered(request.status)) return request.reversedAt === null ? null : said('This answer was put back already.', 'Questa risposta è già stata annullata.')
-  return `This request is ${request.status.toLowerCase()}: there is nothing to decide for the customer.`
+  return said(`This request is ${request.status.toLowerCase()}: there is nothing to decide for the customer.`, 'Questa richiesta non aspetta più: non c’è niente da decidere per il cliente.')
 }
 
 async function readSubject(client: Reader, requestId: string): Promise<ApprovalSubject | null> {

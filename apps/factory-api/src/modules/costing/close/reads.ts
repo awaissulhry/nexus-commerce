@@ -77,11 +77,11 @@ export async function closeCheck(caller: CommandCaller, workOrderId: string): Pr
       ? `${beyondWords(beyond, tolerancePct)} ${settleWords}`
       : live
         ? `Closed at ${live.closedAt}${live.settled ? ', its cost settled' : ''}. ${live.can.undo ? `The person who closed it may undo it for ${UNDO_SECONDS} seconds after the close; ` : ''}reopening it needs the right to reopen work orders, and a reason.${afterClose && afterClose.count > 0 ? ` ${afterClose.words}` : ''}`
-        : said(`Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.`, `L’ordine di lavoro ${header.number} non è ancora finito: si chiude solo dopo.`)
+        : said(`Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.`, `Si chiude solo un ordine di lavoro finito, e ${header.number} non lo è.`)
     return {
       workOrder: { id: header.id, number: header.number, status: header.status, version: header.version, companyId: header.companyId, siteId: header.siteId },
       closable: completed && can(actor, WORKORDERS_MANAGE, scope),
-      refusal: completed ? null : { code: 'NOT_COMPLETED' as const, ...inWords(`Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.`, `L’ordine di lavoro ${header.number} non è ancora finito: si chiude solo dopo.`) },
+      refusal: completed ? null : { code: 'NOT_COMPLETED' as const, ...inWords(`Work order ${header.number} is ${header.status}: a work order is closed once it is COMPLETED.`, `Si chiude solo un ordine di lavoro finito, e ${header.number} non lo è.`) },
       figures,
       tolerancePct,
       beyond,

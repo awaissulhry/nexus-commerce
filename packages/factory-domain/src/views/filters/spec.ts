@@ -1,4 +1,4 @@
-import type { Issue } from '../../core/errors'
+import { inWords, type Issue } from '../../core/errors'
 import { isUuid } from '../../core/ids'
 import { isBusinessDate } from '../../core/time'
 import type { Permission } from '../../core/permissions'
@@ -108,7 +108,7 @@ export interface TermRead {
   readonly problems: readonly Issue[]
 }
 
-const problem = (key: string, message: string): Issue => ({ path: 'query/f', message: `${key}: ${message}` })
+const problem = (key: string, message: string, it: string): Issue => ({ path: 'query/f', ...inWords(`${key}: ${message}`, `${key}: ${it}`) })
 const INTEGER = /^-?\d{1,12}$/
 const NUMBER = /^-?\d{1,12}(\.\d{1,4})?$/
 
@@ -124,7 +124,7 @@ export function readTerm(spec: ListFilterSpec, term: string | undefined | null, 
   for (const { key, op, values } of clauses) {
     const field = spec.fields.find((entry) => entry.key === key)
     if (!field) {
-      problems.push(problem(key, 'this list has no such filter.'))
+      problems.push(problem(key, 'this list has no such filter.', 'questo elenco non ha questo filtro.'))
       continue
     }
     if (!mayFilter(field, holds)) {
@@ -132,10 +132,10 @@ export function readTerm(spec: ListFilterSpec, term: string | undefined | null, 
       continue
     }
     if (field.kind === 'choice') {
-      if (op !== 'any') problems.push(problem(key, 'give the values (field:value).'))
-      else if (field.one && values.length > 1) problems.push(problem(key, 'one value at a time.'))
-      else if (field.values && values.some((value) => !field.values!.includes(value))) problems.push(problem(key, `expected ${field.values.join(', ')}.`))
-      else if (!field.values && !field.codes && !values.every((value) => isUuid(value) || (field.none === true && value === 'NONE'))) problems.push(problem(key, 'expected ids.'))
+      if (op !== 'any') problems.push(problem(key, 'give the values (field:value).', 'scegli dei valori.'))
+      else if (field.one && values.length > 1) problems.push(problem(key, 'one value at a time.', 'un valore per volta.'))
+      else if (field.values && values.some((value) => !field.values!.includes(value))) problems.push(problem(key, `expected ${field.values.join(', ')}.`, 'scegli un valore dall’elenco.'))
+      else if (!field.values && !field.codes && !values.every((value) => isUuid(value) || (field.none === true && value === 'NONE'))) problems.push(problem(key, 'expected ids.', 'scegli dall’elenco.'))
       else asks.set(key, { kind: 'choice', values })
       continue
     }
@@ -143,14 +143,14 @@ export function readTerm(spec: ListFilterSpec, term: string | undefined | null, 
       const before = asks.get(key) as DayAsk | undefined
       const ask: DayAsk = before ?? { kind: 'day', words: [], from: null, to: null }
       if (op === 'any') {
-        if (values.some((value) => !(field.words as readonly string[]).includes(value))) problems.push(problem(key, `expected ${field.words.join(', ')}.`))
+        if (values.some((value) => !(field.words as readonly string[]).includes(value))) problems.push(problem(key, `expected ${field.words.join(', ')}.`, 'scegli un periodo dall’elenco.'))
         else asks.set(key, { ...ask, words: values as readonly DayWord[] })
-      } else if (!isBusinessDate(values[0])) problems.push(problem(key, 'a day like 2026-12-31.'))
+      } else if (!isBusinessDate(values[0])) problems.push(problem(key, 'a day like 2026-12-31.', 'qui va un giorno.'))
       else asks.set(key, { ...ask, ...(op === 'gte' ? { from: values[0] } : { to: values[0] }) })
       continue
     }
     const whole = field.kind === 'amount'
-    if (op === 'any' || !(whole ? INTEGER : NUMBER).test(values[0]!)) problems.push(problem(key, whole ? 'an amount in whole minor units, >= or <=.' : 'a number, >= or <=.'))
+    if (op === 'any' || !(whole ? INTEGER : NUMBER).test(values[0]!)) problems.push(problem(key, whole ? 'an amount in whole minor units, >= or <=.' : 'a number, >= or <=.', whole ? 'qui va un importo.' : 'qui va un numero.'))
     else {
       const ask = (asks.get(key) as RangeAsk | undefined) ?? { kind: field.kind, min: null, max: null }
       asks.set(key, { ...ask, ...(op === 'gte' ? { min: Number(values[0]) } : { max: Number(values[0]) }) })
