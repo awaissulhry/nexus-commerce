@@ -575,6 +575,21 @@ describe("the team leader's approval on the tablet, with the PIN (MES-157)", () 
   })
 })
 
+describe('one person alone (platform/approvals/alone, door LOST_TIME)', () => {
+  it('decides the time of the worker they are by their login, and a second person who comes is told', async () => {
+    const typed = (await ok('manager', 'POST', '/production/offstandard/blocks', { siteId: siteA1, codeId: codes.TRAINING, workerId: operator, stationId: sew1, startedAt: minutesAgo(320), endedAt: minutesAgo(310) }, 201)).block
+    const world = await companyOfOne(admin, { tenantId: T, companyId: companyA, personId: actors.operatorUser })
+    try {
+      expect(refusalOf(await no('operatorUser', 'POST', `/production/offstandard/blocks/${typed.id}/approve`, { version: typed.version }, 409))).toBe('refusal/OWN_TIME')
+      await world.switched(true)
+      expect((await ok('operatorUser', 'POST', `/production/offstandard/blocks/${typed.id}/approve`, { version: typed.version })).block.status).toBe('APPROVED')
+      expect(await world.lastSaidBy()).toBe(actors.operatorUser)
+    } finally {
+      await world.back()
+    }
+  })
+})
+
 describe('an answer lost on its way back (B-W2b-77): the online try and its retry are one action', () => {
   it('a tile and its Done whose answers were lost, retried from the queue under their ids: one block, one end (B-W2b-77)', async () => {
     const start = evt('lost-start')

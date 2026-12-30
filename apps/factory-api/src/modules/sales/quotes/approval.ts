@@ -7,6 +7,7 @@ import { fingerprintOf, refreshVersion, versionNow } from './pricing'
 import { assertDraft, detailInCommand, onQuote, withdrawPending } from './quotes'
 import { decimal, grainsOf, officeContextOf, officeQuote, readLineRecords, type QuoteRow, type VersionRow } from './store'
 // B-W2b-377: nobody decides their own request (the database's QuoteApproval_not_own answered in words).
+import { markSaidAlone } from '../../../platform/approvals/alone'
 import { assertNotOwnQuoteApproval, decidingQuote } from './approval-guard'
 import { handWrittenLines, readFacts, secondLook, type QuoteDetail } from './views'
 import { askedCostOf, costHeldFor, marginApproversOf, withHandCosts } from './asked-cost'
@@ -101,6 +102,7 @@ async function decidable(tools: CommandTools, quote: QuoteRow, version: VersionR
   if (asked !== fingerprintOf(version, await readLineRecords(tools.tx, version.id))) {
     throw new DomainError('conflict', 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', undefined, { en: 'The quote changed since the approval was asked: it is decided only as it was asked. Reopen it and ask again.', it: 'L’offerta è cambiata dopo la richiesta, e si decide solo com’era stata chiesta. Riaprila e chiedi di nuovo.' })
   }
+  if (alone) await markSaidAlone(tools.tx, quote.companyId, context.actorId)
   const mine = (askedCostOf(pending.details) ?? []).filter((line) => line.by === context.actorId).map((line) => line.seq)
   return { ...pending, /** For the history: who decides wrote these costs, and nobody who wrote less of it may decide. */ said: { ...(alone ? { alone: true } : {}), ...(mine.length > 0 ? { costByHand: { lines: mine, said: 'Written by hand by who decides: nobody else may approve a margin.' } } : {}) } }
 }

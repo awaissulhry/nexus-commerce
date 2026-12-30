@@ -15,7 +15,7 @@ import { asksOf } from '../../../platform/list-filters/where'
 import { changeAsks, smvBar } from '../changes/bar' // N33
 import { actorIdOf, contextOf, dateOf, dayOf, lockOperation, mayDecide, mayPropose, operationMinutesInTx, operationMinutesViewOf, readOperationFor, readVersions, readVersionsOf, settleOperation, smvOperations, timeVersionViewOf, userNames, type MinutesOperationRow, type VersionRecord } from './store'
 import { PRODUCT_SMV_APPROVE } from '@nexus/factory-domain/product/minutes/permissions'
-import { isAloneForParty } from '../../../platform/approvals/alone'
+import { isAloneForParty, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * SMV governance (B-W2b-215; PRD-111, PRD-113; design products.operations › Minutes, pop-up "Propose SMV change", tile "SMV
@@ -266,6 +266,7 @@ async function decidable(tools: CommandTools, companyId: string | null, operatio
   const refusal = decisionRefusal(version, deciderId, decision, versions, alone)
   if (refusal?.code === 'OWN_PROPOSAL') throw new ForbiddenError(refusal.message, saidOf(refusal).words?.it)
   if (refusal) throw new InvalidStateError(refusal.message, saidOf(refusal).words?.it)
+  if (alone) await markSaidAlone(tools.tx, companyId, deciderId)
   return { version, said: alone ? { alone: true } : {} }
 }
 

@@ -26,7 +26,7 @@ import { recordGuardsInCommand } from './hooks/guards'
 import { requestView, scanEvent, scanView } from './scans'
 import { workOrderWhere } from '../work-orders/scope' // B-PR-04a
 import { lockBundleScans, readBundleScans, readHeader, readOperations, readScan, readStations, scanWorkOrderLock, workerNames, workerUsers, type OperationRow, type Reader, type ScanRow } from './store'
-import { aloneAtSite } from '../../../platform/approvals/alone'
+import { aloneAtSite, markSaidAlone } from '../../../platform/approvals/alone'
 
 /**
  * The decisions on the floor's correction requests (B-W1-42; MES-096; design floor.operation "correction": W1 approval in
@@ -274,6 +274,7 @@ async function approveRequest<Answer>(caller: CommandCaller, named: CorrectionRe
     await writeDefects(tools, { scanId: id, siteId: workOrder.siteId, createdById: decider.actorId }, request.defects)
     const after: CorrectionRequest = { ...request, status: 'APPROVED', decidedById: decider.actorId, decidedAt: toUtcIso(tools.now), decisionNote: note, correctionScanId: id, version: request.version + 1 }
     await decideCorrectionRequest(tools, request, after)
+    if (alone) await markSaidAlone(tx, workOrder.companyId, decider.actorId)
     const row = (await readScan(tx, id))!
     const operation = operations.find((entry) => entry.id === request.workOrderOperationId)!
     tools.audit({ action: 'production.approveScanCorrection', recordType: 'OperationScan', recordId: id, companyId: workOrder.companyId, siteId: workOrder.siteId, before: { scanId: target!.id, goodQuantity: target!.goodQuantity, scrapQuantity: target!.scrapQuantity, reworkQuantity: target!.reworkQuantity }, after: { correctsId: target!.id, requestId: request.id, goodQuantity: row.goodQuantity, scrapQuantity: row.scrapQuantity, reworkQuantity: row.reworkQuantity, ...(alone ? { alone: true } : {}), decidedOn: decider.on }, reason: request.reason })
@@ -305,6 +306,7 @@ async function refuseRequest<Answer>(caller: CommandCaller, named: CorrectionReq
     const workOrder = (await readHeader(tools.tx, request.workOrderId))!
     const after: CorrectionRequest = { ...request, status: 'REFUSED', decidedById: decider.actorId, decidedAt: toUtcIso(tools.now), decisionNote: note, version: request.version + 1 }
     await decideCorrectionRequest(tools, request, after)
+    if (alone) await markSaidAlone(tools.tx, workOrder.companyId, decider.actorId)
     tools.audit({ action: 'production.refuseScanCorrection', recordType: 'WorkOrder', recordId: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, after: { requestId: request.id, scanId: request.scanId, ...(alone ? { alone: true } : {}), decidedOn: decider.on }, reason: note })
     tools.emit({ type: 'production.scan_correction_decided', subject: workOrder.id, companyId: workOrder.companyId, siteId: workOrder.siteId, payload: { workOrderId: workOrder.id, number: workOrder.number, requestId: request.id, scanId: request.scanId, decision: 'REFUSED', correctionScanId: null } })
     return answer(after)

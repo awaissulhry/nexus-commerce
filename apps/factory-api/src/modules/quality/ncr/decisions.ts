@@ -9,6 +9,7 @@ import { QUALITY_NCR_APPROVE, QUALITY_NCR_MANAGE } from '@nexus/factory-domain/q
 import { approveProblem, carryOutProblem, decisionEditorRefusal, decisionProblems, FOLLOW_UP_TYPES, MOVE_PERMISSIONS, NCR_LIMITS, problemEditable, stageWords, valueOf, type NcrStage } from '@nexus/factory-domain/quality/ncr/rules'
 import { Dec, ZERO } from '@nexus/factory-domain/tax/decimal'
 import { command, StaleVersionError, type CommandCaller, type CommandTools } from '../../../core/command'
+import { markSaidAlone } from '../../../platform/approvals/alone'
 import { moveRework, openRework } from '../../production/rework/rework'
 import { readReworkReasons } from '../../production/rework/store'
 import { createClaimInCommand, resolveClaim } from '../../purchasing/claims/claims'
@@ -205,6 +206,7 @@ export async function approveDecision(caller: CommandCaller, ncrId: string, deci
     if (problem) throw new ConflictError(problem, !decision.approvalRequired ? 'Questa decisione non ha bisogno di un’approvazione.' : decision.approvedAt !== null ? 'Questa decisione è già approvata.' : decision.decidedById === context.actorId ? 'Hai deciso tu: la approva un’altra persona.' : 'Le decisioni si approvano finché la NC è aperta o contenuta.')
     const edited = alone ? null : decisionEditorRefusal({ seq: decision.seq, editorIds: editors, approverId: context.actorId })
     if (edited) throw new DecisionRefusedError(edited)
+    if (alone) await markSaidAlone(tx, ncr.companyId, context.actorId)
     const code = await codeOf(tools, decision.dispositionCodeId)
     const after = await tx.ncrDispositionLine.update({ where: { id: decisionId }, data: { approvedAt: now, approvedById: context.actorId, version: { increment: 1 }, updatedAt: now }, select: DECISION_COLUMNS })
     tools.audit({ action: 'quality.approveNcrDecision', recordType: 'NcrDispositionLine', recordId: decisionId, ...scopeOf(ncr), before: { approvedAt: null }, after: { approvedAt: now, approvedById: context.actorId, ...(alone ? { alone: true } : {}) }, ...(body.note?.trim() ? { reason: body.note.trim() } : {}) })

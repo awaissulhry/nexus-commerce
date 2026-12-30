@@ -111,6 +111,21 @@ const materialsOf = (styleId: string) =>
   `SELECT "itemId" FROM "BomLine" WHERE "styleId" = '${styleId}' UNION SELECT a."itemId" FROM "BomLineAlternate" a JOIN "BomLine" b ON b."tenantId" = a."tenantId" AND b."id" = a."bomLineId" WHERE b."styleId" = '${styleId}'`
 
 /**
+ * A material that goes into no product, for the time of a case: the lines and the alternates that name it name one that is not there. Without it, what
+ * the practice company's products say of their riders decides about the material too (a lot, a hold, a check of it). `butIn`: this version keeps it.
+ */
+export async function inNoProduct(admin: Admin, itemId: string, butIn: string | null = null) {
+  const nothing = newId()
+  const ids = async (table: string) => ((await admin(`SELECT "id" FROM "${table}" WHERE "itemId" = $1 AND "revisionId" IS DISTINCT FROM $2::uuid`, [itemId, butIn])) as { id: string }[]).map((row) => row.id)
+  const named = [['BomLine', await ids('BomLine')], ['BomLineAlternate', await ids('BomLineAlternate')]] as const
+  const write = async (item: string) => {
+    for (const [table, rows] of named) if (rows.length > 0) await replica(admin, `UPDATE "${table}" SET "itemId" = '${item}' WHERE "id" IN (${rows.map((id) => `'${id}'`).join(', ')})`)
+  }
+  await write(nothing)
+  return { back: () => write(itemId) }
+}
+
+/**
  * Said to protect its rider, said not to, or (null) not said yet by anybody: straight in, past the walls of the products. "It does not" is true then:
  * no part that protects stands among the materials of its versions (one that does makes the garment protect, whatever was said).
  */
