@@ -35,7 +35,7 @@ import { loadMarketRows, loadStrategyRows, strategyMarkets } from '../ads-strate
 import { productSpendThisMonth, scopeCapsThisMonth } from '../ads-strategy/spend.js'
 import { readLeverHolds } from '../brain/engine-skips.js'
 import { isStopped } from '../normal-bid.js'
-import { LIMIT_SELECT, limitRule } from '../limit-pause.js'
+import { LIMIT_SELECT, keptOffNow, limitRule } from '../limit-pause.js'
 import { amazonPlaces } from '../places/amazon.js'
 import { holdsNow } from '../../marketing/ebay-month-limit.js'
 import { ebayMarketCode, ebayPlaces } from '../places/ebay.js'
@@ -115,21 +115,22 @@ const LATELY = 7
 type Brands = { goesOn: AdsMonthRow['goesOn']; brands: NonNullable<AdsMonthRow['brands']> }
 /**
  * Sponsored Brands and Display at the limit, by market (limit-pause.ts): those that go on, and what they cost in the last finished days (`days`: those that were
- * read there); those that would be paused; and those that Nexus holds off now.
+ * read there); those that would be paused; those that Nexus holds off now; and those that somebody keeps off.
  */
 async function brandsNow(month: string, now: Date, places: readonly PlaceRow[], readOf: (market: string, day: string) => boolean): Promise<(market: string) => Brands> {
-  const { limitPausesNow } = await import('../limit-pause.service.js'), [rule, held, some] = await Promise.all([
-    limitRule(month, now), limitPausesNow(now), prisma.campaign.findMany({ where: { status: 'ENABLED', OR: [{ adProduct: { not: SPONSORED_PRODUCTS } }, { type: { not: 'SP' } }] }, select: LIMIT_SELECT }),
+  const { limitPausesNow } = await import('../limit-pause.service.js'), [rule, held, kept, some] = await Promise.all([
+    limitRule(month, now), limitPausesNow(now), keptOffNow(), prisma.campaign.findMany({ where: { status: 'ENABLED', OR: [{ adProduct: { not: SPONSORED_PRODUCTS } }, { type: { not: 'SP' } }] }, select: LIMIT_SELECT }),
   ])
   const stops = new Map(some.map((c) => [c.id, rule.of(c)] as const)), pauses = some.filter((c) => stops.get(c.id)!.how === 'pause'), all = some.filter((c) => stops.get(c.id)!.why)
   const on = await goingOn(now, places, readOf, all), count = (market: string, because: 'kept' | 'closed') => all.filter((c) => adsMarketCode(c.marketplace) === market && stops.get(c.id)!.because === because).length
   return (market) => {
-    const mine = held.filter((h) => h.market === market), it = on.get(market)
+    const mine = held.filter((h) => h.market === market), left = kept.filter((k) => k.market === market), it = on.get(market)
     return {
       goesOn: it ? { ...it, ...(count(market, 'kept') ? { kept: count(market, 'kept') } : {}), ...(count(market, 'closed') ? { closed: count(market, 'closed') } : {}) } : null,
       brands: {
         on: rule.on(market), campaigns: pauses.filter((c) => adsMarketCode(c.marketplace) === market).length,
         paused: mine.length ? { since: mine[0]!.since.toISOString(), backOn: firstOf(adsMonthPlus(month, 1)), campaigns: mine.map((h) => ({ id: h.campaignId, name: h.name, since: h.since.toISOString(), arrived: h.arrived, coming: h.backAt != null, late: h.late, ...(h.asks ? { asks: true as const } : {}) })) } : null,
+        ...(left.length ? { keptOff: left.map((k) => ({ id: k.id, name: k.name, since: k.since.toISOString() })) } : {}),
       },
     }
   }

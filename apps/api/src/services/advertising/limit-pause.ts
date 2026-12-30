@@ -51,6 +51,16 @@ export async function keptOnIn(month: string): Promise<Map<string, { by: string 
   return new Map(rows.map((r) => [r.campaignId, { by: r.backWhy === 'person' ? r.backBy : r.endedBy, at: r.endedAt ?? r.backAt! }]))
 }
 
+/** The campaigns that Nexus paused at a limit and that are off still because somebody chose that, in Nexus or at Amazon: it does not switch them on again. The oldest first. */
+export async function keptOffNow(): Promise<Array<{ id: string; name: string; market: string; since: Date }>> {
+  const left = await prisma.adsLimitPause.findMany({ where: { endedWhy: 'stays_paused' }, select: { campaignId: true }, distinct: ['campaignId'] })
+  if (!left.length) return []
+  const off = await prisma.campaign.findMany({ where: { id: { in: left.map((n) => n.campaignId) }, status: 'PAUSED' }, select: { id: true, name: true, marketplace: true } })
+  // Its last note counts: Nexus may have paused it again since.
+  const notes = await prisma.adsLimitPause.findMany({ where: { campaignId: { in: off.map((c) => c.id) } }, select: { campaignId: true, pausedAt: true, endedWhy: true }, orderBy: [{ pausedAt: 'asc' }, { id: 'asc' }] }), last = new Map(notes.map((n) => [n.campaignId, n]))
+  return off.flatMap((c) => { const n = last.get(c.id)!; return n.endedWhy === 'stays_paused' ? [{ id: c.id, name: c.name, market: adsMarketCode(c.marketplace), since: n.pausedAt }] : [] }).sort((a, b) => a.since.getTime() - b.since.getTime() || a.name.localeCompare(b.name))
+}
+
 /** The columns `LimitRule.of` reads, for a select. */
 export const LIMIT_SELECT = { id: true, type: true, adProduct: true, costType: true, marketplace: true, externalCampaignId: true, liveBidWritesEnabled: true, endDate: true } as const
 type LimitCampaign = StopSource & { id: string; marketplace: string | null; externalCampaignId: string | null; liveBidWritesEnabled: boolean; endDate: Date | null }
