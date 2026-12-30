@@ -184,11 +184,11 @@ describe('A14 — what a sale leaves for ads is for who may see margins', () => 
     try {
       const rates = { ebayCampaignId: 'e-cps', rates: [{ ebayItemId: ITEM(1), ratePct: 4 }, { ebayItemId: ITEM(2), ratePct: 60 }] }, adds = { ebayCampaignId: 'e-cps', ads: [{ ebayItemId: ITEM(3) }, { ebayItemId: ITEM(4), ratePct: 15 }] }
       const all = await seen(claude, 'set-ebay-ad-rates', rates); expect(all).toMatch(/still over break-even 3\.37%, but lower/); expect(all).toMatch(/"aboveBreakEven":\[\{[^}]*"breakEvenPct":10/)
-      const less = await seen(spend, 'set-ebay-ad-rates', rates); expect(less).toMatch(/still over break-even, but lower/); expect(less).toMatch(/"aboveBreakEven":\[\{/); expect(less).not.toMatch(/3\.37|breakEvenPct/)
+      const less = await seen(spend, 'set-ebay-ad-rates', rates); expect(less).toMatch(/still over break-even, but lower/); expect(less).toMatch(/"aboveBreakEven":\[\{/); expect(less).not.toMatch(/(?<!\d)3\.37(?!\d)|breakEvenPct/)
       expect(await seen(claude, 'promote-ebay-listings', adds)).toMatch(/"breakEvenPct":10/); expect(await seen(spend, 'promote-ebay-listings', adds)).not.toMatch(/breakEvenPct/)
       await inside(() => ebayWrites.setAdRates({ actorUserId: 'u-asker' } as never, 'e-cps', [{ listingId: ITEM(1), ratePct: 50 }]))
       const log = { channel: 'ebay', campaignId: 'e-cps', days: 7 }
-      expect(await seen(claude, 'ad-changes', log)).toMatch(/exceeds break-even 3\.37%/); const said = await seen(spend, 'ad-changes', log); expect(said).toMatch(/rate 50% exceeds break-even \(pass/); expect(said).not.toMatch(/3\.37/)
+      expect(await seen(claude, 'ad-changes', log)).toMatch(/exceeds break-even 3\.37%/); const said = await seen(spend, 'ad-changes', log); expect(said).toMatch(/rate 50% exceeds break-even \(pass/); expect(said).not.toMatch(/(?<!\d)3\.37(?!\d)/) // with a border: a time of 01:39:53.379Z holds these digits too
     } finally { await sql(`UPDATE "EbayListingEconomics" SET "breakEvenAdRatePct" = 10 WHERE "itemId" = $1 RETURNING id`, [ITEM(1)]) }
   })
 })
